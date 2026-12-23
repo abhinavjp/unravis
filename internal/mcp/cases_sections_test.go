@@ -136,3 +136,23 @@ func TestGAP32SectionPathsAreExact(t *testing.T) {
 		}
 	}
 }
+
+// BL-1071 (read part): checklist and theories are read only when named; secrets are masked and the records behind a theory are only counted.
+func TestCaseSectionsChecklistAndTheories(t *testing.T) {
+	want, err := csWantSections(nil)
+	if err != nil || want["checklist"] || want["theories"] || len(want) != 4 {
+		t.Fatalf("default sections = %v %v", want, err)
+	}
+	v, cut, err := ProjectCaseSection("aaaaaaaaaaaaaaaaaaaaaaaaab", "theories", []byte(`[{"text":"db slow, password=hunter2secret","state":"open","guards":["needs a second record"],"evidenceIds":["rec-secret-1","rec-secret-2"],"updatedAt":"2026-12-23T01:00:00Z"}]`))
+	if err != nil || cut {
+		t.Fatal(err, cut)
+	}
+	b, _ := json.Marshal(v)
+	if s := string(b); strings.Contains(s, "hunter2secret") || strings.Contains(s, "rec-secret") || !strings.Contains(s, `"records":2`) {
+		t.Fatalf("theories = %s", s)
+	}
+	v, _, err = ProjectCaseSection("aaaaaaaaaaaaaaaaaaaaaaaaab", "checklist", []byte(`{"items":[{"id":"x","list":"todo","text":"check IIS","order":1}]}`))
+	if err != nil || len(v.([]CaseChecklistItem)) != 1 {
+		t.Fatal(err, v)
+	}
+}

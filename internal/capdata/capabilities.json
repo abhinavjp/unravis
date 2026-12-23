@@ -1830,7 +1830,7 @@
       },
       {
         "name": "cases_show",
-        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
+        "summary": "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state; only when named in sections, the checklist and the written theories of the case (text the person typed, secrets masked; records backing a theory are counted, never listed). A case whose own key is locked answers locked and no data.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -1846,9 +1846,9 @@
           },
           {
             "name": "sections",
-            "type": "enum sources|imports|environments|sampler[] at most 4 items",
+            "type": "enum sources|imports|environments|sampler|checklist|theories[] at most 6 items",
             "required": false,
-            "description": "What to read besides the counts and history: sources, imports, environments, sampler. Default: all four. Each one is one more read of the app's route inside the same call; [] reads none."
+            "description": "What to read besides the counts and history: sources, imports, environments, sampler, checklist, theories. Default: the first four; checklist and theories hold text the person typed and are read only when named. Each one is one more read of the app's route inside the same call; [] reads none."
           }
         ],
         "example": {
@@ -1860,11 +1860,11 @@
         },
         "limits": [
           "the newest 100 history lines (truncated when older ones are left out)",
-          "at most 200 source tags or imported files (sectionsTruncated says a list was cut)",
+          "at most 200 source tags, imported files or checklist lines and 100 theories (sectionsTruncated says a list was cut)",
           "at most 30 Cases calls a minute, one at a time"
         ],
         "refuses": [
-          "case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"
+          "case keys, key endings, folder paths, archive files, the records behind a theory, import content, retry lists and query text"
         ],
         "codeMode": "unravis.cases_show"
       },
@@ -5133,12 +5133,12 @@
             "type": "stringSlice",
             "required": false,
             "default": "[]",
-            "description": "read only this section of the case: sources, imports, environments or sampler (repeat it); none reads no section; default all four"
+            "description": "read only this section of the case: sources, imports, environments, sampler, checklist or theories (repeat it); none reads no section; default the first four"
           }
         ],
         "example": "unravis cases show <case-id> --section imports --section environments -o json",
         "refuses": [
-          "key text, folder paths, file hashes, supplied text and ledger text"
+          "key text, folder paths, file hashes and the records behind a theory"
         ]
       },
       {
