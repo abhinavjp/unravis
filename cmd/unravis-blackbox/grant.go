@@ -21,7 +21,8 @@ const grantScript = blackbox.SQLGrantScript + `
 -- that server-scope proof: db_owner of one database, for example, passes it
 -- unchanged. The per-database ceiling check is DEFERRED TO THE OWNER - it
 -- needs a new allowlisted statement and a live SQL Server. Nothing here
--- checks it.
+-- checks it. (The optional Query Store reading below does check it, for
+-- every database it opens.)
 --
 -- OPTIONAL, SQL Server Agent jobs (failed and running jobs). Backup age, consistency checks and damaged pages need nothing
 -- extra. To record jobs, remove the leading dashes from the lines below, run them too, then restart the Blackbox SQL service.
@@ -31,7 +32,15 @@ const grantScript = blackbox.SQLGrantScript + `
 --     CREATE USER [NT SERVICE\UnravisBlackboxSql] FOR LOGIN [NT SERVICE\UnravisBlackboxSql];
 -- GRANT SELECT ON dbo.sysjobhistory (instance_id, job_id, step_id, run_status, run_date, run_time, run_duration) TO [NT SERVICE\UnravisBlackboxSql];
 -- GRANT SELECT ON dbo.sysjobactivity TO [NT SERVICE\UnravisBlackboxSql];
--- To take these job rights back later, remove that user from msdb in SSMS.`
+-- To take these job rights back later, remove that user from msdb in SSMS.
+--
+-- OPTIONAL, Query Store (the slowest plans of each database, numbers only, no statement text and no database name). It is off until
+-- you turn it on. In each database that has Query Store on and should be read, remove the dashes, put its name in and run:
+-- USE [your database];
+-- IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
+--     CREATE USER [NT SERVICE\UnravisBlackboxSql] FOR LOGIN [NT SERVICE\UnravisBlackboxSql];
+-- Add no role and no other right there: a database where this login can do more than read its state is left out.
+-- Then turn it on: unravis-blackbox config set sql.queryStore on`
 
 const revokeScript = `-- Stop the service first, then run in SSMS:
 -- Safe to run again: when the login is already gone there is nothing to do and no error.

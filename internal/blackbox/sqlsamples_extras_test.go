@@ -51,6 +51,7 @@ func extraPayloads() map[string]any {
 		"suspect":     []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
 		"jobfails":    []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
 		"jobsrunning": []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
+		"querystore":  queryStorePayload(),
 	}
 }
 
@@ -68,7 +69,7 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 	field := map[string]string{"pendingio": "PendingIO", "grants": "Grants", "workers": "Workers", "trans": "Trans", "conns": "Conns", "mem": "Mem",
 		"memclerks": "MemClerks", "latches": "Latches", "rg": "RG", "agdetail": "AGDetail", "perfctr": "Perf", "facts": "Facts",
 		"factsdb": "FactsDB", "factscfg": "FactsCfg", "cpusplit": "CPU", "backups": "Backups", "checkdb": "CheckDB", "suspect": "Suspect",
-		"jobfails": "JobFails", "jobsrunning": "JobsRunning"}
+		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore"}
 	for kind, payload := range extraPayloads() {
 		s, res := decodeSQLLine([]byte(writerLine(t, kind, payload, false)))
 		if res != sqlLineOK || s.Kind != kind {

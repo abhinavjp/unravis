@@ -44,6 +44,8 @@ const (
 	SQLMaxBackupLines  = 5 // databases backed up longest ago: 3 lines each
 	SQLMaxCheckDBLines = 5 // databases checked longest ago: 1 line each
 	SQLMaxJobLines     = 8 // SQL Server Agent jobs: 2 lines each
+	SQLMaxStorePlans   = 4 // Query Store plans with the longest run: 8 lines each
+	SQLMaxStoreDBs     = 4 // databases whose Query Store was visited: 1 or 2 lines each
 )
 
 // SQLDimCap is how many things of a Dim get lines of their own.
@@ -69,6 +71,10 @@ func SQLDimCap(dim string) int {
 		return SQLMaxCheckDBLines
 	case "job":
 		return SQLMaxJobLines
+	case "storeplan":
+		return SQLMaxStorePlans
+	case "storedb":
+		return SQLMaxStoreDBs
 	}
 	return 0
 }
@@ -116,6 +122,7 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.cpu", []string{"cpuSplit"}},
 	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect"}},
 	{"sqlDmv.jobs", []string{"jobs"}},
+	{"sqlDmv.queryStore", []string{"queryStore"}},
 }
 
 // SQLExtraSelectors lists the sub-selectors of the SQL extras (sqlDmv.memory and so on), in a fixed order.
@@ -185,6 +192,8 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, fam)
 		case "jobs":
 			out = append(out, "jobfails", "jobsrunning")
+		case "queryStore":
+			out = append(out, "querystore")
 		default: // the perf families all come from the one counter kind
 			out = append(out, "perfctr")
 		}
@@ -195,7 +204,7 @@ func SQLExtraKindsOf(selector string) []string {
 // SQLExtraKind says whether a sample kind is one of the extras that this file turns into figures.
 func SQLExtraKind(kind string) bool {
 	switch kind {
-	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr":
+	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "querystore":
 		return true
 	}
 	return slices.Contains(sqlUpkeepKinds, kind)
@@ -363,6 +372,8 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 		requestsExtraFigures(s, add, addItem)
 	case "factsdb":
 		factsDBFigures(s, add, addItem)
+	case "querystore":
+		queryStoreFigures(s, addItem)
 	default:
 		upkeepFigures(s, add, addItem)
 	}

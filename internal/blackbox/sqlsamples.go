@@ -131,8 +131,10 @@ type SQLSample struct {
 	Suspect     []bbsql.SuspectPages
 	JobFails    []bbsql.JobFailure
 	JobsRunning []bbsql.JobRunning
-	FactsDB     []bbsql.FactsDB
-	FactsCfg    []bbsql.FactsCfg
+	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
+	QueryStore *bbsql.QueryStore
+	FactsDB    []bbsql.FactsDB
+	FactsCfg   []bbsql.FactsCfg
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -559,6 +561,15 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)
+	},
+	"querystore": func(rows []byte, _ int, s *SQLSample) bool {
+		var in struct {
+			Plans json.RawMessage `json:"qsPlans"`
+		}
+		if json.Unmarshal(rows, &in) != nil || (in.Plans != nil && !hasExactKeys[bbsql.QueryStorePlan](in.Plans, true)) {
+			return false
+		}
+		return decodeObjectKind(rows, &s.QueryStore, bbsql.ValidQueryStore)
 	},
 }
 

@@ -373,3 +373,19 @@ func TestSQLBlockingAndDBOptionSeries(t *testing.T) {
 		}
 	}
 }
+
+// BL-1172: the Query Store lines reach the chart route (which the CLI series, MCP and Code mode read) only when asked for.
+func TestSQLQueryStoreSeriesOnlyWhenAskedFor(t *testing.T) {
+	state, zero, used, full := uint8(2), int64(0), int64(1), int64(1000)
+	samples := []blackbox.SQLSample{{T: at(1), Kind: "querystore", QueryStore: &bbsql.QueryStore{DatabaseID: 7, Outcome: bbsql.QueryStoreRead,
+		State: &state, ReadOnlyReason: &zero, UsedMB: &used, MaxMB: &full,
+		Plans: []bbsql.QueryStorePlan{{QHash: "0x0011223344556677", PlanID: 9, PlanCount: 2, Execs: 4, AvgUs: 1000, MaxUs: 5000, CPUAvgUs: 900, CPUMaxUs: 1000, LastExec: at(0).Unix()}}}}}
+	const key = "sqlDmv.queryStore.db7_p9_0x0011223344556677.maxMs"
+	if l := lineOf(extraSeries(samples, nil), key); l != nil {
+		t.Errorf("the plain answer drew %s", key)
+	}
+	l := lineOf(extraSeries(samples, map[string]bool{"queryStore": true}), key)
+	if l == nil || len(l.Points) != 1 || l.Points[0][1] != 5 {
+		t.Errorf("%s = %+v, want one point of 5", key, l)
+	}
+}

@@ -247,6 +247,10 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_exec_query_stats":                 true,
 		"sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, NULL, NULL)":            true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
+		// BL-1172 Query Store: the three numeric views, never sys.query_store_query_text.
+		"sys.query_store_runtime_stats AS rs JOIN sys.query_store_plan AS p ON p.plan_id = rs.plan_id JOIN sys.query_store_query AS q ON q.query_id = p.query_id": true,
+		"sys.database_query_store_options":         true,
+		"sys.fn_my_permissions(NULL, N'DATABASE')": true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,
 	// allowlist.go lintHealthDerived) is approved only while healthEnabled; it is off.

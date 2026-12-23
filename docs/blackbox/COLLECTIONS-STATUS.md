@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 23, PENDING 17.
+- **By status:** DONE 69, IN PROGRESS 24, PENDING 16.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -73,7 +73,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 52 | SQL blocker identity | SQL Server | Adds the head blocker session number and query fingerprint to the running requests row. No query text. | DONE |  | rc.76 | BL-815; docs/blackbox/BLOCKER-IDENTITY.md; git: first tag containing a commit that names BL-815 |
 | 53 | SQL backup, restore and CHECKDB running now | SQL Server | Adds two numbers to the running requests row: how many backups or checks run and how far along they are. | DONE |  | rc.76 | BL-819; docs/blackbox/BL-819-footprint.md; git: first tag containing a commit that names BL-819 |
 | 54 | SQL processor use: SQL against other programs | SQL Server | Records the processor share of SQL Server, of other programs and idle, once a minute, from the SQL scheduler monitor. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-793; internal/bbsql/extras_cpusplit.go; run against SQL Server 2022 in a container, not on a Windows server |
-| 55 | SQL Query Store state and top queries | SQL Server | Would record whether Query Store is on and the top query run times. No query text. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist | planned: BL-794 | BL-794; docs/blackbox/COVERAGE-MATRIX.md |
+| 55 | SQL Query Store state and top queries | SQL Server | Records, for each user database with Query Store on, its state and the 20 plans with the longest runs of the last hour (times, runs, forced or not, plans per query). Off until sql.queryStore is turned on. No query text, no database name. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-1172, BL-794; internal/bbsql/querystore.go; run against SQL Server 2022 in a container, not on a Windows server |
 | 56 | SQL missing index counts | SQL Server | Would record counts of indexes SQL Server reports as missing. No query text. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist | planned: BL-794 | BL-794; docs/blackbox/COVERAGE-MATRIX.md |
 | 57 | SQL backups and Agent job failures | SQL Server | Records each database's last full, differential and log backup age, and SQL Agent jobs that failed or are running (jobs need an extra msdb grant). | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-795; internal/bbsql/extras_upkeep.go, extras_jobs.go; run against SQL Server 2022 in a container, not on a Windows server |
 | 58 | SQL integrity checks | SQL Server | Records how long ago each database last passed a consistency check, and damaged pages. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-795; internal/bbsql/extras_upkeep.go; run against SQL Server 2022 in a container, not on a Windows server |

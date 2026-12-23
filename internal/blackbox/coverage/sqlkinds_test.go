@@ -177,3 +177,31 @@ func TestSQLKindStatesNameSqlChecksWhenTheListIsExplicit(t *testing.T) {
 		t.Errorf("an explicit checks list is not the profile, but the Say blames it: %q", b.Say)
 	}
 }
+
+// BL-1172: a kind with a setting of its own is neither Standard nor blamed on the profile.
+func TestSQLKindStatesQueryStoreNamesItsSetting(t *testing.T) {
+	if slices.Contains(StandardSQLKinds(), "querystore") {
+		t.Fatal("querystore is opt-in, not Standard")
+	}
+	find := func(in SQLKindInput) SQLKindState {
+		for _, k := range SQLKindStates(in) {
+			if k.Kind == "querystore" {
+				return k
+			}
+		}
+		t.Fatal("querystore is not listed")
+		return SQLKindState{}
+	}
+	in := SQLKindInput{Recorded: StandardSQLKinds(), Service: ServiceWorking, Readable: true, Known: true, Profile: "deep"}
+	for _, explicit := range []bool{false, true} {
+		in.ChecksExplicit = explicit
+		if k := find(in); k.State != "disabled" || !strings.Contains(k.Say, "config set sql.queryStore on") || strings.Contains(k.Say, "profile") || strings.Contains(k.Say, "Tick") {
+			t.Errorf("off: %+v", k)
+		}
+	}
+	in.Recorded = append(in.Recorded, "querystore")
+	in.Rows = map[string]int{"querystore": 2}
+	if k := find(in); k.State != "observed" {
+		t.Errorf("on with rows: %+v", k)
+	}
+}
