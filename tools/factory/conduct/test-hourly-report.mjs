@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -210,4 +211,27 @@ test('what keeps going wrong comes from ci-lessons, and is unknown when GitHub c
   assert.ok(fs.existsSync(args[0]) && timeout > 60_000, 'the script exists, and its first call may take minutes');
   const down = await buildReport({ root, env, now, run: async (...a) => { if (/ci-lessons/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
   assert.match(down.markdown, /\[unknown\] Repeating failures could not be read from GitHub\./u);
+});
+
+test('the written report ends an abandoned reservation once, and a dry run ends none', async (t) => {
+  const { root, env } = fixture(t);
+  const git = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-b', 'develop');
+  git('commit', '--allow-empty', '-m', 'one');
+  git('branch', 'feat/old');
+  git('update-ref', 'refs/remotes/origin/develop', 'develop');
+  git('remote', 'add', 'origin', root);
+  const claims = path.join(root, '.git', 'factory', 'claims');
+  fs.mkdirSync(claims, { recursive: true });
+  const { claim, readClaims } = await import('../lib/claims.mjs');
+  claim(root, ['BL-1'], { branch: 'feat/old' });
+  const soon = Date.now() + 6 * 24 * HOUR;
+  await buildReport({ root, env, now: soon, run });
+  assert.equal(readClaims(root).length, 1);
+  const down = await writeReport({ root, env, now: soon, run: async (c, a, ...r) => { if (a.includes('headRefName')) throw new Error('gh is down'); return run(c, a, ...r); } });
+  assert.match(fs.readFileSync(down.file, 'utf8'), /could not be checked: gh is down/u);
+  assert.equal(readClaims(root).length, 1);
+  const done = await writeReport({ root, env, now: soon + HOUR, run });
+  assert.match(fs.readFileSync(done.file, 'utf8'), /Reservations ended.*BL-1/u);
+  assert.equal(readClaims(root).length, 0);
 });
