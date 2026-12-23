@@ -543,3 +543,20 @@ test('link does not advise claiming an id that is already ticked on develop', (t
   assert.match(out, /BL-2 is not claimed\. To claim/u);
   assert.doesNotMatch(out, /BL-1[^\]]*not claimed/u);
 });
+
+test('BL-1269: everyday work is not claimed while urgent work is free, unless the reason is given and kept', (t) => {
+  const { a, b } = repo(t);
+  const text = '## Planned now\n- [ ] **BL-1** one\n- [ ] **BL-2** [Must, urgent] two\n- [ ] **BL-3** three\n';
+  for (const dir of [a, b]) fs.writeFileSync(path.join(dir, 'docs', 'BACKLOG.md'), text);
+  const refused = factory(a, 'claim', 'add', '--bl', 'BL-1');
+  assert.equal(refused.status, 1, refused.out);
+  assert.match(refused.out, /BL-1 is priority 3 .*Next: BL-2, priority 1/);
+  assert.equal(factory(a, 'start', 'x', '--bl', 'BL-1').status, 1, 'factory start asks the same question');
+  assert.deepEqual(readClaims(a), []);
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--reason', 'the owner asked for it').status, 0);
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it');
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--pr', '7').status, 0, 'a claim this branch holds is renewed without a question');
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it', 'and keeps its reason');
+  assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-2').status, 0, 'urgent work needs no reason');
+  assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-3').status, 0, 'nothing more urgent is free any more');
+});

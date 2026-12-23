@@ -188,3 +188,5 @@ node tools/ci/test-real-build-journeys.mjs
 node tools/factory/isolation/test-isolation.mjs
 @3 node tools/completeness/test-build-tags.mjs
 @55 node --test tools/ci/test-heavy-slot.mjs
+@10 node --test tools/ci/test-update-live-ci-agent.mjs
+node --test tools/factory/test-priority.mjs

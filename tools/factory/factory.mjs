@@ -1,12 +1,16 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseBacklog } from '../completeness/lib/backlog.mjs';
+import { buildQueue, parseDependencies } from './queue.mjs';
+import { classify, TIERS } from './lib/priority.mjs';
 import { FactoryError, findRoot, parseArgs, parseJson, requireAllowed, requireValid } from './lib/cli-util.mjs';
 import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
 import { listTasks, logFile, readIndex, resolveLogDir, sanitizeTaskName, tailFile } from './tasklog/lib/tasklog.mjs';
-import { readReservations, refuseReserved, release, reserve } from './lib/reservations.mjs';
-import { canClaim, checkedOutElsewhere, claim, claimedByOthers, claimsDir, currentBranch, describe, readClaims, releaseClaims, tickedIds, withClaims } from './lib/claims.mjs';
+import { readReservations, refuseReserved, release, reserve, reservedIds } from './lib/reservations.mjs';
+import { canClaim, checkedOutElsewhere, claim, claimedByOthers, claimsDir, currentBranch, describe, heldIds, readClaims, releaseClaims, tickedIds, withClaims } from './lib/claims.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
 const scripts = {
@@ -77,18 +81,37 @@ function claimed(root, item, links, current, action) {
   const folder = moving.length ? checkedOutElsewhere(root, from) : null;
   requireAllowed(!folder, `${moving.join(', ')} is being built on ${from}, which is checked out in ${folder}. Run this there, or if that work `
     + `was given up: factory claim release --bl ${moving.join(',')} --reason "...", then: factory link ${item} --bl ${moving.join(',')} --branch ${branch}`);
-  const result = withClaims(root, ids, { branch, from, item, thread: links.thread ?? current?.thread, pr: links.pr }, action);
+  const result = withClaims(root, ids, { branch, from, item, thread: links.thread ?? current?.thread, pr: links.pr, priorityReason: links.priorityReason }, action);
   if (moving.length) console.error(`note: ${moving.join(', ')} moved from ${from} to ${branch}`);
   return result;
 }
 
+// Owner order, 23 Dec 2026: no new claim on everyday work while urgent or Blackbox work is free, unless the reason is given (BL-1269).
+// The reason is kept in the claim and shown in the hourly report. Claims this branch already holds are left alone.
+function requirePriority(root, ids, branch, reason) {
+  const file = path.join(root, 'docs', 'BACKLOG.md');
+  if (!ids.length || !claimsDir(root) || !fs.existsSync(file)) return undefined;
+  const held = new Set(readClaims(root, { ids }).filter((c) => c.state !== 'done' && c.branch === branch).map((c) => c.id));
+  const text = fs.readFileSync(file, 'utf8');
+  const tiers = classify(parseBacklog(text), { text, dependsOn: parseDependencies });
+  const low = ids.filter((id) => !held.has(id) && tiers.get(id)?.tier === 3);
+  if (!low.length) return undefined;
+  const { ready } = buildQueue({ backlogText: text, limit: 1, reserved: heldIds(root, reservedIds(readReservations(root))) });
+  const next = ready[0];
+  if (!next || next.tier === 3) return undefined;
+  requireAllowed(reason?.trim(), `${low.join(', ')} is priority 3 (${TIERS[3].toLowerCase()}), and more urgent work is free. Next: ${next.id}, priority ${next.tier}. `
+    + 'See the list with: factory queue. To take it anyway, say why it cannot wait: --reason "..."');
+  return reason.trim();
+}
+
 const commands = {
   init: [[1], { title: 'value' }, ([item], values, root) => state.init(root, item, values.title)],
-  start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value', executor: 'value' },
+  start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value', executor: 'value', reason: 'value' },
     ([item], values, root) => {
       const links = state.parseLinks(values);
       refuseReserved(root, links?.backlog ?? [], values.executor);
-      return claimed(root, item, links, null, () => state.init(root, item, values.title, { links, stage: values.stage }));
+      const priorityReason = requirePriority(root, links.backlog ?? [], links.branch ?? currentBranch(root), values.reason);
+      return claimed(root, item, { ...links, priorityReason }, null, () => state.init(root, item, values.title, { links, stage: values.stage }));
     }],
   link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value', executor: 'value' },
     ([item], values, root) => {
@@ -215,9 +238,10 @@ function claimCommand(command, args) {
     refuseReserved(root, links.backlog, values.executor);
     const branch = links.branch ?? currentBranch(root);
     requireValid(canClaim(branch), `claim add needs --branch (${branch || 'no branch'} belongs to nobody)`);
-    claim(root, links.backlog, { branch, thread: links.thread, pr: links.pr });
+    const priorityReason = requirePriority(root, links.backlog, branch, values.reason);
+    claim(root, links.backlog, { branch, thread: links.thread, pr: links.pr, priorityReason });
   } else if (command === 'release') releaseClaims(root, state.parseLinks({ bl: values.bl }).backlog ?? [], values.reason);
-  else requireValid(command === 'list', 'Usage: factory claim list [--json] | add --bl BL-1,BL-2 [--branch B] [--thread T] [--pr N] | release --bl BL-1 --reason "why"');
+  else requireValid(command === 'list', 'Usage: factory claim list [--json] | add --bl BL-1,BL-2 [--branch B] [--thread T] [--pr N] [--reason "why it cannot wait"] | release --bl BL-1 --reason "why"');
   const claims = readClaims(root);
   if (values.json) return printJson(claims);
   if (!claims.length) console.log('no claims');
