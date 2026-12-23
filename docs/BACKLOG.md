@@ -1673,4 +1673,5 @@ Checked and found sound (no item): the doctor fix route (allow-list of actions, 
   - [ ] **BL-REV-05** [Should, CI] A failed pre-push run cannot be read as a pass: the words "ready to push" appear only when it passed (PR 1313 was pushed on 23 Dec after a script matched "NOT ready to push").
   - [ ] **BL-REV-06** [Should, CI] The pre-push run fails when a collector changes without its matrix row (rules R1 to R4 and R6). It only failed in CI: 6 runs on 5 branches in a week, 5 of them in one day.
   - [ ] **BL-REV-07** [Must, factory, tokens] The token-budget warning reaches the agent. It was a `systemMessage`, which only the person sees; from 16 to 23 Dec sessions past the hard limit made 97% of the PC's token cost (`tools/factory/usage-report.mjs`).
+  - [ ] **BL-REV-08** [Must, CI, release] The Windows test shards of full CI have room to finish: limit 18 minutes, not 12. The slowest shard took 10 to 11.6 minutes on 23 Dec and the limit cut off the rc.100 promotion run (PR 1391), which nothing retried for over an hour.
   - [ ] **BL-REV-04** [Should, factory] A script without AI groups failed CI runs by cause, incrementally, and lists the causes that repeat.
