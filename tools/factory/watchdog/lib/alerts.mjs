@@ -17,11 +17,14 @@ const REPO = 'abhinavjp/unravis';
 const line = (text, max) => { const s = String(text ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim(); return s.length > max ? `${s.slice(0, max - 3)}...` : s; };
 const recent = (at, now) => { const t = Date.parse(at ?? ''); return Number.isFinite(t) && now - t <= DAY; };
 
-/** The last slot run, when it failed. One event per commit and reason: the same failure at every slot is told once. */
+/** The last slot run, when it failed. One event per reason: the same failure at every slot, also of a newer commit, is told once. */
 export function slotAlerts(status, now) {
   if (status?.outcome !== 'failed' || !recent(status.at, now)) return [];
   const reason = line(status.reason, 160);
-  return [{ id: `slot:${status.gSha ?? ''}:${reason}`, title: 'Unravis release did not go out', text: reason || 'The release slot failed.', url: null }];
+  // Commit ids are not part of the cause. A slot that only waits for a stopped release packet has the cause of that packet's step.
+  const id = `slot:${reason.replace(/\b[0-9a-f]{7,40}\b/gu, '#')}`;
+  const packet = /\brc packet (rc-[\w-]+) .*?needs a person at step ([\w-]+)/u.exec(String(status.reason ?? ''));
+  return [{ id, cause: packet ? `${packet[1]}:${packet[2]}` : id, title: 'Unravis release did not go out', text: reason || 'The release slot failed.', url: null }];
 }
 
 const EPISODE_TITLES = {
@@ -31,7 +34,7 @@ const EPISODE_TITLES = {
 /** Open watchdog episodes that wait for a person. `since` is part of the id, so an episode that closed and came back is told again. */
 export function episodeAlerts(open, now) {
   return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && recent(e.since, now)).map((e) => ({
-    id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class],
+    id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class], cause: /^packet:(rc-[\w-]+:[\w-]+)$/u.exec(e.id)?.[1] ?? e.id, symptom: e.class === 'release-stalled',
     text: line(`${e.id.replace(/^(packet|rcstall|release):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
   }));
 }
@@ -64,14 +67,28 @@ export async function redPullAlerts({ now, exec = run, claims = [] }) {
   });
 }
 
+/** One notification per cause. A release that stopped shows up as the stopped packet step, the failed slot that waits for it and the "no
+ * release for hours" episodes (symptoms). The first item of a cause speaks for it; a symptom only speaks when no cause is known. An item
+ * whose cause was already told is remembered as told too. Another cause is always told. */
+function oneCause(items, seen) {
+  const told = (list) => list.some((i) => Object.hasOwn(seen, i.id));
+  const causes = Map.groupBy(items.filter((i) => !i.symptom), (i) => i.cause ?? i.id);
+  const symptoms = items.filter((i) => i.symptom);
+  const send = [...causes.values()].filter((list) => !told(list)).map((list) => list.find((i) => i.id.startsWith('packet:')) ?? list[0]);
+  const known = items.some((i) => !i.symptom && !i.id.startsWith('pr:') && /^(?:slot:|release:|packet:rc-)/u.test(i.id));
+  if (symptoms.length && !known && !told(symptoms)) send.push(symptoms[0]);
+  return send;
+}
+
 /** Which events are new. The first run (no state yet) only remembers what is already there, so old trouble never arrives as a burst. */
-export function planAlerts(state, items, now) {
+export function planAlerts(state, items, now, { slotPassed = false } = {}) {
   const first = state?.schema !== 1 || !state.seen || typeof state.seen !== 'object' || Array.isArray(state.seen);
   const seen = {};
-  if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP) seen[id] = at;
+  // A release that got through ends the old slot failures: the same reason after it is a new event.
+  if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP && !(slotPassed && id.startsWith('slot:'))) seen[id] = at;
   // What Windows did not show last time goes first, also when its cause is gone by now: the owner still has not heard of it.
   const waiting = !first && Array.isArray(state.waiting) ? state.waiting.filter((i) => i?.id && i.title) : [];
-  const send = first ? [] : [...waiting, ...items.filter((i) => !Object.hasOwn(seen, i.id))];
+  const send = first ? [] : [...waiting, ...oneCause(items, seen)];
   for (const i of items) seen[i.id] ??= new Date(now).toISOString();
   return { send, state: { schema: 1, seen } };
 }
