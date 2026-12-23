@@ -5,6 +5,7 @@
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { visiblePoll } from '../lib/visibility';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
+  import Collections from './BlackboxDoctorCollections.svelte';
   import Folds from './BlackboxDoctorFolds.svelte';
   import Full from './BlackboxDoctorFull.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
@@ -14,9 +15,10 @@
    * "Check this PC": one screen inside the Blackbox status pop-up. It asks the recorder on this PC (read only), says what is wrong in order, does
    * each step for the person after Windows approves it, and checks the result by itself. Prototype: docs/prototypes/blackbox-doctor-journey.
    */
-  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onSignIn, onGuide }: {
+  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onSignIn, onGuide, onArea }: {
     host: string; when: (iso?: string) => string; grantScript?: string; from?: string;
     onDone: () => void; onContinue?: () => void; onRecorder: () => void; onSignIn?: () => void; onGuide?: () => void;
+    onArea: (id: 'redis' | 'mongo') => void;
   } = $props();
 
   const s = doctor.state;
@@ -186,6 +188,7 @@
     {/each}
     {#if !hasProblems && an.admin.length}<Full skipped={an.admin} {now} />{/if}
     <Folds {an} {kept} {hasProblems} {now} />
+    {#if report.collections?.length}<Collections list={report.collections} {onArea} />{/if}
     <div class="dc-foot-note"><button type="button" class="dc-help" data-act="doctor-help" aria-expanded={helpOpen} aria-controls="dc-cover" aria-label={T.coverHelp} onclick={() => { helpOpen = !helpOpen; }}>?</button><span>{T.coverNote(host)}</span></div>
     {#if helpOpen}<p class="dc-helpnote" id="dc-cover">{T.coverHelpText}</p>{/if}
   {/if}

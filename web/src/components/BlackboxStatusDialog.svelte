@@ -399,7 +399,7 @@
     {#if screen && doctorOpen}
       <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' || fromOverviewSql ? 'sql' : 'status'}
         onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(fromOverviewSql ? toSql : back)} onRecorder={() => navigate(screenFor('recorder'))}
-        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
+        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} onArea={(id) => navigate(screenFor(id))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}

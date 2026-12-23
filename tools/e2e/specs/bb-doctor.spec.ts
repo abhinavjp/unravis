@@ -364,3 +364,22 @@ for (const [name, state, full] of FULL_ENDS) {
 }
 
 // covers: data-act=doctor-grant-guide
+
+test('BBDOC-21 the collection list sits under the verdict: a card per fault, a tile per area, and Redis opens its settings (BL-1177)', async ({ page }) => {
+  const c = (cls: string, group: string, state: string, reason: string, fix: string[] = []) => ({ class: cls, group, state, reason, say: `${group} ${reason}`, fix });
+  const collections = [
+    c('redis', 'redis', 'stale_or_failed', 'source-failed', ['unravis-blackbox redis-status']),
+    c('iis-web', 'iisLog', 'observed', 'partial', ['In IIS Manager, open each site, then Logging.']),
+    c('mongo', 'mongo', 'unsupported', 'absent')
+  ];
+  await fake(page, { report: () => json(report(STOPPED, { collections })) });
+  const pop = await open(page, true);
+  const list = pop.locator('[data-doctor-collections]');
+  await expect(list.locator('[data-collect-card]')).toHaveCount(2);
+  await expect(list.locator('[data-act="doctor-tile"]')).toHaveCount(3);
+  await list.locator('[data-act="doctor-tile"][data-area="redis"]').click();
+  await expect(list.locator('[data-collect-panel]')).toBeVisible();
+  await shot(page, 'bbdoc-collections');
+  await list.getByRole('button', { name: 'Open Redis settings' }).first().click();
+  await expect(pop.locator('[data-doctor-collections]')).toHaveCount(0);
+});
