@@ -8,7 +8,7 @@
 # are untidy. It never runs `npm run build` (that rewrites the generated web folders, which must not be in a pull request).
 # Every step prints a start line and a result line (ok, FAILED or SKIPPED with the reason) and the run ends with a summary of all of
 # them, so a run that stopped early cannot look like one that passed (helpers in tools/ci/prepush-lib.sh). Step 8 and the desktop
-# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 10 minutes
+# packages in step 9 take the machine-wide desktop-first-instance lock: it reports the holder every 30 s and fails after 45 minutes
 # (PREPUSH_LOCK_WAIT_SECS, PREPUSH_LOCK_PROGRESS_SECS; docs/ci/THREAD-GATE.md).
 set -uo pipefail
 
