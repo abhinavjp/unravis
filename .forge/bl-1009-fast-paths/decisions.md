@@ -55,7 +55,7 @@ Kind: Confirm.
 
 The agent may ask for `raw` (real readings), `auto` (Unravis chooses: summaries for a long window, real readings for a short one; this is the default), or a whole number of minutes from 1 to 60, which is what the requirements document asks for and includes the BL-1009 words (recommended: on a long window the summary gives the same count, lowest, highest and average as the real readings, so the default only makes long reads faster).
 Blocks: the words the tools show for choosing summary or real readings ([P-09] to [P-12]).
-Your answer: ____ (type "go ahead", or B for only `raw` and `minute`, or C for default `raw`). Status: open.
+Your answer: C: every reading (raw) stays the default; per-minute summaries only when a caller asks for auto or 1 to 60 minutes; the charts and the tool text ask for auto on long windows. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHUiZw1FzDVFPtdnVd1soVn9, decision page ws3 round 2). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: option A above is built. Changing later costs a new build and a new contract section.
 
 ## D-3 What does "still running" look like?
@@ -64,7 +64,7 @@ Kind: Confirm.
 
 When one read would be too big to answer at once, Unravis answers "still reading, ask again in N seconds" with a number to ask again with (today the agent just waits), built now on the dashboard route (recommended), only for callers that ask for it so the charts keep working as they do today; the other ways are to wait for a separate backlog item (BL-388) or to have no such answer.
 Blocks: the "still reading" answer ([P-13], [P-14]).
-Your answer: ____ (type "go ahead", or B to wait for BL-388, or C for none). Status: open.
+Your answer: None (changed): no "still reading" answer is built; the chart-data read keeps answering with what fits and says how far it got. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: A is built. Changing later costs a new build.
 
 ## D-4 Build per-minute audit summaries or two audit comparisons at once?
@@ -84,7 +84,7 @@ Today the agent's first look at an incident (audit data, server data and SQL for
 Recommendation: A, because BL-1009 says "measure, then fix numbers".
 What you lose if you say A: nothing is built for the audit half now. If that part is slow, the agent's first look stays slower than 60 seconds until a new item is built from the measured numbers.
 Blocks: nothing is held now; it decides only whether a new backlog item is added after the live measurement ([P-19]).
-Your answer: ____ (type A, B or C). Status: open.
+Your answer: A: nothing new built for audit reads now; measure the audit part of the agent's first look first. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 If you do not answer: A. Nothing is built for the audit half; the numbers are measured and shown to you. Changing later costs nothing now (it becomes a new item).
 
 ## D-5 Should Unravis cut a long list of audit sources into groups of 8?
@@ -93,7 +93,7 @@ Kind: Confirm.
 
 The audit tools take at most 8 sources in one call and about 30 Live sources exist, so Unravis cuts a long list of source names into groups of 8 on the same compare call, runs them one after another (never two audit queries at once), and shows each group as its own comparison with its own result number (recommended); the other ways are a new tool for batches, or leaving the cutting to the agent as today (not checked yet whether each audit source has a name the agent can use as written; the builder reads that code first and tells you if this option has to change).
 Blocks: whether the agent can send a long list of audit sources in one call ([P-15], [P-16]).
-Your answer: ____ (type "go ahead", or B for a new tool, or C to leave it as today). Status: open.
+Your answer: A new option (plan, don't run): with more than 8 audit sources the tool plans the groups and refuses before any query, returning the groups for the agent to run one call at a time. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: A is built, after the "still running" answer of D-3 because it uses the same ticket. Changing later costs a new build.
 
 ## D-6 Do per-process lists go into the per-minute summary?
@@ -102,7 +102,7 @@ Kind: Confirm.
 
 No: the charts keep a top-8 list of processes by CPU, memory and private bytes, and a summary of every process name would be the biggest part of a per-minute summary, so a long-window chart says "Zoom in for the process list" (recommended; the other way keeps the top 8 processes per minute, with about three times more figures).
 Blocks: whether the process panel works on long windows and how big the summaries are ([P-03]).
-Your answer: ____ (type "go ahead", or B for top 8 per minute). Status: open.
+Your answer: A new option: no per-minute process lines; each hourly summary keeps a small busiest-processes list (about top 8 by peak CPU and top 5 by memory). Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 If you do not answer: A is built. Changing later costs a new build (the recorder rebuilds the summaries).
 
 ## Waits for the prototype (BL-1011 round, rc.85), not decided here

@@ -45,7 +45,7 @@ Kind: Confirm.
 
 Add a service by its exact short name only (as `sc query` shows it, at most 8 added, with `unravis-blackbox config set services.watch add <name>`), not by a name ending in `*` that matches many services (recommended; a `*` name could swell the lane past the 16-row cap).
 Blocks: how the add command checks a name ([P-01], [P-08]).
-Your answer: ____ (type A for exact names, or B to also allow `*`). Status: open.
+Your answer: A: add a service by its exact short name only, at most 8 added; IIS site names are a separate follow-up. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 If you do not answer: exact names only are built. Changing later costs a new build (a `*` name is a separate backlog item, BL-1008c).
 
 ## D-3 Write every reading, or only changes
