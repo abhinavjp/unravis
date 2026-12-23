@@ -95,3 +95,14 @@ All four findings of the second review are closed. The third review did not appr
 What the secret check is for: it stops accidental leaks. A worker that wants to leak a value can split it over two lines, and no pattern finds that; the worker account has no secrets to leak.
 
 Known cost: of 95 earlier pull requests without merge commits or blocked paths, 19 would be refused, 10 for ordinary text such as `key :=` and 9 for lines over 16 KB (mostly `followups.golden`). This fails safe. Make the reason name the file and line before the worker is switched on.
+
+## Fourth review (delta `5c884ec35..e65d7fa94`): approved, code only
+
+No High or Medium findings. This approves the code at that commit. It does not switch the feature on, and `isolation-review.json` was not written.
+
+- **Low, open:** `.gitattributes` with `filter=lfs` plus a pointer file still passes. The worker chooses the object ID, never the server; the
+  effect is a checkout that fails and content the check cannot see. Later fix: refuse added lines that start with
+  `version https://git-lfs.github.com/spec/`, or `filter=` in `.gitattributes`.
+- **Before switching on:** a refusal should name the file and line. A change to a module the reviewed files import, to `lib/control.mjs` or to
+  `jobs.mjs` does not invalidate the review record by itself: treat such a change as needing a new review.
+- **Not checked:** a real restricted account, the installer, real GitHub, and LFS servers that ask for a login.
