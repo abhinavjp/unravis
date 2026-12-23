@@ -38,6 +38,8 @@ assert.match(after, /fail "completeness: /);
 assert.match(after, /check-button-coverage\.mjs >/);
 assert.match(after, /check-button-coverage\.mjs --check-allow --base "\$base"/);
 assert.match(after, /fail "button coverage: /);
+assert.match(after, /check-scope-own\.mjs --base "\$base"/);
+assert.match(after, /fail "release list: /);
 
 // 1b. BL-1260: every check that waits for no lock and no slot runs before the first step that does, and a failure there ends the run first.
 const at = (text) => { const i = src.indexOf(text); assert.ok(i > 0, `prepush.sh has no ${text}`); return i; };
