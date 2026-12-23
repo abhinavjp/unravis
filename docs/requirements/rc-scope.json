@@ -1986,7 +1986,19 @@
    "at": "2026-12-23",
    "note": "Declared at the rc.101 freeze by tools/release/rc-roll.mjs: no owner-approved item; unfinished items were carried forward (deferrals)."
   },
-  "items": [],
+  "items": [
+   {
+    "id": "BL-1306",
+    "title": "A CASE-heavy statement can no longer hang the SQL service",
+    "owner": "Verification",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXLRRVM8LRX4s4PyMQyRbiV",
+    "approvedWords": "Prioritise urgent bugs, security, data integrity, recorder performance",
+    "markers": [
+     "querytext.callWithBareWord"
+    ],
+    "note": "Fix proven in a SQL Server container and by test; not yet on a real Windows recorder."
+   }
+  ],
   "deferrals": [
    {
     "id": "BL-1141",
