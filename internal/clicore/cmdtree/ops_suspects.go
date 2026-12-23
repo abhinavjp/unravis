@@ -3,7 +3,6 @@ package cmdtree
 import (
 	"context"
 	"regexp"
-	"slices"
 	"sort"
 	"time"
 
@@ -27,8 +26,8 @@ const opsSuspectsMaxWindow = 6 * time.Hour
 
 const opsSuspectsNote = "A named suspect is a place to look, never a proven cause. ruled_out means what the suspect needs was read in full and showed nothing; missing or partial data is cannot_tell. links are named suspects seen in the same minute."
 
-// A query fingerprint, a number or an event id is printed whatever collection it came from. Other keys of a collection that names
-// things on the host (correlate.HostText) need --include-text.
+// A key this program shapes (a query fingerprint, a number, an event id) is printed whatever it is; a name the host wrote
+// (correlate's HostKey and HostSay) needs --include-text.
 var opsSuspectKeyRe = regexp.MustCompile(`^(0x[0-9A-Fa-f]{1,32}|[0-9]{1,10}|slowio|WAS [0-9]{1,5})$`)
 
 type opsSuspectEvidence struct {
@@ -229,12 +228,12 @@ func opsSuspectOut(s correlate.Suspect, includeText bool, untrusted, left *bool)
 	if s.FirstSeen != nil {
 		o.FirstSeen = s.FirstSeen.UTC().Format(time.RFC3339)
 	}
-	o.Key, o.KeyText = opsSuspectText(s.Key, !slices.ContainsFunc(s.Collections, correlate.HostText) || opsSuspectKeyRe.MatchString(s.Key), includeText, untrusted, left)
+	o.Key, o.KeyText = opsSuspectText(s.Key, !s.HostKey || opsSuspectKeyRe.MatchString(s.Key), includeText, untrusted, left)
 	for _, e := range s.Evidence {
 		x := opsSuspectEvidence{T: e.T.UTC().Format(time.RFC3339), Collection: e.Collection}
-		x.Key, x.KeyText = opsSuspectText(e.Key, !correlate.HostText(e.Collection) || opsSuspectKeyRe.MatchString(e.Key), includeText, untrusted, left)
+		x.Key, x.KeyText = opsSuspectText(e.Key, !e.HostKey || opsSuspectKeyRe.MatchString(e.Key), includeText, untrusted, left)
 		// A server change quotes the old and new value, which the host wrote; every other sentence is the program's own with numbers.
-		x.Say, x.SayText = opsSuspectText(e.Say, e.Collection != "facts", includeText, untrusted, left)
+		x.Say, x.SayText = opsSuspectText(e.Say, !e.HostSay, includeText, untrusted, left)
 		o.Evidence = append(o.Evidence, x)
 	}
 	return o
