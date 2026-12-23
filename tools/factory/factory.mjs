@@ -88,10 +88,10 @@ function claimed(root, item, links, current, action) {
 
 // Owner order, 23 Dec 2026: no new claim on everyday work while urgent or Blackbox work is free, unless the reason is given (BL-1269).
 // The reason is kept in the claim and shown in the hourly report. Claims this branch already holds are left alone.
-function requirePriority(root, ids, branch, reason) {
+function requirePriority(root, ids, branch, reason, movedFrom = null) {
   const file = path.join(root, 'docs', 'BACKLOG.md');
   if (!ids.length || !claimsDir(root) || !fs.existsSync(file)) return undefined;
-  const held = new Set(readClaims(root, { ids }).filter((c) => c.state !== 'done' && c.branch === branch).map((c) => c.id));
+  const held = new Set(readClaims(root, { ids }).filter((c) => c.state !== 'done' && (c.branch === branch || (movedFrom && c.branch === movedFrom))).map((c) => c.id));
   const text = fs.readFileSync(file, 'utf8');
   const tiers = classify(parseBacklog(text), { text, dependsOn: parseDependencies });
   const low = ids.filter((id) => !held.has(id) && tiers.get(id)?.tier === 3);
@@ -113,11 +113,13 @@ const commands = {
       const priorityReason = requirePriority(root, links.backlog ?? [], links.branch ?? currentBranch(root), values.reason);
       return claimed(root, item, { ...links, priorityReason }, null, () => state.init(root, item, values.title, { links, stage: values.stage }));
     }],
-  link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value', executor: 'value' },
+  link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value', executor: 'value', reason: 'value' },
     ([item], values, root) => {
       const links = state.parseLinks(values);
       refuseReserved(root, links?.backlog ?? [], values.executor);
-      return claimed(root, item, links, linksOf(root, item), () => state.link(root, item, links));
+      const old = linksOf(root, item);
+      const priorityReason = requirePriority(root, links?.backlog ?? [], links?.branch ?? old?.branch ?? currentBranch(root), values.reason, old?.branch);
+      return claimed(root, item, { ...links, priorityReason }, old, () => state.link(root, item, links));
     }],
   gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],
   advance: [[1], {}, ([item], _, root) => state.advance(root, item)],

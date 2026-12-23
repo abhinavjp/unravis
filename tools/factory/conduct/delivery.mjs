@@ -49,13 +49,18 @@ export function releaseState({ tag, slot, packets, durations, nextRun, now, note
   const status = slot?.status ?? null;
   const at = Date.parse(status?.at);
   const packet = packets.filter((p) => p.version === version && !p.completed && p.supersededAt === null).sort((a, b) => b.frozenAt - a.frozenAt)[0];
-  const out = { latest: tag, next: version, sha: SHA.test(status?.gSha) ? status.gSha : null, frozen: Boolean(packet), blockers: [], nextAttempt: nextRun ?? null };
+  // A frozen release is read from its own packet: later slot runs overwrite status.json. A slot that froze or released has done its part, so with
+  // no packet open for the next version its commit belongs to the release before.
+  const past = status?.outcome === 'frozen' || status?.outcome === 'released';
+  const sha = packet ? packet.sha : past ? null : status?.gSha;
+  const out = { latest: tag, next: version, sha: SHA.test(sha) ? sha : null, frozen: Boolean(packet), blockers: [], nextAttempt: nextRun ?? null };
   if (packet) {
     out.stage = `frozen at ${uae(packet.frozenAt)}, now ${STEP_TEXT[packet.step] ?? packet.step}`;
     if (packet.stopped) out.blockers.push('the release was stopped by hand');
     if (packet.status === 'escalated') out.blockers.push(`the ${packet.step} step stopped: ${short(packet.reason)}`);
   } else if (status?.outcome === 'running' && now - at < SLOT_FRESH) out.stage = `preparing since ${uae(at)}: checks, release notes, then freeze${notesPr ? `; the notes are in pull request #${notesPr}` : ''}`;
   else if (status?.outcome === 'running') { out.stage = 'unknown'; out.blockers.push(`the last attempt has said "running" since ${uae(at)}`); }
+  else if (past) out.stage = 'not started; the one before it is finished with the slot';
   else if (status) { out.stage = `not started; the last attempt at ${uae(at)} ended as ${status.outcome}`; out.blockers.push(short(status.reason)); }
   else out.stage = 'unknown';
 
@@ -113,7 +118,7 @@ export async function readDelivery({ root, factory, now, run, tag, ref = 'HEAD' 
   const claims = await attempt(() => (claimsDir(root) ? readClaims(root) : null)); // no store is unknown, not "nobody"
   const progress = text ? await attempt(() => tierProgress({ text, released, claims })) : null;
   // What the release carries: items ticked since the last tag, and merged pull requests, at the commit the slot works on.
-  if (release?.latest) {
+  if (release?.latest && (release.sha || !release.frozen)) {
     const at = release.sha ?? ref;
     release.pulls = await attempt(async () => (await git('log', `${tag}..${at}`, '--merges', '--format=%s')).split('\n')
       .map((s) => /^Merge pull request #(\d+) /u.exec(s)?.[1]).filter(Boolean).map(Number));

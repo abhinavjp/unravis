@@ -174,7 +174,7 @@ export function rcPackets(packetsDir, jobsDir) {
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
     out.push({
-      id, version: String(packet.rcCadence.version ?? ''), step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
+      id, version: String(packet.rcCadence.version ?? ''), sha: packet.rcCadence.sha ?? null, step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
       stopped: fs.existsSync(path.join(dir, 'stop')), completed: Boolean(progress?.completedAt), frozenAt,
       supersededAt: progress?.supersededAt ? time(progress.supersededAt) : null,
       lastProgress: Math.max(0, ...times.filter((t) => t !== null)) || null,

@@ -53,6 +53,20 @@ test('a failed attempt is what holds the release', () => {
   assert.equal(r.eta.from, now + 3 * H);
 });
 
+test('a frozen release is read from its own packet, not from a later slot run', () => {
+  const own = 'b'.repeat(40);
+  assert.equal(state({ slot: slot('skipped', -1), packets: [packet({ sha: own })] }).sha, own);
+  assert.equal(state({ slot: slot('skipped', -1), packets: [packet()] }).sha, null);
+});
+
+test('right after a release, the slot that froze it neither holds the next one nor gives its contents', () => {
+  for (const outcome of ['frozen', 'released']) {
+    const r = state({ slot: slot(outcome, -1, 'froze it as v0.1.0-rc.99') });
+    assert.deepEqual([r.sha, r.frozen, r.blockers], [null, false, []]);
+    assert.match(r.stage, /^not started/u);
+  }
+});
+
 test('an attempt that has said running for hours is not believed', () => {
   const r = state({ slot: slot('running', -5) });
   assert.equal(r.stage, 'unknown');
