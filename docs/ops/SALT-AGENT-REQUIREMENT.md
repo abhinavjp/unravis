@@ -60,6 +60,8 @@ BL-1211 adds an eighth, `unravis.history` (table revision 2026-12-18.1): it runs
 
 `unravis.doctor` (table revision 2026-12-22.1, BL-1100) is the Salt read verb of the Blackbox doctor: it takes no argument and runs `ops doctor`, which runs the doctor inside `unravis.exe` (it never starts `unravis-blackbox.exe`). The answer holds only the doctor's fixed words, no facts or account names. Add `unravis.doctor` to the allowed functions before calling it. It needs an installed `unravis.exe` that has `ops doctor`.
 
+`unravis.suspects` (table revision 2026-12-23.1, BL-1178) runs `ops suspects`: it takes `from_utc` and `to_utc` (the incident window, at most 6 hours) and answers which suspects the server's own recording names, rules out or cannot tell, without names written by the server. Add `unravis.suspects` to the allowed functions before calling it. It needs an installed `unravis.exe` that has `ops suspects`.
+
 Use UTC times of the form `2026-12-06T10:00:00Z` for `from_utc` and `to_utc`. `blackbox` takes `group` (one name or up to four names from a fixed list) and the true/false flags `events` and `summary`. `audit` takes `source`. `case` takes `action` (`list`, `show`, `series`, or `events`) and `case_id` for calls that read one case.
 
 `coverage`, `blackbox`, `audit`, `case series`, `case events`, and `live` need both `from_utc` and `to_utc`. The module passes them as `--from` and `--to`. `version`, `case list`, and `case show` refuse either time with `bad_value`. The module runs `ops version --json` to read the version.
