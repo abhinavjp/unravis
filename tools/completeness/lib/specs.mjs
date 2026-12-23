@@ -8,7 +8,8 @@ import { escapeRegExp, mentions, specKind } from './backlog.mjs';
 
 export const cacheFile = join(tmpdir(), 'unravis-completeness-cache.json');
 // One named spec file can hold a dozen browser tests: BBST-1 needs 52 s on a quiet PC and went over the old 90 s limit on a busy one, which
-// stopped rc.99 after its promotion. The limit is for a hang, not for speed. Go gets less, so its own report (which test hung) comes first.
+// stopped rc.99 after its promotion. The limit is for a hang, not for speed. Go gets less, so it normally
+// stops first and prints its own report.
 export const SPEC_TIMEOUT_SECONDS = 300;
 export const GO_TIMEOUT_SECONDS = 240;
 export const TIMED_OUT = `timed out after ${SPEC_TIMEOUT_SECONDS} seconds`;
@@ -219,6 +220,12 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
   const cache = readCache(file);
   const changes = changedDigest(repository.changedFiles(), (path) => repository.bytes(path));
   const updates = {};
+  // Saved at once, not at the end: a run cut off by its caller's limit keeps the passes it already has.
+  // A cache that cannot be written (Windows refuses a rename while another run reads the file) costs time later, never the verdict.
+  const remember = (key) => {
+    updates[key] = 'passed';
+    try { saveCache({ [key]: 'passed' }, file); } catch (error) { console.error('completeness cache not saved: ' + error.message); }
+  };
   const verdicts = new Map();
   const first = [];
   for (const [id, plan] of plans) {
@@ -228,7 +235,7 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
       const run = normalize(runner(plan, repository.diskRoot()));
       verdict = run.verdict;
       // Only a pass is remembered: a failure or timeout may be the machine's (no demo app, a busy PC), so it is run again next time.
-      if (verdict === 'passed') updates[key] = verdict;
+      if (verdict === 'passed') remember(key);
       else if (retryable(run)) { first.push({ id, plan, key, run }); continue; }
     }
     if (verdict) verdicts.set(id, verdict);
@@ -239,18 +246,17 @@ export function testVerdicts(plans, repository, { execute, useCache, runner = ru
   if (systemic) evidence.environmentSuspected = { failed: first.length, commonFirstLine: commonFirstLine(first.map((f) => f.run)) };
   for (const { id, plan, key, run } of first) {
     if (systemic) {
-      verdicts.set(id, 'failed; environment suspected (' + first.length + ' specs failed in this run, common first line: '
+      verdicts.set(id, run.verdict + '; environment suspected (' + first.length + ' specs failed in this run, common first line: '
         + evidence.environmentSuspected.commonFirstLine + ')\n' + withTail(run).split('\n').slice(1).join('\n'));
       continue;
     }
     const retry = normalize(runner(plan, repository.diskRoot()));
     if (retry.verdict === 'passed') {
-      updates[key] = 'passed';
+      remember(key);
       verdicts.set(id, 'passed');
       evidence.passedOnRetry.push({ id, firstFailure: run.verdict, tail: run.tail ?? '' });
     } else verdicts.set(id, withTail(retry.tail ? retry : { ...retry, tail: run.tail }).replace(/\n$/, ''));
   }
   Object.defineProperty(verdicts, 'evidence', { value: evidence });
-  if (Object.keys(updates).length) saveCache(updates, file);
   return verdicts;
 }

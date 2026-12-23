@@ -230,6 +230,18 @@ try {
   assert.match(systemic.get('BL-10'), /^failed; environment suspected \(6 specs failed.*go: toolchain not available/);
   assert.deepEqual(systemic.evidence.environmentSuspected, { failed: 6, commonFirstLine: 'go: toolchain not available' });
   assert.equal(systemic.evidence.passedOnRetry.length, 0);
+  // Timeouts count towards the group rule and are named in it.
+  const allSlow = testVerdicts(many, fakeRepository, { ...options, file: join(root, 'all-slow-cache.json'), runner: () => ({ verdict: TIMED_OUT }) });
+  assert.ok(allSlow.get('BL-10').startsWith(TIMED_OUT + '; environment suspected (6 specs failed'));
+  // A run cut off half way keeps the passes it already has.
+  const cutFile = join(root, 'cut-cache.json');
+  let started = 0;
+  const other = { ...pwPlan, names: ['another test'], args: [...pwPlan.args, 'another'] };
+  assert.throws(() => testVerdicts([['BL-10', pwPlan], ['BL-11', other]], fakeRepository, { ...options, file: cutFile,
+    runner: () => { if (started++) throw new Error('killed'); return 'passed'; } }), /killed/);
+  assert.equal(testVerdicts([['BL-10', pwPlan]], fakeRepository, { ...options, execute: false, useCache: true, file: cutFile }).get('BL-10'), 'passed');
+  // A cache that cannot be written does not change the verdict.
+  assert.equal(testVerdicts([['BL-10', pwPlan]], fakeRepository, { ...options, file: join(root, 'no-such-folder', 'cache.json'), runner: () => 'passed' }).get('BL-10'), 'passed');
   // Exactly 5 failures are still retried individually.
   let fiveRuns = 0;
   testVerdicts(many.slice(0, 5), fakeRepository, { ...options, file: join(root, 'five-cache.json'),
