@@ -54,16 +54,28 @@ func twoCalls(first, second string) fakeScript {
 	}
 }
 
+// secondAnswered waits until the worker has an answer. In a run of twoCalls whose first call waits here that is the answer to the second
+// call, so the first one is recorded as the last to finish: the finish number is given before the answer is sent.
+func (e *env) secondAnswered() {
+	w := e.sp.worker(0)
+	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		w.mu.Lock()
+		n := len(w.answered)
+		w.mu.Unlock()
+		if n > 0 {
+			return
+		}
+	}
+	e.t.Error("the second call was not answered")
+}
+
 // The recorded answers come back in the order in which the calls finished, not in the order in which they were made, and no tool runs.
 func TestReplayGivesTheRecordedAnswersInTheRecordedOrder(t *testing.T) {
-	secondDone := make(chan struct{})
 	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"), func(e *env) {
 		e.hosts = func(HostScope) Host {
 			return hostFunc(func(_ context.Context, tool string, _ json.RawMessage) ([]byte, bool) {
 				if tool == "audit_get_guide" {
-					<-secondDone // the first call ends last
-				} else {
-					defer close(secondDone)
+					e.secondAnswered() // the first call ends last
 				}
 				return []byte(`{"tool":"` + tool + `"}`), false
 			})
@@ -329,14 +341,11 @@ func TestReplayOfAnotherWorkerToolsAndRecord(t *testing.T) {
 
 // A script that waits for an answer the record gives only after a call it does not make must not hold a slot for two minutes.
 func TestReplayThatWaitsForEverEndsSoon(t *testing.T) {
-	first := make(chan struct{})
 	e := newEnv(t, twoCalls("audit_get_guide", "audit_list_sources"), func(e *env) {
 		e.hosts = func(HostScope) Host {
 			return hostFunc(func(_ context.Context, tool string, _ json.RawMessage) ([]byte, bool) {
 				if tool == "audit_get_guide" {
-					<-first // ends last
-				} else {
-					defer close(first)
+					e.secondAnswered() // the first call ends last
 				}
 				return []byte(`{}`), false
 			})
