@@ -4,6 +4,7 @@
   {"step": "Run as administrator: unravis-blackbox start", "action": "start-recorder"},
   {"step": "Run as administrator: net stop UnravisBlackbox", "action": ""},
   {"step": "Run as administrator: net stop UnravisBlackboxSql", "action": ""},
+  {"step": "Run as administrator: net start UnravisBlackboxSql", "action": ""},
   {"step": "unravis-blackbox doctor (wait a few seconds and check again)", "action": ""},
   {"step": "Run as administrator: sc.exe config UnravisBlackbox start= auto", "action": "repair-service"},
   {"step": "Run as administrator: sc.exe failure UnravisBlackbox reset= 86400 actions= restart/5000/restart/15000/restart/60000", "action": "repair-service"},

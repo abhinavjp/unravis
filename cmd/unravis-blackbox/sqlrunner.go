@@ -130,6 +130,10 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 		log("sql: " + bbsql.CodeFolder)
 		return err
 	}
+	// The settings-fallback marker is written or removed only in a folder the check above accepted.
+	if perr := blackbox.PublishSQLSettingsFallback(o.Config.Folder, o.FellBack); perr != nil {
+		log("sql: settings-fallback-mark")
+	}
 	// The pending-file grace is deliberately skipped (a negative grace = none). The grace exists so a second copy that is
 	// still running is not swept; here there is no second copy: the Service Control Manager refuses to start a second
 	// instance of a service that is already running, and CheckFolderAccess above already refused any process that is not
@@ -190,7 +194,8 @@ func runSQLServiceLoopWith(ctx context.Context, o sqlRunOptions, hooks sqlLoopHo
 	}
 	// Query text that was kept while it was on is deleted at start once it is off (names matched exactly, links never followed). It runs
 	// before the login is read, so a login that cannot be read never keeps old text on disk. A failure is not fatal and logs nothing.
-	if sqlQueryTextChars(o.Config) == 0 {
+	// A fallback start has text off only because the settings could not be read, so it keeps what is there.
+	if sqlQueryTextChars(o.Config) == 0 && !o.FellBack {
 		_ = blackbox.PurgeSQLQueryText(o.Dir)
 	}
 	conn, err := sqlConnFor(o.Dir, o.Config.Probe, loginProtector)

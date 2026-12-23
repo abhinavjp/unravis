@@ -37,6 +37,9 @@ type StartSettings struct {
 	Config     Config
 	FellBackTo string
 	LoadErr    error
+	// SecureCopy, when set, runs after PromoteWhenHealthy kept the settings: the write replaces the file, which drops the SQL service's read
+	// entry (BL-1104). It runs even when the bytes were the same, so a copy kept by an older version gets the entry too.
+	SecureCopy func() error
 }
 
 // LoadStartSettings loads the startup settings from path using
@@ -139,11 +142,41 @@ func (s StartSettings) PromoteWhenHealthy(path string, after time.Duration, runn
 				msg += " " + reason
 			}
 			report(msg)
+			return
 		}
+		s.secureCopy(report)
 	})
 	return func() {
 		t.Stop()
 	}
+}
+
+// secureCopy runs SecureCopy and reports a failure as a fixed sentence.
+func (s StartSettings) secureCopy(report func(string)) {
+	if s.SecureCopy == nil {
+		return
+	}
+	if err := s.SecureCopy(); err != nil && report != nil {
+		report("The SQL service could not be given read access to the last settings that worked.")
+	}
+}
+
+// KeepFirstCopy makes the last-known-good copy when there is none yet and secures the one that is there. It does nothing on a fallback start.
+func (s StartSettings) KeepFirstCopy(path string, report func(string)) {
+	if s.FellBackTo != "" {
+		return
+	}
+	if _, err := EnsureLastKnownGood(path, s.Config); err != nil {
+		if report != nil {
+			msg := "The settings that worked could not be kept as a copy (last-known-good)."
+			if reason := PlainReason(err); reason != "" {
+				msg += " " + reason
+			}
+			report(msg)
+		}
+		return
+	}
+	s.secureCopy(report)
 }
 
 // LoadConfigWithFallback loads the settings file at path, retrying the primary
@@ -216,6 +249,17 @@ func WriteLastKnownGood(path string, cfg Config) error {
 		return nil
 	}
 	return writeFileAtomic(lkgPath, data, 0o644)
+}
+
+// writeLastKnownGood is a variable only so a test can make the write fail.
+var writeLastKnownGood = WriteLastKnownGood
+
+// replaceLastKnownGood keeps settings that were just saved as the last-known-good copy. When that fails the old copy is deleted: it holds the
+// settings the person just changed, and a later fallback must not bring them back.
+func replaceLastKnownGood(path string, cfg Config) {
+	if writeLastKnownGood(path, cfg) != nil {
+		_ = os.Remove(path + LastKnownGoodSuffix)
+	}
 }
 
 // SettingsFallbackDetail returns the fixed event detail sentence for the given
