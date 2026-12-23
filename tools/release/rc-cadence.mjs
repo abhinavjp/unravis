@@ -228,14 +228,14 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
     // One tooling script with a time limit. At the limit everything it started ends with it (spawnSync's own timeout ends pwsh only and leaves its
     // builds and test browsers running), then its work tree is removed, because the script can no longer do that itself.
     pwshWithin: async (script, args, limitMs, workTree) => {
+      const { killTree } = await import(pathToFileURL(path.join(toolingRoot, 'tools', 'factory', 'watchdog', 'lib', 'jobs.mjs')).href);
       const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(toolingRoot, script), ...args],
         { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env, detached: process.platform !== 'win32' });
       let timedOut = false; let stopped = true; let timer;
-      const { killTree } = await import(pathToFileURL(path.join(toolingRoot, 'tools', 'factory', 'watchdog', 'lib', 'jobs.mjs')).href);
       const code = await new Promise((resolve) => {
         child.once('error', () => resolve(127));
         child.once('exit', (status) => resolve(status ?? 1));
-        timer = setTimeout(() => { timedOut = true; stopped = killTree(child.pid); if (!stopped) resolve(1); }, limitMs);
+        timer = setTimeout(() => { timedOut = true; stopped = killTree(child.pid); if (!stopped) { child.unref(); resolve(1); } }, limitMs);
       });
       clearTimeout(timer);
       if (timedOut && workTree) {
