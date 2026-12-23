@@ -6,7 +6,7 @@ import (
 )
 
 // BL-1008 P-02: the group records installed watched services, keeps one that was removed, and names a missing owner one.
-func TestServicesGroupReadsWatchedServices(t *testing.T) {
+func TestBL1008ServicesGroupReadsWatchedServices(t *testing.T) {
 	old := listServiceRows
 	defer func() { listServiceRows = old }()
 	rows := []serviceRow{{Name: "W3SVC", State: 4, PID: 10}, {Name: "Spooler", State: 4, PID: 40}, {Name: "MyApi", State: 1, ExitCode: 1067}}

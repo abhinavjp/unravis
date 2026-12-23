@@ -397,7 +397,7 @@ func (f pgFileInfo) Sys() any           { return nil }
 // is more than an owner usually adds and well under the cap of 50.
 func (e *pgEnv) appendHTTPErr(t *testing.T) {
 	t.Helper()
-	f, err := os.OpenFile(e.httpErrLog, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // a temporary test file
+	f, err := os.OpenFile(e.httpErrLog, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
