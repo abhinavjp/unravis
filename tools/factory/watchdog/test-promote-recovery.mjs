@@ -30,7 +30,9 @@ function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promote-recovery-'));
   const s = { dir, state: path.join(dir, 'factory'), work: path.join(dir, 'work'), rcslotDir: path.join(dir, 'rcslot'), ciStore: path.join(dir, 'ci', 'store'),
     asked: 0, verdict: { verdict: 'rearm', reason: 'the build is green' }, base: Date.now(), extra: {} };
-  s.jobsDir = path.join(s.state, 'jobs'); s.packetsDir = path.join(s.state, 'packets'); s.runtimeRoot = path.join(s.state, 'runtime');
+  // Not beside the packets: a job's supervisor advances the packets it finds beside its jobs, with the real checks, and would race with this
+  // test's own passes (it won on Linux). That event is tested in test-continuity.mjs.
+  s.jobsDir = path.join(dir, 'apart', 'jobs'); s.packetsDir = path.join(s.state, 'packets'); s.runtimeRoot = path.join(s.state, 'runtime');
   for (const d of [s.work, s.rcslotDir, s.ciStore, path.join(s.runtimeRoot, 'tools', 'release')]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(s.rcslotDir, 'rc-auto.json'), JSON.stringify({ enabled: true, mode: 'packet' }));
   // The stand-in release script: each promote run takes the next exit code from exits.json.
@@ -43,8 +45,9 @@ const code = exits.shift() ?? 0; fs.writeFileSync('exits.json', JSON.stringify(e
 console.log('promote exits ' + code); process.exit(code);`);
   s.pass = (now = Date.now(), extra = {}) => advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now, act: true, starts: new Map(), delays: [0, 0, 0], staleMs: 48 * HOUR,
     startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { running: async () => false, probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, ...s.extra }, ...extra });
-  /** A pass every hour, as a running PC makes them more often. Returns the last pass. */
-  s.hourly = async (from, to) => { let last; for (let h = from; h <= to; h++) last = await s.pass(Date.now() + h * HOUR); return last; };
+  /** A pass every hour, as a running PC makes them more often. Returns the last pass. The stopped run is known to be gone: a process list that
+   *  could not be read on a busy PC would cost one of these hours. */
+  s.hourly = async (from, to) => { let last; s.extra = { ...s.extra, lookup: async () => new Map() }; for (let h = from; h <= to; h++) last = await s.pass(Date.now() + h * HOUR); return last; };
   s.exits = (...codes) => fs.writeFileSync(path.join(s.work, 'exits.json'), JSON.stringify(codes));
   s.progress = (id) => readJson(path.join(s.packetsDir, id, 'progress.json'));
   s.promote = (id) => s.progress(id).steps.promote;
