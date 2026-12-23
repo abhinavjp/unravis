@@ -2478,7 +2478,7 @@ function Get-WhatsNewWatchDecision([int]$WaitingNotes, [int]$OpenNotesPullReques
     return [pscustomobject]@{ Run = $true; Reason = "$WaitingNotes note file(s) are waiting and nothing else is preparing them." }
 }
 
-# A completeness PASS is remembered per exact tree, because Prepare-WhatsNew, Promote-Develop and Release each ask the same question (release mode,
+# A completeness PASS is remembered per exact tree, because Promote-Develop and Release each ask the same question (release mode,
 # every item's test run) and the answer cannot differ while nothing changed. A pass is reused only when ALL of this is the same: the committed tree
 # (git tree hash), the commit date the feature-group rule reads as "today", the node and go versions, and the demo exe a person supplied; the work
 # tree must be clean (a dirty or untracked file means the tree hash does not describe what the check would read); and it is under

@@ -73,6 +73,10 @@ test('a branch that was only behind develop is counted apart from failed checks'
   assert.equal(lines.filter((l) => /behind develop: 4\./u.test(l.text)).length, 1);
   gate(9 * MIN, { verdict: 'fail', secs: 30, failing: { step: '1', tail: ['FAIL: git fetch failed'] } });
   assert.deepEqual([localChecks(dir, now).failed, localChecks(dir, now).behind], [1, 4]);
+  // A full run goes on after step 1: a second failure is a real one, and it is named instead of step 1.
+  gate(10 * MIN, { ...behind, steps: [{ id: '1', status: 'failed', secs: 3 }, { id: '2', status: 'ok', secs: 1 }, { id: '13', status: 'failed', secs: 20 }] });
+  const both = localChecks(dir, now);
+  assert.deepEqual([both.failed, both.behind, both.steps], [2, 4, [['1', 1], ['13', 1]]]);
 });
 
 test('PC load reads the guard\'s UTC times and ignores old samples', (t) => {
