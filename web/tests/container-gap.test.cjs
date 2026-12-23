@@ -20,7 +20,9 @@ function block(css, open) {
 
 /** Grids whose columns and column gap both change inside an @container rule. */
 function offenders(source) {
-  const css = source.replace(/\/\*[\s\S]*?\*\//g, '');
+  // In a page only the <style> blocks count: a `/*` in the markup (accept="image/*") is not a comment.
+  const styles = [...source.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+  const css = (styles.length ? styles.join('\n') : source).replace(/\/\*[\s\S]*?\*\//g, '');
   const found = [];
   for (const at of css.matchAll(/@container[^{]*\{/g)) {
     const inner = block(css, at.index + at[0].length - 1);
@@ -36,6 +38,7 @@ test('the check finds a grid whose columns and column gap change together', () =
   assert.deepEqual(offenders('.a { gap: 20px } @container (min-width: 1300px) { .a { grid-template-columns: 1fr 1fr; gap: 32px; } .b { gap: 4px } }'), ['.a']);
   assert.deepEqual(offenders('@container (min-width: 9px) { .a { grid-template-columns: 1fr 1fr; column-gap: 32px } }'), ['.a']);
   assert.deepEqual(offenders('.a { gap: 20px 32px } @container (min-width: 9px) { .a { grid-template-columns: 1fr 1fr; row-gap: 32px } }'), []);
+  assert.deepEqual(offenders('<input accept="image/*"><style>@container (min-width: 9px) { .a { grid-template-columns: 1fr 1fr; gap: 32px } } /* end */</style>'), ['.a']);
 });
 
 test('no page changes its columns and its column gap in the same @container rule', () => {
