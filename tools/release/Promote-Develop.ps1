@@ -529,7 +529,8 @@ while ($true) {
         # A job cut off by its time limit gives no verdict on the code. Ask for those jobs again, once: only on the run's first attempt,
         # and never when any job failed a check (BL-1299). `build` must still pass, on the same commit.
         if ($runs[0].attempt -eq 1 -and -not $rerunId) {
-            $cut = @(Get-TimeLimitCuts $jobs { param($id) Invoke-Gh api "repos/$Repo/check-runs/$id/annotations" --jq '.[].message' })
+            $cut = @(Get-TimeLimitCuts $jobs { param($id) Invoke-Gh api "repos/$Repo/check-runs/$id/annotations" --jq '.[].message' } `
+                { param($id) Invoke-Gh api "repos/$Repo/actions/jobs/$id/logs" --allow-escape-sequences })
             if ($cut.Count) {
                 Write-Host "Ran out of time, no check failed: $($cut -join ', '). Running those jobs once more on #$pr (run $($runs[0].databaseId))." -ForegroundColor Yellow
                 Invoke-Gh run rerun $runs[0].databaseId --repo $Repo --failed | Out-Null

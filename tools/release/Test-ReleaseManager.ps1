@@ -809,13 +809,18 @@ try {
     $limit = 'The job has exceeded the maximum execution time of 12m0s'
     function J($name, $conclusion, $id = 1, $step = 'cancelled') { [pscustomobject]@{ name = $name; conclusion = $conclusion; databaseId = $id; steps = @([pscustomobject]@{ conclusion = $step }) } }
     $says = { param($id) if ($id -eq 1) { $limit; 'The operation was canceled.' } elseif ($id -eq 3) { throw 'gh failed' } else { 'The operation was canceled.' } }
+    $logText = "ok  `tapi-audit-explorer/internal/bbsql`t113.668s"; $logs = { param($id) if ($logText -eq 'throw') { throw 'gh failed' }; $logText }
     $sum = J 'build' 'failure' 9 'failure'
-    $cuts = { param($jobs) @(Get-TimeLimitCuts $jobs $says) -join ',' }
+    $cuts = { param($jobs) @(Get-TimeLimitCuts $jobs $says $logs) -join ',' }
     Assert-That 'BL-1299 promote: a run stopped only by a time limit names that job (rc.100, 23 Dec)' ((& $cuts @((J 'web' 'success'), (J 'lint' 'skipped'), (J 'go-tests (3/4)' 'cancelled'), $sum)) -eq 'go-tests (3/4)')
     Assert-That 'BL-1299 promote: one job that failed a check means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled'), (J 'web' 'failure' 1 'failure'), $sum)) -eq '')
     Assert-That 'BL-1299 promote: a failed step inside the cut job means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled' 1 'failure'), $sum)) -eq '')
     Assert-That 'BL-1299 promote: a job cancelled by a person means no second run' ((& $cuts @((J 'go-tests (3/4)' 'cancelled'), (J 'web' 'cancelled' 2), $sum)) -eq '')
     Assert-That 'BL-1299 promote: a reason that cannot be read means no second run' ((& $cuts @((J 'web' 'cancelled' 3), $sum)) -eq '')
+    foreach ($bad in @(@('a test that failed before the limit', "ok  `tx`t1s`n2026-12-23T12:40:14Z --- FAIL: TestA (0.01s)"), @('a package that failed before the limit', "2026-12-23T12:40:14Z FAIL`tapi-audit-explorer/internal/x`t2s"), @('an empty log', ' '), @('a log that cannot be read', 'throw'))) {
+        $logText = $bad[1]
+        Assert-That "BL-1299 promote: $($bad[0]) means no second run" ((& $cuts @((J 'go-tests (3/4)' 'cancelled'), $sum)) -eq '')
+    }
     Assert-That 'BL-1299 promote: only build failing means no second run' ((& $cuts @((J 'web' 'success'), $sum)) -eq '')
     Assert-That 'BL-1299 promote: asked for once, on the first attempt, and build is judged again' ($pd -match '\$runs\[0\]\.attempt -eq 1 -and -not \$rerunId' -and ([regex]::Matches($pd, 'run rerun')).Count -eq 1 -and $pd -match '(?s)run rerun.*?continue\s')
 

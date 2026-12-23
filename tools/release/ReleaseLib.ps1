@@ -436,13 +436,17 @@ function Read-SettledPromotionHead([scriptblock]$Read, [string]$Expected, [int]$
 # Returns their names, or nothing. `build` only sums up the others, so it is left out. One job that failed a check, was cancelled by a
 # person, or whose reason cannot be read makes the answer nothing: the run counts as failed. ReadMessages gets a job id and gives the
 # messages GitHub keeps for that job. GitHub reports a job cut off by its limit as 'cancelled', so the message is what tells them apart.
-function Get-TimeLimitCuts([object[]]$Jobs, [scriptblock]$ReadMessages) {
+# ReadLog gets a job id and gives its log: a test can fail before the limit ends the job, and then the step still says 'cancelled'. Any
+# sign of a failure in the log, or a log that is empty or cannot be read, makes the answer nothing too.
+function Get-TimeLimitCuts([object[]]$Jobs, [scriptblock]$ReadMessages, [scriptblock]$ReadLog) {
     $bad = @($Jobs | Where-Object { $_.name -ne 'build' -and $_.conclusion -notin @('success', 'skipped') })
     foreach ($j in $bad) {
         if ($j.conclusion -notin @('cancelled', 'timed_out')) { return }
         if (@($j.steps | Where-Object { $_.conclusion -eq 'failure' }).Count) { return }
         $said = try { @(& $ReadMessages $j.databaseId) -join "`n" } catch { '' }
         if ($said -notmatch 'exceeded the maximum execution time') { return }
+        $log = try { @(& $ReadLog $j.databaseId) -join "`n" } catch { '' }
+        if (-not $log.Trim() -or $log -cmatch '\bFAIL(ED|URE)?\b|\bnot ok\b|\bpanic:|\bfatal error:') { return }
     }
     $bad | ForEach-Object { $_.name }
 }
