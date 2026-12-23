@@ -76,14 +76,16 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	cfg := s.Config
 	// Keep a copy of the settings that "Scan this PC" can read (the program folder is for administrators only). Best effort.
 	// Skip on a fallback start so stale settings do not overwrite the Scan-this-PC copy.
-	if s.FellBackTo == "" {
-		if _, lerr := blackbox.EnsureLastKnownGood(h.cfgPath, cfg); lerr != nil && logf != nil {
-			msg := "The settings that worked could not be kept as a copy (last-known-good)."
-			if reason := blackbox.PlainReason(lerr); reason != "" {
-				msg += " " + reason
-			}
+	logfOrNoop := func(msg string) {
+		if logf != nil {
 			logf("%s", msg)
 		}
+	}
+	s.SecureCopy = func() error {
+		return (&blackbox.SQLManager{Svc: blackbox.WinService{}, Env: blackbox.OSEnv{}}).ResecureLastKnownGood(h.cfgPath, cfg)
+	}
+	if s.FellBackTo == "" {
+		s.KeepFirstCopy(h.cfgPath, logfOrNoop)
 		if perr := blackbox.PublishThisPC(blackbox.OSEnv{}, cfg); perr != nil && logf != nil {
 			logf("could not keep the settings copy for Scan this PC: %v", perr)
 		}
@@ -119,11 +121,6 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		done <- h.d.hostRun(ctx, opts)
 	}()
 	var ended atomic.Bool
-	logfOrNoop := func(msg string) {
-		if logf != nil {
-			logf("%s", msg)
-		}
-	}
 	stop := s.PromoteWhenHealthy(h.cfgPath, blackbox.LastKnownGoodAfter, func() bool { return !ended.Load() }, logfOrNoop)
 	defer stop()
 	status <- svc.Status{State: svc.Running, Accepts: accepted}
