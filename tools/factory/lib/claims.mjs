@@ -248,7 +248,8 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs, prior
   const dir = claimsDir(root);
   if (!dir) return none;
   for (const id of ids) requireValid(BACKLOG_ID.test(id), `Not a backlog id: ${id}`);
-  const who = { branch, from, folder: real(root) };
+  // Claiming for another branch, as from a coordinator's checkout, does not tell where the work is.
+  const who = { branch, from, folder: real(root), workFolder: currentBranch(root) === branch ? real(root) : null };
   const ticked = tickedIds(root);
   // Judging runs git, so it happens before the lock. Under the lock the files must still be the ones judged, else judge again.
   for (let left = 5; left; left -= 1) {
@@ -268,12 +269,12 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs, prior
 }
 
 // The claim to write for one id.
-function nextClaim(id, old, { branch, folder, item, thread, pr, ticked, priorityReason }) {
+function nextClaim(id, old, { branch, folder, workFolder, item, thread, pr, ticked, priorityReason }) {
   const mine = old && old.state !== 'done' ? old : null;
   const same = mine?.branch === branch;
   return { schema: 1, id, branch, item: item ?? mine?.item ?? null, thread: thread ?? mine?.thread ?? null,
     pr: pr ?? (same ? mine.pr : null) ?? null, worktree: branch === DETACHED ? folder : null,
-    folders: mine && !mine.folders ? null : [...new Set([...(mine?.folders ?? []), folder])], // null: claimed before folders were kept
+    folders: !workFolder || (mine && !mine.folders) ? null : [...new Set([...(mine?.folders ?? []), workFolder])], // null: not known where the work is
     at: mine?.at ?? new Date().toISOString(), renewedAt: mine ? new Date().toISOString() : null, wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true,
     ...(priorityReason ?? mine?.priorityReason ? { priorityReason: priorityReason ?? mine.priorityReason } : {}) }; // unknown: only a release ends it
 }
@@ -347,25 +348,30 @@ function folderWork(ask, dir) {
 // Why this claim may still have work that develop lacks, or '' when none was found. Anything unknown counts as work.
 // `remote`: branch name to commit on GitHub, or null when GitHub did not answer. Not seen: ignored files, and clones elsewhere that were
 // never pushed. Ending a claim deletes no work.
-function workLeft(root, { branch, folders }, remote, ask) {
+function workLeft(root, { branch, folders, at }, remote, ask) {
   if (branch === DETACHED) return 'it was reserved without a branch';
-  if (!Array.isArray(folders)) return 'it was reserved before the work folder was recorded';
+  if (!Array.isArray(folders) || !folders.length || !folders.every((f) => f && typeof f === 'string')) return 'its work folder was not recorded';
   if (!remote) return 'GitHub could not be asked about its branch';
   const local = ask(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
   if (local.status !== 0 && local.status !== 1) return 'git could not read its branch';
   const tips = [remote.get(branch), local.stdout.trim()].filter(Boolean);
   if (!tips.length) return 'its branch is gone, so what it held is unknown';
   for (const tip of tips) if (ask(root, ['merge-base', '--is-ancestor', tip, 'origin/develop']).status !== 0) return 'its branch has commits that develop lacks';
-  const stashes = ask(root, ['stash', 'list', '--format=%gs']);
+  const stashes = ask(root, ['stash', 'list', '--format=%ct %gs']);
   if (stashes.status !== 0) return 'the stashed changes could not be listed';
-  if (stashes.stdout.split(/\r?\n/u).some((l) => l.startsWith(`WIP on ${branch}: `) || l.startsWith(`On ${branch}: `))) return 'its branch has stashed changes';
+  for (const line of stashes.stdout.split(/\r?\n/u)) {
+    const [, seconds, on] = /^(\d+) (?:WIP on|On) (.+?): /u.exec(line) ?? [];
+    if (on === branch) return 'its branch has stashed changes';
+    // Stashed with no branch checked out: it can be anybody's, so one made since the reservation counts.
+    if (on === '(no branch)' && !(Number(seconds) * 1000 + 1000 < Date.parse(at))) return 'changes were stashed without a branch since it was reserved';
+  }
   const trees = ask(root, ['worktree', 'list', '--porcelain']);
   if (trees.status !== 0) return 'the work folders could not be listed';
   const listed = trees.stdout.split(/\r?\n\r?\n/u).map((block) => ({ dir: /^worktree (.+)$/mu.exec(block)?.[1], on: /^branch refs\/heads\/(.+)$/mu.exec(block)?.[1] })).filter((w) => w.dir);
   const same = (x, y) => samePath(path.resolve(x), path.resolve(y));
   const dirs = listed.filter((w) => w.on === branch).map((w) => w.dir);
-  // A recorded folder that is gone and that git no longer lists was removed on purpose.
-  for (const f of folders) if (!dirs.some((d) => same(d, f)) && (fs.existsSync(f) || listed.some((w) => same(w.dir, f)))) dirs.push(f);
+  // A recorded folder that is gone may have been moved, so it keeps the claim too.
+  for (const f of folders) if (!dirs.some((d) => same(d, f))) dirs.push(f);
   for (const dir of dirs) { const why = folderWork(ask, dir); if (why) return why; }
   return '';
 }
@@ -394,8 +400,10 @@ export function releaseAbandoned(root, { openBranches, now = Date.now(), limitMs
     const key = JSON.stringify([claim.branch, claim.folders]);
     let why = reasons.get(key) ?? (openBranches.has(claim.branch) ? 'its pull request is still open' : '');
     if (!why && Date.now() < end) {
-      if (remote === undefined) remote = onGitHub();
-      why = workLeft(root, claim, remote, ask);
+      try {
+        if (remote === undefined) remote = onGitHub();
+        why = workLeft(root, claim, remote, ask);
+      } catch (error) { why = `it could not be checked: ${error.message}`; }
     }
     if (Date.now() >= end) why ||= 'there was no time left to check it';
     if (!why) {

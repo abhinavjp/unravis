@@ -688,8 +688,35 @@ test('BL-1316: unknown branch dates end nothing, a reservation without a folder 
   const { folders, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
   assert.equal(folders.length, 1);
   fs.writeFileSync(file, JSON.stringify(old));
-  kept(/before the work folder was recorded/u);
+  kept(/work folder was not recorded/u);
+  for (const bad of [[], [5], [''], 'x']) {
+    fs.writeFileSync(file, JSON.stringify({ ...old, folders: bad }));
+    kept(/work folder was not recorded/u);
+  }
   assert.equal(readClaims(main).length, 1);
+});
+
+test('BL-1316: a claim made or renewed from another folder never says where the work is, so it stays', (t) => {
+  const { main, a, kept } = quietClaim(t);
+  claim(main, ['BL-1'], { branch: 'feat/a' });
+  assert.equal(readClaims(main)[0].folders, null, 'renewed from the main checkout');
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  assert.equal(readClaims(main)[0].folders, null, 'the unknown folder is not forgotten');
+  git(a, 'checkout', '--detach');
+  commit(a, 'detached.txt');
+  kept(/work folder was not recorded/u);
+});
+
+test('BL-1316: a moved folder and a stash made without a branch keep the reservation', (t) => {
+  const { main, a, kept } = quietClaim(t);
+  git(a, 'checkout', '--detach');
+  fs.writeFileSync(path.join(a, 'a.txt'), 'changed');
+  git(a, 'stash');
+  kept(/stashed without a branch/u);
+  git(a, 'stash', 'drop');
+  commit(a, 'detached.txt');
+  git(main, 'worktree', 'move', a, `${a}-moved`);
+  kept(/cannot be reached/u);
 });
 
 test('BL-1316: a reservation that cannot be ended does not hide the ones that were', (t) => {
