@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -118,6 +119,8 @@ func enumServiceProcs() ([]svcProc, error) {
 	return out, nil
 }
 
+var serviceEnumBuffers = sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }}
+
 // enumServiceRows visits every win32 service with its state and process id via EnumServicesStatusEx (winenv_windows.go
 // pattern).
 func enumServiceRows(visit func(serviceRow)) error {
@@ -127,7 +130,10 @@ func enumServiceRows(visit func(serviceRow)) error {
 	}
 	defer windows.CloseServiceHandle(m)
 	var resume uint32
-	buf := make([]byte, 64<<10)
+	// The buffer is reused: the services group lists every sample, and 64 KiB a round was most of its cost.
+	held := serviceEnumBuffers.Get().(*[]byte)
+	buf := *held
+	defer func() { *held = buf; serviceEnumBuffers.Put(held) }()
 	for {
 		var needed, returned uint32
 		err := windows.EnumServicesStatusEx(m, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32,
