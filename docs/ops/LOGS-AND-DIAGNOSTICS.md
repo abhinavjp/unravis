@@ -8,8 +8,8 @@ Design and the access decision: `docs/ops/LOGS-AND-DIAGNOSTICS-DESIGN.md`. The r
 
 | Door | Commands | Reads |
 |---|---|---|
-| Command line | `unravis logs list`, `logs tail`, `logs search`, `unravis diag status`, `diag bundle` | app, crash, setup, blackbox |
-| MCP tools | `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` | app, crash, setup, blackbox |
+| Command line | `unravis logs list`, `logs tail`, `logs search`, `unravis diag status`, `diag bundle` | app, crash, setup, blackbox, factory |
+| MCP tools | `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` | app, crash, setup, blackbox, factory |
 | Code Mode | `unravis.logs_list`, `unravis.logs_tail`, `unravis.logs_search`, `unravis.diag_status`, `unravis.diag_bundle` | the same, same inputs as the MCP tools |
 | Ops reader (Salt route, administrators) | `unravis ops logs list`, `tail`, `search` and `unravis ops diag status`, `bundle`; Salt functions `unravis.logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` (written, not deployed) | all six kinds, the two audit logs included |
 

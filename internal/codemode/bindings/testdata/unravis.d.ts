@@ -1,4 +1,4 @@
-// schema_sha256: 4fb412b8855d4d4473db395ab4c80a68bc86f2b929e75813b47f41535f50c964
+// schema_sha256: 8c4f928de0a4cf3e7a37e2a4e5eafeddc029c848d8b78c8c3fd34caa2dde62ff
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -5506,10 +5506,11 @@ declare namespace unravis {
     file?: number;
     /**
      * Which log: app (the app's journey and error log), crash (finished crash reports), setup (the
-     * installer's logs) or blackbox (the recorder's diagnostics log). logs_list says which exist on this
-     * PC.
+     * installer's logs), blackbox (the recorder's diagnostics log) or factory (the unattended factory
+     * tasks, one file per task: logs_list gives the task names and the file numbers). logs_list says which
+     * exist on this PC.
      */
-    kind: "app" | "crash" | "setup" | "blackbox";
+    kind: "app" | "crash" | "setup" | "blackbox" | "factory";
     /**
      * Only lines at this level or above (error, warn, info, debug) or all (default). Only logs whose lines
      * have a level (app).
@@ -5602,10 +5603,11 @@ declare namespace unravis {
     file?: number;
     /**
      * Which log: app (the app's journey and error log), crash (finished crash reports), setup (the
-     * installer's logs) or blackbox (the recorder's diagnostics log). logs_list says which exist on this
-     * PC.
+     * installer's logs), blackbox (the recorder's diagnostics log) or factory (the unattended factory
+     * tasks, one file per task: logs_list gives the task names and the file numbers). logs_list says which
+     * exist on this PC.
      */
-    kind: "app" | "crash" | "setup" | "blackbox";
+    kind: "app" | "crash" | "setup" | "blackbox" | "factory";
     /**
      * Only lines at this level or above (error, warn, info, debug) or all (default). Only logs whose lines
      * have a level (app).
@@ -8281,8 +8283,8 @@ declare namespace unravis {
   function ops_live(input: OpsLiveInput): Promise<OpsLiveOutput>;
   /**
    * Live query. Says which of Unravis's own logs exist on this PC and can be read (app, crash, setup,
-   * blackbox): for each its kind, what it holds, whether it has files, the files (number 0 is the
-   * newest, size, time) and the total size. Reads no line. Use it first to know what is there.
+   * blackbox, factory): for each its kind, what it holds, whether it has files, the files (number 0 is
+   * the newest, size, time) and the total size. Reads no line. Use it first to know what is there.
    * Read-only: it reads Unravis's own log files on this PC (as the account the tool runs as) and changes
    * nothing. It starts the signed command line `unravis logs` or `unravis diag` and returns its answer.
    * Every line is scrubbed of secrets (passwords, keys, tokens, connection strings, the one-time sign-in

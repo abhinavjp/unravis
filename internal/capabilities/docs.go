@@ -417,12 +417,12 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
 	},
 	"logs_list": {
-		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
 		Needs:   []string{"ops"},
 		Example: `{}`,
 	},
 	"logs_tail": {
-		Summary: "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+		Summary: "Read the newest lines of one Unravis log (app, crash, setup, blackbox or factory), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
 		Needs:   []string{"ops"},
 		Example: `{"kind":"app","lines":100,"level":"warn"}`,
 		Refuses: []string{"a path, a file name or a pattern (a log is named by its kind and a file by its number)", "the administrator-only logs"},
