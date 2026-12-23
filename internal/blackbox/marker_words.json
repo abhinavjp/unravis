@@ -25,6 +25,7 @@
   "memPressure": "Memory pressure",
   "vm": "Virtual machine",
   "services": "Windows services",
+  "httpErr": "HTTP.sys error log",
   "tcp": "Network (TCP)",
   "events": "Windows events",
   "redis": "Redis",

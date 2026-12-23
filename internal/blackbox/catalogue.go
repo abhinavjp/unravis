@@ -67,6 +67,7 @@ var catalogue = []CollectorInfo{
 	{ID: "proc.io", Class: ClassProcess, Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
 	{ID: "web.http", Class: ClassIISWeb, Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
+	{ID: "web.httperr", Class: ClassIISWeb, Kind: KindFile, Title: "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)", Group: "httpErr", Load: LoadLight, Needs: "read access to the HTTPERR log folder"},
 	{ID: "web.iislog", Class: ClassIISWeb, Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
 	{ID: "web.aspnet", Class: ClassIISWeb, Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
 	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},

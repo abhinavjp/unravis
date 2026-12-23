@@ -73,6 +73,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `sqlHost` | core | every sample | 3,900 | 46 | 1,936 and 23 |
 | `tcp` | optional | every sample | 6,000 | 25 | 2,935 and 11 |
 | `vm` | optional | every sample | 5,200 | 10 | 2,592 and 5 |
+| `httpErr` | optional | every sample | 600,000 | 4,000 | 213,088 and 523 (500 new rows a round) |
 | `services` | optional | every sample | 100,000 | 600 | 22,176 and 326 (200-service listing, 16 recorded; the Windows enumeration not measured) |
 | `events` | optional | every sample | 1,400 | 25 | 670 and 12 |
 | `dumps` | optional | every sample | 200 | 4 | 51 and 1 (loose on purpose: at one allocation a tight limit would fail on a stray one) |

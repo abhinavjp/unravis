@@ -100,6 +100,8 @@ type groupBudget struct {
 // The comment beside each row is the measured figure on the day the row was set
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
+	// 500 new HTTPERR rows from a temporary folder every round, the Windows share-mode open not included
+	"httpErr": {maxBytesPerRound: 600000, maxAllocsPerRound: 4000, fake: "temporary folder, 500 new rows per round"},
 	// 16 watched services out of a 200-service listing; the Windows enumeration itself is not in this figure
 	"services": {maxBytesPerRound: 100000, maxAllocsPerRound: 600, fake: "in-memory listing of 200 services, 20 of them watched by default"},
 	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
@@ -393,6 +395,19 @@ func (f pgFileInfo) Sys() any           { return nil }
 
 // pgExtraPaths are the extra counter paths of the extraCounters fixture: 20, which
 // is more than an owner usually adds and well under the cap of 50.
+func (e *pgEnv) appendHTTPErr(t *testing.T) {
+	t.Helper()
+	f, err := os.OpenFile(e.httpErrLog, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // a temporary test file
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	row := "2026-12-23 10:00:00 203.0.113.9 5000 10.0.0.1 443 HTTP/1.1 GET /x 503 1 AppOffline ApiPool\n"
+	if _, err := f.WriteString(strings.Repeat(row, 500)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func pgExtraPaths() []string {
 	var out []string
 	for i := 0; i < 14; i++ {
@@ -406,10 +421,11 @@ func pgExtraPaths() []string {
 
 // pgEnv is the composition rig with the five extra fixtures wired in.
 type pgEnv struct {
-	rig    *compRig
-	errlog string   // the fake SQL Server ERRORLOG
-	lines  int      // lines appended so far (they differ so the poll has something to read)
-	iisLog []string // the fake IIS daily logs, one per site folder
+	rig        *compRig
+	errlog     string   // the fake SQL Server ERRORLOG
+	lines      int      // lines appended so far (they differ so the poll has something to read)
+	iisLog     []string // the fake IIS daily logs, one per site folder
+	httpErrLog string   // the fake HTTPERR log
 }
 
 // pgIISSites is how many site folders the iisLog fixture has, and pgIISRows the requests it appends to each every round.
@@ -469,6 +485,17 @@ func newPGEnv(t *testing.T) *pgEnv {
 		return bbredis.NewClient(newPGRedisConn(), timeout), nil
 	}
 	t.Cleanup(func() { redisDial = oldDial })
+
+	// httpErr: the production group over a temporary folder; the measurement appends rows before each round.
+	httpErrDir := t.TempDir()
+	oldErrFolder := httpErrFolder
+	httpErrFolder = func() string { return httpErrDir }
+	t.Cleanup(func() { httpErrFolder = oldErrFolder })
+	head := "#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n"
+	if err := os.WriteFile(filepath.Join(httpErrDir, "httperr1.log"), []byte(head), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.httpErrLog = filepath.Join(httpErrDir, "httperr1.log")
 
 	// services: the production group over a fixed listing.
 	rows := make([]serviceRow, 200)
@@ -765,6 +792,8 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		}
 		var pre func(int, time.Time)
 		switch name {
+		case "httpErr":
+			pre = func(int, time.Time) { env.appendHTTPErr(t) }
 		case "sqlLog":
 			// One poll a minute: put three new lines in the file just before each poll.
 			pre = func(call int, now time.Time) {

@@ -462,6 +462,8 @@ func applyGroup(s *Sample, name string, v any) {
 		assignIf(&s.MemPressure, v)
 	case "vm":
 		assignIf(&s.VM, v)
+	case "httpErr":
+		assignIf(&s.HTTPErr, v)
 	case "services":
 		assignIf(&s.Services, v)
 	case "dumps":

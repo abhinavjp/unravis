@@ -168,6 +168,7 @@
         "ids": [
           "group:iis",
           "group:iisLog",
+          "group:httpErr",
           "group:aspnet",
           "group:clr",
           "group:http"

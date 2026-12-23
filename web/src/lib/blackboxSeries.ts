@@ -167,7 +167,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -268,6 +268,11 @@ export function seriesName(key: string): { name: string; where: string; group: s
   if (group === SQL_DMV_GROUP) {
     const l = sqlDmvLine(key);
     if (l) return { name: l.name, where: l.where, group };
+  }
+  if (group === 'httpErr') {
+    if (where === 'reasons') return { name: 'Requests refused or dropped by HTTP.sys', where: field, group };
+    if (where === 'pools') return { name: 'HTTP.sys errors for an app pool', where: field, group };
+    return { name: field === 'status503' ? 'HTTP.sys 503 answers' : field === 'lines' ? 'HTTP.sys errors logged' : field, where, group };
   }
   if (group === 'services') {
     const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;

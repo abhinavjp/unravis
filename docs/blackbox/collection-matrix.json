@@ -400,6 +400,48 @@
       "gaps": []
     },
     {
+      "collection": "group:httpErr",
+      "group": "httpErr",
+      "id": "group:httpErr",
+      "kind": "group",
+      "title": "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "web.httperr",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "group:iis",
       "group": "iis",
       "id": "group:iis",
