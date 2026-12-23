@@ -392,6 +392,10 @@ func (c *groupCollector) applyOutcome(g Group, w *workerSlot, now time.Time, s *
 		s.Absent = append(s.Absent, name)
 		return false
 	}
+	if name == "events" && out.err == nil && isNilPayload(out.v) {
+		// No new Windows events is a successful read with nothing to say, not a missing group.
+		return false
+	}
 	if out.dur > c.slowDur {
 		c.slowName, c.slowDur = name, out.dur
 	}
