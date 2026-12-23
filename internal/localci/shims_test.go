@@ -3,6 +3,7 @@ package localci
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -308,7 +309,7 @@ func TestShardFilesMergeIntoOneFolder(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, n := range []string{"1", "2"} {
-		if b, err := os.ReadFile(filepath.Join(s.Workdir, "cover", "shard-"+n+".out")); err != nil || string(b) != n {
+		if b, err := fs.ReadFile(os.DirFS(filepath.Join(s.Workdir, "cover")), "shard-"+n+".out"); err != nil || string(b) != n {
 			t.Errorf("shard %s: %q %v", n, b, err)
 		}
 	}
