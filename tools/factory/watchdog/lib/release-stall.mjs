@@ -198,7 +198,7 @@ function causeOf({ slot, auto, stopped }) {
   if (!auto) return { cause: 'approval-dependent', next: 'Automatic rc is OFF (rc-auto.json does not say enabled: true). The owner decides: set it on in %LOCALAPPDATA%\\Unravis\\rcslot\\rc-auto.json, or accept that releases are manual.' };
   if (stopped) return { cause: 'approval-dependent', next: `${stopped}: the owner lifts it (the factory never lifts a hold or stop).` };
   const reason = String(s?.reason ?? '');
-  if (/needs a person|escalated/iu.test(reason)) return { cause: 'permanent', next: 'An rc packet escalated after a step ended in an unknown state. A person reads node tools/factory/watchdog/packet.mjs status <packet> and decides retry or supersede (a mutating step is never re-run by itself).' };
+  if (/needs a person|escalated/iu.test(reason)) return { cause: 'permanent', next: 'An rc packet escalated after a step ended in an unknown state. A person reads node tools/factory/watchdog/packet.mjs status <packet> and decides retry or supersede (a stopped promote is first looked up on GitHub and continued by the factory itself; it is here because that was not safe or its limit was reached).' };
   if (s?.outcome === 'failed') return { cause: 'recoverable', next: 'Read the failing gate in rc-slot.log and last-output.txt, repair it by pull request; the slot reruns by itself on the next green develop commit (this watchdog starts it once per new commit).' };
   return { cause: 'transient', next: 'No action: the slot is waiting on a gate (green CI, notes pull request, release lock). If this episode does not clear within a day it is a permanent fault: read rc-slot.log.' };
 }
@@ -250,7 +250,7 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
       row(`rcstall:packet:${p.id}`, { id: p.id }, [
         `rc packet ${p.id} (${p.version}) step ${p.step} is ${p.status}; no progress (progress.json, job heartbeat, log) for ${hours(now - p.lastProgress)} h (limit ${hours(PACKET_LIMIT)} h)`,
         `reason: ${one(p.reason)}`], escalated
-        ? `node tools/factory/watchdog/packet.mjs status ${p.id}; a person decides retry (a refused promote is superseded by the factory itself) or stop. A mutating step is never re-run by itself.`
+        ? `node tools/factory/watchdog/packet.mjs status ${p.id}; a person decides retry (a refused promote is superseded by the factory itself) or stop. The factory continues a stopped promote by itself when GitHub shows that is safe; this one was not, or its limit was reached.`
         : `node tools/factory/watchdog/packet.mjs status ${p.id}; the packet's own step is not moving: read the step's job log.`, escalated ? 'permanent' : 'recoverable');
     }
   }

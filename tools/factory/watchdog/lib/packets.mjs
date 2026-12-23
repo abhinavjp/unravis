@@ -10,7 +10,8 @@
 //   exits its command guarantees happen BEFORE any repository change (Promote-Develop.ps1 documents them). Such an exit is a clean
 //   refusal, not an unknown outcome: the packet (which must declare supersede: { group, maxConsecutive }) is marked superseded
 //   so the scheduler freezes a fresh one, at most maxConsecutive times in a row for the same refusal, then one escalation to a person.
-//   Every other end (timeout, killed, crash, any other code) keeps failOrHold: escalated, retry only with the owner's confirmation.
+//   Every other end (timeout, killed, crash, any other code) keeps failOrHold: escalated, retry only with the owner's confirmation. One
+//   exception: a release's own promote step, whose result is read back from GitHub before anything else happens (promote-recovery.mjs).
 // <state>/packets/<id>/progress.json what happened (written only by the pass, under a lock, atomically).
 //
 // Rules: a step runs only as a durable job (lib/jobs.mjs) with a fresh id per attempt, so it never runs twice at once. A step's
@@ -42,6 +43,7 @@ import {
   binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob, writeAtomic,
 } from './jobs.mjs';
 import { probeDependencies } from './deps.mjs';
+import { isReleasePromote, openPromoteRecovery, recoverPromote } from './promote-recovery.mjs';
 
 export const PACKET_ID = /^[a-z0-9][a-z0-9-]{0,60}$/u;
 const STEP_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/u;
@@ -432,7 +434,7 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
   delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
-  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null } = {}) {
+  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null, promote = {} } = {}) {
   const rows = [];
   const actions = [];
   runtimeRoot ??= runtimeRootFor(packetsDir);
@@ -473,7 +475,7 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
         progress.superseded = { by: 'factory', step: 'green', reason };
         progress.history.push({ at: progress.supersededAt, step: 'green', text: reason });
       }
-      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
+      const out = await advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot, promote });
       if (act) writeProgress(dir, progress);
       rows.push(...out.rows);
       actions.push(...out.actions);
@@ -508,7 +510,7 @@ function row(packetId, classification, reason, suggestedAction, dir, extra = {})
 }
 
 async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll = runPoll,
-  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot }) {
+  slots = { max: Infinity, used: 0 }, transcriptExists = (file) => fs.existsSync(file), bootAt = 0, runtimeRoot, promote = {} }) {
   const rows = [];
   const actions = [];
   // A completed packet is final: a later commit in its folder must never run its merge or release step again.
@@ -555,9 +557,11 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
   // refusalExitCodes). Nothing was changed, so the packet is not left for a person: it is superseded and the scheduler freezes a new one.
   // At most supersede.maxConsecutive in a row for the same refusal (and twice that for any refusals), then one escalation. The
   // tail is untrusted output: control characters removed, fixed length, stored as data and never run or followed.
-  const refuse = (step, s, done) => {
+  // `why` ({ kind, reason }): the promote recovery read on GitHub that this release cannot go on (its build is red, or it is too old).
+  const refuse = (step, s, done, why = null) => {
     const tail = refusalTail(logTail(jobsDir, s.jobId));
-    const fingerprint = refusalFingerprint(step.name, done.exitCode, tail);
+    const fingerprint = why ? refusalFingerprint(step.name, why.kind, '') : refusalFingerprint(step.name, done.exitCode, tail);
+    const what = why ? `cannot go on (${why.reason})` : `refused (exit ${done.exitCode}) before changing anything`;
     const group = packet.supersede.group;
     const limit = packet.supersede.maxConsecutive;
     const streak = refusalStreak(path.dirname(dir), group, fingerprint, packet.id);
@@ -565,19 +569,20 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
     s.refusal = { exitCode: done.exitCode, tail, fingerprint, jobId: s.jobId };
     if (streak.same + 1 >= limit || streak.any + 1 >= limit * 2) {
       s.status = 'escalated';
-      s.reason = `${step.name} was refused ${streak.same + 1} time(s) in a row for the same reason (exit ${done.exitCode}); the factory supersedes at most ${limit - 1}. Nothing was changed in the repository by the refusals. A person looks. Output tail (untrusted text): ${tail}`;
+      s.reason = why ? `${step.name} ${what}; ${streak.same + 1} release(s) in a row ended for this reason and the factory supersedes at most ${limit - 1}. A person looks. Output tail (untrusted text): ${tail}`
+        : `${step.name} was refused ${streak.same + 1} time(s) in a row for the same reason (exit ${done.exitCode}); the factory supersedes at most ${limit - 1}. Nothing was changed in the repository by the refusals. A person looks. Output tail (untrusted text): ${tail}`;
       note(step.name, s.reason);
       return;
     }
     s.status = 'refused';
-    s.reason = `${step.name} refused (exit ${done.exitCode}) before changing anything; superseded. Output tail (untrusted text): ${tail}`;
+    s.reason = `${step.name} ${what}; superseded. Output tail (untrusted text): ${tail}`;
     progress.supersededAt = new Date(now).toISOString();
     // Also finished for a reader that does not know supersededAt (an old installed Invoke-RcSlot.ps1 skips completed packets, so it cannot answer
     // 'busy' for this one forever); everything that does know it checks supersededAt first and shows 'superseded', never 'complete'.
     progress.completedAt = progress.supersededAt;
-    progress.superseded = { by: 'factory', step: step.name, exitCode: done.exitCode, reason: `${step.name} exit ${done.exitCode} is a declared pre-change refusal`, tail, fingerprint, sha, group, consecutive: streak.same + 1 };
-    note(step.name, `superseded by factory: ${step.name} exit ${done.exitCode} (declared refusal, no repository change); old sha ${sha ?? 'unknown'}; tail: ${tail}`);
-    actions.push({ packet: packet.id, step: step.name, result: `superseded: ${step.name} refused (exit ${done.exitCode}); a newer packet can be frozen` });
+    progress.superseded = { by: 'factory', step: step.name, exitCode: done.exitCode, reason: why ? `${step.name} ${what}` : `${step.name} exit ${done.exitCode} is a declared pre-change refusal`, tail, fingerprint, sha, group, consecutive: streak.same + 1 };
+    note(step.name, `superseded by factory: ${why ? `${step.name} ${what}` : `${step.name} exit ${done.exitCode} (declared refusal, no repository change)`}; old sha ${sha ?? 'unknown'}; tail: ${tail}`);
+    actions.push({ packet: packet.id, step: step.name, result: `superseded: ${step.name} ${why ? what : `refused (exit ${done.exitCode})`}; a newer packet can be frozen` });
   };
 
   // A step whose product is a new revision: a repository-changing step, or a resumable AI step (it edits the work folder).
@@ -735,7 +740,11 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
           // "the check could not run" (exit 7 also means that) gets the same bounded 5/15/45 minute retries as any other failure.
           if (done.status === 'failed' && step.needs === 'machine' && Array.isArray(step.refusalExitCodes) && step.refusalExitCodes.includes(done.exitCode) && !missing.length
               && (step.mutates || s.attempts >= (step.maxAttempts ?? 2))) {
-            refuse(step, s, done);
+            // A promote that ran before may already have merged: what GitHub says decides, not this run's refusal alone.
+            if ((s.runs ?? 0) > 1 && isReleasePromote(packet, step)) {
+              s.reason = `${step.name} refused (exit ${done.exitCode}) on run ${s.runs}`;
+              openPromoteRecovery(step, s, { now, delays, note, refused: true });
+            } else refuse(step, s, done);
           } else if (done.status === 'killed' && (step.resume || step.needs === 'ai')) interrupted(step, s, reason, s.jobId, { cause: done.cause, rebooted: done.rebooted });
           else if (limit?.kind === 'usage-limit' && step.mutates) failOrHold(step, s, 'AI usage limit reached');
           else if (limit?.kind === 'usage-limit') external(step, s, 'AI usage limit reached', limit.resetAt ?? now + UNKNOWN_RESET_MS);
@@ -797,6 +806,9 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
         `step ${step.name} is waiting for ${who}`, `resume prompt in ${path.join(dir, `request-${step.name}.md`)}`, dir, { step: step.name }));
       return { rows, actions };
     }
+    const recovery = await recoverPromote({ packet, dir, step, s, jobsDir, now, act, delays, note, refuse, actions, options: promote,
+      resolve: (command) => runtimeCommand(packet, command, runtimeRoot) });
+    if (recovery === 'stop') return { rows, actions };
     if (s.status === 'escalated') {
       rows.push(row(packet.id, 'packet-escalated', s.reason, `look at ${dir}, then: node tools/factory/watchdog/packet.mjs retry ${packet.id} ${step.name}`, dir, { step: step.name }));
       return { rows, actions };
@@ -838,7 +850,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       Object.assign(s, { status: 'waiting-event', waitSince: now, nextAttemptAt: now, waitRevision: current.revision, waitInputHash: current.inputHash, reason: null });
       note(step.name, `waiting for the check of ${step.name}`);
       if (act) writeProgress(dir, progress);
-      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot });
+      return advanceOne({ packet, dir, progress, jobsDir, now, act, starts, deps, ai, delays, staleMs, startGraceMs, launch, kill, alive, poll, slots, transcriptExists, bootAt, runtimeRoot, promote });
     }
     let session = [];
     let command = null;
