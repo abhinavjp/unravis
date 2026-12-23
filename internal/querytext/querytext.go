@@ -13,6 +13,7 @@
 package querytext
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -30,6 +31,13 @@ const (
 
 	maxInput = 64 << 10
 	mask     = "***"
+)
+
+// A mail address or a network path can sit outside quotes and names a person or a machine.
+var (
+	reMail = regexp.MustCompile(`[\p{L}\p{N}._%+\-]*[\p{L}\p{N}_]@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+`)
+	// As broad as privacy.reUNC, spaces included: a narrower mask here would take the leading \\ that rule needs.
+	reNetPath = regexp.MustCompile(`\\\\[^\s\\/:*?"<>|]+(?:\\[^:;\r\n"'<>|*?]*)?`)
 )
 
 // withholdWords are kept in lower case. A statement holding one of them (as a word or a part of a name) is withheld whole.
@@ -70,6 +78,7 @@ func Scrub(text string, maxChars int) string {
 		return Withheld
 	}
 	shaped = strings.Join(strings.Fields(secretscrub.Mask(shaped, mask)), " ")
+	shaped = reMail.ReplaceAllString(reNetPath.ReplaceAllString(shaped, mask), mask)
 	return cut(shaped, limit)
 }
 
@@ -353,17 +362,27 @@ func execBareArgs(s string) bool {
 }
 
 func badCall(stmt []string) bool {
-	if len(stmt) == 0 {
-		return false
+	if callWithBareWord(stmt) {
+		return true
 	}
-	// A statement can start after BEGIN, ELSE, THEN, TRY or CATCH: judge each such piece as a statement of its own.
-	for k, t := range stmt[:len(stmt)-1] {
-		switch strings.ToLower(t) {
+	// A statement can start after BEGIN, ELSE, THEN, TRY or CATCH: judge each such piece as a statement of its own. Each piece is judged
+	// once, in one pass. It must not recurse: every piece holds all the later ones, so recursion doubles the work at each such word and a
+	// statement with a few dozen CASE arms would never finish.
+	for k := 0; k+1 < len(stmt); k++ {
+		switch strings.ToLower(stmt[k]) {
 		case "begin", "else", "then", "try", "catch":
-			if badCall(stmt[k+1:]) {
+			if callWithBareWord(stmt[k+1:]) {
 				return true
 			}
 		}
+	}
+	return false
+}
+
+// callWithBareWord judges one piece as it stands: a call, with EXEC or as a leading name, that passes a bare word.
+func callWithBareWord(stmt []string) bool {
+	if len(stmt) == 0 {
+		return false
 	}
 	var rest []string
 	for k, t := range stmt {

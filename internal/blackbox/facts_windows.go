@@ -79,6 +79,7 @@ func readFactsPlatform() *FactsGroup {
 	f.SQL = readSQLVersions()
 	f.Services = readServiceFacts(&f.Unread)
 	f.Certs = readCertFacts(&f.Unread)
+	readHostSettingFacts(f)
 	return f
 }
 

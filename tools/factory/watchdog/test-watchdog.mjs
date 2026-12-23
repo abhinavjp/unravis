@@ -792,14 +792,14 @@ test('hash-match-ok', async (t) => {
 test('over-budget-finding', async (t) => {
   const f = hashFixture(t);
   const taskLogIndex = path.join(f.dir, 'index.json');
-  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120001 }] } } }));
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 600001 }] } } }));
   const result = await runWatchdog(f.paths, { ...f.options, taskLogIndex });
-  assert.equal(result.measurement.previousTaskSeconds, 120.001);
+  assert.equal(result.measurement.previousTaskSeconds, 600.001);
   assert.equal(result.measurement.watchdogPeakBytes, 1024 * 1024);
   assert(!Object.hasOwn(result.measurement, 'taskPeakBytes'));
   assert.equal(result.open[0].class, 'resource-budget');
   assert(!result.unknown.includes('unknown: scheduled task peak memory unavailable'));
-  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120000 }] } } }));
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 600000 }] } } }));
   assert.deepEqual((await runWatchdog(f.paths, { ...f.options, taskLogIndex,
     resourceUsage: () => ({ maxRSS: 100 * 1024 }) })).open, []);
   const memory = await runWatchdog(f.paths, { ...f.options, taskLogIndex,
@@ -809,15 +809,17 @@ test('over-budget-finding', async (t) => {
   const start = '2026-11-01T00:00:00.000Z';
   const end = '2026-11-01T00:01:00.000Z';
   fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ start, end, durationMs: 60000 }] } } }));
-  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 256 * 1024 * 1024 }));
+  assert.deepEqual((await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile })).open, []);
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 256 * 1024 * 1024 + 1 }));
   const conductor = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.equal(conductor.open[0].class, 'resource-budget');
-  assert.equal(conductor.measurement.previousConductorPeakBytes, 100 * 1024 * 1024 + 1);
-  assert.equal(conductor.measurement.taskPeakBytes, 100 * 1024 * 1024 + 1);
+  assert.equal(conductor.measurement.previousConductorPeakBytes, 256 * 1024 * 1024 + 1);
+  assert.equal(conductor.measurement.taskPeakBytes, 256 * 1024 * 1024 + 1);
   fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 512 * 1024 }));
   const watchdogPeak = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.equal(watchdogPeak.measurement.taskPeakBytes, 1024 * 1024);
-  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: '2026-10-31T23:59:59.000Z', peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: '2026-10-31T23:59:59.000Z', peakMemoryBytes: 256 * 1024 * 1024 + 1 }));
   const stale = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.deepEqual(stale.open, []);
   assert(!Object.hasOwn(stale.measurement, 'taskPeakBytes'));

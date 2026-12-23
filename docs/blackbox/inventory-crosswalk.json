@@ -369,7 +369,7 @@
     "61": {
       "name": "Redis log events",
       "matrix": [
-        "planned:61"
+        "group:redisLog"
       ]
     },
     "62": {
@@ -405,7 +405,7 @@
     "67": {
       "name": "MongoDB log events",
       "matrix": [
-        "planned:67"
+        "group:mongoLog"
       ]
     },
     "68": {
@@ -417,19 +417,19 @@
     "69": {
       "name": "IIS bindings and app pool settings",
       "matrix": [
-        "planned:69"
+        "group:facts"
       ]
     },
     "70": {
       "name": "HTTPERR log counts",
       "matrix": [
-        "planned:70"
+        "group:httpErr"
       ]
     },
     "71": {
-      "name": "IIS per-site web service counters",
+      "name": "IIS per-site web service counters `web.iissites`",
       "matrix": [
-        "planned:71"
+        "group:iisSites"
       ]
     },
     "72": {
@@ -439,9 +439,9 @@
       ]
     },
     "73": {
-      "name": ".NET Core and ASP.NET Core counters",
+      "name": ".NET Core and ASP.NET Core counters `proc.netcore`",
       "matrix": [
-        "planned:73"
+        "group:netCore"
       ]
     },
     "74": {
@@ -504,31 +504,31 @@
     "84": {
       "name": "Scheduled tasks",
       "matrix": [
-        "planned:84"
+        "group:facts"
       ]
     },
     "85": {
       "name": "Installed hotfixes",
       "matrix": [
-        "planned:85"
+        "group:facts"
       ]
     },
     "86": {
       "name": "Firewall rule fingerprint",
       "matrix": [
-        "planned:86"
+        "group:facts"
       ]
     },
     "87": {
       "name": "DNS settings and answers",
       "matrix": [
-        "planned:87"
+        "group:facts"
       ]
     },
     "88": {
       "name": "Service state each reading",
       "matrix": [
-        "planned:88"
+        "group:services"
       ]
     },
     "89": {

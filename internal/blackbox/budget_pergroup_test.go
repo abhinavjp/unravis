@@ -100,6 +100,13 @@ type groupBudget struct {
 // The comment beside each row is the measured figure on the day the row was set
 // (bytes and allocations per round, over the fakes named in the row).
 var pgBudgets = map[string]groupBudget{
+	// 500 new HTTPERR rows from a temporary folder every round, the Windows share-mode open not included
+	"httpErr": {maxBytesPerRound: 600000, maxAllocsPerRound: 4000, fake: "temporary folder, 500 new rows per round"},
+	// 500 new log lines every round, the Windows share-mode open not included
+	"redisLog": {maxBytesPerRound: 320000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
+	"mongoLog": {maxBytesPerRound: 130000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
+	// 16 watched services out of a 200-service listing; the Windows enumeration itself is not in this figure
+	"services": {maxBytesPerRound: 100000, maxAllocsPerRound: 600, fake: "in-memory listing of 200 services, 20 of them watched by default"},
 	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
 	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
 	// measured 2897 B, 44 allocs
@@ -135,6 +142,8 @@ var pgBudgets = map[string]groupBudget{
 	// PK-COUNTERS (BL-1153): 7008 B, 33 allocs with the six APP_POOL_WAS counters of both pools (one allocation per pool row);
 	// was 3928 B, 23 allocs (about 1.4 kB of the rise is the larger shared fixture)
 	"http": {maxBytesPerRound: 14000, maxAllocsPerRound: 66, fake: "fake counter source"},
+	// per-site web service counters over the shared fake source (row 71)
+	"iisSites": {maxBytesPerRound: 20000, maxAllocsPerRound: 90, fake: "fake counter source"},
 	// measured 5728 B, 23 allocs
 	"iis": {maxBytesPerRound: 11500, maxAllocsPerRound: 46, core: true, fake: "fake counter source, fake process list"},
 	// measured 2656 B, 9 allocs
@@ -152,7 +161,10 @@ var pgBudgets = map[string]groupBudget{
 // pgUnmeasured lists catalogue groups no test can run, with the one-line reason.
 // It is empty: every group runs through a fake. A group may move here only with a
 // reason, and it must still appear in the catalogue.
-var pgUnmeasured = map[string]string{}
+var pgUnmeasured = map[string]string{
+	// off until switched on, and it reads a live .NET program: netcore_test.go drives it with a fake and, on request, a real one
+	"netCore": "off by default; needs a running .NET program",
+}
 
 // The SQL service's groups have a separate runner and are measured at their row
 // caps over fake replies. One round includes decoding and encoding its sample.
@@ -391,6 +403,19 @@ func (f pgFileInfo) Sys() any           { return nil }
 
 // pgExtraPaths are the extra counter paths of the extraCounters fixture: 20, which
 // is more than an owner usually adds and well under the cap of 50.
+func (e *pgEnv) appendHTTPErr(t *testing.T) {
+	t.Helper()
+	f, err := os.OpenFile(e.httpErrLog, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = f.Close() }()
+	row := "2026-12-23 10:00:00 203.0.113.9 5000 10.0.0.1 443 HTTP/1.1 GET /x 503 1 AppOffline ApiPool\n"
+	if _, err := f.WriteString(strings.Repeat(row, 500)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func pgExtraPaths() []string {
 	var out []string
 	for i := 0; i < 14; i++ {
@@ -404,10 +429,13 @@ func pgExtraPaths() []string {
 
 // pgEnv is the composition rig with the five extra fixtures wired in.
 type pgEnv struct {
-	rig    *compRig
-	errlog string   // the fake SQL Server ERRORLOG
-	lines  int      // lines appended so far (they differ so the poll has something to read)
-	iisLog []string // the fake IIS daily logs, one per site folder
+	rig        *compRig
+	errlog     string   // the fake SQL Server ERRORLOG
+	lines      int      // lines appended so far (they differ so the poll has something to read)
+	iisLog     []string // the fake IIS daily logs, one per site folder
+	httpErrLog string   // the fake HTTPERR log
+	redisLog   string
+	mongoLog   string
 }
 
 // pgIISSites is how many site folders the iisLog fixture has, and pgIISRows the requests it appends to each every round.
@@ -467,6 +495,42 @@ func newPGEnv(t *testing.T) *pgEnv {
 		return bbredis.NewClient(newPGRedisConn(), timeout), nil
 	}
 	t.Cleanup(func() { redisDial = oldDial })
+
+	// httpErr: the production group over a temporary folder; the measurement appends rows before each round.
+	httpErrDir := t.TempDir()
+	oldErrFolder := httpErrFolder
+	httpErrFolder = func() string { return httpErrDir }
+	t.Cleanup(func() { httpErrFolder = oldErrFolder })
+	head := "#Fields: date time c-ip c-port s-ip s-port cs-version cs-method cs-uri sc-status s-siteid s-reason s-queuename\n"
+	if err := os.WriteFile(filepath.Join(httpErrDir, "httperr1.log"), []byte(head), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env.httpErrLog = filepath.Join(httpErrDir, "httperr1.log")
+
+	// redisLog and mongoLog: the production groups over temporary files; the measurement appends lines before each round.
+	dbDir := t.TempDir()
+	env.redisLog, env.mongoLog = filepath.Join(dbDir, "redis.log"), filepath.Join(dbDir, "mongod.log")
+	for _, p := range []string{env.redisLog, env.mongoLog} {
+		if err := os.WriteFile(p, []byte("\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldRedisLogs, oldMongoLogs := redisLogPaths, mongoLogPaths
+	redisLogPaths = func() []string { return []string{env.redisLog} }
+	mongoLogPaths = func() []string { return []string{env.mongoLog} }
+	t.Cleanup(func() { redisLogPaths, mongoLogPaths = oldRedisLogs, oldMongoLogs })
+
+	// services: the production group over a fixed listing.
+	rows := make([]serviceRow, 200)
+	for i := range rows {
+		rows[i] = serviceRow{Name: fmt.Sprintf("Svc%03d", i), State: 4, PID: uint32(100 + i)}
+		if i < 20 {
+			rows[i].Name = fmt.Sprintf("MSSQL$I%02d", i)
+		}
+	}
+	oldList := listServiceRows
+	listServiceRows = func() ([]serviceRow, error) { return rows, nil }
+	t.Cleanup(func() { listServiceRows = oldList })
 
 	// mongo: the production group over a fake session that answers with the M3 fixtures (2000 connections, 40 members).
 	pgMongoSeams(t)
@@ -751,6 +815,14 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		}
 		var pre func(int, time.Time)
 		switch name {
+		case "redisLog":
+			pre = func(int, time.Time) {
+				env.appendDBLog(t, env.redisLog, "1:M 23 Dec 2026 10:00:00.000 # Background saving error")
+			}
+		case "mongoLog":
+			pre = func(int, time.Time) { env.appendDBLog(t, env.mongoLog, `{"s":"I","c":"COMMAND","msg":"Slow query"}`) }
+		case "httpErr":
+			pre = func(int, time.Time) { env.appendHTTPErr(t) }
 		case "sqlLog":
 			// One poll a minute: put three new lines in the file just before each poll.
 			pre = func(call int, now time.Time) {
@@ -1082,4 +1154,10 @@ func TestPerGroupCoreTierNeverThinned(t *testing.T) {
 	if marks := eventsOfKinds(r.store.Manifest(), EventThrottled); len(marks) != 0 {
 		t.Errorf("throttled markers in a calm run: %v", marks)
 	}
+}
+
+// appendDBLog writes 500 new lines to a fake database log.
+func (e *pgEnv) appendDBLog(t *testing.T, path, line string) {
+	t.Helper()
+	appendLines(t, path, strings.Repeat(line+"\n", 499)+line)
 }

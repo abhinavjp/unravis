@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
+	"sync"
+	"sync/atomic"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -103,39 +105,96 @@ func enumW3WPObjectItems() ([]string, error) {
 	return out, nil
 }
 
-// enumServiceProcs lists RUNNING win32 services with their PIDs via
-// EnumServicesStatusEx (winenv_windows.go pattern). Only names and PIDs are
-// read — never binary paths or command lines.
+// enumServiceProcs lists RUNNING win32 services with their PIDs. Only names and PIDs are read — never binary paths or
+// command lines.
 func enumServiceProcs() ([]svcProc, error) {
-	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
+	var out []svcProc
+	err := enumServiceRows(func(r serviceRow) {
+		if r.State == windows.SERVICE_RUNNING && r.PID != 0 {
+			out = append(out, svcProc{name: r.Name, pid: r.PID})
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+var serviceEnumBuffers = sync.Pool{New: func() any { b := make([]byte, 64<<10); return &b }}
+
+// enumServiceRows visits every win32 service with its state and process id via EnumServicesStatusEx (winenv_windows.go
+// pattern).
+func enumServiceRows(visit func(serviceRow)) error {
+	m, err := windows.OpenSCManager(nil, nil, windows.SC_MANAGER_ENUMERATE_SERVICE)
+	if err != nil {
+		return err
+	}
 	defer windows.CloseServiceHandle(m)
-	var out []svcProc
 	var resume uint32
-	buf := make([]byte, 64<<10)
+	// The buffer is reused: the services group lists every sample, and 64 KiB a round was most of its cost.
+	held := serviceEnumBuffers.Get().(*[]byte)
+	buf := *held
+	defer func() { *held = buf; serviceEnumBuffers.Put(held) }()
 	for {
 		var needed, returned uint32
 		err := windows.EnumServicesStatusEx(m, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32,
 			windows.SERVICE_STATE_ALL, &buf[0], uint32(len(buf)), &needed, &returned, &resume, nil)
 		if err != nil && !errors.Is(err, windows.ERROR_MORE_DATA) {
-			return nil, err
+			return err
 		}
 		if returned > 0 {
 			entries := unsafe.Slice((*windows.ENUM_SERVICE_STATUS_PROCESS)(unsafe.Pointer(&buf[0])), int(returned))
 			for _, e := range entries {
-				if e.ServiceStatusProcess.CurrentState == windows.SERVICE_RUNNING && e.ServiceStatusProcess.ProcessId != 0 {
-					out = append(out, svcProc{name: windows.UTF16PtrToString(e.ServiceName), pid: e.ServiceStatusProcess.ProcessId})
-				}
+				visit(serviceRow{Name: serviceName(e.ServiceName), State: int(e.ServiceStatusProcess.CurrentState), PID: e.ServiceStatusProcess.ProcessId, ExitCode: e.ServiceStatusProcess.Win32ExitCode})
 			}
 		}
 		runtime.KeepAlive(buf)
 		if err == nil {
-			return out, nil
+			return nil
 		}
 		if returned == 0 && needed > uint32(len(buf)) {
 			buf = make([]byte, needed) // buffer too small for even one entry
 		}
 	}
+}
+
+// serviceListed is how many rows the last listing had, so the next one allocates its slice once.
+var serviceListed atomic.Int64
+
+// Service names hardly ever change, so each is converted once: a listing every sample would otherwise allocate a string
+// per installed service every time.
+var (
+	serviceNamesMu sync.Mutex
+	serviceNames   = map[string]string{} // keyed by the UTF-16 bytes
+)
+
+const serviceNamesMax = 4096
+
+func serviceName(p *uint16) string {
+	n := 0
+	for ptr := unsafe.Pointer(p); *(*uint16)(ptr) != 0; ptr = unsafe.Add(ptr, 2) { //nolint:gosec // walks a NUL-terminated name the service manager returned
+		n++
+	}
+	raw := unsafe.Slice((*byte)(unsafe.Pointer(p)), n*2) //nolint:gosec // the n characters just counted, inside the same string
+	serviceNamesMu.Lock()
+	defer serviceNamesMu.Unlock()
+	if name, ok := serviceNames[string(raw)]; ok {
+		return name
+	}
+	if len(serviceNames) >= serviceNamesMax {
+		clear(serviceNames)
+	}
+	name := windows.UTF16PtrToString(p)
+	serviceNames[string(raw)] = name
+	return name
+}
+
+// osServiceRows is the Windows reader of the services group.
+func osServiceRows() ([]serviceRow, error) {
+	out := make([]serviceRow, 0, serviceListed.Load()+8)
+	if err := enumServiceRows(func(r serviceRow) { out = append(out, r) }); err != nil {
+		return nil, errServicesUnread
+	}
+	serviceListed.Store(int64(len(out)))
+	return out, nil
 }

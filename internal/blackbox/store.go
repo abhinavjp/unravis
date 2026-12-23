@@ -392,7 +392,7 @@ func (s *Store) event(t time.Time, kind, detail string) {
 // after its own first event: host-slow, collect-failed, write-failed), and every throttled marker after the oldest one
 // with the same detail (reason and group) still in the window (at most one every throttleMarkEvery per marker). A
 // throttled marker has no first event of its own, so the oldest marker of each detail is the only record of when that
-// hold-back began and is not a repeat. A condition that lasts for days raises far more repeats than the window holds.
+// hold-back began and is not a repeat. The same holds for recorder-crashed: the oldest stays, later ones are repeats. A condition that lasts for days raises far more repeats than the window holds.
 func repeatEvents(evs []Event) []bool {
 	rep := make([]bool, len(evs))
 	var seen map[string]bool
@@ -400,14 +400,20 @@ func repeatEvents(evs []Event) []bool {
 		switch e.Kind {
 		case EventHostStillSlow, EventCollectStillFailing, EventWriteStillFailing:
 			rep[i] = true
-		case EventThrottled:
-			if seen[e.Detail] {
+		case EventThrottled, EventCrashed:
+			// A crash loop adds one crash event per restart (BL-632), so every one after the oldest is a repeat too. The key of a
+			// crash is its kind alone: each event's detail carries its own time.
+			key := e.Detail
+			if e.Kind == EventCrashed {
+				key = e.Kind
+			}
+			if seen[key] {
 				rep[i] = true
 			} else {
 				if seen == nil {
 					seen = make(map[string]bool)
 				}
-				seen[e.Detail] = true
+				seen[key] = true
 			}
 		}
 	}

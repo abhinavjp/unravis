@@ -21,6 +21,36 @@ var bbSeriesFieldLabels = map[string]struct {
 		"poolRecycles":          {"Pool recycles", "total since the pool manager started, so a step up is a recycle (Total Application Pool Recycles)"},
 		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
 	}},
+	// The runtime counters of each watched .NET Core program (BL-799).
+	"netCore": {who: "program", fields: map[string][2]string{
+		"cpuPct":              {"Processor busy", "(cpu-usage)"},
+		"workingSet":          {"Memory in use", "(working-set)"},
+		"gcHeapBytes":         {"Managed heap size", "(gc-heap-size)"},
+		"gen0Bytes":           {"Gen 0 heap size", "(gen-0-size); 0 until the first collection"},
+		"gen1Bytes":           {"Gen 1 heap size", "(gen-1-size)"},
+		"gen2Bytes":           {"Gen 2 heap size", "(gen-2-size)"},
+		"lohBytes":            {"Large object heap size", "(loh-size)"},
+		"pctTimeInGC":         {"Time in garbage collection", "(time-in-gc)"},
+		"allocBytesPerSec":    {"Memory allocated", "(alloc-rate)"},
+		"exceptionsPerSec":    {"Exceptions thrown", "(exception-count)"},
+		"contentionPerSec":    {"Lock contention", "(monitor-lock-contention-count)"},
+		"threads":             {"Thread pool threads", "(threadpool-thread-count)"},
+		"threadQueueLength":   {"Thread pool queue", "(threadpool-queue-length)"},
+		"requestsPerSec":      {"Requests", "(ASP.NET Core requests-per-second)"},
+		"requestsCurrent":     {"Requests running", "(ASP.NET Core current-requests)"},
+		"requestsFailedTotal": {"Failed requests", "total since the program started (ASP.NET Core failed-requests)"},
+		"currentConnections":  {"Connections open", "(Kestrel current-connections)"},
+		"requestsQueued":      {"Requests queued", "(Kestrel request-queue-length)"},
+	}},
+	// The Web Service counters of each IIS site (row 71).
+	"iisSites": {who: "site", fields: map[string][2]string{
+		"currentConnections":  {"Connections open", "(Current Connections)"},
+		"requestsPerSec":      {"Requests", "(Total Method Requests/sec)"},
+		"receivedBytesPerSec": {"Data received", "(Bytes Received/sec)"},
+		"sentBytesPerSec":     {"Data sent", "(Bytes Sent/sec)"},
+		"notFoundPerSec":      {"Not found errors", "(Not Found Errors/sec)"},
+		"uptimeSec":           {"Site running time", "(Service Uptime); a drop means the site was restarted"},
+	}},
 	// IIS worker processes of a pool; with several workers requests and threads are summed and the ping is the slowest.
 	"iis": {who: "pool", fields: map[string][2]string{
 		"activeRequests": {"Requests running", "(Active Requests)"},

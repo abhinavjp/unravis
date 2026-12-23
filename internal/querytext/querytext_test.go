@@ -3,6 +3,7 @@ package querytext
 import (
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -224,6 +225,30 @@ func TestScrubMasksBracketedPersonNames(t *testing.T) {
 	for _, bad := range []string{"Alice", "Smith", "Brien"} {
 		if strings.Contains(got, bad) {
 			t.Errorf("name %q kept in %q", bad, got)
+		}
+	}
+}
+
+// A statement with many CASE arms (normal in real plan caches, SQL Server's own included) must be judged at once. The check once
+// recursed on the rest of the statement at every THEN and ELSE, so its time doubled with each arm and the SQL service never
+// finished the sample (found by the container verification, 2026-12-23).
+func TestManyCaseArmsAreJudgedAtOnce(t *testing.T) {
+	stmt := "SELECT CASE " + strings.Repeat("WHEN a = 1 THEN 2 ELSE 3 END, CASE ", 120) + "WHEN a = 1 THEN 2 END FROM t"
+	done := make(chan string, 1)
+	go func() { done <- Scrub(stmt, MaxMaxChars) }()
+	select {
+	case got := <-done:
+		if got == "" || got == Withheld {
+			t.Fatalf("an ordinary CASE statement gave %q", got)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Scrub did not finish: the procedure-call check is not linear in the CASE arms")
+	}
+	// The pieces after BEGIN, ELSE and THEN are still judged: a call with a bare word behind many of them is withheld.
+	for _, word := range []string{"BEGIN", "ELSE", "THEN", "TRY", "CATCH"} {
+		hidden := strings.Repeat("IF @a = 1 "+word+" ", 40) + "EXEC usp bob, Hunter2"
+		if got := Scrub(hidden, MaxMaxChars); got != Withheld {
+			t.Fatalf("a bare-word call behind %s was kept: %q", word, got)
 		}
 	}
 }
