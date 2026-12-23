@@ -241,11 +241,29 @@ func (r *Resolver) resolveLocked(targets []Target, now time.Time, lite bool) ([]
 	// change (a new/departed identity, or a runtime that became known), so a
 	// group re-expands when a late-loading runtime makes a target usable even
 	// though the process set is stable (W3-02/W3-03).
-	if setChanged || targetsChanged(r.lastTargets, out) {
+	// The confirmed workers of the selected pools count too: an ambiguous pool is
+	// not in out, yet a late W3SVC registration must still re-expand the iis group.
+	workers := selectedWorkers(targets, bs.inst)
+	if setChanged || targetsChanged(r.lastTargets, out) || !slices.Equal(r.lastWorkers, workers) {
 		r.gen++
 	}
+	r.lastWorkers = workers
 	r.lastTargets = append([]ResolvedTarget(nil), out...)
 	return out, missing, nil
+}
+
+// selectedWorkers is the confirmed instance bindings of the selected pools
+// (instance name and process identity), in a stable order.
+func selectedWorkers(targets []Target, bindings map[string]instBinding) []string {
+	var out []string
+	for name, b := range bindings {
+		_, pool, ok := parseW3WPInstance(name)
+		if ok && slices.ContainsFunc(targets, func(t Target) bool { return t.Kind == "appPool" && strings.EqualFold(t.Name, pool) }) {
+			out = append(out, name+"@"+strconv.FormatInt(b.start, 10))
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // refreshInstLocked re-enumerates the W3SVC_W3WP instance list on a process-set
@@ -476,7 +494,9 @@ func (r *Resolver) matchTargets(targets []Target, procs []ProcInfo, bs *mapBindS
 		switch t.Kind {
 		case "appPool":
 			rt, status = matchPool(procs, byPID, r.mapInst, bs.inst, t.Name)
-			if status == targetNotFound && bs.instFails > 0 {
+			// A failed listing, or a live worker the listing does not show yet,
+			// cannot prove the pool is stopped.
+			if status == targetNotFound && (bs.instFails > 0 || bs.instUnmapped > 0) {
 				status = targetUnavailable
 			}
 		case "service":

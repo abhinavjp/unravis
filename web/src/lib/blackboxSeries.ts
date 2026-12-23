@@ -449,7 +449,7 @@ export function coverNote(c: SeriesGroupCover): string | null {
   // The SQL service's part has its own notes (sqlNote): its "partial" is a cut at the row limit, not adapters.
   if (c.group === SQL_DMV_GROUP) return null;
   if (c.read > 0) {
-    if (c.unread?.length) return 'could not read ' + c.unread.join(', ') + '; the others were read';
+    if (c.unread?.length) return 'could not read ' + c.unread.join(', ') + ' in some readings';
     const p = c.partial ?? 0;
     if (p <= 0) return null;
     return p === c.read ? 'every reading covered only part of what it adds up (for example some network adapters), so totals are low'

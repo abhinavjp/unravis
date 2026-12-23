@@ -223,5 +223,5 @@ test('Blackbox charts: a selected target state and an unread SQL instance are sa
   const charts = await openCharts(page);
   const notes = charts.locator('.bbc-notread');
   await expect(notes.getByRole('listitem').filter({ hasText: /^App pool ShopPool: not running in 1 of \d+ readings$/ })).toBeVisible();
-  await expect(notes.getByRole('listitem').filter({ hasText: 'could not read SQL2; the others were read' })).toBeVisible();
+  await expect(notes.getByRole('listitem').filter({ hasText: 'could not read SQL2 in some readings' })).toBeVisible();
 });
