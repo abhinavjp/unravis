@@ -208,7 +208,8 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 	}
 	switch op.Verb {
 	case OpCollector:
-		if _, ok := LookupCollector(op.ID); !ok {
+		info, ok := LookupCollector(op.ID)
+		if !ok {
 			return cfg, refused("That collector id is not known. See `unravis-blackbox config show`.")
 		}
 		if op.On == nil && op.EverySec == nil {
@@ -222,8 +223,8 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		if op.EverySec != nil {
 			set.EverySec = *op.EverySec
 		}
-		if set.On != nil && *set.On && set.EverySec == 0 {
-			set.On = nil // the default is on
+		if set.On != nil && *set.On != info.DefaultOff && set.EverySec == 0 {
+			set.On = nil // what the collector does when settings say nothing
 		}
 		if out.Collectors == nil {
 			out.Collectors = map[string]CollectorSetting{}

@@ -64,7 +64,8 @@
       "match": {
         "ids": [
           "group:proc10",
-          "group:procIO"
+          "group:procIO",
+          "group:netCore"
         ]
       },
       "doors": [
