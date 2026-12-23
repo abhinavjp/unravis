@@ -1,0 +1,50 @@
+# BL-1008 notes
+
+## P-01 model and settings (workstream 3, branch external3/bl-1008-p01, 2026-12-22)
+
+Base: e86c538a187737c85e4be060dc9a068904ba09ae (origin/develop).
+
+What was there: nothing of the services model on develop (no `ServicesGroup`, `ServiceRow` or `services` settings block). The
+Sample had no `services` key; `Config` had no `services` block. `testConfig` (catalogue_test.go) is reused for valid settings in tests.
+
+What was built:
+- `internal/blackbox/services_model.go`: `ServicesGroup`, `ServiceRow`, state numbers 0 to 7 and `ServiceStateWord`, the safe-name
+  rule `safeServiceName`, `defaultServiceWatch` (D-1 A list), `capWatched` (owner, then targets, then defaults by name; 16 rows),
+  the reading type `serviceReading` (name, owner-added, state, process id, exit code, read kind only) and `serviceTracker`.
+- `internal/blackbox/sample.go`: `Services *ServicesGroup` (`services,omitempty`).
+- `internal/blackbox/config.go`: `ServicesSettings{Watch}` as `services`, validated in `Validate` (at most 8, safe-name rule, no
+  wildcard, no duplicate ignoring case; unknown keys refused by the existing strict decoder); an empty block is not written.
+- Tests: services_model_test.go (6 eval tests plus `TestBL1008ServicesBlockJSON`), services_settings_test.go (2),
+  services_privacy_test.go (1). No group is registered, so the recorder writes nothing new yet (P-02).
+
+Factory: the item was at stage prototype. Linked to this branch, skipped prototype (the lane prototype is in the BL-1011 round;
+backend packets do not depend on it) and clarify (D-2 to D-4 still open), and recorded spec-complete and plan-complete by hand
+(`--manual`; they were recorded pass under discover on 2026-12-08), then advanced to implement, the same way BL-1004 was moved.
+Review fix: `factory skip` writes status `not-needed`, which said neither stage was needed although REQ-019 needs a lane
+prototype and D-2 to D-4 are open. Both are now status `skipped` (not a pass; `factory status` lists them under "Skipped stages
+(not passed)"), with a history entry each. No CLI command records an earlier optional stage as `skipped` (`skip` writes
+`not-needed`; `invalidate` would move the item back to prototype), so the two statuses were set by hand and checked with
+`factory validate`.
+
+Open owner decisions: D-2, D-3 and D-4 are still `open` in decisions.md. This packet is built to the recommended options:
+D-2 exact names only (a `*`, `?` or `[ ]` name is refused), D-3 every reading (the block is written every round that has
+something to say), D-4 the exit code recorded while stopped. If D-4 is answered B, drop `ExitCode` and its test lines. decisions.md
+is not edited here; the merge gate "OWNER BL-1008 D-2 to D-4" still holds.
+
+Readings of the spec that a reviewer should check:
+- REQ-007 rule 2: a pause and continue (running, pausing, paused, resuming, running, same process) is not "came up again"
+  (REQ-007, REQ-021) and counts no restart (review fix; the first build counted it). Leaving running or a pause state for not
+  installed, stopped, starting or stopping, then running again, counts one. A service first seen stopped that then starts counts
+  one restart. One stop-and-start (stopping, stopped, starting, running) counts once. A process id change while running counts.
+- `changedAt` moves only on a state change (REQ-007 rule 1); a process id change while running adds a restart but no change time.
+- A read with a state number outside 1 to 7 is treated as unreadable (named in `unreadable`, no row), never as a guessed state.
+- A name that fails the safe-name rule (only a per-process target of kind service can hold one: `Validate` allows 128
+  characters with spaces for targets) is not a candidate for the 16 rows: `capWatched` gives it no slot and does not leave it
+  out, and `round` ignores it in the left-out list, so `truncated` is set only when the cap drops a name (review fix; the first
+  build set `truncated` for it even with fewer than 16 matches). Refusing such names in `Validate` was not done: the targets
+  rule is outside the `services` settings block of this packet's write scope and would refuse existing blackbox.json files.
+  The tracker also drops any reading whose name fails the rule from every list.
+- Only installed names plus services seen earlier in this run go through `capWatched`; owner-added names that are not
+  installed are handed to `round` outside the cap, take no row slot and are listed in `notFound`.
+
+Not proven: nothing here runs on a live server; the Windows reader, the group registration and the footprint are P-02 and P-03.

@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"context"
 	"encoding/json"
 	"errors"
@@ -398,6 +399,13 @@ func TestBL1119MarkerRecordIDIncludesDetailHash(t *testing.T) {
 	if got := firstIDs[5]; got != wantNoDetail {
 		t.Errorf("no-detail marker recordId = %q, want old formula %q", got, wantNoDetail)
 	}
+	// BL-1060: a known detail gives fixed words; a note with none has no detail field.
+	if got := firstMarkers[0].(map[string]any)["detail"]; got != blackbox.MarkerWords("throttled", details[0]) || got == "" {
+		t.Errorf("marker detail = %q", got)
+	}
+	if got, ok := firstMarkers[5].(map[string]any)["detail"]; ok {
+		t.Errorf("marker without a detail carries %q", got)
+	}
 	rawJSON, err := json.Marshal(firstOut)
 	if err != nil {
 		t.Fatal(err)
@@ -406,6 +414,24 @@ func TestBL1119MarkerRecordIDIncludesDetailHash(t *testing.T) {
 		if strings.Contains(string(rawJSON), d) {
 			t.Errorf("output leaked marker detail %q: %s", d, string(rawJSON))
 		}
+	}
+}
+
+// BL-1060: the sentences must not push markers out of the answer: the most markers, each with the longest one, all come back.
+func TestBL1060LongestMarkerDetailsFit(t *testing.T) {
+	f := newBBFake(t)
+	f.seriesFn = func(map[string]any) map[string]any {
+		s := f.series()
+		markers := make([]any, bbMaxMarkers)
+		for i := range markers {
+			markers[i] = map[string]any{"t": time.Date(2026, 12, 1, 10, 0, i, 0, time.UTC).Format(time.RFC3339), "kind": "throttled", "detail": "read-cap:proc10"}
+		}
+		s["markers"] = markers
+		return s
+	}
+	out := bbCallMap(t, f.bridge(), "blackbox_get_events", bbEventsArgs())
+	if got := len(out["markers"].([]any)); got != bbMaxMarkers || out["truncation"] != nil {
+		t.Errorf("markers = %d, truncation = %v", got, out["truncation"])
 	}
 }
 

@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1008-service-state-recorder",
   "title": "Service state recorder (R1g)",
-  "stage": "prototype",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -41,29 +41,98 @@
       "updatedAt": "2026-12-08T11:50:40.382Z"
     },
     "prototype": {
-      "status": "active",
+      "status": "skipped",
       "gates": [],
-      "updatedAt": "2026-12-08T11:50:40.382Z"
+      "updatedAt": "2026-12-22T22:13:08.555Z"
     },
     "clarify": {
-      "status": "pending",
+      "status": "skipped",
       "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "updatedAt": "2026-12-22T22:13:08.555Z"
     },
     "spec": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "status": "passed",
+      "gates": [
+        {
+          "name": "spec-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1008-service-state-recorder/spec.md"
+          ],
+          "rev": null,
+          "at": "2026-12-22T21:54:33.490Z",
+          "note": "spec.md groomed 2026-12-08; spec-complete was recorded pass then under the discover stage",
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-22T21:54:33.552Z"
     },
     "plan": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "status": "passed",
+      "gates": [
+        {
+          "name": "plan-complete",
+          "result": "pass",
+          "evidence": [
+            ".forge/bl-1008-service-state-recorder/plan.md"
+          ],
+          "rev": null,
+          "at": "2026-12-22T21:54:33.614Z",
+          "note": "plan.md and packets groomed 2026-12-08; plan-complete was recorded pass then under the discover stage",
+          "manual": true
+        }
+      ],
+      "updatedAt": "2026-12-22T21:54:33.677Z"
     },
     "implement": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T11:00:14.200Z"
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:6d0bb09"
+          ],
+          "rev": "6d0bb09815542c8d011e2d7ce19027f5aa489f88",
+          "at": "2026-12-22T22:31:52.536Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:6d0bb09"
+          ],
+          "rev": "6d0bb09815542c8d011e2d7ce19027f5aa489f88",
+          "at": "2026-12-22T22:32:00.297Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4bba4a5"
+          ],
+          "rev": "4bba4a55d73f41b1638167484edac0f710a9eea4",
+          "at": "2026-12-23T08:38:35.565Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4bba4a5"
+          ],
+          "rev": "4bba4a55d73f41b1638167484edac0f710a9eea4",
+          "at": "2026-12-23T08:38:44.077Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T08:38:44.077Z"
     },
     "review": {
       "status": "pending",
@@ -115,11 +184,89 @@
       "event": "advanced",
       "stage": "discover",
       "detail": "Advanced to prototype"
+    },
+    {
+      "at": "2026-12-22T21:53:53.154Z",
+      "event": "linked",
+      "stage": "prototype",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p01\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
+    },
+    {
+      "at": "2026-12-22T21:54:23.575Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "The Service state lane prototype is shown in the BL-1011 round; backend packets (P-01 and the doors) do not depend on it and the UI packet waits for its approval."
+    },
+    {
+      "at": "2026-12-22T21:54:23.639Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "D-1 answered A (2026-12-08); D-2 to D-4 are open with the owner in decisions.md and are built to their recommended options; the merge gate OWNER BL-1008 D-2 to D-4 still holds."
+    },
+    {
+      "at": "2026-12-22T21:54:33.490Z",
+      "event": "gate",
+      "stage": "spec",
+      "detail": "spec-complete: pass (hand-recorded)"
+    },
+    {
+      "at": "2026-12-22T21:54:33.552Z",
+      "event": "advanced",
+      "stage": "spec",
+      "detail": "Advanced to plan"
+    },
+    {
+      "at": "2026-12-22T21:54:33.614Z",
+      "event": "gate",
+      "stage": "plan",
+      "detail": "plan-complete: pass (hand-recorded)"
+    },
+    {
+      "at": "2026-12-22T21:54:33.677Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-22T22:13:08.555Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "Recorded as skipped, not not-needed: REQ-019 needs a Service state lane prototype (BL-1011 round) before the UI packet; the backend packets do not wait for it. The factory CLI has no command for this (skip writes not-needed), so the status was set by hand."
+    },
+    {
+      "at": "2026-12-22T22:13:08.555Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "Recorded as skipped, not not-needed: D-2 to D-4 are still open with the owner in decisions.md and are built to their recommended options; the merge gate OWNER BL-1008 D-2 to D-4 still holds. The factory CLI has no command for this (skip writes not-needed), so the status was set by hand."
+    },
+    {
+      "at": "2026-12-22T22:31:52.536Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T22:32:00.297Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T08:38:35.565Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T08:38:44.077Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1008-p01",
     "thread": null,
     "backlog": [
       "BL-1008"
