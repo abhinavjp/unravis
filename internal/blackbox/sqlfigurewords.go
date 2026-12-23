@@ -209,7 +209,9 @@ func SQLLineLabel(key string) string {
 // sqlItemName says what the second part of a key names, for the end of a label.
 func sqlItemName(family, item string) string {
 	switch family {
-	case "perfDatabases", "agDetail", "factsDb":
+	case "jobs":
+		return "job " + strings.TrimPrefix(item, "j")
+	case "perfDatabases", "agDetail", "factsDb", "backups", "checkdb":
 		if strings.HasPrefix(item, "db") && len(item) > 2 {
 			return "database " + item[2:]
 		}
@@ -242,5 +244,6 @@ const SQLExtraHelp = "Memory and pressure of the SQL Server service, read from w
 	"sqlDmv.agDetail (availability group send and redo queues and rates per database), " +
 	"sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), " +
 	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. " +
+	"sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, and damaged pages) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). " +
 	"Counters that count things (batch requests, lock waits) give the count in each interval. " +
 	"They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own."

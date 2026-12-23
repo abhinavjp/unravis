@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 15 extra checks, all read only.",
+          "plain": "Adds 21 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -50,6 +50,12 @@
             "memclerks",
             "conns",
             "workers",
+            "cpusplit",
+            "jobsrunning",
+            "jobfails",
+            "backups",
+            "checkdb",
+            "suspect",
             "rg",
             "perfctr",
             "pendingio",
@@ -85,6 +91,12 @@
             "memclerks",
             "conns",
             "workers",
+            "cpusplit",
+            "jobsrunning",
+            "jobfails",
+            "backups",
+            "checkdb",
+            "suspect",
             "rg",
             "perfctr",
             "pendingio",
@@ -701,6 +713,109 @@
           "needs": [],
           "needsRight": "View server state",
           "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "cpusplit",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Processor split",
+          "plain": "How much processor time SQL Server used, how much other programs used and how much was idle. Once a minute.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "SQL Server’s share",
+            "Other programs’ share",
+            "Idle share"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "jobsrunning",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Running Agent jobs",
+          "plain": "Which SQL Server Agent jobs are running and for how long. A job shows as the first eight characters of its id, never its name. Needs the Agent jobs grant.",
+          "cost": "Light",
+          "cadence": "Every 30 s",
+          "figures": [
+            "Jobs running",
+            "How long each has run"
+          ],
+          "needs": [],
+          "needsRight": "Read two msdb job tables",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "jobfails",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Failed Agent jobs",
+          "plain": "Job runs that failed or were cancelled in the last day. A job shows as the first eight characters of its id, never its name or message. Needs the Agent jobs grant.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Failed and cancelled runs",
+            "When and for how long"
+          ],
+          "needs": [],
+          "needsRight": "Read two msdb job tables",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "backups",
+          "kind": "check",
+          "group": "disk",
+          "label": "Backup age",
+          "plain": "How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.",
+          "cost": "Light",
+          "cadence": "Once an hour",
+          "figures": [
+            "Last full, differential and log backup",
+            "Databases with no backup in 35 days"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "checkdb",
+          "kind": "check",
+          "group": "disk",
+          "label": "Last consistency check",
+          "plain": "How long ago each database last passed DBCC CHECKDB. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Once an hour",
+          "figures": [
+            "Hours since the last clean check",
+            "Databases never checked"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "suspect",
+          "kind": "check",
+          "group": "disk",
+          "label": "Damaged pages",
+          "plain": "Pages SQL Server has flagged as damaged. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Damaged and repaired pages",
+            "When the newest was flagged"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
           "tag": ""
         },
         {

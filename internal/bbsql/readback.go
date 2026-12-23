@@ -33,6 +33,9 @@ var SampleKinds = map[string]int{
 	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
 	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
 	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
+	// BL-793 and BL-795: the processor split, database upkeep and Agent jobs.
+	cpuSplitKind: CapCPUSplit, backupsKind: CapBackups, checkdbKind: CapCheckDB, suspectKind: CapSuspect,
+	jobFailsKind: CapJobFails, jobsRunningKind: CapJobsRunning,
 }
 
 // EventKinds are the served kinds whose rows are occurrences (system_health events) rather than readings: a line may rightly hold none.
