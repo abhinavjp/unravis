@@ -918,9 +918,15 @@ const SQLCK = [
     { key: 'workers', t: 'Worker threads', cost: 'Light', d: 'How many of SQL Server’s worker threads are busy or stuck. Every 15 s.', f: ['Workers in total', 'Running, runnable and suspended', 'Sick and preemptive workers'] },
     { key: 'rg', t: 'Resource Governor pools', cost: 'Light', d: 'Only if you use Resource Governor. Pools show as numbers, never names. Every minute.', f: ['Memory used and target per pool', 'Waiters and active grants', 'Processor time, grant timeouts and out-of-memory counts'] },
     { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] },
+    { key: 'cpusplit', t: 'Processor split', cost: 'Light', d: 'How much processor time SQL Server used, how much other programs used and how much was idle. Once a minute.', f: ['SQL Server’s share', 'Other programs’ share', 'Idle share'] },
+    { key: 'jobsrunning', t: 'Running Agent jobs', cost: 'Light', d: 'Which SQL Server Agent jobs are running and for how long. A job shows as the first eight characters of its id, never its name. Needs the Agent jobs grant.', f: ['Jobs running', 'How long each has run'] },
+    { key: 'jobfails', t: 'Failed Agent jobs', cost: 'Light', d: 'Job runs that failed or were cancelled in the last day. A job shows as the first eight characters of its id, never its name or message. Needs the Agent jobs grant.', f: ['Failed and cancelled runs', 'When and for how long'] },
     { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
+    { key: 'backups', t: 'Backup age', cost: 'Light', d: 'How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.', f: ['Last full, differential and log backup', 'Databases with no backup in 35 days'] },
+    { key: 'checkdb', t: 'Last consistency check', cost: 'Light', d: 'How long ago each database last passed DBCC CHECKDB. Databases show as numbers.', f: ['Hours since the last clean check', 'Databases never checked'] },
+    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] },
     { key: 'pendingio', t: 'Disk requests still waiting', cost: 'Light', d: 'Requests SQL Server sent to disk that have not finished. Every 15 s.', f: ['Pending requests in total', 'Pending on disk', 'Pending in Windows or in SQL Server'] },
     { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] }
   ] },
@@ -949,7 +955,7 @@ const PNL = {
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 15 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 21 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
