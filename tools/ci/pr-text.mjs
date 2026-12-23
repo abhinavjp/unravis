@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** The checks, in the order they are reported. `title`/`body` say which part of the text the script reads; `reminder: true` = the outline names it apart, because a file answers it and not the text. */
+/** The checks, in the order they are reported. `title`/`body` say which part of the text the script reads; `reminder: true` = the outline names it apart, because a file (or a `specs-unchanged:` line, when no screen test changed) answers it. */
 export const CHECKS = [
   { name: 'Backlog id', script: 'tools/ci/check-pr-backlog-id.mjs', title: true, body: true },
   { name: 'Blackbox matrix and reuse map', script: 'tools/ci/check-blackbox-matrix.mjs', body: true },
@@ -99,7 +99,7 @@ async function outline(opts, run, log, commits) {
     const later = results.filter((r) => r.code === 1 && reminders.has(r.name));
     const need = results.filter((r) => r.code === 1 && !reminders.has(r.name)), broken = results.filter((r) => r.code > 1);
     log(need.length ? `The pull request text must answer: ${need.map((r) => r.name).join('; ')}` : 'The pull request text needs no extra section.');
-    // Not a failure: the screen is compared after the last change to it. But 5 of 6 text failures in CI were this one, and nothing had said it (BL-1312).
+    // Not a failure: the screen is compared after the last change to it. But 5 of 6 text failures in CI were this one (BL-1312).
     if (later.length) log(`Before the merge the pull request also needs: ${later.map((r) => r.name).join('; ')}. The text checks on GitHub fail until then.`);
     for (const r of [...need, ...later, ...broken]) log(`--- ${r.name}${r.code > 1 ? ' (could not run)' : ''}\n${r.out.trim()}`);
     // R1 to R4 and R6 judge the change itself (a collector without its matrix row, for example), so no text can answer them: that is a failure now.

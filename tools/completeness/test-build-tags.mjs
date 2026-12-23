@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { itemContext } from './lib/analyze.mjs';
 import { BACKLOG, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { git } from './lib/repository.mjs';
@@ -124,4 +125,10 @@ for (const [file, text, want] of [
   ['p/a_test.go', line('(linux'), true], // unreadable: left to the release run
 ]) assert.equal(builtForRelease(file, text), want, file + ' ' + text.split('\n')[0]);
 assert.equal(wrongPlatform({ kind: 'e2e', file: 'tools/e2e/specs/a.spec.ts' }, () => ''), undefined);
+// A change to another test file of the same Go package is a change to the item's proof; one elsewhere is not.
+const inScope = (file) => {
+  const { items, specScope } = itemContext({ read: (f) => (f === BACKLOG ? '- [x] **BL-7** Test: p/a_test.go' : undefined), changed: new Map([[file, null]]), mode: 'pr' });
+  return specScope(items[0]);
+};
+for (const [file, want] of [['p/a_test.go', true], ['p/b_test.go', true], ['p/b.go', false], ['q/b_test.go', false], ['p/sub/b_test.go', false]]) assert.equal(inScope(file), want, file);
 console.log('test-build-tags ok');

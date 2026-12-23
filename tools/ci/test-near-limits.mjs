@@ -83,10 +83,19 @@ test('of many runs on several pages, the newest and the longest are read', async
 test('a release step that was stopped at its limit is listed', (t) => {
   const f = fixture(t, { minutes: 1 });
   const file = path.join(f.dir, 'Unravis/factory/packets/rc-new/progress.json');
-  fs.writeFileSync(file, JSON.stringify({ steps: { gates: { startedAt: at(-150), status: 'escalated', reason: 'timed out after 150 minute(s)', evidence: null } } }));
-  const samples = packetSamples(path.join(f.dir, 'Unravis/factory'), NOW - 86_400_000);
-  assert.deepEqual(samples, [{ check: 'release step gates', minutes: 150, limit: 150 }]);
-  assert.match(describe(nearLimits(samples)[0]), /^release step gates reached its limit/u);
+  const read = (reason) => {
+    fs.writeFileSync(file, JSON.stringify({ steps: { gates: { startedAt: at(-150), status: 'escalated', reason, evidence: null } } }));
+    return packetSamples(path.join(f.dir, 'Unravis/factory'), NOW - 86_400_000);
+  };
+  // The three ways watchdog/lib/packets.mjs words it.
+  for (const reason of ['attempt 1 failed: timed out after 150 minute(s); next try after 2026-12-23T10:00:00.000Z',
+    'step gates failed 2 time(s); last: timed out after 150 minute(s)',
+    'step gates did not finish cleanly (timed out after 150 minute(s)); check it']) {
+    const samples = read(reason);
+    assert.deepEqual(samples, [{ check: 'release step gates', minutes: 150, limit: 150 }], reason);
+    assert.match(describe(nearLimits(samples)[0]), /^release step gates reached its limit/u);
+  }
+  assert.deepEqual(read('attempt 1 failed: exit 1; next try after x'), []);
 });
 
 test('finished steps of recent release packets count; old, unfinished and unreadable ones do not', (t) => {

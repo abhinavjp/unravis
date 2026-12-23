@@ -76,9 +76,11 @@ export function packetSamples(factoryDir, since) {
       const steps = read('progress.json').steps;
       for (const { name, timeoutMinutes } of read('packet.json').steps) {
         const { startedAt, evidence, reason } = steps[name] ?? {};
-        // A step that was stopped at its limit has no finish time in this file.
+        // A step that was stopped at its limit has no finish time in this file, and the packet writes words around the reason
+        // ("attempt 1 failed: timed out after 150 minute(s); next try after ..."). Once the next try starts the reason is gone, so a stop
+        // followed by a pass counts only as the pass.
         const stopped = Date.parse(startedAt) + timeoutMinutes * 60_000;
-        if (/^timed out after /u.test(reason ?? '') && !evidence?.finishedAt && stopped >= since) samples.push({ check: `release step ${name}`, minutes: timeoutMinutes, limit: timeoutMinutes });
+        if (/\btimed out after \d+ minute/u.test(reason ?? '') && !evidence?.finishedAt && stopped >= since) samples.push({ check: `release step ${name}`, minutes: timeoutMinutes, limit: timeoutMinutes });
         if (!(Date.parse(evidence?.finishedAt) >= since)) continue;
         samples.push({ check: `release step ${name}`, minutes: minutesBetween(startedAt, evidence.finishedAt), limit: timeoutMinutes });
       }

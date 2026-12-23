@@ -13,7 +13,11 @@ export function changedLine(changed, file, from, to = from) {
 export function itemContext({ read, changed, mode, files = [] }) {
   const items = parseBacklog(read(BACKLOG) ?? '');
   const scope = (item) => mode === 'release' || changedLine(changed, BACKLOG, item.number);
-  const specScope = (item) => !item.nonShipped && (scope(item) || changed.has(item.fields.Test));
+  // A Go item can be proved by another test file of the same package, so a change to any of them is a change to its proof.
+  const folder = (file) => file.slice(0, file.lastIndexOf('/') + 1);
+  const goFolders = new Set([...changed.keys()].filter((file) => file.endsWith('_test.go')).map(folder));
+  const touches = (test) => changed.has(test) || (test?.endsWith('_test.go') && goFolders.has(folder(test)));
+  const specScope = (item) => !item.nonShipped && (scope(item) || touches(item.fields.Test));
   const specs = new Map(items.filter((item) => !item.nonShipped && (item.ticked || item.fields.Test))
     .map((item) => {
       const plan = specEvidence(item, read, files);
