@@ -53,6 +53,7 @@ var groupCopiers = map[string]func(src, dst *blackbox.Sample){
 	"memPressure":   func(s, d *blackbox.Sample) { d.MemPressure = s.MemPressure },
 	"vm":            func(s, d *blackbox.Sample) { d.VM = s.VM },
 	"httpErr":       func(s, d *blackbox.Sample) { d.HTTPErr = s.HTTPErr },
+	"iisSites":      func(s, d *blackbox.Sample) { d.IISSites = s.IISSites },
 	"services":      func(s, d *blackbox.Sample) { d.Services = s.Services },
 	"dumps":         func(s, d *blackbox.Sample) { d.Dumps = s.Dumps },
 	"sqlLog":        func(s, d *blackbox.Sample) { d.SQLLog = s.SQLLog },

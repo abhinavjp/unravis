@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 11, PENDING 29.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 12, PENDING 28.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">11</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">29</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">12</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">28</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 11, PENDING 29 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:10.09%"><span aria-hidden="true">◐</span> 11</span><span class="seg pend" style="width:26.61%"><span aria-hidden="true">○</span> 29</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 12, PENDING 28 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:11.01%"><span aria-hidden="true">◐</span> 12</span><span class="seg pend" style="width:25.69%"><span aria-hidden="true">○</span> 28</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">11</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">29</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">12</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">28</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1246,19 +1246,19 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="IIS" data-hay="71 iis per-site web service counters iis would record connections, bytes and 503 answers for each iis site. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="71 iis per-site web service counters `web.iissites` iis records connections, requests, data, not-found errors and running time for each iis site. in progress built on linux with fake counters, never read from a real iis. group:iissites; bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">71</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r70"><span class="chev" aria-hidden="true">▸</span> IIS per-site web service counters</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r70"><span class="chev" aria-hidden="true">▸</span> IIS per-site web service counters <code>web.iissites</code></button></td>
 <td>IIS</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-798</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>group:iisSites; BL-798</td>
 </tr>
-<tr class="detail" id="r70" data-for-status="PENDING" data-for-source="IIS" hidden>
+<tr class="detail" id="r70" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record connections, bytes and 503 answers for each IIS site.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
-<dt>Release</dt><dd>planned: BL-798</dd>
+<dt>What it is</dt><dd>Records connections, requests, data, not-found errors and running time for each IIS site.</dd>
+<dt>Why pending</dt><dd>Built on Linux with fake counters, never read from a real IIS.</dd>
+<dt>Release</dt><dd>group:iisSites; BL-798</dd>
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>

@@ -101,6 +101,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"memPressure":   func(s *blackbox.Sample) bool { return s.MemPressure != nil },
 	"vm":            func(s *blackbox.Sample) bool { return s.VM != nil },
 	"httpErr":       func(s *blackbox.Sample) bool { return s.HTTPErr != nil },
+	"iisSites":      func(s *blackbox.Sample) bool { return s.IISSites != nil },
 	"services":      func(s *blackbox.Sample) bool { return s.Services != nil },
 	"dumps":         func(s *blackbox.Sample) bool { return s.Dumps != nil },
 	"sqlLog":        func(s *blackbox.Sample) bool { return s.SQLLog != nil },
