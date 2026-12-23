@@ -15,7 +15,7 @@ Windows scheduled tasks, none of them calls a model (all node or PowerShell scri
 
 | Task | Interval | Runs | Model? |
 |---|---|---|---|
-| Homestretch-AutoRedeploy | 5 min | `auto-redeploy.ps1` | no |
+| Homestretch-AutoRedeploy | 5 min | `auto-redeploy.ps1` (source: `tools/ci/Update-LiveCiAgent.ps1`, copied with `-Install`) | no |
 | Unravis-ResourceGuard | 5 min | `resource\guard.ps1` | no |
 | Unravis-FactoryWatchdog | 10 min | watchdog, hub-job sweep, runtime fetch, conduct | no |
 | Unravis-DiskSweep, Unravis-Housekeeping | 1 h | maintenance scripts | no |

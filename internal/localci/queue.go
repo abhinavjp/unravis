@@ -73,6 +73,9 @@ type Request struct {
 	ClaimedBy  string    `json:"claimedBy,omitempty"`
 	ClaimedAt  time.Time `json:"claimedAt,omitempty"`
 	FinishedAt time.Time `json:"finishedAt,omitempty"`
+	// Turn orders requests of the same priority by how urgent their work is (urgency.go): lower first. Worked out
+	// on every read of the queue, never stored.
+	Turn int `json:"-"`
 	// AlreadyFirst says MoveToTop changed nothing because the request was already first in line. Never stored.
 	AlreadyFirst bool `json:"-"`
 	Attempts     int  `json:"attempts,omitempty"`
@@ -315,6 +318,9 @@ func (q *Queue) folderOfWith(folder string, seen map[string]bool) ([]Request, er
 		}
 		out = append(out, r)
 	}
+	if folder == StateQueued {
+		q.setTurns(out)
+	}
 	return out, nil
 }
 
@@ -360,6 +366,9 @@ func sortClaimOrder(rs []Request) {
 		a, b := rs[i], rs[j]
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
+		}
+		if a.Turn != b.Turn {
+			return a.Turn < b.Turn
 		}
 		if !a.EnqueuedAt.Equal(b.EnqueuedAt) {
 			return a.EnqueuedAt.Before(b.EnqueuedAt)
@@ -671,7 +680,7 @@ func (q *Queue) cancelNoteOf(id string) (cancelNote, bool) {
 }
 
 // Claim hands the next request to an agent, or nil when there is nothing it may take. Order is priority, then
-// first in first out. A request with labels only goes to an agent that has all of them, and only to an agent
+// how urgent the work is (urgency.go), then first in first out. A request with labels only goes to an agent that has all of them, and only to an agent
 // the machine policy of its project allows (policy.json beside the queue folder; deny wins, and a policy that
 // cannot be read lets the agent take nothing). Two claimers never get the same request: the rename of its file
 // from queued/ to running/ succeeds for one of them only.
