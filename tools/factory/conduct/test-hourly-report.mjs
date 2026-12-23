@@ -176,7 +176,7 @@ test('the owner is notified once for a new bottleneck, and not for what the watc
   const { root, env, write } = fixture(t);
   write('conductor.json', {});
   const shown = [];
-  await main(['--write', '--root', root], { env, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
+  await main(['--write', '--root', root], { env, run, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
   assert.ok(shown.length <= 1);
 });
 

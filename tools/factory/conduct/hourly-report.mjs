@@ -400,14 +400,14 @@ export async function writeReport({ root, env = process.env, now = Date.now(), r
 
 const usage = 'Usage: factory report [--write | --dry-run] [--root <dir>]\nWithout a flag: print the latest written report. --write writes this UAE hour once. --dry-run builds and prints only.';
 
-export async function main(args, { env = process.env, out = console.log, notify = showToast } = {}) {
+export async function main(args, { env = process.env, out = console.log, notify = showToast, run } = {}) {
   const { values } = parseArgs(args, { write: 'flag', 'dry-run': 'flag', root: 'value', help: 'flag' }, [0]);
   if (values.help) { out(usage); return 0; }
   if (values['dry-run']) {
-    const report = await buildReport({ root: findRoot(values.root), env, previous: previousReport(reportDir(env), uaeHour(Date.now())) });
+    const report = await buildReport({ root: findRoot(values.root), env, run, previous: previousReport(reportDir(env), uaeHour(Date.now())) });
     out(report.markdown);
   } else if (values.write) {
-    const result = await writeReport({ root: findRoot(values.root), env });
+    const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
     if (result.notice) out(`report: notification ${await notify(result.notice)}`);
   } else {

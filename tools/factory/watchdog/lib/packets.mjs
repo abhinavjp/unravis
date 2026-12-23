@@ -345,12 +345,15 @@ export function refusalStreak(packetsDir, group, fingerprint, exceptId) {
 function newerMerge(packetsDir, packet, progress) {
   const { pr, head } = packet.mergeWhenGreen ?? {};
   if (!pr || progress.completedAt || progress.steps.merge?.runs || progress.steps.merge?.jobId) return null;
+  // An unreadable record may hide a merge that was started.
+  const own = path.join(packetsDir, packet.id, 'progress.json');
+  if (fs.existsSync(own) && !readJson(own)) return null;
   const addedAt = (id) => { try { return fs.statSync(path.join(packetsDir, id, 'packet.json')).mtimeMs; } catch { return 0; } };
   const mine = addedAt(packet.id);
   return listPackets(packetsDir).find((id) => {
     const other = id === packet.id ? null : readJson(path.join(packetsDir, id, 'packet.json'));
     return other?.mergeWhenGreen?.pr === pr && other.mergeWhenGreen.head !== head && addedAt(id) > mine && !validatePacket(other).length
-      && !fs.existsSync(path.join(packetsDir, id, 'stop'));
+      && !fs.existsSync(path.join(packetsDir, id, 'stop')) && !readJson(path.join(packetsDir, id, 'progress.json'))?.supersededAt;
   }) ?? null;
 }
 
