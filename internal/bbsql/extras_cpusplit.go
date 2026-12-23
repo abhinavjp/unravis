@@ -72,8 +72,11 @@ func (cpuSplitSampler) Decode(rows []Row) (any, bool, error) {
 		if m == nil {
 			return 0, false
 		}
-		n, err := strconv.Atoi(m[1])
-		return uint8(min(n, 100)), err == nil && n <= 100
+		n, err := strconv.ParseUint(m[1], 10, 8)
+		if err != nil || n > 100 {
+			return 0, false
+		}
+		return uint8(n), true
 	}
 	sql, sqlOK := pct(cpuSplitSQLRe)
 	idle, idleOK := pct(cpuSplitIdleRe)
@@ -82,7 +85,11 @@ func (cpuSplitSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	out := CPUSplit{SQLPct: sql}
 	if linux == 0 || idle > 0 {
-		other := uint8(max(0, 100-int(sql)-int(idle)))
+		// The two readings are taken together but rounded apart, so they can add up to a little over 100.
+		var other uint8
+		if rest := 100 - sql; idle < rest {
+			other = rest - idle
+		}
 		out.IdlePct, out.OtherPct = &idle, &other
 	}
 	return out, false, nil
