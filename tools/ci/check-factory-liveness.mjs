@@ -34,9 +34,9 @@ export function checkLiveness({ repo = process.env.GITHUB_REPOSITORY, now = Date
   };
   const base = `repos/${repo}`;
   // One snapshot fixes the develop ordering even if the branch moves mid-check.
-  const commits = api([`${base}/commits?sha=develop&per_page=30`]);
-  if (!Array.isArray(commits) || commits.length === 0 || commits.length > 30) return unknown('could not read develop head or commits');
-  const recent = [];
+  const commits = api([`${base}/commits?sha=develop&per_page=100`]);
+  if (!Array.isArray(commits) || commits.length === 0 || commits.length > 100) return unknown('could not read develop head or commits');
+  const inWindow = [];
   let newestAge;
   for (const [index, commit] of commits.entries()) {
     const date = commit?.commit?.committer?.date;
@@ -45,8 +45,11 @@ export function checkLiveness({ repo = process.env.GITHUB_REPOSITORY, now = Date
     const age = at - time;
     newestAge ??= age;
     // A quiet branch's head can be old while its heartbeat is continuously updated.
-    if ((index === 0 || age <= commitWindowMs) && recent.length < 10) recent.push({ sha: commit.sha, age });
+    if (index === 0 || age <= commitWindowMs) inWindow.push({ sha: commit.sha, age, merge: commit.parents?.length > 1 });
   }
+  // The heartbeat is written on the head of develop, and that is a merge: a merged branch's own commits may not use up the ten places.
+  const [head, ...older] = inWindow;
+  const recent = [head, ...older.filter((c) => c.merge), ...older.filter((c) => !c.merge)].slice(0, 10);
   const classify = (status) => {
     const time = typeof status.created_at === 'string' ? Date.parse(status.created_at) : NaN;
     if (!Number.isFinite(time) || time > at || !['success', 'failure', 'error', 'pending'].includes(status.state)) {

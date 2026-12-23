@@ -64,7 +64,8 @@ function parseWorkflow(text) {
       const line = lines[index++];
       if (array) {
         assert.equal(line.content, '-', 'mixed mapping and sequence');
-        value.push(block(indent + 2));
+        // A plain word is a list value, such as a branch name; anything else must be a mapping.
+        value.push(/^[a-z]+$/u.test(lines[index]?.content ?? '') ? lines[index++].content : block(indent + 2));
       } else {
         const match = /^([A-Za-z0-9_-]+):(?: (.*))?$/u.exec(line.content);
         assert.ok(match, `invalid mapping: ${line.content}`);
@@ -99,7 +100,8 @@ function validateWorkflow(text) {
   const parsed = parseWorkflow(text);
   keys(parsed, ['name', 'on', 'permissions', 'jobs']);
   assert.equal(typeof parsed.name, 'string');
-  keys(parsed.on, ['schedule']);
+  keys(parsed.on, ['schedule', 'push']);
+  assert.deepEqual(parsed.on.push, { branches: ['develop'] });
   assert.ok(Array.isArray(parsed.on.schedule) && parsed.on.schedule.length > 0);
   for (const schedule of parsed.on.schedule) {
     keys(schedule, ['cron']);
@@ -131,7 +133,7 @@ test('fresh-ok', () => {
   const f = fixture([[{ context: 'other' }, heartbeat(60_000)]]);
   assert.deepEqual(checkLiveness(f), { result: 'ok', reason: 'factory/conductor is fresh (60s)', ageSeconds: 60 });
   assert.deepEqual(f.calls.map(({ cmd, args }) => [cmd, args]), [
-    ['gh', ['api', 'repos/owner/repo/commits?sha=develop&per_page=30']],
+    ['gh', ['api', 'repos/owner/repo/commits?sha=develop&per_page=100']],
     ['gh', ['api', `repos/owner/repo/commits/${sha}/statuses?per_page=100`, '--paginate', '--slurp']],
   ]);
   assert.ok(f.calls.every(({ options }) => options.windowsHide && options.timeout === 30000));
@@ -218,6 +220,14 @@ test('searches-ten-commits-within-five-gh-calls', () => {
   assert.equal(limited.calls.length, 5);
 });
 
+test('a-merged-branch-with-many-commits-does-not-hide-the-heartbeat', () => {
+  const commits = Array.from({ length: 20 }, (_, i) => commit((i + 1) * 60_000, commitId(i)));
+  for (const i of [0, 15]) commits[i].parents = [{}, {}];
+  const f = fixture([[]], commits, { [commits[15].sha]: heartbeat(5 * 60_000) });
+  assert.equal(checkLiveness(f).result, 'ok');
+  assert.equal(f.calls.length, 3);
+});
+
 test('commit-window-boundaries-and-missing-condition', () => {
   const commits = [commit(10_000, commitId(0)), commit(3 * hour, commitId(1)), commit(3 * hour + 1, commitId(2))];
   const f = fixture([[]], commits, { [commits[1].sha]: heartbeat(2 * hour + 1000), [commits[2].sha]: heartbeat(0) });
@@ -285,7 +295,7 @@ test('workflow-has-schedule', () => {
   const parsed = validateWorkflow(workflow);
   assert.ok(parsed.on.schedule.some(({ cron }) => validCron(cron)));
   assert.throws(() => validateWorkflow(workflow.replace("'17,47 * * * *'", "'99 * * * *'")));
-  assert.throws(() => validateWorkflow(workflow.replace('  schedule:', '  push:')));
+  assert.throws(() => validateWorkflow(workflow.replace('  schedule:', '  other:')));
 });
 
 test('workflow-permissions-read-only', () => {
