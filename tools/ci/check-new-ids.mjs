@@ -85,10 +85,13 @@ export function takenIds({ root = process.cwd(), base, fetch = true, now = Date.
   });
   const used = new Set([...known.keys(), ...mine.map(([id]) => id), ...theirs.keys(), ...readClaims(root).map((c) => c.id)]);
   return mine.flatMap(([id, line]) => {
-    if (held.has(id)) return [];
     const other = (theirs.get(id) ?? []).find((o) => !sameItem(o.line, line));
+    const keeps = () => { if (other) log(`${id} stays yours; branch ${other.branch} uses it for another item and has to take a new number`); return []; };
+    if (held.has(id)) return keeps();
     const holder = claims.get(id);
-    const claim = holder && !carriesOn(holder, id, line) ? holder : null;
+    // The holder's own item, carried on here: a third branch that clashes with it is refused in its own run.
+    if (holder && carriesOn(holder, id, line)) return keeps();
+    const claim = holder ?? null;
     if (!other && !claim) return [];
     const free = nextFree(used);
     used.add(free);
