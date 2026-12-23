@@ -1,6 +1,9 @@
 // Tells the owner, once per event, what stopped and needs a person (BL-1254): a failed release slot, a work packet that gave up, a release
 // that stands still, and a pull request whose required check stayed red. A Windows notification from the scheduled watchdog pass, so it works
 // with no conversation open. It only tells: nothing here starts, retries, merges or fixes anything.
+import fs from 'node:fs';
+import path from 'node:path';
+import { readJson } from './jobs.mjs';
 import { run } from './release-stall.mjs';
 
 const MINUTE = 60_000;
@@ -25,6 +28,15 @@ export function episodeAlerts(open, now) {
     id: `${e.id}@${e.since}`, title: e.class === 'packet-escalated' ? 'An Unravis Factory job stopped' : 'Unravis releases are standing still',
     text: line(`${e.id.replace(/^(packet|rcstall):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
   }));
+}
+
+/** The shared claims (tools/factory/lib/claims.mjs) of the main checkout, read as plain files: the installed watchdog does not carry that
+ * library's imports, and an alert only needs the branch, pull request and thread. None when there is no store. */
+export function claimedThreads(repo) {
+  const dir = path.join(repo ?? '', '.git', 'factory', 'claims');
+  let names = [];
+  try { names = repo ? fs.readdirSync(dir) : []; } catch { /* no store yet */ }
+  return names.filter((n) => n.endsWith('.json')).map((n) => readJson(path.join(dir, n))).filter((c) => c?.thread);
 }
 
 /** Pull requests to develop whose newest fast-build failed at least RED_GRACE and at most a day ago. null = GitHub could not be read. */

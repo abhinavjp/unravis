@@ -1,11 +1,13 @@
 // Owner alerts of the watchdog (BL-1254, docs/factory/RELEASE-STALL.md): the real pass with real files; `gh` and the notification are replaced.
 // Run: node --test tools/factory/watchdog/test-alerts.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { bundle, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { claim } from '../lib/claims.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
@@ -59,6 +61,16 @@ test('a red pull request is told after the grace time, with its thread; drafts, 
   })) assert.deepEqual(await redPullAlerts({ now: T0, exec: gh([pull(fields)]) }), [], why);
   assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: 1, out: '' }) }), null);
   assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: -1, out: '[]' }) }), null);
+});
+
+test('threads come from the claim files the factory writes; no store is no thread', (t) => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'alerts-claims-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  assert.deepEqual([claimedThreads(repo), claimedThreads(null)], [[], []]);
+  const git = (...args) => assert.equal(spawnSync('git', ['-C', repo, ...args], { windowsHide: true }).status, 0);
+  git('init', '-q'); git('checkout', '-q', '-b', 'claude/x');
+  claim(repo, ['BL-1'], { branch: 'claude/x', thread: 'Add things' });
+  assert.deepEqual(claimedThreads(repo).map((c) => [c.branch, c.thread]), [['claude/x', 'Add things']]);
 });
 
 test('more than three at once become one notification', () => {

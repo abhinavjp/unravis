@@ -12,9 +12,8 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
-import { bundle, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
 import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
-import { readClaims } from '../lib/claims.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import {
@@ -345,9 +344,7 @@ export async function runWatchdog(paths, options = {}) {
     if (paths.act && paths.rcslotDir && options.notify) {
       try {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
-        let claims = [];
-        try { claims = readClaims(paths.releaseRepo); } catch { /* the alert then names no thread */ }
-        const red = await redPullAlerts({ now, exec: options.alertExec, claims });
+        const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
         if (red === null) unknown.push('unknown: open pull requests could not be read');
         const plan = planAlerts(readJson(alertFile), [...slotAlerts(readSlot(paths.rcslotDir).status, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
         await writeJson(alertFile, plan.state);
