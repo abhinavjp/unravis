@@ -11,7 +11,7 @@ import (
 func TestOpsBlackboxEventIDsDifferByDetail(t *testing.T) {
 	fx := opsRecord3h(t)
 	path := filepath.Join(fx.dir, "manifest.json")
-	raw, err := os.ReadFile(path)
+	raw, err := os.ReadFile(path) //nolint:gosec // the test's own temporary recording
 	if err != nil {
 		t.Fatal(err)
 	}
