@@ -12,7 +12,8 @@ Exit 0 = nothing new, 1 = open questions (printed, with "To close:" for each), 2
 |---|---|---|
 | agent | working tree against the merge base | the Stop hook |
 | pr | base..head, plus the PR body | pre-push, the `ci-tools` job, the push and PR hook |
-| release | the whole tree, tests run, plus R6 | Promote-Develop (exit 7), Release, Prepare-WhatsNew, the rc slot |
+| release | the whole tree, tests run, plus R6 | Promote-Develop (exit 7), Release, the rc slot |
+| release, `--static` | the whole tree, no tests run, plus R6 | Preflight-Release, Prepare-WhatsNew |
 
 Rules: R1 a ticked item needs an entry point, click path, an existing named test that contains the item id, and a live-verified or demo-only-verified tag. R2 backend-only is never "done". R3 a new route, MCP tool, CLI command or collector needs a caller or entry. R4 the named spec exists and passes (90 s, cached; run with `--run-tests`, always on in release mode). R5 What's new and release notes agree with group completeness. R6 a feature group is complete: all parts merged, or the merged parts flagged `Flag: off-by-default <name>`, or an unexpired line in `tools/release/partial-groups.txt`.
 
@@ -27,7 +28,7 @@ Backlog fields (`Name: value`, ended by `;` or end of line): `Group:`, `Path:`, 
 1. Claude Code hooks (`.claude/settings.json`, `docs/completeness/HOOKS.md`): Stop questions the agent before it can finish; PreToolUse gates `gh pr create/ready/merge`, `git push` and the release scripts; the gate files protect themselves; PostToolUse lints the backlog and What's new fragments. Hooks are bypassable, so they are not the backstop.
 2. `bash tools/ci/prepush.sh`, step 13: cheap, never skipped by `--skip-tests` or `--skip-web`.
 3. CI: the `ci-tools` job of `fast-gate.yml` (a needed job of the required check `fast-build`): checker tests, `--mode pr` with the PR body and labels passed through `env:` (never interpolated into the script), and the baseline check against the first parent.
-4. Release stage: `Get-CompletenessVerdict` in `tools/release/ReleaseLib.ps1` runs `--mode release --run-tests`. It fails closed: no node, or a checker that cannot run, refuses. `-Yes`, `-SkipVerify` and `-NoUserVisibleChange` never skip it. Promote-Develop exits 7; the rc slot records that as a stop, not a skip.
+4. Release stage: `Get-CompletenessVerdict` in `tools/release/ReleaseLib.ps1` runs `--mode release --run-tests`. It fails closed: no node, or a checker that cannot run, refuses. `-Yes`, `-SkipVerify` and `-NoUserVisibleChange` never skip it. Promote-Develop exits 7; the rc slot records that as a stop, not a skip. Prepare-WhatsNew asks only the static rules, on the commit the notes are built from: the tests run in Promote-Develop, on the exact candidate (BL-1265).
 
 ## Factory modules
 

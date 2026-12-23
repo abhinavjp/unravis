@@ -2438,8 +2438,9 @@ function Initialize-ReleaseCheck([string]$Root) {
 }
 
 # Runs a check script of the tree with the pinned prerequisites in place and UNRAVIS_EXE set, within the step's time limit.
-function Invoke-ReleaseCheckScript([string]$Step, [string]$Node, [string[]]$Arguments, [string]$Root) {
-    $ready = Initialize-ReleaseCheck $Root
+function Invoke-ReleaseCheckScript([string]$Step, [string]$Node, [string[]]$Arguments, [string]$Root, [switch]$NoTests) {
+    # A check that runs no tests needs neither a browser nor a build of the program.
+    $ready = if ($NoTests) { [pscustomobject]@{ Ok = $true; Message = ''; Exe = $null } } else { Initialize-ReleaseCheck $Root }
     if (-not $ready.Ok) { return [pscustomobject]@{ ExitCode = 2; StdOut = ''; StdErr = $ready.Message; TimedOut = $false; Message = '' } }
     $savedExe = $env:UNRAVIS_EXE
     try {
@@ -2577,17 +2578,18 @@ function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node', [
     return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
 
-function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
+# $StaticHead: judge that commit by the rules that need no test run (seconds). Only for the notes step: a promotion and a release run the tests.
+function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '', [string]$StaticHead = '') {
     $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
     $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
-    $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source @($script, '--mode', 'release', '--json', '--run-tests', '--root', $Root) $Root
+    $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source (@($script, '--mode', 'release', '--json') + $(if ($StaticHead) { '--static', '--head', $StaticHead } else { , '--run-tests' }) + @('--root', $Root)) $Root -NoTests:([bool]$StaticHead)
     $code = $r.ExitCode
     $stdout = $r.StdOut.Trim()
     $stderr = $r.StdErr
-    if ($code -eq 0) { return (& $result $true 'Completeness check: every feature a person can reach (release mode, tests run).' @()) }
+    if ($code -eq 0) { return (& $result $true "Completeness check: every feature a person can reach (release mode, $(if ($StaticHead) { 'no tests run: the promotion runs them on the exact candidate' } else { 'tests run' }))." @()) }
     if ($code -ne 1) {
         $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
         return (& $result $false "Completeness check could not run (exit $code): $why A release is refused when the check cannot run (fail closed)." @())

@@ -365,6 +365,15 @@ try {
     & $setFake 2 '{}' 'bad base ref'
     $v = Get-CompletenessVerdict $cvRoot
     Assert-That 'completeness: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'bad base ref' -and $v.Message -match 'fail closed') $v.Message
+    # The notes step asks only the rules that need no test run; promotion and release always run the tests.
+    Set-Content -LiteralPath $fake -Encoding utf8 -Value "const a=process.argv.slice(2).join(' ');process.stdout.write(JSON.stringify({questions:[{id:'args',question:a,close:'-'}]}));process.exit(1);"
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: the static check judges the named commit and runs no tests' ($v.Ok -eq $false -and $v.Message -match '--mode release --json --static --head abc123 --root ' -and $v.Message -notmatch '--run-tests') $v.Message
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: the release verdict always runs the tests' ($v.Message -match '--mode release --json --run-tests --root ' -and $v.Message -notmatch '--static') $v.Message
+    & $setFake 2 '{}' 'bad base ref'
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: a static check that cannot run is not ok' ($v.Ok -eq $false -and $v.Message -match 'exit 2') $v.Message
     $v = Get-CompletenessVerdict $cvRoot 'no-such-node-command-for-selftest'
     Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
     $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
@@ -384,7 +393,7 @@ try {
     finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
     foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
-        $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
+        $hit = switch ($f) { 'Invoke-RcSlot.ps1' { $text -match 'PromoteCompletenessExit' } 'Prepare-WhatsNew.ps1' { $text -match 'Invoke-CompletenessCheck \$repoRoot -StaticHead \$baseSha' } default { $text -match 'Get-CompletenessVerdict' -and $text -notmatch '-StaticHead' } }
         Assert-That "completeness: $f is wired" $hit
     }
 }
