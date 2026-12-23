@@ -210,7 +210,11 @@ Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp
 
 The task's last step runs `conduct/hourly-report.mjs --write` from the runtime worktree. It writes one report per UAE hour (UTC+4)
 to `%LOCALAPPDATA%\Unravis\factory\board\reports\` (`latest.md` is the newest). Read it with `node tools/factory/factory.mjs report`
-or at `/report` on a running factory board. Nothing pushes it to the owner.
+or at `/report` on a running factory board. It opens with "Right now" (`conduct/headline.mjs`): a broken develop first, then the one thing
+that holds delivery back most, picked in a fixed order: develop, a stopped release, this PC's load, failing local checks, local checks
+waiting for each other, checks waiting for a hosted machine, red pull requests. The owner gets one Windows notification when that
+bottleneck changes; a stopped release and a red pull request are left to the watchdog's own alerts. A source that cannot be read is
+listed as unknown, never as fine.
 
 ## Verification
 

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { block, init } from '../lib/state.mjs';
-import { buildReport, latestRc, reportDir, uaeHour, writeReport } from './hourly-report.mjs';
+import { buildReport, latestRc, main, reportDir, reportNotice, uaeHour, writeReport } from './hourly-report.mjs';
 
 const HOUR = 3600000;
 const now = Date.parse('2026-12-16T18:05:00Z');
@@ -117,4 +117,45 @@ test('hub job errors lose their addresses and the summary date is compared in UT
   assert.match(markdown, /hub-remote-1 \(codex\): GET <url> refused/u);
   assert.doesNotMatch(markdown, /host\.example/u);
   assert.match(markdown, /\[verified\] Your decision is needed: alpha/u);
+});
+
+test('work items are only compared between two refreshed checkouts', async (t) => {
+  const { root, env, write } = fixture(t);
+  write('conductor.json', { passTime: new Date(now + 2 * HOUR).toISOString(), health: [] });
+  init(root, 'alpha', 'Alpha');
+  await writeReport({ root, env, now, run });
+  init(root, 'beta', 'Beta');
+  const behind = async (command, args) => args[0] === 'rev-parse' ? 'b'.repeat(40) : run(command, args);
+  const text = async (hours, runner) => fs.readFileSync((await writeReport({ root, env, now: now + hours * HOUR, run: runner })).file, 'utf8');
+  const second = await text(1, behind);
+  assert.doesNotMatch(second, /Started: beta/u);
+  assert.match(second, /\[unknown\] Work item changes are not compared/u);
+  // The change is not lost: the next good reading is compared with the last good one, and says from when.
+  const third = await text(2, run);
+  assert.match(third, /Changes since the report of 2026-12-16 22:00 UAE/u);
+  assert.match(third, /Started: beta/u);
+});
+
+test('a stopped merge packet of a merged pull request is not listed', async (t) => {
+  const { root, env, write } = fixture(t);
+  const entry = (id) => ({ id, class: 'packet-escalated', evidence: ['stopped'], suggestedAction: 'look at it' });
+  write('merged-pulls.json', [{ number: 1345 }]);
+  write('escalation.json', { generatedAt: new Date(now).toISOString(), open: [entry('packet:merge-pr-1345-abc:green'), entry('packet:merge-pr-13-abc:green')] });
+  const { markdown } = await buildReport({ root, env, now, run });
+  assert.doesNotMatch(markdown, /merge-pr-1345/u);
+  assert.match(markdown, /merge-pr-13-abc:green \(packet-escalated\): stopped Next: look at it/u);
+});
+
+test('the owner is notified once for a new bottleneck, and not for what the watchdog already told', async (t) => {
+  const record = (key) => ({ bottleneck: { key, text: 'because' } });
+  assert.equal(reportNotice(record('develop'), record('queue')).title, 'Unravis: develop is broken');
+  assert.equal(reportNotice(record('queue'), null).text, 'because');
+  for (const [key, before] of [['queue', 'queue'], ['none', 'queue'], ['unknown', 'queue'], ['release', 'queue'], ['red', 'queue']]) {
+    assert.equal(reportNotice(record(key), record(before)), null, key);
+  }
+  const { root, env, write } = fixture(t);
+  write('conductor.json', {});
+  const shown = [];
+  await main(['--write', '--root', root], { env, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
+  assert.ok(shown.length <= 1);
 });
