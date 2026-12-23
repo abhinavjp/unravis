@@ -81,6 +81,7 @@ operation ops.live | One typed read of one saved MongoDB audit source that an ad
 operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
 operation ops.logs.search | Find the newest lines of one log on this server, the administrator-only audit logs included that contain a ...
 operation ops.logs.tail | Show the newest lines of one log on this server, the administrator-only audit logs included, oldest first, ...
+operation ops.suspects | Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name...
 operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.audit.verify | Check the hash chain of the Servers audit log on this PC: every connect, list, browse, plan, pull and refus...
@@ -164,6 +165,7 @@ native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
+native ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -269,6 +271,7 @@ schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
+schema ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -362,6 +365,7 @@ matrix ops.version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.blackbox | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.coverage | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.history | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.suspects | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.list | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.show | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.series | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
@@ -520,6 +524,7 @@ command ops.live | unravis ops live
 command ops.logs.list | unravis ops logs list
 command ops.logs.search | unravis ops logs search
 command ops.logs.tail | unravis ops logs tail
+command ops.suspects | unravis ops suspects
 command ops.version | unravis ops version
 command schema | unravis schema
 command servers.audit.verify | unravis servers audit-verify

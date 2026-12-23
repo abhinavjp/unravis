@@ -28,7 +28,7 @@ func (c *ctx) hostCPU() Suspect {
 	s := Suspect{ID: "hostCpu", Title: "The machine ran out of processor time", Collections: []string{"host", "processes"}}
 	switch c.host.Lanes["H1"] {
 	case investigate.Yes:
-		s.Key = c.host.TopProcess
+		s.Key, s.HostKey = c.host.TopProcess, true
 		var peak *blackbox.Sample
 		for i := range c.in.Samples {
 			x := &c.in.Samples[i]
@@ -37,7 +37,7 @@ func (c *ctx) hostCPU() Suspect {
 			}
 		}
 		if c.host.Onset != nil {
-			s.Evidence = append(s.Evidence, Evidence{T: *c.host.Onset, Collection: "host", Key: s.Key, Say: "Processor time became busy and stayed busy from here."})
+			s.Evidence = append(s.Evidence, Evidence{T: *c.host.Onset, Collection: "host", Key: s.Key, HostKey: true, Say: "Processor time became busy and stayed busy from here."})
 		}
 		if peak != nil {
 			say := fmt.Sprintf("Highest processor reading: %.0f%% of the whole machine.", *peak.CPU)
@@ -51,7 +51,7 @@ func (c *ctx) hostCPU() Suspect {
 			if best >= 0 {
 				say += fmt.Sprintf(" The busiest process then used %.0f%%.", best)
 			}
-			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "processes", Key: key, Say: say})
+			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "processes", Key: key, HostKey: true, Say: say})
 		}
 		return decide(s, false, "Processor time stayed busy in the incident window. The key is the busiest process over the busy minutes.", "", "")
 	case investigate.No:
@@ -121,14 +121,14 @@ func (c *ctx) hostMemory() Suspect {
 	}
 	over, loud, through := c.spiky(value, memHighPct, memQuietPct)
 	if len(over) > 0 {
-		s.Key = c.grewMost()
+		s.Key, s.HostKey = c.grewMost(), true
 		first, peak := over[0], over[0]
 		for _, x := range over {
 			if *x.MemCommitPct > *peak.MemCommitPct {
 				peak = x
 			}
 		}
-		s.Evidence = append(s.Evidence, Evidence{T: first.T.UTC(), Collection: "host", Key: s.Key, Say: fmt.Sprintf("Committed memory reached %.0f%% of what the machine can promise.", *first.MemCommitPct)})
+		s.Evidence = append(s.Evidence, Evidence{T: first.T.UTC(), Collection: "host", Key: s.Key, HostKey: true, Say: fmt.Sprintf("Committed memory reached %.0f%% of what the machine can promise.", *first.MemCommitPct)})
 		if peak.T != first.T {
 			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "host", Say: fmt.Sprintf("Highest committed memory: %.0f%%.", *peak.MemCommitPct)})
 		}
@@ -199,7 +199,7 @@ func (c *ctx) hostDisk() Suspect {
 			}
 		}
 		for _, x := range over {
-			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "host", Key: s.Key, Say: fmt.Sprintf("A disk transfer took %.0f ms on average.", *x.DiskMs)})
+			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "host", Key: s.Key, HostKey: true, Say: fmt.Sprintf("A disk transfer took %.0f ms on average.", *x.DiskMs)})
 		}
 	}
 	return decide(s, through && loud == 0,
@@ -260,8 +260,8 @@ func (c *ctx) appPool() Suspect {
 		}
 		// A step up across a hole in the readings may have happened at any time in the hole, so it is not named.
 		if prev, ok := m[pool]; ok && *v > prev.v && t.Sub(prev.t) <= holeGroup && c.inIncident(t) {
-			s.Key = pool
-			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "http", Key: pool, Say: say})
+			s.Key, s.HostKey = pool, true
+			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "http", Key: pool, HostKey: true, Say: say})
 		}
 		m[pool] = count{*v, t}
 	}
@@ -318,8 +318,8 @@ func (c *ctx) crashDump() Suspect {
 			if key == "" {
 				key = d.Name
 			}
-			s.Key = key
-			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "dumps", Key: key, Say: "A memory dump file was written."})
+			s.Key, s.HostKey = key, true
+			s.Evidence = append(s.Evidence, Evidence{T: t, Collection: "dumps", Key: key, HostKey: true, Say: "A memory dump file was written."})
 		}
 	}
 	// A scan runs every five minutes, so one must also follow the incident; a capped or partly unreadable scan is not "no dump".
@@ -358,12 +358,12 @@ func (c *ctx) serverChange() Suspect {
 			continue
 		}
 		key := strings.TrimSpace(ch.What + " " + ch.Name)
-		s.Key = key
+		s.Key, s.HostKey = key, true
 		say := "Seen changed at this hourly reading; it happened some time since the reading before."
 		if ch.From != "" || ch.To != "" {
 			say += fmt.Sprintf(" From %q to %q.", ch.From, ch.To)
 		}
-		s.Evidence = append(s.Evidence, Evidence{T: ch.T.UTC(), Collection: "facts", Key: key, Say: say})
+		s.Evidence = append(s.Evidence, Evidence{T: ch.T.UTC(), Collection: "facts", Key: key, HostKey: true, HostSay: true, Say: say})
 	}
 	return decide(s, through,
 		"A restart, service, certificate, version or time-zone change was seen around the incident window. The facts are read once an hour, so the order against the slowdown is approximate.",

@@ -508,6 +508,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 rows a page; follow history.page.nextCursor with --cursor", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "SQL statement text (the qtext collector is restricted)", "recorded text values (left out of the rows)"},
 	},
+	"ops suspects": {
+		NoApp:   true,
+		Example: "unravis ops suspects --from 2026-12-06T09:00:00Z --to 2026-12-06T09:30:00Z --json",
+		Limits:  []string{"incident and comparison window of at most 6 hours each, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the read, exit 7, and nothing is ruled out from the cut part"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "names written by the server (processes, pools, services) without --include-text"},
+	},
 	"ops case list": {
 		NoApp:   true,
 		Example: "unravis ops case list --json",

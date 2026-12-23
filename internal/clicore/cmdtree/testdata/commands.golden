@@ -101,6 +101,7 @@ unravis ops logs list | --kind string, --max-bytes-out int64, --max-bytes-read i
 unravis ops logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --since string, --text string, --until string
 unravis ops logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --since string, --until string
 unravis ops logs | 
+unravis ops suspects | --compare-from string, --compare-to string, --from string, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --to string
 unravis ops version | 
 unravis ops | 
 unravis schema | 
