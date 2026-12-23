@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 9, PENDING 31.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 16, PENDING 24.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">9</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">31</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">16</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">24</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 9, PENDING 31 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:8.26%"><span aria-hidden="true">◐</span> 9</span><span class="seg pend" style="width:28.44%"><span aria-hidden="true">○</span> 31</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 16, PENDING 24 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:14.68%"><span aria-hidden="true">◐</span> 16</span><span class="seg pend" style="width:22.02%"><span aria-hidden="true">○</span> 24</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">9</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">31</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">16</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">24</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1214,34 +1214,34 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-797; internal/bbmongo/thismachine.go</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="IIS" data-hay="69 iis bindings and app pool settings iis would record a summary of iis site bindings and app pool settings. today only the config file path is recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="69 iis bindings and app pool settings iis records a count and a fingerprint of the iis site bindings and of the app pool settings, once an hour. no names, addresses or accounts. in progress built, not merged and never run on windows. planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">69</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r68"><span class="chev" aria-hidden="true">▸</span> IIS bindings and app pool settings</button></td>
 <td>IIS</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-798</td>
 </tr>
-<tr class="detail" id="r68" data-for-status="PENDING" data-for-source="IIS" hidden>
+<tr class="detail" id="r68" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record a summary of IIS site bindings and app pool settings. Today only the config file path is recorded.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
+<dt>What it is</dt><dd>Records a count and a fingerprint of the IIS site bindings and of the app pool settings, once an hour. No names, addresses or accounts.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-798</dd>
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="IIS" data-hay="70 httperr log counts iis would count lines in the windows httperr log. today only the path and size are recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-798 planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="70 httperr log counts `web.httperr` iis would count lines in the windows httperr log. today only the path and size are recorded. in progress built in pr 1401, not merged and never read from a real http.sys log. planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">
 <td class="num">70</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r69"><span class="chev" aria-hidden="true">▸</span> HTTPERR log counts</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r69"><span class="chev" aria-hidden="true">▸</span> HTTPERR log counts <code>web.httperr</code></button></td>
 <td>IIS</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-798</td>
 </tr>
-<tr class="detail" id="r69" data-for-status="PENDING" data-for-source="IIS" hidden>
+<tr class="detail" id="r69" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would count lines in the Windows HTTPERR log. Today only the path and size are recorded.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-798</dd>
+<dt>Why pending</dt><dd>Built in PR 1401, not merged and never read from a real HTTP.sys log.</dd>
 <dt>Release</dt><dd>planned: BL-798</dd>
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
@@ -1454,82 +1454,82 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-1152; BL-801; internal/blackbox counters (memPressure.timeSync); docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="84 scheduled tasks machine would record the windows scheduled tasks on the server. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="84 scheduled tasks machine records the number of scheduled tasks and a fingerprint of their definitions, once an hour. no task names. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">84</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r83"><span class="chev" aria-hidden="true">▸</span> Scheduled tasks</button></td>
 <td>Machine</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r83" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r83" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the Windows scheduled tasks on the server.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>What it is</dt><dd>Records the number of scheduled tasks and a fingerprint of their definitions, once an hour. No task names.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-801</dd>
 <dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="85 installed hotfixes machine would record which windows hotfixes are installed. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="85 installed hotfixes machine records the installed windows updates that have a kb number, once an hour, and shows added or removed ones. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">85</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r84"><span class="chev" aria-hidden="true">▸</span> Installed hotfixes</button></td>
 <td>Machine</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r84" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r84" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record which Windows hotfixes are installed.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>What it is</dt><dd>Records the installed Windows updates that have a KB number, once an hour, and shows added or removed ones.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-801</dd>
 <dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="86 firewall rule fingerprint network would record one fingerprint number of the firewall rules, to show when they change. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="86 firewall rule fingerprint network records the number of firewall rules and a fingerprint of them, once an hour. no rule text. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">86</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r85"><span class="chev" aria-hidden="true">▸</span> Firewall rule fingerprint</button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r85" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r85" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record one fingerprint number of the firewall rules, to show when they change.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>What it is</dt><dd>Records the number of firewall rules and a fingerprint of them, once an hour. No rule text.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-801</dd>
 <dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="87 dns settings and answers network would record dns server settings and lookup results. pending deferred: needs a new collector or agent (owner has not given the go); bl-801 planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="87 dns settings and answers network records the number of configured name servers and a fingerprint of them, once an hour. no addresses; no lookups are run. in progress built, not merged and never run on windows. planned: bl-801 bl-801; docs/blackbox/coverage-matrix.md">
 <td class="num">87</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r86"><span class="chev" aria-hidden="true">▸</span> DNS settings and answers</button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-801</td>
 </tr>
-<tr class="detail" id="r86" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r86" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record DNS server settings and lookup results.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-801</dd>
+<dt>What it is</dt><dd>Records the number of configured name servers and a fingerprint of them, once an hour. No addresses; no lookups are run.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-801</dd>
 <dt>Evidence</dt><dd>BL-801; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Services" data-hay="88 service state each reading services would record running, stopped or paused for chosen services each reading, with the time of each change. pending owner gave the go on 8 dec in narrow form. not built (bl-aud-051). needs a footprint measurement and a prototype decision round (bl-1011). planned: bl-1008 bl-1008; bl-aud-051">
+<tr class="item" data-status="IN PROGRESS" data-source="Services" data-hay="88 service state each reading `host.services` services would record running, stopped or paused for chosen services each reading, with the time of each change. in progress built in pr 1401, not merged and never run on windows. planned: bl-1008 bl-1008; bl-aud-051">
 <td class="num">88</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r87"><span class="chev" aria-hidden="true">▸</span> Service state each reading</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r87"><span class="chev" aria-hidden="true">▸</span> Service state each reading <code>host.services</code></button></td>
 <td>Services</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-1008</td>
 </tr>
-<tr class="detail" id="r87" data-for-status="PENDING" data-for-source="Services" hidden>
+<tr class="detail" id="r87" data-for-status="IN PROGRESS" data-for-source="Services" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record running, stopped or paused for chosen services each reading, with the time of each change.</dd>
-<dt>Why pending</dt><dd>Owner gave the go on 8 Dec in narrow form. Not built (BL-AUD-051). Needs a footprint measurement and a prototype decision round (BL-1011).</dd>
+<dt>Why pending</dt><dd>Built in PR 1401, not merged and never run on Windows.</dd>
 <dt>Release</dt><dd>planned: BL-1008</dd>
 <dt>Evidence</dt><dd>BL-1008; BL-AUD-051</dd>
 </dl></td>

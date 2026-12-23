@@ -410,7 +410,9 @@
       "enabledBy": "web.httperr",
       "defaultOn": true,
       "persisted": "host-sample",
-      "legacyIds": [],
+      "legacyIds": [
+        "web.httperr"
+      ],
       "doors": {
         "chart": {
           "state": "yes"
@@ -851,7 +853,9 @@
       "enabledBy": "host.services",
       "defaultOn": true,
       "persisted": "host-sample",
-      "legacyIds": [],
+      "legacyIds": [
+        "host.services"
+      ],
       "doors": {
         "chart": {
           "state": "yes"
