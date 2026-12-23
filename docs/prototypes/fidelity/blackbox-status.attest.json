@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
-  "builtTreeHash": "6933ee11028536f4eac5020cab9439d1cf89a6e82caaa40d95f97f9679afa113",
-  "generatedAt": "2026-12-20T20:05:57.348Z",
+  "builtTreeHash": "3894b6288c8f741051ecd57d5ffc80157092f2b0fbe66710abcd8f2b36457f70",
+  "generatedAt": "2026-12-22T23:40:50.246Z",
   "gate": {
     "states": 10939,
     "pass": 10939,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 402,
-    "verdictsStructural": 10537,
+    "verdictsMatches": 623,
+    "verdictsStructural": 10316,
     "verdictsTotal": 10939,
     "reviewScopeApproved": true
   },
@@ -132,7 +132,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/a/_temp/out/blackbox-status",
+  "reportDir": "C:\\Users\\Abhinav\\AppData\\Local\\Temp\\claude\\s\\249631823720\\scratchpad\\fid",
   "packets": {
     "count": 14,
     "withHubJob": 5,

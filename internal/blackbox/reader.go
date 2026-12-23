@@ -915,6 +915,13 @@ type ReadReport struct {
 	// read before the window was covered. It is an incomplete read, not EOF
 	// (W12-04).
 	Limited bool
+	// CoveredFrom is the time from which the read is complete: every recording the
+	// manifest holds for [CoveredFrom, to) was read. It is from when nothing was
+	// left out by the file cap or the budget, else the end of the newest hourly
+	// file that was left out, so a next read of [from, CoveredFrom) neither
+	// repeats nor skips anything. It is to when not even the newest file fitted.
+	// Dropped and missing files are reported separately and do not move it.
+	CoveredFrom time.Time
 }
 
 // Incomplete is true when part of what the manifest holds was not read at all:
@@ -1033,7 +1040,19 @@ func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time,
 		names = append(names, f)
 	}
 	sort.Slice(names, func(i, j int) bool { return names[i].Hour.Before(names[j].Hour) })
+	rep.CoveredFrom = from
+	// leftOut moves CoveredFrom past a file that was not (or not wholly) read.
+	leftOut := func(f FileEntry) {
+		end := f.Hour.Add(time.Hour)
+		if end.After(to) {
+			end = to
+		}
+		if end.After(rep.CoveredFrom) {
+			rep.CoveredFrom = end
+		}
+	}
 	if len(names) > MaxReadFiles {
+		leftOut(names[len(names)-MaxReadFiles-1])
 		rep.Capped = true
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
@@ -1063,6 +1082,7 @@ func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time,
 			// with every older file, out (see above).
 			rep.Limited = true
 			rep.OmittedFiles += i + 1
+			leftOut(f)
 			break
 		}
 		kept++
@@ -1089,6 +1109,7 @@ func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time,
 			}
 		}
 		if rep.Limited {
+			rep.CoveredFrom = to  // only the newest file gets here, and only its head was read
 			rep.OmittedFiles += i // the budget is spent: older files would only be refused too
 			break
 		}

@@ -85,13 +85,14 @@ type CallAdmitter func(ctx context.Context, pr mcpsrv.Principal, tool string, ar
 
 // Broker runs scripts. It is safe for concurrent use.
 type Broker struct {
-	cfg       Config
-	schema    string
-	tools     []string
-	slots     chan struct{}
-	runCap    time.Duration // RunCap; tests shorten it
-	minTime   time.Duration // MinTimeout; tests shorten it
-	helloWait time.Duration // HelloTimeout; tests shorten it
+	cfg        Config
+	schema     string
+	tools      []string
+	slots      chan struct{}
+	runCap     time.Duration // RunCap; tests shorten it
+	minTime    time.Duration // MinTimeout; tests shorten it
+	helloWait  time.Duration // HelloTimeout; tests shorten it
+	replayIdle time.Duration // the constant; tests shorten it
 	// learn names the identifiers of an answer that the tools did not hide, so the Guard can learn them before it lets the answer
 	// out. Nil in production: in hidden mode the tools return hidden-<rank> and no address, and the sweep finds addresses by itself.
 	// A test sets it to reach the Guard's Incomplete state.
@@ -124,7 +125,7 @@ func New(cfg Config) (*Broker, error) {
 		cfg.Now = time.Now
 	}
 	return &Broker{cfg: cfg, admit: cfg.Admit, schema: types.SchemaSHA256, tools: names, slots: make(chan struct{}, MaxConcurrentRuns),
-		runCap: RunCap, minTime: MinTimeout, helloWait: HelloTimeout, active: map[string]*run{}, swept: map[string]bool{}}, nil
+		runCap: RunCap, minTime: MinTimeout, helloWait: HelloTimeout, replayIdle: replayIdle, active: map[string]*run{}, swept: map[string]bool{}}, nil
 }
 
 // ToolSchemaHash is the hash every run row carries (the schema_sha256 of unravis.d.ts).

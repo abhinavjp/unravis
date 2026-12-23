@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -389,17 +390,25 @@ func TestPromoteWhenHealthy_WritesAfterDelayWhenRunning(t *testing.T) {
 	s := StartSettings{Config: want}
 
 	reported := make(chan string, 1)
-	stop := s.PromoteWhenHealthy(cfgPath, 30*time.Millisecond, func() bool { return true }, func(msg string) {
+	lkgPath := cfgPath + LastKnownGoodSuffix
+	const after = 30 * time.Millisecond
+	began := time.Now()
+	// The health question comes right before the write, so the order is checked there and not against a clock a busy PC can outrun.
+	early := make(chan string, 1)
+	stop := s.PromoteWhenHealthy(cfgPath, after, func() bool {
+		if _, err := os.Stat(lkgPath); time.Since(began) < after || !errors.Is(err, os.ErrNotExist) {
+			select {
+			case early <- fmt.Sprintf("asked after %s, last known good file: %v", time.Since(began), err):
+			default:
+			}
+		}
+		return true
+	}, func(msg string) {
 		reported <- msg
 	})
 	defer stop()
 
-	lkgPath := cfgPath + LastKnownGoodSuffix
-	if _, err := os.Stat(lkgPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("lkg written before delay elapsed: %v", err)
-	}
-
-	deadline := time.Now().Add(180 * time.Millisecond)
+	deadline := time.Now().Add(20 * time.Second)
 	var loaded Config
 	var err error
 	for time.Now().Before(deadline) {
@@ -412,10 +421,15 @@ func TestPromoteWhenHealthy_WritesAfterDelayWhenRunning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lkg was not written after delay: %v", err)
 	}
+	if waited := time.Since(began); waited < after {
+		t.Fatalf("written after %s, before the %s delay", waited, after)
+	}
 	if loaded.Name != want.Name || loaded.Port != want.Port {
 		t.Fatalf("loaded %+v, want %+v", loaded, want)
 	}
 	select {
+	case msg := <-early:
+		t.Fatalf("written or asked before the delay elapsed: %s", msg)
 	case msg := <-reported:
 		t.Fatalf("unexpected report: %s", msg)
 	default:

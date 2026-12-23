@@ -24,6 +24,8 @@ export interface SeriesDump { name: string; size: number; mtime: string; target?
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
   targetStates?: SeriesTargetState[];
+  /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
+  coveredFrom?: string; oldestSaved?: string; keepDays?: number;
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
   gaps: SeriesGap[];
   /** Runs of samples whose reading of the PC itself (CPU, memory, disk, network) was slow: those lines break across them, the other lines carry on. Absent from an older server. */
@@ -69,6 +71,8 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
   return {
     start: v.start, end: v.end, bucketSeconds: v.bucketSeconds, intervalSeconds: typeof v.intervalSeconds === 'number' ? v.intervalSeconds : 0,
     samples: v.samples, first: typeof v.first === 'string' ? v.first : undefined, last: typeof v.last === 'string' ? v.last : undefined,
+    coveredFrom: typeof v.coveredFrom === 'string' ? v.coveredFrom : undefined, oldestSaved: typeof v.oldestSaved === 'string' ? v.oldestSaved : undefined,
+    keepDays: typeof v.keepDays === 'number' && v.keepDays > 0 ? v.keepDays : undefined,
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
     targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),
@@ -469,9 +473,6 @@ export function targetNote(t: SeriesTargetState, samples: number): string {
 export type WindowPreset = '15m' | '1h' | '6h' | '24h' | '7d';
 export const PRESET_MS: Record<WindowPreset, number> = { '15m': 15 * 60_000, '1h': 3_600_000, '6h': 6 * 3_600_000, '24h': 24 * 3_600_000, '7d': 7 * 24 * 3_600_000 };
 export const PRESET_LABELS: Record<WindowPreset, string> = { '15m': 'Last 15 min', '1h': 'Last hour', '6h': 'Last 6 hours', '24h': 'Last 24 hours', '7d': 'Last 7 days' };
-/** The server reads at most 7 days at once. */
-export const MAX_SPAN_MS = PRESET_MS['7d'];
-
 /**
  * A preset window ending at the last recorded sample (not now: a stopped Blackbox still shows its last hours), never starting
  * before the first sample. Null when nothing was recorded.
@@ -504,6 +505,6 @@ export function alignedRequest(startMs: number, endMs: number, intervalSeconds: 
   const bucketSeconds = iv * Math.max(1, Math.ceil(spanS / max / iv));
   const step = bucketSeconds * 1000;
   const alignedEnd = Math.ceil(endMs / step) * step;
-  const points = Math.min(max, Math.floor(MAX_SPAN_MS / step), Math.max(1, Math.ceil((alignedEnd - startMs) / step)));
+  const points = Math.min(max, Math.max(1, Math.ceil((alignedEnd - startMs) / step)));
   return { startMs: alignedEnd - points * step, endMs: alignedEnd, points, bucketSeconds };
 }

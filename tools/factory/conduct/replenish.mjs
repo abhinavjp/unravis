@@ -30,6 +30,7 @@ import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { buildQueue } from '../queue.mjs';
 import { readReservations, reservedIds } from '../lib/reservations.mjs';
+import { heldIds } from '../lib/claims.mjs';
 import { listItems, readState } from '../lib/state.mjs';
 import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
@@ -458,7 +459,7 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   try {
     const backlogText = fs.readFileSync(path.join(root, 'docs', 'BACKLOG.md'), 'utf8');
     const items = listItems(root).map((name) => readState(root, name));
-    const queue = buildQueue({ backlogText, items, limit: 5000, reserved: reservedIds(readReservations(root)) });
+    const queue = buildQueue({ backlogText, items, limit: 5000, reserved: heldIds(root, reservedIds(readReservations(root))) });
     if (queue.counts.ready === queue.ready.length) ready = queue.ready;
   } catch { /* unknown: planReplenish stops */ }
   const refsOut = git(run, root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads', 'refs/remotes/origin']);

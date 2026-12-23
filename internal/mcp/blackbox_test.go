@@ -396,7 +396,6 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 		tool string
 		args json.RawMessage
 	}{
-		"25 hour window":     {"blackbox_get_series", bbSeriesArgs(map[string]any{"end": "2026-12-02T11:00:00Z"})},
 		"25 hours exactly+1": {"blackbox_get_events", bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T10:00:00Z", "end": "2026-12-02T11:00:01Z"})},
 		"121 points":         {"blackbox_get_series", bbSeriesArgs(map[string]any{"points": 121})},
 		"0 points":           {"blackbox_get_series", bbSeriesArgs(map[string]any{"points": 0})},

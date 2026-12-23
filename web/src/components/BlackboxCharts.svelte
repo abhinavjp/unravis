@@ -2,6 +2,12 @@
   import { logSeriesReadTiming, watchSize } from '../lib/chartPerf';
   import { timeZone } from '../lib/timeZone.svelte';
   import { onMount, tick, untrack } from 'svelte';
+  import BlackboxRangeForm from './BlackboxRangeForm.svelte';
+  import BlackboxRangeNotice from './BlackboxRangeNotice.svelte';
+  import { coverageSegments, planRange, type RangePlan } from '../lib/blackboxRange';
+  import { createRangeLoad, type LoadState, type LoadStatus, type RangeLoad } from '../lib/blackboxRangeLoad';
+  import { formatStamp } from '../lib/tracing/pickerModel';
+  import { utcToWall } from '../lib/zoneStamp';
   import { MarkAreaComponent } from 'echarts/components';
   import { echarts, palette } from '../lib/charts';
   import { theme } from '../lib/theme.svelte';
@@ -12,7 +18,7 @@
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
     PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    alignedRequest, presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -36,7 +42,7 @@
 
   // `inline` puts the same charts in the page instead of a pop-up (Unravis Lite). Nothing closes it, so there is no close button and Esc does nothing.
   // onOpenRecord opens What to record for this Blackbox (the IIS request logs group points to it); null where there is none to open.
-  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
+  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null, onKeepDays = null, initialRange = null }: { onKeepDays?: ((range: { startMs: number; endMs: number }) => void) | null; initialRange?: { startMs: number; endMs: number } | null; item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
 
   const POINTS = 600;
   const STORE = 'unravis.bbCharts.';
@@ -51,16 +57,14 @@
   // svelte-ignore state_referenced_locally
   const saved = loadSaved(item.id);
   // svelte-ignore state_referenced_locally
-  let preset = $state<WindowPreset | 'detail'>(firstPreset(facts?.firstSample, facts?.lastSample));
+  let preset = $state<WindowPreset | 'detail' | 'custom'>(firstPreset(facts?.firstSample, facts?.lastSample));
   let win = $state<Win | null>(presetWindow(firstPreset(facts?.firstSample, facts?.lastSample), facts?.firstSample, facts?.lastSample));
-  let back = $state<Array<{ win: Win; preset: WindowPreset | 'detail' }>>([]);
-  let answer = $state.raw<SeriesAnswer | null>(null);
+  let back = $state<Array<{ win: Win; preset: WindowPreset | 'detail' | 'custom' }>>([]);
   let busy = $state(false);
   let problem = $state('');
   let attempt = $state(0);
   // 0 until the chart box has a real size: nothing is read before then (a hidden box would ask for a 1-point answer).
   let chartWidth = $state(0);
-  let readRun = 0;
   // The window the current zoom belongs to: a new window clears the zoom, a new width does not.
   let zoomWin: Win | null = null;
   let paintSample = $state.raw<{ answer: SeriesAnswer; startedAt: number } | null>(null);
@@ -86,7 +90,10 @@
   let node = $state<HTMLDivElement>();
   let chart = $state<ReturnType<typeof echarts.init>>();
 
-  onMount(() => { if (inline) dialog?.show(); else dialog?.showModal(); });
+  onMount(() => {
+    if (initialRange) { preset = 'custom'; win = { ...initialRange }; }
+    if (inline) dialog?.show(); else dialog?.showModal();
+  });
 
   // The chart exists only while the Charts view is on screen: leaving it (or closing the pop-up) removes the listener, stops the
   // size watcher and frees the chart object, so nothing is held for a view nobody is looking at.
@@ -112,41 +119,89 @@
     };
   });
 
-  // One debounced read per window or visible width step. A newer read cancels the older request and rejects a late answer even if abort lost the race.
-  // A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
+  // One load per window: a long range is read part by part, newest first. A newer load stops the older one, whose late parts are
+  // dropped. A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
+  type Load = { key: string; plan: RangePlan; load: RangeLoad; onState: ((st: LoadState) => void) | null; keyed: boolean };
+  // Kept per window object, so Back shows a long or stopped range again with its loaded parts. A finished one-read range is read again.
+  const loads = new WeakMap<Win, Load>();
+  let current: Load | null = null;
+  // The answer on screen and the load it came from. The old answer stays until the first part of a new load arrives.
+  let shown = $state.raw<{ answer: SeriesAnswer; plan: RangePlan; key: string; status: LoadStatus; progress: number } | null>(null);
+  const answer = $derived(shown?.answer ?? null);
+  const partial = $derived(!!shown && shown.status !== 'done');
+  const shownKey = $derived(shown?.key ?? '');
+
+  function startLoad(w: Win, width: number): Load {
+    const maxPoints = Math.max(1, Math.min(POINTS, width));
+    const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
+    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, { ...(Number.isFinite(first) ? { oldestMs: first } : {}), newestMs: Math.max(Date.now(), Date.parse(facts?.lastSample ?? '') || 0) });
+    const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
+    const had = loads.get(w);
+    if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;
+    const entry: Load = {
+      key, plan, onState: null, keyed: false,
+      load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
+        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4'
+      }, signal, true).then((raw) => readSeriesAnswer(raw)), (st) => entry.onState?.(st))
+    };
+    loads.set(w, entry);
+    return entry;
+  }
+
+  function show(entry: Load, st: LoadState, began: number) {
+    if (current !== entry) return;
+    busy = st.status === 'loading';
+    const a = st.answer;
+    if (!a) {
+      if (st.status === 'failed') problem = st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer;
+      // Stopped before anything arrived: the answer of the range before must not stand in for this one.
+      if (st.status !== 'loading') shown = null;
+      return;
+    }
+    if (shown?.key !== entry.key) paintSample = { answer: a, startedAt: began };
+    shown = { answer: a, plan: entry.plan, key: entry.key, status: st.status, progress: st.progress };
+    // The default lines are picked once per load; saved picks are replaced only when the whole range has none of them.
+    const have = new Set(a.lines.map((l) => l.key));
+    const picked = untrack(() => keys);
+    if (!entry.keyed && !picked.some((k) => have.has(k)) && (st.status === 'done' || !picked.length)) { keys = defaultSelection(a.lines); entry.keyed = true; }
+  }
+
   $effect(() => {
     const w = win, width = pixelWidth;
     void attempt;
-    const mine = ++readRun;
     if (!w || width <= 0) return;
-    const ctl = new AbortController();
-    paintSample = null;
-    untrack(() => { busy = true; problem = ''; if (w !== zoomWin) { zoom = null; zoomWin = w; } });
-    const maxPoints = Math.max(1, Math.min(POINTS, width));
-    const req = alignedRequest(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints);
-    const timer = setTimeout(() => {
+    untrack(() => {
+      if (w !== zoomWin) { zoom = null; zoomWin = w; }
+      const entry = startLoad(w, width);
+      if (entry === current) return;
+      current?.load.stop();
+      current = entry;
+      paintSample = null;
+      problem = '';
       const began = performance.now();
-      blackboxApi.series(item.id, {
-        start: new Date(req.startMs).toISOString(), end: new Date(req.endMs).toISOString(), points: req.points, width, shape: 'm4'
-      }, ctl.signal, true)
-        .then((raw) => {
-          if (mine !== readRun || ctl.signal.aborted) return;
-          const a = readSeriesAnswer(raw);
-          if (!a) { problem = T.badAnswer; answer = null; return; }
-          answer = a;
-          paintSample = { answer: a, startedAt: began };
-          const have = new Set(a.lines.map((l) => l.key));
-          const kept = untrack(() => keys).filter((k) => have.has(k));
-          if (!kept.length) keys = defaultSelection(a.lines);
-        })
-        .catch((e: unknown) => {
-          if (mine !== readRun || ctl.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
-          problem = refusalText(e, BB_REFUSAL) || T.readFailed;
-        })
-        .finally(() => { if (mine === readRun && !ctl.signal.aborted) busy = false; });
-    }, 150);
-    return () => { clearTimeout(timer); ctl.abort(); };
+      entry.onState = (st) => show(entry, st, began);
+      const st = entry.load.state();
+      // A load that was stopped or finished earlier is shown as it was left.
+      if (st.answer) { show(entry, st, began); return; }
+      busy = true;
+      setTimeout(() => { if (current === entry) void entry.load.run(); }, 150);
+    });
   });
+  onMount(() => () => { current?.load.stop(); current = null; });
+
+  const stopLoad = () => current?.load.stop();
+  const loadRest = () => { problem = ''; void current?.load.run(); };
+  let formOpen = $state(false);
+  let customButton = $state<HTMLButtonElement>();
+  const atZone = (ms: number) => { const iso = new Date(ms).toISOString(); return shownTime(iso, timeZone.zone); };
+  const wallAt = (ms: number) => utcToWall(formatStamp(ms), timeZone.zone);
+  function closeForm() { formOpen = false; customButton?.focus(); }
+  function showRange(startMs: number, endMs: number) {
+    back = [];
+    preset = 'custom';
+    win = { startMs, endMs };
+    closeForm();
+  }
 
   $effect(() => { saveChartSettings(item.id, { keys, log }); });
 
@@ -246,7 +301,8 @@
   }));
   let hidden = $state(0);
   const MAX_LINES = 24;
-  const chips = $derived(statusChips(answer));
+  // No status chip, verdict or "nothing happened" line is stated while older parts are unread.
+  const chips = $derived(partial ? [] : statusChips(answer));
   const happened = $derived(answer && view !== 'latest' && view !== 'everything' ? happenedItems(answer) : NO_HAPPENED);
   // What happened: the verdict, the held-back count (counted over every held-back note in the range, not only the rows listed) and the range caption. All derived from the answer already read.
   const verdict = $derived(view === 'happened' ? recorderVerdict(answer) : { ok: false, problem: '' });
@@ -307,7 +363,7 @@
     void tick().then(() => { if (view === 'happened') startTour(null); });
   });
   const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-views button.on') ?? null;
-  $effect(() => { void answer; void win; helpOpen = ''; markedTimes = []; });
+  $effect(() => { void shownKey; void win; helpOpen = ''; markedTimes = []; });
   $effect(() => { if (!eventsOpen) markedTimes = []; });
   const helpId = (id: string) => 'bbc-help-' + id.replace(/[^A-Za-z0-9]/g, '-');
   async function toggleHelp(id: string) {
@@ -326,7 +382,7 @@
   }
   const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds) : { rows: [], more: 0 });
   const evDots = $derived(answer && view === 'happened' ? eventDots(answer.lines) : { dots: [], more: 0 });
-  const health = $derived(answer && view === 'happened' ? healthRows(answer) : []);
+  const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
   const lineByKey = $derived(new Map((answer?.lines ?? []).map((l) => [l.key, l])));
   const compared = $derived(view === 'latest' ? drawn.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
@@ -399,7 +455,14 @@
     const byKey = new Map(drawn.map((d) => [d.key, d]));
     const lookup = new Map(drawn.map((d) => [d.key, new Map(d.points.map((pt) => [pt[0], pt]))]));
     const axis = { axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.text2 }, nameTextStyle: { color: p.text2 }, splitLine: { lineStyle: { color: p.grid } } };
-    const gapAreas = a.gaps.slice(0, MAX_DRAWN).map((g) => [{ xAxis: Date.parse(g.from), name: T.gapLabel }, { xAxis: Date.parse(g.to) }]);
+    const gapAreas: Array<Array<{ xAxis: number; name?: string }>> = a.gaps.slice(0, MAX_DRAWN).map((g) => [{ xAxis: Date.parse(g.from), name: T.gapLabel }, { xAxis: Date.parse(g.to) }]);
+    // The stretches of the asked range with nothing saved, and the ones not read yet, each under its own name.
+    const sh = untrack(() => shown);
+    if (sh) {
+      const loaded = sh.answer.coveredFrom ? Date.parse(sh.answer.coveredFrom) : sh.plan.fromMs;
+      const oldest = sh.answer.oldestSaved ? Date.parse(sh.answer.oldestSaved) : null;
+      for (const s of coverageSegments(sh.plan.fromMs, sh.plan.toMs, loaded, oldest, [])) if (s.kind !== 'saved') gapAreas.push([{ xAxis: s.startMs, name: s.kind === 'none' ? T.gapLabel : T.notLoadedLabel }, { xAxis: s.endMs }]);
+    }
     // Crash dumps and restarts are drawn as dotted lines (at most MAX_DRAWN, newest first). The label is plain text from safeText.
     const drawnNow = untrack(() => happened).drawn;
     const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
@@ -494,7 +557,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -533,6 +596,7 @@
         {#each Object.keys(PRESET_LABELS) as p (p)}
           <button type="button" data-bbc-preset={p} class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
         {/each}
+        <button type="button" data-bbc-custom bind:this={customButton} class:on={preset === 'custom'} aria-pressed={preset === 'custom'} aria-expanded={formOpen} title={T.customHint} onclick={() => { formOpen = !formOpen; }}>{T.custom}</button>
       </div>
       <div class="bbc-seg bbc-views" role="group" aria-label={T.viewLabel}>
         <button type="button" data-bbc-view="charts" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
@@ -564,6 +628,17 @@
     <!-- What the log scale means is written out while it is chosen, not only in a tooltip that keyboard and touch users never see (SWEEP-F2-S7). -->
     {#if view === 'charts' && log}<p class="bbc-note">{T.scaleHint}</p>{/if}
 
+    {#if formOpen}
+      <BlackboxRangeForm from={wallAt(win.startMs)} to={wallAt(win.endMs)} zone={timeZone.zone} zoneName={timeZone.named(win.endMs)} onShow={showRange} onClose={closeForm} />
+    {/if}
+    {#if shown}
+      <BlackboxRangeNotice fromMs={shown.plan.fromMs} toMs={shown.plan.toMs} loadedFromMs={shown.answer.coveredFrom ? Date.parse(shown.answer.coveredFrom) : shown.plan.fromMs}
+        oldestMs={shown.answer.oldestSaved ? Date.parse(shown.answer.oldestSaved) : null} keepDays={shown.answer.keepDays ?? null} status={shown.status} progress={shown.progress}
+        gaps={shown.answer.gaps} stamp={atZone}
+        onStartAtOldest={() => showRange(Date.parse(shown!.answer.oldestSaved!), shown!.plan.toMs)}
+        onKeepDays={onKeepDays && win ? () => onKeepDays?.({ startMs: shown!.plan.fromMs, endMs: shown!.plan.toMs }) : null}
+        onStop={stopLoad} onLoadRest={loadRest} />
+    {/if}
     <div class="bbc-main" class:wide={view !== 'charts'}>
       {#if view === 'charts'}
       <aside class="bbc-side" class:folded={narrow && !sideOpen}>
@@ -655,8 +730,8 @@
 
         {#if view === 'charts'}
           {#if answer && !problem}
-            {#if answer.samples === 0}<p class="bbc-note">{T.noSamples}</p>
-            {:else if !drawn.length}
+            {#if answer.samples === 0 && !partial}<p class="bbc-note">{T.noSamples}</p>
+            {:else if !drawn.length && answer.samples > 0}
               <div class="bbc-empty">
                 <p class="bbc-empty-title">{tab === 'processes' ? T.procNone : T.pickSome}</p>
                 {#if tab !== 'processes'}
@@ -688,7 +763,7 @@
               {T.zoomHelp}
             </p>
             <table class="bbc-figs">
-              <caption class="bbc-cap">{T.meaningFocus}</caption>
+              <caption class="bbc-cap">{T.meaningFocus}{partial ? T.loadedPartOnly : ''}</caption>
               <thead><tr><th scope="col"></th><th scope="col">{tab === 'processes' ? T.colProgram : T.colCounter}</th><th scope="col">{T.last}</th><th scope="col">{T.average}</th><th scope="col">{T.lowest}</th><th scope="col">{T.highest}</th><th scope="col" title={T.highestAtHint}>{T.highestAt}</th><th scope="col"></th></tr></thead>
               <tbody>
                 {#each figures as { d, f } (d.key)}
@@ -715,13 +790,13 @@
             <IisLogCards {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
           {/if}
           {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
-            <HttpPoolCards {answer} zone={timeZone.zone} {log} range={preset === 'detail' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()} />
+            <HttpPoolCards {answer} zone={timeZone.zone} {log} range={(preset === 'detail' || preset === 'custom' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()) + (partial ? T.loadedPartOnly : '')} />
           {/if}
 
         {:else if view === 'happened'}
           {#if answer && !problem}
-            {#if answer.samples === 0}<p class="bbc-note">{T.noSamples}</p>{/if}
-            {#if verdict.ok || verdict.problem}
+            {#if answer.samples === 0 && !partial}<p class="bbc-note">{T.noSamples}</p>{/if}
+            {#if (verdict.ok && !partial) || verdict.problem}
               <p class="bbc-verdict">{verdict.ok ? T.verdictOk : verdict.problem}</p>
               <p class="bbc-note">{T.verdictScope}</p>
             {/if}
@@ -748,7 +823,7 @@
               </details></div>
             {/if}
             {#if happened.byDesign.ignored}<p class="bbc-note">{T.byDesignIgnored(happened.byDesign.ignored)}</p>{/if}
-            {#if !happened.items.length}<p class="bbc-note">{T.happenedEmpty}</p>
+            {#if !happened.items.length}{#if !partial}<p class="bbc-note">{T.happenedEmpty}</p>{/if}
             {:else}
               <table class="bbc-list-table bbc-stack">
                 <thead><tr><th scope="col">{T.colWhen}</th><th scope="col">{T.colWhat}</th></tr></thead>

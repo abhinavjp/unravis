@@ -675,6 +675,9 @@ type bbMarkerIn struct {
 type bbSeriesIn struct {
 	Start           time.Time              `json:"start"`
 	End             time.Time              `json:"end"`
+	CoveredFrom     *time.Time             `json:"coveredFrom"`
+	OldestSaved     *time.Time             `json:"oldestSaved"`
+	KeepDays        int                    `json:"keepDays"`
 	BucketSeconds   int                    `json:"bucketSeconds"`
 	IntervalSeconds int                    `json:"intervalSeconds"`
 	Samples         int                    `json:"samples"`
@@ -1154,7 +1157,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	set, err := bbGroupSet(args.Groups)
 	var start, end time.Time
 	if err == nil {
-		start, end, err = bbParseWindow(args.Start, args.End)
+		start, end, err = bbParseRange(args.Start, args.End)
 	}
 	if err == nil && (points < 1 || points > bbMaxPoints) {
 		err = coded(CodeInvalidArguments, "points must be 1 to 120")
@@ -1172,6 +1175,11 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	if err := bbIISCheckSites(set, in.Lines); err != nil {
 		return nil, err
+	}
+	// The part before coveredFrom was not read, so it is never listed as a gap.
+	readFrom := in.Start
+	if in.CoveredFrom != nil && in.CoveredFrom.After(readFrom) {
+		readFrom = *in.CoveredFrom
 	}
 	chosen := make([]BlackboxLine, 0, len(in.Lines))
 	for _, l := range in.Lines {
@@ -1196,7 +1204,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 		}
 		l.Key, l.Group, l.Label, l.Unit, l.Points = cleanText(l.Key), cleanText(l.Group), cleanText(l.Label), cleanText(l.Unit), nonNil(l.Points)
 		l.RecordID = target.ID + ":line:" + l.Key
-		l.Gaps = capSlice(bbStretches(target.ID, "linegap", l.Key, pointTimes(l.Points), in.Start, in.End, in.BucketSeconds), bbMaxLineGaps)
+		l.Gaps = capSlice(bbStretches(target.ID, "linegap", l.Key, pointTimes(l.Points), readFrom, in.End, in.BucketSeconds), bbMaxLineGaps)
 		lines = append(lines, l)
 	}
 	covers := make([]BlackboxCover, 0, len(in.Groups))
@@ -1240,7 +1248,35 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	if name := b.bbNameOf(target); name != "" {
 		out["hostName"] = name
 	}
+	bbRangeFields(out, in)
 	return out, nil
+}
+
+// bbRangeFields says how much of a long window the answer covers: coveredFrom, the oldest saved reading, a warning for a window
+// that starts before it, and next, the call that reads the older part.
+func bbRangeFields(out map[string]any, in *bbSeriesIn) {
+	if in.KeepDays > 0 {
+		out["keepDays"] = in.KeepDays
+	}
+	if in.OldestSaved != nil {
+		out["oldestSaved"] = in.OldestSaved.UTC()
+		if in.Start.Before(*in.OldestSaved) {
+			warning := "Part of this range has no recording. Oldest saved reading: " + in.OldestSaved.UTC().Format(time.RFC3339) + "."
+			if in.KeepDays > 0 {
+				warning += " Older recordings are deleted after " + strconv.Itoa(in.KeepDays) + " days."
+			}
+			out["warning"] = warning + " Figures are for the saved part only."
+		}
+	}
+	if in.CoveredFrom == nil {
+		return
+	}
+	covered := in.CoveredFrom.UTC()
+	out["coveredFrom"] = covered
+	if covered.After(in.Start) && covered.Before(in.End) {
+		out["next"] = map[string]any{"start": in.Start.UTC().Format(time.RFC3339Nano), "end": covered.Format(time.RFC3339Nano),
+			"why": "The part before coveredFrom was not read yet. It is not a gap, and the figures here are for the loaded part only. Call again with this start and end."}
+	}
 }
 
 // bbPoolRunning is the APP_POOL_WAS state code commonly published for a running pool (unverified on a live server, BL-1153).
@@ -1495,6 +1531,9 @@ func blackboxTools() []map[string]any {
 	stamp := func(which string) map[string]any {
 		return map[string]any{"type": "string", "format": "date-time", "description": bbStampDescription(which)}
 	}
+	rangeStamp := func(which string) map[string]any {
+		return map[string]any{"type": "string", "format": "date-time", "description": which + " of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is refused. Any window with end after start."}
+	}
 	groups := make([]any, len(bbSeriesSelectors))
 	for i, g := range bbSeriesSelectors {
 		groups[i] = g
@@ -1516,8 +1555,8 @@ func blackboxTools() []map[string]any {
 	}{
 		{"blackbox_get_status", "Live query. Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Blackbox). Answer: items[] with id, name (the host name), kind, thisPc, hasKey, addedAt, state {state, label}, stateReason and facts {name, version, intervalSeconds, state, firstSample, lastSample (the newest record), files, samples, gaps (count), longestGapSeconds, freePercent, bytes, maxGB, keepDays, sql {enabled, state, lastOK, failures}, update}, then, for the Blackbox on this PC while a recorder is installed, recorder {serviceName (the Windows service), running, port, bind (the address it listens on), folderName (the last folder name only), folderDrive (the drive letter), sqlSignIn (how its SQL service signs in: windows, sql or none) and sqlLogin (the login it uses; with sql, give it to blackbox_get_fix_script as login)}, then its Open status: headline and cards (Recorder, SQL Server, Redis, MongoDB, Disk space, Gaps, Time zone, Files) in plain words (when more than one drive or path is watched, Disk space says Low on space or Could not read and names it, a share or folder by its last name only), each with what is wrong and what to do; a card with a fix names the command that prints its script. Give area to keep one card. Then note. The list is cached for 30 seconds. " + times + " Example: {} lists all; {\"host\":\"UK-WEB-01\"} checks one. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "area": map[string]any{"type": "string", "enum": areaEnum, "description": "Keep the card of one area only; leave out for every card. The headline still counts every card."}})},
-		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for a window of at most 24 hours: 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts, unread (parts that could not be read while the rest were, such as a SQL Server instance)}, targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several workers, only the iis group records it), samples, first, last} (selected app pools and services with no figures in part of the window; not-running also covers a name that does not exist), processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank, qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen, planSeenAt}, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers, deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app and passed through unchanged). topStatements are the at most 20 statements that used the most CPU in the window, ranked by the sum of their per-reading changes in the window (never lifetime totals; ties by qHash): cpuUs CPU time and elapsedUs total time in microseconds, reads disk reads in pages, execs times run. qHash and qPlanHash are SQL Server's short codes (0x and 16 hex digits) for a kind of statement and for a way to run it, never the statement text; procedure and object names are not recorded. plans holds at most 8 plan hashes with the first time the window saw each, plansMore counts the rest. planSeen true means A new plan was seen, at planSeenAt: a plan hash appeared after another one of the same statement, flagged by the recorder or created by SQL Server just before; often normal, worth a look when the statement also got slower, and not proof that the plan changed. topStatementsState is rows, none (SQL Server was read and no statement was heavy: a real zero), not-recorded (no statement reading in the window: the Deep setting is off, the SQL reader is not running or the window is older) or cut (a reading was cut or the read stopped early, so the totals are lower than the real ones). deadlocksState is rows, none (read, no deadlock), counter-only (no deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded) or not-recorded. The deadlock markers are listed by blackbox_get_events (kind deadlock: an exact deadlock time; kind deadlock-seen: a reading in which SQL Server counted a deadlock, time approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the window held and deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so when deadlocksCut is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks, from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex digits. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
-			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
+		{"blackbox_get_series", "Live query. Downsampled host measurements of one Blackbox, named by id or host, for any window (start before end; past 24 hours the answer may cover only its newest part: then call again with next.start and next.end, and warning says when the window is older than the recording): 1 to 120 points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts, unread (parts that could not be read while the rest were, such as a SQL Server instance)}, targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several workers, only the iis group records it), samples, first, last} (selected app pools and services with no figures in part of the window; not-running also covers a name that does not exist), processes[], processStarts[] {name, samples, first, last} (image names seen starting since the previous process read, with the processes group; a process that starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank, qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen, planSeenAt}, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers, deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app and passed through unchanged). topStatements are the at most 20 statements that used the most CPU in the window, ranked by the sum of their per-reading changes in the window (never lifetime totals; ties by qHash): cpuUs CPU time and elapsedUs total time in microseconds, reads disk reads in pages, execs times run. qHash and qPlanHash are SQL Server's short codes (0x and 16 hex digits) for a kind of statement and for a way to run it, never the statement text; procedure and object names are not recorded. plans holds at most 8 plan hashes with the first time the window saw each, plansMore counts the rest. planSeen true means A new plan was seen, at planSeenAt: a plan hash appeared after another one of the same statement, flagged by the recorder or created by SQL Server just before; often normal, worth a look when the statement also got slower, and not proof that the plan changed. topStatementsState is rows, none (SQL Server was read and no statement was heavy: a real zero), not-recorded (no statement reading in the window: the Deep setting is off, the SQL reader is not running or the window is older) or cut (a reading was cut or the read stopped early, so the totals are lower than the real ones). deadlocksState is rows, none (read, no deadlock), counter-only (no deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded) or not-recorded. The deadlock markers are listed by blackbox_get_events (kind deadlock: an exact deadlock time; kind deadlock-seen: a reading in which SQL Server counted a deadlock, time approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the window held and deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so when deadlocksCut is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks, from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex digits. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\",\"groups\":[\"host\"]}. " + common,
+			object(map[string]any{"id": idSchema, "host": hostSchema, "start": rangeStamp("Start"), "end": rangeStamp("End"), "points": map[string]any{"type": "integer", "minimum": 1, "maximum": bbMaxPoints, "description": "Number of points per line, 1 to 120 (default 60)."},
 				"groups": map[string]any{"type": "array", "items": groupItems, "minItems": 1, "maxItems": bbMaxGroups, "uniqueItems": true, "description": "Groups to return. " + bbIISLogDoc + " Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; sqlDmv, sqlDmv.health or sqlDmv.qhash also adds the answer's sql object (topStatements, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal: the top statements and the deadlock numbers, BL-1004). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since their plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " + bbHTTPDoc + " " + bbAppDoc + " processes adds the per-process lists."}}, "start", "end", "groups")},
 		{"blackbox_get_events", "Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end, timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), errorLog[] {recordId, t, instance, kind, number, severity, state, database, seconds, count, meaning, repeatedHour} (SQL Server error log events, at most 50, highest severity first, fixed words and numbers only, never message text), slowCommands[] {recordId, t, command, durationMs} (Redis slow log, at most 50, longest first, never arguments), latencySpikes[] {recordId, event, t, lastMs, maxMs} (Redis, at most 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields, firstSeen, lastSeen, samples} (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query), rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind, restart, heldReason, group, everySeconds} (at most 100; kind deadlock is an exact SQL Server deadlock time and kind deadlock-seen a reading in which SQL Server counted a deadlock, so its time is approximate; the app keeps the newest 50 of these two kinds and blackbox_get_series says how many there were in sql.deadlocksTotal and sql.deadlocksCut; when there are more, the deadlock markers are kept first, newest first, then deadlock-seen, then the others, and markersTruncated is true; restart after-stop is a clean stop and restart, after-crash a restart after the earlier run did not stop cleanly; heldReason says why the recorder held back one reading of group on purpose: own-cpu, read-cap, own-heap, own-private, still-running or failing; a scheduled marker names the group read less often, by design, every everySeconds), markersTruncated, hostBreaks[], state, read, note. Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. " + times + " Example: {\"host\":\"UK-WEB-01\",\"start\":\"2026-12-01T09:00:00Z\",\"end\":\"2026-12-01T10:00:00Z\"}. " + common,
 			object(map[string]any{"id": idSchema, "host": hostSchema, "start": stamp("Start"), "end": stamp("End")}, "start", "end")},

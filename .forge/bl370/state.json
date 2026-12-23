@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "item": "bl370",
+  "title": "BL-1241: a case read while it is written no longer turns 'damaged'",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e1ff4f9"
+          ],
+          "rev": "e1ff4f977d3b5cb7623b53a2638a23cc650e359d",
+          "at": "2026-12-23T01:07:36.454Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e1ff4f9"
+          ],
+          "rev": "e1ff4f977d3b5cb7623b53a2638a23cc650e359d",
+          "at": "2026-12-23T01:07:44.808Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T01:07:44.808Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T01:01:42.704Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1241: a case read while it is written no longer turns 'damaged'"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T01:01:42.704Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"bl370\",\"thread\":null,\"backlog\":[\"BL-1241\",\"BL-370\"]}"
+    },
+    {
+      "at": "2026-12-23T01:07:36.454Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T01:07:44.808Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "bl370",
+    "thread": null,
+    "backlog": [
+      "BL-1241",
+      "BL-370"
+    ]
+  }
+}

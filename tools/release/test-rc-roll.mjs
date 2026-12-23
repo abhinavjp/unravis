@@ -402,3 +402,29 @@ test('e2e: a push to the roll branch after its content was checked makes the mer
     assert.doesNotMatch(atDevelop(s, 'app.go'), /slipped in/);
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
 });
+
+// A merged item that is not ticked (live proof outstanding) blocked the requirements chain: S1 takes it only ticked, scoped or deferred.
+test('plan: a merged but unticked rc.N item is carried forward with its own reason; a blocker or a recorded one stays', () => {
+  const text = [
+    '# Backlog', '', '## Planned now',
+    '- [ ] **BL-1** [Could, rc.6] Merged, proof outstanding; Merged: #10',
+    '- [ ] **BL-2** [Must, rc.6] Merged blocker; Blocker: true; Merged: #11',
+    '- [ ] **BL-3** [Could, rc.6] Merged with an approval record; Merged: #12',
+    '- [ ] **BL-4** [Could, rc.5] Merged for an earlier rc; Merged: #13',
+    '',
+  ].join('\n');
+  const scope = { 'rc.6': { items: [{ id: 'BL-3', approvedRef: 'cmsg_ownerThree', markers: ['m3'] }], deferrals: [] } };
+  const p = planRoll({ backlogText: text, scope, target: 6, date: DATE, baseText: text });
+  assert.deepEqual(p.moves.map((m) => m.id), ['BL-1']);
+  assert.deepEqual(p.blockers, []);
+  assert.match(p.backlogText, /\*\*BL-1\*\* \[Could, rc\.7\].*merged but not ticked: proof outstanding/);
+  assert.doesNotMatch(p.scope['rc.6'].deferrals[0].reason, /not merged/);
+  assert.equal(p.self.ok, true, p.self.errors.join('\n'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-roll-unproven-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'B.md'), p.backlogText); fs.writeFileSync(path.join(dir, 's.json'), JSON.stringify(p.scope));
+    const r = requirementsCheck({ rc: 6, scopePath: path.join(dir, 's.json'), backlogPath: path.join(dir, 'B.md'), screensPath: path.join(dir, 'none.json'), shippedPath: path.join(dir, 'none.json'), commits: new Map(), only: ['S0', 'S1', 'S4', 'S7'] });
+    assert.deepEqual((r.problems ?? r).filter((x) => x.id === 'BL-1'), []);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  assert.equal(planRoll({ backlogText: p.backlogText, scope: p.scope, target: 6, date: DATE }).changed, false, 'idempotent');
+});

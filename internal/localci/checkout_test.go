@@ -602,5 +602,13 @@ func TestJobTreeIsAnotherCheckoutOfTheSameCommit(t *testing.T) {
 	if err := c.Remove(ctx, jt.Path); err != nil || exists(jt.Path) {
 		t.Fatalf("remove: %v", err)
 	}
-	_ = s
+	// A step of another job (web-crlf) sets this in the config all trees share; the next job's files must not change with it.
+	gitT(t, s.RepoPath(), "config", "core.autocrlf", "true")
+	jt, err = c.JobTree(ctx, wt, "j2", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readT(t, filepath.Join(jt.Path, "d.txt")); got != "develop\n" {
+		t.Fatalf("a job's files follow another job's line-ending setting: %q", got)
+	}
 }
