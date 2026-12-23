@@ -12,7 +12,7 @@
 //   HOSTFLOW-06  Add files popup: "Add all N servers", and a computer added from a card is then known to the next file.
 //   HOSTFLOW-12  Wizard "Add all": a computer that cannot be saved is named (BL-CF-06).
 //   HOSTFLOW-13  One computer name rule: another name of a listed computer is the same computer (BL-CF-08).
-//   HOSTFLOW-07  Add files popup: a Redis server log asks for a computer and its time zone. The wizard path is still a fixme.
+//   HOSTFLOW-07  A Redis server log asks for a computer and its time zone, in the Add files popup and in the New case wizard (BL-CF-02).
 //   HOSTFLOW-08  Sources list: the time zone of a computer is changed later, twice, and a bad zone is refused in words.
 //   HOSTFLOW-09  A failed save explains why in the popup and in the wizard.
 import { test, expect, type Locator, type Page } from '../support/fixtures';
@@ -366,10 +366,19 @@ test('HOSTFLOW-07b: a Redis server log asks for the computer AND its time zone (
   await expect(dialog.locator('.result-hero')).toContainText('1 file imported', { timeout: 60_000 });
 });
 
-test.fixme('HOSTFLOW-07c: a Redis server log in the New case wizard asks for the computer and its time zone before the case is made', async ({ page }) => {
-  // The wizard's file catalog has no Redis server-log type, so it cannot ask for the computer and its time zone for this file.
+test('HOSTFLOW-07c (BL-CF-02): a Redis server log in the New case wizard asks for the computer and its time zone before the case is made', async ({ page, api }) => {
   await openWizardFiles(page, 'QA Flow Redis Wizard', [redisFile]);
-  await expect(page.getByLabel('Which computer wrote redis-server.log')).toBeVisible();
+  await page.getByRole('button', { name: 'Add 1 file' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.locator('section.hosts').getByRole('button', { name: 'Change' }).click();
+  const pick = page.getByLabel('Which computer wrote redis-server.log');
+  await addComputer(page, pick, 'CACHE-01', 'Europe/London');
+  await expect(pick).toHaveValue('CACHE-01');
+  await page.locator('section.hosts').getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('checkbox', { name: /I confirm (this file|these files)/ }).check();
+  await page.getByRole('button', { name: 'Create case' }).click();
+  await expect(page.getByRole('table', { name: /result for each file/i }).getByRole('row').filter({ hasText: 'redis-server.log' })).toContainText('Used', { timeout: 30_000 });
+  expect((await hostsOf(api)).find((h) => h.label === 'CACHE-01')?.tz).toBe('Europe/London');
 });
 
 test('HOSTFLOW-12 (BL-CF-06): "Add all" on the wizard result says which computer could not be saved and still reads the file of the one that was', async ({ page, api, allow }) => {
