@@ -63,7 +63,7 @@ export function lastReleaseTag(tags) {
 
 // A hung child (git behind the Git\cmd wrapper keeps stdout open after the wrapper dies) must not hold the watchdog pass: at the timeout the answer
 // is given at once, the pipes are destroyed and the whole process tree is killed.
-export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
+export function run(cmd, args, { cwd, env, timeout = 30_000 } = {}) {
   return new Promise((resolve) => {
     let out = '';
     let done = false;
@@ -78,7 +78,7 @@ export function run(cmd, args, { cwd, timeout = 30_000 } = {}) {
       } else kill();
       finish({ code: -1, out: '', timedOut: true });
     }, timeout);
-    try { child = spawn(cmd, args, { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
+    try { child = spawn(cmd, args, { cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { finish({ code: -1, out: '' }); return; }
     child.stdout.on('data', (chunk) => { if (out.length < 400_000) out += chunk; });
     child.on('error', () => finish({ code: -1, out: '' }));
     child.on('close', (code) => finish({ code: code ?? -1, out }));

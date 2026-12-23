@@ -12,7 +12,9 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
-import { detectReleaseStall, gitFacts, planSlotStart, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
+import { bundle, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
+import { readClaims } from '../lib/claims.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import {
@@ -338,6 +340,20 @@ export async function runWatchdog(paths, options = {}) {
       ...(Object.keys(dependencies).length ? { dependencies } : {}) };
     await writeJson(stateFile, state);
     await writeJson(reportFile, report);
+    // Only the script itself brings a notifier (the last lines of this file): a test or a dry run never shows anything. Remembered before it is shown, so a crash
+    // in between costs one notification instead of repeating it every ten minutes.
+    if (paths.act && paths.rcslotDir && options.notify) {
+      try {
+        const alertFile = path.join(paths.stateDir, 'alerts.json');
+        let claims = [];
+        try { claims = readClaims(paths.releaseRepo); } catch { /* the alert then names no thread */ }
+        const red = await redPullAlerts({ now, exec: options.alertExec, claims });
+        if (red === null) unknown.push('unknown: open pull requests could not be read');
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(readSlot(paths.rcslotDir).status, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
+        await writeJson(alertFile, plan.state);
+        for (const item of bundle(plan.send)) actions.push({ command: `alert ${item.id}`, result: await options.notify(item) });
+      } catch { unknown.push('unknown: alerts could not be sent'); }
+    }
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({
       at: generatedAt, mode, runtimeHead: checked.runtimeHead, counts, open: report.open.length, actions, unknown, measurement,
       ...(quarantined ? { stateReset: `${path.basename(stateFile)} was invalid; moved to ${path.basename(quarantined)}` } : {}),
@@ -376,7 +392,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 15 minute limit).
   setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
   try {
-    const result = await main(process.argv.slice(2));
+    const result = await main(process.argv.slice(2), { notify: showToast });
     if (result.error) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof FactoryError ? error.message : 'Watchdog could not complete the run');
