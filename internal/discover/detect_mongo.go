@@ -263,3 +263,16 @@ func yamlTrailerOK(rest string) bool {
 	r := strings.TrimSpace(rest)
 	return r == "" || r[0] == '#'
 }
+
+// MongoLogPath is the systemLog.path of a mongod.cfg, or "" when the document names no log file or cannot be read
+// with certainty. Nothing else of the document is returned.
+func MongoLogPath(data []byte) string {
+	var st mongoLogCfg
+	for _, line := range strings.Split(string(data), "\n") {
+		st.line(strings.TrimRight(line, "\r"))
+	}
+	if st.unparsed || st.pathBad || (st.haveDest && !strings.EqualFold(st.dest, "file")) {
+		return ""
+	}
+	return st.path
+}

@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 16, PENDING 24.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 18, PENDING 22.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">16</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">24</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">18</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">22</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 16, PENDING 24 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:14.68%"><span aria-hidden="true">◐</span> 16</span><span class="seg pend" style="width:22.02%"><span aria-hidden="true">○</span> 24</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 18, PENDING 22 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:16.51%"><span aria-hidden="true">◐</span> 18</span><span class="seg pend" style="width:20.18%"><span aria-hidden="true">○</span> 22</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">16</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">24</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">18</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">22</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1086,18 +1086,18 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Redis" data-hay="61 redis log events redis would count important lines in the redis log. today only the log location is recorded. pending deferred: needs a new collector or agent (owner has not given the go); bl-796 planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="61 redis log events `redis.log` redis counts redis log lines by kind (warnings, failed saves, out of memory, slow disk, starts). no line text. in progress built, not merged and never read from a real server log. planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
 <td class="num">61</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r60"><span class="chev" aria-hidden="true">▸</span> Redis log events</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r60"><span class="chev" aria-hidden="true">▸</span> Redis log events <code>redis.log</code></button></td>
 <td>Redis</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-796</td>
 </tr>
-<tr class="detail" id="r60" data-for-status="PENDING" data-for-source="Redis" hidden>
+<tr class="detail" id="r60" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would count important lines in the Redis log. Today only the log location is recorded.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796</dd>
+<dt>What it is</dt><dd>Counts Redis log lines by kind (warnings, failed saves, out of memory, slow disk, starts). No line text.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never read from a real server log.</dd>
 <dt>Release</dt><dd>planned: BL-796</dd>
 <dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
@@ -1182,18 +1182,18 @@ dd{margin:0}
 <dt>Evidence</dt><dd>internal/blackbox/catalogue.go (comment on mongo.status); MONGO-COLLECTOR.md; unverified: replica part never run on a real replica set</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="MongoDB" data-hay="67 mongodb log events mongodb would count important lines in the mongodb log. today only the log location is recorded. pending named in the original bl-797 scope but absent from the shipped plan (mongo-collector.md). waiting on owner decision. planned: bl-797 bl-797; docs/blackbox/coverage-matrix.md section 3">
+<tr class="item" data-status="IN PROGRESS" data-source="MongoDB" data-hay="67 mongodb log events `mongo.log` mongodb counts mongodb log lines by severity and kind (errors, slow operations, elections, starts). no line text. in progress built, not merged and never read from a real server log. planned: bl-797 bl-797; docs/blackbox/coverage-matrix.md section 3">
 <td class="num">67</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r66"><span class="chev" aria-hidden="true">▸</span> MongoDB log events</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r66"><span class="chev" aria-hidden="true">▸</span> MongoDB log events <code>mongo.log</code></button></td>
 <td>MongoDB</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-797</td>
 </tr>
-<tr class="detail" id="r66" data-for-status="PENDING" data-for-source="MongoDB" hidden>
+<tr class="detail" id="r66" data-for-status="IN PROGRESS" data-for-source="MongoDB" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would count important lines in the MongoDB log. Today only the log location is recorded.</dd>
-<dt>Why pending</dt><dd>Named in the original BL-797 scope but absent from the shipped plan (MONGO-COLLECTOR.md). Waiting on owner decision.</dd>
+<dt>What it is</dt><dd>Counts MongoDB log lines by severity and kind (errors, slow operations, elections, starts). No line text.</dd>
+<dt>Why pending</dt><dd>Built, not merged and never read from a real server log.</dd>
 <dt>Release</dt><dd>planned: BL-797</dd>
 <dt>Evidence</dt><dd>BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3</dd>
 </dl></td>

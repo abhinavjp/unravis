@@ -102,6 +102,9 @@ type groupBudget struct {
 var pgBudgets = map[string]groupBudget{
 	// 500 new HTTPERR rows from a temporary folder every round, the Windows share-mode open not included
 	"httpErr": {maxBytesPerRound: 600000, maxAllocsPerRound: 4000, fake: "temporary folder, 500 new rows per round"},
+	// 500 new log lines every round, the Windows share-mode open not included
+	"redisLog": {maxBytesPerRound: 320000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
+	"mongoLog": {maxBytesPerRound: 130000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
 	// 16 watched services out of a 200-service listing; the Windows enumeration itself is not in this figure
 	"services": {maxBytesPerRound: 100000, maxAllocsPerRound: 600, fake: "in-memory listing of 200 services, 20 of them watched by default"},
 	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
@@ -426,6 +429,8 @@ type pgEnv struct {
 	lines      int      // lines appended so far (they differ so the poll has something to read)
 	iisLog     []string // the fake IIS daily logs, one per site folder
 	httpErrLog string   // the fake HTTPERR log
+	redisLog   string
+	mongoLog   string
 }
 
 // pgIISSites is how many site folders the iisLog fixture has, and pgIISRows the requests it appends to each every round.
@@ -496,6 +501,19 @@ func newPGEnv(t *testing.T) *pgEnv {
 		t.Fatal(err)
 	}
 	env.httpErrLog = filepath.Join(httpErrDir, "httperr1.log")
+
+	// redisLog and mongoLog: the production groups over temporary files; the measurement appends lines before each round.
+	dbDir := t.TempDir()
+	env.redisLog, env.mongoLog = filepath.Join(dbDir, "redis.log"), filepath.Join(dbDir, "mongod.log")
+	for _, p := range []string{env.redisLog, env.mongoLog} {
+		if err := os.WriteFile(p, []byte("\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	oldRedisLogs, oldMongoLogs := redisLogPaths, mongoLogPaths
+	redisLogPaths = func() []string { return []string{env.redisLog} }
+	mongoLogPaths = func() []string { return []string{env.mongoLog} }
+	t.Cleanup(func() { redisLogPaths, mongoLogPaths = oldRedisLogs, oldMongoLogs })
 
 	// services: the production group over a fixed listing.
 	rows := make([]serviceRow, 200)
@@ -792,6 +810,12 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		}
 		var pre func(int, time.Time)
 		switch name {
+		case "redisLog":
+			pre = func(int, time.Time) {
+				env.appendDBLog(t, env.redisLog, "1:M 23 Dec 2026 10:00:00.000 # Background saving error")
+			}
+		case "mongoLog":
+			pre = func(int, time.Time) { env.appendDBLog(t, env.mongoLog, `{"s":"I","c":"COMMAND","msg":"Slow query"}`) }
 		case "httpErr":
 			pre = func(int, time.Time) { env.appendHTTPErr(t) }
 		case "sqlLog":
@@ -1125,4 +1149,10 @@ func TestPerGroupCoreTierNeverThinned(t *testing.T) {
 	if marks := eventsOfKinds(r.store.Manifest(), EventThrottled); len(marks) != 0 {
 		t.Errorf("throttled markers in a calm run: %v", marks)
 	}
+}
+
+// appendDBLog writes 500 new lines to a fake database log.
+func (e *pgEnv) appendDBLog(t *testing.T, path, line string) {
+	t.Helper()
+	appendLines(t, path, strings.Repeat(line+"\n", 499)+line)
 }

@@ -274,7 +274,8 @@
       "title": "Redis",
       "match": {
         "ids": [
-          "group:redis"
+          "group:redis",
+          "group:redisLog"
         ]
       },
       "doors": [
@@ -326,6 +327,7 @@
       "match": {
         "ids": [
           "group:mongo",
+          "group:mongoLog",
           "group:mongoOps",
           "catalogue:mongo.slow"
         ]

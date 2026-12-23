@@ -26,6 +26,8 @@
   "vm": "Virtual machine",
   "services": "Windows services",
   "httpErr": "HTTP.sys error log",
+  "redisLog": "Redis log",
+  "mongoLog": "MongoDB log",
   "tcp": "Network (TCP)",
   "events": "Windows events",
   "redis": "Redis",

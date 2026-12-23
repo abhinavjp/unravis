@@ -369,7 +369,7 @@
     "61": {
       "name": "Redis log events",
       "matrix": [
-        "planned:61"
+        "group:redisLog"
       ]
     },
     "62": {
@@ -405,7 +405,7 @@
     "67": {
       "name": "MongoDB log events",
       "matrix": [
-        "planned:67"
+        "group:mongoLog"
       ]
     },
     "68": {

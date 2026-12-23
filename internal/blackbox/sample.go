@@ -110,6 +110,9 @@ type Sample struct {
 	Services *ServicesGroup `json:"services,omitempty"`
 	// HTTPErr counts the requests HTTP.sys refused or dropped itself since the reading before (BL-798, httperr.go).
 	HTTPErr *HTTPErrGroup `json:"httpErr,omitempty"`
+	// RedisLog and MongoLog count the server log lines by kind since the reading before (BL-796, BL-797, dblog.go).
+	RedisLog *DBLogGroup `json:"redisLog,omitempty"`
+	MongoLog *DBLogGroup `json:"mongoLog,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed
