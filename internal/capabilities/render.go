@@ -86,6 +86,8 @@ func LLMS(m Manifest) string {
 	}
 	// The four verbs that read the Tracing paper and the Investigation timeline of one case (GAP-07, GAP-11) are one line here too.
 	caseTimelineDone := false
+	// Replay and verify look at a recorded run (BL-370): they stand in the Run line of the Code mode part below.
+	var recorded []string
 	opsDone, aiDone := false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
@@ -96,6 +98,10 @@ func LLMS(m Manifest) string {
 				aiDone = true
 				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
 			}
+			continue
+		}
+		if strings.HasPrefix(c.Usage, "unravis code replay") || strings.HasPrefix(c.Usage, "unravis code verify") {
+			recorded = append(recorded, fmt.Sprintf("%s (%s; needs: %s)", c.Usage, c.Summary, needList(c.Needs)))
 			continue
 		}
 		if isCaseTimelineVerb(c.Usage) {
@@ -127,7 +133,7 @@ func LLMS(m Manifest) string {
 	line("")
 	line("## Code mode (%d functions)", len(m.CodeMode.Bindings))
 	line("%s", m.CodeMode.Summary)
-	line("- Declarations: %s. Run: %s", m.CodeMode.Types, m.CodeMode.Run)
+	line("- Declarations: %s. Run: %s. A recorded run: %s", m.CodeMode.Types, m.CodeMode.Run, strings.Join(recorded, ", "))
 	var names []string
 	for _, f := range m.CodeMode.Bindings {
 		names = append(names, f.Name)

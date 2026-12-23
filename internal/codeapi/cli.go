@@ -49,15 +49,42 @@ func (c *cliEntrance) Run(ctx context.Context, in clisrv.CodeRunInput) (any, err
 		Code: in.Code, CaseID: in.CaseID, TimeoutMS: in.TimeoutMS, Reason: in.Reason, Surface: "cli", CallerID: cliCaller, AllowIdentifiers: in.AllowIdentifiers,
 	})
 	if err != nil {
-		var ref *codemode.Refusal
-		if !errors.As(err, &ref) {
-			return nil, err
-		}
-		code := ref.Code
-		if code == codemode.CodeNoCase && ManyOpen(ctx) {
-			code = clicore.CodeModeManyCases // the person can fix this one by naming the case
-		}
-		return nil, &clisrv.CodeRefusal{Code: code}
+		return nil, refusal(ctx, err)
 	}
 	return res, nil
+}
+
+// Replay runs a recorded run again from its stored answers.
+func (c *cliEntrance) Replay(ctx context.Context, caseID, runID string, allowIdentifiers bool) (any, error) {
+	ctx, release := WithLeases(ctx)
+	defer release()
+	res, err := c.b.Replay(ctx, codemode.ReplayRequest{CaseID: caseID, RunID: runID, Surface: "cli", AllowIdentifiers: allowIdentifiers})
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+	return res, nil
+}
+
+// Verify checks the hash chain of the code runs of a case.
+func (c *cliEntrance) Verify(ctx context.Context, caseID string) (any, error) {
+	ctx, release := WithLeases(ctx)
+	defer release()
+	res, err := c.b.Verify(ctx, caseID)
+	if err != nil {
+		return nil, refusal(ctx, err)
+	}
+	return res, nil
+}
+
+// refusal turns a Refusal of the broker into the one the owner pipe answers with. Any other error stays as it is.
+func refusal(ctx context.Context, err error) error {
+	var ref *codemode.Refusal
+	if !errors.As(err, &ref) {
+		return err
+	}
+	code := ref.Code
+	if code == codemode.CodeNoCase && ManyOpen(ctx) {
+		code = clicore.CodeModeManyCases // the person can fix this one by naming the case
+	}
+	return &clisrv.CodeRefusal{Code: code}
 }

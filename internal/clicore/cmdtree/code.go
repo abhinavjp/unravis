@@ -41,7 +41,7 @@ func (st *state) codeCmd() *cobra.Command {
 			return st.runOp("code.types", a, typesTable)
 		},
 	}
-	g.AddCommand(types, st.codeRunCmd())
+	g.AddCommand(types, st.codeRunCmd(), st.codeReplayCmd(), st.codeVerifyCmd())
 	return g
 }
 
@@ -107,6 +107,179 @@ func (st *state) codeRunCmd() *cobra.Command {
 	f.StringVar(&reason, "reason", "", "why you are running it, kept with the run in the case (at most 500 characters)")
 	f.BoolVar(&allowIdentifiers, "allow-identifiers", false, "show user identifiers in the result (the operator has to allow this in the app first)")
 	return cmd
+}
+
+// recordArgs is the --case of a command on recorded runs.
+func recordArgs(c *cobra.Command, caseID string) (map[string]any, error) {
+	m := map[string]any{}
+	if c.Flags().Changed("case") {
+		if !caseIDRE.MatchString(caseID) {
+			return nil, usage("That is not a case id (26 characters). Run 'unravis cases list' to see the ids.")
+		}
+		m["caseId"] = caseID
+	}
+	return m, nil
+}
+
+func (st *state) codeReplayCmd() *cobra.Command {
+	var caseID string
+	var allowIdentifiers bool
+	cmd := &cobra.Command{
+		Use:   "replay RUN-ID",
+		Short: "Run a recorded script again from its stored answers and compare the result",
+		Long: "Runs the script of a recorded run again in the app's sandbox and says whether it ends the same way. No tool runs: the script gets the answers that were stored with the run, " +
+			"in the recorded order, with the same random numbers and a clock that stands still at the recorded start. It prints hashes, never the result. " +
+			"A script that measures time ends differently; that is an answer, not a failure (exit code 0, 'same' is no). " +
+			"Give the same arguments as one JSON object with --request FILE (or - for the input) instead.",
+		Example:     "  unravis code replay 01a2a01f-f26d-7239-b9c4-ddfa983a85d2\n  unravis code replay 01a2a01f-f26d-7239-b9c4-ddfa983a85d2 -o json",
+		Args:        cobra.MaximumNArgs(1),
+		Annotations: online("code.replay", CodeTimeout.String()),
+		RunE: func(c *cobra.Command, args []string) error {
+			if st.opts.request != "" && len(args) > 0 {
+				return usage("--request cannot be combined with a run id.")
+			}
+			a, err := st.requestOr(c, []string{"case", "allow-identifiers"}, func() (json.RawMessage, error) {
+				if len(args) != 1 {
+					return nil, usage("Give the id of the run. 'unravis code run' prints it.")
+				}
+				m, err := recordArgs(c, caseID)
+				if err != nil {
+					return nil, err
+				}
+				m["runId"] = args[0]
+				if allowIdentifiers {
+					m["allowIdentifiers"] = true
+				}
+				return json.Marshal(m)
+			})
+			if err != nil {
+				return err
+			}
+			return st.runOp("code.replay", a, replayTable)
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&caseID, "case", "", "the id of the open case that holds the run (needed when more than one case is open)")
+	f.BoolVar(&allowIdentifiers, "allow-identifiers", false, "needed for a run that was recorded with user identifiers shown (the operator has to allow this in the app first)")
+	return cmd
+}
+
+func (st *state) codeVerifyCmd() *cobra.Command {
+	var caseID string
+	cmd := &cobra.Command{
+		Use:   "verify",
+		Short: "Check that the record of the code runs in a case was not changed",
+		Long: "Computes the hash chain of the recorded code runs again and names the first checks that fail. It runs no script and works with code mode switched off. A record with many kept answers takes a while; --timeout gives it more time. " +
+			"Note the head it prints: rows that were cut off the end show only against a head noted earlier. A changed record exits with a non-zero code. " +
+			"Give the same arguments as one JSON object with --request FILE (or - for the input) instead.",
+		Example:     "  unravis code verify\n  unravis code verify --case ge3dgmrtgq4tkmzrha2tomjxgi -o json",
+		Args:        cobra.NoArgs,
+		Annotations: online("code.verify", CodeTimeout.String()),
+		RunE: func(c *cobra.Command, args []string) error {
+			a, err := st.requestOr(c, []string{"case"}, func() (json.RawMessage, error) {
+				m, err := recordArgs(c, caseID)
+				if err != nil {
+					return nil, err
+				}
+				return json.Marshal(m)
+			})
+			if err != nil {
+				return err
+			}
+			sess, e := st.attach(st.ctx)
+			if e != nil {
+				return e
+			}
+			res, err := st.callOp(sess, "code.verify", a)
+			if err != nil {
+				return err
+			}
+			if err := st.emit("code.verify", res.Data, res.Meta, func(w io.Writer) error { return verifyTable(w, res.Data) }); err != nil {
+				return err
+			}
+			var probe struct {
+				OK bool `json:"ok"`
+			}
+			if json.Unmarshal(res.Data, &probe) != nil || !probe.OK {
+				return clicore.CodeModeError("verify_failed")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVar(&caseID, "case", "", "the id of the open case to check (needed when more than one case is open)")
+	return cmd
+}
+
+func replayTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		RunID          string `json:"runId"`
+		Same           bool   `json:"same"`
+		Status         string `json:"status"`
+		RecordedStatus string `json:"recordedStatus"`
+		ErrorCode      string `json:"errorCode"`
+		RecordedError  string `json:"recordedErrorCode"`
+		ResultHash     string `json:"resultSha256"`
+		RecordedHash   string `json:"recordedResultSha256"`
+		Calls          int    `json:"calls"`
+		SameWorker     bool   `json:"sameWorker"`
+		SameTools      bool   `json:"sameTools"`
+		OtherErrorText bool   `json:"otherErrorText"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return pretty(w, data)
+	}
+	if d.OtherErrorText {
+		d.ErrorCode += " (another text)"
+	}
+	return clicore.WriteTable(w, []string{"FIELD", "RECORDED", "REPLAY"}, [][]string{{"run id", d.RunID, ""}, {"same", "", yesNo(d.Same)}, {"status", d.RecordedStatus, d.Status},
+		{"error", d.RecordedError, d.ErrorCode}, {"result (sha256)", d.RecordedHash, d.ResultHash}, {"tool calls", strconv.Itoa(d.Calls), strconv.Itoa(d.Calls)}, {"same worker file", "", yesNo(d.SameWorker)}, {"same tools", "", yesNo(d.SameTools)}})
+}
+
+func verifyTable(w io.Writer, data json.RawMessage) error {
+	var d struct {
+		OK       bool   `json:"ok"`
+		Runs     int    `json:"runs"`
+		OpenRuns int    `json:"openRuns"`
+		Rows     int64  `json:"rows"`
+		Head     string `json:"head"`
+		Problems []struct {
+			N      int64  `json:"n"`
+			RunID  string `json:"runId"`
+			Check  string `json:"check"`
+			Detail string `json:"detail"`
+		} `json:"problems"`
+		MoreProblems bool     `json:"moreProblems"`
+		Warnings     []string `json:"warnings"`
+	}
+	if err := json.Unmarshal(data, &d); err != nil {
+		return pretty(w, data)
+	}
+	if err := clicore.WriteTable(w, []string{"FIELD", "VALUE"}, [][]string{{"unchanged", yesNo(d.OK)}, {"runs", strconv.Itoa(d.Runs)}, {"runs not ended", strconv.Itoa(d.OpenRuns)},
+		{"rows", strconv.FormatInt(d.Rows, 10)}, {"head (sha256)", d.Head}}); err != nil {
+		return err
+	}
+	for _, s := range d.Warnings {
+		if err := line(w, "Note: "+s); err != nil {
+			return err
+		}
+	}
+	if len(d.Problems) == 0 {
+		return nil
+	}
+	rows := make([][]string, 0, len(d.Problems))
+	for _, p := range d.Problems {
+		rows = append(rows, []string{strconv.FormatInt(p.N, 10), p.RunID, p.Check, p.Detail})
+	}
+	if err := line(w, ""); err != nil {
+		return err
+	}
+	if err := clicore.WriteTable(w, []string{"ROW", "RUN", "CHECK", "DETAIL"}, rows); err != nil {
+		return err
+	}
+	if d.MoreProblems {
+		return line(w, "There are more failed checks than these.")
+	}
+	return nil
 }
 
 // scriptSource is the script the person gave: a file, - for the input, or --code. Exactly one of them.
