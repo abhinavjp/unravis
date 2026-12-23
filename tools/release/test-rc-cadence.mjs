@@ -431,6 +431,12 @@ function runtimeRoot(root, gatesFile) {
   const hook = 'export function releaseDataDir(env = process.env) {';
   assert.ok(src.includes(hook));
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'rc-cadence.mjs'), src.replace(hook, `${hook} return ${JSON.stringify(path.join(root, 'release-data'))};`));
+  // GitHub's answer comes from github.json in the test folder ({ contains, verdict, reason }); without it nothing can be read. No test asks the real GitHub.
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'promote-state.mjs'), [
+    "import fs from 'node:fs';",
+    `const read = () => { try { return JSON.parse(fs.readFileSync(${JSON.stringify(path.join(root, 'github.json'))}, 'utf8')); } catch { return {}; } };`,
+    'export const masterContains = () => read().contains ?? null;',
+    "export const promoteState = () => ({ verdict: read().verdict ?? 'unreadable', reason: read().reason ?? 'no answer' });", ''].join('\n'));
   const g = gatesFile.replace(/\\/gu, '/');
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
     'param([string]$UpTo, [switch]$GatesOnly, [string]$TreeRoot, [int]$CiWaitMinutes, [string]$Repo)',
