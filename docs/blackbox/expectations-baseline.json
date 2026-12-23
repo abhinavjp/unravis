@@ -1,15 +1,4 @@
 {
   "version": 1,
-  "doorGaps": [
-    "catalogue:mongo.slow:chart",
-    "catalogue:mongo.slow:cli",
-    "catalogue:mongo.slow:codemode",
-    "catalogue:mongo.slow:mcp",
-    "catalogue:mongo.slow:opsReader",
-    "catalogue:mongo.slow:salt",
-    "group:extraCounters:chart",
-    "group:mongo:chart",
-    "group:mongoOps:chart",
-    "group:redis:chart"
-  ]
+  "doorGaps": []
 }
