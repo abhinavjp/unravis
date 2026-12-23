@@ -43,7 +43,7 @@ type Backend struct {
 	Mongo  *history.Service
 	BB     *bbsaved.Store
 	Runner Runner
-	// HTTP reads a Blackbox by URL. nil builds one with no proxy, no redirects and BBRequestTimeout.
+	// HTTP reads a Blackbox by URL. nil builds one with no proxy and no redirects; a read ends only when nothing arrives (BL-814).
 	HTTP *http.Client
 	// Audit hosts the MongoDB audit sources opened from saved links (P14b). nil leaves the audit.* operations out.
 	Audit *AuditHost
@@ -73,11 +73,10 @@ type Backend struct {
 
 // Timeouts and limits of the keeper's operations.
 const (
-	storeTimeout     = 15 * time.Second
-	reachTimeout     = 60 * time.Second
-	runTimeout       = 150 * time.Second // same as one health run in Unravis
-	bbFileTimeout    = 5 * time.Minute
-	BBRequestTimeout = 30 * time.Second
+	storeTimeout  = 15 * time.Second
+	reachTimeout  = 60 * time.Second
+	runTimeout    = 150 * time.Second // same as one health run in Unravis
+	bbFileTimeout = 5 * time.Minute
 	// BBMaxBody bounds one Blackbox file passed through the keeper.
 	BBMaxBody = 256 << 20
 )
@@ -786,14 +785,14 @@ func (b *Backend) httpClient() *http.Client {
 	// after the answer, so a few checks in a row filled the Blackbox's per-address limit and
 	// the next one was refused ("Cannot reach this Blackbox").
 	b.bbOnce.Do(func() {
-		b.bbClient = &http.Client{Transport: blackbox.NewSharedTransport(), Timeout: BBRequestTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		b.bbClient = &http.Client{Transport: blackbox.NewSharedTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	})
 	return b.bbClient
 }
 
 // bbReadFailure is a transport failure reading a Blackbox, worded without the address or the request (which holds the key).
 func bbReadFailure(err error) *WireError {
-	timeout := errors.Is(err, context.DeadlineExceeded)
+	timeout := errors.Is(err, context.DeadlineExceeded) || errors.Is(err, blackbox.ErrStalled)
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		timeout = true
@@ -832,7 +831,7 @@ func (b *Backend) bbHTTP(ctx context.Context, c *Call) (any, error) {
 	}
 	req.Header.Set(blackbox.KeyHeader, key)
 	req.Header.Set("Accept", "application/json, application/x-ndjson")
-	resp, err := b.httpClient().Do(req)
+	resp, err := blackbox.DoGuarded(b.httpClient(), req)
 	if err != nil {
 		return nil, bbReadFailure(err)
 	}

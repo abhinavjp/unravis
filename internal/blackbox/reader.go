@@ -74,9 +74,80 @@ const (
 	maxLineBytes     = 4 << 20
 	// MaxReadFiles bounds how many hourly files one read opens (7 days is 168).
 	MaxReadFiles = 24 * 8
-	// RequestTimeout bounds one request to a recorder.
+	// RequestTimeout bounds opening a connection to a recorder. It is a connect guard only: how long an
+	// answer takes depends on the recorder's load, so a slow answer is not a failure (BL-814,
+	// docs/blackbox/LOAD-NOT-DURATION.md).
 	RequestTimeout = 15 * time.Second
 )
+
+// StallTimeout ends a read from a recorder only after this long with nothing at all: no answer, or no further
+// byte of one. A read that keeps sending, however slowly, is never cut. A variable so a test can shorten it.
+var StallTimeout = 2 * time.Minute
+
+// ErrStalled is the cause of a read ended because the recorder sent nothing for StallTimeout.
+var ErrStalled = errors.New("the recorder sent nothing for too long")
+
+// stallGuard cancels a request after StallTimeout without progress.
+type stallGuard struct {
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	timer  *time.Timer
+	idle   time.Duration
+}
+
+func newStallGuard(ctx context.Context) *stallGuard {
+	g := &stallGuard{idle: StallTimeout}
+	g.ctx, g.cancel = context.WithCancelCause(ctx)
+	g.timer = time.AfterFunc(g.idle, func() { g.cancel(ErrStalled) })
+	return g
+}
+
+func (g *stallGuard) stop() {
+	g.timer.Stop()
+	g.cancel(nil)
+}
+
+// Stalled is true when this guard ended the request.
+func (g *stallGuard) stalled() bool { return errors.Is(context.Cause(g.ctx), ErrStalled) }
+
+// stallBody restarts the guard's clock on every byte of the body.
+type stallBody struct {
+	io.ReadCloser
+	g *stallGuard
+}
+
+func (b stallBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.g.timer.Reset(b.g.idle)
+	}
+	if err != nil && err != io.EOF && b.g.stalled() {
+		err = fmt.Errorf("%w: %w", ErrStalled, err)
+	}
+	return n, err
+}
+
+func (b stallBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.g.stop()
+	return err
+}
+
+// DoGuarded sends req and ends it only when nothing arrives for StallTimeout. The answer's body must be closed.
+func DoGuarded(client *http.Client, req *http.Request) (*http.Response, error) {
+	g := newStallGuard(req.Context())
+	resp, err := client.Do(req.WithContext(g.ctx))
+	if err != nil {
+		if g.stalled() {
+			err = fmt.Errorf("%w: %w", ErrStalled, err)
+		}
+		g.stop()
+		return nil, err
+	}
+	g.timer.Reset(g.idle)
+	resp.Body = stallBody{ReadCloser: resp.Body, g: g}
+	return resp, nil
+}
 
 // Cumulative read budgets (W12-04). The per-line cap alone does not bound a
 // read: one validly named hourly file can hold many individually legal lines.
@@ -687,6 +758,7 @@ func NewSharedTransport() *http.Transport {
 		t = &http.Transport{}
 	}
 	t.Proxy = nil
+	t.DialContext = (&net.Dialer{Timeout: RequestTimeout, KeepAlive: 30 * time.Second}).DialContext
 	t.MaxIdleConns = 8
 	t.MaxIdleConnsPerHost = 2
 	t.MaxConnsPerHost = 4
@@ -723,9 +795,8 @@ func NewHTTPSource(loc Location, key string, client *http.Client) *HTTPSource {
 		c.Transport = nt
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	if c.Timeout == 0 {
-		c.Timeout = RequestTimeout
-	}
+	// No client Timeout of our own: it would count the whole body, so a slow read of a large file would fail.
+	// DoGuarded ends a read that stops sending; a caller that set a Timeout keeps it.
 	return &HTTPSource{Loc: loc, Key: key, Client: &c}
 }
 
@@ -752,7 +823,7 @@ func (s *HTTPSource) open(ctx context.Context, path string) (io.ReadCloser, http
 	}
 	req.Header.Set(KeyHeader, s.Key)
 	req.Header.Set("Accept", "application/json, application/x-ndjson")
-	resp, err := s.Client.Do(req)
+	resp, err := DoGuarded(s.Client, req)
 	if err != nil {
 		return nil, nil, s.netErr(err)
 	}
@@ -781,7 +852,7 @@ func (s *HTTPSource) open(ctx context.Context, path string) (io.ReadCloser, http
 // key in its header) or the URL.
 func (s *HTTPSource) netErr(err error) *ReadError {
 	var ne net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+	if errors.Is(err, ErrStalled) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
 		return readErr(ReadUnreachable, "The Blackbox did not answer in time. Check that the server is on, that Listens on is the server address, and that the port is open to this PC.", err)
 	}
 	return readErr(ReadUnreachable, "Nothing answered at that address. Check the name and port, that the Blackbox is running, that Listens on lets other PCs in, and that the port is open to this PC.", err)
