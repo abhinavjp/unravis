@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "7482c33d51a24d289943b434d81606fb",
   "host": "9f484c6ac779",
   "pid": 32008,
   "requester": "rc-cadence",
   "started": "2026-12-23T20:14:28.9728259Z",
-  "heartbeat": "2026-12-23T20:16:46.3267572Z",
+  "heartbeat": "2026-12-23T20:23:16.3476118Z",
   "channel": "rc",
   "version": "0.1.0-rc.100",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "52e73af5a7ff8a37853bd81010708594f3669e26",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "at": "2026-12-23T20:05:06.1790626Z",
     "requester": "rc-cadence",
-    "reason": "release.yml run 51425043871 failed (failure): https://github.com/abhinavjp/unravis/actions/runs/51425043871",
-    "outcome": "stopped",
-    "version": "0.1.0-rc.100"
+    "version": "0.1.0-rc.100",
+    "outcome": "done",
+    "at": "2026-12-23T20:23:15.5913823Z",
+    "reason": ""
   }
 }
