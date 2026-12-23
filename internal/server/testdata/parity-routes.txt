@@ -68,7 +68,7 @@ DELETE /api/cases/{id}/archive	planned	OPS-11
 GET /api/cases/{id}/archive	planned	OPS-11
 POST /api/cases/{id}/archive	planned	OPS-11
 POST /api/cases/{id}/call-trace	cli	call.trace
-GET /api/cases/{id}/checklist	planned	BL-1071
+GET /api/cases/{id}/checklist	cli	cases.show
 POST /api/cases/{id}/checklist	planned	BL-1071
 DELETE /api/cases/{id}/checklist/{iid}	planned	BL-1071
 PUT /api/cases/{id}/checklist/{iid}	planned	BL-1071
@@ -97,7 +97,7 @@ POST /api/cases/{id}/key/unlock	ui-only	holds a secret
 GET /api/cases/{id}/lanes	planned	OPS-13
 POST /api/cases/{id}/lanes/mongo	planned	OPS-13
 POST /api/cases/{id}/lanes/sql	planned	OPS-13
-GET /api/cases/{id}/ledger	planned	BL-1071
+GET /api/cases/{id}/ledger	cli	cases.show
 POST /api/cases/{id}/ledger	planned	BL-1071
 POST /api/cases/{id}/ledger/copy-shared	planned	BL-1071
 DELETE /api/cases/{id}/ledger/{hid}	planned	BL-1071

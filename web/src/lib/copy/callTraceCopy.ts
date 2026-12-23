@@ -10,6 +10,7 @@ export const CALL_TRACE_TEXT = {
   chartLabel: 'Trace chart. It scrolls sideways.',
   intro: 'One call, then what SQL Server, MongoDB, Redis and IIS did during it.',
   overlapNote: 'This view shows what overlapped in time with the call. It does not say why.',
+  privacyNote: 'It shows times and names only, never what the request or its payload contained.',
   splitNote: 'The audit record has no timings for each filter. So the call is split into audit write, API work and other time.',
   payloadNote: 'Payload record time is measured after the work, so it sits outside the total.',
 
