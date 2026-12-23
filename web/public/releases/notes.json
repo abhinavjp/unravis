@@ -2,6 +2,55 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.99",
+      "date": "2026-12-23",
+      "headline": "Ask what a word on screen means",
+      "highlights": [
+        {
+          "label": "Assistants and command line",
+          "text": "The glossary is now available by command and to AI tools, with the same words as the Help panel."
+        },
+        {
+          "label": "Help",
+          "text": "Help pages now name the command and AI tool for each screen, with a new page for the analysis screens."
+        }
+      ],
+      "changes": [
+        "Local CI: a timing-flaky tool test gets two retries alone, not one",
+        "factory: start cloud-parity-glossary",
+        "Review fixes: say what limited AI hosts and each command can do",
+        "gofmt",
+        "Lint: read user pages through a rooted file system in the drift test",
+        "factory: sync gates for cloud-parity-glossary",
+        "factory: sync gates for swp-1126-2",
+        "factory: sync gates for bl366-367-code-sandbox",
+        "Code sandbox: give the container the one environment name Windows needs",
+        "factory: sync gates for swp-1213-4",
+        "Code sandbox: read the LPAC mark the access check uses, and prove it with real files",
+        "factory: sync gates for bbx-collector-gaps",
+        "Code sandbox tests: audit the handles before the worker runs, read files with plain Windows calls",
+        "factory: gate and ledger records for bbx-collector-gaps",
+        "factory: sync gates for bl-1070",
+        "factory: sync gates for bl-1012-ranked-answers",
+        "Code sandbox: review round 1",
+        "factory: sync gates for bl-1004-sql-deadlocks-top-statements",
+        "Code sandbox: a container profile for each run, deleted with it",
+        "factory: sync gates for bl-1003-iis-queue-chart",
+        "Code sandbox: measured memory cap, network test with working sockets, notes",
+        "e2e: the guide has 12 pages and setup lists 19 checks (red on develop, seen on every pull request)",
+        "Code sandbox test: give the network control a working socket library",
+        "external3: checkpoint file for the continuation assignment",
+        "factory: sync gates for swp-1213-3",
+        "Run a fixed rc candidate past an earlier candidate's Preflight stop",
+        "external3: checkpoint after #1335 and #1338 merged",
+        "Code sandbox: second review (random addresses read back, internet and impersonation tests, cleanup retry, real limits)",
+        "Roll rc.99 scope forward: 82 unfinished item(s) to rc.100",
+        "factory: gates for bbx-sql-lastgood",
+        "Code sandbox test: room for the garbage collector in the memory check",
+        "external3: checkpoint names the race fix and the reservation dates"
+      ]
+    },
+    {
       "version": "0.1.0-rc.98",
       "date": "2026-12-21",
       "headline": "Week charts now use far less memory",
