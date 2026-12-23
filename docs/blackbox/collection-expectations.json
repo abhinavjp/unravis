@@ -11,6 +11,7 @@
           "group:memPressure",
           "group:tcp",
           "group:vm",
+          "group:services",
           "group:extraCounters"
         ]
       },
@@ -167,6 +168,7 @@
         "ids": [
           "group:iis",
           "group:iisLog",
+          "group:httpErr",
           "group:aspnet",
           "group:clr",
           "group:http"

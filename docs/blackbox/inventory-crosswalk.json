@@ -423,7 +423,7 @@
     "70": {
       "name": "HTTPERR log counts",
       "matrix": [
-        "planned:70"
+        "group:httpErr"
       ]
     },
     "71": {
@@ -528,7 +528,7 @@
     "88": {
       "name": "Service state each reading",
       "matrix": [
-        "planned:88"
+        "group:services"
       ]
     },
     "89": {
