@@ -20,7 +20,7 @@ that names the item and follows its path, and none does yet.
 | BL-1230 | `blackbox history` for one hour: aspnet, clr, iis, iisLog, mongo, mongoOps, redis, sqlHost and vm read `not-applicable`, not `collection_failed`; new samples list them under `absent` | PASS |
 
 Found while checking BL-1230, a different defect (not fixed): the `events` group writes itself into `missing` when there was
-simply no new event, so history says `collection_failed` for a quiet hour. Filed as BL-1253.
+simply no new event, so history says `collection_failed` for a quiet hour. Filed as BL-1281.
 
 ## Checked, not ticked
 
