@@ -2,7 +2,7 @@
 
 Owner assignment of 22 Dec 2026 (continuation). Executor `external-3`; reservations h3-1 to h3-20 in `docs/factory/reservations.json` (h3-1 and h3-2 until 2026-12-29, h3-3 until 2026-12-30, h3-4 until 2027-01-01, h3-5 to h3-20 until 2027-01-05; check the file). A new session resumes from this file. Status words: merged, live-verified, parked (gate), blocked (reason).
 
-Updated 2026-12-22 23:25 UTC.
+Updated 2026-12-23 08:55 UTC.
 
 | ID | Packet | Branch | PR | State | Next step |
 |---|---|---|---|---|---|
@@ -15,8 +15,8 @@ Updated 2026-12-22 23:25 UTC.
 | BL-1003 | P-02 pool labels and order | external3/bl-1003-p02 | #1336 | merged | P-03 parked (UK-01 live read, P-01); P-04 doors next |
 | BL-1004 | P-03 object-name design note | external3/bl-1004-p03 | #1335 | merged | owner decision D-1 (object names) on the round 2 page |
 | BL-1004 | P-01 series fields | external3/bl-1004-p01 | #1341, race fix #1348 | merged, not live-verified | live proof is P-08 (UK-01, needs D-3) |
-| BL-1004 | P-02 doors and contracts | external3/bl-1004-p02 | #1343 | merged, not live-verified | P-05 to P-07 wait for the prototype approval; P-04 for D-5 |
-| BL-1008 | P-01 model and settings | external3/bl-1008-p01 | #1342 | reviewed, CI green, held | merge after the owner answers D-2 to D-4 |
+| BL-1004 | P-02 doors and contracts | external3/bl-1004-p02 | #1343 | merged, not live-verified | P-05 to P-07 wait for the prototype approval; P-04 can be built (D-5 answered: split list, measured in the UK-01 read-only checks before use) |
+| BL-1008 | P-01 model and settings | external3/bl-1008-p01 | #1342 | merged | D-2, D-3, D-4, D-5 answered (A); P-04 can start (BL-1004 P-01 merged) |
 | BL-1008 | P-02 onward | - | - | blocked | P-02 edits internal/blackbox/catalogue.go, which the original workstream brief gives to the harness workstream: needs the owner's go; P-04 also waits for P-01 merged |
 | BL-1009 | P-04 onward | - | - | parked (owner's PC, Part A measurement) | P-05 to P-08 also wait for D-1b |
 | BL-1004 | P-05 to P-07 screens | - | - | parked (prototype approval; round 3 mock-ups held: no browser here for the prototype pipeline) | round 3 page |
@@ -24,3 +24,5 @@ Updated 2026-12-22 23:25 UTC.
 Decisions: round 1 https://claude.ai/artifact/NsXDB9KVXFBkHaSpL22zpy and round 2 https://claude.ai/artifact/MQQYmNF1dmZ39MQfFRBefL sent; answers start with APPROVE. Rounds are kept in the channel's decisions folder (ws3-r1, ws3-r2, ws3-r3).
 
 For a successor: open PRs merge one at a time, because each one that regenerates `unravis.d.ts` or `catalog.sha256` makes the others conflict; merge develop, take develop's generated files, regenerate with each package's update command, run prepush, push.
+
+Decisions: rounds 1, 2 and 4 answered by the owner on 23 Dec and recorded in each item's decisions.md (#1373, #1376) and in the channel ledger. Still open: BL-1004 D-7 and the prototype approval, BL-1009 D-1b (needs the measurement). Round 3 (screens) is held: the prototype pipeline's browser checks cannot run in this container.
