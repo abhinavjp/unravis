@@ -169,6 +169,7 @@
           "group:iis",
           "group:iisLog",
           "group:httpErr",
+          "group:iisSites",
           "group:aspnet",
           "group:clr",
           "group:http"
