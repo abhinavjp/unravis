@@ -236,6 +236,36 @@ func TestEveryGroupRunsOncePerPeriodAndLeavesNoTrace(t *testing.T) {
 	}
 }
 
+// A paced group (facts, paths) between its periods must not be written into the sample as something this PC does not have.
+func TestPacedGroupNotDueIsNeitherMissingNorAbsent(t *testing.T) {
+	g := &everyGroup{inner: &stubGroup{name: "facts"}, every: time.Hour}
+	t0 := time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)
+	if _, err := g.Collect(t0, 15); err != nil {
+		t.Fatal(err)
+	}
+	v, err := g.Collect(t0.Add(15*time.Second), 15)
+	var s Sample
+	c := &groupCollector{}
+	c.applyOutcome(g, &workerSlot{ready: true, out: groupOutcome{v: v, err: err}}, t0.Add(15*time.Second), &s)
+	if len(s.Missing) != 0 || len(s.Absent) != 0 {
+		t.Errorf("Missing = %v, Absent = %v, want neither", s.Missing, s.Absent)
+	}
+}
+
+// A quiet read (no new Windows events, no new SQL log lines) is not a missing group, not absent, and does not mark the group dormant.
+func TestQuietReadIsNeitherMissingNorAbsentNorDormant(t *testing.T) {
+	var s Sample
+	c := &groupCollector{}
+	c.applyOutcome(&stubGroup{name: "events"}, &workerSlot{ready: true, out: groupOutcome{}}, time.Unix(1000, 0), &s)
+	c.applyOutcome(&stubGroup{name: "sqlLog"}, &workerSlot{ready: true, out: groupOutcome{err: errQuiet}}, time.Unix(1000, 0), &s)
+	if len(s.Missing) != 0 || len(s.Absent) != 0 {
+		t.Errorf("Missing = %v, Absent = %v, want neither", s.Missing, s.Absent)
+	}
+	if dormantAnswer(errQuiet) || !dormantAnswer(errNotApplicable) {
+		t.Error("a quiet read must not mark a group dormant, and a not-applicable one must")
+	}
+}
+
 func TestBuildGroupsSlowsACollector(t *testing.T) {
 	swapRegistry(t)
 	stub := &stubGroup{name: "tcp"}

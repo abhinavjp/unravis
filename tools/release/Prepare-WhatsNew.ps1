@@ -78,7 +78,9 @@ try {
         }
     }
     # Completeness gate (docs/ci/COMPLETENESS-GATES.md), before anything is written: a note must not announce a feature nobody can reach.
-    $cv = Get-CompletenessVerdict $repoRoot
+    # The rules that need no test run, on the commit the notes are built from. The item tests run in Promote-Develop.ps1 on the exact candidate:
+    # running them here too cost the slot half an hour per attempt and proved another tree (BL-1265).
+    $cv = Invoke-CompletenessCheck $repoRoot -StaticHead $baseSha
     if (-not $cv.Ok) {
         if ($DryRun) { Write-Host "$($cv.Message)`n(Dry run: a real run would stop here.)" -ForegroundColor Yellow } else { Stop-Here $cv.Message }
     } else { Write-Host $cv.Message }

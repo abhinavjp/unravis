@@ -2,6 +2,52 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.100",
+      "date": "2026-12-23",
+      "headline": "Blackbox charts: pick any From and To",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "In Open charts you can now pick any dates and times, not only the preset ranges. If part of the range was never recorded or is older than the recorder keeps, the screen says so and still shows what is saved."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Blackbox markers carry their short detail on the command line and AI tools."
+        }
+      ],
+      "changes": [
+        "factory: start bl1060-marker-detail",
+        "factory: sync gates for bl1060-marker-detail",
+        "factory: start project-thread-mwydrq",
+        "factory: sync gates for project-thread-mwydrq",
+        "factory: sync gates for bl-1008-service-state-recorder",
+        "Blackbox series: answer empty, not refused, for a window after the newest reading (Coverage screen)",
+        "factory: sync gates for local-heavy-slot",
+        "factory: start project-thread-q6b99j",
+        "factory: start project-thread-immdr5",
+        "HOSTFLOW-13: check the zone lands on the listed computer",
+        "factory: sync gates for bl366-367-code-sandbox",
+        "factory: sync gates for project-thread-immdr5",
+        "factory: sync gates for project-thread-q6b99j",
+        "Lint: explain the two findings on the stall guard",
+        "Matrix baseline: computer-flows.spec.ts now has a backlog item",
+        "Alerts ship with the installed watchdog; threads come from the claim files",
+        "Test: give the delayed last-known-good write a ceiling instead of a 180 ms budget (failed on a loaded Windows runner)",
+        "BL-957: no route is left undecided in the parity ledger",
+        "fix(blackbox): merge target states and unread parts, late W3SVC registration, CLI shows both",
+        "Roll rc.100 scope forward: 96 unfinished item(s) to rc.101",
+        "docs(fidelity): blackbox-status gate attestation for PR 1351 (10939 pass, 0 fail) and chart packet row",
+        "factory: runtime refresh checks out origin/develop, not FETCH_HEAD",
+        "Slot retry: judge on recorded starts, once in 24 h without a commit (review findings)",
+        "Backlog proof: claim the items being proven in the cloud",
+        "Decision records: name the fallback and the round 4 option letters plainly (review)",
+        "external3: checkpoint rows agree with the answered decisions (review)",
+        "Cloud proof: record the first batch and what stays open",
+        "Factory: old merge entries close themselves, the hourly report names repeating failures, and a briefly held record is waited for",
+        "BL-716: close the four queue-control gaps; tick BL-716, BL-993 and BL-970"
+      ]
+    },
+    {
       "version": "0.1.0-rc.99",
       "date": "2026-12-23",
       "headline": "Ask what a word on screen means",

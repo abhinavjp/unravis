@@ -279,7 +279,8 @@ func SaveCredential(dir string, c Credential, p sealedfile.Protector) error {
 		return ErrCredential
 	}
 	fi, err := os.Lstat(dir)
-	if err != nil || !fi.IsDir() || fi.Mode()&os.ModeSymlink != 0 {
+	// A Windows junction shows as ModeIrregular, not ModeSymlink (SWP-1206-5).
+	if err != nil || !fi.IsDir() || fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 		return ErrCredential
 	}
 	raw, err := json.Marshal(doc) //nolint:gosec // the document is sealed before it is stored

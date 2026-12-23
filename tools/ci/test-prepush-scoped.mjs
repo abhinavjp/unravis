@@ -92,11 +92,14 @@ golangci-lint() { printf 'golangci-lint %s\\n' "$*" >> calls; }
   } finally {
     const leaked = path.join(dir, '.git/leaked-pid');
     if (fs.existsSync(leaked)) spawnSync(bash, ['-c', 'kill -KILL "$1" 2>/dev/null', 'bash', fs.readFileSync(leaked, 'utf8').trim()]);
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+    removeFixture(dir);
   }
 }
 // A value that cannot be a real parent PID (Cygwin reports PPID 1 for a native parent, so '1' would collide on Windows).
 const INHERITED_MARKER = '999999999';
+// A run stopped by its time limit lets go of its folder a few seconds later on a busy PC: wait longer than the
+// default 1.5 s. A folder still in use after about 27 s means something was left running, and that must fail.
+function removeFixture(dir) { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); }
 const selection = 'widen=false\\ngo=true\\nweb=false\\npackages=./internal/example\\nsidecar=false\\nlint=false';
 let outcome;
 function run() { return outcome ??= fixture(selection); }
@@ -176,7 +179,7 @@ test('scoped-time-limit-default-and-upper-bound', () => {
     const bad = invoke({ PREPUSH_SCOPED_LIMIT_SECS: '296' });
     assert.equal(bad.status, 2);
     assert.match(bad.stderr, /between 1 and 295/);
-  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
+  } finally { removeFixture(dir); }
 });
 test('scoped-timeout-closes-leaked-logs-and-writes-result', () => {
   const { run: command, result, elapsed, limit } = fixture(selection, { sleep: true, leak: true });

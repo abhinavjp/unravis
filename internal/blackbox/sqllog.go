@@ -75,10 +75,9 @@ type sqlLogInstance struct {
 	LogPath string // absolute path of its ERRORLOG
 }
 
-// errQuiet is "nothing to report this tick". The collector treats errNotApplicable
-// as "leave no trace", which is right here: a poll every 60 s means most ticks have
-// nothing new, and each of those must not read as a missing group in the sample.
-var errQuiet = errNotApplicable
+// errQuiet is "nothing to report this tick": neither a missing group in the sample nor something this PC does not have. A poll
+// every 60 s means most ticks have nothing new.
+var errQuiet = errNotDue
 
 // errXELUnsupported says the system_health event file reader is not available.
 var errXELUnsupported = errors.New("system_health files not readable")
@@ -236,7 +235,7 @@ func (g *sqlLogGroup) Collect(now time.Time, dt float64) (any, error) {
 	}
 	g.active.Store(len(g.insts) > 0)
 	if len(g.insts) == 0 {
-		return nil, errQuiet // no SQL Server on this host: stays quiet, looks again later
+		return nil, errNotApplicable // no SQL Server on this host: said as absent, looks again later
 	}
 
 	next := cur.clone()

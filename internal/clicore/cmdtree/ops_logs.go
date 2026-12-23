@@ -84,9 +84,9 @@ func (st *state) opsLogsListCmd() *cobra.Command {
 	}
 	c, _ := st.opsVerb(spec, "list",
 		"List the logs on this server, the administrator-only ones included: which exist, which can be read, files, bytes, newest (one JSON answer, read only)",
-		"Says which logs exist on this server and can be read here (app, crash, setup, blackbox, ops-audit, keeper-audit), without reading a line. For each: its kind and what it holds, whether it has files (available), whether the newest file can be opened (readable, and reason when not), the files (0 is the newest), total bytes, newest and oldest times. Use it first, so you know which kind to ask 'ops logs tail' for. Caps can only be lowered (--max-rows, --max-bytes-out, --max-wall).",
+		"Says which logs exist on this server and can be read here (app, crash, setup, blackbox, factory, ops-audit, keeper-audit), without reading a line. For each: its kind and what it holds, whether it has files (available), whether the newest file can be opened (readable, and reason when not), the files (0 is the newest), total bytes, newest and oldest times. Use it first, so you know which kind to ask 'ops logs tail' for. Caps can only be lowered (--max-rows, --max-bytes-out, --max-wall).",
 		"  unravis ops logs list --json\n  unravis ops logs list --kind keeper-audit --json")
-	c.Flags().StringVar(&kind, "kind", "", "list only this log: app, crash, setup, blackbox, ops-audit or keeper-audit (default: all)")
+	c.Flags().StringVar(&kind, "kind", "", "list only this log: app, crash, setup, blackbox, factory, ops-audit or keeper-audit (default: all)")
 	return c
 }
 

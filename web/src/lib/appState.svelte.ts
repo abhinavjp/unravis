@@ -30,7 +30,7 @@ import { parseCallTarget, encodeCallTarget, withCall, type SlowCallTarget } from
 import { forgetSources, parseStoredSourceChoice, type SourceSelection } from './tracing/sources';
 import { forgetWindows, parseStoredWindows, pickWindowFields, type WindowFields } from './tracing/windows';
 import { getMasterKeyStatus, lockMasterKey } from './masterKeyApi';
-import { damagedInfo, isSavedFileDamaged } from './savedFile';
+import { damagedInfo, isSavedFileDamaged, newerNote } from './savedFile';
 import { keptNote } from './copy/savedFileCopy';
 import type { KeyStatus, LockState } from './masterKey';
 import { KEY_TEXT } from './copy/masterKeyCopy';
@@ -1159,6 +1159,7 @@ function noteRecentsFailure(cause: unknown) {
   const info = damagedInfo(cause);
   recentDamagedDetail = info.detail; recentDamagedShared = info.shared;
   recentHistoryError = recentFileDamaged ? '' : 'Recent connections could not be loaded. You can still test and add a connection.';
+  recentHistoryError = newerNote(cause) || recentHistoryError;
 }
 /** The damaged file was set aside (name, in folder) or turned out to read fine (''). Read the saved list again; it starts empty after a set-aside. */
 export async function finishRecentSetAside(name: string, folder = '') {

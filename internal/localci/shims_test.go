@@ -3,6 +3,7 @@ package localci
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -252,6 +253,68 @@ func TestArtifactRoundtrip(t *testing.T) {
 	s.With = map[string]string{"name": "nope"}
 	if _, err := shimDownload(context.Background(), s); err == nil {
 		t.Fatal("want error for a missing artifact")
+	}
+}
+
+// The names inside an artifact start where GitHub's upload step starts them, so a download lands in the same place in both.
+func TestUploadRootFollowsGitHub(t *testing.T) {
+	for _, c := range []struct {
+		name, path string
+		want       []string
+	}{
+		{"one file", "cover/shard-1.out", []string{"shard-1.out"}},
+		{"one file, dot and slash", "./cover/shard-1.out", []string{"shard-1.out"}},
+		{"one file at the top", "top.json", []string{"top.json"}},
+		{"a folder", "cover", []string{"deep/x.out", "shard-1.out", "shard-2.out"}},
+		{"a pattern", "cover/*.out", []string{"shard-1.out", "shard-2.out"}},
+		{"a pattern that finds one file", "cover/*-1.out", []string{"shard-1.out"}},
+		{"two files of one folder", "cover/shard-1.out\ncover/shard-2.out", []string{"shard-1.out", "shard-2.out"}},
+		{"two folders", "cover/deep\nweb/dist", []string{"cover/deep/x.out", "web/dist/x.js"}},
+		{"two files, one missing", "cover/shard-1.out\nweb/none.txt", []string{"cover/shard-1.out"}},
+		{"a left-out file does not move the start", "cover\n!web/dist\n!cover/deep/x.out", []string{"shard-1.out", "shard-2.out"}},
+	} {
+		s, _ := newShimEnv(t, map[string]string{"name": "n", "path": c.path})
+		writeFiles(t, s.Workdir, map[string]string{
+			"cover/shard-1.out": "1", "cover/shard-2.out": "2", "cover/deep/x.out": "x", "web/dist/x.js": "X", "top.json": "T",
+		})
+		if _, err := shimUpload(context.Background(), s); err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got, _ := collectFiles(filepath.Join(s.StateDir, "artifacts", "n"), []string{"."})
+		if !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: artifact holds %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// The fast gate's coverage report (local/go-cover, PR 1393): each shard uploads one file, the report downloads them all into cover.
+func TestShardFilesMergeIntoOneFolder(t *testing.T) {
+	s, _ := newShimEnv(t, nil)
+	writeFiles(t, s.Workdir, map[string]string{"cover/shard-1.out": "1", "cover/shard-2.out": "2"})
+	for _, n := range []string{"1", "2"} {
+		s.With = map[string]string{"name": "go-cover-shard-" + n, "path": "cover/shard-" + n + ".out"}
+		if _, err := shimUpload(context.Background(), s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// another job's artifact, which the pattern leaves out
+	writeFiles(t, s.Workdir, map[string]string{"notes.txt": "n"})
+	s.With = map[string]string{"name": "notes", "path": "notes.txt"}
+	if _, err := shimUpload(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	s.Workdir = t.TempDir()
+	s.With = map[string]string{"pattern": "go-cover-shard-*", "path": "cover", "merge-multiple": "true"}
+	if _, err := shimDownload(context.Background(), s); err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range []string{"1", "2"} {
+		if b, err := fs.ReadFile(os.DirFS(filepath.Join(s.Workdir, "cover")), "shard-"+n+".out"); err != nil || string(b) != n {
+			t.Errorf("shard %s: %q %v", n, b, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(s.Workdir, "cover", "notes.txt")); err == nil {
+		t.Error("the pattern must leave the other artifact out")
 	}
 }
 

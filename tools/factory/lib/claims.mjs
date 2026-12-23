@@ -232,7 +232,7 @@ function archive(dir, id, text, reason) {
  * there is nothing to claim with (not a git checkout, or a branch such as develop that is nobody's). `from`: a branch whose claims
  * may move to this one. Claiming again what the branch already holds only renews the token, so the undo of an earlier command leaves it.
  */
-export function claim(root, ids, { branch, from, item, thread, pr, waitMs } = {}) {
+export function claim(root, ids, { branch, from, item, thread, pr, waitMs, priorityReason } = {}) {
   const none = { claimed: null, undo() {} };
   if (!ids.length) return none;
   const dir = claimsDir(root);
@@ -249,7 +249,7 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs } = {}
         + `Do not build it. Its holder frees it, or you if that work was given up, with: factory claim release --bl ${c.id} --reason "..."`, 1);
     }
     if (!canClaim(branch)) return none;
-    const next = new Map(ids.map((id) => [id, nextClaim(id, judged.get(id)?.claim, { ...who, item, thread, pr, ticked })]));
+    const next = new Map(ids.map((id) => [id, nextClaim(id, judged.get(id)?.claim, { ...who, item, thread, pr, ticked, priorityReason })]));
     const undo = locked(dir, () => (ids.every((id) => readText(dir, id) === (judged.get(id)?.text ?? null))
       ? writeClaims(dir, next, judged, branch) : null), waitMs);
     if (undo) return { claimed: ids, undo: () => locked(dir, undo) };
@@ -258,12 +258,13 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs } = {}
 }
 
 // The claim to write for one id.
-function nextClaim(id, old, { branch, folder, item, thread, pr, ticked }) {
+function nextClaim(id, old, { branch, folder, item, thread, pr, ticked, priorityReason }) {
   const mine = old && old.state !== 'done' ? old : null;
   const same = mine?.branch === branch;
   return { schema: 1, id, branch, item: item ?? mine?.item ?? null, thread: thread ?? mine?.thread ?? null,
     pr: pr ?? (same ? mine.pr : null) ?? null, worktree: branch === DETACHED ? folder : null,
-    at: mine?.at ?? new Date().toISOString(), wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true }; // unknown: only a release ends it
+    at: mine?.at ?? new Date().toISOString(), wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true,
+    ...(priorityReason ?? mine?.priorityReason ? { priorityReason: priorityReason ?? mine.priorityReason } : {}) }; // unknown: only a release ends it
 }
 
 // Runs under the lock. Returns the step that puts back what was there, for each id nobody else has changed since.

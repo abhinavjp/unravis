@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { onMount, untrack, tick } from 'svelte';
   import { api } from '../lib/api';
   import { DRILL_TEXT } from '../lib/drill/drillCopy';
@@ -393,6 +394,7 @@
       <button type="button" class="btn outlined" data-testid="scall-back-btn" onclick={onBack}>{DRILL_TEXT.backToTimeline} <kbd>{DRILL_TEXT.escHint}</kbd></button>
     </div>
   </header>
+  <HelpNote id="slow-call" />
 
   {#if !callState || callState.phase === 'finding'}
     <p class="note" role="status" data-testid="scall-finding">{DRILL_TEXT.finding}</p>

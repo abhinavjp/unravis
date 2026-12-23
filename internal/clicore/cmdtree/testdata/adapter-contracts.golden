@@ -75,6 +75,7 @@ operation ops.live | One typed read of one saved MongoDB audit source that an ad
 operation ops.logs.list | Say which of Unravis's logs exist on this server, the administrator-only audit logs included and can be rea...
 operation ops.logs.search | Find the newest lines of one log on this server, the administrator-only audit logs included that contain a ...
 operation ops.logs.tail | Show the newest lines of one log on this server, the administrator-only audit logs included, oldest first, ...
+operation ops.suspects | Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name...
 operation ops.version | Say which version of the ops reader this is, its fixed caps and load limits, and the verbs it has.
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.audit.verify | Check the hash chain of the Servers audit log on this PC: every connect, list, browse, plan, pull and refus...
@@ -152,6 +153,7 @@ native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
+native ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -211,15 +213,15 @@ schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
-schema cases.health | f1531d90048f477acc99322b6a07f1a9984e9fcd250a37307989be5f5d1b225d
-schema cases.lanes | 2cf93ac94533720114ddd45439aa0d35b51e7100940d5e1cb7f458944f925cbf
+schema cases.health | b4188c5a4682427d062758ae89da3821b12b6060a39973aa6ec4c564da7233ca
+schema cases.lanes | d4ba24ed45426da2f6801106fbe626fed5ea2eb1d5096343834babea0269e620
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
-schema cases.resource | 39565722ab7bbcd27c1116efad71eeabee81aa6870dd7391def0668404dbe139
+schema cases.resource | c4539aeb234b6ada25b3dce17c5ab67c0736c092571ff3d210267adf50dcd3df
 schema cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
-schema cases.suspects | 97f36cc29db97b01d8222c59197519852fd4d1343323d19baf295c3e37c3938a
-schema cases.timeline | d5bca57a6713d8a5e4ebf282a8bcab4ae41ea83044a891f885fb019e43acfd61
-schema cases.tracing | 69caac2fc222ac7d85a75002425c4a67022efa4db84d8dba204a4d315bd1431c
-schema cases.verify | 144b3de7bd6d445060acef45003d6abb3ef948cebc73ebdad0fc8ba7e61dcb4b
+schema cases.suspects | 238135bd6f8691b2361da9b1ab734b8614eeb74ed8d87896df3eb76912cf4a8e
+schema cases.timeline | f45b46800cfdf7cbfca377c61cecd8e34bc952353c048c4c58462679f24b0bcb
+schema cases.tracing | b6d821115877cfcc4b94a8158030bc5b6871b3a385069b1d4c0756c984f8649c
+schema cases.verify | 33ccf5f4f33fcca4384fa288624a7290e7e2d2872202512544c4efef24c03a9c
 schema code.replay | 5520f16529f72c4c90eddadebc81f47abf337e1d2bd9e1a1e447381e2be548ec
 schema code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
 schema code.types | 80fc3f0b9d8d36feb82285edb7b5da96b0e1ea6e297ff3578e087f33bef2ddb8
@@ -232,7 +234,7 @@ schema diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62
 schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
-schema hosts.list | 77cc70f25c2aa72db39472f24af5b8c3ace2220be55f9541748e4698c14512b5
+schema hosts.list | 95f50a6b4dba09bd2c197b0e7a7ed4def9ae22f96ad08b5feb49f319fcccd5c2
 schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -251,6 +253,7 @@ schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
+schema ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -339,6 +342,7 @@ matrix ops.version | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.blackbox | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.coverage | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.history | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
+matrix ops.suspects | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.list | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.show | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
 matrix ops.case.series | gui=n/a human=allow auto=n/a mcp=n/a sandbox=n/a tool=
@@ -490,6 +494,7 @@ command ops.live | unravis ops live
 command ops.logs.list | unravis ops logs list
 command ops.logs.search | unravis ops logs search
 command ops.logs.tail | unravis ops logs tail
+command ops.suspects | unravis ops suspects
 command ops.version | unravis ops version
 command schema | unravis schema
 command servers.audit.verify | unravis servers audit-verify

@@ -280,3 +280,34 @@ func TestJourneyLongestExecutionOfAQuietBlockedQueryIsStillServed(t *testing.T) 
 		t.Errorf("the sqlDmv.qhash group must fit the 40-line cap of the CLI and MCP, got %d lines", len(f))
 	}
 }
+
+// BL-1173: an optional check the server records counts its rows too, so it reads observed, not no_data. Its samples are
+// held back from the row reader, and the count used to come from the handed-back samples only.
+func TestJourneyARecordedOptionalKindWithRowsIsObserved(t *testing.T) {
+	fx := opsRecordWithSQL(t)
+	writeSQLHour(t, fx.dir, opsFixT0, sqlLine(opsFixT0.Add(15*time.Second), "waiting", `[{"waitType":"LCK_M_X","wtTasks":2,"wtMaxMs":900,"wtBlocked":1,"wtBlockers":1,"wtMaxBlockMs":900}]`))
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	oldCfg := opsConfigPath
+	t.Cleanup(func() { opsConfigPath = oldCfg })
+	cfgDir := filepath.ToSlash(t.TempDir())
+	cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+	body := `{"name":"box","folder":"` + cfgDir + `","logPaths":["` + cfgDir + `"],"sql":{"profile":"everything"}}`
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	opsConfigPath = func() string { return cfgPath }
+	lastOK := opsFixT0.Add(time.Hour + 40*time.Second)
+	writeJourneyPublic(t, fx.dir, blackbox.SQLPublic{V: 1, State: "on", LastOK: &lastOK, SignIn: blackbox.SQLSignInWindows, WrittenAt: opsFixNow})
+
+	kinds, _ := journeySQLRow(t, bbData(t, e.bbRun("coverage", bbFrom, bbTo)))["kinds"].([]any)
+	for _, raw := range kinds {
+		if k, _ := raw.(map[string]any); k["kind"] == "waiting" {
+			if k["state"] != "observed" {
+				t.Fatalf("waiting kind = %v, want observed", k)
+			}
+			return
+		}
+	}
+	t.Fatalf("no waiting kind: %v", kinds)
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { tick } from 'svelte';
   import { HOURS_PER_ROW, cellLabel, cellValue, cellWindow, dayLabel, gridMax, gridMetrics, gridRows, moveInGrid, rollupCopy, shadeLevel, slowNote, type GridMetric, type HourGridResponse, type RollupWindow } from '../lib/rollup';
   import { GRID_TEXT } from '../lib/copy/waitCopy';
@@ -37,6 +38,7 @@
 </script>
 
 <div class="hm" bind:this={root}>
+  <HelpNote id="hour-grid" />
   <div class="hm-head">
     <div class="hm-metric" role="group" aria-label={GRID_TEXT.shadeBy}>
       {#each gridMetrics as item (item.id)}
