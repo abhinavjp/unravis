@@ -78,12 +78,26 @@ Independent security review of PR 1325, 23 December 2026 (relayed by the coordin
 | Doors are not independent: the caller declares its own door, and one dashboard token serves them all | open | open | open | open | |
 | Audit retention and attribution: the app log rotates and the line does not say who read (the `ops` audit line records the caller's account and is kept for 90 days, up to 64 MiB) | open | open | open | open | |
 | A mapped drive or mounted folder that points to a share passes as local | open | open | open | open | open |
-| Scrub gaps beyond the two fixed below | open | open | open | open | open |
+| Hashes and text in one answer: one request that names both `sqlDmv.qhash` and `sqlDmv.qtext` can put the hashes in the same answer's timeline, although `qHash` is left out beside the text (ruling Q9, condition 5). Settle before enabling doors | | | open | open | |
+| Scrub gaps beyond those fixed below | open | open | open | open | open |
 
-The scrubber is a list of rules, not a T-SQL parser. One further gap seen while fixing: a call glued to a number (`IF @x = 1EXEC usp Smith`) loses the word `EXEC` with the number, so the bare argument stays.
+The scrubber is a list of rules, not a T-SQL parser. Further gaps seen while fixing, all of them also in the code before this PR:
+
+- a call glued to a number (`IF @x = 1EXEC usp Smith`, `IF @x = 0x1EXEC usp Smith`) loses all or part of the word `EXEC` with the number, so the bare argument stays;
+- a call glued to a bracketed name (`IF @a = [b]EXEC usp Smith`) is read as one word, so the bare argument stays;
+- a statement of 64 KiB made of bracketed names with spaces takes about 2 s to scrub (`inValueList` reads the text so far again for each name).
 
 ### Fixed after the review
 
 - Text is withheld unless the audit line was written to the log file. Before, the line counted as written when stderr alone took it. Test: `TestBL1211StatementTextIsWithheldWhenTheAuditFileWriteFails`. The `ops` door already withheld its whole answer when its audit file line could not be written.
 - `qHash` is left out beside text on `mcp` and `codemode` (ruling Q9, condition 5). Test: `TestBL1211NoHashBesideTextForAnAIClient`.
-- `IF (@a = 1)EXEC usp Smith` is withheld, and a hex value continued with a backslash is masked whole. Test: `TestBL1211ReviewScrubGaps`. Both are in `internal/querytext`, which the recorder and Code Mode's privacy scrub also use, so both are stricter too, whatever the door switches say; the `queryText` switch and its consent are unchanged. The review saw the code before these fixes.
+- `IF (@a = 1)EXEC usp Smith` is withheld, and a hex value continued with a backslash is masked whole. Test: `TestBL1211ReviewScrubGaps`. Both are in `internal/querytext`, which the recorder and Code Mode's privacy scrub also use, so they are live whatever the door switches say; the `queryText` switch and its consent are unchanged. The review saw the code before these fixes.
+
+### Second review of the scrubber, 23 December 2026
+
+A security review of those `internal/querytext` changes found three blockers: they released text that was withheld before. Fixed, and **these fixes need a second review**:
+
+- The words before an `EXEC` or `EXECUTE` are judged as a call of their own, glued to it or not (`usp_login Hunter2, 'x'EXEC usp2 'y'`). Glued words are read both as one word and as two, and either reading can withhold. Test: `TestBL1211WordsBeforeExecAreJudged`.
+- A statement is judged in one pass. The time doubled with each `BEGIN`, `ELSE`, `THEN`, `TRY` or `CATCH`. Test: `TestBL1211ManyBranchesAreLinear`.
+- Text with a hex value continued over a line is judged joined and unjoined, so the value cannot take the first letters of the next word (`0x1\` then `EXEC usp Smith`). Test: `TestBL1211HexContinuationHidesNoWord`.
+- `TestBL1211NeverLooserThanBefore` compares random statements with the older judgement: none that it withheld is released.

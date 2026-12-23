@@ -1,8 +1,10 @@
 package querytext
 
 import (
+	"math/rand"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -248,5 +250,166 @@ func TestBL1211ReviewScrubGaps(t *testing.T) {
 		if got := Scrub(in, 0); got != "SELECT c FROM t WHERE h = ? AND k = ?" {
 			t.Errorf("Scrub(%q) = %q", in, got)
 		}
+	}
+}
+
+// BL-1211 H10 second security review: words before an EXEC are a call of their own (glued to it or not), and text the older rules
+// withheld stays withheld.
+func TestBL1211WordsBeforeExecAreJudged(t *testing.T) {
+	for _, in := range []string{
+		"usp_login Hunter2, 'x'EXEC usp2 'y'",
+		"usp_login Hunter2, 'x' EXEC usp2 'y'",
+		"dbo.usp_login [Hunter2], N'x'EXECUTE dbo.usp2 @a",
+		"dbo.usp_login [Hunter2], N'x' EXECUTE dbo.usp2 @a",
+		"usp_login Hunter2, (1)EXEC usp2",
+		"usp_login Hunter2, (1) EXEC usp2",
+		"SELECT 1; usp_login Hunter2, 'x' EXEC usp2 'y'",
+		"BEGIN usp_login Hunter2 END EXEC usp2 'y'",
+		// Every half is clean on its own, but these were always withheld.
+		"EXEC a 'x' EXEC b 'y'",
+		"usp @a, 'x'EXEC usp2 @b",
+		"EXEC('x')EXEC usp @a",
+		"EXEC usp 'x'@a",
+	} {
+		if got := Scrub(in, 0); got != Withheld {
+			t.Errorf("Scrub(%q) = %q, want withheld", in, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"SELECT 1 EXEC usp 'y'":               "SELECT ? EXEC usp ?",
+		"DECLARE @a int EXEC usp @a OUTPUT":   "DECLARE @a int EXEC usp @a OUTPUT",
+		"INSERT INTO t EXEC dbo.usp @p = 'y'": "INSERT INTO t EXEC dbo.usp @p = ?",
+	} {
+		if got := Scrub(in, 0); got != want {
+			t.Errorf("Scrub(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A statement with very many branches is judged in one pass: the time used to double with each branch.
+func TestBL1211ManyBranchesAreLinear(t *testing.T) {
+	const branches = 1000
+	clean := "SELECT CASE" + strings.Repeat(" WHEN @a = 1 THEN 2", branches) + " ELSE 3 END"
+	for name, c := range map[string]struct {
+		in       string
+		withheld bool
+	}{
+		"clean":                {clean, false},
+		"bad call at the end":  {clean + " EXEC usp Smith", true},
+		"bad call in a branch": {clean + " IF @a = 1 SELECT 1 ELSE usp Smith", true},
+		"nested blocks":        {strings.Repeat("BEGIN TRY ", branches) + "SELECT 1", false},
+	} {
+		done := make(chan string, 1)
+		go func() { done <- Scrub(c.in, 0) }()
+		select {
+		case got := <-done:
+			if (got == Withheld) != c.withheld {
+				t.Errorf("%s: got %q, want withheld = %v", name, got, c.withheld)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("%s: %d branches not judged in 10 s", name, branches)
+		}
+	}
+}
+
+// A backslash that continues a hex value must not swallow the start of the next word (0x1\ + EXEC read as 0x1E + XEC).
+func TestBL1211HexContinuationHidesNoWord(t *testing.T) {
+	for _, nl := range []string{"\n", "\r\n", "\r"} {
+		for _, in := range []string{
+			"IF @x = 0x1\\" + nl + "EXEC usp Smith",
+			"IF @x = 0x\\" + nl + "EXECUTE usp Smith",
+			"IF @x = 0x1\\" + nl + "ELSE usp Smith",
+			"IF @x = 0x1\\" + nl + "BEGIN usp Smith END",
+			"IF @x = 0x1\\" + nl + "CREATE/**/LOGIN bob",
+			"EXEC usp 0x1\\" + nl + "DEAD",
+		} {
+			if got := Scrub(in, 0); got != Withheld {
+				t.Errorf("Scrub(%q) = %q, want withheld", in, got)
+			}
+		}
+	}
+}
+
+// oldBadCall is the judgement of one statement as it was before BL-1211, kept only to compare: what it withholds must stay withheld.
+func oldBadCall(stmt []string) bool {
+	if len(stmt) == 0 {
+		return false
+	}
+	for k, t := range stmt[:len(stmt)-1] {
+		switch strings.ToLower(t) {
+		case "begin", "else", "then", "try", "catch":
+			if oldBadCall(stmt[k+1:]) {
+				return true
+			}
+		}
+	}
+	var rest []string
+	for k, t := range stmt {
+		if l := strings.ToLower(t); l == "exec" || l == "execute" {
+			rest = stmt[k+1:]
+			break
+		}
+	}
+	if rest == nil {
+		first := strings.ToLower(stmt[0])
+		if callKeywords[first] || strings.ContainsAny(first[:1], "(@?#-") {
+			return false
+		}
+		rest = stmt
+	}
+	if len(rest) >= 2 && strings.HasPrefix(rest[0], "@") && rest[1] == "=" {
+		rest = rest[2:]
+	}
+	if len(rest) <= 1 {
+		return false
+	}
+	for _, t := range rest[1:] {
+		l := strings.ToLower(t)
+		if t == "?" || t == "=" || strings.HasPrefix(t, "@") || onlyParens(t) ||
+			l == "default" || l == "null" || l == "output" || l == "out" || l == "readonly" || l == "with" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// Random statements: nothing the older judgement withheld, with either way of splitting glued words, is released now.
+func TestBL1211NeverLooserThanBefore(t *testing.T) {
+	words := []string{"usp", "Hunter2", "[Hunter2]", "?", "(?)", "EXEC", "execute", "BEGIN", "END", "ELSE", "THEN", "TRY", "@a", "=", ",", ";",
+		"WITH", "OUT", "SELECT", "IF", "#t", "-"}
+	rnd := rand.New(rand.NewSource(1211))
+	withheldBefore := 0
+	for n := 0; n < 200000; n++ {
+		var b strings.Builder
+		for k := 1 + rnd.Intn(10); k > 0; k-- {
+			b.WriteString(words[rnd.Intn(len(words))])
+			if rnd.Intn(3) > 0 {
+				b.WriteByte(' ')
+			}
+		}
+		s := b.String()
+		old := false
+		for _, split := range []bool{false, true} {
+			var stmt []string
+			for _, tok := range append(callTokens(s, split), ";") {
+				if tok != ";" {
+					stmt = append(stmt, tok)
+					continue
+				}
+				old = old || oldBadCall(stmt)
+				stmt = nil
+			}
+		}
+		if !old {
+			continue
+		}
+		withheldBefore++
+		if !execBareArgs(s) {
+			t.Fatalf("%q was withheld and is now released", s)
+		}
+	}
+	if withheldBefore < 1000 {
+		t.Fatalf("only %d random statements were withheld before: the comparison shows nothing", withheldBefore)
 	}
 }

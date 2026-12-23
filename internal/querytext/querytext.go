@@ -63,11 +63,19 @@ func Scrub(text string, maxChars int) string {
 	if withheld(strings.Join(strings.Fields(text), " ")) {
 		return Withheld
 	}
-	shaped := strings.Join(strings.Fields(shape(text)), " ")
+	raw, joined := shape(text, true)
+	shaped := strings.Join(strings.Fields(raw), " ")
 	// The words are checked again on what is left: a comment or extra white space cannot split a phrase (CREATE/**/LOGIN), and a procedure
 	// call with a bare word for an argument (EXEC usp bob, Hunter2) is withheld, because a bare word is a string value in T-SQL.
 	if withheld(shaped) || execBareArgs(shaped) {
 		return Withheld
+	}
+	// A hex value joined over a line break may have taken the first letters of a word (0x1\ then EXEC): judge the text unjoined as well.
+	if joined {
+		raw, _ = shape(text, false)
+		if apart := strings.Join(strings.Fields(raw), " "); withheld(apart) || execBareArgs(apart) {
+			return Withheld
+		}
 	}
 	shaped = strings.Join(strings.Fields(secretscrub.Mask(shaped, mask)), " ")
 	return cut(shaped, limit)
@@ -114,8 +122,9 @@ func inValueList(out string) bool {
 	return false
 }
 
-// shape drops comments and replaces literals with ?.
-func shape(s string) string {
+// shape drops comments and replaces literals with ?. With joinHex a hex value goes on over a line break after a backslash; joined says
+// whether one did.
+func shape(s string, joinHex bool) (out string, joined bool) {
 	var b strings.Builder
 	b.Grow(len(s))
 	i := 0
@@ -188,7 +197,9 @@ func shape(s string) string {
 			i = skipIdentTail(s, i)
 			b.WriteByte('?')
 		case !prevIdent && c == '0' && i+1 < len(s) && (s[i+1] == 'x' || s[i+1] == 'X'):
-			i = skipHex(s, i+2)
+			var j bool
+			i, j = skipHex(s, i+2, joinHex)
+			joined = joined || j
 			b.WriteByte('?')
 		case !prevIdent && (isDigit(c) || (c == '.' && i+1 < len(s) && isDigit(s[i+1]))):
 			i = skipIdentTail(s, skipNumber(s, i)) // 12AB34 is one token
@@ -204,7 +215,7 @@ func shape(s string) string {
 			i += n
 		}
 	}
-	return b.String()
+	return b.String(), joined
 }
 
 // skipQuoted returns the index after the quote that closes the one at i; a doubled quote is a quote inside. Unclosed runs to the end.
@@ -242,24 +253,27 @@ func skipNumber(s string, i int) int {
 	return i
 }
 
-// skipHex moves past the digits of a hex value. A backslash at the end of a line continues the value on the next one (T-SQL).
-func skipHex(s string, i int) int {
+// skipHex moves past the digits of a hex value. With join, a backslash at the end of a line continues the value on the next one (T-SQL);
+// joined says whether that happened.
+func skipHex(s string, i int, join bool) (end int, joined bool) {
 	for i < len(s) {
 		switch {
 		case isHex(s[i]):
 			i++
-		case s[i] == '\\' && i+1 < len(s) && s[i+1] == '\n':
+		case join && s[i] == '\\' && i+1 < len(s) && s[i+1] == '\n':
 			i += 2
-		case s[i] == '\\' && i+1 < len(s) && s[i+1] == '\r':
+			joined = true
+		case join && s[i] == '\\' && i+1 < len(s) && s[i+1] == '\r':
 			i += 2
+			joined = true
 			if i < len(s) && s[i] == '\n' {
 				i++
 			}
 		default:
-			return i
+			return i, joined
 		}
 	}
-	return i
+	return i, joined
 }
 
 func isDigit(c byte) bool { return c >= '0' && c <= '9' }
@@ -310,8 +324,9 @@ func init() {
 }
 
 // callTokens splits shaped text into tokens: white space and commas separate, = and ; are tokens of their own, and a [bracketed name] is one
-// token whatever it holds (a ; or a space inside it does not split it).
-func callTokens(s string) []string {
+// token whatever it holds (a ; or a space inside it does not split it). With splitGlued, a word that follows a ) or a masked value with no
+// space (IF (@a = ?)EXEC p x) is a token of its own.
+func callTokens(s string, splitGlued bool) []string {
 	var toks []string
 	i := 0
 	for i < len(s) {
@@ -341,8 +356,7 @@ func callTokens(s string) []string {
 					continue
 				}
 				j++
-				// A word can follow a ) or a masked value with no space (IF (@a = ?)EXEC p x): it is a token of its own.
-				if j < len(s) && (s[j-1] == ')' || s[j-1] == '?') && startsName(s[j]) {
+				if splitGlued && j < len(s) && (s[j-1] == ')' || s[j-1] == '?') && startsName(s[j]) {
 					break
 				}
 			}
@@ -361,9 +375,14 @@ func startsName(c byte) bool {
 // (`EXEC usp bob, Hunter2`, or `usp bob` as the first statement of a batch, or `[Hunter2]`), which hands over strings that no literal rule
 // can see. Allowed after the procedure name: ?, @variables, =, DEFAULT, NULL, OUTPUT, OUT, READONLY, WITH, and parts that hold only ? and
 // brackets of parentheses. Anything else (a bare word or a [bracketed] one) makes the whole text withheld. The text is the output of shape
-// (literals are already ?), single-spaced. The procedure name itself may be anything, including @variable and [bracketed].
+// (literals are already ?), single-spaced. The procedure name itself may be anything, including @variable and [bracketed]. The words before
+// an EXEC in the same statement are judged as a call too (`usp bob, ? EXEC usp2`).
 func execBareArgs(s string) bool {
-	toks := callTokens(s)
+	// Both ways of reading glued words count: splitting them shows a hidden EXEC, and not splitting them keeps ?EXEC a bad argument.
+	return anyBadCall(callTokens(s, false)) || anyBadCall(callTokens(s, true))
+}
+
+func anyBadCall(toks []string) bool {
 	start := 0
 	for k := 0; k <= len(toks); k++ {
 		if k < len(toks) && toks[k] != ";" {
@@ -377,49 +396,62 @@ func execBareArgs(s string) bool {
 	return false
 }
 
+// badCall judges one statement. A statement can also start after BEGIN, ELSE, THEN, TRY or CATCH, so each such place is judged as a start
+// of its own, always to the end of stmt. From a start there are up to two calls to judge: the one after the first EXEC, and the words
+// before that EXEC (all the words when there is none), which are a call without EXEC when they start with a name. One pass from right to
+// left does it, so the time grows with the number of tokens and not with the number of branches.
 func badCall(stmt []string) bool {
-	if len(stmt) == 0 {
-		return false
-	}
-	// A statement can start after BEGIN, ELSE, THEN, TRY or CATCH: judge each such piece as a statement of its own.
-	for k, t := range stmt[:len(stmt)-1] {
-		switch strings.ToLower(t) {
-		case "begin", "else", "then", "try", "catch":
-			if badCall(stmt[k+1:]) {
+	n := len(stmt)
+	exec := n     // the first EXEC at or after k
+	lastBad := -1 // the last token that is no allowed argument
+	nextBad := n  // the first such token after k
+	for k := n - 1; k >= 0; k-- {
+		bad := !allowedArg(stmt[k])
+		if bad && lastBad < 0 {
+			lastBad = k
+		}
+		if isExec(stmt[k]) {
+			exec = k
+			name := k + 1
+			// EXEC @rc = proc ...: a leading variable that is followed by = takes the return value. Without =, it holds the procedure name.
+			if name+1 < n && strings.HasPrefix(stmt[name], "@") && stmt[name+1] == "=" {
+				name += 2
+			}
+			if lastBad > name {
 				return true
 			}
+		} else if (k == 0 || opensBlock(stmt[k-1])) && startsCall(stmt[k]) && nextBad < exec {
+			return true
+		}
+		if bad {
+			nextBad = k
 		}
 	}
-	var rest []string
-	for k, t := range stmt {
-		if l := strings.ToLower(t); l == "exec" || l == "execute" {
-			rest = stmt[k+1:]
-			break
-		}
-	}
-	if rest == nil {
-		first := strings.ToLower(stmt[0])
-		if callKeywords[first] || strings.HasPrefix(first, "(") || strings.HasPrefix(first, "@") || strings.HasPrefix(first, "?") || strings.HasPrefix(first, "#") || strings.HasPrefix(first, "-") {
-			return false
-		}
-		rest = stmt // a statement that starts with a name: a call without EXEC
-	}
-	// EXEC @rc = proc ...: a leading variable that is followed by = takes the return value. Without =, it holds the procedure name.
-	if len(rest) >= 2 && strings.HasPrefix(rest[0], "@") && rest[1] == "=" {
-		rest = rest[2:]
-	}
-	if len(rest) <= 1 {
-		return false
-	}
-	for _, t := range rest[1:] { // rest[0] is the procedure name
-		l := strings.ToLower(t)
-		if t == "?" || t == "=" || strings.HasPrefix(t, "@") || onlyParens(t) ||
-			l == "default" || l == "null" || l == "output" || l == "out" || l == "readonly" || l == "with" {
-			continue
-		}
+	return false
+}
+
+func isExec(t string) bool { return strings.EqualFold(t, "exec") || strings.EqualFold(t, "execute") }
+
+func opensBlock(t string) bool {
+	switch strings.ToLower(t) {
+	case "begin", "else", "then", "try", "catch":
 		return true
 	}
 	return false
+}
+
+// startsCall says whether a statement that starts with t is a procedure call without EXEC: it starts with a name.
+func startsCall(t string) bool {
+	return !strings.ContainsRune("(@?#-", rune(t[0])) && !callKeywords[strings.ToLower(t)]
+}
+
+// allowedArg says whether t may follow the procedure name in a call that is kept.
+func allowedArg(t string) bool {
+	switch strings.ToLower(t) {
+	case "?", "=", "default", "null", "output", "out", "readonly", "with":
+		return true
+	}
+	return strings.HasPrefix(t, "@") || onlyParens(t)
 }
 
 // onlyParens says whether t is made of ( ) and ? and nothing else, such as (?) or ().
