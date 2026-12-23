@@ -24,7 +24,7 @@ import (
 // limits need both headroom and a minimum local budget.
 const (
 	localTimeoutFactor = 4
-	localTimeoutFloor  = 30 * time.Minute
+	localTimeoutFloor  = 45 * time.Minute
 )
 
 func localDeadline(minutes int) time.Duration {

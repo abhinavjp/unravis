@@ -1,0 +1,15 @@
+{
+  "operation": "code.replay",
+  "description": "Run a recorded script again in the sandbox and say whether it ends the same way. No tool runs: every answer is the copy stored with the run, given in the recorded order, with the recorded random seed and a clock that stands still. The answer holds hashes and never the result or the log. A different result is an answer (same is false), not a failure. Needs code mode switched on and the command line allowed, as code.run does.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["runId"], "properties": {
+    "runId": {"type": "string", "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "description": "The id of the run, as code.run answered it"},
+    "caseId": {"type": "string", "pattern": "^[a-z2-7]{26}$", "description": "The open case that holds the runs; needed when more than one case is open"},
+    "allowIdentifiers": {"type": "boolean", "default": false, "description": "Needed for a run that was recorded with identifiers shown; refused unless the operator allows it in the app"}}},
+  "output": {"type": "object", "required": ["v", "runId", "same", "status", "recordedStatus", "calls", "sameWorker", "sameTools", "durationMs"], "properties": {
+    "v": {"type": "integer"}, "runId": {"type": "string"}, "same": {"type": "boolean", "description": "The same ending, and the same result to the byte or the same text of a script error. The log is not compared"},
+    "status": {"enum": ["ok", "error", "timeout", "limit_exceeded", "cancelled", "crashed"]}, "recordedStatus": {"enum": ["ok", "error", "timeout", "limit_exceeded", "cancelled", "crashed"]},
+    "errorCode": {"type": "string"}, "recordedErrorCode": {"type": "string"}, "otherErrorText": {"type": "boolean", "description": "Both ended with an error of the script, with another text"}, "resultSha256": {"type": "string"}, "recordedResultSha256": {"type": "string"},
+    "calls": {"type": "integer"}, "sameWorker": {"type": "boolean", "description": "The very worker file that made the record ran the replay"}, "sameTools": {"type": "boolean", "description": "The script was offered the tools it had when it was recorded; false for a run over MCP and after an update that changed the tools"}, "durationMs": {"type": "integer"}}},
+  "errors": ["INVALID_ARGUMENT", "PERMISSION_DENIED", "NOT_FOUND", "OWNER_BUSY", "ENDPOINT_UNAVAILABLE", "BUDGET_EXCEEDED", "RESULT_TOO_LARGE", "INCOMPLETE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "CANCELED", "TIMEOUT", "INTERNAL"],
+  "examples": [{"command": "unravis code replay <run-id> -o json"}]
+}

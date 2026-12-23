@@ -61,6 +61,41 @@ a work item with a branch and a pull request. `queue` never offers a reserved id
 `--executor` matches. A lease that passes `expiresAt` is flagged, not freed. If the executor is gone: close or take over its open
 pull requests, then `release` with a reason. Workers read `develop`, so a change applies once it is merged.
 
+## Claims: who is building what on this PC
+
+```text
+factory claim list [--json]
+factory claim add --bl BL-1,BL-2 [--branch B] [--thread T] [--pr N]
+factory claim release --bl BL-1 --reason "why"
+```
+
+`start`, `link` and the gate's `auto-start` claim the linked backlog ids in the git folder that every worktree shares
+(`<git-common-dir>/factory/claims/`), so other threads see them at once, before any merge. Another branch is refused, and
+`queue` stops offering the id. `auto-start` runs on every push and claims the ids in the branch name and those
+a commit subject opens with or closes with in brackets (`BL-1: ...`, `... (BL-1)`, `... (BL-1, review R-2)`); an id a commit only mentions is not claimed, and the push says so. It
+does so also when the work item already exists, so a claim that was missed once is made by the next push. An id released from this
+branch is not claimed again by a push: use `claim add` for that. A branch that changes
+only `docs/`, `.forge/` or `.md` files claims nothing.
+
+**When a claim ends:** when the item is ticked in `docs/BACKLOG.md` on `origin/develop`, or with `claim release`. Nothing else ends
+it. A merge does not, because an item often takes several pull requests. A claim made on an item that was already ticked ends only
+with `release`. Whether an item is ticked is read from `origin/develop` as last fetched here: unticking it there makes an old claim
+hold again, and a claim made before the fetch that brings the tick ends with that fetch. `claim list` marks a claim `stale` after 3 days without a commit, and says when its branch is not found on this PC;
+both still hold, because git cannot tell whether a missing branch had unmerged work. Release it if the work was given up.
+
+**Who owns a claim:** the branch, not the folder and not the thread. `link --branch` moves the item's claims to the new branch and
+says so; it refuses while the old branch is checked out in another worktree, and names a linked id that stays unclaimed. `link --bl` refuses when the folder is on another branch
+than the item's, unless `--branch` names the owner. `link --pr` adds the number for information. With no branch checked out, the folder owns the claim.
+
+Every write takes a short lock file (`.lock`) in that folder and waits up to 10 seconds for it. A lock whose process on this PC has
+ended is removed by the next writer. Any other lock stays, and the error names the file to delete. When claims cannot be checked,
+`start` and `link` refuse; `auto-start` warns and the gate goes on.
+
+A replenish worker (`conduct/replenish.mjs`) reads claims but does not yet make one: close this before replenishment is turned on.
+
+The store is local. Work in the cloud claims with an early pushed branch or draft pull request that names the BL id; whoever
+coordinates it records it here with `claim add --branch`.
+
 ## Delegation ledger
 
 ```text

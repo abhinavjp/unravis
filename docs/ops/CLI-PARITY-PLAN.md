@@ -38,7 +38,7 @@ Legend: CLI/MCP columns are `exists`, `partial` or `missing`. JSON means a stabl
 | Update history, rollback, health state | missing | missing | n/a | no |
 | Offline update folder verify and apply | missing | missing | n/a | yes in principle (file based) |
 | Glossary and settings pages | missing | missing | n/a | no |
-| Code mode settings, grants, replay (`/api/code/*`, `grant.*`) | `code run/types` only | n/a | yes | no |
+| Code mode settings, grants, replay (`/api/code/*`, `grant.*`) | `code run/types/replay/verify` | n/a | yes | no |
 | Logs info, client log, diagnostics bundle | `doctor` (small) | missing | yes | partial |
 | Version and about (`/api/version`, `/api/info`) | exists | missing | yes | yes |
 | Keeper status, migrate, remove old | missing | missing | n/a | no |

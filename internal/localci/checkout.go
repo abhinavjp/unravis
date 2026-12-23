@@ -62,6 +62,7 @@ func (c *Checkout) gitGuards() []string {
 		"-c", "core.hooksPath=" + filepath.ToSlash(noHooks),
 		"-c", "core.fsmonitor=false",
 		"-c", "core.symlinks=false",
+		"-c", "core.autocrlf=false", // the web-crlf job turns it on in the config that every tree shares
 	}
 }
 

@@ -37,19 +37,10 @@ func TestUnlistedOpDenied(t *testing.T) {
 	}
 }
 
-// code.replay is not built (BL-370): it stays closed everywhere.
-func TestCodeReplayIsDeniedEverywhere(t *testing.T) {
-	for _, s := range Surfaces() {
-		if Check("code.replay", s) != Deny {
-			t.Errorf("code.replay on %s: %s", s, Check("code.replay", s))
-		}
-	}
-}
-
-// code.run and code.types (BL-371) are for the person at the command line and nobody else: not the app window (it has its own routes),
+// code.run, code.types (BL-371), code.replay and code.verify (BL-370) are for the person at the command line and nobody else: not the app window (it has its own routes),
 // not an automation profile, not an MCP host, not a script in the sandbox. No grant opens them either.
-func TestCodeRunAndTypesAreHumanCLIOnly(t *testing.T) {
-	for _, op := range []string{"code.run", "code.types"} {
+func TestCodeIsHumanCLIOnly(t *testing.T) {
+	for _, op := range []string{"code.run", "code.types", "code.replay", "code.verify"} {
 		if ok, grant := Gate(op, CLIHuman); !ok || grant {
 			t.Errorf("%s for a person: %v %v", op, ok, grant)
 		}
@@ -332,7 +323,8 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"diag.bundle":               {n, a, d, d, d},
 		"code.run":                  {d, a, d, d, d},
 		"code.types":                {d, a, d, d, d},
-		"code.replay":               {d, d, d, d, d},
+		"code.replay":               {d, a, d, d, d},
+		"code.verify":               {d, a, d, d, d},
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.

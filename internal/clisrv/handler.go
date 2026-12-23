@@ -413,6 +413,10 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		data, cerr = s.codeTypes(ctx, args)
 	case req.Op == "code.run":
 		data, cerr = s.codeRun(ctx, args)
+	case req.Op == "code.replay":
+		data, cerr = s.codeReplay(ctx, args)
+	case req.Op == "code.verify":
+		data, cerr = s.codeVerify(ctx, args)
 	default:
 		return fail(clicore.NewError(clicore.CodeUnknownOperation, "This operation is not built in this version of Unravis.", "Update Unravis.")), 0
 	}

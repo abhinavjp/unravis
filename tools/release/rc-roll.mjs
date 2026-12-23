@@ -45,6 +45,9 @@ const scopeBlockerIds = (scope) => new Set(Object.values(scope ?? {}).flatMap((v
 
 // Short on purpose (one per item per freeze): the policy is cited by the Owner-Delegation field and by the rc-scope deferral.
 export const reasonText = (target, date) => `rolled at the rc.${target} freeze on ${date}, not merged then`;
+// A merged item still unticked is unfinished (its "Done also needs" proof is missing). The requirements chain (S1) accepts an rc.N item only
+// ticked, in scope or deferred, so it is carried forward too, with its own true reason.
+export const unprovenReason = (target, date) => `rolled at the rc.${target} freeze on ${date}, merged but not ticked: proof outstanding`;
 
 /** Index of the last line of the item that starts at 0-based line i (continuation lines are indented and are not items). */
 function endOf(lines, i) {
@@ -77,12 +80,16 @@ export function planRoll({ backlogText, scope, target, date, baseText = null }) 
   const parsed = parseScopeItems(backlogText);
   const raw = parseRawBacklogItems(backlogText);
   const moves = [], blockers = [], uneditable = [];
-  const reason = reasonText(target, date);
+  const recorded = new Set([...(scope?.[`rc.${target}`]?.items ?? []), ...(scope?.[`rc.${target}`]?.deferrals ?? [])].map((x) => x.id));
   raw.forEach((r, k) => {
     const it = parsed[k];
-    if (it.rc === null || it.rc > target || it.merged || it.dropped) return;
-    if (it.blocker || blockersInScope.has(it.id)) { blockers.push({ id: it.id, rc: it.rc }); return; }
+    if (it.rc === null || it.rc > target || it.dropped) return;
     const i = r.line - 1;
+    const blocker = it.blocker || blockersInScope.has(it.id);
+    const unproven = it.merged && it.rc === target && /^\s*- \[ \]/.test(lines[i]) && !recorded.has(it.id) && !blocker;
+    if (it.merged && !unproven) return;
+    if (blocker) { blockers.push({ id: it.id, rc: it.rc }); return; }
+    const reason = (unproven ? unprovenReason : reasonText)(target, date);
     const tagged = retag(lines[i], it.id, it.rc, next);
     if (tagged === null) { uneditable.push({ id: it.id, rc: it.rc, line: r.line }); return; }
     lines[i] = tagged;
@@ -90,7 +97,7 @@ export function planRoll({ backlogText, scope, target, date, baseText = null }) 
     const hasDelegation = DELEGATION_IDS.has(it.ownerDelegation);
     const add = `; Moved: rc.${it.rc} -> rc.${next}; ${reason}${hasDelegation || it.ownerDelegation ? '' : `; Owner-Delegation: ${ROLLING_POLICY_ID}`}`;
     lines[end] = lines[end].replace(/\s+$/, '') + add;
-    moves.push({ id: it.id, from: it.rc, to: next, line: r.line, times: it.movedCount + 1, must: it.must, ownerAsk: it.ownerAsk,
+    moves.push({ id: it.id, from: it.rc, to: next, reason, line: r.line, times: it.movedCount + 1, must: it.must, ownerAsk: it.ownerAsk,
       originalRc: originalRc(it), delegation: it.ownerDelegation || ROLLING_POLICY_ID });
   });
   const out = structuredClone(scope ?? {});
@@ -111,7 +118,7 @@ export function planRoll({ backlogText, scope, target, date, baseText = null }) 
       out[nextKey].items ??= [];
       if (!out[nextKey].items.some((x) => x.id === m.id)) out[nextKey].items.push(rec);
     }
-    if (!out[key].deferrals.some((d) => d.id === m.id)) out[key].deferrals.push({ id: m.id, ref: ROLLING_POLICY_ID, to: nextKey, reason: `from rc.${m.from}: ${reason}` });
+    if (!out[key].deferrals.some((d) => d.id === m.id)) out[key].deferrals.push({ id: m.id, ref: ROLLING_POLICY_ID, to: nextKey, reason: `from rc.${m.from}: ${m.reason}` });
   }
   const text = lines.join(eol);
   const changed = text !== backlogText || JSON.stringify(out) !== JSON.stringify(scope ?? {});
