@@ -715,7 +715,7 @@ function Invoke-ScopeRoll {
     $r = Invoke-RcNode @('tools/release/rc-roll.mjs', 'ensure', '--target', "$Next", '--repo', $script:Cfg.Repo, '--wait-minutes', '30') $script:Cfg.RepoFolder
     $j = $null
     try { $j = (@($r.Lines | Where-Object { $_ -match '^\{' }) | Select-Object -Last 1) | ConvertFrom-Json -ErrorAction Stop } catch { $j = $null }
-    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300))) }
+    if (-not $j -or -not $j.state) { return (New-Refusal 'failed' ('rolling scope could not run (tools/release/rc-roll.mjs ensure): ' + (Format-OneLine (($r.Lines | Select-Object -Last 3) -join ' ') 300) + "`n$($Refusal.Reason)")) }
     $pr = if ($j.PSObject.Properties['pr'] -and $j.pr) { " #$($j.pr)" } else { '' }
     $moved = if ($j.PSObject.Properties['moves']) { [int]$j.moves } else { 0 }
     switch ([string]$j.state) {
@@ -736,7 +736,7 @@ function Invoke-ScopeRoll {
             return $Refusal
         }
         'blocked' { return (New-Refusal 'skipped' ("designated release blockers hold rc.${Next}: " + (Format-OneLine ([string]$j.reason) 300) + "`n$($Refusal.Reason)")) }
-        default { return (New-Refusal 'failed' ("rolling scope $($j.state): " + (Format-OneLine ([string]$j.reason) 300))) }
+        default { return (New-Refusal 'failed' ("rolling scope $($j.state): " + (Format-OneLine ([string]$j.reason) 300) + "`n$($Refusal.Reason)")) }
     }
 }
 
