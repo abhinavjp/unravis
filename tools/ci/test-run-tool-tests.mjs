@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { parseList, root, runTests } from './run-tool-tests.mjs'
+import { failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
 import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
@@ -158,6 +158,14 @@ process.exitCode = Number(code);
   assert.match(quiet.stdout, /begin-loud\r?\nend-loud/)
   assert.match(quiet.stdout, /tool tests: 1 ok, 1 failed/)
   assert.match(quiet.stdout, /slowest: /)
+  // --quiet also says why each command failed, after the list: its last run, not the first output that happens to be there
+  const why = quiet.stdout.slice(quiet.stdout.indexOf('Failed commands:'))
+  assert.match(why, /Why .*loud.* failed \(its last run\):\r?\n {2}begin-loud\r?\n {2}end-loud/)
+  const tap = ['TAP version 13', '# Subtest: outer', '    # Subtest: fine', '    ok 1 - fine', '      ---', '      duration_ms: 1', '      ...',
+    '    # Subtest: broken', '    not ok 2 - broken', '      ---', "      error: 'took too long'", '      ...', '    ok 3 - later', '    1..3',
+    'not ok 1 - outer', '  ---', "  error: '1 subtest failed'", '  ...', '# fail 1']
+  assert.deepEqual(failureLines(tap.join('\r\n')), ['    not ok 2 - broken', '      ---', "      error: 'took too long'"])
+  assert.deepEqual(failureLines('a\nb\nc\n', 2), ['b', 'c'])
   // --retry-failed is the flag form of LOCAL_CI_RUNNER, so prepush need not put that variable into every child's environment
   fs.writeFileSync(list, `node ${quote(flaky.replaceAll('\\', '/'))} ${quote(marker.replaceAll('\\', '/'))}\n`)
   fs.rmSync(marker, { force: true })
