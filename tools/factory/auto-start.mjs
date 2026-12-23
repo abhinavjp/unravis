@@ -10,6 +10,7 @@ import { isProductFile } from './check-routing.mjs';
 import { FactoryError, itemName, parseArgs, requireAllowed, requireValid } from './lib/cli-util.mjs';
 import { init, parseLinks } from './lib/state.mjs';
 import { readReservations, reservedIds } from './lib/reservations.mjs';
+import { claim, claimedByOthers, currentBranch, gitEnv, readClaims, releasedFrom } from './lib/claims.mjs';
 
 const GIT_TIMEOUT = 10_000;
 const MAX_NAME = 48;
@@ -17,7 +18,7 @@ const NO_ITEM_BRANCHES = ['', 'HEAD', 'master', 'main', 'develop'];
 const PREFIXES = ['claude', 'feat', 'fix', 'chore', 'bbx'];
 
 function git(cwd, args) {
-  const r = spawnSync('git', args, { windowsHide: true, cwd, encoding: 'utf8', timeout: GIT_TIMEOUT });
+  const r = spawnSync('git', args, { windowsHide: true, env: gitEnv(), cwd, encoding: 'utf8', timeout: GIT_TIMEOUT });
   return { status: r.status ?? 1, out: r.stdout ?? '', err: (r.stderr || r.error?.message || '').trim() };
 }
 
@@ -52,6 +53,14 @@ export function findBacklogIds(texts, backlogText = null) {
   for (const text of texts) for (const m of String(text ?? '').matchAll(/\bBL-\d+\b/giu)) found.add(m[0].toUpperCase());
   const known = backlogText === null ? null : new Set(String(backlogText).toUpperCase().match(/\bBL-\d+\b/gu) ?? []);
   return [...found].filter((id) => known === null || known.has(id)).sort();
+}
+
+// The part of a commit subject that says what it builds: the ids it opens with, or a closing bracket with ids ("BL-1: x", "x (BL-1, BL-2)").
+// An id in the middle of a sentence is only mentioned, and claiming it would lock out whoever builds it.
+function builtBy(subject) {
+  const opening = /^\W*(?:BL-\d+\b(?:[\s,&+/]|and\b)*)+/iu.exec(subject)?.[0] ?? '';
+  const closing = /\((?:BL-\d+\b(?:\.\.\d+)?[\s,&+/]*)+\)\s*$/iu.exec(subject)?.[0] ?? '';
+  return `${opening} ${closing}`;
 }
 
 /** Existing item name for `.forge` (Set of names) plus the item linked to the branch or pr, if any. */
@@ -99,40 +108,81 @@ function commitState(root, item) {
   requireAllowed(done.status === 0, `git commit failed: ${done.err || done.out.trim()}`);
 }
 
+// Claims the ids this branch names for every worktree of this PC, and returns the ids that may be linked (not reserved, not held by
+// another branch). It runs on every push, so a claim missed once is made by the next run. A problem here never stops the work item,
+// because the push gate needs that: warn and go on. The second try sees an id that was lost to another start.
+function claimIds(root, ids, named, { branch, item, pr, dryRun }) {
+  let bl = [], notes = [], undo = () => {};
+  for (let left = 2; left; left -= 1) {
+    bl = [];
+    notes = [];
+    try {
+      // Ids reserved for an external executor are linked only from its own branches.
+      const held = branch.startsWith('external/') ? new Map() : reservedIds(readReservations(root));
+      for (const id of ids.filter((i) => held.has(i))) notes.push(`${id} is reserved for ${held.get(id).executor}; not linked. Do not build it here.`);
+      const free = ids.filter((id) => !held.has(id));
+      const taken = claimedByOthers(root, free, { branch });
+      for (const [id, c] of taken) notes.push(`${id} is claimed by ${c.branch}; not linked. Agree who builds it (factory claim list).`);
+      bl = free.filter((id) => !taken.has(id));
+      if (dryRun) break;
+      // This branch's own claim that ended with the tick stays ended, however often the branch is pushed again.
+      const ended = new Set(readClaims(root, { ids: bl }).filter((c) => c.state === 'done' && c.branch === branch).map((c) => c.id));
+      // Nor is one that was released from this branch: that was somebody's decision, and an old commit still names the id.
+      const dropped = releasedFrom(root, named.filter((id) => bl.includes(id)), branch);
+      for (const id of dropped) notes.push(`${id} was released from ${branch}, so it is not claimed again. To claim: factory link <item> --bl ${id} --branch ${branch}`);
+      ({ undo } = claim(root, named.filter((id) => bl.includes(id) && !ended.has(id) && !dropped.includes(id)), { branch, item, pr, waitMs: 1_500 }));
+      break;
+    } catch (error) {
+      if (left > 1) continue;
+      notes.push(`${named.join(', ') || 'backlog ids'} not claimed: ${error.message}. The next run tries again.`);
+      if (item && ids.length && !bl.length) notes.push(`no backlog id linked. When claims work again: factory link ${item} --bl ${ids.join(',')}`);
+    }
+  }
+  for (const note of notes) console.warn(`auto-start: ${note}`);
+  return { bl, undo };
+}
+
 /** Returns { kind: 'skipped'|'created'|'dry-run', item, reason }. */
 export function autoStart(options = {}) {
   const root = path.resolve(options.root ?? '.');
   const head = options.head ?? 'HEAD';
-  const branch = options.branch ?? git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).out.trim();
+  const branch = options.branch ?? currentBranch(root);
   const pr = options.pr === undefined || options.pr === null ? undefined : String(options.pr);
   const skip = (reason, item = null) => ({ kind: 'skipped', item, reason });
 
   if (NO_ITEM_BRANCHES.includes(branch)) return skip(branch ? `branch ${branch} does not get a work item` : 'no branch name');
   const base = resolveBase(root, options.base);
   const files = gitOk(root, ['diff', '--name-only', `${base}...${head}`]).split('\n').map((f) => f.trim()).filter(Boolean);
-  if (!files.some(isProductFile)) return skip('no product code changed');
+  const product = files.some(isProductFile);
+  // Writing about an item (filing or planning it) is not building it.
+  if (files.every((f) => /^(?:docs|\.forge)\/|\.md$/u.test(f))) return skip('no product code changed');
   const subjects = gitOk(root, ['log', '--reverse', '--format=%s', `${base}..${head}`]).split('\n').filter((s) => s.trim());
   if (subjects.length === 0) return skip('no commits between base and head');
 
-  const picked = pickItemName(root, branch, pr);
-  if (picked.existing) return skip(`already linked to work item ${picked.existing}`, picked.existing);
-
-  const item = picked.name;
-  // Ids reserved for an external executor are linked only from its own branches.
-  const held = branch.startsWith('external/') ? new Map() : reservedIds(readReservations(root));
-  const title = subjects[0].trim() || branch.replace(/[-/]+/gu, ' ');
-  const messages = gitOk(root, ['log', '--format=%B', `${base}..${head}`]);
   const backlogFile = path.join(root, 'docs', 'BACKLOG.md');
   const backlogText = existsSync(backlogFile) ? readFileSync(backlogFile, 'utf8') : null;
-  const found = findBacklogIds([branch, messages], backlogText);
-  for (const id of found.filter((i) => held.has(i))) console.warn(`auto-start: ${id} is reserved for ${held.get(id).executor}; not linked. Do not build it here.`);
-  const bl = found.filter((id) => !held.has(id));
+  // A commit body often only mentions another item, so only the branch name and what the subjects build claim one.
+  const named = findBacklogIds([branch, ...subjects.map(builtBy)], backlogText);
+  const who = { branch, pr: pr ? Number(pr) : undefined, dryRun: options.dryRun };
+  const picked = pickItemName(root, branch, pr);
+  if (!product || picked.existing) {
+    claimIds(root, named, named, { ...who, item: picked.existing });
+    return product ? skip(`already linked to work item ${picked.existing}`, picked.existing) : skip('no product code changed');
+  }
+
+  const item = picked.name;
+  const title = subjects[0].trim() || branch.replace(/[-/]+/gu, ' ');
+  const messages = gitOk(root, ['log', '--format=%B', `${base}..${head}`]);
+  const { bl, undo } = claimIds(root, findBacklogIds([branch, messages], backlogText), named, { ...who, item });
   const links = parseLinks({ branch, pr, bl: bl.length ? bl.join(',') : undefined });
   const summary = ['branch', ...(pr ? ['pr'] : []), ...bl].join(', ');
   const reason = `${item} at implement (links: ${summary})`;
 
   if (options.dryRun) return { kind: 'dry-run', item, reason };
-  init(root, item, title, { links, stage: 'implement' });
+  try { init(root, item, title, { links, stage: 'implement' }); } catch (error) {
+    try { undo(); } catch (failed) { console.warn(`auto-start: a claim may remain: ${failed.message}`); }
+    throw error;
+  }
   if (options.commit) commitState(root, item);
   return { kind: 'created', item, reason };
 }

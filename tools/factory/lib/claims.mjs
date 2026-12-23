@@ -1,0 +1,321 @@
+// Who is building which backlog item on this PC, visible from every worktree at once (BL-1251).
+// The claim inside .forge/<item>/state.json is only seen by others after a merge. This store sits in the git folder that all
+// worktrees share: <git-common-dir>/factory/claims/<ID>.json, one file per backlog id, written only under one short lock so two
+// starts cannot both win. It is never committed. A clone on another machine has its own store: a cloud thread claims with an early
+// pushed branch or draft pull request that names the BL id, and `factory claim add` records it here.
+// Nothing expires by itself: a claim ends when its item is ticked in docs/BACKLOG.md on origin/develop, or with `factory claim release`.
+// A merge does not end it (an item often takes several pull requests), nor does a deleted branch: git cannot say what a branch that
+// is gone still had unmerged, and a renamed or never fetched branch looks the same.
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { parseBacklog } from '../../completeness/lib/backlog.mjs';
+import { FactoryError, nonempty, requireAllowed, requireValid } from './cli-util.mjs';
+import { BACKLOG_ID } from './state.mjs';
+
+const NOT_A_CLAIMANT = new Set(['', 'master', 'main', 'develop']);
+const DETACHED = 'HEAD'; // no branch checked out: the folder itself is the owner
+const STALE_DAYS = 3;
+
+/** The environment without what a hook or `rebase --exec` sets: git would answer for that repository instead of the one asked about. */
+export const gitEnv = () => Object.fromEntries(Object.entries(process.env)
+  .filter(([k]) => !/^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)$/iu.test(k)));
+
+const run = (root, args) => spawnSync('git', args, { windowsHide: true, env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', timeout: 20_000, maxBuffer: 64 * 1024 * 1024 });
+const git = (root, args) => { const r = run(root, args); return r.status === 0 ? r.stdout : ''; };
+// "(or any of the parent directories)" is a plain folder; the same words followed by a path are a broken worktree.
+const notGit = (r) => r.status === 128 && /not a git repository \(or any/u.test(r.stderr);
+const gitFailed = (root, r) => new FactoryError(`Claims cannot be checked, git failed in ${root}: ${(r.error?.message || r.stderr || `stopped by ${r.signal}`).trim()}`);
+
+const real = (p) => { try { return fs.realpathSync.native(p); } catch { return path.resolve(p); } };
+const samePath = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
+
+/** The shared folder, or null when root is not itself the top of a git checkout (a fixture must never reach the real store). A git that fails throws. */
+export function claimsDir(root) {
+  const r = run(root, ['rev-parse', '--path-format=absolute', '--show-toplevel', '--git-common-dir']);
+  if (notGit(r)) return null;
+  const [top, common] = r.status === 0 ? r.stdout.trim().split(/\r?\n/u) : [];
+  if (!common) throw gitFailed(root, r);
+  return samePath(real(top), real(root)) ? path.join(common, 'factory', 'claims') : null;
+}
+
+/** The branch checked out in root, 'HEAD' when detached, '' outside git. */
+export function currentBranch(root) {
+  const r = run(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
+  if (r.status === 0) return r.stdout.trim();
+  if (r.status === 1) return DETACHED;
+  if (notGit(r)) return '';
+  throw gitFailed(root, r);
+}
+export const canClaim = (branch) => !NOT_A_CLAIMANT.has(branch ?? '');
+
+/** The other worktree that has this branch checked out, or null. One whose folder is gone does not count. */
+export function checkedOutElsewhere(root, branch) {
+  const r = run(root, ['worktree', 'list', '--porcelain']);
+  if (r.status !== 0) throw gitFailed(root, r);
+  for (const block of r.stdout.split(/\r?\n\r?\n/u)) {
+    const dir = /^worktree (.+)$/mu.exec(block)?.[1];
+    if (dir && /^branch refs\/heads\/(.+)$/mu.exec(block)?.[1] === branch && fs.existsSync(dir) && !samePath(real(dir), real(root))) return dir;
+  }
+  return null;
+}
+
+const fileOf = (dir, id) => path.join(dir, `${id}.json`);
+
+// Windows refuses a read or a delete while another process has the file open.
+const BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+function retry(action, tries = 40) {
+  for (let left = tries; ; left -= 1) {
+    try { return action(); } catch (error) { if (!BUSY.has(error.code) || !left) throw error; }
+    pause(25);
+  }
+}
+
+function readText(dir, id) {
+  try { return retry(() => fs.readFileSync(fileOf(dir, id), 'utf8')); } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw new FactoryError(`${fileOf(dir, id)} cannot be read (${error.code}). Try again, or delete it by hand`, 1);
+  }
+}
+
+function parseClaim(id, text) {
+  try {
+    const claim = JSON.parse(text);
+    if (claim?.id === id && nonempty(claim.branch) && Number.isFinite(Date.parse(claim.at))) return claim;
+  } catch { /* falls through: an unreadable claim still holds */ }
+  return { id, branch: '(unreadable claim file)', at: null, unreadable: true };
+}
+
+// The ids ticked on develop, read like the queue reads them, or null when git cannot say: then every claim holds.
+export function tickedIds(root) {
+  const r = run(root, ['show', 'origin/develop:docs/BACKLOG.md']);
+  return r.status === 0 ? new Set(parseBacklog(r.stdout).filter((i) => i.ticked).map((i) => i.id)) : null;
+}
+
+// The last commit time of every branch, local or on origin: one git call however many claims there are.
+function branchTimes(root) {
+  const times = new Map();
+  for (const line of git(root, ['for-each-ref', '--format=%(refname) %(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin']).split(/\r?\n/u)) {
+    const m = /^refs\/(?:heads|remotes\/origin)\/(\S+) (\S+)$/u.exec(line);
+    if (m) times.set(m[1], Math.max(times.get(m[1]) ?? 0, Date.parse(m[2])));
+  }
+  return times;
+}
+
+function stateOf(claim, ticked, times, now) {
+  if (claim.unreadable) return 'unreadable';
+  // Work claimed after the tick (a follow-up on a finished item) is not ended by that old tick.
+  if (ticked?.has(claim.id) && !claim.wasTicked) return 'done';
+  return now - Math.max(Date.parse(claim.at), times.get(claim.branch) ?? 0) > STALE_DAYS * 86_400_000 ? 'stale' : 'active';
+}
+
+function claimedIds(dir) {
+  let files = [];
+  try { if (dir) files = retry(() => fs.readdirSync(dir)); } catch (error) {
+    if (error.code !== 'ENOENT') throw new FactoryError(`Claims cannot be read: ${error.message}`);
+  }
+  return files.filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).filter((id) => BACKLOG_ID.test(id)).sort();
+}
+
+// The claims for these ids (default: all) with their state, plus the exact text each was judged on. A file that stays unreadable
+// is a claim by somebody unknown.
+function judge(root, dir, { ids, now = Date.now() } = {}, ticked = undefined) {
+  const found = claimedIds(dir).filter((id) => !ids || ids.includes(id)).flatMap((id) => {
+    let text = '';
+    try { text = readText(dir, id); } catch { /* parsed as unreadable */ }
+    return text === null ? [] : [{ text, claim: parseClaim(id, text) }];
+  });
+  if (!found.length) return [];
+  if (ticked === undefined) ticked = tickedIds(root);
+  const times = branchTimes(root);
+  return found.map(({ text, claim }) => ({ text, claim: { ...claim, state: stateOf(claim, ticked, times, now),
+    ...(claim.unreadable || claim.branch === DETACHED || times.has(claim.branch) ? {} : { branchGone: true }) } }));
+}
+
+/** Every claim (or those for ids), sorted by id, each with state: active, stale (no commit for 3 days, still holds), done (ticked on
+ * develop, holds nobody) or unreadable (holds), and branchGone when git here does not know the branch. */
+export const readClaims = (root, options) => judge(root, claimsDir(root), options).map((x) => x.claim);
+
+// The branch owns a claim, never the folder or the thread: a folder switches branches and a coordinator claims for several. Only
+// without a branch does the folder own it. `from` is the branch a work item moves away from (`link --branch`).
+const isMine = (claim, { branch, from, folder }) => !claim.unreadable && (claim.branch === DETACHED
+  ? Boolean(claim.worktree) && samePath(claim.worktree, folder) : claim.branch === branch || claim.branch === from);
+
+/** Who holds a claim, for a message. */
+export const describe = (c) => `${c.branch === DETACHED ? `detached HEAD in ${c.worktree}` : c.branch}${c.pr ? `, pull request ${c.pr}` : ''}${c.thread ? `, thread ${c.thread}` : ''}${c.at ? `, since ${c.at}` : ''}`;
+
+/** The ids that another branch is building, as id -> claim. */
+export function claimedByOthers(root, ids, { branch, from } = {}) {
+  const who = { branch, from, folder: real(root) };
+  return new Map(readClaims(root, { ids }).filter((c) => c.state !== 'done' && !isMine(c, who)).map((c) => [c.id, c]));
+}
+
+/** What the ready list must not offer: ids reserved for an outside executor plus every id claimed on this PC. */
+export function heldIds(root, reserved) {
+  const held = new Map(claimedIds(claimsDir(root)).map((id) => [id, { claimed: true }]));
+  for (const [id, r] of reserved) held.set(id, r);
+  return held;
+}
+
+const HOST = `${os.hostname()}/${process.platform}`;
+const leftBehind = new Set(); // locks this process could not delete
+
+// Is this the lock of a process of this machine that no longer runs? Anything unsure (another system, a reused process id) counts as alive.
+function ownerDead(text) {
+  const [, pid, host] = /^(\d+) \S+ (\S+) [0-9a-f]{16}\n$/u.exec(text) ?? [];
+  if (host !== HOST) return false;
+  try { process.kill(Number(pid), 0); return false; } catch (error) { return error.code === 'ESRCH'; }
+}
+
+// Deletes a lock nobody will ever delete again. Only a lock's owner or the holder of its guard file may delete it. The guard is created
+// by one process at a time and named after the lock's own token, and the lock is read again under it: so a slow process that judged
+// an old lock dead can never delete the newer lock that replaced it.
+function removeDeadLock(lock) {
+  let text;
+  try { text = fs.readFileSync(lock, 'utf8'); } catch { return; }
+  if (!leftBehind.has(text) && !ownerDead(text)) return;
+  const guard = `${lock}-${text.trim().split(' ').at(-1)}`;
+  try { fs.writeFileSync(guard, '', { flag: 'wx' }); } catch { return; }
+  try { if (fs.readFileSync(lock, 'utf8') === text) { fs.rmSync(lock); leftBehind.delete(text); } } catch { /* still busy or gone: the caller tries again */ }
+  try { retry(() => fs.rmSync(guard, { force: true })); } catch { /* harmless: it names a lock that will not come back */ }
+}
+
+// Every write happens under this lock and takes milliseconds.
+function locked(dir, action, waitMs = 10_000) {
+  fs.mkdirSync(dir, { recursive: true });
+  const lock = path.join(dir, '.lock');
+  const mine = `${process.pid} ${new Date().toISOString()} ${HOST} ${randomBytes(8).toString('hex')}\n`;
+  const end = Date.now() + waitMs;
+  for (;;) {
+    try { fs.writeFileSync(lock, mine, { flag: 'wx' }); break; } catch (error) {
+      if (error.code !== 'EEXIST' && !BUSY.has(error.code)) throw error;
+      if (Date.now() > end) {
+        let holder = 'unknown';
+        try { holder = fs.readFileSync(lock, 'utf8').trim(); } catch { /* gone or unreadable */ }
+        throw new FactoryError(`The claims are locked by process ${holder}. If that process has ended, delete ${lock} and try again`, 1);
+      }
+    }
+    removeDeadLock(lock);
+    pause(20);
+  }
+  try { return action(); } finally {
+    // The work under the lock is done, so a lock that cannot be deleted is a warning, not a failure.
+    try { retry(() => fs.rmSync(lock, { force: true }), 120); } catch (error) {
+      leftBehind.add(mine);
+      console.warn(`note: this command did its work, but ${lock} could not be deleted (${error.code}). The next claim removes it once this process has ended; if claims stay locked, delete that file.`);
+    }
+  }
+}
+
+// Readers do not take the lock, so a claim file is always replaced whole.
+function write(dir, id, text) {
+  const temp = path.join(dir, `.${id}-${process.pid}.tmp`);
+  fs.writeFileSync(temp, text);
+  try { retry(() => fs.renameSync(temp, fileOf(dir, id))); } finally { fs.rmSync(temp, { force: true }); }
+}
+
+function archive(dir, id, text, reason) {
+  const done = path.join(dir, 'ended');
+  fs.mkdirSync(done, { recursive: true });
+  const claim = parseClaim(id, text);
+  const file = path.join(done, `${id}-${Date.now()}-${randomBytes(3).toString('hex')}.json`);
+  fs.writeFileSync(file, JSON.stringify({ ...claim, ...(claim.unreadable ? { text } : {}), endedAt: new Date().toISOString(), reason }, null, 2) + '\n');
+  return file;
+}
+
+/**
+ * Claims ids for one branch, all or none. Refuses an id another branch holds. Returns { claimed, undo }; claimed is null when
+ * there is nothing to claim with (not a git checkout, or a branch such as develop that is nobody's). `from`: a branch whose claims
+ * may move to this one. Claiming again what the branch already holds only renews the token, so the undo of an earlier command leaves it.
+ */
+export function claim(root, ids, { branch, from, item, thread, pr, waitMs } = {}) {
+  const none = { claimed: null, undo() {} };
+  if (!ids.length) return none;
+  const dir = claimsDir(root);
+  if (!dir) return none;
+  for (const id of ids) requireValid(BACKLOG_ID.test(id), `Not a backlog id: ${id}`);
+  const who = { branch, from, folder: real(root) };
+  const ticked = tickedIds(root);
+  // Judging runs git, so it happens before the lock. Under the lock the files must still be the ones judged, else judge again.
+  for (let left = 5; left; left -= 1) {
+    const judged = new Map(judge(root, dir, { ids }, ticked).map((x) => [x.claim.id, x]));
+    const c = ids.map((id) => judged.get(id)?.claim).find((x) => x && x.state !== 'done' && !isMine(x, who));
+    if (c) {
+      throw new FactoryError(`${c.id} is already being built: ${describe(c)}${c.state === 'stale' ? ` (no commit for ${STALE_DAYS} days)` : ''}. `
+        + `Do not build it. Its holder frees it, or you if that work was given up, with: factory claim release --bl ${c.id} --reason "..."`, 1);
+    }
+    if (!canClaim(branch)) return none;
+    const next = new Map(ids.map((id) => [id, nextClaim(id, judged.get(id)?.claim, { ...who, item, thread, pr, ticked })]));
+    const undo = locked(dir, () => (ids.every((id) => readText(dir, id) === (judged.get(id)?.text ?? null))
+      ? writeClaims(dir, next, judged, branch) : null), waitMs);
+    if (undo) return { claimed: ids, undo: () => locked(dir, undo) };
+  }
+  throw new FactoryError(`The claims for ${ids.join(', ')} keep changing; try again`, 1);
+}
+
+// The claim to write for one id.
+function nextClaim(id, old, { branch, folder, item, thread, pr, ticked }) {
+  const mine = old && old.state !== 'done' ? old : null;
+  const same = mine?.branch === branch;
+  return { schema: 1, id, branch, item: item ?? mine?.item ?? null, thread: thread ?? mine?.thread ?? null,
+    pr: pr ?? (same ? mine.pr : null) ?? null, worktree: branch === DETACHED ? folder : null,
+    at: mine?.at ?? new Date().toISOString(), wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true }; // unknown: only a release ends it
+}
+
+// Runs under the lock. Returns the step that puts back what was there, for each id nobody else has changed since.
+function writeClaims(dir, next, judged, branch) {
+  const steps = [];
+  const undo = () => { for (const step of steps.splice(0).reverse()) step(); };
+  try {
+    for (const [id, claim] of next) {
+      const old = judged.get(id);
+      // The token makes every write unique, so an undo can tell its own claim from a later one.
+      const text = JSON.stringify({ ...claim, token: randomBytes(8).toString('hex') }, null, 2) + '\n';
+      const ended = old?.claim.state === 'done' ? archive(dir, id, old.text, `ticked; claimed again by ${branch}`) : null;
+      steps.push(() => {
+        if (readText(dir, id) === text) { if (old) write(dir, id, old.text); else retry(() => fs.rmSync(fileOf(dir, id), { force: true })); }
+        if (ended) retry(() => fs.rmSync(ended, { force: true }));
+      });
+      write(dir, id, text);
+    }
+  } catch (error) { undo(); throw error; }
+  return undo;
+}
+
+/** Claims first, then runs the action; a failed action gives the new claims back. */
+export function withClaims(root, ids, who, action) {
+  const { undo } = claim(root, ids, who);
+  try { return action(); } catch (error) {
+    try { undo(); } catch (failed) { console.error(`note: ${ids.join(', ')} may still be claimed: ${failed.message}`); }
+    throw error;
+  }
+}
+
+/** The ids whose claim for this branch ended before (kept in `ended`) and that nobody holds now. */
+export function releasedFrom(root, ids, branch) {
+  const dir = claimsDir(root);
+  if (!dir || !ids.length) return [];
+  let files = [];
+  try { files = retry(() => fs.readdirSync(path.join(dir, 'ended'))); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  return ids.filter((id) => readText(dir, id) === null
+    && files.some((f) => f.startsWith(`${id}-`) && parseClaim(id, retry(() => fs.readFileSync(path.join(dir, 'ended', f), 'utf8'))).branch === branch));
+}
+
+export function releaseClaims(root, ids, reason) {
+  requireValid(ids.length && nonempty(reason), 'claim release needs --bl and --reason');
+  const dir = claimsDir(root);
+  requireValid(dir, 'Not the top folder of a git checkout');
+  for (const id of ids) requireValid(BACKLOG_ID.test(id), `Not a backlog id: ${id}`);
+  locked(dir, () => {
+    const claims = [...new Set(ids)].map((id) => [id, readText(dir, id)]);
+    for (const [id, text] of claims) requireAllowed(text !== null, `${id} is not claimed`);
+    for (const [id, text] of claims) {
+      archive(dir, id, text, reason);
+      retry(() => fs.rmSync(fileOf(dir, id)));
+    }
+  });
+}

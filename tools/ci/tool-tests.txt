@@ -168,6 +168,7 @@ node tools/e2e/fixtures/make-fixtures.mjs --check
 @4 node --test tools/ci/test-check-blackbox-matrix.mjs
 node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
+@60 node --test tools/factory/test-claims.mjs
 node tools/factory/conduct/test-hourly-report.mjs
 node tools/ci/test-instruction-pointers.mjs
 node tools/ci/test-real-build-journeys.mjs
