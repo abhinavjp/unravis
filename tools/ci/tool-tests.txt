@@ -144,6 +144,7 @@ node tools/blackbox/build-reliability-explorer.mjs --check
 node --test tools/blackbox/test-build-reliability-explorer.mjs
 node tools/blackbox/build-collections-status.mjs --check
 node --test tools/blackbox/test-build-collections-status.mjs
+node --test tools/blackbox/test-coverage-status.mjs
 node tools/instant/test-bench.mjs
 @8 node tools/instant/nodetests/test-memo.mjs
 @1 node tools/instant/test-instant.mjs

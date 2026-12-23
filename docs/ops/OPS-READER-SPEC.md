@@ -40,6 +40,8 @@ Rules for every verb that takes a window (every verb except `ops version`, `ops 
 - Structured flags only. No free text that reaches a shell, a path, or a query. Source and case ids are matched against what exists; they are never used as paths.
 - Each answer lists `gaps` (never zero for missing), `truncated`, `caps` that were hit, and a stable `recordId` per row (same as BL-963).
 
+**`ops suspects` (BL-1178).** `unravis ops suspects --from T --to T [--compare-from T --compare-to T] [--include-text]` lines up the one recording by time and key with the engine of the app route (`internal/correlate`) and names, rules out or cannot tell each suspect. Each window is at most 6 hours; the reader also reads the comparison window and the hours around the incident that the hourly server facts need. A part that a cap or a damaged file kept from being read is never ruled out. Names written by the host (processes, pools, dump files, services) are printed only with `--include-text`, scrubbed and marked untrusted. Salt: `unravis.suspects`.
+
 **`ops doctor` (BL-1100).** `unravis ops doctor [--json]` takes no window and no option of its own. It runs the read-only Blackbox doctor (`docs/blackbox/DOCTOR.md`) inside the reader process, so SYSTEM starts no second program. The answer is rebuilt from the closed check ids, states, verdicts and reason registry: the report's facts, its own sentences and fix lines (account, port, instance) are never printed. It writes an audit line like every data verb; a row or wall cap gives a partial answer. The doctor's own file reads are bounded by its own deadlines and are not counted in the bytes-read cap. Salt: `unravis.doctor`.
 
 ## 4. Hard caps (all fixed in code, flags can only lower them)

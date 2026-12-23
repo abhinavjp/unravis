@@ -23,6 +23,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/casestore/storetest"
+	"api-audit-explorer/internal/correlate"
 	"api-audit-explorer/internal/discover"
 	"api-audit-explorer/internal/discover/fake"
 	"api-audit-explorer/internal/importer"
@@ -1232,7 +1233,7 @@ func TestBlackboxIncompleteFactsCountTheUnreadFiles(t *testing.T) {
 func TestHostSamplesDisk(t *testing.T) {
 	t0 := time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 	f := 7.5
-	got := hostSamples([]blackbox.Sample{{T: t0, DiskMs: &f}, {T: t0.Add(time.Minute)}})
+	got := correlate.HostSamples([]blackbox.Sample{{T: t0, DiskMs: &f}, {T: t0.Add(time.Minute)}})
 	if len(got) != 2 {
 		t.Fatalf("len = %d", len(got))
 	}
@@ -1259,7 +1260,7 @@ func TestHostSamplesLeaveOutRoundsWhoseHostReadWasSlow(t *testing.T) {
 		}
 		in = append(in, s)
 	}
-	got := hostSamples(in)
+	got := correlate.HostSamples(in)
 	if len(got) != 20 {
 		t.Fatalf("hostSamples kept %d samples, want the 20 that read the host", len(got))
 	}

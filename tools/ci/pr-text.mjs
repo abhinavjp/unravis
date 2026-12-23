@@ -7,7 +7,7 @@
 // Why (docs/ci/PR-TEXT.md): between 16 and 23 Dec 2026, 44 of 98 red fast gates on pull requests failed one of these checks, half of
 // them for a missing sentence in the description. The checks ran one after another and stopped at the first problem, so a description
 // with two gaps cost two full runs. Here all of them run, and an author can run the same command before opening the pull request.
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -72,21 +72,28 @@ function parse(argv) {
   return opts;
 }
 
-export async function main(argv, { run = node, log = console.log } = {}) {
+const commitText = ({ base, head }) => {
+  try { return execFileSync('git', ['log', '--format=%B', `${base}..${head}`], { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }); } catch { return ''; }
+};
+
+/** The "Matrix: unchanged, <reason>" lines of the commit messages. R3 judges the change, so before a pull request exists this is where its answer can stand. */
+export const matrixLines = (messages) => String(messages).split('\n').filter((l) => /^\s*Matrix\s*:/i.test(l)).join('\n');
+
+export async function main(argv, { run = node, log = console.log, commits = commitText } = {}) {
   let opts;
   try { opts = parse(argv); } catch (e) { log(`pr-text: ${e.message}`); return 2; }
-  if (opts.outline) return outline(opts, run, log);
+  if (opts.outline) return outline(opts, run, log, commits);
   const results = await runAll(opts, run);
   log(report(results));
   return exitCode(results);
 }
 
-/** Before a pull request exists: run the text checks against an empty description, so each one says what it will ask for. Never fails on a gap in the text. */
-async function outline(opts, run, log) {
+/** Before a pull request exists: run the text checks against an empty description (plus any Matrix line a commit message carries), so each one says what it will ask for. Never fails on a gap in the text. */
+async function outline(opts, run, log, commits) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'unravis-pr-text-'));
   try {
     const bodyFile = path.join(dir, 'empty.md');
-    writeFileSync(bodyFile, '');
+    writeFileSync(bodyFile, matrixLines(commits(opts)));
     const results = await runAll({ ...opts, title: '', bodyFile }, run, CHECKS.filter((c) => (c.title || c.body) && c.outline !== false));
     const need = results.filter((r) => r.code === 1), broken = results.filter((r) => r.code > 1);
     log(need.length ? `The pull request text must answer: ${need.map((r) => r.name).join('; ')}` : 'The pull request text needs no extra section.');
