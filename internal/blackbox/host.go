@@ -150,6 +150,7 @@ func RunHost(ctx context.Context, o HostOptions) error {
 		SQLProcessSig: func() uint64 { return gate.currentView().sqlSig }}
 	if len(cfg.Targets) > 0 {
 		deps.Targets = func() []ResolvedTarget { return gate.currentView().targets }
+		deps.AmbiguousPools = func() []string { return gate.currentView().ambiguousPools() }
 	}
 	// The busiest-process list always includes the selected targets (BBX-4-05).
 	if hc, ok := col.(*HostCollector); ok {
@@ -246,11 +247,18 @@ func (g *processChangeGate) Collect(now time.Time) (Sample, error) {
 }
 
 func (g *processChangeGate) collectUntil(now, deadline time.Time) (Sample, error) {
+	var s Sample
+	var err error
 	if c, ok := g.inner.(*groupCollector); ok {
-		return c.collect(now, g, deadline)
+		s, err = c.collect(now, g, deadline)
+	} else {
+		g.resolve(now)
+		s, err = g.inner.Collect(now)
 	}
-	g.resolve(now)
-	return g.inner.Collect(now)
+	if err == nil {
+		s.TargetStates = g.currentView().states
+	}
+	return s, err
 }
 
 // HostError and setStop pass the group collector's values through.
