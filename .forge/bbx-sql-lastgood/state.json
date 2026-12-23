@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "item": "bbx-sql-lastgood",
+  "title": "SQL reader last-good settings fallback",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            ".git/factory/gate-result.json"
+          ],
+          "rev": null,
+          "at": "2026-12-22T23:12:30.941Z",
+          "note": null,
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T23:12:30.941Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T20:49:39.892Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SQL reader last-good settings fallback"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T20:49:39.892Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-7hqles\",\"thread\":null,\"backlog\":[\"BL-1104\"]}"
+    },
+    {
+      "at": "2026-12-22T23:12:30.941Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-7hqles",
+    "thread": null,
+    "backlog": [
+      "BL-1104"
+    ]
+  }
+}

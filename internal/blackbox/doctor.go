@@ -443,6 +443,15 @@ var doctorReasonRegistry = withNeedsAdmin([]DoctorReasonEntry{
 		Fix: []string{"unravis-blackbox doctor (check again)"},
 	},
 	{
+		CheckID: CheckSQLReader, Reason: DoctorReasonSettingsFallback,
+		Say: "The SQL reader started on the last settings that worked, because its settings file was damaged. It keeps no query text while it runs like this. Changes you save are not used until the file is repaired and the SQL service is restarted.",
+		Fix: []string{
+			"Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply",
+			"Run as administrator: net stop " + SQLServiceName,
+			"Run as administrator: net start " + SQLServiceName,
+		},
+	},
+	{
 		CheckID: CheckSQLReader, Reason: DoctorReasonTurnedOff,
 		Say: "The SQL reader turned itself off after repeated failures. Fix the cause, then run enable-sql.",
 		Fix: []string{"Run as administrator: unravis-blackbox enable-sql"},
@@ -1005,6 +1014,15 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 			})
 			if !ok {
 				installRecTimedOut = true
+			}
+			// BL-1104: a damaged settings file names no folder, so the marker of a SQL service that started on the last settings that
+			// worked is looked for in the folder of the administrator-only install record. Nothing else is taken from there.
+			if ok && !cfgOK && sqlSvc == SvcRunning && installRec.Present && installRec.Folder != "" {
+				fell, fok := withDeadline(doctorCallTimeout, func() bool {
+					st, _, _, _ := env.SQLStatus(installRec.Folder, nowUTC)
+					return st.SettingsFallback
+				})
+				sqlRun.SettingsFallback = fok && fell
 			}
 		}
 		sqlConfigured = isSQLConfigured(sqlSvc, installRec, cfgOK, cfgRes.Config, sqlRun, sqlFacts, sqlFound)
@@ -1645,6 +1663,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 		return checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonStopped, nil)
 	}
 	if !cfgOK {
+		if run.SettingsFallback {
+			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonSettingsFallback, map[string]any{"kind": "lkg"})
+		}
 		return skippedUnreadableSettings(CheckSQLReader, cfgAdminSkipped)
 	}
 
@@ -1687,6 +1708,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 	w := DescribeSQL(sqlSvc, sqlErr, run)
 	switch w.State {
 	case SQLWordWorking:
+		if run.SettingsFallback {
+			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonSettingsFallback, map[string]any{"kind": "lkg"})
+		}
 		return DoctorCheck{
 			ID:    CheckSQLReader,
 			State: DoctorOK,

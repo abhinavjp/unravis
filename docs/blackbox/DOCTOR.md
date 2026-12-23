@@ -28,7 +28,7 @@ The Salt read verb is built as the function `unravis.doctor`, which runs `unravi
 | `recording` | Are samples arriving on time? Is the folder there and writable, with free space? | `no-samples`, `late`, `settings-fallback`, `folder-missing`, `folder-not-writable`, `disk-low`, `gaps` |
 | `settings` | Does the settings file parse and match this program? | `unreadable`, `invalid`, `newer-format`, `missing` |
 | `sql-service` | Is `UnravisBlackboxSql` installed, set to start by itself, running, and set to restart after a failure? | `not-installed`, `stopped`, `start-disabled`, `no-restart-on-failure`, `marked-for-delete`, `state-unreadable` |
-| `sql-reader` | Is the SQL reader sampling? If it turned itself off or is refused, why? | `turned-off`, `denied`, `waiting`, `status-stale`, `connect`, `tls`, `login`, `timeout`, `query`, `rights`, `disk-low`, `other` |
+| `sql-reader` | Is the SQL reader sampling? If it turned itself off or is refused, why? | `settings-fallback`, `turned-off`, `denied`, `waiting`, `status-stale`, `connect`, `tls`, `login`, `timeout`, `query`, `rights`, `disk-low`, `other` |
 | `sql-port` | Which port does the reader dial (`probe.port` or the default 1433 or the named instance), and does anything listen on it on this machine? | `port-not-set`, `nothing-listening`, `instance-named` |
 | `sql-install-record` | Is the SQL install record present and does the service point at this settings file? | `record-missing`, `settings-mismatch`, `settings-not-locked` |
 | `mongo` | Is Mongo recording configured, and what is its state word? | the existing Mongo state words plus `not-configured` |
