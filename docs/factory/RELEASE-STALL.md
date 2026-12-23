@@ -31,7 +31,7 @@ Precondition (each fires once per key; keys and every start with its reason are 
   (docs/tests-only develop never starts it);
 - `superseded-cooldown`: a packet was superseded, 60 min passed (= `REFUSAL_COOLDOWN_MS` in `rc-cadence.mjs`, asserted by a test) and the slot has not run since;
 - `tool-failed`: the slot failed because its own tool gave no usable answer (the scope roll crashed, or `gh` output was unreadable). One more try
-  per commit (per UTC day when it never got a commit), 20 min after that run. A gate that refused never matches.
+  per commit (per 24 h when it never got a commit), 20 min after that run. A gate that refused never matches.
 
 The notes pull request merging is not a separate trigger: the freeze needs a green commit that contains it, which `new-green-sha` catches. A git command that hangs is killed with its process tree at 30 s; a failed `git fetch` makes the facts unknown.
 
