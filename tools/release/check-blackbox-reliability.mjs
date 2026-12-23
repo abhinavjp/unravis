@@ -435,15 +435,33 @@ export async function check(api, opts = {}) {
   return result(0, true, finished, tree, reason)
 }
 
-export function createGithubApi(repo = DEFAULT_REPO) {
+// Waits between tries of a GitHub read. GitHub answered 503 for a moment during RC 98 and the release stopped for it.
+const GH_READ_WAITS_MS = [5_000, 15_000, 45_000]
+
+// A fault of GitHub or the network that may be gone on the next try. A 4xx answer is a real one and is never retried.
+function passingGhFault(err) {
+  const text = String(err?.stderr ?? '')
+  if (/HTTP 4\d\d/.test(text)) return false
+  return err?.killed === true || /HTTP 5\d\d|error connecting|timeout|timed out|connection reset|connection refused|forcibly closed|actively refused|did not properly respond|\bEOF\b|TLS handshake|no such host/i.test(text)
+}
+
+export function createGithubApi(repo = DEFAULT_REPO, deps = {}) {
   if (!REPO_RE.test(repo)) throw new CheckError(`invalid repository ${repo}`, 2)
-  const runGh = async (args, timeoutMs = 30_000) => {
-    try {
-      return (await exec('gh', args, { windowsHide: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 << 20 })).stdout
-    } catch {
-      throw new CheckError(`gh ${args.slice(0, 3).join(' ')} failed`, 2)
+  const execGh = deps.execGh ?? ((args, options) => exec('gh', args, options))
+  const sleep = deps.sleep ?? (ms => new Promise(resolve => setTimeout(resolve, ms)))
+  // waits: how long to wait before each further try. Only reads pass any; a write runs once, because a lost answer may still have worked.
+  const runGh = async (args, timeoutMs = 30_000, waits = []) => {
+    for (let tried = 1; ; tried++) {
+      try {
+        return (await execGh(args, { windowsHide: true, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 8 << 20 })).stdout
+      } catch (err) {
+        if (tried <= waits.length && passingGhFault(err)) { await sleep(waits[tried - 1]); continue }
+        const http = /HTTP \d{3}/.exec(String(err?.stderr ?? ''))?.[0]
+        throw new CheckError(`gh ${args.slice(0, 3).join(' ')} failed${http ? ` (${http})` : ''}${tried > 1 ? ` after ${tried} attempts` : ''}`, 2)
+      }
     }
   }
+  const readGh = (args, timeoutMs) => runGh(args, timeoutMs, GH_READ_WAITS_MS)
   const git = (...args) => {
     try {
       return execFileSync('git', args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 10_000 })
@@ -466,7 +484,7 @@ export function createGithubApi(repo = DEFAULT_REPO) {
       if (status) qs.set('status', status)
       if (event) qs.set('event', event)
       if (branch) qs.set('branch', branch)
-      const text = await runGh(['api', `repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?${qs.toString()}`])
+      const text = await readGh(['api', `repos/${repo}/actions/workflows/${WORKFLOW_FILE}/runs?${qs.toString()}`])
       try {
         return JSON.parse(text)
       } catch {
@@ -474,7 +492,7 @@ export function createGithubApi(repo = DEFAULT_REPO) {
       }
     },
     run: async id => {
-      const text = await runGh(['api', `repos/${repo}/actions/runs/${id}`])
+      const text = await readGh(['api', `repos/${repo}/actions/runs/${id}`])
       try {
         return JSON.parse(text)
       } catch {
@@ -482,7 +500,7 @@ export function createGithubApi(repo = DEFAULT_REPO) {
       }
     },
     artifacts: async id => {
-      const text = await runGh(['api', `repos/${repo}/actions/runs/${id}/artifacts?name=${ARTIFACT_NAME}&per_page=100`])
+      const text = await readGh(['api', `repos/${repo}/actions/runs/${id}/artifacts?name=${ARTIFACT_NAME}&per_page=100`])
       try {
         return JSON.parse(text)
       } catch {
@@ -492,7 +510,7 @@ export function createGithubApi(repo = DEFAULT_REPO) {
     downloadResults: async (runId) => {
       const dir = await mkdtemp(join(tmpdir(), 'bb-reliability-'))
       try {
-        await runGh(['run', 'download', String(runId), '--repo', repo, '--name', ARTIFACT_NAME, '--dir', dir], 60_000)
+        await readGh(['run', 'download', String(runId), '--repo', repo, '--name', ARTIFACT_NAME, '--dir', dir], 60_000)
         const file = join(dir, 'results.json')
         const info = await stat(file)
         if (info.size > MAX_ARTIFACT_BYTES) {
@@ -510,7 +528,7 @@ export function createGithubApi(repo = DEFAULT_REPO) {
         await runGh(['api', `repos/${repo}/git/refs`, '-f', `ref=refs/heads/${branch}`, '-f', `sha=${sha}`])
         return   // made at sha; a second read that failed would leave it behind
       } catch { /* it may exist: read it */ }
-      const at = (await runGh(['api', `repos/${repo}/git/ref/heads/${branch}`, '--jq', '.object.sha'])).trim()
+      const at = (await readGh(['api', `repos/${repo}/git/ref/heads/${branch}`, '--jq', '.object.sha'])).trim()
       if (at !== sha) throw new CheckError(`${branch} is not at ${sha}`, 2)
     },
     unpin: async branch => {
