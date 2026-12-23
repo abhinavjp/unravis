@@ -12,7 +12,7 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
-import { bundle, claimedThreads, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
 import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
@@ -238,6 +238,8 @@ export async function runWatchdog(paths, options = {}) {
   fs.mkdirSync(paths.stateDir, { recursive: true });
   const result = await withWatchdogLock(stateFile, async () => {
     const { state: old, quarantined } = readState(stateFile);
+    // Read before this pass can start the slot again: the new run overwrites the failure the owner has to hear about.
+    const slotStatus = paths.rcslotDir ? readSlot(paths.rcslotDir).status : null;
     const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes, old.subjects);
     // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
     // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
@@ -346,9 +348,16 @@ export async function runWatchdog(paths, options = {}) {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
         const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
         if (red === null) unknown.push('unknown: open pull requests could not be read');
-        const plan = planAlerts(readJson(alertFile), [...slotAlerts(readSlot(paths.rcslotDir).status, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
         await writeJson(alertFile, plan.state);
-        for (const item of bundle(plan.send)) actions.push({ command: `alert ${item.id}`, result: await options.notify(item) });
+        const unshown = [];
+        for (const item of bundle(plan.send)) {
+          let result;
+          try { result = await options.notify(item); } catch { result = 'not shown (failed)'; }
+          actions.push({ command: `alert ${item.id}`, result });
+          if (result !== 'shown') unshown.push(...(item.covers ?? [item]));
+        }
+        if (unshown.length) await writeJson(alertFile, keepUnshown(plan.state, unshown));
       } catch { unknown.push('unknown: alerts could not be sent'); }
     }
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({

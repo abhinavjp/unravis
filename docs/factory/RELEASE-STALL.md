@@ -44,7 +44,7 @@ red for 30 minutes to 24 hours with no run going on (one per head commit; the th
 More than three at once become one notification.
 
 `alerts.json` in the state folder remembers what was told for 30 days. It is written before the notification, so a crash loses one instead of repeating
-it. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+it. An alert Windows did not show waits there and is tried again at the next two passes, even when its cause is gone by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
 Alerts only tell: they never start, retry, merge or fix anything. They appear on this PC while the owner is signed in; there is no phone alert.
 
 ## Dashboard

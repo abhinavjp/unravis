@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { bundle, claimedThreads, episodeAlerts, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
 import { claim } from '../lib/claims.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -78,6 +78,21 @@ test('more than three at once become one notification', () => {
   assert.equal(bundle(items.slice(1)).length, 3);
   assert.equal(bundle(items).length, 1);
   assert.match(bundle(items)[0].title, /^4 things/u);
+  assert.deepEqual(bundle(items)[0].covers, items);
+});
+
+test('an alert Windows did not show is tried again, three times in all, also when its cause is gone', () => {
+  let state = planAlerts(null, [], T0).state; const sent = [];
+  for (let pass = 0; pass < 5; pass += 1) {
+    const plan = planAlerts(state, pass === 0 ? slotAlerts(slot(), T0) : [], T0);
+    sent.push(plan.send.length);
+    state = plan.send.length ? keepUnshown(plan.state, plan.send) : plan.state;
+  }
+  assert.deepEqual(sent, [1, 1, 1, 0, 0]);
+});
+
+test('control characters never reach the notification', () => {
+  assert.equal(slotAlerts(slot({ reason: 'a\u001b[31mb\u0000c' }), T0)[0].text, 'a [31mb c');
 });
 
 test('the notification gets its words as data, never as script, and only a GitHub link', async () => {
@@ -115,5 +130,14 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   assert.equal(shown.length, 2, 'told once');
   status(slot({ reason: 'third', at: iso(now) }));
   const broken = await pass({ notify: async () => { throw new Error('x'); }, alertExec: async () => ({ code: 1, out: '' }) });
-  assert.ok(broken.unknown.includes('unknown: alerts could not be sent') && broken.unknown.includes('unknown: open pull requests could not be read'));
+  assert.ok(broken.unknown.includes('unknown: open pull requests could not be read'));
+  assert.ok(broken.actions.some((a) => a.command.startsWith('alert slot:') && a.result === 'not shown (failed)'));
+  // The next slot run already replaced that failure, and it is still told; the pass that starts a slot reads the failure before the start.
+  status(slot({ outcome: 'running', at: iso(now) })); now += 10 * MIN; await pass();
+  assert.equal(shown.length, 3); assert.match(shown[2], /third$/u);
+  now += 10 * MIN; await pass();
+  assert.equal(shown.length, 3, 'shown once, then done');
+  status(slot({ reason: 'fourth', at: iso(now) }));
+  await pass({ slotLockHeld: () => { status(slot({ outcome: 'running', at: iso(now) })); return true; } });
+  assert.match(shown.at(-1), /fourth$/u);
 });

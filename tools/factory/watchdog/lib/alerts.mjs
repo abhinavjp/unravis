@@ -11,8 +11,10 @@ const DAY = 24 * 60 * MINUTE;
 /** A red check gets this long to be fixed by whoever is working on it before the owner hears about it. */
 export const RED_GRACE = 30 * MINUTE;
 const KEEP = 30 * DAY;
+/** So many passes try to show one alert before it is given up; every try is in watchdog.log. */
+const TRIES = 3;
 const REPO = 'abhinavjp/unravis';
-const line = (text, max) => { const s = String(text ?? '').replace(/\s+/gu, ' ').trim(); return s.length > max ? `${s.slice(0, max - 3)}...` : s; };
+const line = (text, max) => { const s = String(text ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim(); return s.length > max ? `${s.slice(0, max - 3)}...` : s; };
 const recent = (at, now) => { const t = Date.parse(at ?? ''); return Number.isFinite(t) && now - t <= DAY; };
 
 /** The last slot run, when it failed. One event per commit and reason: the same failure at every slot is told once. */
@@ -63,13 +65,18 @@ export function planAlerts(state, items, now) {
   const first = state?.schema !== 1 || !state.seen || typeof state.seen !== 'object' || Array.isArray(state.seen);
   const seen = {};
   if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP) seen[id] = at;
-  const send = first ? [] : items.filter((i) => !Object.hasOwn(seen, i.id));
+  // What Windows did not show last time goes first, also when its cause is gone by now: the owner still has not heard of it.
+  const waiting = !first && Array.isArray(state.waiting) ? state.waiting.filter((i) => i?.id && i.title) : [];
+  const send = first ? [] : [...waiting, ...items.filter((i) => !Object.hasOwn(seen, i.id))];
   for (const i of items) seen[i.id] ??= new Date(now).toISOString();
   return { send, state: { schema: 1, seen } };
 }
 
-/** At most three notifications a pass; more become one that counts them. */
-export const bundle = (send) => (send.length <= 3 ? send : [{ id: 'many', title: `${send.length} things in Unravis need you`, text: line(send.map((i) => i.title.replace(/^(An )?Unravis /u, '')).join('; '), 200), url: null }]);
+/** The state after showing: alerts Windows did not show wait for the next pass, up to TRIES times each. */
+export const keepUnshown = (state, unshown) => ({ ...state, waiting: unshown.map((i) => ({ ...i, tries: (i.tries ?? 0) + 1 })).filter((i) => i.tries < TRIES) });
+
+/** At most three notifications a pass; more become one that counts them and stands for all of them (`covers`). */
+export const bundle = (send) => (send.length <= 3 ? send : [{ id: 'many', covers: send, title: `${send.length} things in Unravis need you`, text: line(send.map((i) => i.title.replace(/^(An )?Unravis /u, '')).join('; '), 200), url: null }]);
 
 // Windows PowerShell 5.1 can show a notification without any module. Title, text and link travel as environment variables and are escaped
 // as XML there, so nothing from a pull request title is ever run or read as markup. It stays on screen until dismissed. Setting is empty
