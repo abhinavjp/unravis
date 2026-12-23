@@ -1,4 +1,4 @@
-// Offline tests for tools/release/rc-cadence.mjs (BL-1214): packet shape, the allow-list, every refusal of the steps, freeze and duplicates.
+// Offline tests for tools/release/rc-cadence.mjs (BL-1214, BL-1314): packet shape, the allow-list, every refusal of the steps, freeze and duplicates.
 // Run: node --test tools/release/test-rc-cadence.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
-  GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
+  buildVerifyAheadPacket, queueVerifyAhead, stepVerifyAhead, verifyAheadId, VERIFY_AHEAD_WAIT_MS, GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -164,21 +164,21 @@ test('promote: a commit master already contains is done, also with a stale gate 
   assert.throws(() => parseArgs(['promote-state', '--sha', G, '--tag', 'x;y']), Usage);
 });
 
-test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', () => {
+test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', async () => {
   let t = world({ head: NEXT });
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
   assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), 'no gates against a moved tree');
   t = world({ dirty: ' M a.go' });
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
   t = world();
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-GatesOnly', '-CiWaitMinutes', '60', '-Repo', 'o/r', '-TreeRoot', WT]);
   assert.deepEqual(t.w.froms, ['tooling'], 'the gate runner is the current tooling, the tree is only the content');
   assert.equal(t.w.written.length, 1);
   assert.deepEqual({ ...t.w.written[0], passedAt: undefined }, { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'o/r', passedAt: undefined, tooling: 'e'.repeat(40) });
   for (const code of [7, 1, 2]) {
     t = world({ pwshCode: code });
-    assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), code, `exit ${code} is passed through`);
+    assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), code, `exit ${code} is passed through`);
     assert.equal(t.w.written, undefined, `exit ${code}: no pass recorded`);
   }
   assert.ok(!/-NoUserVisibleChange|-DryRun|-SkipNotesCheck|-NoMerge/u.test(JSON.stringify(t.calls)), 'no way to loosen a gate');
@@ -822,4 +822,80 @@ test('an old installed slot cannot read a superseded packet as open: it is also 
       completedAt: '2026-12-22T00:00:00Z', supersededAt: '2026-12-22T00:00:00Z', superseded: { step: 'promote', exitCode: 7 } }));
     assert.deepEqual(activeRcPackets(dir), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead packet: valid for the factory, one try, not an rc packet (BL-1314)', () => {
+  const packet = buildVerifyAheadPacket({ sha: G, repo: 'o/r', workTree: WT });
+  assert.deepEqual(validatePacket(packet), []);
+  assert.equal(packet.tooling, 'runtime', 'the current tooling runs it, as it does the gates');
+  assert.equal(packet.steps[0].maxAttempts, 1);
+  assert.equal(parseArgs(packet.steps[0].command.slice(2)).verb, 'verify-ahead');
+  const dir = tmp();
+  try {
+    fs.mkdirSync(path.join(dir, packet.id));
+    fs.writeFileSync(path.join(dir, packet.id, 'packet.json'), JSON.stringify(packet));
+    assert.deepEqual(activeRcPackets(dir), [], 'an open pass never counts as an open release');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead: queued only after the gates pass is recorded, and no failure of it fails the gates', async () => {
+  const t = world(); const seen = [];
+  t.deps.queueVerifyAhead = async (o) => { seen.push([o, t.w.written?.length]); return 'started'; };
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.deepEqual(seen, [[{ sha: G, repo: 'o/r' }, 1]]);
+  t.deps.queueVerifyAhead = async () => { throw new Error('disk full'); };
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.match(t.logs.at(-1), /not queued \(disk full\)/u);
+  for (const over of [{ pwshCode: 7 }, { dirty: ' M a.go' }]) {
+    const f = world(over); let n = 0;
+    f.deps.queueVerifyAhead = async () => { n++; };
+    assert.notEqual(await stepGates({ '--sha': G, repo: 'o/r' }, f.deps), 0);
+    assert.equal(n, 0, 'no pass, no head start');
+  }
+});
+
+test('verify-ahead: the packet is added once per commit; a start that fails is left to the pulse', async () => {
+  const stateDir = tmp();
+  try {
+    const added = [];
+    const lib = (start) => async () => ({ addPacket: (dir, p) => { added.push(p.id); fs.mkdirSync(path.join(dir, p.id), { recursive: true }); }, advanceNow: start });
+    const o = { sha: G, repo: 'o/r', workTree: WT, stateDir };
+    assert.match(await queueVerifyAhead(o, lib(async () => { throw new Error('lock'); })), /not started yet \(lock\)/u);
+    assert.match(await queueVerifyAhead(o, lib(async () => ({}))), /already there/u);
+    assert.deepEqual(added, [verifyAheadId(G)]);
+  } finally { fs.rmSync(stateDir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead step: only the record of this commit with both checks ok is a pass; exit 0 of the script is not', () => {
+  const ok = { g: G, finalTree: 'f'.repeat(40), completeness: { ok: true }, click: { ok: true }, totalSeconds: 1500 };
+  const run = (record, pwshCode = 0) => {
+    const t = world({ pwshCode }); t.deps.readVerifyAhead = () => record;
+    assert.equal(stepVerifyAhead({ '--sha': G, repo: 'o/r' }, t.deps), 0, 'never a failed step');
+    return { said: JSON.parse(t.logs.at(-1)), t };
+  };
+  const good = run(ok);
+  assert.equal(good.said.verifyAhead, 'ran-pass');
+  assert.deepEqual(good.t.calls[0], ['pwsh', 'tools/release/Invoke-VerifyAhead.ps1', '-Repo', 'o/r', '-RepoFolder', good.t.deps.toolingRoot, '-Commit', G]);
+  assert.deepEqual(good.t.w.froms, ['tooling']);
+  assert.equal(run(null).said.verifyAhead, 'not-run');
+  assert.equal(run({ ...ok, g: NEXT }).said.verifyAhead, 'not-run', 'another commit\'s pass says nothing about this one');
+  const bad = run({ ...ok, click: { ok: false, message: 'button X' } }, 1).said;
+  assert.deepEqual([bad.verifyAhead, bad.message], ['ran-fail', 'button X']);
+});
+
+test('release: waits for a running verify-ahead of its commit, within a limit, and for nothing else', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const run = (step) => {
+    const t = world(); let clock = 0; let slept = 0;
+    t.deps.now = () => clock;
+    t.deps.sleep = (ms) => { clock += ms; slept++; };
+    t.deps.verifyAheadStep = (sha) => { assert.equal(sha, G); return step(slept); };
+    assert.equal(stepRelease(o, t.deps), 0);
+    assert.ok(t.calls.some((c) => c[0] === 'pwsh' && c[1] === 'tools/release/Release.ps1'), 'the release always runs');
+    return { slept, clock };
+  };
+  assert.equal(run(() => null).slept, 0);
+  for (const status of ['pending', 'done', 'escalated']) assert.equal(run(() => ({ status })).slept, 0, status);
+  assert.equal(run((n) => ({ status: n < 3 ? 'running' : 'done' })).slept, 3);
+  assert.equal(run(() => ({ status: 'running' })).clock, VERIFY_AHEAD_WAIT_MS);
 });
