@@ -10,7 +10,7 @@ import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
 import { git } from './lib/repository.mjs';
-import { specEnv, specEvidence, tailOf, testVerdicts } from './lib/specs.mjs';
+import { GO_TIMEOUT_SECONDS, SPEC_TIMEOUT_SECONDS, TIMED_OUT, specEnv, specEvidence, tailOf, testVerdicts } from './lib/specs.mjs';
 
 const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const spec = 'tools/e2e/specs/flow.spec.ts';
@@ -89,7 +89,7 @@ assert.equal(matchRule(await evaluate({
   ...clean, [BACKLOG]: clean[BACKLOG].replace('Demo-only-verified', 'NOT live-verified'),
 }), 'R1').length, 1);
 assert.equal(matchRule(await evaluate({ ...clean, [spec]: 'test("BL-20", () => {});' }), 'R4').length, 1);
-assert.equal(matchRule(await evaluate(clean, { verdicts: new Map([['BL-2', 'timed out after 90 seconds']]) }), 'R4').length, 1);
+assert.equal(matchRule(await evaluate(clean, { verdicts: new Map([['BL-2', TIMED_OUT]]) }), 'R4').length, 1);
 
 const registrationCases = {
   [routeFile]: [
@@ -146,7 +146,9 @@ const goItem = parseBacklog('- [x] **BL-2** Test: ' + goSpec)[0];
 const goPlan = specEvidence(goItem, () => [
   '// BL-2', 'func TestBL2Flow(t *testing.T) {}', 'func TestBL20Flow(t *testing.T) {}',
 ].join('\r\n'));
-assert.deepEqual(goPlan.args, ['test', '-json', '-count=1', './internal/server', '-run', '^(TestBL2Flow)$', '-timeout', '90s']);
+assert.deepEqual(goPlan.args, ['test', '-json', '-count=1', './internal/server', '-run', '^(TestBL2Flow)$', '-timeout', GO_TIMEOUT_SECONDS + 's']);
+// BBST-1 alone needs 52 s on a quiet PC (rc.99 stopped on a 90 s limit), and Go must report its own hang before the outer kill.
+assert(SPEC_TIMEOUT_SECONDS >= 300 && GO_TIMEOUT_SECONDS < SPEC_TIMEOUT_SECONDS);
 const pwPlan = specEvidence(parseBacklog(valid)[0], (file) => files[file]);
 assert.deepEqual(pwPlan.args.slice(0, 3), ['test', '--config', 'playwright.config.ts']);
 assert(new RegExp(pwPlan.args[3]).test('D:\\folder\\tools\\e2e\\specs\\flow.spec.ts'));
@@ -211,6 +213,14 @@ try {
   assert.equal(recorded.get('BL-2'), 'passed');
   assert.deepEqual(recorded.evidence.passedOnRetry, [{ id: 'BL-2', firstFailure: 'failed', tail: 'line1\nline2' }]);
   assert.equal(once.length, 0);
+  // A timeout gets the same one retry (rc.99 stopped on a single one after its promotion); timing out twice stays an open question.
+  const slow = [{ verdict: TIMED_OUT, tail: 'ok 11' }, 'passed'];
+  const slowRun = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'slow-cache.json'), runner: () => slow.shift() });
+  assert.equal(slowRun.get('BL-2'), 'passed');
+  assert.deepEqual(slowRun.evidence.passedOnRetry, [{ id: 'BL-2', firstFailure: TIMED_OUT, tail: 'ok 11' }]);
+  let hangs = 0;
+  const hung = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'hung-cache.json'), runner: () => { hangs++; return { verdict: TIMED_OUT }; } });
+  assert.deepEqual([hung.get('BL-2'), hangs], [TIMED_OUT, 2]);
   // Systemic: more than 5 failures together are not retried individually and report an environment cause.
   const many = Array.from({ length: 6 }, (_, index) => ['BL-' + (10 + index), pwPlan]);
   let runs = 0;

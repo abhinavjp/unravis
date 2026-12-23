@@ -7,7 +7,11 @@ import { dirname, join, posix } from 'node:path';
 import { escapeRegExp, mentions, specKind } from './backlog.mjs';
 
 export const cacheFile = join(tmpdir(), 'unravis-completeness-cache.json');
-const TIMEOUT = 90_000;
+// One named spec file can hold a dozen browser tests: BBST-1 needs 52 s on a quiet PC and went over the old 90 s limit on a busy one, which
+// stopped rc.99 after its promotion. The limit is for a hang, not for speed. Go gets less, so its own report (which test hung) comes first.
+export const SPEC_TIMEOUT_SECONDS = 300;
+export const GO_TIMEOUT_SECONDS = 240;
+export const TIMED_OUT = `timed out after ${SPEC_TIMEOUT_SECONDS} seconds`;
 
 // annotated: also accept a Test function whose own doc comment (the // lines directly above it) names the ID.
 function goPlan(file, id, content, annotated = false) {
@@ -18,7 +22,7 @@ function goPlan(file, id, content, annotated = false) {
   if (!names.length) return undefined;
   const folder = posix.dirname(file);
   return { file, names, args: ['test', '-json', '-count=1', folder === '.' ? '.' : './' + folder,
-    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', '90s'] };
+    '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', GO_TIMEOUT_SECONDS + 's'] };
 }
 
 export function specEvidence(item, read, files = []) {
@@ -129,14 +133,14 @@ export function runNamedSpecDetailed(plan, root) {
   }
   if (plan.kind === 'go') return runGoSpecs(plan, root);
   const result = spawnSync(command, args, { ...spawnOptions(cwd), windowsHide: true });
-  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: TIMED_OUT, tail: tailOf(result.stderr) || tailOf(result.stdout) };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   if (result.status !== 0) return { verdict: 'failed', tail: tailOf(result.stderr) || tailOf(result.stdout) };
   return { verdict: 'passed' };
 }
 
 const spawnOptions = (cwd) => ({
-  cwd, timeout: TIMEOUT, stdio: ['ignore', 'pipe', 'pipe'],
+  cwd, timeout: SPEC_TIMEOUT_SECONDS * 1000, stdio: ['ignore', 'pipe', 'pipe'],
   encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: specEnv(process.env),
 });
 
@@ -150,7 +154,7 @@ function applicableFiles(folderArg, root) {
 
 function runGoSpec(spec, root) {
   const result = spawnSync('go', spec.args, { ...spawnOptions(root), windowsHide: true });
-  if (result.error?.code === 'ETIMEDOUT') return { verdict: 'timed out after 90 seconds' };
+  if (result.error?.code === 'ETIMEDOUT') return { verdict: TIMED_OUT, tail: tailOf(result.stderr) || tailOf(goOutput(result.stdout)) };
   if (result.error) return { verdict: 'runner unavailable (' + result.error.code + ')' };
   const tail = () => tailOf(result.stderr) || tailOf(goOutput(result.stdout));
   if (result.status !== 0) return { verdict: 'failed', tail: tail() };
@@ -197,7 +201,8 @@ export function runNamedSpec(plan, root) {
 }
 
 const normalize = (run) => (typeof run === 'string' ? { verdict: run } : run);
-const retryable = (run) => run.verdict === 'failed' || run.verdict === 'did not pass every named test';
+// A timeout is as often the busy PC as the test, so it gets the same single retry; a second one is an open question like any failure.
+const retryable = (run) => run.verdict === TIMED_OUT || run.verdict === 'failed' || run.verdict === 'did not pass every named test';
 const withTail = (run) => run.verdict + (run.tail ? '\n' + run.tail.split('\n').map((line) => '  | ' + line).join('\n') : '');
 
 function commonFirstLine(runs) {
