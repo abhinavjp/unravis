@@ -27,8 +27,10 @@ function goPlan(file, id, content, annotated = false) {
 }
 
 // onlyInComments: a title may be built in a variable, so this looks at all code instead of parsing titles.
+// Strings are matched first and kept: a route such as '**/api/*' does not open a comment.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
 function onlyInComments(content, id) {
-  return !mentions(content.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1'), id);
+  return !mentions(content.replaceAll('\r\n', '\n').replace(STRING_OR_COMMENT, (_, string) => string ?? ''), id);
 }
 
 export function specEvidence(item, read, files = []) {

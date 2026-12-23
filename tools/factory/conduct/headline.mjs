@@ -129,7 +129,11 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
   } catch { /* unknown */ }
   const fresh = now - Date.parse(escalation?.generatedAt) <= HOUR && Array.isArray(escalation.open);
   const packets = fresh ? escalation.open.filter((e) => RELEASE_CLASSES.has(e.class) || /(?:^|:)rc-\d/u.test(e.id ?? ''))
-    .map((e) => (RELEASE_CLASSES.has(e.class) && e.evidence?.[0] ? short(e.evidence[0], 160) : short(e.id, 80))) : null;
+    .map((e) => {
+      // A standing release puts its cause class first (release-stall.mjs); the reason a reader needs comes after it.
+      const reason = RELEASE_CLASSES.has(e.class) ? e.evidence?.find((x) => !/^cause class:/u.test(x)) : null;
+      return reason ? short(reason, 160) : short(e.id, 80);
+    }) : null;
   const neck = bottleneck({ develop, slot, packets, load, checks, hosted, stuck });
   const lines = [];
   const add = (label, text) => lines.push({ label, text });

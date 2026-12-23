@@ -162,6 +162,8 @@ for (const comment of ['// BL-2: opens', '/* BL-2 */', 'const url = "http://x"; 
 }
 assert.equal(titled('// BL-2\nconst title = `BL-2: ${size}`;\ntest(title, () => {});'), undefined);
 assert.equal(titled('test("opens", { tag: "@BL-2" }, () => {});'), undefined);
+assert.equal(titled("page.route('**/api/*', stop);\ntest('BL-2: opens', () => {});\npage.route('**/x', stop);"), undefined);
+assert.match(titled("// don't stop\n// BL-2\ntest('opens', () => {});") ?? '', /only in a comment/);
 
 const root = mkdtempSync(join(tmpdir(), 'unravis-completeness-test-'));
 const put = (path, data) => {

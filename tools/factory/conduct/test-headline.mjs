@@ -104,7 +104,7 @@ test('the section reads a failed slot without the crash text, and drops an old o
   slot(HOUR);
   assert.equal(run().lines[0].text, 'Bottleneck: the last release slot failed: scope could not run');
   const stalled = headline({ dir, slotFile, now, pulls: [], runs: [], escalation: { generatedAt: iso(now), open: [
-    { id: 'rcstall:age', class: 'release-stalled', evidence: ['no release for 13 hours'] }] } });
+    { id: 'rcstall:age', class: 'release-stalled', evidence: ['cause class: approval-dependent', 'no release for 13 hours', 'last tag v0.1.0-rc.99'] }] } });
   assert.equal(stalled.bottleneck.text, 'a release step stopped: no release for 13 hours.');
   const person = headline({ dir, slotFile, now, pulls: [], runs: [], escalation: { generatedAt: iso(now), open: [{ id: 'release:0.1.0-rc.99', class: 'release-needs-person' }] } });
   assert.equal(person.bottleneck.text, 'a release step stopped: release:0.1.0-rc.99.');

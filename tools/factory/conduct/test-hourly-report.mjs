@@ -149,7 +149,8 @@ test('a stopped merge packet of a merged pull request is not listed', async (t) 
 });
 
 test('the owner is notified once for a new bottleneck, and not for what the watchdog already told', async (t) => {
-  const record = (key) => ({ bottleneck: { key, text: 'because' } });
+  const states = { develop: 'broken', unknown: 'unknown' };
+  const record = (key, develop = states[key] ?? 'green') => ({ develop, bottleneck: { key, text: 'because' } });
   assert.equal(reportNotice(record('develop'), record('queue')).title, 'Unravis: develop is broken');
   assert.equal(reportNotice(record('queue'), null).text, 'because');
   for (const [key, before] of [['queue', 'queue'], ['none', 'queue'], ['unknown', 'queue'], ['release', 'queue'], ['red', 'queue']]) {
@@ -158,13 +159,16 @@ test('the owner is notified once for a new bottleneck, and not for what the watc
   const tell = (keys) => {
     let before = null, told = 0;
     keys.forEach((key, i) => {
-      const next = { ...record(key), generatedAt: new Date(now + i * 3_600_000).toISOString() };
+      const next = { ...record(...[key].flat()), generatedAt: new Date(now + i * 3_600_000).toISOString() };
       if (reportNotice(next, before)) told += 1;
       before = JSON.parse(JSON.stringify(next));
     });
     return told;
   };
   assert.equal(tell(['develop', 'unknown', 'develop', 'unknown', 'develop']), 1, 'an unreadable hour does not repeat a notice');
+  assert.equal(tell(['develop', ['unknown', 'green'], 'develop']), 2, 'green develop, unnamed bottleneck: the next break is new');
+  assert.equal(tell(['develop', ['queue', 'unknown'], 'develop']), 2, 'develop could not be read in between: the same break');
+  assert.equal(reportNotice(record('develop'), { bottleneck: { key: 'develop' } }), null, 'a report from before develop was remembered');
   assert.equal(tell(['queue', 'pc', 'queue', 'pc', 'queue']), 2, 'two that take turns are told once each');
   assert.equal(tell(['develop', 'none', 'develop']), 2, 'a develop that broke again is told again');
   assert.equal(tell(['queue', 'none', 'none', 'none', 'none', 'none', 'none', 'queue']), 2, 'told again after six hours');
@@ -173,4 +177,16 @@ test('the owner is notified once for a new bottleneck, and not for what the watc
   const shown = [];
   await main(['--write', '--root', root], { env, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
   assert.ok(shown.length <= 1);
+});
+
+test('what was told is kept in the written report, so the next hour knows it', async (t) => {
+  const { root, env } = fixture(t);
+  const broken = async (command, args) => (args[0] === 'run' && args[1] === 'list'
+    ? JSON.stringify([{ workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'failure', headSha: TIP, createdAt: new Date(now - HOUR).toISOString(), url: 'https://example.test/run' }])
+    : run(command, args));
+  const first = await writeReport({ root, env, now, run: broken });
+  assert.equal(first.notice.title, 'Unravis: develop is broken');
+  const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
+  assert.deepEqual([saved.told, saved.lastDevelop], [{ develop: new Date(now).toISOString() }, 'broken']);
+  assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
 });

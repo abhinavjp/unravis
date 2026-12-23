@@ -352,9 +352,14 @@ export function reportNotice(record, previous) {
   // An hour that could not be read changes nothing: the last known bottleneck still counts.
   const last = previous?.lastBottleneck ?? previous?.bottleneck?.key;
   record.lastBottleneck = key === 'unknown' ? last : key;
+  // Develop is remembered on its own: it can be read as green in an hour whose bottleneck could not be named.
+  const develop = previous?.lastDevelop ?? previous?.develop ?? (last === 'develop' ? 'broken' : 'unknown');
+  record.lastDevelop = ['green', 'broken'].includes(record.develop) ? record.develop : develop;
   record.told = { ...previous?.told };
-  if (['none', 'unknown', 'release', 'red'].includes(key) || last === key) return null;
-  // Two bottlenecks that take turns are told once each, not every hour. A develop that broke again is always told.
+  if (['none', 'unknown', 'release', 'red'].includes(key)) return null;
+  // A develop that broke again is always told.
+  if (key === 'develop' ? develop === 'broken' : last === key) return null;
+  // Two bottlenecks that take turns are told once each, not every hour.
   if (key !== 'develop' && now - Date.parse(record.told[key]) < RETELL_MS) return null;
   record.told[key] = record.generatedAt;
   return { title: key === 'develop' ? 'Unravis: develop is broken' : 'Unravis: new bottleneck', text: clean(text, 200), url: null };
