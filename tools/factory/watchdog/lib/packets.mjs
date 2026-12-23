@@ -436,10 +436,10 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
   const rows = [];
   const actions = [];
   runtimeRoot ??= runtimeRootFor(packetsDir);
-  // Product packets first: they claim the AI worker slots before engineering-enablement ones. Within a lane, by id.
-  const laneOf = (id) => readJson(path.join(packetsDir, id, 'packet.json'))?.lane ?? 'product';
-  const ids = listPackets(packetsDir).map((id) => ({ id, lane: laneOf(id) }))
-    .sort((a, b) => (a.lane === b.lane ? a.id.localeCompare(b.id) : a.lane === 'product' ? -1 : 1)).map((entry) => entry.id);
+  // A release goes first, then product packets: they claim the AI worker slots before engineering-enablement ones. Then by id.
+  const rankOf = (id) => { const p = readJson(path.join(packetsDir, id, 'packet.json')); return p?.rcCadence ? 0 : (p?.lane ?? 'product') === 'product' ? 1 : 2; };
+  const ids = listPackets(packetsDir).map((id) => ({ id, rank: rankOf(id) }))
+    .sort((a, b) => a.rank - b.rank || a.id.localeCompare(b.id)).map((entry) => entry.id);
   // AI worker slots: a headless AI step starts only while fewer than ai.maxConcurrent (default 1) run, across all packets.
   const slots = { max: Number.isSafeInteger(ai?.maxConcurrent) && ai.maxConcurrent > 0 ? ai.maxConcurrent : 1, used: 0 };
   for (const id of ids) {

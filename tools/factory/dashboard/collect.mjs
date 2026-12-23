@@ -19,8 +19,10 @@ import { ATTEMPT_DELAYS } from '../watchdog/lib/episodes.mjs';
 import { listPackets } from '../watchdog/lib/packets.mjs';
 import { parseBacklogText } from '../../requirements/lib/sources.mjs';
 import { activeRcPackets } from '../../release/rc-cadence.mjs';
-import { deferralOf } from '../queue.mjs';
+import { deferralOf, parseDependencies } from '../queue.mjs';
 import { listItems, readState } from '../lib/state.mjs';
+import { classify } from '../lib/priority.mjs';
+import { parseBacklog } from '../../completeness/lib/backlog.mjs';
 import { isDone, readClosed } from '../lib/derived-done.mjs';
 import { hsState, probeHttp, readBuildInfo } from './homestretch.mjs';
 
@@ -784,15 +786,17 @@ async function backlog(ctx) {
   // An open item that a develop commit names is built but not yet ticked (the owner rule ticks only after a live-data check).
   const named = new Set((await ctx.git(['log', 'origin/develop', '-E', '--grep=BL-[0-9]', '--format=%s %b'])).match(/\bBL-\d+[a-z]?\b/gu) ?? []);
   const deferred = (i) => /deferred/iu.test(i.section);
+  const tiers = classify(parseBacklog(text), { text, dependsOn: parseDependencies });
+  const tier = (i) => tiers.get(i.id)?.tier ?? 3;
   const tally = {}; const open = {};
   for (const p of ['Must', 'Should']) {
     const of = items.filter((i) => i.priority === p);
     const waiting = of.filter((i) => i.mark === ' ');
     tally[p] = { total: of.length, done: of.filter((i) => i.mark === 'x' || i.mark === 'X').length, partial: of.filter((i) => i.mark === '~').length,
       open: waiting.length, built: waiting.filter((i) => named.has(i.id)).length, deferred: waiting.filter(deferred).length, blocked: waiting.filter((i) => !deferred(i) && BLOCKED_TEXT.test(i.text)).length };
-    // Remaining work first: not built, not deferred, in file order (the file is the priority order the owner keeps).
-    open[p] = waiting.filter((i) => !deferred(i)).sort((a, b) => Number(named.has(a.id)) - Number(named.has(b.id)) || a.line - b.line).slice(0, p === 'Must' ? 20 : 12).map((i) => ({
-      id: safe(i.id, 20), text: plain(i.text, 120), section: safe(i.section, 60), line: i.line, built: named.has(i.id), health: BLOCKED_TEXT.test(i.text) ? 'blocked' : 'healthy' }));
+    // Remaining work first: not built, not deferred, most urgent tier first (tools/factory/lib/priority.mjs), then file order.
+    open[p] = waiting.filter((i) => !deferred(i)).sort((a, b) => Number(named.has(a.id)) - Number(named.has(b.id)) || tier(a) - tier(b) || a.line - b.line).slice(0, p === 'Must' ? 20 : 12).map((i) => ({
+      id: safe(i.id, 20), text: plain(i.text, 120), section: safe(i.section, 60), line: i.line, tier: tier(i), built: named.has(i.id), health: BLOCKED_TEXT.test(i.text) ? 'blocked' : 'healthy' }));
   }
   // Every open Must whose text says it waits on something (the tally's own rule), not only the first 20 open items.
   const mustBlocked = items.filter((i) => i.priority === 'Must' && i.mark === ' ' && !deferred(i) && BLOCKED_TEXT.test(i.text)).map((i) => ({ id: safe(i.id, 20), text: plain(i.text, 160) }));
