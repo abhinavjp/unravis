@@ -796,8 +796,11 @@ func bbSeriesUnit(key string) string {
 		return "ms"
 	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
 		return "us"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec":
+	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
+		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec":
 		return "sec"
+	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size":
+		return "bytes"
 	}
 	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
 	switch {

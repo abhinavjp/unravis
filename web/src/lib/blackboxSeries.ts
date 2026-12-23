@@ -239,7 +239,13 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   latest_fork_usec: 'Redis last fork time', rdb_changes_since_last_save: 'Redis changes not yet saved', rdb_bgsave_in_progress: 'Redis save running',
   aof_enabled: 'Redis write log on', aof_rewrite_in_progress: 'Redis log rewrite running', loading: 'Redis loading data',
   connected_slaves: 'Redis copies connected', master_link_down_since_seconds: 'Redis link down for', master_repl_offset: 'Redis copy position',
-  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)'
+  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)',
+  total_system_memory: 'Redis machine memory', used_memory_lua: 'Redis script memory', used_memory_dataset: 'Redis data memory',
+  mem_not_counted_for_evict: 'Redis memory outside the limit', rdb_saves: 'Redis saves made', rdb_last_save_age_sec: 'Redis time since last save',
+  rdb_last_bgsave_time_sec: 'Redis last save took', rdb_last_cow_size: 'Redis memory copied by last save',
+  aof_current_size: 'Redis write log size', aof_base_size: 'Redis write log size after rewrite', aof_last_rewrite_time_sec: 'Redis last log rewrite took',
+  aof_delayed_fsync: 'Redis delayed disk writes', total_error_replies: 'Redis errors returned', total_forks: 'Redis process copies made',
+  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on'
 
 };
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];

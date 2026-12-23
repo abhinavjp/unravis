@@ -43,13 +43,31 @@ var InfoNumbers = []string{
 	"expired_keys", "evicted_keys", "keyspace_hits", "keyspace_misses", "latest_fork_usec",
 	"rdb_changes_since_last_save", "rdb_bgsave_in_progress", "aof_enabled", "aof_rewrite_in_progress", "loading",
 	"connected_slaves", "master_link_down_since_seconds", "master_repl_offset", "used_cpu_sys", "used_cpu_user",
+	// Settings, persistence and error figures (BL-796). INFO already carries them, so no new command is sent.
+	"total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict",
+	"rdb_saves", "rdb_last_bgsave_time_sec", "rdb_last_cow_size", "aof_current_size", "aof_base_size",
+	"aof_last_rewrite_time_sec", "aof_delayed_fsync", "total_error_replies", "total_forks", "sync_full", "sync_partial_err",
+	"cluster_enabled", RedisLastSaveAge,
+}
+
+// RedisLastSaveAge is worked out from two INFO fields (the server's clock and the time of the last good save), so the
+// figure does not depend on the recorder's clock.
+const RedisLastSaveAge = "rdb_last_save_age_sec"
+
+func lastSaveAge(info map[string]string) (float64, bool) {
+	now, err1 := strconv.ParseInt(strings.TrimSpace(info["server_time_usec"]), 10, 64)
+	at, err2 := strconv.ParseInt(strings.TrimSpace(info["rdb_last_save_time"]), 10, 64)
+	if err1 != nil || err2 != nil || at <= 0 || now/1_000_000 < at {
+		return 0, false
+	}
+	return float64(now/1_000_000 - at), true
 }
 
 // InfoWords are the INFO fields kept as short fixed words. garnet_version and valkey_version are the server-section
 // version fields of Garnet and Valkey (see Flavour); each is absent on the other servers.
 var InfoWords = []string{
 	"redis_version", "role", "rdb_last_bgsave_status", "aof_last_write_status", "aof_last_bgrewrite_status", "master_link_status",
-	"garnet_version", "valkey_version",
+	"garnet_version", "valkey_version", "maxmemory_policy",
 }
 
 // Server flavours (research C25 / F5): which server answered INFO, read from its server section.
@@ -107,11 +125,20 @@ var wordRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,32}$`)
 // Numbers picks the fixed numeric fields that are present and parse.
 func Numbers(info map[string]string) map[string]float64 {
 	out := map[string]float64{}
+	if age, ok := lastSaveAge(info); ok {
+		out[RedisLastSaveAge] = age
+	}
 	for _, k := range InfoNumbers {
 		if v, ok := info[k]; ok {
 			if f, err := strconv.ParseFloat(strings.TrimSpace(v), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
 				out[k] = f
 			}
+		}
+	}
+	// Redis answers -1 for "this never happened": that is no measurement, so it is left out.
+	for _, k := range []string{"rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec"} {
+		if out[k] < 0 {
+			delete(out, k)
 		}
 	}
 	return out
