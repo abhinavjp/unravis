@@ -832,7 +832,7 @@ function work(ctx) {
       if (now - ms(progress.supersededAt) > DAY) continue;
       const sp = progress.superseded ?? {};
       packets.push({ id: safe(id, 60), title: safe(packet.title ?? id, 80), step: safe(sp.step ?? 'promote', 40), done: steps.filter((s) => s.status === 'done').length, steps: steps.length,
-        status: 'superseded', needs: null, requires: [], reason: safe(`${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
+        status: 'superseded', needs: null, requires: [], reason: safe(sp.exitCode === undefined && sp.reason ? sp.reason : `${sp.step ?? 'step'} refused with exit ${sp.exitCode ?? '?'}: ${sp.tail ?? ''}`, 140), health: 'blocked' });
       continue;
     }
     const at = steps.find((s) => s.status === 'escalated') ?? steps.find((s) => s.status !== 'done') ?? null;

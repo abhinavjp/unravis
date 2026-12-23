@@ -140,7 +140,9 @@ function notRunning(dir) {
   if (fs.existsSync(path.join(dir, 'stop'))) return 'it was stopped';
   if (!fs.existsSync(path.join(dir, 'progress.json'))) return null; // the runner has not looked at it yet
   try {
-    const stuck = Object.entries(json('progress.json').steps ?? {}).find(([, step]) => step.status === 'escalated');
+    const progress = json('progress.json');
+    if (progress.supersededAt) return progress.superseded?.reason ?? 'it was replaced';
+    const stuck = Object.entries(progress.steps ?? {}).find(([, step]) => step.status === 'escalated');
     return stuck ? `step ${stuck[0]} waits for a person: ${stuck[1].reason}` : null;
   } catch { return 'its progress.json cannot be read'; }
 }

@@ -24,11 +24,15 @@ export function slotAlerts(status, now) {
   return [{ id: `slot:${status.gSha ?? ''}:${reason}`, title: 'Unravis release did not go out', text: reason || 'The release slot failed.', url: null }];
 }
 
+const EPISODE_TITLES = {
+  'packet-escalated': 'An Unravis Factory job stopped', 'release-stalled': 'Unravis releases are standing still',
+  'release-needs-person': 'An Unravis release needs a person',
+};
 /** Open watchdog episodes that wait for a person. `since` is part of the id, so an episode that closed and came back is told again. */
 export function episodeAlerts(open, now) {
-  return open.filter((e) => ['packet-escalated', 'release-stalled'].includes(e.class) && recent(e.since, now)).map((e) => ({
-    id: `${e.id}@${e.since}`, title: e.class === 'packet-escalated' ? 'An Unravis Factory job stopped' : 'Unravis releases are standing still',
-    text: line(`${e.id.replace(/^(packet|rcstall):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
+  return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && recent(e.since, now)).map((e) => ({
+    id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class],
+    text: line(`${e.id.replace(/^(packet|rcstall|release):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
   }));
 }
 

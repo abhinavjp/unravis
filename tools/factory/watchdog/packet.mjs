@@ -62,7 +62,7 @@ export async function main(args, { print = console.log, env = process.env } = {}
     if (slotNote) for (const p of out) p.reinstallNeeded = slotNote;
     if (slotNote && !values.json) print(slotNote);
     if (values.json) print(JSON.stringify(out));
-    else for (const p of out) print(`${p.id}${p.completedAt && !p.supersededAt ? ` (complete ${p.completedAt})` : ''}${p.supersededAt ? ` (SUPERSEDED ${p.supersededAt} by ${p.superseded?.by ?? '?'}: ${p.superseded?.step ?? 'step'} refused with exit ${p.superseded?.exitCode ?? '?'}, old sha ${String(p.superseded?.sha ?? '?').slice(0, 7)}; nothing was changed in the repository)` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
+    else for (const p of out) print(`${p.id}${p.completedAt && !p.supersededAt ? ` (complete ${p.completedAt})` : ''}${p.supersededAt ? ` (SUPERSEDED ${p.supersededAt} by ${p.superseded?.by ?? '?'}: ${p.superseded?.exitCode === undefined && p.superseded?.reason ? p.superseded.reason : `${p.superseded?.step ?? 'step'} refused with exit ${p.superseded?.exitCode ?? '?'}, old sha ${String(p.superseded?.sha ?? '?').slice(0, 7)}`}; nothing was changed in the repository)` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
     return 0;
   }
   if ((verb === 'complete' || verb === 'retry') && a && b) {
