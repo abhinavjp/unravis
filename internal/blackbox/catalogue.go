@@ -38,6 +38,8 @@ type CollectorInfo struct {
 	Load  string `json:"load"`
 	// Needs says what the source needs beyond the recorder's own rights ("" when nothing).
 	Needs string `json:"needs,omitempty"`
+	// DefaultOff means it runs only when "collectors" switches it on.
+	DefaultOff bool `json:"defaultOff,omitempty"`
 	// Always means it cannot be switched off: it is part of the recorder's own health picture.
 	Always bool `json:"always,omitempty"`
 	// Class is the collection class of docs/blackbox/collection-expectations.json the doctor reports the group under.
@@ -65,6 +67,7 @@ var catalogue = []CollectorInfo{
 	{ID: "host.dumps", Class: ClassHostFiles, Kind: KindPath, Title: "Crash dump list", Group: "dumps", Load: LoadLight},
 	{ID: "proc.top10", Class: ClassProcess, Kind: KindCounter, Title: "Processor and memory of watched programs", Group: "proc10", Load: LoadLight},
 	{ID: "proc.io", Class: ClassProcess, Kind: KindCounter, Title: "Disk and memory use of watched programs", Group: "procIO", Load: LoadLight},
+	{ID: "proc.netcore", Class: ClassProcess, Kind: KindCommand, Title: ".NET Core and ASP.NET Core counters of watched programs (off until switched on)", Group: netCoreGroupName, Load: LoadLight, DefaultOff: true, Needs: "a watched .NET Core or .NET 5+ program whose diagnostic port the recorder may open"},
 	{ID: "web.http", Class: ClassIISWeb, Kind: KindCounter, Title: "HTTP request queues", Group: "http", Load: LoadLight},
 	{ID: "web.iis", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites and app pools", Group: "iis", Load: LoadLight},
 	{ID: "web.httperr", Class: ClassIISWeb, Kind: KindFile, Title: "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)", Group: "httpErr", Load: LoadLight, Needs: "read access to the HTTPERR log folder"},
@@ -149,7 +152,8 @@ func (c Config) CollectorOn(id string) bool {
 	if s, ok := c.Collectors[id]; ok && s.On != nil {
 		return *s.On
 	}
-	return true
+	info, _ := LookupCollector(id)
+	return !info.DefaultOff
 }
 
 // CollectorEvery is how often the collector runs: what "collectors" says, else the collector's own default, else the

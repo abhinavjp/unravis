@@ -439,9 +439,9 @@
       ]
     },
     "73": {
-      "name": ".NET Core and ASP.NET Core counters",
+      "name": ".NET Core and ASP.NET Core counters `proc.netcore`",
       "matrix": [
-        "planned:73"
+        "group:netCore"
       ]
     },
     "74": {

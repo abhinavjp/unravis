@@ -55,6 +55,7 @@ var groupCopiers = map[string]func(src, dst *blackbox.Sample){
 	"httpErr":       func(s, d *blackbox.Sample) { d.HTTPErr = s.HTTPErr },
 	"redisLog":      func(s, d *blackbox.Sample) { d.RedisLog = s.RedisLog },
 	"mongoLog":      func(s, d *blackbox.Sample) { d.MongoLog = s.MongoLog },
+	"netCore":       func(s, d *blackbox.Sample) { d.NetCore = s.NetCore },
 	"iisSites":      func(s, d *blackbox.Sample) { d.IISSites = s.IISSites },
 	"services":      func(s, d *blackbox.Sample) { d.Services = s.Services },
 	"dumps":         func(s, d *blackbox.Sample) { d.Dumps = s.Dumps },

@@ -25,7 +25,6 @@ var plannedCollections = []PlannedInfo{
 	{Row: 64, Title: "Redis on another machine", Source: "Redis"},
 	{Row: 68, Title: "MongoDB on another machine", Source: "MongoDB"},
 	{Row: 72, Title: "API timing per route", Source: "IIS"},
-	{Row: 73, Title: ".NET Core and ASP.NET Core counters", Source: "Processes"},
 	{Row: 90, Title: "Dynamic port range and TIME_WAIT share", Source: "Network"},
 	{Row: 91, Title: "Virtual machine CPU steal", Source: "Machine"},
 	{Row: 92, Title: "Windows Defender performance", Source: "Machine"},

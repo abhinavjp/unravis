@@ -452,6 +452,9 @@ func applyGroup(s *Sample, name string, v any) {
 	case *ServicesGroup:
 		s.Services = block
 		return
+	case *NetCoreGroup:
+		s.NetCore = block
+		return
 	case *IISSitesGroup:
 		s.IISSites = block
 		return
