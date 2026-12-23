@@ -325,6 +325,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case row.Op == "cases.create" || row.Op == "cases.close" || row.Op == "cases.reopen" || row.Op == "import.check" || row.Op == "import.run":
+			// built (BL-954): with no title or case id each is a usage error before any write path or tool
+			if r.OK || r.Error.Code != "INVALID_ARGUMENT" || called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case row.Op == "sources.mongoversions.accept":
 			// built (BL-AUD-061): this handler has no internal door, so the accept answers ENDPOINT_UNAVAILABLE and never reaches a tool
 			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
