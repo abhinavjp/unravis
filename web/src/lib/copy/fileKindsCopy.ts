@@ -16,6 +16,7 @@ export const FILE_KIND_LABELS: Readonly<Record<CatalogKind, string>> = {
   'sql-errorlog': 'SQL Server error log',
   'sql-querystore': 'SQL Server Query Store export',
   'win-events': 'Windows event log',
+  'redis-log': 'Redis server log',
   'app-log': 'App log (log4net, NLog, Serilog or similar)'
 };
 
@@ -41,6 +42,7 @@ export const KIND_READS: Readonly<Record<CatalogKind, string>> = {
   'sql-errorlog': 'SQL Server error log: errors and their severity, failed logins, and disk and deadlock warnings. Each has its time.',
   'sql-querystore': 'SQL Server Query Store export: for each query and plan in each interval, the average duration, CPU and number of runs. It also shows plan changes.',
   'win-events': 'Windows event log: service starts and stops, crashes and warnings, each with its time.',
+  'redis-log': 'Redis server log: starts and stops, background saves, append-only file work and warnings. The log names no computer and writes its local time, so you say which computer wrote it.',
   'app-log': 'App log: the time, level and logger of each entry. This includes log4net text logs where each entry is a few labelled lines (Logger name, Type, Server Time). Unravis reads the file to find out which log program wrote it.'
 };
 
