@@ -67,6 +67,20 @@ test('a standing-still episode behind a cause is told after all when it outlives
   assert.deepEqual(tell(null, T0 + 5 * HOUR), [], 'once');
 });
 
+test('a second standing-still episode does not make a quiet one count as told, and a cause of more than a day does not lose it', () => {
+  const stall = (id, at) => ({ id: `rcstall:${id}`, class: 'release-stalled', since: iso(at), suggestedAction: 'x' });
+  for (const last of [HOUR, 30 * HOUR]) {
+    let state = planAlerts(null, [], T0).state;
+    const tell = (cause, open, at) => { const plan = planAlerts(state, [...(cause ? slotAlerts(slot(), T0) : []), ...episodeAlerts(open, at)], at); state = plan.state; return plan.send.map((i) => i.id.split('@')[0]); };
+    const a = stall('age', T0); const b = stall('packet', T0 + last + HOUR);
+    assert.equal(tell(true, [a], T0).length, 1);
+    assert.deepEqual(tell(true, [a], T0 + last), [], 'behind its cause');
+    assert.deepEqual(tell(false, [a, b], T0 + last + HOUR), [], 'the cause just went away');
+    assert.deepEqual(tell(false, [b], T0 + last + 4 * HOUR), ['rcstall:packet'], 'also when the first one is gone');
+    assert.deepEqual(tell(false, [b], T0 + last + 5 * HOUR), [], 'once');
+  }
+});
+
 test('the first run remembers what is there and tells nothing; a broken state file does the same', () => {
   for (const state of [null, {}, { schema: 1, seen: [] }, { schema: 2, seen: {} }]) {
     const plan = planAlerts(state, slotAlerts(slot(), T0), T0);

@@ -43,6 +43,8 @@ const code = exits.shift() ?? 0; fs.writeFileSync('exits.json', JSON.stringify(e
 console.log('promote exits ' + code); process.exit(code);`);
   s.pass = (now = Date.now(), extra = {}) => advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now, act: true, starts: new Map(), delays: [0, 0, 0], staleMs: 48 * HOUR,
     startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { running: async () => false, probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, ...s.extra }, ...extra });
+  /** A pass every hour, as a running PC makes them more often. Returns the last pass. */
+  s.hourly = async (from, to) => { let last; for (let h = from; h <= to; h++) last = await s.pass(Date.now() + h * HOUR); return last; };
   s.exits = (...codes) => fs.writeFileSync(path.join(s.work, 'exits.json'), JSON.stringify(codes));
   s.progress = (id) => readJson(path.join(s.packetsDir, id, 'progress.json'));
   s.promote = (id) => s.progress(id).steps.promote;
@@ -134,12 +136,23 @@ test('too old and not merged is replaced; still being merged waits', TIMEOUT, as
   assert.equal(s.promote(id).status, 'retry-wait');
   await s.pass(Date.now() + 1000);
   assert.equal(s.asked, 1, 'not asked again before its time');
-  await s.pass(Date.now() + 23 * HOUR);
+  await s.hourly(1, 23);
   assert.equal(s.promote(id).status, 'retry-wait');
-  await s.pass(Date.now() + 25 * HOUR);
+  await s.hourly(24, 26);
   assert.ok(s.progress(id).supersededAt);
   assert.match(s.promote(id).reason, /waited for a day/u);
   assert.equal(s.runs(id), 1);
+});
+
+test('hours in which nobody looked do not count as waiting', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-off';
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1);
+  s.verdict = { verdict: 'wait', reason: 'the checks are still running' };
+  await s.pass();
+  for (const h of [30, 60, 90]) await s.pass(Date.now() + h * HOUR);
+  assert.equal(s.promote(id).status, 'retry-wait');
+  assert.ok(!s.progress(id).supersededAt);
 });
 
 test('an old freeze that is still being merged waits first; merged but not visible never ends in a replacement', TIMEOUT, async (t) => {
@@ -149,7 +162,7 @@ test('an old freeze that is still being merged waits first; merged but not visib
   s.verdict = { verdict: 'wait', reason: 'pull request 5 is merged but master does not show it yet', mergedPull: true };
   await s.pass();
   assert.equal(s.promote(id).status, 'retry-wait');
-  assert.equal(rowsOf(await s.pass(Date.now() + 25 * HOUR), id).length, 1);
+  assert.equal(rowsOf(await s.hourly(1, 25), id).length, 1);
   assert.ok(!s.progress(id).supersededAt);
   assert.match(s.promote(id).reason, /needs a person: a day later still/u);
 });
@@ -246,7 +259,7 @@ test('a person is asked for a changed promotion; unreadable GitHub waits and ask
   s.verdict = { verdict: 'made-up', reason: 'x' };
   await s.pass();
   assert.equal(s.promote('rc-dark').status, 'retry-wait');
-  assert.equal(rowsOf(await s.pass(Date.now() + 25 * HOUR), 'rc-dark').length, 1);
+  assert.equal(rowsOf(await s.hourly(1, 25), 'rc-dark').length, 1);
   assert.equal(s.runs('rc-dark'), 1);
 });
 

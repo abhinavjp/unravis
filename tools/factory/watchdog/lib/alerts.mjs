@@ -31,9 +31,10 @@ const EPISODE_TITLES = {
   'packet-escalated': 'An Unravis Factory job stopped', 'release-stalled': 'Unravis releases are standing still',
   'release-needs-person': 'An Unravis release needs a person',
 };
-/** Open watchdog episodes that wait for a person. `since` is part of the id, so an episode that closed and came back is told again. */
+/** Open watchdog episodes that wait for a person. Releases that stand still count for as long as they do: such an episode may have been kept
+ * quiet behind its cause for longer than a day. `since` is part of the id, so an episode that closed and came back is told again. */
 export function episodeAlerts(open, now) {
-  return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && recent(e.since, now)).map((e) => ({
+  return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && (e.class === 'release-stalled' || recent(e.since, now))).map((e) => ({
     id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class], cause: /^packet:(rc-[\w-]+:[\w-]+)$/u.exec(e.id)?.[1] ?? e.id, since: e.since, symptom: e.class === 'release-stalled',
     text: line(`${e.id.replace(/^(packet|rcstall|release):/u, '')}: ${e.suggestedAction ?? ''}`, 180), url: null,
   }));
@@ -90,6 +91,10 @@ function oneCause(items, seen, now) {
   else if (symptoms.length && !symptoms.some((i) => has(i) && !seen[quiet(i)]) && !symptoms.some((i) => now - Date.parse(seen[quiet(i)]) < QUIET)) {
     send.push(symptoms[0]);
     for (const i of symptoms) delete seen[quiet(i)];
+  } else {
+    // One that appears during that wait was not told either: it waits with the others.
+    const mark = symptoms.map((i) => seen[quiet(i)]).filter(Boolean).sort().at(-1);
+    if (mark) for (const i of symptoms) if (!has(i)) seen[quiet(i)] = mark;
   }
   return send;
 }

@@ -64,12 +64,12 @@ export function promoteState({ sha, repo, tag }, { gh, now = Date.now }) {
     if (refs(`tags/${tag}`)) return say('person', `the tag ${tag} exists although ${short} is not in master`);
     if (lockHolds(gh, repo, now())) return say('wait', 'a release holds the release lock');
     const head = refs(`heads/${branch}`)?.object?.sha;
-    if (head === undefined) return say('rearm', `there is no ${branch} branch, so nothing was started`);
-    if (!SHA.test(head)) throw new Unreadable(`${branch} has no commit id`);
+    if (head !== undefined && !SHA.test(head)) throw new Unreadable(`${branch} has no commit id`);
     const pulls = list(get(gh, `repos/${repo}/pulls?state=all&base=master&head=${repo.split('/')[0]}:${branch}&sort=created&direction=desc&per_page=20`), 'the pull request list');
     const newest = pulls.filter((p) => Number.isInteger(p?.number)).sort((a, b) => b.number - a.number)[0];
-    if (!newest) return say('rearm', `${branch} has no pull request yet`, { head });
-    const at = { pull: newest.number, head };
+    if (!newest) return head === undefined ? say('rearm', `there is no ${branch} branch, so nothing was started`) : say('rearm', `${branch} has no pull request yet`, { head });
+    // The pull request outlives its branch: a branch deleted after the merge does not make this a promotion that never started.
+    const at = { pull: newest.number, ...(head === undefined ? {} : { head }) };
     // Merged, but master does not show the commit: GitHub is behind, or the merge was undone. Never a reason to run or to refreeze by itself.
     if (newest.merged_at) return say('wait', `pull request ${newest.number} is merged but master does not show ${short} yet`, { ...at, mergedPull: true });
     if (newest.state !== 'open') return say('person', `pull request ${newest.number} was closed without merging`, at);

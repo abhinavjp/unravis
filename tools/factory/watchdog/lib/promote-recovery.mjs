@@ -20,6 +20,8 @@ export const MAX_REARMS = 3;
 export const MAX_REARMS_MERGED = 6;
 export const RECOVERY_MAX_AGE_MS = 24 * 60 * 60_000;
 const POSTPONE_MS = 5 * 60_000;
+/** The most that one look may add to a waiting time: hours in which nobody looked (PC off, a hold) are not waiting. */
+const LOOK_GAP_MS = 60 * 60_000;
 const PROBE_TIMEOUT_MS = 90_000;
 const VERDICTS = new Set(['merged', 'rearm', 'wait', 'red', 'person', 'unreadable']);
 const oneLine = (value, max = 300) => String(value ?? '').replace(/[^\x20-\x7e]+/gu, ' ').trim().slice(0, max);
@@ -140,21 +142,25 @@ export async function recoverPromote({ packet, dir, step, s, jobsDir, now, act, 
   const holdNow = held();
   if (holdNow) return postpone(oneLine(holdNow));
 
+  // How long this answer has been seen, counted only while the factory was looking.
+  const waited = (key) => {
+    const last = rec[key];
+    rec[key] = { ms: last ? last.ms + Math.min(Math.max(now - last.at, 0), LOOK_GAP_MS) : 0, at: now };
+    return rec[key].ms;
+  };
   if (verdict === 'unreadable') {
-    rec.unreadableSince ??= new Date(now).toISOString();
-    if (now - Date.parse(rec.unreadableSince) > RECOVERY_MAX_AGE_MS) return giveUp(`GitHub could not be read for a day (${reason})`);
+    if (waited('unreadable') > RECOVERY_MAX_AGE_MS) return giveUp(`GitHub could not be read for a day (${reason})`);
     return postpone(`GitHub's state could not be read (${reason})`);
   }
-  delete rec.unreadableSince;
+  delete rec.unreadable;
   if (verdict === 'person') return giveUp(reason);
   // A wait is never taken as a refusal or as too old at first sight: something may still land. It has its own limit of a day.
   if (verdict === 'wait') {
-    rec.waitingSince ??= new Date(now).toISOString();
-    if (now - Date.parse(rec.waitingSince) <= RECOVERY_MAX_AGE_MS) return postpone(reason);
+    if (waited('undecided') <= RECOVERY_MAX_AGE_MS) return postpone(reason);
     if (answer.mergedPull) return giveUp(`a day later still: ${reason}`);
     return replace('too-old', `it waited for a day (${reason})`);
   }
-  delete rec.waitingSince;
+  delete rec.undecided;
   if (verdict !== 'merged') {
     if (rec.refused) return replace('refused', reason);
     if (verdict === 'red') return replace('red', reason);

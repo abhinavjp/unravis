@@ -35,7 +35,9 @@ test('each state of a stopped promotion gets its one verdict', () => {
     ['green on a second build (rc.100)', {}, 'rearm'],
     ['cut off after the merge', { compare: { status: 'ahead' }, tags: [{ ref: 'refs/tags/v0.1.0-rc.100' }] }, 'merged'],
     ['master is exactly the commit', { compare: { status: 'identical' } }, 'merged'],
-    ['stopped before the branch', { branch: [] }, 'rearm'],
+    ['stopped before the branch', { branch: [], pulls: [] }, 'rearm'],
+    ['merged and its branch deleted, master not caught up', { branch: [], pulls: [{ number: 5, state: 'closed', merged_at: '2026-12-23T17:59:00Z', head: { sha: HEAD } }] }, 'wait'],
+    ['closed and its branch deleted', { branch: [], pulls: [{ number: 5, state: 'closed', merged_at: null, head: { sha: HEAD } }] }, 'person'],
     ['stopped before the pull request', { pulls: [] }, 'rearm'],
     ['no build yet', { runs: { workflow_runs: [] } }, 'rearm'],
     ['build still running', { runs: { workflow_runs: [{ id: 9, head_sha: HEAD, status: 'in_progress' }] } }, 'wait'],
@@ -54,7 +56,7 @@ test('each state of a stopped promotion gets its one verdict', () => {
 
 test('names that only start the same, expired and free locks do not count', () => {
   assert.equal(ask({ tags: [{ ref: 'refs/tags/v0.1.0-rc.1001' }] }).verdict, 'rearm');
-  assert.equal(ask({ branch: [{ ref: 'refs/heads/promote/aaaaaaab', object: { sha: G } }] }).reason, 'there is no promote/aaaaaaa branch, so nothing was started');
+  assert.equal(ask({ branch: [{ ref: 'refs/heads/promote/aaaaaaab', object: { sha: G } }], pulls: [] }).reason, 'there is no promote/aaaaaaa branch, so nothing was started');
   assert.equal(ask({ lock: lock({ heartbeat: '2026-12-23T17:00:00Z' }) }).verdict, 'rearm', 'the next run takes over a lock past its lease');
   assert.equal(ask({ lock: lock({ state: 'free' }) }).verdict, 'rearm');
   assert.equal(ask({ lock: lock({ holdMerges: false }) }).verdict, 'rearm');
