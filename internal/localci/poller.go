@@ -62,6 +62,7 @@ type Poller struct {
 	started   bool
 	prETag    string
 	open      map[int]bool // pull requests seen open at the last full list
+	closed    map[int]bool // pull requests this poller saw open and then gone from the list
 	prSeen    map[int]string
 	tipETag   map[string]string
 	tipSeen   map[string]string // branch -> sha handled
@@ -148,7 +149,7 @@ func (p *Poller) Poll(ctx context.Context) error {
 	defer p.mu.Unlock()
 	if !p.started {
 		p.started = true
-		p.open, p.prSeen = map[int]bool{}, map[int]string{}
+		p.open, p.closed, p.prSeen = map[int]bool{}, map[int]bool{}, map[int]string{}
 		p.tipETag, p.tipSeen, p.pending = map[string]string{}, map[string]string{}, map[string]pendingPush{}
 		p.wfCache, p.fired, p.lastErr, p.pushNoted = map[string]scheduleCache{}, map[string]time.Time{}, map[string]string{}, map[string]bool{}
 	}
@@ -156,7 +157,7 @@ func (p *Poller) Poll(ctx context.Context) error {
 	for _, step := range []struct {
 		name string
 		do   func(context.Context) error
-	}{{"pull requests", p.pollPRs}, {"pushes", p.pollPushes}, {"schedule", p.pollSchedule}} {
+	}{{"pull requests", p.pollPRs}, {"finished pull requests", p.yieldFinished}, {"pushes", p.pollPushes}, {"schedule", p.pollSchedule}} {
 		if err := step.do(ctx); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -213,6 +214,7 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 			continue
 		}
 		now[pr.Number] = true
+		delete(p.closed, pr.Number)
 		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf, PRBody: pr.Body, PRLabels: pr.Labels}
 		seen, known := p.prSeen[pr.Number]
 		if known && seen == pr.HeadSHA+"@"+pr.BaseRef {
@@ -225,15 +227,63 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 		p.enqueue(req)
 	}
 	// a pull request that is no longer open: a waiting request is of no use, but a run already
-	// started is left to finish so the comparison with GitHub still gets its result
+	// started is left to finish so the comparison with GitHub still gets its result, unless other work waits
+	// for the machine (yieldFinished)
 	for n := range p.open {
 		if now[n] {
 			continue
 		}
 		delete(p.prSeen, n)
 		p.cancelPR(n)
+		p.closed[n] = true
 	}
 	p.open = now
+	return nil
+}
+
+// yieldAfter is how long a request must have waited before a run of a finished pull request makes room for it.
+// A free slot takes a request within seconds, so a longer wait means that the machine is full.
+const yieldAfter = 2 * time.Minute
+
+// yieldFinished stops the run of a pull request that is no longer open when a request of something still wanted
+// is waiting (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
+// waits may arrive long after the pull request was merged. It stops one run at a time and looks again only when
+// that one is gone. A run a person asked for again is never stopped.
+func (p *Poller) yieldFinished(context.Context) error {
+	if len(p.closed) == 0 {
+		return nil
+	}
+	rs, err := p.Queue.List()
+	if err != nil {
+		return err
+	}
+	now := p.now()
+	var victim, waiting *Request
+	for i := range rs {
+		r := &rs[i]
+		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
+		switch {
+		case r.State == StateRunning && finished && !r.Rerun:
+			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
+				return nil // one is already stopping
+			}
+			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
+				victim = r // the one that started last has the least to lose
+			}
+		case r.State == StateQueued && !finished && !r.DeferUntil.After(now) && now.Sub(r.EnqueuedAt) >= yieldAfter:
+			if waiting == nil {
+				waiting = r
+			}
+		}
+	}
+	if victim == nil || waiting == nil {
+		return nil
+	}
+	reason := "the pull request is no longer open and " + waiting.Label() + " is waiting"
+	if _, err := p.Queue.Cancel(victim.ID, reason); err != nil {
+		return err
+	}
+	p.logf("stopping %s: %s", victim.Label(), reason)
 	return nil
 }
 

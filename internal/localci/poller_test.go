@@ -551,3 +551,72 @@ func TestPollerClosedPullRequestLetsARunningRequestFinish(t *testing.T) {
 		t.Fatalf("a run already started must finish after the pull request merges, got %q", got.State)
 	}
 }
+
+// BL-1270: the machine is not spent on a finished pull request while something still wanted waits for it.
+func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
+	start := func(t *testing.T) (*Poller, *watchHost, *Queue, *fakeClock, string) {
+		p, h, q, clk, _ := newTestPoller(t)
+		q.Now = clk.Now
+		h.setPR(PullRequest{Number: 5, State: "OPEN", BaseRef: "develop", HeadRef: "f", HeadSHA: sha1})
+		_ = p.Poll(context.Background())
+		claimed, err := q.Claim("agent-a", nil)
+		if err != nil || claimed == nil {
+			t.Fatalf("claim: %v %v", claimed, err)
+		}
+		return p, h, q, clk, claimed.ID
+	}
+	poll := func(t *testing.T, p *Poller) {
+		t.Helper()
+		if err := p.Poll(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	other := func(h *watchHost) {
+		h.setPR(PullRequest{Number: 6, State: "OPEN", BaseRef: "develop", HeadRef: "g", HeadSHA: sha2})
+	}
+	asked := func(q *Queue, id string) bool { _, _, ok := q.CancelRequested(id); return ok }
+
+	t.Run("an open pull request keeps its run", func(t *testing.T) {
+		p, h, q, clk, id := start(t)
+		other(h)
+		poll(t, p)
+		clk.Advance(time.Hour)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("the run of an open pull request was stopped")
+		}
+	})
+	t.Run("work that arrives after the merge gets the machine, once it has waited", func(t *testing.T) {
+		p, h, q, clk, id := start(t)
+		h.closePR(5)
+		poll(t, p)
+		clk.Advance(time.Hour)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("stopped with nothing waiting")
+		}
+		other(h)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("stopped before the new request could take a free slot")
+		}
+		clk.Advance(yieldAfter)
+		poll(t, p) // the list of pull requests did not change this time
+		if !asked(q, id) {
+			t.Fatal("the finished pull request kept the machine while another waited")
+		}
+	})
+	t.Run("a pull request that is open again keeps its run", func(t *testing.T) {
+		p, h, q, clk, id := start(t)
+		h.closePR(5)
+		poll(t, p)
+		h.setPR(PullRequest{Number: 5, State: "OPEN", BaseRef: "develop", HeadRef: "f", HeadSHA: sha1})
+		other(h)
+		poll(t, p)
+		clk.Advance(time.Hour)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("the run of a reopened pull request was stopped")
+		}
+	})
+}
