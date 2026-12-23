@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { BACKLOG, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { git } from './lib/repository.mjs';
-import { runNamedSpecDetailed, specEvidence, testKey } from './lib/specs.mjs';
+import { builtForRelease, runNamedSpecDetailed, specEvidence, testKey, wrongPlatform } from './lib/specs.mjs';
 
 const here = process.platform === 'win32' ? 'windows' : 'linux';
 const elsewhere = here === 'windows' ? '!windows' : 'windows';
@@ -89,6 +89,20 @@ try {
   await scan(parseArgs(['--root', repo, '--mode', 'release', '--head', 'HEAD', '--today', '2026-12-02']),
     { file: join(repo, 'cache.json'), runner: (plan) => { plans.push(plan); return 'passed'; } });
   assert.deepEqual(plans.map((plan) => plan.siblings?.map((s) => s.file)), [['internal/p/a_here_test.go']]);
+
+  // The pull request check says it when no named test is built on Windows, without a toolchain and on every platform (BL-1312).
+  const commit = () => { git(repo, ['add', '-A']);
+    git(repo, ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgSign=false', '-c', 'core.hooksPath=none', 'commit', '--quiet', '--allow-empty', '-m', 'y']); };
+  const r4 = async () => (await scan(parseArgs(['--root', repo, '--mode', 'pr', '--base', 'HEAD^1', '--head', 'HEAD', '--today', '2026-12-02'])))
+    .findings.filter((f) => f.rule === 'R4').map((f) => f.note);
+  rmSync(join(repo, 'internal/p/a_here_test.go'));
+  put('internal/p/a_other_test.go', head('!windows') + pass);
+  commit();
+  assert.match((await r4()).join(), /^no test that names this ID is built on Windows.*a_other_test\.go/);
+  put('internal/p/a_win_test.go', head('windows') + pass.replace('BL7Ok', 'BL7Win'));
+  put('internal/p/a_other_test.go', head('!windows') + pass + '// edited\n');
+  commit();
+  assert.deepEqual(await r4(), []);
 } finally {
   rmSync(repo, { recursive: true, force: true });
 }
@@ -96,4 +110,18 @@ try {
 const keyOf = (body) => testKey(specEvidence(parseBacklog('- [x] **BL-7** Test: p/a_test.go')[0],
   (f) => ({ 'p/a_test.go': '// BL-7\n' + pass, 'p/b_test.go': body })[f], ['p/a_test.go', 'p/b_test.go']), pass, 'd');
 assert.notEqual(keyOf('// BL-7\n' + fail), keyOf('// BL-7\n' + fail.replace('"no"', '"other"')));
+
+// What a release builds: Windows, amd64, no extra tags (BL-1312).
+const line = (expr) => '//go:build ' + expr + '\n\npackage p\n';
+for (const [file, text, want] of [
+  ['p/a_test.go', 'package p\n', true], ['p/a_windows_test.go', 'package p\n', true], ['p/a_linux_test.go', 'package p\n', false],
+  ['p/a_windows_arm64_test.go', 'package p\n', false], ['p/a_linux_amd64_test.go', 'package p\n', false], ['p/a_windows_amd64_test.go', 'package p\n', true],
+  ['p/linux_test.go', 'package p\n', true], // Go reads the name only after the first underscore
+  ['p/a_test.go', line('windows'), true], ['p/a_test.go', line('!windows'), false], ['p/a_test.go', line('unix'), false],
+  ['p/a_test.go', line('!race'), true], ['p/a_test.go', line('windows && blackboxproof'), false], ['p/a_test.go', line('linux || (windows && amd64)'), true],
+  ['p/a_test.go', line('!windows && !linux').replaceAll('\n', '\r\n'), false], ['p/a_test.go', '// about a\n' + line('linux'), false],
+  ['p/a_test.go', 'package p\n\nconst s = `\n//go:build linux\n`\n', true], // not a build line after the package clause
+  ['p/a_test.go', line('(linux'), true], // unreadable: left to the release run
+]) assert.equal(builtForRelease(file, text), want, file + ' ' + text.split('\n')[0]);
+assert.equal(wrongPlatform({ kind: 'e2e', file: 'tools/e2e/specs/a.spec.ts' }, () => ''), undefined);
 console.log('test-build-tags ok');
