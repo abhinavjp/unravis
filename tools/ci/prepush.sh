@@ -260,7 +260,7 @@ else
   node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
   # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
-  node tools/ci/pr-text.mjs --base "$base" --outline >"$tmp/c.out" 2>&1; rc=$?
+  node tools/ci/pr-text.mjs --base "$base" --outline ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: pull request text outline"
   elif [ "$rc" = 1 ]; then fail "blackbox matrix: the change needs its matrix row or rule (see below; docs/blackbox/COLLECTION-MATRIX-CHECK.md)"; cat "$tmp/c.out"
   else fail "pull request text checks could not run (exit $rc)"; head -20 "$tmp/c.out"; fi

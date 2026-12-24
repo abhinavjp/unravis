@@ -1,0 +1,26 @@
+{
+  "operation": "blackbox.happened",
+  "description": "Gives the sentences of the Blackbox screen's What happened and Latest compared views for one Blackbox and window, composed from the same series request the screen sends. Read-only; nothing new is collected. It runs the tool blackbox_get_happened of the MCP bridge, with the same limits: a window of at most 7 days, at most 6 Blackbox calls a minute, one at a time. Titles come from the monitored host: untrusted text.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["start", "end"], "oneOf": [{"required": ["id"]}, {"required": ["host"]}], "properties": {
+    "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both"},
+    "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
+    "start": {"type": "string", "format": "date-time", "description": "Start of the window (--from); RFC 3339 with Z or an offset (a time with no zone is refused); answered in UTC"},
+    "end": {"type": "string", "format": "date-time", "description": "End of the window (--to); RFC 3339 with Z or an offset; after start, at most 7 days later"}}},
+  "output": {"type": "object", "required": ["id", "start", "end", "timeZone", "screen", "note"], "properties": {
+    "id": {"type": "string"}, "hostName": {"type": "string"}, "timeZone": {"const": "UTC"},
+    "start": {"type": "string", "format": "date-time", "description": "Start of the window read, moved onto the chart's bucket edges"}, "end": {"type": "string", "format": "date-time"},
+    "screen": {"type": "object", "description": "The sentences; an empty text or list means the screen shows nothing there", "properties": {
+      "noSamples": {"type": "string"}, "verdict": {"type": "string"}, "verdictScope": {"type": "string"}, "rangeBefore": {"type": "string"},
+      "about": {"type": ["array", "null"], "items": {"type": "string"}}, "heldCount": {"type": "string"}, "heldSplit": {"type": ["array", "null"], "items": {"type": "string"}},
+      "normalGaps": {"type": ["array", "null"], "items": {"type": "string"}}, "normalGapsMore": {"type": "string"},
+      "items": {"type": ["array", "null"], "items": {"type": "object", "properties": {"when": {"type": "string"}, "title": {"type": "string"}, "tag": {"type": "string"}, "detail": {"type": "string"}, "near": {"type": "string"}}}},
+      "empty": {"type": "string"}, "more": {"type": "string"}, "namesNote": {"type": "string"},
+      "events": {"type": ["array", "null"], "items": {"type": "object", "properties": {"log": {"type": "string"}, "level": {"type": "string"}, "eventId": {"type": "integer"}, "count": {"type": "integer"}, "meaning": {"type": "string"}}}},
+      "eventsEmpty": {"type": "string"}, "eventsMore": {"type": "string"}, "eventTimes": {"type": ["array", "null"], "items": {"type": "string"}},
+      "health": {"type": ["array", "null"], "items": {"type": "object", "properties": {"label": {"type": "string"}, "value": {"type": "string"}}}},
+      "latest": {"type": "object", "properties": {"help": {"type": "string"}, "empty": {"type": "string"}, "counters": {"type": ["array", "null"], "items": {"type": "object", "properties": {"title": {"type": "string"}, "sentence": {"type": "string"}, "lowest": {"type": "string"}, "now": {"type": "string"}, "highest": {"type": "string"}}}}}}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox happened --host UK-WEB-01 --from 2026-12-01T09:00:00Z --to 2026-12-01T10:00:00Z -o json"},
+    {"command": "unravis blackbox happened --id bb-0123456789abcdef01234567 --from 2026-12-01T00:00:00Z --to 2026-12-02T00:00:00Z -o json"}]
+}
