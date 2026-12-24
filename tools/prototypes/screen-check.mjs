@@ -1,0 +1,171 @@
+#!/usr/bin/env node
+// Starts the full screen check a release waits for, without anyone asking (BL-1323, docs/prototypes/PIPELINE.md).
+//
+//   node tools/prototypes/screen-check.mjs detect            every factory pass: a screen on develop has no current attestation -> one work packet
+//   node tools/prototypes/screen-check.mjs run --slug <s> --id <packet id>   the packet's only step: wait for a free PC, run the gate, sort the result
+//
+// It runs the check and sorts the differences. It never attests: someone still looks at every group and runs attest.mjs.
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { staleScreens } from '../ci/check-fidelity-attest.mjs';
+import { addPacket, advanceNow, listPackets } from '../factory/watchdog/lib/packets.mjs';
+import { releaseHeld } from '../factory/watchdog/lib/release-resume.mjs';
+import { defaultStateDir, releaseDataDir } from '../release/rc-cadence.mjs';
+
+const PREFIX = 'screen-check-';
+const RELEASE_WAIT_MS = 4 * 3600_000;
+const PACKET_MINUTES = 720; // 4 h for a release to end, 3 h for a heavy-work slot, then the build and a run of about 50 minutes.
+const KEEP_RUNS = 3;
+const git = (...args) => execFileSync('git', args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
+const writeJson = (file, value) => {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temporary = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, `${JSON.stringify(value, null, 1)}\n`);
+  fs.renameSync(temporary, file);
+};
+export const stateFile = (stateDir) => path.join(stateDir, 'screen-check.json');
+export const resultFile = (stateDir, id) => path.join(stateDir, 'screen-check', id, 'result.json');
+
+// One check per state of the screen: the same prototype and the same built files are never checked twice.
+export const packetId = ({ slug, prototype, built }) =>
+  `${PREFIX}${slug.slice(0, 24)}-${createHash('sha256').update(`${slug}\0${prototype}\0${built}`).digest('hex').slice(0, 12)}`;
+
+// The commit a release would be made of and the release it is compared with, as Preflight-Release.ps1 picks them.
+export function releaseRange() {
+  const tag = git('-c', 'versionsort.suffix=-rc.', 'tag', '--list', 'v*', '--sort=-v:refname').split('\n')[0];
+  return { base: tag, head: git('rev-parse', 'origin/develop') };
+}
+
+export const buildPacket = ({ id, slug, cwd }) => ({
+  schema: 1, id, title: `Full screen check of ${slug}`, cwd, inputs: [],
+  steps: [{ name: 'check', needs: 'machine', command: ['node', 'tools/prototypes/screen-check.mjs', 'run', '--slug', slug, '--id', id],
+    maxAttempts: 2, timeoutMinutes: PACKET_MINUTES }],
+});
+
+function packetOpen(packetsDir, id) {
+  const dir = path.join(packetsDir, id);
+  if (fs.existsSync(path.join(dir, 'stop'))) return false;
+  const progress = readJson(path.join(dir, 'progress.json'));
+  return !progress?.supersededAt && !['done', 'escalated'].includes(progress?.steps?.check?.status);
+}
+
+// A run that found nothing left to do does not count as a check of that state, so the state may be checked later under the next name.
+function freeId(stateDir, packetsDir, base) {
+  for (let n = 1; n < 20; n++) {
+    const id = n === 1 ? base : `${base}-${n}`;
+    const result = readJson(resultFile(stateDir, id));
+    if (result?.outcome === 'superseded') continue;
+    return { id, taken: Boolean(result) || fs.existsSync(path.join(packetsDir, id)) };
+  }
+  return { id: base, taken: true };
+}
+
+export async function detect({ stateDir, dataDir, cwd, now = Date.now(), range = releaseRange, stale = staleScreens, held = releaseHeld,
+  add = addPacket, advance = advanceNow }) {
+  const packetsDir = path.join(stateDir, 'packets');
+  const { base, head } = range();
+  if (!base) return 'no release tag to compare with';
+  // Hashing every built file is slow, so it is done once per commit; what to start is decided on every pass.
+  const before = readJson(stateFile(stateDir));
+  const screens = before?.base === base && before?.head === head && Array.isArray(before.screens) ? before.screens : stale({ base, head });
+  const waiting = screens.map((s) => ({ ...s, ...freeId(stateDir, packetsDir, packetId(s)) }));
+  writeJson(stateFile(stateDir), { base, head, checkedAt: new Date(now).toISOString(),
+    screens: waiting.map(({ slug, prototype, built, problems, id }) => ({ slug, prototype, built, problems, id })) });
+  const next = waiting.find((s) => !s.taken);
+  if (!waiting.length) return 'every changed screen has a current attestation';
+  if (!next) return `already started or done: ${waiting.map((s) => s.id).join(', ')}`;
+  const open = fs.existsSync(packetsDir) ? listPackets(packetsDir).find((id) => id.startsWith(PREFIX) && packetOpen(packetsDir, id)) : null;
+  if (open) return `${next.id} waits for ${open}`;
+  if (held(dataDir)) return `${next.id} waits for the running release`;
+  add(packetsDir, buildPacket({ id: next.id, slug: next.slug, cwd }));
+  try { await advance({ stateDir, only: next.id }); } catch (error) { return `${next.id} added, the next pass starts it (${error.message})`; }
+  return `${next.id} started`;
+}
+
+function pwsh(args) {
+  const script = fileURLToPath(new URL('./Invoke-ScreenCheck.ps1', import.meta.url));
+  return new Promise((resolve) => {
+    const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', script, ...args], { windowsHide: true, stdio: 'inherit' });
+    child.once('error', () => resolve(127));
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
+}
+
+// The pictures of a run are large: only the newest runs keep theirs. The result line of every run stays.
+function dropOldRuns(stateDir) {
+  const root = path.join(stateDir, 'screen-check');
+  const runs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && fs.existsSync(path.join(root, e.name, 'report')))
+    .map((e) => ({ dir: path.join(root, e.name, 'report'), at: fs.statSync(path.join(root, e.name, 'report')).mtimeMs })).sort((a, b) => b.at - a.at);
+  for (const { dir } of runs.slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
+}
+
+export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh,
+  fetch = () => git('fetch', '--quiet', 'origin', 'develop'), waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
+  for (const end = Date.now() + waitMs; held(dataDir);) {
+    if (Date.now() >= end) { out('a release still runs; this check was not started'); return 1; }
+    await new Promise((resolve) => { setTimeout(resolve, pollMs); });
+  }
+  fetch();
+  const { base, head } = range();
+  const screen = stale({ base, head }).find((s) => s.slug === slug);
+  const file = resultFile(stateDir, id);
+  if (!screen || !id.startsWith(packetId(screen))) {
+    writeJson(file, { slug, outcome: 'superseded', head, at: new Date().toISOString() });
+    out(screen ? `${slug} changed again; the next pass checks the newer version` : `${slug} no longer needs a check`);
+    return 0;
+  }
+  const report = path.join(path.dirname(file), 'report');
+  fs.rmSync(report, { recursive: true, force: true }); // A try that broke off.
+  fs.mkdirSync(report, { recursive: true });
+  dropOldRuns(stateDir);
+  const code = await gate(['-RepoFolder', cwd, '-Commit', head, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);
+  const triage = readJson(path.join(report, 'triage.json'));
+  if (code !== 0 || !(triage?.states > 0)) { out(`the screen check did not finish (exit ${code})`); return 1; }
+  // Differences are the result of the check, not a failed try.
+  writeJson(file, { slug, outcome: 'finished', head, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
+    look: triage.look, needsLook: triage.needsLook, report, at: new Date().toISOString() });
+  out(`${slug}: ${triage.states} states, ${triage.notPass} not PASS, ${triage.needsLook} groups to look at in ${report}`);
+  return 0;
+}
+
+// For the hourly report: one line per screen the next release waits for.
+export function screenLines(stateDir) {
+  const state = readJson(stateFile(stateDir));
+  if (!state) return { checkedAt: null, lines: [] };
+  const packetsDir = path.join(stateDir, 'packets');
+  return { checkedAt: state.checkedAt, lines: state.screens.map(({ slug, id }) => {
+    const result = readJson(resultFile(stateDir, id));
+    const wait = `The next release waits for a full screen check of ${slug}`;
+    if (result?.outcome === 'finished') return { look: true, text: `${wait}: the check finished, ${result.needsLook} groups of differences need a look in ${result.report}` };
+    if (result) return { look: false, text: `${wait}: ${result.note ?? 'handled elsewhere'}` };
+    if (!fs.existsSync(path.join(packetsDir, id))) return { look: false, text: `${wait}: not started yet` };
+    return packetOpen(packetsDir, id) ? { look: false, text: `${wait}: the check is running` }
+      : { look: true, text: `${wait}: the check stopped before it finished (packet ${id})` };
+  }) };
+}
+
+export async function main([verb, ...args], env = process.env) {
+  const stateDir = defaultStateDir(env);
+  const at = (flag) => { const i = args.indexOf(flag); return i < 0 ? '' : args[i + 1] ?? ''; };
+  const cwd = process.cwd();
+  const common = { stateDir, dataDir: releaseDataDir(env), cwd };
+  if (verb === 'detect') {
+    // Only the factory's own checkout may start work: a developer's tree or a test must not.
+    if (path.relative(path.join(stateDir, 'runtime'), cwd) !== '') { console.log('not the factory runtime checkout; nothing started'); return 0; }
+    console.log(await detect(common));
+    return 0;
+  }
+  if (verb === 'run' && /^[a-z0-9][a-z0-9-]*$/u.test(at('--slug')) && at('--id').startsWith(PREFIX) && /^[a-z0-9-]+$/u.test(at('--id'))) {
+    return run({ ...common, slug: at('--slug'), id: at('--id') });
+  }
+  console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id>');
+  return 2;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main(process.argv.slice(2)).then((code) => { process.exitCode = code; }, (error) => { console.error(`screen check: ${error.message}`); process.exitCode = 1; });
+}

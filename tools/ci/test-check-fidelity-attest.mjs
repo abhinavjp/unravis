@@ -81,7 +81,7 @@ test('a waiver needs a recorded follow-up', () => {
   commitFiles(null, '- [ ] **BL-1** follow up\n');
   let r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: a fidelity waiver needs docs\/prototypes\/waivers\.json/);
   commitFiles([{...valid, slug:'other'}], '- [ ] **BL-1** follow up\n');
-  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: a fidelity waiver needs docs\/prototypes\/waivers\.json with an entry for test/);
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: a fidelity waiver needs docs\/prototypes\/waivers\.json with an entry for test.*Before you ask the owner.*The next release still waits for a full screen check/);
   commitFiles([{...valid, backlog:'BL-99'}], '- [ ] **BL-1** follow up\n');
   r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver follow-up BL-99 is not an open item in docs\/BACKLOG\.md/);
   commitFiles([valid], '- [x] **BL-1** follow up\n');
@@ -89,7 +89,7 @@ test('a waiver needs a recorded follow-up', () => {
   commitFiles([{...valid, backlog:'1110'}], '- [ ] **1110** follow up\n');
   r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver follow-up 1110 is not an open item in docs\/BACKLOG\.md/);
   commitFiles([{...valid, decision:'msg_abc123'}], '- [ ] **BL-1** follow up\n');
-  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver has no owner decision cite/);
+  r = run(); assert.equal(r.status, 1); assert.match(r.stderr, /test: waiver has no owner decision cite.*The next release still waits/);
   commitFiles([valid], '- [ ] **BL-1** follow up\n');
   r = run('Fidelity-Waiver: test approved reason', {FIDELITY_TODAY:'2099-06-01'});
   assert.equal(r.status, 1); assert.match(r.stderr, /test: the waiver's re-baseline was due on 2099-01-01/);

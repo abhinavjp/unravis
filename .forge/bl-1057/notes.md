@@ -39,3 +39,5 @@ one tooltip go with the build.
   sync prints why and records nothing. The gate is still run on this branch for the stacked BL-AUD-061 code (verdict in the report).
 - Gates still open: goldfish-review and owner-approved (attestations, not mine to record) and fidelity-gate (needs Playwright, which this
   container cannot run).
+- 24 Dec: blocker B1 closed. The owner approved the prototype on 22 Dec (decision page R3, cmsg_01DwkXosespyiK2P96Piv7XHASL5noKHKrfkpQJxG8RH96;
+  commit 00ce59865, merged in PR 1297). The gates themselves are still recorded only by whoever runs them.
