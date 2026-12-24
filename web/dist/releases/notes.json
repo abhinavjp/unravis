@@ -2,10 +2,60 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.102",
+      "date": "2026-12-24",
+      "headline": "Plain names for web site and .NET charts",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "Chart lines for web sites and .NET programs now have plain names and a short explanation of what each one means."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now tell when server updates, scheduled tasks, firewall rules, name servers or web server settings changed. The recorder checks once an hour and keeps counts and fingerprints, not the rules or addresses. These facts are read through the command line and AI tools, not yet on a screen."
+        },
+        {
+          "label": "Blackbox",
+          "text": "New optional collections count Redis and MongoDB log messages by kind, without keeping the message text."
+        },
+        {
+          "label": "Connections",
+          "text": "Moving saved connections into the protected store now accepts only records Unravis made, so a planted record can no longer stand in for your only copy."
+        }
+      ],
+      "changes": [
+        "Salt: keep the group lists in the same order",
+        "Mongo log path: read it in the recorder, without importing discovery; backlog test paths",
+        "Catalogue: the two log entries at the end, by constant",
+        "Catalogue: name the two log groups by constant",
+        "Say where the two log collectors are read",
+        "Mark the two log collectors as read through blackbox series",
+        "Completeness: mark the two log collectors",
+        "Container checks for the SQL, MongoDB and Redis collections, counted apart from live evidence",
+        "Container checks: say exactly what was exercised, and fail a run that proved nothing (Opus review)",
+        "factory: sync gates for bl-1306",
+        "BL-1311: the outside check of the Factory runs after every merge",
+        "Offline reader: name the two log groups by constant",
+        "Attest blackbox-status for the two log group series names (PR 1404)",
+        "Tests: give diag-probe a process id the test process cannot have",
+        "factory: sync gates for local-heavy-slot",
+        "Blackbox charts: a plain meaning for each new counter",
+        "factory: start project-thread-htpwux",
+        "factory: sync gates for project-thread-htpwux",
+        "Roll rc.102 scope forward: 100 unfinished item(s) to rc.103",
+        "What's new notes for rc.102: PR 1404 collections and PR 1420 keeper import",
+        "Blackbox status: attest the fidelity gate for the chart line names"
+      ]
+    },
+    {
       "version": "0.1.0-rc.101",
       "date": "2026-12-24",
       "headline": "The recorder works in smaller bursts",
       "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "With SQL query text turned on, the recorder could get stuck on some long statements, keep one processor core busy and stop recording. This is fixed."
+        },
         {
           "label": "Blackbox",
           "text": "The recorder now spreads out its regular checks for software this PC does not have, to keep its own processor use low."
