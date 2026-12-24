@@ -7,7 +7,7 @@
 
 /**
  * Packages that read, rank or describe measurements inside the app. None is linked into a program that runs elevated, as a service, or that
- * installs, updates, builds, tests or releases Unravis (internal/localci/factory_branch_test.go checks that), and none hides secrets,
+ * installs, updates, builds, tests or releases Unravis (internal/cicli/factory_packages_test.go checks that), and none hides secrets,
  * opens a connection, starts a program or deletes data.
  */
 export const ALLOWED_PACKAGES = ['bbhistory', 'bbrank', 'bbrows', 'blackboxwords', 'calltrace', 'correlate', 'glossary', 'investigate', 'logread',
