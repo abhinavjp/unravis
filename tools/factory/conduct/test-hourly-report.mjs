@@ -224,7 +224,10 @@ test('the written report ends an abandoned reservation once, and a dry run ends 
   const claims = path.join(root, '.git', 'factory', 'claims');
   fs.mkdirSync(claims, { recursive: true });
   const { claim, readClaims } = await import('../lib/claims.mjs');
+  // A claim remembers its folder only when that folder is on the claimed branch, and only a remembered folder can be found empty of work.
+  git('checkout', 'feat/old');
   claim(root, ['BL-1'], { branch: 'feat/old' });
+  git('checkout', 'develop');
   const soon = Date.now() + 6 * 24 * HOUR;
   await buildReport({ root, env, now: soon, run });
   assert.equal(readClaims(root).length, 1);
