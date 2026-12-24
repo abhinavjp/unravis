@@ -4,6 +4,7 @@
 // implemented = the generated collection matrix; released = the matrix at the newest rc tag (or --released);
 // verified = docs/blackbox/live-verified.json (a row is listed only with a read of a real recording); missing = planned rows.
 // containerOnly = that file's "container" list (a disposable server in a container); shown apart, never as verified.
+// charts = the same rows through the matrix chart door (see status() below).
 // blocked = a row of that file's "blocked" list, with its reason. Stage gaps come from collection-expectations.json.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -21,7 +22,21 @@ export function status({ matrix, expectations, released, live }) {
   for (const c of expectations.classes) {
     for (const [stage, a] of Object.entries(c.stages)) if (a.state === 'gap') gaps.push({ class: c.id, stage, backlog: a.backlog });
   }
+  // Charts use the same rows and the same three words. A row has a chart when the matrix chart door is "yes"; a row the door calls
+  // not_applicable is not counted at all. A chart is "seen" only with a row in live-verified.json "charts" (drawn from a real recording).
+  const chartable = built.filter((r) => (r.doors?.chart?.state ?? 'no') !== 'not_applicable');
+  const drawn = chartable.filter((r) => r.doors?.chart?.state === 'yes').map((r) => r.id);
+  const releasedChart = released ? released.rows.filter((r) => r.implemented === true && r.doors?.chart?.state === 'yes' && drawn.includes(r.id)).length : null;
+  const seen = (live.charts ?? []).filter((v) => drawn.includes(v.id)).map((v) => v.id);
+  const charts = {
+    applicable: chartable.length,
+    built: drawn.length,
+    released: releasedChart,
+    seenOnRealRecording: seen.length,
+    noChart: chartable.filter((r) => r.doors?.chart?.state !== 'yes').map((r) => ({ id: r.id, state: r.doors?.chart?.state ?? 'no' })),
+  };
   return {
+    charts,
     rows: matrix.rows.length,
     implemented: built.length,
     released: inRelease === null ? null : inRelease.length,
@@ -46,6 +61,12 @@ export function markdown(s, tag) {
     `- No recording evidence at all: ${s.noEvidence}`,
     `- Missing (planned, not built): ${s.missing.length}`,
     `- Open collection-to-investigation stages: ${s.stageGaps.length}`, '',
+    '## Charts',
+    `- Collections that should have a chart: ${s.charts.applicable}`,
+    `- Chart built: ${s.charts.built}`,
+    `- Chart released (${tag ?? 'no rc tag found'}): ${s.charts.released ?? 'unknown'}`,
+    `- Chart checked drawn from a real recording (recorded evidence only): ${s.charts.seenOnRealRecording}`,
+    ...s.charts.noChart.map((c) => `- No chart: ${c.id} (${c.state})`), '',
     '## Missing', ...s.missing.map((m) => `- ${m.id}: ${m.title}`), '',
     '## Blocked', ...s.blocked.map((b) => `- ${b.id}: ${b.reason}`), '',
     '## Stage gaps', ...s.stageGaps.map((g) => `- ${g.class}: ${g.stage} (${g.backlog})`), ''];
