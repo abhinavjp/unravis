@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "item": "project-thread-htpwux",
+  "title": "BL-613, BL-620: keeper sql.import takes only ids Save made; the move compares same-id records",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-24T00:15:03.172Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-613, BL-620: keeper sql.import takes only ids Save made; the move compares same-id records"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T00:15:03.172Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-htpwux\",\"thread\":null,\"backlog\":[\"BL-613\",\"BL-620\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-htpwux",
+    "thread": null,
+    "backlog": [
+      "BL-613",
+      "BL-620"
+    ]
+  }
+}
