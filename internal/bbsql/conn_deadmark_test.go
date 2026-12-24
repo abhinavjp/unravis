@@ -69,7 +69,7 @@ func (s lateStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (d
 // ceiling again, instead of on a closed transport the driver still calls valid.
 func TestBudgetClosedConnectionIsNotReused(t *testing.T) {
 	lc := &lateConnector{}
-	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(mssql.Dialer) driver.Connector { return lc }}
+	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(msdsn.Config, mssql.Dialer) driver.Connector { return lc }}
 	db := sql.OpenDB(cc)
 	applyPool(db, pool)
 	t.Cleanup(func() { _ = db.Close() })

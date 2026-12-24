@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "The recorder can read SQL Server Query Store",
+  "highlights": [
+    {
+      "label": "SQL Server",
+      "text": "An off-by-default setting records the slowest query plans from Query Store as numbers and fingerprints, never query text."
+    }
+  ]
+}

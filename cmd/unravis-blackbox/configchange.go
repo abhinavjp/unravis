@@ -28,6 +28,7 @@ const configUsage = `usage:
   unravis-blackbox config set sql.profile standard|everything|deep [--json]
   unravis-blackbox config set sql.extras add|remove <check-id> [--json]
   unravis-blackbox config set sql.queryText on|off [--json]
+  unravis-blackbox config set sql.queryStore on|off [--json]    (heaviest plans of each database's Query Store, numbers only)
   unravis-blackbox config set keep.days <1-365> [--json]        (example: config set keep.days 30)
   unravis-blackbox config set keep.maxGB <0.1-10000> [--json]   (example: config set keep.maxGB 3)
   unravis-blackbox config set record.processScope top5|top10|top20|top50|top100|all [--json]  (all records every process: far more disk, see the note it prints)
@@ -77,7 +78,7 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && strings.HasPrefix(words[0], "probe.") {
 		return parseProbeArgs(words, every)
 	}
-	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.extras") {
+	if len(words) >= 1 && (words[0] == "sql.profile" || words[0] == "sql.queryText" || words[0] == "sql.queryStore" || words[0] == "sql.extras") {
 		return parseSQLSetArgs(words, every)
 	}
 	if len(words) >= 1 && words[0] == "record.processScope" {
@@ -180,7 +181,7 @@ func keepDaysNote(maxGB float64) string {
 // changesSQLService is true for the changes the SQL service reads at its start: the probe settings and every sql.* key.
 func changesSQLService(op blackbox.ChangeOp) bool {
 	switch op.Verb {
-	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
+	case blackbox.OpSQLProfile, blackbox.OpSQLQueryText, blackbox.OpSQLQueryStore, blackbox.OpSQLExtraAdd, blackbox.OpSQLExtraRemove:
 		return true
 	case blackbox.OpCollector:
 		return strings.HasPrefix(op.ID, "sql.")
@@ -188,7 +189,7 @@ func changesSQLService(op blackbox.ChangeOp) bool {
 	return strings.HasPrefix(op.Verb, "probe-")
 }
 
-// sqlShowText is the SQL lines of `config show`: the profile, the extra checks and whether query text is kept.
+// sqlShowText is the SQL lines of `config show`: the profile, the extra checks, whether query text is kept and whether Query Store is read.
 func sqlShowText(cfg blackbox.Config) string {
 	extras, extrasKey := "none", "sql.extras"
 	if cfg.SQL != nil && len(cfg.SQL.Extras) > 0 {
@@ -221,6 +222,10 @@ func sqlShowText(cfg blackbox.Config) string {
 	if on, _ := cfg.SQLQueryText(); on {
 		text = "on"
 	}
+	store := "off"
+	if cfg.SQLQueryStore() {
+		store = "on"
+	}
 	warning := ""
 	if cfg.SQLHeavyOutsideDeep() {
 		warning = "  " + blackbox.SQLHeavyWarning + "\n"
@@ -232,7 +237,7 @@ func sqlShowText(cfg blackbox.Config) string {
 	if cfg.Probe.Instance != "" {
 		instance = cfg.Probe.Instance
 	}
-	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s\n", cfg.SQLProfileName(), extrasKey, extras, text) + counters + warning +
+	return fmt.Sprintf("  sql.profile %s, %s %s, sql.queryText %s, sql.queryStore %s\n", cfg.SQLProfileName(), extrasKey, extras, text, store) + counters + warning +
 		fmt.Sprintf("  sql.connect port %s, instance %s, server certificate pin %s, CA certificate %s\n",
 			port, instance, yesNoWord(cfg.Probe.ServerCertificate != ""), yesNoWord(cfg.Probe.Certificate != ""))
 }
@@ -256,13 +261,15 @@ func parseSQLSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 		return blackbox.ChangeOp{Verb: verb, Extra: words[2]}, nil
 	}
 	if len(words) != 2 || every != "" {
-		return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.profile standard|everything|deep, sql.extras add|remove <check-id> or sql.queryText on|off")
+		return blackbox.ChangeOp{}, fmt.Errorf("use config set sql.profile standard|everything|deep, sql.extras add|remove <check-id>, sql.queryText on|off or sql.queryStore on|off")
 	}
 	switch words[0] {
 	case "sql.profile":
 		return blackbox.ChangeOp{Verb: blackbox.OpSQLProfile, Profile: words[1]}, nil
 	case "sql.queryText":
 		return blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: words[1]}, nil
+	case "sql.queryStore":
+		return blackbox.ChangeOp{Verb: blackbox.OpSQLQueryStore, QueryStore: words[1]}, nil
 	default:
 		return blackbox.ChangeOp{}, fmt.Errorf("that SQL setting cannot be changed with config set")
 	}
@@ -431,7 +438,7 @@ func sqlSettingsDiffer(a, b *blackbox.SQLSettings) bool {
 	if b == nil {
 		b = &zero
 	}
-	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText ||
+	return (blackbox.Config{SQL: a}).SQLProfileName() != (blackbox.Config{SQL: b}).SQLProfileName() || a.QueryText != b.QueryText || a.QueryStore != b.QueryStore ||
 		a.QueryTextMaxChars != b.QueryTextMaxChars || !slices.Equal(a.Extras, b.Extras) ||
 		listDiffers(a.Checks, b.Checks) || listDiffers(a.HostCounters, b.HostCounters)
 }

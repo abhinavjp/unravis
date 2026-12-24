@@ -186,11 +186,15 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               saved). A running SQL service is restarted so it takes effect.
               SQL settings: sql.profile <standard|everything|deep> (how many
               SQL checks run), sql.extras <add|remove> <check-id> (one more
-              check) and sql.queryText <on|off> (keep statement text; only
-              with the deep profile).
+              check), sql.queryText <on|off> (keep statement text; only
+              with the deep profile) and sql.queryStore <on|off> (read the
+              heaviest plans of each database's Query Store: numbers only,
+              no text and no database name. The recorder's login needs a
+              user in each database it should read).
               Examples: config set sql.profile everything
                         config set sql.extras add locks
                         config set sql.queryText on
+                        config set sql.queryStore on
               History size: keep.days <1-365> (days kept; 30 on a Live host)
               and keep.maxGB <0.1-10000> (size cap in GB). The size cap wins
               if it fills first. Examples: config set keep.days 30

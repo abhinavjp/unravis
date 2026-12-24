@@ -40,6 +40,7 @@ import (
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 )
 
 // --- fake generation driver -------------------------------------------------
@@ -208,7 +209,7 @@ func (r *residRows) Next(dest []driver.Value) error {
 func setResidInner(t *testing.T, gc *residConnector) {
 	t.Helper()
 	old := connectInner
-	connectInner = func(mssql.Dialer) driver.Connector { return gc }
+	connectInner = func(msdsn.Config, mssql.Dialer) driver.Connector { return gc }
 	t.Cleanup(func() { connectInner = old })
 }
 
