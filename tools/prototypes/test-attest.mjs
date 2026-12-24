@@ -118,6 +118,16 @@ test('BL-1323: the hash of a committed screen reads every file with a fixed numb
   assert.equal(hash, sha256(paths.map((p) => p + '\0' + sha256(show(p))).join('\n')));
   assert.equal(readFileSync(trace, 'utf8').split('\n').filter((l) => l.includes('"event":"start"')).length, 2);
 });
+test('BL-1323: file names that cannot be read are refused, not left out', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'treehash-names-'));
+  const git = (args, input) => execFileSync('git', args, { cwd: dir, input, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  git(['init', '-q', '--bare']);
+  const entry = (byte, text) => Buffer.concat([Buffer.from(`100644 blob ${git(['hash-object', '-w', '--stdin'], text).toString().trim()}\tx`), Buffer.from([byte, 0])]);
+  const tree = git(['mktree', '-z'], Buffer.concat([entry(0xfe, 'one'), entry(0xff, 'two')])).toString().trim();
+  const before = process.env.GIT_DIR;
+  process.env.GIT_DIR = dir;
+  try { assert.throws(() => treeHash(['**'], tree), /not UTF-8/); } finally { if (before === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = before; }
+});
 test('BL-1323: a screen pattern that matches no committed file still has a hash, and an unknown commit is refused', () => {
   assert.equal(treeHash(['no/such/folder/**'], 'HEAD'), sha256(''));
   assert.throws(() => treeHash(screen.builtGlobs, 'no-such-commit'));

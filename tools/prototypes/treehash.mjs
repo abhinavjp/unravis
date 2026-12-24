@@ -37,6 +37,8 @@ export function treeHash(globs, ref = null) {
   const files = new Map(git(['ls-tree', '-r', '-z', ref]).toString('utf8').split('\0').filter(Boolean)
     .map(line => { const tab = line.indexOf('\t'); return [line.slice(tab + 1), line.slice(0, tab).split(' ')[2]]; }));
   const wanted = [...files.keys()].filter(p => globs.some(g => matches(p, g)));
+  // Two unreadable names can look the same here, and one of the files would be left out of the hash without a word.
+  if (wanted.some(p => p.includes('\uFFFD'))) throw new Error('a file of this screen has a name that is not UTF-8');
   const hashes = blobHashes([...new Set(wanted.map(p => files.get(p)))]);
   return hashOf(globs, wanted, p => hashes.get(files.get(p)));
 }
