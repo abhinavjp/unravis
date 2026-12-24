@@ -32,23 +32,27 @@ export function cardsOf(state, start) {
   ];
 }
 
-/** The drawing of the prototype: the same 60 numbers. */
+/** The drawing of the prototype: the same 60 numbers, spread over the whole hour as it spreads them. */
 export function pointsOf(state, start) {
   if (!['problems', 'fine'].includes(state)) return [];
   return Array.from({ length: 60 }, (_, i) => {
     const sql = Math.round(22 + 8 * Math.sin(i / 5) + (state === 'problems' && i > 34 && i < 52 ? 48 : 0)), other = Math.round(9 + 4 * Math.cos(i / 7));
-    return { t: start + i * 60_000, sql, other, idle: Math.max(0, 100 - sql - other) };
+    return { t: start + Math.round((i * 3_600_000) / 59), sql, other, idle: Math.max(0, 100 - sql - other) };
   });
 }
 
+/** The hour the prototype draws: 13:00 to 14:00. */
+const HOUR = { start: Date.parse('2026-12-24T13:00:00Z'), end: Date.parse('2026-12-24T14:00:00Z') };
+
 export const host = { self: 'web-a', other: 'web-b' };
 
-/** The demo build answers everything; only the cards of the series answer are the prototype's. */
+/** The demo build answers everything; only the cards of the series answer and the hour they cover are the prototype's. */
 export async function configureBuilt(page, fixture) {
   await page.route('**/api/blackbox/*/series', async (route) => {
     const response = await route.fetch({ headers: { ...route.request().headers(), accept: 'application/json' } });
     const body = await response.json();
-    const start = Date.parse(body.end) - 3_600_000;
+    const { start, end } = HOUR;
+    Object.assign(body, { start: new Date(start).toISOString(), end: new Date(end).toISOString() });
     body.sql = { files: 1, samples: 1, ...(body.sql ?? {}), checks: cardsOf(fixture.state, start), cpuPoints: pointsOf(fixture.state, start) };
     return route.fulfill({ response, json: body });
   });

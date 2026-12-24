@@ -25,7 +25,8 @@
   }
 
   const H = 170;
-  const W = $derived(Math.max(260, width || 720));
+  // The prototype draws a little narrower than the box and lets the drawing scale up to it: 6 px on a wide card, 30 px on a phone's.
+  const W = $derived(Math.max(260, (width || 720) - (width && width < 454 ? 30 : 6)));
   const x = (t: number) => 34 + ((t - from) / Math.max(1, to - from)) * (W - 40);
   const y = (v: number) => 8 + ((100 - v) * (H - 30)) / 100;
   const LINES = [
@@ -63,7 +64,7 @@
                 {:else}<circle cx={x(p[0][0])} cy={y(p[0][1])} r="2" style:fill={l.color} />{/if}
               {/each}
             {/each}
-            <text x="34" y={H - 4}>{when(from)}</text><text x={W} y={H - 4} text-anchor="end">{when(to)}</text>
+            <text x="34" y={H - 4}>{when(from)}</text><text x={W - 3} y={H - 4} text-anchor="end">{when(to)}</text>
           </svg>
         </div>
         <div class="key">{#each [...plot].reverse() as l (l.field)}<span><i style:background={l.color}></i>{l.name}</span>{/each}</div>
@@ -83,10 +84,11 @@
 </div>
 
 <style>
-  .sqc { display: grid; gap: var(--space-5); margin-top: var(--space-5); container-type: inline-size; }
+  .sqc { display: grid; gap: var(--space-5); margin-top: var(--space-5); max-width: 938px; container-type: inline-size; }
   .card { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); min-width: 0; color: var(--text); font-size: 14px; line-height: 1.5; }
   .card-head { display: flex; align-items: center; gap: var(--space-2); }
   .card-head h3 { margin: 0; font-size: 18px; line-height: 1.25; }
+  .card h3, .card h4 { letter-spacing: normal; }
   .help { width: 28px; height: 28px; min-width: 28px; min-height: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; line-height: 1; padding: 0; cursor: pointer; }
   .status { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-sm); background: var(--surface-2); }
   .status svg { flex: none; width: 28px; height: 28px; }
@@ -98,7 +100,7 @@
   .status p { margin: 0; font-size: 13px; color: var(--text-2); overflow-wrap: anywhere; }
   .note { margin: 0; font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
   .row-btns { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-  .btn { min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; color: var(--text); font: inherit; cursor: pointer; }
   .btn:hover { border-color: var(--accent); }
   .btn:focus-visible, .help:focus-visible, .fix:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .fix { margin: 0; max-height: 280px; overflow: auto; padding: var(--space-3); background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -122,7 +124,7 @@
   .tb td.bad { color: var(--bad); font-weight: 600; } .tb td.warn { color: var(--warn); font-weight: 600; }
   .tb small { display: block; margin: 0; max-width: none; font-family: var(--mono); font-size: 11px; color: var(--text-2); }
   @container (max-width: 480px) {
-    .card { padding: var(--space-3); }
+    .card { margin: 0 -2px; padding: var(--space-3); }
     .btn { min-height: 44px; }
     .tb th, .tb td { padding: 6px 3px; font-size: 11px; white-space: normal; }
     .tb small { font-size: 9px; }
