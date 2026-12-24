@@ -34,12 +34,12 @@
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onCoverage, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onCoverage, onDetails, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     /** "Restarted. Recording again." once the recorder answers again after a restart (BL-1049). */
     restartNote?: string;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
-    onClose: () => void; onCharts: () => void; onCoverage?: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    onClose: () => void; onCharts: () => void; onCoverage?: () => void; onDetails?: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -432,7 +432,7 @@
     {:else}
       <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
-        {onCharts} {onCoverage} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
+        {onCharts} {onCoverage} {onDetails} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
     {/if}
   </div>
   <div class="pop-foot">

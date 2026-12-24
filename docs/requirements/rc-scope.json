@@ -3809,5 +3809,21 @@
     "reason": "from rc.103: rolled at the rc.103 freeze on 2026-12-24, not merged then"
    }
   ]
+ },
+ "rc.104": {
+  "items": [
+   {
+    "id": "BL-1325",
+    "title": "Server details screen: a button next to Open charts, current setup first, then what changed in the last 24 hours or 7 days",
+    "owner": "Build remaining Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc3xjCVwh7NCryzRNNTRjsNx",
+    "approvedWords": "We should show the current setup and then, below, have a scalable changes section.",
+    "markers": [
+     "Server details",
+     "Current setup",
+     "What changed"
+    ]
+   }
+  ]
  }
 }
