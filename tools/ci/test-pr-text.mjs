@@ -16,7 +16,7 @@ test('a problem in one check does not hide the next one', async () => {
   const text = report(results);
   assert.match(text, /out of tools\/ci\/check-pr-backlog-id\.mjs/);
   assert.match(text, /out of tools\/ci\/check-parity-answer\.mjs/);
-  assert.match(text, /2 of 6 checks need an answer/);
+  assert.match(text, /2 of 7 checks need an answer/);
   assert.equal(exitCode(results), 1);
 });
 

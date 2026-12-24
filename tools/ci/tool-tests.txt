@@ -216,3 +216,4 @@ node tools/release/test-prepare-whatsnew-staging.mjs
 node tools/release/test-rc-status.mjs
 @1 node tools/requirements/test-markers-sources.mjs
 node tools/requirements/test-reconcile-untagged.mjs
+@3 node --test tools/ci/test-check-whatsnew-note.mjs

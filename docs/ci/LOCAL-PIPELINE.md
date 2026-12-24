@@ -38,6 +38,8 @@ New Go package `internal/localci` and command `cmd/unravis-ci` (not shipped in t
 
 Workflow job and step `timeout-minutes` limits are scaled 4x locally, with a 45 minute floor, because a shared PC runs several jobs and other work at once while GitHub uses dedicated runners. An unset limit remains 360 minutes. Deadline failures name the timed-out step and report the effective limit and its workflow source instead of the last log line.
 
+A bash step whose shell ended before the step's script began is started once more (BL-1318). The runner knows this from a marker file that the script empties as its first act. The step log says so, and a second time the step stays red as "a fault of this PC, not of the change". A step that printed anything, ran any part of its script, was cancelled, ran out of time or sets `BASH_ENV` is never started again.
+
 The local runner also scales Go test's per-binary `-timeout` in `tools/ci/go-test-run.mjs` when `LOCAL_CI_RUNNER=true`: 4x the supplied duration with a 30 minute floor, rounded up to whole minutes (`8m` becomes `32m`); GitHub keeps `8m`, and an absent flag stays absent. On nachi's PC on 7 Dec 2026, local fast gate `20261207-154957-pr767-fast-gate` failed `go-tests-windows (3/4)` and `(4/4)` with `panic: test timed out after 8m0s` in `internal/server` and `internal/setup`, which take 108 s and 91 s on GitHub's dedicated Windows runner; the shared PC runs several jobs and other work at once. #764 scaled job deadlines but left this per-binary limit unchanged.
 
 ### 2. A run: checkout, scope, work area

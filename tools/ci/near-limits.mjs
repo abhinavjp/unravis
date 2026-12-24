@@ -4,7 +4,7 @@
 // and compares them with the limits set now. Of each workflow it reads the --runs newest and the --runs longest runs, not all of them. Read-only.
 // Usage: node tools/ci/near-limits.mjs [--summary] [--hours 24] [--runs 12] [--repo owner/name]
 // --summary prints at most 5 lines, for the hourly report. Exit 2 when GitHub could not be read.
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -94,10 +94,16 @@ async function runGh(args) {
   return stdout;
 }
 
+/** The factory runs this from a work tree that holds only .forge, docs and tools, so a workflow file that is not on disk comes from the commit itself. */
+export function workflowText(root, file) {
+  try { return fs.readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  return execFileSync('git', ['-C', root, 'show', `HEAD:.github/workflows/${file}`], { encoding: 'utf8', windowsHide: true });
+}
+
 export async function githubSamples({ root, repo, since, maxRuns, gh = runGh }) {
   const samples = [];
   for (const file of WORKFLOWS) {
-    const limits = readLimits(fs.readFileSync(path.join(root, '.github', 'workflows', file), 'utf8'));
+    const limits = readLimits(workflowText(root, file));
     const from = new Date(since).toISOString().slice(0, 19);
     const runs = [];
     for (let page = 1; page <= MAX_PAGES; page += 1) {

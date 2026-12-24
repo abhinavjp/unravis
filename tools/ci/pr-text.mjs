@@ -16,6 +16,7 @@ import { pathToFileURL } from 'node:url';
 /** The checks, in the order they are reported. `title`/`body` say which part of the text the script reads; `reminder: true` = the outline names it apart, because a file (or a `specs-unchanged:` line, when no screen test changed) answers it. */
 export const CHECKS = [
   { name: 'Backlog id', script: 'tools/ci/check-pr-backlog-id.mjs', title: true, body: true },
+  { name: "What's new note", script: 'tools/ci/check-whatsnew-note.mjs', body: true },
   { name: 'Blackbox matrix and reuse map', script: 'tools/ci/check-blackbox-matrix.mjs', body: true },
   { name: 'Blackbox expectations', script: 'tools/ci/check-blackbox-expectations.mjs' },
   { name: 'Parity', script: 'tools/ci/check-parity-answer.mjs', body: true },
