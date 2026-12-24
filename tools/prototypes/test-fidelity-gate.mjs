@@ -9,12 +9,13 @@ import { pathToFileURL } from 'node:url';
 import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
-import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
+import { brokenLimit, captureIsolated, captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
+import { checkEnvironment } from './gate/health.mjs';
 import { entryFailureText, runPath, takeScreenshot, withPageRetry } from './gate/driver.mjs';
 import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
-  seedVerdicts, stateReusable, stateSeal, captureCodeHash, captureView, takeReused, withoutApprovals } from './gate/incremental.mjs';
+  seedVerdicts, stateReusable, diffShape, stateSeal, captureCodeHash, captureView, takeReused, withoutApprovals } from './gate/incremental.mjs';
 import { safeShot } from './gate/runtime.mjs';
 import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
@@ -1389,4 +1390,66 @@ test('a picture the busy browser refuses is taken again, and never skipped', asy
 test('every picture the gate captures goes through the retry', async () => {
   const source = await readFile(new URL('./gate/capture.mjs', import.meta.url), 'utf8');
   assert.doesNotMatch(source, /\.screenshot\(/);
+});
+
+test('a state that cannot be captured becomes a blocking tooling error, and a broken PC still ends the run', async () => {
+  const streak = { count: 0 };
+  let resets = 0;
+  const reset = async () => { resets += 1; };
+  const state = { id: 's1', signature: { screenId: 'x', title: 'X' }, fixture: {}, path: [] };
+  let calls = 0;
+  const once = await captureIsolated(async () => { if (++calls === 1) throw new Error('page gone'); return { status: 'PASS' }; }, state, 'dark', 1440, { streak, reset });
+  assert.deepEqual([once.status, calls, resets], ['PASS', 2, 1]);
+  const bad = async () => { throw new Error('route.fetch: connect ENOBUFS'); };
+  const result = await captureIsolated(bad, state, 'dark', 1440, { streak, reset });
+  assert.equal(result.status, 'TOOLING-ERROR');
+  assert.match(result.diffs[0].built, /ENOBUFS/);
+  assert.equal(result.diffs[0].severity, 'FAIL');
+  streak.count = brokenLimit - 1;
+  await assert.rejects(captureIsolated(bad, state, 'dark', 1440, { streak, reset }), /ENOBUFS/);
+});
+
+test('the environment check stops on a full disk before any page is opened', async () => {
+  const browser = { newContext: () => assert.fail('no page is opened') };
+  await assert.rejects(checkEnvironment(browser, 'http://127.0.0.1:1/', '.', { freeSpace: async () => ({ bavail: 1, bsize: 4096 }) }), /GB free/);
+});
+
+test('a killed run is continued from its journal, and anything changed or damaged is captured again', { skip: browserMissing }, async () => {
+  const out = await mkdtemp(path.join(tmpdir(), 'fidelity-journal-'));
+  try {
+    const args = ['--gate', gate.slug, '--out', out, '--built', urlFor(protoPath)];
+    const again = async () => { await run(options(args), gate); return readJson(path.join(out, 'report.json')); };
+    const first = await again();
+    assert.equal(stateSeal(first.states), first.stateSeal, 'a written report still matches its seal');
+    const clean = first.states.filter((state) => state.status === 'PASS');
+    assert.ok(clean.length >= 3);
+    const journal = path.join(out, 'journal.jsonl');
+    const lines = (await readFile(journal, 'utf8')).trim().split('\n');
+    assert.equal(lines.length - 1, clean.length, 'only clean states are kept');
+    // Killed half way through writing a line, and one kept picture damaged afterwards.
+    await writeFile(journal, lines.slice(0, 3).join('\n') + '\n' + lines[3].slice(0, 40));
+    const damaged = JSON.parse(lines[1]).state;
+    await writeFile(path.join(out, damaged.shots.built), 'not a picture');
+    const second = await again();
+    assert.equal(second.summary.resumed, 1);
+    assert.equal(second.states.length, first.states.length);
+    const outcome = (report) => report.states.map((s) => [s.id, s.theme, s.viewport, s.status, s.pairHash]);
+    assert.deepEqual(outcome(second), outcome(first));
+    assert.equal(second.stateSeal, first.stateSeal);
+    const third = await again();
+    assert.equal(third.summary.resumed, clean.length);
+    assert.equal(third.summary.recaptured, first.states.length - clean.length);
+    // A different built app: nothing is taken over.
+    await run(options(['--gate', gate.slug, '--out', out, '--built', urlFor('tools/prototypes/testdata/gate-missing-help.html')]), gate);
+    assert.equal((await readJson(path.join(out, 'report.json'))).summary.resumed, 0);
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
+
+test('comparing the shape of two states does not reorder their deviations, which would break the seal of a written report', () => {
+  const state = { diffs: [{ kind: 'text', severity: 'WARN', deviations: ['b', 'a'] }] };
+  const before = stateSeal([state]);
+  assert.deepEqual(diffShape(state), ['text|WARN|a|b']);
+  assert.equal(stateSeal([state]), before);
 });

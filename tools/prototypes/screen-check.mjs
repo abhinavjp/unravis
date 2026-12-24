@@ -109,6 +109,14 @@ function dropOldRuns(stateDir) {
   for (const { dir } of runs.slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
 }
 
+// What the gate can continue from after a try that broke off: its journal and the pictures the journal names. The rest is made again.
+export function keepFinished(report) {
+  if (!fs.existsSync(report)) return;
+  for (const name of fs.readdirSync(report)) {
+    if (name !== 'journal.jsonl' && name !== 'shots') fs.rmSync(path.join(report, name), { recursive: true, force: true });
+  }
+}
+
 export async function waitForRelease({ dataDir, held = releaseHeld, waitMs = RELEASE_WAIT_MS, pollMs = 60_000 }) {
   for (const end = Date.now() + waitMs; held(dataDir);) {
     if (Date.now() >= end) return false;
@@ -148,7 +156,7 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
     return 0;
   }
   const report = path.join(path.dirname(file), 'report');
-  fs.rmSync(report, { recursive: true, force: true }); // A try that broke off.
+  keepFinished(report); // A try that broke off.
   fs.mkdirSync(report, { recursive: true });
   dropOldRuns(stateDir);
   const code = await gate(['-RepoFolder', cwd, '-Commit', head, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);

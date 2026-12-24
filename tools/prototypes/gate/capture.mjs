@@ -137,7 +137,7 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   const protoMs = performance.now() - clock;
   let implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   // Windows can run out of socket buffers while many pages load at once (net::ERR_NO_BUFFER_SPACE): that is the test PC, not the app, so such a capture is taken again.
-  for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_ADDRESS_IN_USE/.test(request.error ?? '')); again += 1)
+  for (let again = 0; again < 2 && implementation.value?.diagnostics?.requests?.some((request) => /ERR_NO_BUFFER_SPACE|ERR_INSUFFICIENT_RESOURCES|ERR_ADDRESS_IN_USE|ERR_CONNECTION_FAILED/.test(request.error ?? '')); again += 1)
     implementation = await captureBuilt(browser, gate, themed, viewport, builtUrl, missingBuilt);
   const builtMs = performance.now() - clock - protoMs;
   // Lane time in milliseconds; captureBatch sums it into the report and strips it from the state.
@@ -209,6 +209,26 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
     diffs, pixel, picture, shots, diagnostics: built.diagnostics, builtReplayFrom: implementation.replayFrom, protoHash, builtHash, pairHash, timing: timing() };
 }
 
+export const brokenLimit = 20;
+
+// One state that cannot be captured must not throw away the thousands around it: it gets one more try on a fresh page and is then recorded as a
+// TOOLING-ERROR, which blocks readiness like any other. Many such states in a row mean the PC is broken, and then the run does stop.
+export async function captureIsolated(capture, state, theme, viewport, { streak, reset }) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const result = await captureStateNamed(capture, state, theme, viewport);
+      streak.count = 0;
+      return result;
+    } catch (error) {
+      await reset();
+      if (attempt < 2) continue;
+      if (++streak.count >= brokenLimit) throw error;
+      return { id: state.id, title: state.signature?.title, screenId: state.signature?.screenId, kind: state.kind, fixture: state.fixture,
+        path: state.path, viewport, theme, status: 'TOOLING-ERROR', diffs: [failure('capture tooling error', error.message)], shots: {} };
+    }
+  }
+}
+
 async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, protoCache }, accept) {
   const images = await imageDependencies();
   const headers = await pairHeaders(browser, images.PNG, [...new Set(jobs.map(({ viewport }) => viewport))]);
@@ -216,10 +236,12 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, pr
   const pairs = new Map();
   const prototypePages = gate.hooks.reusePrototypePage ?
     Array.from({ length: lanes }, () => capturePage(browser, gate, 'proto')) : [];
+  const streak = { count: 0 };
   try {
     await forEachConcurrent(jobs, lanes, async ({ index, state, theme, viewport }, _, lane) => {
-      const result = await captureStateNamed(() => captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
-        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache }), state, theme, viewport);
+      const result = await captureIsolated(() => captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
+        headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache }), state, theme, viewport,
+        { streak, reset: () => prototypePages[lane]?.close() });
       accept(index, result);
     });
   } finally {
@@ -227,7 +249,7 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, pr
   }
 }
 
-export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, protoCache, stats, progress = () => {} }) {
+export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, builtUrl, protoCache, stats, progress = () => {}, onResult = () => {} }) {
   if (!jobs.length) return [];
   const indexed = jobs.map((job, index) => ({ ...job, index }));
   const groups = Map.groupBy(indexed, ({ state, theme, viewport }) => digest([state.fixture, theme, viewport]));
@@ -243,6 +265,7 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
       stats.cache[timing.cache]++;
     }
     results[index] = result;
+    onResult(result, jobs[index]);
     if (++completed % 250 === 0) progress(completed, jobs.length);
   };
   if (count === 1) {

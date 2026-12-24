@@ -8,6 +8,8 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { cacheKey, defaultCacheDir, loadEnumeration, openCache, protoCodeHash, saveEnumeration } from './gate/cache.mjs';
 import { captureBatch } from './gate/capture.mjs';
+import { openJournal } from './gate/journal.mjs';
+import { checkEnvironment } from './gate/health.mjs';
 import { retryMissing } from './gate/retry.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
@@ -290,6 +292,13 @@ export async function run(opt, suppliedGate) {
       builtUrl = demo.base + '/#t=' + encodeURIComponent(demo.token);
     }
     await mkdir(path.join(directory, 'shots'), { recursive: true });
+    if (builtUrl) await checkEnvironment(browser, builtUrl, directory);
+    // What the built side really is. Without its bytes (a served URL) nothing can be resumed, because nothing shows it is unchanged.
+    const builtFile = opt.exe ? path.resolve(opt.exe) : builtUrl?.startsWith('file:') ? new URL(builtUrl) : null;
+    const journal = await openJournal(directory, builtFile && { gate: gate.slug, protoSha256, captureCodeHash: captureHash,
+      builtSha256: sha256(await readFile(builtFile)), builtCommit: current.commit, browser: browser.version() });
+    if (journal.note) console.log(journal.note);
+    let resumed = 0;
     const byId = new Map(states.map((state) => [state.id, state]));
     const list = states.filter((state) => !opt.only || state.id.includes(opt.only));
     let reuseMs = 0;
@@ -299,16 +308,18 @@ export async function run(opt, suppliedGate) {
       const priors = reuse ? reusePlan({ baselineReport: reuse.report, plan: reuse.plan, jobs }) : [];
       const copied = performance.now();
       await forEachConcurrent(jobs.map((job, index) => index), parallelism, async (index) => {
-        results[index] = priors[index] ? await takeReused(priors[index], reuse.directory, directory) : null;
+        results[index] = await journal.take(jobs[index]);
+        if (results[index]) resumed++;
+        else if (priors[index]) results[index] = await takeReused(priors[index], reuse.directory, directory);
       });
       reuseMs += performance.now() - copied;
       jobs.forEach((job, index) => { if (!results[index]) todo.push(index); });
       const first = await captureBatch(browser, gate, todo.map((index) => jobs[index]), {
-        moduleUrl, directory, builtUrl, protoCache, stats,
+        moduleUrl, directory, builtUrl, protoCache, stats, onResult: journal.add,
         progress: (completed, total) => console.log('Captured ' + completed + ' of ' + total + ' in this phase')
       });
       const captured = await retryMissing({ jobs: todo.map((index) => jobs[index]), results: first,
-        recapture: (batch) => captureBatch(browser, gate, batch, { moduleUrl, directory, builtUrl, protoCache, stats }) });
+        recapture: (batch) => captureBatch(browser, gate, batch, { moduleUrl, directory, builtUrl, protoCache, stats, onResult: journal.add }) });
       for (const state of captured) if (state.retries > 0) console.log('Retried ' + state.retries + ' time(s): ' + state.id + ' -> ' + state.status);
       todo.forEach((index, at) => { results[index] = captured[at]; });
       return results;
@@ -325,7 +336,9 @@ export async function run(opt, suppliedGate) {
     for (const state of report.states) report.summary[state.status.toLowerCase()]++;
     report.summary.pairs = report.states.filter(({ shots }) => shots.pair).length;
     report.summary.reused = report.states.filter(({ reused }) => reused).length;
-    report.summary.recaptured = report.states.length - report.summary.reused;
+    report.summary.resumed = resumed;
+    report.summary.recaptured = report.states.length - report.summary.reused - resumed;
+    if (resumed) console.log('Resumed ' + resumed + ' states from the journal, captured ' + report.summary.recaptured);
     report.summary.retried = report.states.filter(({ retries }) => retries > 0).length;
     report.summary.retriedRecovered = report.states.filter(({ retries, status }) => retries > 0 && status !== 'MISSING').length;
     console.log('Retried states: ' + report.summary.retried + ', recovered: ' + report.summary.retriedRecovered);
