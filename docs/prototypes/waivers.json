@@ -3,10 +3,10 @@
     {
       "slug": "blackbox-status",
       "backlog": "BL-1110",
-      "decision": "cmsg_0154i2a1DFEjyop1DCimMhQMW6tkkDybgL2p8ZtqxBdAsY",
-      "due": "2026-12-19",
-      "pr": 977,
-      "reason": "The status screen differs from its prototype in 3,758 of 10,278 gate states (6,520 match). The drift predates this PR (the Check this PC link, added by PR 960; the button row under the headline); this PR adds Windows Authentication first in the SQL sign-in list; 590 states cannot be reached the same way as in the prototype. nachi delegated the decision on 12 Dec 2026 17:28 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM3EXvN7bBjpnwE6YATJroJw) and approved the waiver in his own words on 13 Dec 2026 09:20 UTC. Re-baselining takes a day or more and would keep every user on a recorder without the rc.90 fixes."
+      "decision": "cmsg_01VVUHoHEyyvssnDwyqE3iAcJNESuqicx8ozC1So6Zsi8P",
+      "due": "2026-12-31",
+      "pr": 1390,
+      "reason": "Owner chose \"Merge with a waiver\" on 24 Dec 2026 04:10 UTC for PR 1390 (six new What to record rows). The gate passed 11029 of 11029 states on the build before the last develop merge; the picture review found two style gaps already on develop: the host row status line colour, and the solid border of the Redis and MongoDB \"Not known from here\" cards where the prototype off card is dashed. Due date set by the assistant; re-baseline is BL-1110."
     }
   ]
 }
