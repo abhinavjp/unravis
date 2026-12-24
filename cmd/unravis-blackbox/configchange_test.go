@@ -23,6 +23,9 @@ func TestConfigSetSQLSettings(t *testing.T) {
 		{"sql.profile", "deep", "sql.profile deep", true},
 		{"sql.queryText", "on", "sql.queryText on", true},
 		{"sql.queryText", "off", "sql.queryText off", true},
+		{"sql.queryStore", "yes", "Say on or off.", false},
+		{"sql.queryStore", "on", "sql.queryStore on", true},
+		{"sql.queryStore", "off", "sql.queryStore off", true},
 		{"sql.profile", "everything", "sql.profile everything", true},
 		{"sql.profile", "standard", "sql.profile standard", true},
 	} {
@@ -57,6 +60,8 @@ func TestParseSetSQLKeys(t *testing.T) {
 		{"profile extra word", []string{"sql.profile", "deep", "x"}, "", blackbox.ChangeOp{}},
 		{"queryText on", []string{"sql.queryText", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "on"}},
 		{"queryText off", []string{"sql.queryText", "off"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryText, QueryText: "off"}},
+		{"queryStore on", []string{"sql.queryStore", "on"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLQueryStore, QueryStore: "on"}},
+		{"queryStore every", []string{"sql.queryStore", "on"}, "5m", blackbox.ChangeOp{}},
 		{"queryText every", []string{"sql.queryText", "on"}, "5m", blackbox.ChangeOp{}},
 		{"extras add", []string{"sql.extras", "add", "locks"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLExtraAdd, Extra: "locks"}},
 		{"extras remove", []string{"sql.extras", "remove", "locks"}, "", blackbox.ChangeOp{Verb: blackbox.OpSQLExtraRemove, Extra: "locks"}},
@@ -160,7 +165,7 @@ func TestConfigShowListsTheSQLSettings(t *testing.T) {
 }
 
 func TestConfigHelpCoversTheSQLKeys(t *testing.T) {
-	for _, want := range []string{"sql.profile", "sql.extras", "sql.queryText", "config set sql.extras add locks"} {
+	for _, want := range []string{"sql.profile", "sql.extras", "sql.queryText", "sql.queryStore", "config set sql.extras add locks"} {
 		if !strings.Contains(verbHelp["config"], want) {
 			t.Errorf("config help does not mention %q", want)
 		}
@@ -302,6 +307,7 @@ func TestSQLSettingsDiffer(t *testing.T) {
 		{"different extras", &blackbox.SQLSettings{Extras: []string{"a"}}, &blackbox.SQLSettings{Extras: []string{"b"}}, true},
 		{"profile", nil, &blackbox.SQLSettings{Profile: blackbox.SQLProfileEverything}, true},
 		{"query text", &blackbox.SQLSettings{Profile: blackbox.SQLProfileDeep}, &blackbox.SQLSettings{Profile: blackbox.SQLProfileDeep, QueryText: true}, true},
+		{"query store", nil, &blackbox.SQLSettings{QueryStore: true}, true},
 		{"query text cap", &blackbox.SQLSettings{}, &blackbox.SQLSettings{QueryTextMaxChars: 100}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

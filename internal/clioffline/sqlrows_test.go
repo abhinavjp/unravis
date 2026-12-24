@@ -178,7 +178,7 @@ func TestSQLQueryFiguresServeAQuietPlanFlipApart(t *testing.T) {
 // A kind the SQL extras can draw must become rows here too: the builder once kept its own list of kinds, so sqlDmv.cpu, sqlDmv.upkeep and
 // sqlDmv.jobs answered with no rows on `ops blackbox` while the recorder wrote them (found while proving BL-1172's Query Store lines).
 func TestSQLRowBuilderGivesRowsForEveryExtraKind(t *testing.T) {
-	age, idle := int64(48), uint8(20)
+	age, idle, state := int64(48), uint8(20), uint8(2)
 	samples := map[string]blackbox.SQLSample{
 		"mem":         {Mem: &bbsql.Mem{ProcKb: 1}},
 		"memclerks":   {MemClerks: []bbsql.MemClerk{{Type: "CACHESTORE_SQLCP", PagesKb: 1}}},
@@ -191,6 +191,7 @@ func TestSQLRowBuilderGivesRowsForEveryExtraKind(t *testing.T) {
 		"suspect":     {Suspect: []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}}},
 		"jobfails":    {JobFails: []bbsql.JobFailure{{Job: "7d2904ad", StartAgo: 100, Duration: 5}}},
 		"jobsrunning": {JobsRunning: []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}}},
+		"querystore":  {QueryStore: &bbsql.QueryStore{DatabaseID: 5, Outcome: bbsql.QueryStoreRead, State: &state}},
 	}
 	for _, sel := range blackbox.SQLExtraSelectors() {
 		for _, kind := range blackbox.SQLExtraKindsOf(sel) {

@@ -417,7 +417,7 @@ func opsReadSQLProfile() (profile string, extras []string, known, checksExplicit
 	if err != nil {
 		return coverage.ProfileUnknown, nil, false, false
 	}
-	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLEffectiveExtras(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
+	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLRecordedOptionalKinds(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
 }
 
 // opsReadSQLServiceStatus derives the closed serviceState from the SQL status files

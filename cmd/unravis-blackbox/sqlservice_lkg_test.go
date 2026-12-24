@@ -178,8 +178,8 @@ func TestWithoutQueryTextIsNilSafeAndDoesNotTouchItsInput(t *testing.T) {
 	if got := withoutQueryText(blackbox.Config{}); got.SQL != nil {
 		t.Fatalf("sql = %+v, want none", got.SQL)
 	}
-	in := blackbox.Config{SQL: &blackbox.SQLSettings{QueryText: true}}
-	if got := withoutQueryText(in); got.SQL.QueryText || !in.SQL.QueryText {
+	in := blackbox.Config{SQL: &blackbox.SQLSettings{QueryText: true, QueryStore: true}}
+	if got := withoutQueryText(in); got.SQL.QueryText || got.SQL.QueryStore || !in.SQL.QueryStore || !in.SQL.QueryText {
 		t.Fatalf("out = %+v, in = %+v", got.SQL, in.SQL)
 	}
 }

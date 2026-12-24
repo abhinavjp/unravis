@@ -333,8 +333,9 @@
     "55": {
       "name": "SQL Query Store state and top queries",
       "matrix": [
-        "planned:55",
-        "sqlselector:sqlDmv.dbOptions"
+        "sqlkind:querystore",
+        "sqlselector:sqlDmv.dbOptions",
+        "sqlselector:sqlDmv.queryStore"
       ]
     },
     "56": {

@@ -1,6 +1,18 @@
 # Query Store reader (BL-1172 item 9b): design for security review
 
-Status: design only, no code. Needs an independent security review (Opus-class, read-only, no context) before any implementation. Owner rule: no SQL statement text is ever exposed (fingerprints, plan ids and numbers only).
+Status: built 2026-12-23 in `internal/bbsql/querystore.go` after an independent security review, whose changes are section 0. Where section 0 and a later section differ, section 0 is what the code does. Owner rule: no SQL statement text is ever exposed (fingerprints, plan ids and numbers only).
+
+## 0. What the security review changed
+- **Off by default.** `sql.queryStore` (`unravis-blackbox config set sql.queryStore on|off`). No profile turns it on, `sql.extras` cannot name it, and a fallback to the last-known-good settings switches it off.
+- **Its own kind, `querystore`**, keyed by database id and plan id, with its own strict reader check (`bbsql.ValidQueryStore`), read back as `sqlDmv.queryStore`. It does not feed the `qhash` figures; both carry the query hash, so they can be compared. Database ids only: a name is never in a record, a status, an error or a log line.
+- **Discovery** filters in SQL: online, id above 4, Query Store on, auto-close off, and `HAS_DBACCESS(name) = 1`; 65 rows, 64 kept. A name that is not valid UTF-8, or holds a control character or a rune above U+FFFF, is never connected.
+- **Connect**: the connection string is parsed for each connection and only `.Database` is set on the copy, so nothing is shared with the main connection. After connecting, `DB_ID()` must be the discovered id.
+- **Rights per database, before reading**: not `db_owner`, and no effective right outside CONNECT, VIEW DATABASE STATE, VIEW DATABASE PERFORMANCE STATE and the two column-key definition rights. An empty list or a NULL refuses. Only that database is skipped; the SQL service is **not** latched off (this replaces section 3). On SQL Server 2022 a login with VIEW SERVER STATE also holds VIEW DATABASE SECURITY STATE and is refused: grant VIEW SERVER PERFORMANCE STATE there, as the grant script does.
+- **Failures never reach `Runner.fail`.** Each database backs off alone: 10 minutes doubling to 6 hours, at least an hour for a rights problem.
+- **One database per tick**, in turn, after every other sample, with its own 6 second limit and 3 seconds per statement; a round starts at most every 5 minutes; a tick that ran out of time skips it. The main connection stays open and idle: at most two sessions, one running statement.
+- **Statement**: 21 rows (20 kept) of the last hour, no internal queries, weighted averages. The lint refuses `query_store_query_text` in any statement. A read-only Query Store is still read, and says it is read-only. Error 207 is "not supported".
+
+Limits: only the first 64 such databases by id are read. A database the login has no user in is not discovered, so it is not reported either. "The last hour" is the Query Store intervals with a run in the last hour, so it can reach back by up to one interval more.
 
 ## 1. Why this is not a normal sampler
 Query Store data lives **per database** (`sys.query_store_*` views describe the current database only). Every other sampler reads server-wide DMVs on the one connection (rule C5: max open 1, one idle, recycled hourly) with one constant statement from `internal/bbsql/allowlist.go`. Reading Query Store therefore needs one of:
@@ -50,3 +62,5 @@ Query Store data lives **per database** (`sys.query_store_*` views describe the 
 - Parity: the Query Store lines pass through the same figure builders and the parity test.
 - Guarded-driver test: only the new constant and the discovery constant are sendable; the connection uses `Config.Database`, never a string.
 - Live (needs a real SQL Server with Query Store on, user-run): footprint (rows, bytes, CPU per cycle) with 1, 8 and 50 databases.
+
+Known limit: the reader's own statements run inside the user database, so Query Store can capture them. On a quiet database one of them can appear among the plans with the longest runs.
