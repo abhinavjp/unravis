@@ -28,3 +28,20 @@ func TestExportImportKeepsIDsPasswordsAndSkipsDuplicates(t *testing.T) {
 		t.Fatalf("second import = %d, %v", n, err)
 	}
 }
+
+// BL-620: the move brings only ids Remember made.
+func TestImportRefusesAnIDRememberDidNotMake(t *testing.T) {
+	old, _ := testService(t)
+	if _, err := old.Remember("Prod", testConnection("mongodb://db.example:27017"), "auditlogs", false); err != nil {
+		t.Fatal(err)
+	}
+	recs, err := old.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keeper, _ := testService(t)
+	recs[0].ID = "chosen"
+	if n, err := keeper.Import(recs); err == nil || n != 0 {
+		t.Fatalf("import = %d, %v", n, err)
+	}
+}
