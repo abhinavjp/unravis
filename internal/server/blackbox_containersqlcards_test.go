@@ -94,7 +94,7 @@ func TestContainerSQLCards(t *testing.T) {
 	var mu sync.Mutex
 	var logs []string
 	start := func(extras []string, store bool) *bbsql.Runner {
-		_ = os.Remove(filepath.Join(sqlDir, "state.json")) // what enable-sql does after the owner's grant //nolint:gosec // G703: under the folder the harness script names
+		_ = os.Remove(filepath.Join(sqlDir, "state.json")) //nolint:gosec // G703: the folder the harness script names; enable-sql removes this file after a grant
 		r := bbsql.NewRunner(sqlDir, bbsql.ConnConfig{Server: "localhost", Port: portN, Login: login, TrustServerCertificate: true})
 		r.EnabledExtras, r.QueryStore = extras, store
 		r.Log = func(f string, a ...any) {
