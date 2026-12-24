@@ -2,6 +2,43 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.101",
+      "date": "2026-12-24",
+      "headline": "The recorder works in smaller bursts",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder now spreads out its regular checks for software this PC does not have, to keep its own processor use low."
+        },
+        {
+          "label": "Connections",
+          "text": "If your saved connections came from a newer Unravis, this copy now asks you to update instead of offering to set them aside."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for interface-items-23dec",
+        "Review fixes: scrub typed case text with the ops chain, byte budget for it, honest tool wording",
+        "Docs: the factory log kind and the checklist and theories sections",
+        "factory: start project-thread-cnwh50",
+        "factory: sync gates for project-thread-cnwh50",
+        "Review: a branch that was behind and also failed another check counts as a failed run; three texts corrected",
+        "factory: sync gates for bbx-login-hardening",
+        "factory: sync gates for local-heavy-slot",
+        "Blackbox coverage counts from repository files (implemented, released, verified, missing, open stages)",
+        "test: lint note",
+        "factory: work item for ops suspects",
+        "Blackbox matrix: map the two new groups, place their blocks by type",
+        "Services: reuse the enumeration buffer, so a sample stays inside the footprint bound",
+        "Services: convert each service name once and index only watched rows",
+        "gofmt",
+        "Fidelity: attest blackbox-status for the services and HTTP.sys series labels",
+        "Collections status: name the two new collector ids and rebuild the page",
+        "factory: sync gates for bl-1304",
+        "Roll rc.101 scope forward: 99 unfinished item(s) to rc.102",
+        "Roll rc.101 scope forward: 1 unfinished item(s) to rc.102"
+      ]
+    },
+    {
       "version": "0.1.0-rc.100",
       "date": "2026-12-23",
       "headline": "Blackbox charts: pick any From and To",
