@@ -1405,6 +1405,7 @@ test('a state that cannot be captured becomes a blocking tooling error, and a br
   assert.equal(result.status, 'TOOLING-ERROR');
   assert.match(result.diffs[0].built, /ENOBUFS/);
   assert.equal(result.diffs[0].severity, 'FAIL');
+  await assert.rejects(captureIsolated(bad, state, 'dark', 1440, { streak, reset, alive: () => false }), /ENOBUFS/);
   streak.count = brokenLimit - 1;
   await assert.rejects(captureIsolated(bad, state, 'dark', 1440, { streak, reset }), /ENOBUFS/);
 });

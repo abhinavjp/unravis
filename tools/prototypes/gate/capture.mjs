@@ -213,13 +213,14 @@ export const brokenLimit = 20;
 
 // One state that cannot be captured must not throw away the thousands around it: it gets one more try on a fresh page and is then recorded as a
 // TOOLING-ERROR, which blocks readiness like any other. Many such states in a row mean the PC is broken, and then the run does stop.
-export async function captureIsolated(capture, state, theme, viewport, { streak, reset }) {
+export async function captureIsolated(capture, state, theme, viewport, { streak, reset, alive = () => true }) {
   for (let attempt = 1; ; attempt++) {
     try {
       const result = await captureStateNamed(capture, state, theme, viewport);
       streak.count = 0;
       return result;
     } catch (error) {
+      if (!alive()) throw error; // The browser itself is gone: nothing after this could be captured either.
       await reset();
       if (attempt < 2) continue;
       if (++streak.count >= brokenLimit) throw error;
@@ -241,7 +242,7 @@ async function captureJobs(browser, gate, jobs, { lanes, directory, builtUrl, pr
     await forEachConcurrent(jobs, lanes, async ({ index, state, theme, viewport }, _, lane) => {
       const result = await captureIsolated(() => captureState(browser, gate, state, { theme, viewport }, directory, builtUrl, images,
         headers.get(viewport), { missingBuilt, pairs, prototypePage: prototypePages[lane], protoCache }), state, theme, viewport,
-        { streak, reset: () => prototypePages[lane]?.close() });
+        { streak, reset: () => prototypePages[lane]?.close(), alive: () => browser.isConnected() });
       accept(index, result);
     });
   } finally {
