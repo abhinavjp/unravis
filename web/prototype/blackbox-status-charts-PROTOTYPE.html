@@ -682,6 +682,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
   <section class="casew" id="casew" aria-labelledby="cwh" hidden></section></div>
   <dialog class="chd" id="charts" aria-labelledby="chd-t"></dialog>
   <dialog class="chd" id="cover" aria-labelledby="cov-t"></dialog>
+  <dialog class="chd" id="details" aria-labelledby="sd-t"></dialog>
   <div class="scrim" id="scrim" hidden><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="pt" tabindex="-1"></div></div>
 </div>
 <script>
@@ -2136,6 +2137,16 @@ function openCover() {
     + '<div class="chd-foot"><button type="button" class="btn" data-act="close-coverage">Close coverage</button></div>';
   ui.covFrom = document.activeElement; d.showModal(); document.getElementById('cov-t').focus({ preventScroll: true });
 }
+// The Server details screen is a stand-in here, like Coverage: it was approved on its own (BL-1325, DEV-27).
+function openDetails() {
+  const d = document.getElementById('details'); if (d.open) return;
+  d.innerHTML = '<div class="chd-head"><h2 id="sd-t" tabindex="-1">Server details</h2></div>'
+    + '<div class="chd-body"><p class="chd-stand" data-proto-inert>PROTOTYPE: the Server details screen opens here. It was approved on its own (BL-1325).</p></div>'
+    + '<div class="chd-foot"><button type="button" class="btn" data-act="close-details">Close</button></div>';
+  ui.sdFrom = document.activeElement; d.showModal(); document.getElementById('sd-t').focus({ preventScroll: true });
+}
+document.getElementById('details').addEventListener('close', () => { const o = ui.sdFrom; if (o && o.isConnected) o.focus({ preventScroll: true }); });
+document.getElementById('details').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-details"]')) e.currentTarget.close(); });
 document.getElementById('cover').addEventListener('close', () => { const o = ui.covFrom; if (o && o.isConnected) o.focus({ preventScroll: true }); });
 document.getElementById('cover').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-coverage"]')) e.currentTarget.close(); });
 function closeCharts() {
@@ -2752,6 +2763,7 @@ document.addEventListener('click', (e) => {
   if (name === 'open-status') openPop(b);
   else if (name === 'open-charts') openCharts(b);
   else if (name === 'open-coverage') openCover();
+  else if (name === 'open-details') openDetails();
   else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
   else if (name === 'close') { if (ui.next && ui.next.kh) return; if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
@@ -2821,7 +2833,7 @@ document.addEventListener('paste', (e) => {
   const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
-  if (chartsOpen() || document.getElementById('cover').open || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
+  if (chartsOpen() || document.getElementById('cover').open || document.getElementById('details').open || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
   const pop = document.getElementById('pop');
   if (e.key === 'Escape') {
     e.preventDefault();
