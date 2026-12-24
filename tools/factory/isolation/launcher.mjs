@@ -62,7 +62,7 @@ export function freshHome(cfg) {
 
 /** The processes to end, from `pid parent path` lines: everything of the account except this launcher and its own console host. */
 export function leftoversOf(text, { self, windir }) {
-  const consoleHost = path.join(windir, 'System32', 'conhost.exe').toLowerCase();
+  const consoleHost = path.win32.join(windir, 'System32', 'conhost.exe').toLowerCase();
   const out = [];
   for (const line of String(text).split(/\r?\n/u)) {
     const m = /^(\d+) (\d+) ?(.*)$/u.exec(line.trim());
