@@ -17,6 +17,7 @@ import { deliverySections, readDelivery } from './delivery.mjs';
 import { claimsDir, releaseAbandoned } from '../lib/claims.mjs';
 import { headline } from './headline.mjs';
 import { writeUrgency } from './pr-urgency.mjs';
+import { screenLines } from '../../prototypes/screen-check.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
 const HOUR_MS = 3600000;
@@ -25,6 +26,7 @@ const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minute
 const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
 const DEVELOP_NOTICE = 'develop-broken';
+const SCREEN_CHECK = fileURLToPath(new URL('../../prototypes/screen-check.mjs', import.meta.url));
 const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
 const LIMITS = fileURLToPath(new URL('../../ci/near-limits.mjs', import.meta.url));
 const LIMITS_MS = 2 * 60_000;
@@ -336,6 +338,11 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else if (!remote.releasePrs.length) release('verified', 'No release pull request is open.');
   else addList(release, 'verified', 'Open release PR', remote.releasePrs.map((pr) => `#${pr.number} ${clean(pr.title, 100)} -> ${pr.baseRefName}${pr.isDraft ? ' (draft)' : ''}`));
 
+  // A changed screen without a current attestation stops the next release (tools/prototypes/screen-check.mjs).
+  const waiting = screenLines(dir, now);
+  if (waiting.problem) release('unknown', clean(waiting.problem, 400));
+  for (const line of waiting.lines) release(labelOf(waiting.checkedAt, now), clean(line.text, 400));
+
   const delivery = await readDelivery({ root, factory: dir, now, run, tag: remote.rcTag });
   const told = deliverySections({ ...delivery, abandoned }, now);
   for (const [label, text] of told.release) release(label, clean(text, 600));
@@ -429,6 +436,11 @@ export async function main(args, { env = process.env, out = console.log, notify 
       const order = await writeUrgency({ root: findRoot(values.root), env, run: run ?? runRead });
       out(`queue order: ${order.written ? `${Object.keys(order.pulls).length} open pull requests` : order.reason}`);
     } catch (error) { out(`queue order: not written, ${error.message}`); }
+    // Starts the full screen check the next release waits for. A failure here starts nothing and never costs the report.
+    try {
+      const root = findRoot(values.root);
+      out(`screen check: ${clean(await (run ?? runRead)('node', [SCREEN_CHECK, 'detect'], root, 180_000), 300)}`);
+    } catch (error) { out(`screen check: could not look, ${clean(error.message, 200)}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
     if (result.notice) {
