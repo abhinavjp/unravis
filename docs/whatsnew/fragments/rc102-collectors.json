@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "headline": "The recorder watches more server settings",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now tell when server updates, scheduled tasks, firewall rules, name servers or web server settings changed. The recorder checks once an hour and keeps counts and fingerprints, not the rules or addresses. These facts are read through the command line and AI tools, not yet on a screen."
+    },
+    {
+      "label": "Blackbox",
+      "text": "New optional collections count Redis and MongoDB log messages by kind, without keeping the message text."
+    },
+    {
+      "label": "Connections",
+      "text": "Moving saved connections into the protected store now accepts only records Unravis made, so a planted record can no longer stand in for your only copy."
+    }
+  ]
+}
