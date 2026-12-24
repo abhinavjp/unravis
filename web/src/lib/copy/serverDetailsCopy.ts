@@ -1,4 +1,4 @@
-// Words of the "Server details" screen (BL-1387).
+// Words of the "Server details" screen (BL-1325).
 const stateWords: Record<string, string> = { running: 'running', stopped: 'stopped', 'start-pending': 'starting', 'stop-pending': 'stopping', other: 'in another state' };
 const startWords: Record<string, string> = { auto: 'automatically', manual: 'manually', disabled: 'never (disabled)', other: 'in another way' };
 
@@ -22,6 +22,9 @@ export const SD_TEXT = {
   sql: 'SQL Server',
   sqlOf: (instance: string): string => 'SQL Server ' + instance,
   timeZone: 'Time zone',
+  serverTimeZone: 'Server time zone',
+  stale: (when: string): string => 'The last reading is from ' + when + '. The recorder may have stopped, so this may be out of date.',
+  readings: (n: number, span: string): string => 'Based on ' + n + (n === 1 ? ' hourly reading' : ' hourly readings') + ' from the ' + span + '.',
   restartedAt: 'Last restart',
   rebootPending: 'Windows is waiting for a restart.',
   notRead: 'Not read',

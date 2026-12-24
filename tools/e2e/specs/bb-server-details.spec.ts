@@ -1,4 +1,4 @@
-// Server details (BL-1387): opened from a Blackbox's status window, current setup first and what changed below it.
+// Server details (BL-1325): opened from a Blackbox's status window, current setup first and what changed below it.
 // The demo records no server facts, so the filled states answer the facts route with a fixed body.
 import { statusDialog, openStatus } from '../support/bbStatus';
 import { test, expect, type Page } from '../support/fixtures';

@@ -1,4 +1,4 @@
-// The "Server details" screen (BL-1387): the hourly server facts of a window, as POST /api/blackbox/{id}/facts answers them.
+// The "Server details" screen (BL-1325): the hourly server facts of a window, as POST /api/blackbox/{id}/facts answers them.
 // The same answer 'unravis blackbox facts', the MCP tool and Code mode read, so the screen adds nothing they cannot see.
 import { forgetSession, readSessionToken } from './api';
 import { SD_TEXT as T } from './copy/serverDetailsCopy';
@@ -47,6 +47,9 @@ export const changeKind = (what: string): ChangeKind =>
     : what.startsWith('service-') ? 'service'
       : what.startsWith('certificate-') ? 'certificate'
         : 'settings';
+
+// The facts are read once an hour: a reading older than two hours means at least one was missed.
+export const isStale = (lastIso: string, now: number): boolean => now - Date.parse(lastIso) > 2 * 3600_000;
 
 export function dotNetName(release: number): string {
   const known: [number, string][] = [[533320, '4.8.1'], [528040, '4.8'], [461808, '4.7.2'], [461308, '4.7.1'], [460798, '4.7'], [394802, '4.6.2']];

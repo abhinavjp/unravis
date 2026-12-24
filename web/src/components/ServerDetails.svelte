@@ -2,11 +2,11 @@
   import { onMount } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import { SD_TEXT as T } from '../lib/copy/serverDetailsCopy';
-  import { changeKind, changeSentence, dotNetName, groupByDay, readServerDetails, type ChangeKind, type FactsAnswer, type SetFact, type Span } from '../lib/serverDetails';
+  import { changeKind, changeSentence, dotNetName, groupByDay, isStale, readServerDetails, type ChangeKind, type FactsAnswer, type SetFact, type Span } from '../lib/serverDetails';
   import { formatTime } from '../lib/time';
   import { timeZone } from '../lib/timeZone.svelte';
 
-  // Server details of one Blackbox (BL-1387): how the server is set up now, and below it what changed in the chosen time.
+  // Server details of one Blackbox (BL-1325): how the server is set up now, and below it what changed in the chosen time.
   let { item, onClose }: { item: BlackboxItem; onClose: () => void } = $props();
 
   const PAGE = 20;
@@ -22,6 +22,8 @@
   const when = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' });
   const day = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
   const clock = (iso: string) => when(iso).match(/\d{2}:\d{2}$/)?.[0] ?? '';
+  let loadedAt = $state(Date.now());
+  const certDay = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', year: true, suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
   const latest = $derived(answer?.facts.latest ?? null);
   const changes = $derived(answer?.facts.changes ?? []);
   const kinds = $derived((['restart', 'service', 'settings', 'certificate'] as const).map((k) => ({ k, n: changes.filter((c) => changeKind(c.what) === k).length })).filter((k) => k.n));
@@ -37,6 +39,7 @@
       const got = await readServerDetails(item.id, span);
       if (mine !== run) return;
       answer = got;
+      loadedAt = Date.now();
     } catch (error) {
       if (mine !== run) return;
       answer = null;
@@ -78,6 +81,7 @@
     {:else if !latest}
       <p class="sd-note warn" role="status">{T.noReading(T.spanWords[span])}</p>
     {:else}
+      {#if isStale(latest.t, loadedAt)}<p class="sd-note warn">{T.stale(when(latest.t))}</p>{/if}
       {#if latest.pendingReboot}<p class="sd-note warn">{T.rebootPending}</p>{/if}
       <section aria-labelledby="sd-setup">
         <h3 id="sd-setup">{T.setup}</h3>
@@ -86,24 +90,25 @@
           <dt>{T.iis}</dt><dd>{latest.iis || T.notFound}</dd>
           <dt>{T.dotnet}</dt><dd>{latest.dotNetRelease ? dotNetName(latest.dotNetRelease) : T.notFound}</dd>
           {#each latest.sql as q (q.instance)}<dt>{T.sqlOf(q.instance)}</dt><dd>{q.version || T.notRead}</dd>{:else}<dt>{T.sql}</dt><dd>{T.notFound}</dd>{/each}
-          <dt>{T.timeZone}</dt><dd>{latest.zone || T.notRead}</dd>
+          <dt>{T.serverTimeZone}</dt><dd>{latest.zone || T.notRead}</dd>
           <dt>{T.restartedAt}</dt><dd>{latest.bootTime ? when(latest.bootTime) : T.notRead}</dd>
         </dl>
         <h4>{T.services}</h4>
         <dl>{#each latest.services as s (s.name)}<dt>{s.name}</dt><dd>{T.service(s.state, s.start)}</dd>{:else}<dt>{T.services}</dt><dd>{T.none}</dd>{/each}</dl>
         <h4>{T.certificates}</h4>
-        <dl>{#each latest.certificates as c (c.id)}<dt>{c.id}</dt><dd class:warn={c.state === 'ends-soon'} class:bad={c.state === 'expired'}>{T.certificate(day(c.notAfter), c.daysLeft)}</dd>{:else}<dt>{T.certificates}</dt><dd>{latest.unread.includes('certs') ? T.notRead : T.none}</dd>{/each}</dl>
+        <dl>{#each latest.certificates as c (c.id)}<dt>{c.id}</dt><dd class:warn={c.state === 'ends-soon'} class:bad={c.state === 'expired'}>{T.certificate(certDay(c.notAfter), c.daysLeft)}</dd>{:else}<dt>{T.certificates}</dt><dd>{latest.unread.includes('certs') ? T.notRead : T.none}</dd>{/each}</dl>
         <h4>{T.otherSettings}</h4>
         <dl>
           <dt>{T.updates}</dt>
           <dd>{#if latest.hotfixes}<details><summary>{T.updatesCount(latest.hotfixes.length)}</summary><p>{latest.hotfixes.join(', ')}</p></details>{:else}{T.notRead}{/if}</dd>
-          {#each sets as [label, set] (label)}<dt>{label}</dt><dd>{set ? T.items(set.count) : T.notRead}</dd>{/each}
+          {#each sets as [label, set] (label)}<dt>{label}</dt><dd>{set ? T.items(set.count) : !latest.iis && (label === T.bindings || label === T.pools) ? T.notFound : T.notRead}</dd>{/each}
         </dl>
         {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(latest.unread.join(', '))}</p>{/if}
       </section>
 
       <section class="sd-changes" aria-labelledby="sd-changes">
         <h3 id="sd-changes">{T.changes}</h3>
+        <p class="sd-hint">{T.readings(answer?.facts.readings ?? 0, T.spanWords[span])}</p>
         {#if (answer?.facts.readings ?? 0) < 2}
           <p class="sd-note">{T.oneReading}</p>
         {:else if !changes.length}
