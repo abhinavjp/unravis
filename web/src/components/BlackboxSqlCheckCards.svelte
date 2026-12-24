@@ -21,7 +21,12 @@
   let copied = $state('');
   let width = $state(0);
   async function copy(id: string, text: string) {
-    try { await navigator.clipboard.writeText(text); copied = id; } catch { copied = ''; }
+    try { await navigator.clipboard.writeText(text); copied = id; } catch {
+      copied = '';
+      // No clipboard here: select the script so it can be copied by hand.
+      const pre = document.querySelector('section[data-card="' + id + '"] pre.fix');
+      if (pre) getSelection()?.selectAllChildren(pre);
+    }
   }
 
   const H = 170;
@@ -124,7 +129,7 @@
   .tb td.bad { color: var(--bad); font-weight: 600; } .tb td.warn { color: var(--warn); font-weight: 600; }
   .tb small { display: block; margin: 0; max-width: none; font-family: var(--mono); font-size: 11px; color: var(--text-2); }
   /* On a phone the prototype's cards are 2 px wider on each side than this window's other charts. */
-  @media (max-width: 639px) { .sqc { margin-inline: -2px; } }
+  @media (max-width: 639px) { .sqc { margin-inline: -2px; margin-top: var(--space-4); gap: var(--space-4); } }
   @container (max-width: 480px) {
     .card { padding: var(--space-3); }
     .btn { min-height: 44px; }
