@@ -811,3 +811,12 @@ func sqlCardFix(id string) string {
 
 // CommentOut puts the dashes before each line of a script, for a script that offers it as an option.
 func CommentOut(script string) string { return "-- " + strings.ReplaceAll(script, "\n", "\n-- ") }
+
+// SQLCardFixScripts is every script a card can show, by card id, for the run-twice lint.
+func SQLCardFixScripts() map[string]string {
+	out := map[string]string{}
+	for _, id := range []string{SQLCardCPU, SQLCardBackups, SQLCardChecks, SQLCardJobs, SQLCardQueryStore} {
+		out[id] = sqlCardFix(id)
+	}
+	return out
+}
