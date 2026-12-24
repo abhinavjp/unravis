@@ -14,6 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
+import os from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
@@ -45,6 +46,53 @@ export function readSecrets(home) {
     if (m && SECRET_NAMES.has(m[1])) out[m[1]] = m[2];
   }
   return out;
+}
+
+const GIT_CONFIG = '[user]\n\tname = Unravis factory worker\n\temail = factory-worker@unravis.invalid\n[core]\n\tfsmonitor = false\n';
+
+/** A new, empty profile folder for one job, so nothing an earlier job left (Claude settings, Git config, build caches) is read by this one. */
+export function freshHome(cfg) {
+  const parent = path.join(cfg.home, 'jobs');
+  fs.mkdirSync(parent, { recursive: true });
+  const home = fs.mkdtempSync(path.join(parent, 'job-'));
+  fs.mkdirSync(path.join(home, 'tmp'));
+  fs.writeFileSync(path.join(home, '.gitconfig'), GIT_CONFIG);
+  return home;
+}
+
+/** The processes to end, from `pid parent path` lines: everything of the account except this launcher and its own console host. */
+export function leftoversOf(text, { self, windir }) {
+  const consoleHost = path.join(windir, 'System32', 'conhost.exe').toLowerCase();
+  const out = [];
+  for (const line of String(text).split(/\r?\n/u)) {
+    const m = /^(\d+) (\d+) ?(.*)$/u.exec(line.trim());
+    if (!m || Number(m[1]) === self) continue;
+    if (Number(m[2]) === self && m[3].toLowerCase() === consoleHost) continue;
+    out.push(Number(m[1]));
+  }
+  return out;
+}
+
+/** Ends what earlier jobs left running in the worker account. Refuses to act in any other account. Returns a problem or null. */
+export function endLeftovers(cfg, { list = null, kill = (pid) => process.kill(pid), user = os.userInfo().username, self = process.pid } = {}) {
+  if (!cfg.account || user.toLowerCase() !== cfg.account.toLowerCase()) return 'not running as the worker account';
+  const windir = process.env.SystemRoot ?? 'C:\\Windows';
+  const script = '$me=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value; Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID } | ForEach-Object {'
+    + ' $o=Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue; if ($o.Sid -eq $me) { "$($_.ProcessId) $($_.ParentProcessId) $($_.ExecutablePath)" } }';
+  const read = list ?? (() => {
+    const r = spawnSync(path.join(windir, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-Command', script],
+      { encoding: 'utf8', windowsHide: true, timeout: 120_000 });
+    return r.status === 0 ? r.stdout : null;
+  });
+  for (let round = 0; round < 3; round++) {
+    const text = read();
+    // This launcher is always in its own list; without it the list cannot be trusted.
+    if (text === null || !new RegExp(`^${self} `, 'mu').test(text)) return 'the running programs could not be listed';
+    const left = leftoversOf(text, { self, windir });
+    if (!left.length) return null;
+    for (const pid of left) try { kill(pid); } catch { /* already gone, or seen again in the next round */ }
+  }
+  return 'programs of an earlier job are still running';
 }
 
 /** Environment for a worker child: built from worker.json, not inherited. Secrets only where the kind needs Claude. */
@@ -159,25 +207,36 @@ const capture = (argv, cwd, env) => {
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
+const USAGE_MAX_AGE_MS = 2 * 60_000;
+
 /** Runs one request; returns the done record. `run` and `read` are seams for tests. */
 export async function runRequest(request, cfg, options = {}) {
   const { log, run = exec, read = capture, from = process.env, runtimeDir } = options;
-  const env = workerEnv(cfg, from);
-  fs.mkdirSync(env.TEMP, { recursive: true });
+  const home = freshHome(cfg);
+  const jobCfg = { ...cfg, home };
+  const env = workerEnv(jobCfg, from);
+  try {
   if (request.kind === 'probe') {
     const code = await run([cfg.node, path.join(runtimeDir, 'probe.mjs')], { cwd: runtimeDir, env, log, timeoutMs: 10 * 60_000 });
     return { status: code === 0 ? 'passed' : 'failed', code };
   }
   if (request.kind === 'usage') {
-    const claudeEnv = { ...env, ...workerEnv(cfg, from, readSecrets(cfg.home)) };
+    // Requests wait their turn behind a long job. The owner's side stopped listening after a minute, so an old one is not worth a Claude call.
+    if (!((options.now ?? Date.now()) - Number(request.jobId.split('.')[1]) <= USAGE_MAX_AGE_MS)) return { status: 'failed', code: 0, reason: 'the usage request is too old' };
+    const claudeEnv = { ...env, ...workerEnv(jobCfg, from, readSecrets(cfg.home)) };
     const probe = options.capture ?? captureUsage;
-    const { code, lines } = await probe(usageArgv(cfg), { cwd: cfg.home, env: claudeEnv, timeoutMs: 3 * 60_000 });
+    const { code, lines } = await probe(usageArgv(cfg), { cwd: home, env: claudeEnv, timeoutMs: 3 * 60_000 });
     const sent = lines.length ? await (options.send ?? sendUsage)(request.port, request.nonce, lines) : false;
     return { status: sent ? 'passed' : 'failed', code, ...(sent ? {} : { reason: lines.length ? 'the owner socket was not reachable' : 'no rate_limit_event' }) };
   }
   const ws = path.join(cfg.root, 'workspace', request.id);
   const git = (...args) => [cfg.git, '-c', 'core.fsmonitor=false', '-C', ws, ...args];
   if (request.kind === 'implement') {
+    // Claude also reads settings from the folders above the workspace, and an earlier job could have made this item's folder first.
+    fs.mkdirSync(path.dirname(ws), { recursive: true });
+    for (const name of fs.readdirSync(path.dirname(ws))) {
+      if (!/^rp-[a-z0-9-]{1,60}$/u.test(name) || (name === request.id && request.jobId.endsWith('.implement.1'))) fs.rmSync(path.join(path.dirname(ws), name), { recursive: true, force: true, maxRetries: 3 });
+    }
     if (!fs.existsSync(path.join(ws, '.git'))) {
       const bundle = path.join(cfg.root, 'inbox', request.bundle);
       for (const argv of [[cfg.git, 'init', '-q', '-b', 'develop', ws],
@@ -187,7 +246,7 @@ export async function runRequest(request, cfg, options = {}) {
         if (code !== 0) return { status: 'failed', code, reason: 'workspace could not be prepared' };
       }
     }
-    const claudeEnv = { ...env, ...workerEnv(cfg, from, readSecrets(cfg.home)) };
+    const claudeEnv = { ...env, ...workerEnv(jobCfg, from, readSecrets(cfg.home)) };
     const code = await run([cfg.claude, ...request.claude.slice(1)], { cwd: ws, env: claudeEnv, log,
       timeoutMs: Math.min(240, Math.max(5, request.timeoutMinutes ?? 120)) * 60_000 });
     if (code !== 0) return { status: 'failed', code, reason: 'claude exited non-zero' };
@@ -206,6 +265,9 @@ export async function runRequest(request, cfg, options = {}) {
   if (read(git('status', '--porcelain', '--untracked-files=all'), ws, env) !== '') return { status: 'failed', code: 0, reason: 'workspace not clean' };
   const code = await run([cfg.bash, 'tools/ci/prepush.sh'], { cwd: ws, env, log, timeoutMs: 90 * 60_000 });
   return { status: code === 0 ? 'passed' : 'failed', code, head };
+  } finally {
+    try { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); } catch { /* a later job never reads it */ }
+  }
 }
 
 const writeAtomic = (file, value) => {
@@ -237,8 +299,14 @@ export async function launchOne(runtimeDir, options = {}) {
     let done;
     try {
       const problem = requestProblem(request, jobId);
+      const end = options.endLeftovers ?? endLeftovers;
+      // Before every kind of job: a program left running could also answer a usage or probe request with its own numbers.
+      // The task runs one launcher at a time (Install-WorkerIsolation.ps1), so nothing ended here belongs to another job.
+      const left = problem ? null : end(cfg);
       done = problem ? { status: 'failed', code: 2, reason: `request refused: ${problem}` }
-        : await runRequest(request, cfg, { log, runtimeDir, ...options });
+        : left ? { status: 'failed', code: 1, reason: left }
+          : await runRequest(request, cfg, { log, runtimeDir, ...options });
+      if (!problem && !left) end(cfg);
     } catch (error) { done = { status: 'failed', code: 1, reason: error.message }; }
     clearInterval(timer);
     fs.closeSync(log);

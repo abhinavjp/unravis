@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
+import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
 import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
-import { launchOne, readSecrets, requestProblem, workerEnv } from './launcher.mjs';
+import { programProblems } from './isolation.mjs';
+import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
+import { ciAgentProblem } from './ci-agent.mjs';
+import { ALLOWED_PACKAGES, inScope, outsidePolicy, packagesIn } from './policy.mjs';
 import { runChecks } from './probe.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -14,7 +17,7 @@ const root = path.resolve('C:/UnravisWorker');
 const runtimeDir = path.join(root, 'runtime');
 const worker = { root, account: 'unravis-worker', sid: 'S-1-5-21-9-1001', node: path.join(runtimeDir, 'node', 'node.exe'),
   denied: ['C:\\Users\\Owner', 'D:\\secret'], secretFiles: ['C:\\Users\\Owner\\.ssh\\id_ed25519'], ownerExecDirs: ['D:\\Scratch\\node'] };
-const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited',
+const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited', instances: 'Queue',
   execute: [worker.node], arguments: [`"${path.join(runtimeDir, 'launcher.mjs')}"`],
   paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
@@ -66,12 +69,12 @@ test('the launcher claims a request once and refuses a bad one without running a
       branch: 'claude/bl-1-factory', bundle: 'rp-bl-1.bundle', claude: ['claude', '--dangerously-skip-permissions', 'x'] }));
     const ran = [];
     const cfg = { root: dir, home: path.join(dir, 'home'), path: [], claude: 'claude', git: 'git', bash: 'bash', node: process.execPath };
-    assert.equal(await launchOne(dir, { cfg, run: async (argv) => { ran.push(argv); return 0; } }), 'rp-bl-1.implement.1');
+    assert.equal(await launchOne(dir, { cfg, endLeftovers: () => null, run: async (argv) => { ran.push(argv); return 0; } }), 'rp-bl-1.implement.1');
     const done = JSON.parse(fs.readFileSync(path.join(dir, 'outbox', 'jobs', 'rp-bl-1.implement.1', 'done.json'), 'utf8'));
     assert.equal(done.status, 'failed');
     assert.match(done.reason, /claude option refused/u);
     assert.deepEqual(ran, []);
-    assert.equal(await launchOne(dir, { cfg, run: async () => 0 }), null, 'claimed once');
+    assert.equal(await launchOne(dir, { cfg, endLeftovers: () => null, run: async () => 0 }), null, 'claimed once');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -82,6 +85,7 @@ test('static checks: account, task principal, password logon, limited, launcher,
   assert.ok(bad({ admin: true }).includes('the worker account is an administrator'));
   assert.ok(bad({ principal: 'PC\\Owner' }).includes('the worker task does not run as the worker account'));
   assert.ok(bad({ logon: 'S4U' }).includes('the worker task does not use password logon'));
+  for (const instances of ['Parallel', 'IgnoreNew', '', undefined]) assert.ok(bad({ instances }).includes('the worker task may run more than one launcher at a time'));
   assert.ok(bad({ runLevel: 'Highest' }).includes('the worker task runs elevated'));
   assert.ok(bad({ execute: ['C:\\Users\\Owner\\node.exe'] }).includes('the worker task does not run the runtime launcher'));
   assert.ok(bad({ paths: [{ path: 'C:\\Users\\Owner', present: true, deny: false, allow: false }] }).some((p) => /D:\\secret/u.test(p)));
@@ -101,16 +105,104 @@ test('probe result: needed fresh, for this account, every check passed and every
   assert.match(probeProblem(goodProbe(), { ...worker, ownerExecDirs: [] }, NOW, 24), /program folders/u);
 });
 
+test('the worker task may run only the launcher, with no further argument', () => {
+  const launcher = path.join(runtimeDir, 'launcher.mjs');
+  for (const args of [[launcher + '.evil.mjs'], [`"${launcher}" --import C:/x.mjs`], [`--import C:/x.mjs "${launcher}"`], [`"${launcher}"`, 'x'], []]) {
+    assert.ok(staticProblems({ ...goodFacts(), arguments: args }, worker, runtimeDir).some((p) => /runtime launcher/u.test(p)), JSON.stringify(args));
+  }
+});
+
+test('worker.json must name its own home and the Claude program the installer copied', () => {
+  const w = { home: path.join(root, 'home'), claude: path.join(runtimeDir, 'bin', 'claude.exe'), claudeSha256: 'AB12' };
+  assert.deepEqual(programProblems(w, root, () => 'ab12'), []);
+  assert.match(programProblems(w, root, () => 'ffff')[0], /installer copied/u);
+  assert.match(programProblems(w, root, () => { throw new Error('missing'); })[0], /installer copied/u);
+  assert.match(programProblems({ ...w, claudeSha256: undefined }, root, () => 'ab12')[0], /installer copied/u);
+  assert.match(programProblems({ ...w, claude: 'C:/other/claude.exe' }, root, () => 'ab12')[0], /another Claude program/u);
+  assert.match(programProblems({ ...w, home: 'C:/other' }, root, () => 'ab12')[0], /another home/u);
+});
+
+test('every job gets a new profile folder, removed afterwards; the token file is not in it', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iso-home-'));
+  try {
+    for (const d of ['inbox', 'outbox', 'home', 'workspace']) fs.mkdirSync(path.join(dir, d));
+    fs.writeFileSync(path.join(dir, 'home', 'claude.env'), 'CLAUDE_CODE_OAUTH_TOKEN=test\n');
+    const cfg = { root: dir, home: path.join(dir, 'home'), path: [], claude: 'claude', git: 'git', bash: 'bash', node: process.execPath };
+    const a = freshHome(cfg), b = freshHome(cfg);
+    assert.notEqual(a, b);
+    assert.deepEqual(fs.readdirSync(a).sort(), ['.gitconfig', 'tmp']);
+    let seen = null;
+    await runRequest({ kind: 'usage', jobId: `usage.${Date.now()}`, port: 40000, nonce: 'a'.repeat(32) }, cfg,
+      { from: {}, send: async () => true, capture: async (argv, o) => { seen = { cwd: o.cwd, home: o.env.HOME, there: fs.existsSync(o.env.TEMP) }; return { code: 0, lines: ['x'] }; } });
+    assert.equal(seen.cwd, seen.home);
+    assert.ok(seen.home.startsWith(path.join(dir, 'home', 'jobs')) && seen.there);
+    assert.equal(fs.existsSync(seen.home), false, 'removed after the job');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('every kind of job first ends what an earlier one left, and does not run when that fails', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'iso-left-'));
+  try {
+    for (const d of ['inbox', 'outbox', 'home', 'workspace']) fs.mkdirSync(path.join(dir, d));
+    const cfg = { root: dir, home: path.join(dir, 'home'), path: [], claude: 'claude', git: 'git', bash: 'bash', node: process.execPath };
+    const request = () => ({ kind: 'usage', jobId: `usage.${Date.now()}`, port: 40000, nonce: 'a'.repeat(32) });
+    const put = (r) => fs.writeFileSync(path.join(dir, 'inbox', `${r.jobId}.json`), JSON.stringify(r));
+    const doneOf = (r) => JSON.parse(fs.readFileSync(path.join(dir, 'outbox', 'jobs', r.jobId, 'done.json'), 'utf8'));
+    const order = [];
+    const io = { from: {}, send: async () => true, capture: async () => { order.push('job'); return { code: 0, lines: ['x'] }; } };
+    const stuck = request();
+    put(stuck);
+    await launchOne(dir, { cfg, ...io, endLeftovers: () => 'a program of an earlier job is still running' });
+    assert.deepEqual([doneOf(stuck).status, doneOf(stuck).reason, order], ['failed', 'a program of an earlier job is still running', []]);
+    await new Promise((r) => setTimeout(r, 5));
+    const good = request();
+    put(good);
+    await launchOne(dir, { cfg, ...io, endLeftovers: () => { order.push('end'); return null; } });
+    assert.equal(doneOf(good).status, 'passed');
+    assert.deepEqual(order, ['end', 'job', 'end']);
+    // An old usage request is not answered: its port may belong to another program by now.
+    const at = 1_800_000_000_000, old = { ...request(), jobId: `usage.${at}` };
+    const refused = await runRequest(old, cfg, { ...io, now: at + 121_000, send: async () => assert.fail('must not send') });
+    assert.deepEqual([refused.status, refused.reason], ['failed', 'the usage request is too old']);
+    assert.equal(order.filter((x) => x === 'job').length, 1);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('programs an earlier job left running are ended first; only in the worker account, and unknown stops the job', async () => {
+  const me = { self: 10, windir: 'C:\\Windows' };
+  const text = '10 1 C:\\n\\node.exe\r\n11 10 C:\\Windows\\System32\\conhost.exe\r\n12 10 C:\\x\\left.exe\r\n13 4 \r\n14 9 C:\\Windows\\System32\\conhost.exe\r\n';
+  assert.deepEqual(leftoversOf(text, me), [12, 13, 14]);
+  const cfg = { account: 'unravis-worker' };
+  const killed = [];
+  const as = { user: 'Unravis-Worker', self: 10, kill: (pid) => killed.push(pid) };
+  assert.match(endLeftovers(cfg, { ...as, user: 'owner', list: () => text }), /not running as the worker/u);
+  assert.match(endLeftovers({}, { ...as, list: () => text }), /not running as the worker/u);
+  assert.deepEqual(killed, []);
+  assert.match(endLeftovers(cfg, { ...as, list: () => null }), /could not be listed/u);
+  assert.match(endLeftovers(cfg, { ...as, list: () => '' }), /could not be listed/u);
+  assert.match(endLeftovers(cfg, { ...as, list: () => text }), /still running/u);
+  killed.length = 0;
+  let round = 0;
+  assert.equal(endLeftovers(cfg, { ...as, list: () => (round++ ? '10 1 C:\\n\\node.exe' : text) }), null);
+  assert.deepEqual(killed, [12, 13, 14]);
+});
+
 test('independent review and runtime copy are bound to HEAD', () => {
   const tree = 'a'.repeat(40);
-  const hashes = { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': 'r'.repeat(40), 'tools/factory/conduct/cli-usage.mjs': 'u'.repeat(40), 'tools/factory/conduct/conduct.mjs': 'c'.repeat(40),
-    'tools/factory/dispatch/dispatch.mjs': 'd'.repeat(40), 'tools/factory/watchdog/lib/packets.mjs': 'e'.repeat(40) };
+  const hashes = Object.fromEntries(REVIEW_PATHS.map((p) => [p, p === 'tools/factory/isolation' ? tree : 'r'.repeat(40)]));
   const review = { verdict: 'pass', independent: true, reviewer: 'security reviewer', hashes };
   const fake = (files) => (cmd, args) => {
     const key = args.join(' ');
     return key in files ? { status: 0, stdout: files[key] } : { status: 128, stdout: '' };
   };
-  const base = Object.fromEntries(Object.entries(hashes).map(([p, h]) => [`rev-parse HEAD:${p}`, `${h}\n`]));
+  const statusKey = `status --porcelain --untracked-files=all -- ${REVIEW_PATHS.join(' ')}`, tagKey = `ls-files -v -- ${REVIEW_PATHS.join(' ')}`;
+  const base = { ...Object.fromEntries(Object.entries(hashes).map(([p, h]) => [`rev-parse HEAD:${p}`, `${h}\n`])), [statusKey]: '', [tagKey]: 'H a.mjs\n' };
+  const passed = { ...base, 'show HEAD:docs/factory/isolation-review.json': JSON.stringify(review) };
+  assert.match(reviewProblem('.', fake({ ...passed, [statusKey]: ' M tools/factory/isolation/launcher.mjs\n' })), /on disk differ/u);
+  assert.match(reviewProblem('.', fake({ ...passed, [tagKey]: 'H a.mjs\nh b.mjs\n' })), /on disk differ/u);
+  assert.match(reviewProblem('.', fake({ ...passed, [tagKey]: 'S b.mjs\n' })), /on disk differ/u);
+  const { [statusKey]: _unread, ...unread } = passed;
+  assert.match(reviewProblem('.', fake(unread)), /could not be compared/u);
   assert.equal(reviewProblem('.', fake({ ...base, 'show HEAD:docs/factory/isolation-review.json': JSON.stringify(review) })), null);
   assert.match(reviewProblem('.', fake(base)), /independent review needed/u);
   assert.match(reviewProblem('.', fake({ ...base, 'show HEAD:docs/factory/isolation-review.json': JSON.stringify({ ...review, independent: false }) })), /independent pass/u);
@@ -131,7 +223,7 @@ test('isolation status fails closed until every check passes', () => {
     assert.match(isolationStatus({ stateDir: state, repo: tmp }).problem, /worker\.json is missing/u);
     const w = { ...worker, root: wroot, node: path.join(wroot, 'runtime', 'node', 'node.exe') };
     fs.writeFileSync(path.join(wroot, 'runtime', 'worker.json'), JSON.stringify(w));
-    const facts = () => ({ ...goodFacts(), execute: [w.node], arguments: [path.join(wroot, 'runtime', 'launcher.mjs')] });
+    const facts = () => ({ ...goodFacts(), execute: [w.node], arguments: [`"${path.join(wroot, 'runtime', 'launcher.mjs')}"`] });
     const tree = 't'.repeat(40);
     let l2r = 'DISABLED';
     const run = (cmd, args) => {
@@ -140,14 +232,23 @@ test('isolation status fails closed until every check passes', () => {
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
       if (args[0] === 'show') return { status: 0, stdout: JSON.stringify({ verdict: 'pass', independent: true, reviewer: 'r',
-        hashes: { 'tools/factory/isolation': tree, 'tools/factory/conduct/replenish.mjs': tree, 'tools/factory/conduct/cli-usage.mjs': tree, 'tools/factory/conduct/conduct.mjs': tree,
-          'tools/factory/dispatch/dispatch.mjs': tree, 'tools/factory/watchdog/lib/packets.mjs': tree } }) };
+        hashes: Object.fromEntries(REVIEW_PATHS.map((p) => [p, tree])) }) };
+      if (args[0] === 'status') return { status: 0, stdout: '' };
+      if (args[0] === 'ls-files') return { status: 0, stdout: 'H x\n' };
       return { status: 1, stdout: '' };
     };
-    const status = () => isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts });
+    let program = [];
+    let agent = null;
+    const status = () => isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts, ciAgent: () => agent, programs: () => program });
     assert.match(status().problem, /no probe result/u);
     fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), JSON.stringify(goodProbe()));
     assert.equal(status().problem, null);
+    agent = 'the CI agent running on this PC does not refuse factory branches';
+    assert.match(status().problem, /does not refuse factory branches/u);
+    agent = null;
+    program = ['the Claude program is not the one the installer copied'];
+    assert.match(status().problem, /not the one the installer copied/u);
+    program = [];
     l2r = 'ENABLED';
     assert.match(status().problem, /local-to-remote .* enabled/u);
     fs.writeFileSync(path.join(wroot, 'outbox', 'probe.json'), '{}');
@@ -156,6 +257,48 @@ test('isolation status fails closed until every check passes', () => {
     l2r = 'DISABLED';
     assert.match(isolationStatus({ stateDir: state, repo: tmp, now: NOW, run, facts: () => null }).problem, /could not be read/u);
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+});
+
+test('the running CI agent must say that it refuses factory branches; anything unknown is a problem', () => {
+  const store = fs.mkdtempSync(path.join(os.tmpdir(), 'iso-agent-'));
+  try {
+    const at = (ms) => new Date(NOW - ms).toISOString();
+    const put = (name, value) => { fs.mkdirSync(path.join(store, path.dirname(name)), { recursive: true }); fs.writeFileSync(path.join(store, name), JSON.stringify(value)); };
+    const beat = { pid: 4242, lastSeen: at(1000), fleetId: 'pc-1', refusesFactoryBranches: true };
+    const fleet = (...agents) => put('fleet/agents.json', { updated: at(1000), agents: [{ id: 'pc-1', lastHeard: at(1000) }, ...agents] });
+    const problem = (isAlive = () => true) => ciAgentProblem({ store, now: NOW, isAlive });
+    assert.match(problem(), /no readable heartbeat/u);
+    put('agents/local.json', beat);
+    assert.match(problem(), /list of CI agents/u);
+    fleet();
+    assert.equal(problem(), null);
+    assert.match(problem(() => false), /not running/u);
+    for (const [change, reason] of [[{ lastSeen: at(6 * 60_000) }, /heartbeat is old/u], [{ lastSeen: at(-3_600_000) }, /heartbeat is old/u], [{ pid: 0 }, /not running/u],
+      [{ refusesFactoryBranches: undefined }, /does not refuse/u], [{ refusesFactoryBranches: 'true' }, /does not refuse/u]]) {
+      put('agents/local.json', { ...beat, ...change });
+      assert.match(problem(), reason);
+    }
+    put('agents/local.json', beat);
+    fleet({ id: 'pc-2', lastHeard: at(3 * 24 * 3_600_000) });
+    assert.match(problem(), /another PC runs a CI agent \(pc-2\)/u);
+    fleet({ id: 'pc-2' });
+    assert.match(problem(), /pc-2/u, 'an agent last heard at an unknown time counts');
+    fleet({ id: 'pc-2', lastHeard: at(8 * 24 * 3_600_000) });
+    assert.equal(problem(), null);
+  } finally { fs.rmSync(store, { recursive: true, force: true }); }
+});
+
+test('the worker may change only existing files\' folders of the listed packages', () => {
+  const packages = packagesIn(['internal/timeline/a.go', 'internal/timeline/testdata/x.json', 'internal/localci/trust.go', 'internal/update/x.go', ''].join('\0'));
+  assert.deepEqual([...packages], ['internal/timeline', 'internal/localci', 'internal/update']);
+  assert.equal(outsidePolicy(['internal/timeline/a.go', 'internal/timeline/new_test.go', 'docs/whatsnew/fragments/bl-11.json'], packages), null);
+  for (const file of ['internal/Timeline/a.go', 'internal/timeline/A.go', 'internal/timeline/a.GO', 'internal/timeline/a.go/b', 'internal/timeline/../update/x.go', 'internal/timeline/a.s',
+    'internal/timeline/new/a.go', 'internal/glossary/a.go', 'internal/update/x.go', 'internal/timeline/a.go ', 'docs/whatsnew/fragments/x/y.json', 'docs/BACKLOG.md', 'go.mod', '']) {
+    assert.equal(outsidePolicy(['internal/timeline/a.go', file], packages), file, file);
+  }
+  for (const name of ALLOWED_PACKAGES) assert.ok(fs.existsSync(new URL(`../../../internal/${name}`, import.meta.url)), name);
+  assert.equal(inScope('Fix `internal/timeline` gaps'), true);
+  for (const text of ['Fix the timeline', 'Fix `internal/timeline` and `internal/update`', 'Fix `internal/timeline` and `web/src`', undefined]) assert.equal(inScope(text), false, text);
 });
 
 test('submit writes the request and wakes the task; job state never trusts a pid', () => {
