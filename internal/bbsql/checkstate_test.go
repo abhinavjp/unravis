@@ -28,7 +28,7 @@ func readStateLines(t *testing.T, dir string) []stateLine {
 	}
 	var out []stateLine
 	for _, f := range files {
-		data, err := os.ReadFile(f)
+		data, err := os.ReadFile(f) //nolint:gosec // G304: files of this test's own folder
 		if err != nil {
 			t.Fatal(err)
 		}

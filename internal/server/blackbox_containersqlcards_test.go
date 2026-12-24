@@ -43,7 +43,7 @@ func TestContainerSQLCards(t *testing.T) {
 	admin.SetMaxOpenConns(1) // USE lasts
 	sql := func(q string) {
 		t.Helper()
-		if _, err := admin.ExecContext(ctx, q); err != nil {
+		if _, err := admin.ExecContext(ctx, q); err != nil { //nolint:gosec // G701: fixed statements of this test, no input
 			t.Fatalf("%.120s: %v", q, err)
 		}
 	}
@@ -94,7 +94,7 @@ func TestContainerSQLCards(t *testing.T) {
 	var mu sync.Mutex
 	var logs []string
 	start := func(extras []string, store bool) *bbsql.Runner {
-		_ = os.Remove(filepath.Join(sqlDir, "state.json")) // what enable-sql does after the owner's grant
+		_ = os.Remove(filepath.Join(sqlDir, "state.json")) // what enable-sql does after the owner's grant //nolint:gosec // G703: under the folder the harness script names
 		r := bbsql.NewRunner(sqlDir, bbsql.ConnConfig{Server: "localhost", Port: portN, Login: login, TrustServerCertificate: true})
 		r.EnabledExtras, r.QueryStore = extras, store
 		r.Log = func(f string, a ...any) {
