@@ -167,7 +167,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -210,6 +210,8 @@ const FIELD_NAMES: Record<string, string> = {
   poolNonPagedBytes: 'Kernel non-paged pool (Pool Nonpaged Bytes)', pageFileUsagePct: 'Page file used (% Usage)', pagesPerSec: 'Paging (Pages/sec)',
   pageFaultsPerSec: 'Page faults (Page Faults/sec)', standbyBytes: 'Standby memory (Standby Cache Bytes)', modifiedBytes: 'Modified memory (Modified Page List Bytes)',
   freeBytes: 'Free memory (Free & Zero Page List Bytes)', stealPct: 'Time taken by the host (steal)', balloonBytes: 'Memory taken back by the host (balloon)',
+  requestsPerSec: 'Requests', currentConnections: 'Connections open', receivedBytesPerSec: 'Data received', sentBytesPerSec: 'Data sent',
+  notFoundPerSec: 'Not found errors', siteUptimeSec: 'Site running time', gcHeapBytes: 'Managed heap size', threadQueueLength: 'Thread pool queue', requestsFailedTotal: 'Failed requests',
   lost: 'Events not read in time', unreadable: 'Events that could not be read'
 };
 const EVENT_LEVELS: Record<string, string> = { '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Information' };
