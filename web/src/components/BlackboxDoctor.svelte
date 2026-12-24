@@ -205,7 +205,9 @@
   /* The prototype keeps this screen a pop-up on a phone too, with its own sized Back button. */
   @media (max-width: 640px) {
     :global(dialog.bb-status-pop.pop.pop:has([data-doctor])) { width: calc(100% - 32px); max-width: calc(100% - 32px); height: min(616px, calc(100dvh - 48px)); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: 0 24px 64px var(--scrim); }
-    :global(dialog.bb-status-pop.pop:has([data-doctor]) .foot-l .btn) { flex: 0 0 auto; }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .foot-l .btn) { flex: 0 0 auto; font-weight: 500; }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .pop-body) { padding: 20px; }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .pop-foot) { padding: 12px 20px; }
   }
   .dc-doc { max-width: 860px; margin: 0 auto; width: 100%; display: grid; gap: 16px; min-width: 0; }
   .dc-doc > .dc-head:first-child { position: sticky; top: calc(-1 * var(--space-5)); z-index: 3; }
@@ -216,7 +218,6 @@
   .dc-txt h3:focus { outline: none; }
   .dc-txt h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .dc-txt p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
-  .dc-warn { padding: 12px 16px; }
   .dc-warn h3 { font-size: 16px; }
   .dc-warn .dc-sayline { font-size: 14px; color: var(--text); }
   .dc-ico { flex: none; width: 32px; height: 32px; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
@@ -225,6 +226,8 @@
   .dc-act { flex: none; margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .btn.strong { font-weight: 600; border-color: var(--text-2); }
   .dc-act .btn.primary { padding: 6px 12px; font-size: 14px; font-weight: 600; }
+  [data-doctor-failed] .dc-row .btn { padding: 6px 12px; font-size: 13px; font-weight: 600; }
+  @media (min-width: 601px) { [data-doctor-failed] .dc-row .btn { min-height: 0; } }
   .dc-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; flex-wrap: wrap; }
   .dc-meta b { color: var(--text); font-weight: 600; }
   .dc-fixed { display: inline; }
@@ -261,7 +264,7 @@
   .dc-say { margin: 0; font-size: 13px; font-weight: 600; }
   .dc-err { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
   .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
-  .dc-help { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
+  .dc-help { width: 20px; height: 20px; min-width: 20px; min-height: 0; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
   .dc-helpnote { margin: 0; font-size: 13px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); color: var(--text); }
   @media (max-width: 600px) {
     .dc-head { flex-wrap: wrap; }
