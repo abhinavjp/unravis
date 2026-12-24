@@ -37,6 +37,7 @@
   .dc-cmd { display: flex; align-items: stretch; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--bg); }
   .dc-cmd code { flex: 1; min-width: 0; padding: 8px 12px; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; user-select: all; display: flex; align-items: center; white-space: pre-wrap; }
   .dc-cp { border: 0; border-left: 1px solid var(--control-line); background: transparent; padding: 0 14px; font-weight: 600; font-size: 13px; min-width: 76px; min-height: 40px; color: var(--text); }
+  @media (min-width: 601px) { .dc-cp { min-height: 0; } }
   .dc-cp:hover { background: var(--surface-2); }
   .dc-cp[data-done='true'] { color: var(--tone-ok); }
   .dc-see { margin: 6px 0 0; font-size: 13px; color: var(--text-2); }
