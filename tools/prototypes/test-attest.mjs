@@ -120,7 +120,8 @@ test('BL-1323: the hash of a committed screen reads every file with a fixed numb
 });
 test('BL-1323: file names that cannot be read are refused, not left out', () => {
   const dir = mkdtempSync(join(tmpdir(), 'treehash-names-'));
-  const git = (args, input) => execFileSync('git', args, { cwd: dir, input, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  // Its own GIT_DIR: an inherited one (a hook, a rebase) would point these commands at the real repository.
+  const git = (args, input) => execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_DIR: dir }, input, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
   git(['init', '-q', '--bare']);
   const entry = (byte, text) => Buffer.concat([Buffer.from(`100644 blob ${git(['hash-object', '-w', '--stdin'], text).toString().trim()}\tx`), Buffer.from([byte, 0])]);
   const tree = git(['mktree', '-z'], Buffer.concat([entry(0xfe, 'one'), entry(0xff, 'two')])).toString().trim();
