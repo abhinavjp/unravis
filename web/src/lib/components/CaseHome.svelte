@@ -806,13 +806,13 @@
   /* The Investigation timeline needs room for its plot; the other pages of the case keep the narrow column. */
   .case-home.wide, .case-home.home { max-width: var(--page-max); }
   /* The case page on a wide window: the case facts and actions stay in view in a side column; the blocks fill the rest, two across where they are short. */
-  .home-cols { display: grid; gap: 20px; min-width: 0; }
+  .home-cols { display: grid; gap: 20px 32px; min-width: 0; }
   .home-blocks { display: grid; gap: 20px; min-width: 0; }
   .home-blocks .block .note, .home-blocks .block .empty { max-width: var(--read-max); }
   /* Decided by the width of the case page itself, not the window, so a narrower page (any panel beside it) never gets columns it has no room for. */
   .case-home.home { container-type: inline-size; }
   @container (min-width: 1300px) {
-    .home-cols { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); gap: 32px; align-items: start; }
+    .home-cols { grid-template-columns: minmax(300px, 360px) minmax(0, 1fr); row-gap: 32px; align-items: start; }
     .home-blocks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .home-blocks > .block.full, .home-blocks > .resource-slot.full { grid-column: 1 / -1; }
   }

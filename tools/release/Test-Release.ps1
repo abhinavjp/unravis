@@ -423,6 +423,21 @@ Assert-That 'verify-ahead: another commit runs' ((Get-VerifyAheadDecision $va 'd
 $va.click.ok = $false
 Assert-That 'verify-ahead: a failed check runs again' ((Get-VerifyAheadDecision $va 'abc' $false) -eq 'run')
 Assert-That 'verify-ahead: no record runs' ((Get-VerifyAheadDecision $null 'abc' $false) -eq 'run')
+# The factory calls it with its runtime folder, a real sparse checkout: the work tree must still hold every file (web/ is what the build needs).
+$vaTmp = Join-Path ([IO.Path]::GetTempPath()) ('va-sparse-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    $vaSrc = Join-Path $vaTmp 'src'; $vaRun = Join-Path $vaTmp 'runtime'; $vaWt = Join-Path $vaTmp 'wt'
+    New-Item -ItemType Directory -Force -Path (Join-Path $vaSrc 'tools'), (Join-Path $vaSrc 'web') | Out-Null
+    Set-Content -LiteralPath (Join-Path $vaSrc 'tools/a.txt') -Value 'a'; Set-Content -LiteralPath (Join-Path $vaSrc 'web/package.json') -Value '{}'
+    git -C $vaSrc init -q 2>&1 | Out-Null; git -C $vaSrc add -A 2>&1 | Out-Null
+    git -C $vaSrc -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false commit -q -m one 2>&1 | Out-Null
+    git -C $vaSrc worktree add --detach $vaRun HEAD 2>&1 | Out-Null
+    git -C $vaRun sparse-checkout set tools 2>&1 | Out-Null
+    Assert-That 'verify-ahead: the test runtime folder really is sparse' (-not (Test-Path -LiteralPath (Join-Path $vaRun 'web/package.json')))
+    New-VerifyAheadWorkTree $vaRun $vaWt "$(git -C $vaSrc rev-parse HEAD)".Trim()
+    Assert-That 'verify-ahead: a work tree made from a sparse folder holds every file' (Test-Path -LiteralPath (Join-Path $vaWt 'web/package.json'))
+    Assert-That 'verify-ahead: the sparse folder itself stays sparse' (-not (Test-Path -LiteralPath (Join-Path $vaRun 'web/package.json')))
+} finally { Remove-Item -LiteralPath $vaTmp -Recurse -Force -ErrorAction SilentlyContinue }
 $vaText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-VerifyAhead.ps1')
 Assert-That 'verify-ahead: it pushes, merges, tags and promotes nothing' ($vaText -notmatch 'git[^\n]* push|pr merge|git[^\n]* tag |Promote-Develop\.ps1 -')
 $rlText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'ReleaseLib.ps1')

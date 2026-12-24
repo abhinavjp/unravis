@@ -14,6 +14,9 @@
 //   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
 // Asked by the factory about a promote step that stopped (read only, one JSON line; promote-state.mjs):
 //   node tools/release/rc-cadence.mjs promote-state --sha <G> --tag <vV> [--repo o/n]
+//   node tools/release/rc-cadence.mjs verify-ahead --sha <G> [--repo o/n]           BL-1314, its own packet, added when the gates passed: Invoke-VerifyAhead.ps1 runs the
+//                                                                                    release's own checks on the tree the release will judge, while the promotion waits for
+//                                                                                    CI. The release finds the stored passes; it still runs whatever is not there.
 // Every step also takes --tree <dir> (the frozen work tree; default: the current folder, which is what the packet's cwd is). The packet declares
 // tooling: 'runtime', so the factory runs THIS script from its own current checkout while the frozen tree is only the content: gates and
 // promote's pass check run the current gate runner, and a repair merged after the freeze reaches a frozen packet. Release.ps1 and the
@@ -27,7 +30,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { masterContains, promoteState } from './promote-state.mjs';
 
@@ -163,6 +166,7 @@ const FLAGS = {
   'promote-state': { values: ['--sha', '--tag', '--repo', '--tree'], switches: [] },
   release: { values: ['--sha', '--version', '--repo', '--tree'], switches: [] },
   verify: { values: ['--sha', '--version', '--previous', '--repo', '--tree'], switches: [] },
+  'verify-ahead': { values: ['--sha', '--repo', '--tree'], switches: [] },
 };
 
 export function parseArgs(argv) {
@@ -221,6 +225,27 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
     // from 'tree' (default): the frozen work tree's own script (Release.ps1, promote). from 'tooling': this checkout's script (the gate runner).
     pwsh: (script, args, from = 'tree') => run('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(from === 'tooling' ? toolingRoot : cwd, script), ...args],
       { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env }),
+    // One tooling script with a time limit. At the limit everything it started ends with it (spawnSync's own timeout ends pwsh only and leaves its
+    // builds and test browsers running), then its work tree is removed, because the script can no longer do that itself.
+    pwshWithin: async (script, args, limitMs, workTree) => {
+      const { killTree } = await import(pathToFileURL(path.join(toolingRoot, 'tools', 'factory', 'watchdog', 'lib', 'jobs.mjs')).href);
+      const child = spawn('pwsh', ['-NoProfile', '-NonInteractive', '-File', path.join(toolingRoot, script), ...args],
+        { cwd, windowsHide: true, stdio: 'inherit', env: quiet.env, detached: process.platform !== 'win32' });
+      let timedOut = false; let stopped = true; let timer;
+      const code = await new Promise((resolve) => {
+        child.once('error', () => resolve(127));
+        child.once('exit', (status) => resolve(status ?? 1));
+        timer = setTimeout(() => { timedOut = true; stopped = killTree(child.pid); if (!stopped) { child.unref(); resolve(1); } }, limitMs);
+      });
+      clearTimeout(timer);
+      if (timedOut && workTree) {
+        run('git', ['-C', toolingRoot, 'worktree', 'remove', '--force', workTree]);
+        try { fs.rmSync(workTree, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 }); } catch { /* the next pass removes it */ }
+        run('git', ['-C', toolingRoot, 'worktree', 'prune']);
+      }
+      return { code, timedOut, stopped };
+    },
+    verifyAheadTree: path.join(releaseDataDir(env), 'verify-ahead', 'wt'),
     cwd, toolingRoot,
     toolingRevision: () => run('git', ['--no-optional-locks', '-C', toolingRoot, 'rev-parse', 'HEAD']).out || null,
     readGatePass: (sha) => readJson(gatePassFile(sha, env)),
@@ -239,6 +264,13 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
       try { fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
     },
     readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
+    queueVerifyAhead: ({ sha, repo }) => queueVerifyAhead({ sha, repo, workTree: cwd, stateDir: defaultStateDir(env) }),
+    verifyAheadStep: (sha) => readJson(path.join(defaultStateDir(env), 'packets', verifyAheadId(sha), 'progress.json'))?.steps?.['verify-ahead'] ?? null,
+    // Invoke-VerifyAhead.ps1's record of its last finished pass, in the git folder every work tree shares.
+    readVerifyAhead: () => {
+      const dir = run('git', ['--no-optional-locks', 'rev-parse', '--path-format=absolute', '--git-common-dir']);
+      return dir.code === 0 && dir.out ? readJson(path.join(dir.out, 'unravis-verify-ahead.json')) : null;
+    },
     // null when it cannot be read or one line is not JSON: then nothing may be concluded from it.
     readAudit: () => {
       try { return fs.readFileSync(path.join(releaseDataDir(env), 'audit.jsonl'), 'utf8').split(/\r?\n/u).filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return null; }
@@ -273,7 +305,7 @@ export function stepSnapshot(opts, deps) {
  * same strictness (a refusal is a real exit 7, not the dry run's "would stop"), from the CURRENT tooling against the frozen tree, and creates
  * nothing. A pass is recorded for this exact commit and tree; a failure records nothing. Safe to run again, so the factory retries it.
  */
-export function stepGates(opts, deps) {
+export async function stepGates(opts, deps) {
   const sha = opts['--sha'];
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
@@ -293,7 +325,65 @@ export function stepGates(opts, deps) {
   const record = { schema: 1, sha, tree: before.out, repo: opts.repo, passedAt: new Date(deps.now?.() ?? Date.now()).toISOString(), tooling: deps.toolingRevision?.() ?? null };
   deps.writeGatePass(record);
   deps.log(JSON.stringify({ gatesPassed: sha, tree: before.out, repo: opts.repo, tooling: record.tooling }));
+  // A head start for the release, never a condition of it: whatever goes wrong here, the gates have passed.
+  try { deps.log(`verify-ahead: ${await deps.queueVerifyAhead?.({ sha, repo: opts.repo }) ?? 'not available'}`); } catch (error) { deps.log(`verify-ahead: not queued (${error.message}); the release runs its own checks`); }
   return 0;
+}
+
+// ---- the release's own checks, started while the promotion waits (BL-1314) --------------------------------------------------
+
+/** How long the release waits for a verify-ahead pass that is still running: doing the same half hour of checks next to it takes longer than waiting. */
+export const VERIFY_AHEAD_WAIT_MS = 45 * 60_000;
+const VERIFY_AHEAD_POLL_MS = 15_000;
+const VERIFY_AHEAD_TIMEOUT_MINUTES = 120;
+/** The step stops the script itself before the packet's limit: running into that one would ask a person about work that is optional. */
+export const VERIFY_AHEAD_SCRIPT_MS = 105 * 60_000;
+
+/** Not an rc packet (no rcCadence block, id not rc-…): it never counts as an open release and never holds the slot. */
+export function verifyAheadId(sha) { return `verify-ahead-${sha.slice(0, 12)}`; }
+
+export function buildVerifyAheadPacket({ sha, repo = DEFAULT_REPO, workTree }) {
+  return { schema: 1, id: verifyAheadId(sha), title: `Check the release tree of ${sha.slice(0, 7)} ahead of the release`, cwd: workTree, tooling: 'runtime', inputs: [],
+    steps: [{ name: 'verify-ahead', needs: 'machine', command: ['node', SCRIPT, 'verify-ahead', '--sha', sha, '--repo', repo], maxAttempts: 1, timeoutMinutes: VERIFY_AHEAD_TIMEOUT_MINUTES }] };
+}
+
+/** Adds and starts the packet once per commit; gates that pass again for the same commit find it there. Returns what happened, in words. */
+export async function queueVerifyAhead({ sha, repo, workTree, stateDir }, load = () => import(pathToFileURL(path.join(path.dirname(self), '..', 'factory', 'watchdog', 'lib', 'packets.mjs')).href)) {
+  const packetsDir = path.join(stateDir, 'packets');
+  const packet = buildVerifyAheadPacket({ sha, repo, workTree });
+  if (fs.existsSync(path.join(packetsDir, packet.id))) return `${packet.id} is already there`;
+  const { addPacket, advanceNow } = await load();
+  addPacket(packetsDir, packet);
+  try { await advanceNow({ stateDir, only: packet.id }); } catch (error) { return `${packet.id} added, not started yet (${error.message}); the pulse starts it`; }
+  return `${packet.id} started`;
+}
+
+/**
+ * Runs Invoke-VerifyAhead.ps1 for G. Always exit 0: a failed or skipped pass changes nothing for the release, which then runs the checks itself and
+ * decides. The script also exits 0 when it did not start (a release or another pass is running), so only its record says that the checks passed.
+ */
+export async function stepVerifyAhead(opts, deps) {
+  const sha = opts['--sha'];
+  const workTree = deps.verifyAheadTree;
+  const { code, timedOut = false, stopped = true } = await deps.pwshWithin('tools/release/Invoke-VerifyAhead.ps1',
+    ['-Repo', opts.repo, '-RepoFolder', deps.toolingRoot, '-Commit', sha, '-WorkTree', workTree], VERIFY_AHEAD_SCRIPT_MS, workTree);
+  if (timedOut) deps.log(`verify-ahead: stopped at its limit of ${VERIFY_AHEAD_SCRIPT_MS / 60_000} minutes${stopped ? '' : '; some of its programs could not be stopped'}`);
+  const record = deps.readVerifyAhead?.() ?? null;
+  const mine = record?.g === sha ? record : null;
+  const result = !mine ? 'not-run' : mine.completeness?.ok === true && mine.click?.ok === true ? 'ran-pass' : 'ran-fail';
+  deps.log(JSON.stringify({ verifyAhead: result, sha, exitCode: code, tree: mine?.finalTree ?? null, seconds: mine?.totalSeconds ?? null,
+    message: result === 'ran-fail' ? [mine.completeness, mine.click].filter((v) => v?.ok !== true).map((v) => v?.message ?? 'no verdict').join('; ').slice(0, 400) : null }));
+  return 0;
+}
+
+/** The release waits while a pass for its own commit is running; not started, finished, failed or unreadable: it goes on at once. */
+export function waitForVerifyAhead(sha, deps) {
+  const running = () => deps.verifyAheadStep?.(sha)?.status === 'running';
+  if (!running()) return;
+  const from = deps.now();
+  deps.log(`release: the same checks are already running ahead for ${sha.slice(0, 7)}; waiting for them, at most ${VERIFY_AHEAD_WAIT_MS / 60_000} minutes`);
+  while (running() && deps.now() - from < VERIFY_AHEAD_WAIT_MS) deps.sleep(VERIFY_AHEAD_POLL_MS);
+  deps.log(`release: ${running() ? 'they are still running; going on without them' : 'they have ended'} after ${Math.round((deps.now() - from) / 60_000)} minute(s)`);
 }
 
 export function stepPromote(opts, deps) {
@@ -417,6 +507,8 @@ export function stepRelease(opts, deps) {
   // Only Release.ps1's own record says the release finished: a public GitHub release is not enough (a run cut off after Publish has not
   // moved the feed or run Verify, and Verify is what withdraws a bad rc). Anything short of done is resumed by Release.ps1 below.
   if (state && state.version === version && state.status === 'done') { deps.log(`release ${version} is done (Release.ps1 state); the verify step checks it`); return 0; }
+  // Before the checks of master below, never after them: a promotion that lands during the wait must still be seen.
+  waitForVerifyAhead(sha, deps);
   // Release.ps1 runs from this frozen tree; its bootstrap pins the newest green master commit and refuses when its own scripts differ from
   // that commit's. Say so plainly before starting: master must hold G (the promotion merged) and the same three release scripts.
   if (deps.git(['fetch', '--quiet', 'origin', '+refs/heads/master:refs/remotes/origin/master', '+refs/heads/develop:refs/remotes/origin/develop']).code !== 0) { deps.log('git fetch of master and develop failed'); return 1; }
@@ -574,6 +666,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
     case 'promote-state': d.log(JSON.stringify(promoteState({ sha: opts['--sha'], repo: opts.repo, tag: opts['--tag'] }, d))); return 0;
     case 'release': return stepRelease(opts, d);
     case 'verify': return stepVerify(opts, d);
+    case 'verify-ahead': return stepVerifyAhead(opts, d);
     default: return 2;
   }
 }
