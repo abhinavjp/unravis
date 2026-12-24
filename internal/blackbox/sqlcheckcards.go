@@ -58,13 +58,12 @@ const (
 var sqlCardKinds = []struct {
 	id    string
 	kinds []string
-	sel   string
 }{
-	{SQLCardCPU, []string{bbsql.KindCPUSplit}, "sqlDmv.cpu"},
-	{SQLCardBackups, []string{bbsql.KindBackups}, "sqlDmv.upkeep"},
-	{SQLCardChecks, []string{bbsql.KindCheckDB, bbsql.KindSuspect}, "sqlDmv.upkeep"},
-	{SQLCardJobs, []string{bbsql.KindJobsRunning, bbsql.KindJobFails}, "sqlDmv.jobs"},
-	{SQLCardQueryStore, []string{bbsql.KindQueryStore}, "sqlDmv.queryStore"},
+	{SQLCardCPU, []string{bbsql.KindCPUSplit}},
+	{SQLCardBackups, []string{bbsql.KindBackups}},
+	{SQLCardChecks, []string{bbsql.KindCheckDB, bbsql.KindSuspect}},
+	{SQLCardJobs, []string{bbsql.KindJobsRunning, bbsql.KindJobFails}},
+	{SQLCardQueryStore, []string{bbsql.KindQueryStore}},
 }
 
 // SQLCardKinds lists every sample kind the cards read.
@@ -81,7 +80,7 @@ func SQLCardsFor(cards []SQLCheckCard, selectors []string) []SQLCheckCard {
 	var out []SQLCheckCard
 	for _, c := range cards {
 		for _, k := range sqlCardKinds {
-			if k.id == c.ID && slices.Contains(selectors, k.sel) {
+			if k.id == c.ID && slices.ContainsFunc(selectors, func(sel string) bool { return slices.Contains(SQLExtraKindsOf(sel), k.kinds[0]) }) {
 				out = append(out, c)
 			}
 		}

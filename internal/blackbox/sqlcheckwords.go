@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -121,7 +122,7 @@ func SQLCheckDoors(cards []SQLCheckCard, selectors []string) []SQLCheckDoor {
 // IsSQLCardSelector says whether a sub-selector has a card.
 func IsSQLCardSelector(sel string) bool {
 	for _, k := range sqlCardKinds {
-		if k.sel == sel {
+		if slices.Contains(SQLExtraKindsOf(sel), k.kinds[0]) {
 			return true
 		}
 	}
