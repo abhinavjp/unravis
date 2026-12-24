@@ -199,9 +199,10 @@ const maxLineBytes = 64 * 1024
 // lineWriter splits written bytes into lines and calls emit for each complete line. A line longer than
 // maxLineBytes is emitted in pieces of at most that size.
 type lineWriter struct {
-	mu   sync.Mutex
-	buf  []byte
-	emit func(string)
+	mu    sync.Mutex
+	buf   []byte
+	emit  func(string)
+	wrote bool // see Wrote
 }
 
 // cutAt returns where to cut a line of n bytes at the start of b: n, or maxLineBytes moved back to a rune start.
@@ -222,6 +223,7 @@ func cutAt(b []byte, n int) int {
 func (w *lineWriter) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	w.wrote = w.wrote || len(p) > 0
 	w.buf = append(w.buf, p...)
 	for {
 		i := bytes.IndexByte(w.buf, '\n')
@@ -247,6 +249,20 @@ func (w *lineWriter) Write(p []byte) (int, error) {
 		w.buf = nil // do not keep a big backing array alive
 	}
 	return len(p), nil
+}
+
+// Wrote is true once anything was written since the start or the last ForgetWrites.
+func (w *lineWriter) Wrote() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.wrote
+}
+
+// ForgetWrites makes Wrote start again from false.
+func (w *lineWriter) ForgetWrites() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.wrote = false
 }
 
 // Flush emits a trailing partial line.

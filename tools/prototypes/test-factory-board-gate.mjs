@@ -33,8 +33,13 @@ test('built fixture rejects non-loopback URLs', async () => {
 
 // Needs Playwright and a browser; without them this one test is skipped and the rest still runs (same pattern as test-fidelity-gate).
 const browserMissing = await chromium().then((browser) => browser.close().then(() => false), () => 'Playwright or a browser is not installed');
+// The picture comparison also needs an image library. A browser found through PRECHECK_PLAYWRIGHT does not bring one: set PRECHECK_NODE_MODULES too.
+const picturesMissing = browserMissing || await imageDependencies().then(() => false, (error) => {
+  if (/^Missing /.test(error.message)) return 'the image library is not installed (set PRECHECK_NODE_MODULES)';
+  throw error;
+});
 
-test('desktop fixture comparisons', { skip: browserMissing }, async () => {
+test('desktop fixture comparisons', { skip: picturesMissing }, async () => {
   const source = await readFile(new URL('../../docs/prototypes/factory-board/test-prototype.mjs', import.meta.url), 'utf8');
   const previews = prototypeList(source, 'STATES');
   const routes = prototypeList(source, 'ROUTES');

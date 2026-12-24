@@ -30,6 +30,7 @@ unravis blackbox doctor | --only string
 unravis blackbox events | --end string, --host string, --id string, --start string
 unravis blackbox facts | --end string, --host string, --id string, --start string
 unravis blackbox fix-script | --login string, --why string
+unravis blackbox happened | --from string, --host string, --id string, --to string
 unravis blackbox history | --collector stringArray, --cursor string, --from string, --limit int, --server stringArray, --to string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
@@ -43,9 +44,12 @@ unravis blackbox |
 unravis call trace | --case string, --record string, --source string, --window int
 unravis call | 
 unravis capabilities | 
+unravis cases close | --yes bool
+unravis cases create | --yes bool
 unravis cases health | 
 unravis cases lanes | --from string, --source stringArray, --to string
 unravis cases list | --archived bool, --offset int
+unravis cases reopen | --yes bool
 unravis cases resource | --episode stringArray, --from string, --to string
 unravis cases show | --section stringSlice
 unravis cases suspects | --from string, --source stringArray, --to string
@@ -72,6 +76,9 @@ unravis doctor |
 unravis glossary | 
 unravis hosts list | 
 unravis hosts | 
+unravis import check | --computer string, --type string, --year int
+unravis import run | --computer string, --type string, --year int, --yes bool
+unravis import | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string

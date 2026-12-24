@@ -177,7 +177,9 @@ test('a non-mutating step is retried to its bound before a declared refusal supe
   const s = sandbox(t);
   addPacket(s.packetsDir, refusing(s, 'rc-retry', 'refused: could not run', 7, { mutates: false, maxAttempts: 3 }));
   for (let i = 0; i < 280 && !progress(s, 'rc-retry')?.supersededAt; i++) {
-    await pass(s);
+    // A finished job's own supervisor also advances the packet, with the real 5/15/45 minute delays. When it is first, look from after that delay.
+    const step = progress(s, 'rc-retry')?.steps.promote;
+    await pass(s, step?.status === 'retry-wait' ? { now: Math.max(Date.now(), step.nextAttemptAt) } : {});
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
   assert.equal(progress(s, 'rc-retry').steps.promote.status, 'refused', 'the last try supersedes');

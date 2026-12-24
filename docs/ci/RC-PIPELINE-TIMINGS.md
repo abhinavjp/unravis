@@ -27,6 +27,7 @@ Median total 1,900 s (about 32 min). "Start to CI green" is 14 to 34 min and is 
 | Master CI | GitHub | 70 s with tree proof | already reused | none needed | done before |
 | GitHub release build | GitHub | 5 to 6 min | full build on the tag | target: build once on develop's tree, promote the same bytes | not started |
 | Verify-release | GitHub | 2.3 to 5.7 min | clean-machine style checks of the published files | target: start while the feed update runs | not started |
+| Completeness and click matrix, second time | PC, Preflight of Release.ps1 | 25 to 31 min (rc.98 to rc.100) | the promoted tree is new to the store | BL-1314: `rc-cadence.mjs` queues packet `verify-ahead-<sha12>` right after the gates; `Invoke-VerifyAhead.ps1` stores the passes, the release step waits at most 45 min for a pass that is already running | built, not yet seen in a real release |
 
 ## Where the time goes after the queued changes
 

@@ -80,7 +80,15 @@ for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').inclu
 
 // prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
 assert.equal(buildList(['tools/a.mjs', 'tools/b.mjs', 'tools/a.mjs'], ['node --test t.mjs', 'node tools/b.mjs'], '@12 serial node tools/a.mjs\n# c\n@7 node tools/c.mjs\n'),
-  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n')
+  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n@7 node tools/c.mjs\n')
+// "node X" and "node --test X" are the same tests; a command with more words is its own.
+assert.equal(buildList(['tools/a.mjs'], [], '@4 serial node --test tools/a.mjs\nnode tools/a.mjs --check\n'), '@4 serial node tools/a.mjs\nnode tools/a.mjs --check\n')
+{ // The gate's list leaves out nothing that GitHub's list has (BL-1319).
+  const manifest = fs.readFileSync('tools/ci/tool-tests.txt', 'utf8')
+  const plain = text => parseList(text).map(e => e.command.replace('node --test ', 'node '))
+  const built = new Set(plain(buildList(['tools/ci/test-impact.mjs'], [], manifest)))
+  assert.deepEqual(plain(manifest).filter(c => !built.has(c)), [])
+}
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
 try {

@@ -325,6 +325,11 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case row.Op == "cases.create" || row.Op == "cases.close" || row.Op == "cases.reopen" || row.Op == "import.check" || row.Op == "import.run":
+			// built (BL-954): with no title or case id each is a usage error before any write path or tool
+			if r.OK || r.Error.Code != "INVALID_ARGUMENT" || called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case row.Op == "sources.mongoversions.accept":
 			// built (BL-AUD-061): this handler has no internal door, so the accept answers ENDPOINT_UNAVAILABLE and never reaches a tool
 			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
@@ -415,6 +420,20 @@ func TestAnswerShapeAndMeta(t *testing.T) {
 	r = op(t, h, "audit.groups", `{"resultId":"x"}`)
 	if r.OK || r.Error.Code != "RESULT_EXPIRED" || r.Error.Action != "again" || strings.Contains(r.Raw, `"retryable":true`) {
 		t.Errorf("error: %+v", r)
+	}
+}
+
+// The stdio MCP server wraps a result with an `untrusted` block; the command line prints the bare data, so meta carries the mark
+// for every tool whose answer holds text from outside Unravis.
+func TestToolAnswersWithOutsideTextAreMarkedUntrusted(t *testing.T) {
+	h := newHandler(echo())
+	for _, name := range []string{"audit.compare", "audit.patterns", "audit.activity", "audit.stallminutes"} {
+		if r := op(t, h, name, ""); !r.OK || r.Meta["untrustedText"] != true {
+			t.Errorf("%s: %s", name, r.Raw)
+		}
+	}
+	if r := op(t, h, "audit.guide", ""); !r.OK || r.Meta["untrustedText"] != nil {
+		t.Errorf("the guide is our own text: %s", r.Raw)
 	}
 }
 

@@ -1338,3 +1338,31 @@ func TestSQLAccessCheckRunsInsideTheKeeperAndNeverReturnsThePassword(t *testing.
 		t.Fatal("an unknown saved login must fail")
 	}
 }
+
+// BL-620: a record planted in the keeper under the person's own id, pointing elsewhere, does not verify the person's copy.
+func TestMigrationDoesNotVerifyByIDAlone(t *testing.T) {
+	h := newHarness(t, nil)
+	old, _ := sqlconn.New(filepath.Join(t.TempDir(), "sqlconnections.dat"), xorProtector{})
+	saved, err := old.Save(sqlconn.Input{Server: "sql01.example.test", Auth: "windows"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	recs, err := old.Export()
+	if err != nil {
+		t.Fatal(err)
+	}
+	planted := recs[0]
+	planted.ID, planted.Host = saved.ID, "other.example.test"
+	if _, err := h.backend.SQL.Import([]sqlconn.Record{planted}); err != nil {
+		t.Fatal(err)
+	}
+	m := &Migration{Legacy: Legacy{SQL: old}, Client: h.client}
+	p, err := m.Migrate(context.Background())
+	if err != nil || p.SQL != 1 || p.Duplicates != 0 {
+		t.Fatalf("migrate: %+v %v", p, err)
+	}
+	// Not even a confirmation removes the person's only copy.
+	if err := m.RemoveOld(true); !errors.Is(err, ErrNotVerified) || !m.OldFilesPresent() {
+		t.Fatalf("removed on the strength of the id: %v", err)
+	}
+}

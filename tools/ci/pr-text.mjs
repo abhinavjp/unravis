@@ -13,13 +13,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-/** The checks, in the order they are reported. `title`/`body` say which part of the text the script reads; `outline: false` = not a gap in the text. */
+/** The checks, in the order they are reported. `title`/`body` say which part of the text the script reads; `reminder: true` = the outline names it apart, because a file (or a `specs-unchanged:` line, when no screen test changed) answers it. */
 export const CHECKS = [
   { name: 'Backlog id', script: 'tools/ci/check-pr-backlog-id.mjs', title: true, body: true },
+  { name: "What's new note", script: 'tools/ci/check-whatsnew-note.mjs', body: true },
   { name: 'Blackbox matrix and reuse map', script: 'tools/ci/check-blackbox-matrix.mjs', body: true },
   { name: 'Blackbox expectations', script: 'tools/ci/check-blackbox-expectations.mjs' },
   { name: 'Parity', script: 'tools/ci/check-parity-answer.mjs', body: true },
-  { name: 'Fidelity attestation', script: 'tools/ci/check-fidelity-attest.mjs', body: true, outline: false },
+  { name: 'Fidelity attestation', script: 'tools/ci/check-fidelity-attest.mjs', body: true, reminder: true },
   { name: 'Approved prototypes and contracts', script: 'tools/requirements/check-approved-edits.mjs', body: true },
 ];
 
@@ -88,16 +89,20 @@ export async function main(argv, { run = node, log = console.log, commits = comm
   return exitCode(results);
 }
 
-/** Before a pull request exists: run the text checks against an empty description (plus any Matrix line a commit message carries), so each one says what it will ask for. Never fails on a gap in the text. */
+/** Before the push: run the text checks against --pr-body-file, or an empty description (plus any Matrix line a commit message carries), so each one says what it will ask for. Never fails on a gap only in the text. */
 async function outline(opts, run, log, commits) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'unravis-pr-text-'));
   try {
-    const bodyFile = path.join(dir, 'empty.md');
-    writeFileSync(bodyFile, matrixLines(commits(opts)));
-    const results = await runAll({ ...opts, title: '', bodyFile }, run, CHECKS.filter((c) => (c.title || c.body) && c.outline !== false));
-    const need = results.filter((r) => r.code === 1), broken = results.filter((r) => r.code > 1);
+    let bodyFile = opts.bodyFile; // a written description lets "Matrix: unchanged, <reason>" answer R3, as it does in CI
+    if (!bodyFile) writeFileSync((bodyFile = path.join(dir, 'empty.md')), matrixLines(commits(opts)));
+    const results = await runAll({ ...opts, title: '', bodyFile }, run, CHECKS.filter((c) => c.title || c.body));
+    const reminders = new Set(CHECKS.filter((c) => c.reminder).map((c) => c.name));
+    const later = results.filter((r) => r.code === 1 && reminders.has(r.name));
+    const need = results.filter((r) => r.code === 1 && !reminders.has(r.name)), broken = results.filter((r) => r.code > 1);
     log(need.length ? `The pull request text must answer: ${need.map((r) => r.name).join('; ')}` : 'The pull request text needs no extra section.');
-    for (const r of [...need, ...broken]) log(`--- ${r.name}${r.code > 1 ? ' (could not run)' : ''}\n${r.out.trim()}`);
+    // Not a failure: the screen is compared after the last change to it. But 5 of 6 text failures in CI were this one (BL-1312).
+    if (later.length) log(`Before the merge the pull request also needs: ${later.map((r) => r.name).join('; ')}. The text checks on GitHub fail until then.`);
+    for (const r of [...need, ...later, ...broken]) log(`--- ${r.name}${r.code > 1 ? ' (could not run)' : ''}\n${r.out.trim()}`);
     // R1 to R4 and R6 judge the change itself (a collector without its matrix row, for example), so no text can answer them: that is a failure now.
     const change = need.filter((r) => /^R(?!5)\d: FAIL/m.test(r.out));
     if (change.length) log('The blackbox matrix rules marked FAIL above (other than R5) are about the change, not the text. Fix them before the push.');

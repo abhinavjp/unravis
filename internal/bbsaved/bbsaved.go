@@ -407,6 +407,12 @@ func (s *Store) write(v vault) error {
 	return nil
 }
 
+// isID reports whether id is one newID made: "bb-" and 24 lower-case hex digits.
+func isID(id string) bool {
+	h, ok := strings.CutPrefix(id, "bb-")
+	return ok && len(h) == 24 && strings.Trim(h, "0123456789abcdef") == ""
+}
+
 func newID() (string, error) {
 	var raw [12]byte
 	if _, err := rand.Read(raw[:]); err != nil {
@@ -444,7 +450,7 @@ func (s *Store) Import(records []Record) (int, error) {
 	added := 0
 next:
 	for _, rec := range records {
-		if rec.ID == "" || len(rec.ID) > 64 || rec.Canon == "" || rec.HasKey != (rec.Key != "") {
+		if !isID(rec.ID) || rec.Canon == "" || rec.HasKey != (rec.Key != "") {
 			return 0, ErrInvalid
 		}
 		for _, prior := range v.Records {
