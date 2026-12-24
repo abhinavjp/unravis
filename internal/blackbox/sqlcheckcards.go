@@ -60,11 +60,11 @@ var sqlCardKinds = []struct {
 	kinds []string
 	sel   string
 }{
-	{SQLCardCPU, []string{"cpusplit"}, "sqlDmv.cpu"},
-	{SQLCardBackups, []string{"backups"}, "sqlDmv.upkeep"},
-	{SQLCardChecks, []string{"checkdb", "suspect"}, "sqlDmv.upkeep"},
-	{SQLCardJobs, []string{"jobsrunning", "jobfails"}, "sqlDmv.jobs"},
-	{SQLCardQueryStore, []string{"querystore"}, "sqlDmv.queryStore"},
+	{SQLCardCPU, []string{bbsql.KindCPUSplit}, "sqlDmv.cpu"},
+	{SQLCardBackups, []string{bbsql.KindBackups}, "sqlDmv.upkeep"},
+	{SQLCardChecks, []string{bbsql.KindCheckDB, bbsql.KindSuspect}, "sqlDmv.upkeep"},
+	{SQLCardJobs, []string{bbsql.KindJobsRunning, bbsql.KindJobFails}, "sqlDmv.jobs"},
+	{SQLCardQueryStore, []string{bbsql.KindQueryStore}, "sqlDmv.queryStore"},
 }
 
 // SQLCardKinds lists every sample kind the cards read.
@@ -268,11 +268,11 @@ func SQLCheckCards(in SQLCardInput) []SQLCheckCard {
 			case SQLCardCPU:
 				cpuCard(&c, in)
 			case SQLCardBackups:
-				backupCard(&c, read["backups"])
+				backupCard(&c, read[bbsql.KindBackups])
 			case SQLCardChecks:
-				checkCard(&c, read["checkdb"], read["suspect"])
+				checkCard(&c, read[bbsql.KindCheckDB], read[bbsql.KindSuspect])
 			case SQLCardJobs:
-				jobCard(&c, read["jobfails"], read["jobsrunning"])
+				jobCard(&c, read[bbsql.KindJobFails], read[bbsql.KindJobsRunning])
 			case SQLCardQueryStore:
 				storeCard(&c, in.Samples)
 			}
@@ -339,7 +339,7 @@ func worstSQLState(parts []SQLCheckPart) string {
 func cpuCard(c *SQLCheckCard, in SQLCardInput) {
 	var ss []*SQLSample
 	for i := range in.Samples {
-		if s := &in.Samples[i]; s.Kind == "cpusplit" && s.CPU != nil {
+		if s := &in.Samples[i]; s.Kind == bbsql.KindCPUSplit && s.CPU != nil {
 			ss = append(ss, s)
 		}
 	}
@@ -406,7 +406,7 @@ func SQLCPUPoints(samples []SQLSample, start time.Time, bucket time.Duration) []
 	buckets := map[int64]*sums{}
 	for i := range samples {
 		s := &samples[i]
-		if s.Kind != "cpusplit" || s.CPU == nil || bucket <= 0 || s.T.Before(start) {
+		if s.Kind != bbsql.KindCPUSplit || s.CPU == nil || bucket <= 0 || s.T.Before(start) {
 			continue
 		}
 		k := int64(s.T.Sub(start) / bucket)
@@ -550,7 +550,7 @@ func checkCard(c *SQLCheckCard, checks, suspect *SQLSample) {
 		}
 		f.Dates = len(rows) > 0
 		if user > 0 && !f.Dates {
-			c.Without = append(c.Without, SQLCheckPart{"checkdb", SQLCardNotSupported})
+			c.Without = append(c.Without, SQLCheckPart{bbsql.KindCheckDB, SQLCardNotSupported})
 		}
 	}
 	age := func(r SQLCheckRow) int64 {
@@ -644,7 +644,7 @@ func storeCard(c *SQLCheckCard, samples []SQLSample) {
 	var newest time.Time
 	for i := range samples {
 		s := &samples[i]
-		if s.Kind != "querystore" || s.QueryStore == nil {
+		if s.Kind != bbsql.KindQueryStore || s.QueryStore == nil {
 			continue
 		}
 		if s.T.After(newest) {

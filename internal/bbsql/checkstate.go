@@ -23,6 +23,17 @@ const StateSamplePrefix = "bb-sqlstate-"
 // CheckStateKind is the kind word of a line in that file. It is never in a bb-sql-<hour> file, so it is not in SampleKinds.
 const CheckStateKind = "checkstate"
 
+// The sample kinds the SQL Server cards read, for a package that has to name one: the names stay with their samplers.
+const (
+	KindCPUSplit    = cpuSplitKind
+	KindBackups     = backupsKind
+	KindCheckDB     = checkdbKind
+	KindSuspect     = suspectKind
+	KindJobsRunning = jobsRunningKind
+	KindJobFails    = jobFailsKind
+	KindQueryStore  = queryStoreKind
+)
+
 // CapCheckState is the most checks one line names.
 const CapCheckState = 64
 
