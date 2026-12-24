@@ -16,7 +16,7 @@ test('a problem in one check does not hide the next one', async () => {
   const text = report(results);
   assert.match(text, /out of tools\/ci\/check-pr-backlog-id\.mjs/);
   assert.match(text, /out of tools\/ci\/check-parity-answer\.mjs/);
-  assert.match(text, /2 of 6 checks need an answer/);
+  assert.match(text, /2 of 7 checks need an answer/);
   assert.equal(exitCode(results), 1);
 });
 
@@ -63,6 +63,16 @@ test('the outline fails for a matrix rule that no text can answer, and not for a
   const outline = (out) => main(['--base', 'b', '--outline'], { log: () => {}, run: async (args) => (args[0].includes('blackbox-matrix') ? { code: 1, out } : { code: 0, out: '' }) });
   assert.equal(await outline('R3: FAIL\n  - x\nR5: ok'), 1);
   assert.equal(await outline('R3: ok\nR5: FAIL'), 0);
+});
+
+test('the outline reads a description given with --pr-body-file, and an empty one without it', async () => {
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'pr-text-test-')), 'body.md');
+  fs.writeFileSync(f, 'Matrix: unchanged, regenerated with no difference');
+  const run = async (args) => (args[0].includes('blackbox-matrix') && !/Matrix: unchanged/.test(fs.readFileSync(args[args.indexOf('--pr-body-file') + 1], 'utf8'))
+    ? { code: 1, out: 'R3: FAIL' } : { code: 0, out: '' });
+  assert.equal(await main(['--base', 'b', '--outline'], { log: () => {}, run }), 1);
+  assert.equal(await main(['--base', 'b', '--outline', '--pr-body-file', f], { log: () => {}, run }), 0);
+  fs.rmSync(path.dirname(f), { recursive: true, force: true });
 });
 
 test('the fast gate runs this script with the text as it is now, and not the event copy alone', () => {

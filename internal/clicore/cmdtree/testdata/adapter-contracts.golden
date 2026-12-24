@@ -25,6 +25,7 @@ operation blackbox.doctor | Read-only check of every dependency of the Blackbox 
 operation blackbox.events | Event id counts, crash dumps (names only), gaps in the recording and markers of one Blackbox for a window o...
 operation blackbox.facts | The newest server facts reading of one Blackbox in a window of at most 24 hours, and what changed between t...
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
+operation blackbox.happened | Gives the sentences of the Blackbox screen's What happened and Latest compared views for one Blackbox and w...
 operation blackbox.history | What one to 16 saved Blackboxes recorded in an absolute UTC range [start, end), per server and collector, w...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
@@ -35,9 +36,12 @@ operation blackbox.status | Status and recorder facts of every saved Blackbox, o
 operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
+operation cases.close | Close an open case (apply false is a dry run).
+operation cases.create | Make a new case with a title, without a key of its own (apply false is a dry run).
 operation cases.health | Live query.
 operation cases.lanes | Live query.
 operation cases.list | List the cases of the running app, as its window lists them: id, title, dates, size and flags, plus erase n...
+operation cases.reopen | Reopen a closed case (apply false is a dry run).
 operation cases.resource | Live query.
 operation cases.show | Show one case: the fields of the list plus the counts of environments and sources, the history (kind and ti...
 operation cases.suspects | Live query.
@@ -57,6 +61,8 @@ operation diag.status | One page of findings (ok, warn, fail or unknown, each a 
 operation doctor | Check this command line and its link to the running app: its version and place, the app program, and whethe...
 operation glossary | 
 operation hosts.list | Live query.
+operation import.check | Check which files can be imported into a case, with the same check as Add files.
+operation import.run | Import files into an open case, with the same checks and import job as Add files (apply false only checks).
 operation logs.list | Say which of Unravis's logs exist on this PC and can be read by this account (app, crash, setup, blackbox),...
 operation logs.search | Find the newest lines of one log on this PC that contain a literal text, scrubbed of secrets and marked unt...
 operation logs.tail | Show the newest lines of one log on this PC, oldest first, scrubbed of secrets and marked untrusted.
@@ -112,6 +118,7 @@ native blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 native blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+native blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 native blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
@@ -121,7 +128,10 @@ native blackbox.series | 41cb9a89b62d5a4a7dfd952b9ad3703180f31be5b2ea79f2539e903
 native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
 native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
+native cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
 native cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
+native cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
 native cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 native code.replay | 5520f16529f72c4c90eddadebc81f47abf337e1d2bd9e1a1e447381e2be548ec
 native code.run | 7d30f6762d809e27f7d526f91edac9005863c5b763a2487024edc7c302abf794
@@ -135,6 +145,8 @@ native diag.bundle | 6cc7f132f8fc77dfac7a18e5020250fc3ee1cf290e162cbc976aae9da62
 native diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718160f0
 native doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 native glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
+native import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
+native import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
 native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 native logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 native logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -203,6 +215,7 @@ schema blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b
 schema blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
+schema blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 schema blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
@@ -213,9 +226,12 @@ schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
+schema cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
+schema cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
 schema cases.health | b4188c5a4682427d062758ae89da3821b12b6060a39973aa6ec4c564da7233ca
 schema cases.lanes | d4ba24ed45426da2f6801106fbe626fed5ea2eb1d5096343834babea0269e620
 schema cases.list | db1dce8c4cf001414c49390bf3ec816f668a8436bfbc3f01fe28c80b249a7996
+schema cases.reopen | 287016b718e632851a1d04d07ff046392eb5a724afae373ea5aaff43c2e482e0
 schema cases.resource | c4539aeb234b6ada25b3dce17c5ab67c0736c092571ff3d210267adf50dcd3df
 schema cases.show | 8924c2104ed95acf0a13d8bbce8cd424de402d5f7c56509a987cd563d3848142
 schema cases.suspects | 238135bd6f8691b2361da9b1ab734b8614eeb74ed8d87896df3eb76912cf4a8e
@@ -235,6 +251,8 @@ schema diag.status | a9a89957864f5de6e81995bc5ebc2aa93f6267dd24e2cb01ba9e8dc9718
 schema doctor | 8656b12a8c6223df0aeee3634e7537113baa89cfabf12104d1eda673e7b04fa8
 schema glossary | 8783585976ed0972fe7ec7d98ff21075be6ed6691fbf2aaf701caf42c2f325d3
 schema hosts.list | 95f50a6b4dba09bd2c197b0e7a7ed4def9ae22f96ad08b5feb49f319fcccd5c2
+schema import.check | 58e6fd7d15bf8b19bfc74a106404e5230ead8f6745e8f191cf4b660c7d418d9c
+schema import.run | 3b696456f91eda2fa928fd95341cea507656d317f38383cb95ad79cd304f8c70
 schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241aa9
 schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
@@ -317,6 +335,11 @@ matrix sources.aireadable.unmark | gui=deny human=allow auto=deny mcp=deny sandb
 matrix sources.aireadable.list | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.show | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.create | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.close | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix cases.reopen | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix import.check | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix import.run | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.lanes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.tracing | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix cases.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -367,6 +390,7 @@ matrix blackbox.diagnostics | gui=allow human=allow auto=deny mcp=deny sandbox=d
 matrix blackbox.facts | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.happened | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -444,6 +468,7 @@ command blackbox.doctor | unravis blackbox doctor
 command blackbox.events | unravis blackbox events
 command blackbox.facts | unravis blackbox facts
 command blackbox.fixscript | unravis blackbox fix-script
+command blackbox.happened | unravis blackbox happened
 command blackbox.history | unravis blackbox history
 command blackbox.inspect | unravis blackbox inspect
 command blackbox.items | unravis blackbox items
@@ -454,9 +479,12 @@ command blackbox.status | unravis blackbox status
 command blackbox.suspects | unravis blackbox suspects
 command call.trace | unravis call trace
 command capabilities | unravis capabilities
+command cases.close | unravis cases close
+command cases.create | unravis cases create
 command cases.health | unravis cases health
 command cases.lanes | unravis cases lanes
 command cases.list | unravis cases list
+command cases.reopen | unravis cases reopen
 command cases.resource | unravis cases resource
 command cases.show | unravis cases show
 command cases.suspects | unravis cases suspects
@@ -476,6 +504,8 @@ command diag.status | unravis diag status
 command doctor | unravis doctor
 command glossary | unravis glossary
 command hosts.list | unravis hosts list
+command import.check | unravis import check
+command import.run | unravis import run
 command logs.list | unravis logs list
 command logs.search | unravis logs search
 command logs.tail | unravis logs tail

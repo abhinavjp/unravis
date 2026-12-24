@@ -342,7 +342,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 			t.Fatalf("identity %v", res)
 		}
 		list := resultOf(t, w.request("tools/list", ""))["tools"].([]any)
-		if len(list) != 63 {
+		if len(list) != 65 {
 			t.Fatalf("%d tools", len(list))
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -369,7 +369,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 		if info["name"] != "unravis" {
 			t.Fatalf("serverInfo %v", info)
 		}
-		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 63 {
+		if n := len(resultOf(t, w.request("tools/list", ""))["tools"].([]any)); n != 65 {
 			t.Fatalf("%d tools", n)
 		}
 		text, isError := w.call("audit_list_sources", map[string]any{})
@@ -417,7 +417,7 @@ func TestSDKBothLifecycles(t *testing.T) {
 
 // ---- catalog ----
 
-var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown", "blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_facts", "blackbox_get_suspects", "blackbox_get_diagnostics", "blackbox_get_coverage", "blackbox_get_history", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record", "blackbox_get_disks", "blackbox_plan_disks", "blackbox_check_connection", "blackbox_get_fix_script", "blackbox_doctor", "connections_list", "connections_forget", "connections_grant_script", "connections_check_access", "servers_list", "servers_browse", "servers_plan", "servers_check", "cases_list", "cases_show", "cases_lanes", "cases_timeline", "cases_health", "cases_resource", "hosts_list", "discover_scan", "audit_get_source_coverage", "audit_get_patterns", "audit_get_daily", "audit_get_hourgrid", "audit_get_endpoint_daily", "audit_get_operations", "audit_get_stall_minutes", "audit_get_call_trace", "update_status", "audit_get_mongo_versions", "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live", "logs_list", "logs_tail", "logs_search", "diag_status", "diag_bundle", "glossary_get"}
+var wantToolOrder = []string{"audit_get_activity", "audit_get_guide", "audit_list_sources", "audit_compare", "audit_get_groups", "audit_get_timeline", "audit_compare_timelines", "audit_get_requests", "audit_get_slowest", "audit_get_breakdown", "blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_facts", "blackbox_get_suspects", "blackbox_get_happened", "blackbox_get_diagnostics", "blackbox_get_coverage", "blackbox_get_history", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record", "blackbox_get_disks", "blackbox_plan_disks", "blackbox_check_connection", "blackbox_get_fix_script", "blackbox_doctor", "connections_list", "connections_forget", "connections_grant_script", "connections_check_access", "servers_list", "servers_browse", "servers_plan", "servers_check", "cases_list", "cases_show", "cases_lanes", "cases_timeline", "cases_health", "cases_resource", "cases_plan", "hosts_list", "discover_scan", "audit_get_source_coverage", "audit_get_patterns", "audit_get_daily", "audit_get_hourgrid", "audit_get_endpoint_daily", "audit_get_operations", "audit_get_stall_minutes", "audit_get_call_trace", "update_status", "audit_get_mongo_versions", "ops_blackbox", "ops_coverage", "ops_case", "ops_audit", "ops_live", "logs_list", "logs_tail", "logs_search", "diag_status", "diag_bundle", "glossary_get"}
 
 func wireCatalog(t *testing.T, im impl, stateless bool) []any {
 	w := dial(t, im, bridgeFor(t, demoDashboard(t)))

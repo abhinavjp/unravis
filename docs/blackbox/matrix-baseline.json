@@ -6,6 +6,7 @@
     "internal/blackbox/group_collector.go": 1,
     "internal/blackbox/groups.go": 5,
     "internal/blackbox/sqlfigures.go": 2,
+    "internal/blackboxwords/tables.go": 2,
     "internal/calltrace/types.go": 1,
     "internal/clioffline/blackbox_group.go": 3,
     "internal/clioffline/blackbox_window.go": 3,

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "The recorder can watch more of SQL Server",
+  "highlights": [
+    {
+      "label": "SQL Server",
+      "text": "Six new checks you can tick: processor split, backup age, last consistency check, damaged pages, and running and failed Agent jobs."
+    }
+  ]
+}

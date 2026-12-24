@@ -23,7 +23,7 @@ var casesListSpec = readSpec{op: "cases.list", use: "list", short: "List the cas
 	table: casesTable}
 
 func (st *state) casesCmd() *cobra.Command {
-	g := &cobra.Command{Use: "cases", Aliases: []string{"case"}, Short: "The cases of the running app (read only)", Args: cobra.NoArgs, RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) }}
+	g := &cobra.Command{Use: "cases", Aliases: []string{"case"}, Short: "The cases of the running app: read them, and create, close or reopen one (--yes)", Args: cobra.NoArgs, RunE: func(c *cobra.Command, args []string) error { return st.groupHelp(c) }}
 	show := &cobra.Command{
 		Use:   "show ID",
 		Short: "Show one case: dates, size, counts, history, source tags, imported files, environments and sampler (no key text, path or record content)",
@@ -74,7 +74,10 @@ func (st *state) casesCmd() *cobra.Command {
 		archivedFlag, _ = c.Flags().GetBool("archived")
 		return run(c, args)
 	}
-	g.AddCommand(list, show, st.casesLanesCmd(), st.casesTracingCmd(), st.casesSuspectsCmd(), st.casesTimelineCmd(), st.casesHealthCmd(), st.casesVerifyCmd(), st.casesResourceCmd())
+	g.AddCommand(list, show, st.casesLanesCmd(), st.casesTracingCmd(), st.casesSuspectsCmd(), st.casesTimelineCmd(), st.casesHealthCmd(), st.casesVerifyCmd(), st.casesResourceCmd(),
+		st.casesCreateCmd(),
+		st.casesMoveCmd("close", "Close an open case (dry run unless --yes)", "Closes an open case, as Close does in the app. A closed case takes no more imports, and is erased 30 days after it was closed unless it is reopened or archived in the app."),
+		st.casesMoveCmd("reopen", "Reopen a closed case (dry run unless --yes)", "Reopens a closed case, as Reopen does in the app."))
 	return g
 }
 

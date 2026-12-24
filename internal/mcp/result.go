@@ -61,6 +61,10 @@ type shape struct {
 	hint string
 }
 
+// HasUntrustedText says a tool's answer holds strings that come from outside Unravis (audit data, a monitored host). The MCP
+// envelope lists their paths; the command line, which prints the bare data, marks its own meta from this.
+func HasUntrustedText(tool string) bool { return len(toolShapes[tool].untrusted) > 0 }
+
 var toolShapes = map[string]shape{
 	"audit_get_guide": {
 		stable: []string{"guide"},
@@ -246,6 +250,9 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_plan": {
+		stable: []string{"action", "applied", "command", "note"},
+	},
 	"cases_resource": {
 		rows:      "rules",
 		untrusted: []string{"hosts[].host", "hosts[].summary[]", "hosts[].coverage[].metric", "hosts[].processes[]", "rules[].host", "rules[].title", "rules[].wording", "rules[].label", "rules[].thresholds", "rules[].evidence[]", "markers[].kind", "markers[].edge", "markers[].host", "markers[].text", "gaps[]"},
@@ -353,6 +360,11 @@ var toolShapes = map[string]shape{
 		untrusted:   []string{"servers[].host", "servers[].reason", "servers[].coverage[].spans[].reason", "servers[].read.torn[]", "servers[].read.dropped[]", "servers[].read.missing[]", "servers[].read.corrupt[]", "timeline[].server", "timeline[].run", "timeline[].recordId", "timeline[].values"},
 		stable:      []string{"contract", "range", "servers", "timeline", "page", "complete", "timeZone", "note"},
 		hint:        "lower limit, or read the next page with page.nextCursor",
+	},
+	"blackbox_get_happened": {
+		untrusted: []string{"hostName", "screen.verdict", "screen.items[].title", "screen.items[].detail", "screen.health[].value", "screen.latest.counters[].title", "screen.latest.counters[].sentence"},
+		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
+		hint:      "ask for a shorter window",
 	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",

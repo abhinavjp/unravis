@@ -21,6 +21,16 @@ func isCaseTimelineVerb(usage string) bool {
 	return false
 }
 
+// isCaseWrite says whether a command usage is one of the case writes or the import check (BL-954).
+func isCaseWrite(usage string) bool {
+	for _, v := range []string{"cases create ", "cases close ", "cases reopen ", "import check ", "import run "} {
+		if strings.HasPrefix(usage, "unravis "+v) {
+			return true
+		}
+	}
+	return false
+}
+
 // opsUsagePrefix starts the usage of every verb of the ops reader.
 const opsUsagePrefix = "unravis ops "
 
@@ -55,9 +65,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show and health tools (GAP-33), the connections_ tools (BL-1070) and the blackbox_get_ reads (GAP-17 added the facts read) within
+		// Keep the two Disk space entries, the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, the connections_ tools (BL-1070) and the blackbox_get_ reads (GAP-17 added the facts read) within
 		// MaxLLMSLines without dropping their details.
-		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_list" || t.Name == "cases_show" || strings.HasPrefix(t.Name, "blackbox_get_") {
+		if t.Name == "blackbox_get_disks" || t.Name == "blackbox_plan_disks" || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" || strings.HasPrefix(t.Name, "blackbox_get_") {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -88,7 +98,7 @@ func LLMS(m Manifest) string {
 	caseTimelineDone := false
 	// Replay and verify look at a recorded run (BL-370): they stand in the Run line of the Code mode part below.
 	var recorded []string
-	opsDone, aiDone := false, false
+	opsDone, aiDone, caseWritesDone := false, false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
 			continue
@@ -102,6 +112,13 @@ func LLMS(m Manifest) string {
 		}
 		if strings.HasPrefix(c.Usage, "unravis code replay") || strings.HasPrefix(c.Usage, "unravis code verify") {
 			recorded = append(recorded, fmt.Sprintf("%s (%s; needs: %s)", c.Usage, c.Summary, needList(c.Needs)))
+			continue
+		}
+		if isCaseWrite(c.Usage) {
+			if !caseWritesDone {
+				caseWritesDone = true
+				line("- unravis cases create TITLE | close ID | reopen ID, and unravis import check CASE PATH | run CASE PATH - make, close or reopen a case, or import files into it: a dry run unless --yes, no case key is ever taken, one audit line each in cases-audit.jsonl; import check changes nothing [needs: app, cases] [changes: cases and their imports, only with --yes]. Run unravis <verb> --help")
+			}
 			continue
 		}
 		if isCaseTimelineVerb(c.Usage) {
@@ -133,15 +150,13 @@ func LLMS(m Manifest) string {
 	line("")
 	line("## Code mode (%d functions)", len(m.CodeMode.Bindings))
 	line("%s", m.CodeMode.Summary)
-	line("- Declarations: %s. Run: %s. A recorded run: %s", m.CodeMode.Types, m.CodeMode.Run, strings.Join(recorded, ", "))
+	line("- Declarations: %s. Run: %s. Example: %s. A recorded run: %s", m.CodeMode.Types, m.CodeMode.Run, m.CodeMode.Example, strings.Join(recorded, ", "))
 	var names []string
 	for _, f := range m.CodeMode.Bindings {
 		names = append(names, f.Name)
 	}
 	line("- Functions: %s", strings.Join(names, ", "))
-	line("- Example: %s", m.CodeMode.Example)
-	line("- Needs: %s", needList(m.CodeMode.Needs))
-	line("- Limits: %s", strings.Join(m.CodeMode.Limits, "; "))
+	line("- Needs: %s. Limits: %s", needList(m.CodeMode.Needs), strings.Join(m.CodeMode.Limits, "; "))
 	line("- %s", m.CodeMode.Note)
 	return b.String()
 }

@@ -1,10 +1,11 @@
 // Run: node --test tools/ci/test-near-limits.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { baseName, describe, githubSamples, main, nearLimits, packetSamples, readLimits } from './near-limits.mjs';
+import { baseName, describe, githubSamples, main, nearLimits, packetSamples, readLimits, workflowText } from './near-limits.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const NOW = Date.parse('2026-12-24T00:00:00Z');
@@ -24,6 +25,19 @@ test('the real workflows give a limit for every job that has one', () => {
     const text = fs.readFileSync(path.join(root, '.github/workflows', file), 'utf8');
     assert.equal(readLimits(text).size, text.match(/^ {4}timeout-minutes:/gmu).length, file);
   }
+});
+
+test('a work tree without .github, as the factory uses, still gives the limits', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'near-limits-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const git = (...a) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { stdio: 'pipe', windowsHide: true });
+  for (const [file, text] of [['.github/workflows/ci.yml', 'jobs:\n  web:\n    timeout-minutes: 5\n'], ['tools/a.txt', 'a']]) {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true }); fs.writeFileSync(path.join(dir, file), text);
+  }
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'base'); git('sparse-checkout', 'set', '--cone', 'tools');
+  assert.ok(!fs.existsSync(path.join(dir, '.github')), 'the folder is really left out');
+  assert.deepEqual([...readLimits(workflowText(dir, 'ci.yml'))], [['web', 5]]);
+  assert.throws(() => workflowText(dir, 'none.yml'));
 });
 
 test('the rc.100 case warns: 11.6 of 12 minutes; 6 of 12 does not', () => {
