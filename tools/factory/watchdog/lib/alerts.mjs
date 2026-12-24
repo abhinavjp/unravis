@@ -18,7 +18,7 @@ const TRIES = 3;
 const REPO = 'abhinavjp/unravis';
 const line = (text, max) => { const s = String(text ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim(); return s.length > max ? `${s.slice(0, max - 3)}...` : s; };
 /** The words of a finding without the command or the folder it ends with: the owner is told what happened, not what to type. */
-const plain = (text) => String(text ?? '').replace(/[\s;,.(]*(?:\b(?:then|rerun|run|read)\b:?\s*)?\b(?:node|pwsh|powershell)(?:\.exe)?\s+\S*[\\/.]\S*[\s\S]*$/iu, '')
+const plain = (text) => String(text ?? '').replace(/[\s;,.(]*(?:\b(?:to continue|then|rerun|run|read)\b:?\s*)*\b(?:(?:node|pwsh|powershell)(?:\.exe)?\s+\S*[\\/.]\S*|(?:packet|job|factory)\.mjs\s)[\s\S]*$/iu, '')
   .replace(/\b[A-Za-z]:[\\/]\S*/gu, 'a folder on this PC');
 /** "rc-0-1-0-rc-100-9e61b81:release" as "RC 100, step release". */
 const jobName = (id) => {
@@ -104,8 +104,9 @@ export function redPullAlerts({ now, pulls, claims = [] }) {
 
 /** Whether the problem a notification told about is over. Only a fact that was read can end it: with `pulls` null (GitHub could not be read) or
  * no slot status, the notification stays. A slot or a check that is running again has not answered yet, so it stays then too, and so does a slot
- * failure that only got other words for the same stopped packet step. */
-export function isOver(id, { status, open, pulls, latest = null }) {
+ * failure that only got other words for the same stopped packet step. `subjects` are the watchdog's remembered episodes, not only the open ones:
+ * it keeps an episode there while its source cannot be read. */
+export function isOver(id, { status, subjects, pulls, latest = null }) {
   if (id.startsWith('slot:')) {
     if (!status?.outcome || ['running', 'busy'].includes(status.outcome)) return false;
     if (status.outcome !== 'failed') return true;
@@ -120,7 +121,8 @@ export function isOver(id, { status, open, pulls, latest = null }) {
     const checks = fastBuilds(p);
     return p.headRefOid !== head || (checks.length > 0 && checks.every((c) => c.status === 'COMPLETED') && newest(checks).conclusion === 'SUCCESS');
   }
-  return overtaken(id, latest) || !open.some((e) => `${e.id}@${e.since}` === id);
+  const at = id.lastIndexOf('@');
+  return overtaken(id, latest) || subjects[id.slice(0, at)]?.firstSeen !== Date.parse(id.slice(at + 1));
 }
 
 const QUIET = 3 * 60 * 60_000;
@@ -145,11 +147,13 @@ function oneCause(items, seen, now) {
   if (known) for (const i of symptoms) { if (!has(i) || seen[quiet(i)]) seen[quiet(i)] = new Date(now).toISOString(); }
   else if (symptoms.length && !symptoms.some((i) => has(i) && !seen[quiet(i)]) && !symptoms.some((i) => now - Date.parse(seen[quiet(i)]) < QUIET)) {
     send.push(symptoms[0]);
-    for (const i of symptoms) delete seen[quiet(i)];
+    delete seen[quiet(symptoms[0])];
+    // The others stand behind the one that speaks: when it ends and they do not, one of them is told.
+    for (const i of symptoms.slice(1)) seen[quiet(i)] = new Date(now).toISOString();
   } else {
-    // One that appears during that wait was not told either: it waits with the others.
-    const mark = symptoms.map((i) => seen[quiet(i)]).filter(Boolean).sort().at(-1);
-    if (mark) for (const i of symptoms) if (!has(i)) seen[quiet(i)] = mark;
+    // One that appears later was not told either: it waits with the others, or behind the one that speaks.
+    const mark = symptoms.map((i) => seen[quiet(i)]).filter(Boolean).sort().at(-1) ?? new Date(now).toISOString();
+    for (const i of symptoms) if (!has(i)) seen[quiet(i)] = mark;
   }
   return send;
 }
@@ -158,8 +162,9 @@ function oneCause(items, seen, now) {
 export function planAlerts(state, items, now, { slotPassed = false, over = () => false } = {}) {
   const first = state?.schema !== 1 || !state.seen || typeof state.seen !== 'object' || Array.isArray(state.seen);
   const seen = {};
-  // A release that got through ends the old slot failures: the same reason after it is a new event.
-  if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP && !(slotPassed && id.startsWith('slot:'))) seen[id] = at;
+  // A release that got through ends the old slot failures, and every other problem that is over is forgotten too: its notification is gone, so
+  // the same problem after that is a new event.
+  if (!first) for (const [id, at] of Object.entries(state.seen)) if (now - Date.parse(at) <= KEEP && !(slotPassed && id.startsWith('slot:')) && (id.startsWith('quiet:') || !over(id))) seen[id] = at;
   // What Windows did not show last time goes first, unless the problem is over by now.
   const waiting = !first && Array.isArray(state.waiting) ? state.waiting.filter((i) => i?.id && i.title && !(i.covers ?? [i]).every((c) => over(c.id))) : [];
   const send = first ? [] : [...waiting, ...oneCause(items, seen, now)];

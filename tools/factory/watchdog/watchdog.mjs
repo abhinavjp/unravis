@@ -92,6 +92,8 @@ async function observe(paths, now, probes, known = {}) {
     let ai = null;
     try { ai = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
     packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: deps.results, ai, ...probes.packets });
+    // A packet another pass was working on was not read: its episode is kept, not closed.
+    if (packets.skipped) unknownKinds.add('packet');
   } catch {
     unknown.push('unknown: packet pass failed');
     unknownKinds.add('packet');
@@ -349,19 +351,15 @@ export async function runWatchdog(paths, options = {}) {
       try {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
         const pulls = await openPulls(options.alertExec);
-        const latest = slotStatus?.outcome === 'released' ? slotStatus.rc : slotStatus?.previous;
+        const before = readJson(alertFile);
+        // A slot that stopped early names no earlier release: then the last one it named still counts.
+        const latest = (slotStatus?.outcome === 'released' ? slotStatus.rc : slotStatus?.previous) || before?.latest || null;
         if (pulls === null) unknown.push('unknown: open pull requests could not be read');
-        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now, latest), ...redPullAlerts({ now, pulls, claims: claimedThreads(paths.releaseRepo) })], now,
-          { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome), over: (id) => isOver(id, { status: slotStatus, open: report.open, pulls, latest }) });
+        const plan = planAlerts(before, [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now, latest), ...redPullAlerts({ now, pulls, claims: claimedThreads(paths.releaseRepo) })], now,
+          { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome), over: (id) => isOver(id, { status: slotStatus, subjects: state.subjects, pulls, latest }) });
         const send = bundle(plan.send);
-        const alertState = keepShown(plan.state, send, now);
+        const alertState = { ...keepShown(plan.state, send, now), latest };
         await writeJson(alertFile, alertState);
-        for (const id of plan.withdraw) {
-          let result;
-          try { result = await options.withdraw(id); } catch { result = 'not withdrawn (failed)'; }
-          actions.push({ command: `withdraw alert ${id}`, result });
-          if (result === 'withdrawn') delete alertState.shown[id];
-        }
         const unshown = [];
         for (const item of send) {
           let result;
@@ -371,7 +369,16 @@ export async function runWatchdog(paths, options = {}) {
           unshown.push(...(item.covers ?? [item]));
           delete alertState.shown[item.id];
         }
-        if (unshown.length || plan.withdraw.length) await writeJson(alertFile, keepUnshown(alertState, unshown));
+        const after = keepUnshown(alertState, unshown);
+        if (unshown.length) await writeJson(alertFile, after);
+        // New ones first: this run ends itself after 150 s, and a withdrawal is tried again at the next pass anyway.
+        for (const id of plan.withdraw) {
+          let result;
+          try { result = await options.withdraw(id); } catch { result = 'not withdrawn (failed)'; }
+          actions.push({ command: `withdraw alert ${id}`, result });
+          if (result === 'withdrawn') delete after.shown[id];
+        }
+        if (plan.withdraw.length) await writeJson(alertFile, after);
       } catch { unknown.push('unknown: alerts could not be sent'); }
     }
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({

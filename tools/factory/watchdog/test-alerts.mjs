@@ -8,6 +8,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { bundle, claimedThreads, episodeAlerts, isOver, keepShown, keepUnshown, openPulls, planAlerts, redPullAlerts, showToast, slotAlerts, withdrawToast } from './lib/alerts.mjs';
 import { claim } from '../lib/claims.mjs';
+import { withWatchdogLock } from './lib/episodes.mjs';
+import { addPacket } from './lib/packets.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
@@ -98,6 +100,9 @@ test('stopped jobs and standing releases are told; other episodes are not; one t
   const text = (id) => episodeAlerts([{ ...e('packet-escalated'), id }], T0)[0].text;
   assert.equal(text('packet:rc-0-1-0-rc-100-9e61b81:release'), 'RC 100, step release: step run failed: exit 1; look at a folder on this PC. You have nothing to run: a Claude session has to look at it.');
   assert.match(text('packet:merge-pr-1402-d82e49a28:green'), /^Merging pull request 1402, step green: /u);
+  for (const command of ['Look at it, then packet.mjs retry rc-1 release', 'not continued by itself. To continue: packet.mjs retry rc-1 release', 'sign in, then run packet.mjs retry rc-1 release (or set x)']) {
+    assert.doesNotMatch(episodeAlerts([{ ...e('packet-escalated'), evidence: [`The step stopped. ${command}`] }], T0)[0].text, /packet\.mjs|retry|To continue/u, command);
+  }
   assert.doesNotMatch(slotAlerts(slot({ reason: 'promote refused; run: pwsh tools/release/Release.ps1 -Status' }), T0)[0].text, /pwsh|Release\.ps1/u);
   assert.notEqual(episodeAlerts([e('packet-escalated')], T0)[0].id, episodeAlerts([e('packet-escalated', iso(T0 - HOUR))], T0)[0].id);
 });
@@ -151,7 +156,7 @@ test('an alert Windows did not show is tried again, three times in all, unless i
 });
 
 test('a notification is over only when a fact says so', () => {
-  const at = iso(T0); const none = { status: slot({ outcome: 'running' }), open: [], pulls: null };
+  const at = iso(T0); const none = { status: slot({ outcome: 'running' }), subjects: {}, pulls: null };
   const id = slotAlerts(slot(), T0)[0].id;
   for (const [outcome, over] of [['released', true], ['frozen', true], ['skipped', true], ['off', true], ['running', false], ['busy', false], ['failed', false]]) assert.equal(isOver(id, { ...none, status: slot({ outcome }) }), over, outcome);
   assert.equal(isOver(id, { ...none, status: null }), false, 'no slot status');
@@ -161,11 +166,12 @@ test('a notification is over only when a fact says so', () => {
   assert.equal(isOver(stuck, { ...none, status: waits('promote', 'b') }), false, 'other words for the same stopped step');
   assert.equal(isOver(stuck, { ...none, status: waits('release', 'a') }), true);
 
-  const packet = { id: 'packet:rc-0-1-0-rc-100-9e61b81:release', since: at };
-  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet] }), false);
+  const packet = { id: 'packet:rc-0-1-0-rc-100-9e61b81:release', since: at }; const subjects = { [packet.id]: { firstSeen: T0 } };
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, subjects }), false, 'still remembered, open or unreadable');
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, subjects: { [packet.id]: { firstSeen: T0 + HOUR } } }), true, 'ended and came back: another event');
   assert.equal(isOver(`${packet.id}@${at}`, none), true, 'the step went on');
-  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet], latest: 'v0.1.0-rc.100' }), false, 'its own release may still need the later steps');
-  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet], latest: 'v0.1.0-rc.101' }), true, 'a newer release is out');
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, subjects, latest: 'v0.1.0-rc.100' }), false, 'its own release may still need the later steps');
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, subjects, latest: 'v0.1.0-rc.101' }), true, 'a newer release is out');
   assert.deepEqual(episodeAlerts([{ ...packet, class: 'packet-escalated' }], T0, 'v0.1.0-rc.101'), [], 'and it is not told any more');
   assert.equal(episodeAlerts([{ ...packet, id: 'packet:merge-pr-1-abc:green', class: 'packet-escalated' }], T0, 'v0.1.0-rc.101').length, 1);
 
@@ -188,6 +194,32 @@ test('one that stands for several is withdrawn when all of them are over, and no
   assert.deepEqual(plan(() => true).withdraw, [many.id]);
   assert.deepEqual([plan(() => true, T0 + 73 * HOUR).withdraw, plan(() => false, T0 + 73 * HOUR).state.shown], [[], {}]);
   assert.deepEqual(planAlerts({ schema: 1, seen: {} }, [], T0).withdraw, [], 'a state file from before this');
+});
+
+test('the same problem after it ended is told again, also with nothing published in between', () => {
+  const failed = slotAlerts(slot(), T0); let state = planAlerts(null, [], T0).state; const sent = []; const gone = [];
+  for (const [status, items] of [[slot(), failed], [slot(), failed], [slot({ outcome: 'skipped' }), []], [slot(), failed]]) {
+    const plan = planAlerts(state, items, T0, { over: (id) => isOver(id, { status, subjects: {}, pulls: null }) });
+    sent.push(plan.send.length); gone.push(plan.withdraw.length);
+    state = keepShown(plan.state, plan.send, T0);
+    for (const id of plan.withdraw) delete state.shown[id];
+  }
+  assert.deepEqual([sent, gone], [[1, 0, 0, 1], [0, 0, 1, 0]]);
+});
+
+test('a standing-still release that is told for one reason is still told when that reason ends and another stays', () => {
+  const e = (kind, at) => ({ id: `rcstall:${kind}`, class: 'release-stalled', since: iso(at), evidence: ['x'] });
+  const repeat = e('repeat', T0); const age = e('age', T0 + HOUR);
+  let state = planAlerts(null, [], T0).state; const told = []; const gone = [];
+  for (const [hours, open] of [[0, [repeat]], [1, [repeat, age]], [2, [age]], [4, [age]], [5, [age]]]) {
+    const now = T0 + hours * HOUR; const subjects = Object.fromEntries(open.map((x) => [x.id, { firstSeen: Date.parse(x.since) }]));
+    const plan = planAlerts(state, episodeAlerts(open, now), now, { over: (id) => isOver(id, { status: null, subjects, pulls: null }) });
+    told.push(plan.send.map((i) => i.id.split('@')[0]).join()); gone.push(plan.withdraw.length);
+    state = keepShown(plan.state, plan.send, now);
+    for (const id of plan.withdraw) delete state.shown[id];
+  }
+  assert.deepEqual(told, ['rcstall:repeat', '', '', 'rcstall:age', '']);
+  assert.deepEqual(gone, [0, 0, 1, 0, 0]);
 });
 
 test('control characters never reach the notification', () => {
@@ -253,4 +285,22 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   assert.deepEqual(gone.map((id) => id.split(':')[0]).sort(), ['pr', 'slot'], 'tried again, for the merged pull request and the slot that went through');
   await pass();
   assert.equal(gone.length, 2, 'withdrawn once');
+
+  // A packet step that gave up: a pass that could not read the packet changes nothing, new alerts go before withdrawals, and a newer release ends it.
+  const id = 'rc-0-1-0-rc-2-abcdef0'; const dir = p('state', 'packets', id); const progress = path.join(dir, 'progress.json');
+  addPacket(p('state', 'packets'), { schema: 1, id, cwd: root, inputs: [], steps: [{ name: 'verify', needs: 'machine', command: ['node', 'check.mjs'], maxAttempts: 1 }] });
+  fs.writeFileSync(progress, JSON.stringify({ schema: 1, id, steps: { verify: { status: 'escalated', reason: 'the check failed', attempts: 1 } }, history: [] }));
+  shown.length = 0; gone.length = 0; now += 10 * MIN; await pass();
+  assert.match(shown.join(), new RegExp(`^packet:${id}:verify@`, 'u'));
+  now += 10 * MIN;
+  const busy = await withWatchdogLock(progress, () => pass({ packets: { lockWaitMs: 0 } }));
+  assert.ok(busy.actions.some((a) => /held the lock/u.test(a.result)), 'the packet was not read');
+  now += 10 * MIN; await pass();
+  assert.deepEqual([shown.length, gone.length], [1, 0], 'neither withdrawn nor told again');
+  const order = [];
+  now += 10 * MIN; status(slot({ outcome: 'failed', reason: 'fifth', previous: 'v0.1.0-rc.3', at: iso(now) }));
+  await pass({ notify: async (i) => { order.push(i.id.split(':')[0]); return 'shown'; }, withdraw: async (x) => { order.push(`-${x.split(':')[0]}`); return 'withdrawn'; } });
+  assert.deepEqual(order, ['slot', '-packet']);
+  now += 10 * MIN; status(slot({ outcome: 'busy', previous: '', at: iso(now) })); await pass();
+  assert.deepEqual([shown.length, gone.length], [1, 0], 'the newer release is still known when the slot names none');
 });

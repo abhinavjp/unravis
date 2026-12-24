@@ -176,6 +176,12 @@ test('the owner is notified once when develop breaks, never for a routine bottle
       : run(command, args));
     await main(['--write', '--root', root], { env, run: asked, out: () => {}, notify: async (item) => { shown.push(item.id); return 'shown'; }, withdraw: async (id) => { gone.push(id); return 'withdrawn'; } });
     assert.deepEqual([shown, gone], expected, state);
+    const kept = (e) => { const [file] = fs.readdirSync(reportDir(e), { recursive: true }).map(String).filter((n) => n.endsWith('.json')); return JSON.parse(fs.readFileSync(path.join(reportDir(e), file), 'utf8')); };
+    assert.equal(kept(env).lastDevelop, state === 'success' ? 'green' : 'broken');
+    if (state === 'success') continue;
+    const other = fixture(t); other.write('conductor.json', {});
+    await main(['--write', '--root', other.root], { env: other.env, run: asked, out: () => {}, notify: async () => 'not shown (off)', withdraw: async () => 'withdrawn' });
+    assert.ok(reportNotice(record('broken', 'develop'), kept(other.env)), 'one that Windows did not show is told by the next report');
   }
 });
 

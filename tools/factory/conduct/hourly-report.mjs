@@ -412,7 +412,7 @@ export async function writeReport({ root, env = process.env, now = Date.now(), r
   writeAtomic(json, `${JSON.stringify(report.record)}\n`); // Last: it marks the hour as written.
   const old = fs.readdirSync(directory).filter((n) => REPORT_NAME.test(n)).sort().slice(0, -KEEP_REPORTS);
   for (const name of old) for (const file of [name, name.replace(/json$/u, 'md')]) fs.rmSync(path.join(directory, file), { force: true });
-  return { written: true, file: markdown, notice, developGreen: report.record.develop === 'green' };
+  return { written: true, file: markdown, json, record: report.record, notice, developGreen: report.record.develop === 'green' };
 }
 
 const usage = 'Usage: factory report [--write | --dry-run] [--root <dir>]\nWithout a flag: print the latest written report. --write writes this UAE hour once. --dry-run builds and prints only.';
@@ -431,7 +431,12 @@ export async function main(args, { env = process.env, out = console.log, notify 
     } catch (error) { out(`queue order: not written, ${error.message}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
-    if (result.notice) out(`report: notification ${await notify(result.notice)}`);
+    if (result.notice) {
+      const answer = await notify(result.notice);
+      out(`report: notification ${answer}`);
+      // Not on screen: the next hour's report must not take the owner as told.
+      if (answer !== 'shown') writeAtomic(result.json, `${JSON.stringify({ ...result.record, lastDevelop: 'unknown' })}\n`);
+    }
     // Every green hour, without remembering whether one is on screen: nothing there is a fast no-op, and a failed try is repeated.
     if (result.developGreen) out(`report: "develop is broken" notification ${await withdraw(DEVELOP_NOTICE)}`);
   } else {

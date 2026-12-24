@@ -49,9 +49,12 @@ More than three at once become one notification.
 it. An alert Windows did not show waits there and is tried again at the next two passes, unless its problem is over by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
 A notification is taken off the screen once its problem is over (BL-1322): the slot got through or failed for another reason, the episode closed, the
 pull request was merged, closed, got a newer commit or a green check, or a newer release is out than the one whose packet stopped (such a packet is
-not told at all). Only a fact that was read ends it: with GitHub or the slot status unreadable, or a run still going on, it stays. `shown` in `alerts.json`
-remembers for three days (as long as Windows keeps them) what is on screen; a withdrawal that failed is tried at every pass. The text says what stopped,
-never a command to run. The hourly report shows one of its own, when develop breaks, and withdraws it in the first hour develop is green; every
+not told at all). Only a fact that was read ends it: with GitHub, the slot status or a source of episodes unreadable, a packet held by another pass, or a run
+still going on, it stays. An ended problem is forgotten, so the same one coming back is told again; when the reason that was told ends and the release still
+stands still for another, that one is told. `latest` in `alerts.json` keeps the last published release for a slot that names none. New alerts go out before
+old ones are withdrawn. `shown` in `alerts.json` remembers for three days (as long as Windows keeps them) what is on screen; a withdrawal that failed is tried at every pass. The text says what stopped,
+never a command to run. The hourly report shows one of its own, when develop breaks, and withdraws it in the first hour develop is green;
+one that Windows did not show is tried again the next hour. Every
 other bottleneck (a queue, a busy PC) is only in the report.
 Alerts only tell: they never start, retry, merge or fix anything. They appear on this PC while the owner is signed in; there is no phone alert.
 
