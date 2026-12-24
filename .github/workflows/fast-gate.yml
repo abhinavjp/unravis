@@ -500,9 +500,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node tools/ci/develop-health.mjs --pr-body-file "$RUNNER_TEMP/pr-body.md"
 
-      - name: Pull request text (backlog id, reuse map, parity, attestation, owner citation)
+      - name: Pull request text (backlog id, What's new note, reuse map, parity, attestation, owner citation)
         # tools/ci/pr-text.mjs runs every check that reads the pull request text and lists all problems at once (docs/ci/PR-TEXT.md).
-        # It calls check-pr-backlog-id, check-blackbox-matrix, check-blackbox-expectations, check-parity-answer, check-fidelity-attest
+        # It calls check-pr-backlog-id, check-whatsnew-note, check-blackbox-matrix, check-blackbox-expectations, check-parity-answer, check-fidelity-attest
         # (FID-2, the prototype sign-off) and check-approved-edits. Their documents: docs/ci/COMPLETENESS-GATES.md, docs/blackbox/COLLECTION-MATRIX-CHECK.md, docs/ci/THREAD-GATE.md.
         if: ${{ github.event_name == 'pull_request' }}
         run: node tools/ci/pr-text.mjs --base HEAD^1 --head HEAD --title-file "$RUNNER_TEMP/pr-title.txt" --pr-body-file "$RUNNER_TEMP/pr-body.md"
