@@ -36,7 +36,7 @@ import { evaluateGuard } from '../dispatch/guard.mjs';
 import { secretPattern } from '../dispatch/dispatch.mjs';
 import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/packets.mjs';
 import { readJson } from '../watchdog/lib/jobs.mjs';
-import { inScope, outsidePolicy, packagesIn, POLICY_TEXT } from '../isolation/policy.mjs';
+import { goProblem, inScope, outsidePolicy, packagesIn, POLICY_TEXT } from '../isolation/policy.mjs';
 import { ciAgentProblem, ciStoreOf } from '../isolation/ci-agent.mjs';
 import { plainFileBelow, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
 import { readCliUsage } from './cli-usage.mjs';
@@ -410,7 +410,19 @@ export function publishRefusal(run, repo, base, head) {
   const added = patch.split('\n').filter((line) => line.startsWith('>')).map((line) => line.slice(1));
   const texts = [...added, ...files, ...commits.split(/[\n\0]/u)];
   if (texts.some((line) => line.length > MAX_LINE)) return 'diff adds a line too long for the secret check';
-  return texts.some((line) => secretPattern.test(line)) ? 'diff adds a secret-like value' : null;
+  if (texts.some((line) => secretPattern.test(line))) return 'diff adds a secret-like value';
+  // Last, what the Go code itself may do: it runs as the owner once it is merged.
+  const now = git(run, repo, ['ls-tree', '-r', '--name-only', '-z', head, '--', 'internal']);
+  if (now === null) return 'diff unreadable';
+  const atHead = new Set(now.split('\0')), atBase = new Set(tree.split('\0'));
+  for (const name of new Set(files.filter((f) => f.endsWith('.go')))) {
+    if (!atHead.has(name)) { if (atBase.has(name)) return `diff deletes a file (${name})`; continue; }
+    const text = git(run, repo, ['cat-file', 'blob', `${head}:${name}`]);
+    if (text === null) return 'diff unreadable';
+    const problem = goProblem(name, text);
+    if (problem) return `${name} may not be left like this: ${problem}`;
+  }
+  return null;
 }
 
 export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState, stateDir = path.dirname(dir), ciAgent = ciAgentProblem }) {
@@ -455,9 +467,10 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
   const remote = git(run, repo, ['ls-remote', '--heads', 'origin', `refs/heads/${branch}`]);
   if (remote === null) return 'prepush';
   if (remote.trim() && !remote.startsWith(`${head}\t`)) return fail('the remote branch differs');
+  // Asked again right before anything reaches GitHub, also when the branch is there already: the agent can have been replaced since this work
+  // started. Waiting costs nothing, a push cannot be undone.
+  if (ciAgent({ now })) return 'prepush';
   if (!remote.trim()) {
-    // Asked again right before the push: the agent can have been replaced since this work started. Waiting costs nothing, a push cannot be undone.
-    if (ciAgent({ now })) return 'prepush';
     const noHooks = path.join(stateDir, 'quarantine', 'no-hooks');
     fs.mkdirSync(noHooks, { recursive: true });
     if (fs.readdirSync(noHooks).length) return fail('the empty hooks folder is not empty');

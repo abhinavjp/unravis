@@ -386,7 +386,7 @@ test('base-sha-is-required-on-pr-and-every-gate', () => {
 });
 
 test('branch-fork-draft-and-mergeability-fail-closed', () => {
-  for (const value of [undefined, null, '', 'claude/', 'Claude/task', 'feature/task', 'xclaude/task']) {
+  for (const value of [undefined, null, '', 'claude/', 'Claude/task', 'feature/task', 'xclaude/task', 'claude/bl-11-factory', 'claude/x-FACTORY']) {
     const input = scenario();
     input.pr.headBranch = value;
     held(input, 'branch');

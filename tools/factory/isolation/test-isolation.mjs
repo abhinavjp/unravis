@@ -9,7 +9,7 @@ import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.
 import { programProblems } from './isolation.mjs';
 import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
 import { ciAgentProblem } from './ci-agent.mjs';
-import { ALLOWED_PACKAGES, inScope, outsidePolicy, packagesIn } from './policy.mjs';
+import { goProblem, ALLOWED_PACKAGES, inScope, outsidePolicy, packagesIn } from './policy.mjs';
 import { runChecks } from './probe.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
@@ -267,18 +267,27 @@ test('the running CI agent must say that it refuses factory branches; anything u
     const beat = { pid: 4242, lastSeen: at(1000), fleetId: 'pc-1', refusesFactoryBranches: true };
     const fleet = (...agents) => put('fleet/agents.json', { updated: at(1000), agents: [{ id: 'pc-1', lastHeard: at(1000) }, ...agents] });
     const problem = (isAlive = () => true) => ciAgentProblem({ store, now: NOW, isAlive });
-    assert.match(problem(), /no readable heartbeat/u);
+    assert.match(problem(), /no CI agent with a heartbeat/u);
     put('agents/local.json', beat);
     assert.match(problem(), /list of CI agents/u);
     fleet();
     assert.equal(problem(), null);
-    assert.match(problem(() => false), /not running/u);
-    for (const [change, reason] of [[{ lastSeen: at(6 * 60_000) }, /heartbeat is old/u], [{ lastSeen: at(-3_600_000) }, /heartbeat is old/u], [{ pid: 0 }, /not running/u],
+    assert.match(problem(() => false), /no CI agent with a heartbeat/u);
+    for (const [change, reason] of [[{ lastSeen: at(6 * 60_000) }, /local\.json is old/u], [{ lastSeen: at(-3_600_000) }, /local\.json is old/u], [{ pid: 0 }, /no CI agent with a heartbeat/u],
       [{ refusesFactoryBranches: undefined }, /does not refuse/u], [{ refusesFactoryBranches: 'true' }, /does not refuse/u]]) {
       put('agents/local.json', { ...beat, ...change });
       assert.match(problem(), reason);
     }
     put('agents/local.json', beat);
+    // Every agent on this PC counts, not only the one with the usual name; one whose program is gone does not.
+    put('agents/second.json', { ...beat, pid: 77, refusesFactoryBranches: undefined });
+    assert.match(problem(), /second\.json\) does not refuse/u);
+    assert.equal(problem((pid) => pid !== 77), null);
+    fs.writeFileSync(path.join(store, 'agents', 'second.json'), '{');
+    assert.match(problem(), /second\.json cannot be read/u);
+    fs.rmSync(path.join(store, 'agents', 'second.json'));
+    fleet({ id: 'pc-old', lastHeard: at(8 * 24 * 3_600_000) }, { id: 'pc-2', lastHeard: at(1000) });
+    assert.match(problem(), /pc-2/u, 'a forgotten PC does not hide a live one behind it');
     fleet({ id: 'pc-2', lastHeard: at(3 * 24 * 3_600_000) });
     assert.match(problem(), /another PC runs a CI agent \(pc-2\)/u);
     fleet({ id: 'pc-2' });
@@ -288,17 +297,41 @@ test('the running CI agent must say that it refuses factory branches; anything u
   } finally { fs.rmSync(store, { recursive: true, force: true }); }
 });
 
-test('the worker may change only existing files\' folders of the listed packages', () => {
-  const packages = packagesIn(['internal/timeline/a.go', 'internal/timeline/testdata/x.json', 'internal/localci/trust.go', 'internal/update/x.go', ''].join('\0'));
-  assert.deepEqual([...packages], ['internal/timeline', 'internal/localci', 'internal/update']);
-  assert.equal(outsidePolicy(['internal/timeline/a.go', 'internal/timeline/new_test.go', 'docs/whatsnew/fragments/bl-11.json'], packages), null);
-  for (const file of ['internal/Timeline/a.go', 'internal/timeline/A.go', 'internal/timeline/a.GO', 'internal/timeline/a.go/b', 'internal/timeline/../update/x.go', 'internal/timeline/a.s',
-    'internal/timeline/new/a.go', 'internal/glossary/a.go', 'internal/update/x.go', 'internal/timeline/a.go ', 'docs/whatsnew/fragments/x/y.json', 'docs/BACKLOG.md', 'go.mod', '']) {
-    assert.equal(outsidePolicy(['internal/timeline/a.go', file], packages), file, file);
+test('the worker may change only .go files in the listed folders', () => {
+  const at = 'internal/importer/nlog';
+  const packages = packagesIn([`${at}/a.go`, `${at}/testdata/x.json`, 'internal/localci/trust.go', 'internal/importer/importer.go', ''].join('\0'));
+  assert.deepEqual([...packages], [at, 'internal/localci', 'internal/importer']);
+  assert.equal(outsidePolicy([`${at}/a.go`, `${at}/new_test.go`, 'docs/whatsnew/fragments/bl-11.json'], packages), null);
+  for (const file of ['internal/importer/Nlog/a.go', `${at}/A.go`, `${at}/a.GO`, `${at}/a.go/b`, `${at}/../mel/x.go`, `${at}/a.s`, `${at}/new/a.go`, 'internal/importer/mel/a.go',
+    'internal/importer/importer.go', 'internal/localci/trust.go', `${at}/a.go `, 'docs/whatsnew/fragments/x/y.json', 'docs/BACKLOG.md', 'go.mod', '']) {
+    assert.equal(outsidePolicy([`${at}/a.go`, file], packages), file, file);
   }
   for (const name of ALLOWED_PACKAGES) assert.ok(fs.existsSync(new URL(`../../../internal/${name}`, import.meta.url)), name);
-  assert.equal(inScope('Fix `internal/timeline` gaps'), true);
-  for (const text of ['Fix the timeline', 'Fix `internal/timeline` and `internal/update`', 'Fix `internal/timeline` and `web/src`', undefined]) assert.equal(inScope(text), false, text);
+  for (const text of ['Fix `internal/importer/nlog` gaps', 'Fix internal\\importer\\nlog and `internal/importer/mel/mel.go`']) assert.equal(inScope(text), true, text);
+  for (const text of ['Fix the importer', 'Fix `internal/importer`', 'Fix `internal/importer/importer.go`', 'Fix `internal/timeline`', ...['`internal/update`', 'internal\\masterkey', 'Internal/masterkey', '`web/src`', 'web\\src', '.github/x.yml',
+    'the release workflow', 'go.mod'].map((other) => `Fix \`internal/importer/nlog\` and ${other}`), undefined]) assert.equal(inScope(text), false, text);
+});
+
+test('Go code the worker leaves behind cannot start a program, write a file or open a connection', () => {
+  const problem = (text, file = 'internal/importer/nlog/x.go') => goProblem(file, text);
+  const good = '// Package nlog reads NLog files.\npackage nlog\n\n// why\nimport "fmt" // text\n\nimport (\n\t"strings"\n\n\t"golang.org/x/text/transform" // utf\n)\n\nvar a = 1\n\nfunc initial() {}\nfunc (x T) init() {}\n';
+  assert.equal(problem(good), null);
+  assert.equal(problem(good.replaceAll('\n', '\r\n')), null);
+  assert.equal(problem('//go:build windows\n\npackage nlog\n'), null);
+  for (const name of ['os', 'os/exec', 'net', 'net/http', 'syscall', 'unsafe', 'C', 'reflect', 'embed', 'plugin', 'testing', 'golang.org/x/sys/windows']) {
+    assert.equal(problem(`package nlog\n\nimport "${name}"\n`), `it imports ${name}`);
+    assert.equal(problem(`package nlog\n\nimport (\n\t"fmt"\n\t"${name}"\n)\n`), `it imports ${name}`);
+  }
+  assert.equal(problem('package nlog\n\nimport "testing"\n', 'x_test.go'), null);
+  assert.equal(problem('package nlog\n\nimport "os"\n', 'x_test.go'), 'it imports os');
+  // Every other way to write an import, or to hide one from a reader that goes line by line.
+  for (const head of ['import . "os"', 'import x "os"', 'import _ "os"', 'import\t"os"', 'import `os`', 'import "\\x6fs"', 'import "fmt"; import "os"', 'import ("os")', 'import(\n"os"\n)', '/* */ import "os"',
+    '/*\n*/\nimport "os"', 'import (\n"fmt"; "os"\n)', 'import (\n"fmt"\n); import "os"', 'import (\nx "os"\n)', 'import\n"os"', 'import (\n"fmt"', '; import "os"', '// a\u2028import "os"']) {
+    assert.equal(problem(`package nlog\n${head}\n`), 'its head is not plain Go', head);
+  }
+  for (const text of ['', 'x\n', 'package nlog; import "os"\n', '\uFEFFpackage nlog\n', '/* a */ package nlog\n']) assert.equal(problem(text), 'its head is not plain Go', text);
+  for (const line of ['//go:linkname a b', '//go:cgo_import_dynamic a', '//go:generate x', 'var x = 1 //go:embed y']) assert.match(problem(`package nlog\n\nvar a = 1\n${line}\n`), /directive/u, line);
+  for (const text of ['func init() {}', 'func  init () {}', 'func\ninit() {}', 'func /* a */ init() {}', 'func // a\ninit() {}', 'var a = 1; func init() {}']) assert.match(problem(`package nlog\n\n${text}\n`), /init function/u, text);
 });
 
 test('submit writes the request and wakes the task; job state never trusts a pid', () => {

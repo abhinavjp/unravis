@@ -19,7 +19,7 @@ const none = { product: { ms: 0, tokens: 0 }, enablement: { ms: 0, tokens: 0 } }
 const BACKLOG = [
   '## Planned now (owner wants these built)',
   '- [ ] **BL-10** Parse the recorder timestamps in UTC in `internal/recorder/clock.go` and keep the offset.',
-  '- [ ] **BL-11** [Must] Recorder keeps its queue across restarts in `internal/timeline`. Moved: rc.90 -> rc.91',
+  '- [ ] **BL-11** [Must] Recorder keeps its queue across restarts in `internal/importer/nlog`. Moved: rc.90 -> rc.91',
   '- [ ] **BL-12** [Must, factory] Watchdog names the stalled job. Moved: rc.90 -> rc.91; Moved: rc.91 -> rc.92',
   '- [ ] **BL-13** [Must, UI] Status screen says stopped.',
   '- [ ] **BL-14** Collector retries in `internal/collect`; needs an owner decision on the limit.',
@@ -224,8 +224,8 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test'], ['commit.gpgsign', 'false']]) sh(repo, 'config', k, v);
     fs.mkdirSync(path.join(repo, 'docs'));
     fs.writeFileSync(path.join(repo, 'docs', 'BACKLOG.md'), BACKLOG);
-    fs.mkdirSync(path.join(repo, 'internal', 'timeline'), { recursive: true });
-    fs.writeFileSync(path.join(repo, 'internal', 'timeline', 'timeline.go'), 'package timeline\n');
+    fs.mkdirSync(path.join(repo, 'internal', 'importer', 'nlog'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'internal', 'importer', 'nlog', 'nlog.go'), 'package nlog\n');
     sh(repo, 'add', '.'); sh(repo, 'commit', '-m', 'init');
     sh(repo, 'remote', 'add', 'origin', origin); sh(repo, 'push', 'origin', 'develop'); sh(repo, 'fetch', 'origin');
     fs.mkdirSync(state, { recursive: true });
@@ -259,7 +259,7 @@ test('isolated: select, claim, queue for the worker, bundle across, check, prepu
     const cfg = { root, home: path.join(root, 'home'), account: 'unravis-worker', sid: 'S-1-5-21-1', path: [], claude: 'claude', git: 'git', bash: 'bash', node: process.execPath };
     const exec = async (argv, { cwd, log }) => {
       if (argv[0] === 'claude') {
-        fs.writeFileSync(path.join(cwd, 'internal', 'timeline', 'queue.go'), 'package timeline\n');
+        fs.writeFileSync(path.join(cwd, 'internal', 'importer', 'nlog', 'queue.go'), 'package nlog\n');
         for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'w'], ['commit.gpgsign', 'false']]) sh(cwd, 'config', k, v);
         sh(cwd, 'add', '.'); sh(cwd, 'commit', '-q', '-m', 'BL-11: keep the queue');
         return 0;
@@ -306,23 +306,23 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
     fs.mkdirSync(dir);
     sh(tmp, 'init', '-b', 'develop', repo);
     for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test'], ['commit.gpgsign', 'false']]) sh(repo, 'config', k, v);
-    fs.mkdirSync(path.join(repo, 'internal', 'timeline'), { recursive: true });
-    fs.writeFileSync(path.join(repo, 'internal', 'timeline', 'timeline.go'), 'package timeline\n');
+    fs.mkdirSync(path.join(repo, 'internal', 'importer', 'nlog'), { recursive: true });
+    fs.writeFileSync(path.join(repo, 'internal', 'importer', 'nlog', 'nlog.go'), 'package nlog\n');
     fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n'); sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'init');
     sh(repo, 'update-ref', 'refs/remotes/origin/develop', 'HEAD');
     const iso = { root };
     const cases = [
       [(ws) => { fs.mkdirSync(path.join(ws, '.github')); fs.writeFileSync(path.join(ws, '.github', 'x.yml'), 'a: 1\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
         sh(ws, 'rm', '-q', '.github/x.yml'); sh(ws, 'commit', '-q', '-m', 'drop'); }, /denied path \(\.github\/x\.yml\)/u],
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/conf.go'), 'const apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
-        fs.writeFileSync(path.join(ws, 'internal/timeline/conf.go'), 'package x\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'rm'); }, /secret/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/conf.go'), 'const apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add');
+        fs.writeFileSync(path.join(ws, 'internal/importer/nlog/conf.go'), 'package x\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'rm'); }, /secret/u],
       // Git lists no files and no patch for a merge commit, so what one adds was invisible to both checks (review of 24 Dec 2026).
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/b.go'), 'b\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'harmless');
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/b.go'), 'b\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'harmless');
         fs.mkdirSync(path.join(ws, '.github')); fs.writeFileSync(path.join(ws, '.github', 'x.yml'), 'a: 1\n'); sh(ws, 'add', '.');
         const tree = sh(ws, 'write-tree');
         sh(ws, 'reset', '-q', '--hard', sh(ws, 'commit-tree', tree, '-p', 'HEAD', '-p', 'origin/develop', '-m', 'merge')); }, /merge commit/u],
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/conf.go'), '++ apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'plus'); }, /secret/u],
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/x.go'), Buffer.from([0, 1, 2, 0])); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'bin'); }, /binary file/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/conf.go'), '++ apiKey = "sk-abcdefghijklmnop1234"\n'); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'plus'); }, /secret/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/x.go'), Buffer.from([0, 1, 2, 0])); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'bin'); }, /binary file/u],
       // Second review of 24 Dec 2026: other names for a blocked path, text the pattern cannot read, and what travels besides the files.
       [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `100644,${blob},CLAUDE~1/settings.local.json`); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path \(CLAUDE~1/u],
       [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'web/.claude/settings.json')), { recursive: true }); fs.writeFileSync(path.join(ws, 'web/.claude/settings.json'), '{}\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path \(web\/\.claude/u],
@@ -331,20 +331,24 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
       ...['.lfsconfig', 'web/.codex/config.toml', '.cursor/rules/a.mdc', '.vscode/tasks.json', '.husky/pre-commit', 'docs/GEMINI.md'].map((name) => [(ws) => {
         fs.mkdirSync(path.dirname(path.join(ws, name)), { recursive: true }); fs.writeFileSync(path.join(ws, name), 'x\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path/u]),
       // Git shows a commit in the encoding it names; the pushed bytes still hold the plain value.
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/b.go'), 'x\n'); sh(ws, 'add', '.'); sh(ws, '-c', 'i18n.commitEncoding=IBM037', 'commit', '-q', '-m', `x ghp_${'a1'.repeat(18)}`); }, /secret-like/u],
-      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/timeline/b.go'), 'x\n'); fs.writeFileSync(path.join(ws, '.git', 'msg'), Buffer.from([0x61, 0xe9, 0x62, 0x0a])); sh(ws, 'add', '.'); sh(ws, '-c', 'i18n.commitEncoding=ISO-8859-1', 'commit', '-q', '-F', '.git/msg'); }, /not plain UTF-8/u],
-      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `120000,${blob},internal/timeline/link.go`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
-      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `160000,${sh(ws, 'rev-parse', 'HEAD')},internal/timeline/sub.go`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
-      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/timeline/u16.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/timeline/u16.go'), Buffer.concat([Buffer.from('x\n'.repeat(5000)), Buffer.from('sk-abcdefghijklmnop1234\n', 'utf16le')])); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /binary file/u],
-      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/timeline/long.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/timeline/long.go'), 'eyJ-'.repeat(20_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /line too long/u],
-      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/timeline/big.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/timeline/big.go'), 'plain text\n'.repeat(110_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /over 1 MiB/u],
-      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/timeline/b.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/timeline/b.go'), 'b\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'use sk-abcdefghijklmnop1234'); }, /secret/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/b.go'), 'x\n'); sh(ws, 'add', '.'); sh(ws, '-c', 'i18n.commitEncoding=IBM037', 'commit', '-q', '-m', `x ghp_${'a1'.repeat(18)}`); }, /secret-like/u],
+      [(ws) => { fs.writeFileSync(path.join(ws, 'internal/importer/nlog/b.go'), 'x\n'); fs.writeFileSync(path.join(ws, '.git', 'msg'), Buffer.from([0x61, 0xe9, 0x62, 0x0a])); sh(ws, 'add', '.'); sh(ws, '-c', 'i18n.commitEncoding=ISO-8859-1', 'commit', '-q', '-F', '.git/msg'); }, /not plain UTF-8/u],
+      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `120000,${blob},internal/importer/nlog/link.go`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
+      [(ws) => { const blob = sh(ws, 'hash-object', '-w', 'a.txt'); sh(ws, '-c', 'core.protectNTFS=false', 'update-index', '--add', '--cacheinfo', `160000,${sh(ws, 'rev-parse', 'HEAD')},internal/importer/nlog/sub.go`); sh(ws, 'commit', '-q', '-m', 'add'); }, /link or a submodule/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/importer/nlog/u16.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/importer/nlog/u16.go'), Buffer.concat([Buffer.from('x\n'.repeat(5000)), Buffer.from('sk-abcdefghijklmnop1234\n', 'utf16le')])); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /binary file/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/importer/nlog/long.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/importer/nlog/long.go'), 'eyJ-'.repeat(20_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /line too long/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/importer/nlog/big.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/importer/nlog/big.go'), 'plain text\n'.repeat(110_000)); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /over 1 MiB/u],
+      [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'internal/importer/nlog/b.go')), { recursive: true }); fs.writeFileSync(path.join(ws, 'internal/importer/nlog/b.go'), 'b\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'use sk-abcdefghijklmnop1234'); }, /secret/u],
       [(ws) => { fs.mkdirSync(path.dirname(path.join(ws, 'docs/whatsnew/fragments/sk-abcdefghijklmnop1234.json')), { recursive: true }); fs.writeFileSync(path.join(ws, 'docs/whatsnew/fragments/sk-abcdefghijklmnop1234.json'), 'b\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /secret/u],
       // What the review of 24 Dec 2026 got through: code that runs elevated, builds, installs, updates or checks Unravis, or runs on merge.
       ...['web/src/App.svelte', 'web/package.json', 'desktop/src-tauri/src/main.rs', 'internal/masterkey/x.go', 'internal/authenticode/x.go', 'internal/update/x.go',
         'cmd/unravis-setup/main.go', 'cmd/unravis-releases/main.go', 'build.ps1', 'run.ps1', 'go.mod', 'cmd/unravis-ci/main.go', 'internal/localci/trust.go', '.gitattributes',
-        'internal/evil/evil_test.go', 'internal/timeline/testdata/x.json', 'internal/timeline/new/x.go', 'internal/timeline/x.s', 'internal/timeline.go', '.forge/x/state.json'].map((name) => [(ws) => {
+        'internal/evil/evil_test.go', 'internal/importer/nlog/testdata/x.json', 'internal/importer/nlog/new/x.go', 'internal/importer/nlog/x.s', 'internal/importer/nlog.go', 'internal/importer/x.go', 'internal/timeline/x.go', '.forge/x/state.json'].map((name) => [(ws) => {
         fs.mkdirSync(path.dirname(path.join(ws, name)), { recursive: true }); fs.writeFileSync(path.join(ws, name), 'x\n'); sh(ws, 'add', '-f', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, /denied path|may not change/u]),
+      // Second review of 24 Dec 2026: Go code that acts as soon as the program that holds it starts, and a check that is taken away.
+      ...[['package nlog\n\nfunc init() {}\n', /init function/u], ['package nlog\n\nimport "os/exec"\n', /imports os\/exec/u]].map(([text, why]) => [(ws) => {
+        fs.writeFileSync(path.join(ws, 'internal/importer/nlog/x.go'), text); sh(ws, 'add', '.'); sh(ws, 'commit', '-q', '-m', 'add'); }, why]),
+      [(ws) => { sh(ws, 'rm', '-q', 'internal/importer/nlog/nlog.go'); sh(ws, 'commit', '-q', '-m', 'drop'); }, /deletes a file/u],
     ];
     let n = 0;
     for (const [work, reason] of cases) {

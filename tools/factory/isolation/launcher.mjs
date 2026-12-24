@@ -73,7 +73,11 @@ export function leftoversOf(text, { self, windir }) {
   return out;
 }
 
-/** Ends what earlier jobs left running in the worker account. Refuses to act in any other account. Returns a problem or null. */
+/**
+ * Ends what earlier jobs left running in the worker account. Refuses to act in any other account. Returns a problem or null.
+ * Limit: a program that takes away all access to itself shows no owner, exactly like a Windows service (tried on 24 Dec 2026 with this
+ * query and with WTSEnumerateProcesses), so it is not seen here. WORKER-ISOLATION.md says why that changes nothing the owner relies on.
+ */
 export function endLeftovers(cfg, { list = null, kill = (pid) => process.kill(pid), user = os.userInfo().username, self = process.pid } = {}) {
   if (!cfg.account || user.toLowerCase() !== cfg.account.toLowerCase()) return 'not running as the worker account';
   const windir = process.env.SystemRoot ?? 'C:\\Windows';

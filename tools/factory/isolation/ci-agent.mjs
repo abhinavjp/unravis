@@ -16,14 +16,23 @@ const fresh = (at, now, maxAge) => { const t = Date.parse(at ?? ''); return Numb
 
 /** Null when every agent that could pick up a pull request refuses factory branches, else why that is not known. */
 export function ciAgentProblem({ store = ciStoreOf(), now = Date.now(), isAlive = alive } = {}) {
-  const beat = readJson(path.join(store, 'agents', 'local.json'));
-  if (!beat) return 'the CI agent on this PC has no readable heartbeat, so nothing shows that it refuses factory branches';
-  if (!fresh(beat.lastSeen, now, HEARTBEAT_MAX_AGE_MS)) return 'the CI agent\'s heartbeat is old, so nothing shows that it refuses factory branches';
-  if (!Number.isSafeInteger(beat.pid) || beat.pid <= 0 || !isAlive(beat.pid)) return 'the CI agent named in the heartbeat is not running';
-  if (beat.refusesFactoryBranches !== true) return 'the CI agent running on this PC does not refuse factory branches (it is older than that rule)';
+  // Each agent on this PC writes agents/<its name>.json. Every one that could be running counts, not only the usual "local".
+  let names;
+  try { names = fs.readdirSync(path.join(store, 'agents')).filter((n) => /\.json$/iu.test(n)); } catch { names = []; }
+  const beats = names.map((name) => ({ name, beat: readJson(path.join(store, 'agents', name)) }));
+  const unreadable = beats.find(({ beat }) => !beat || typeof beat !== 'object');
+  if (unreadable) return `the CI agent heartbeat ${unreadable.name} cannot be read, so nothing shows that it refuses factory branches`;
+  const running = beats.filter(({ beat }) => Number.isSafeInteger(beat.pid) && beat.pid > 0 && isAlive(beat.pid));
+  if (!running.length) return 'no CI agent with a heartbeat is running on this PC, so nothing shows that it refuses factory branches';
+  // A program that is still there but stopped writing can pick up work again, so an old heartbeat is a problem and not "gone".
+  const old = running.find(({ beat }) => !fresh(beat.lastSeen, now, HEARTBEAT_MAX_AGE_MS));
+  if (old) return `the CI agent heartbeat ${old.name} is old, so nothing shows that it refuses factory branches`;
+  const willing = running.find(({ beat }) => beat.refusesFactoryBranches !== true);
+  if (willing) return `a CI agent running on this PC (${willing.name}) does not refuse factory branches (it is older than that rule)`;
   const fleet = readJson(path.join(store, 'fleet', 'agents.json'));
   if (!Array.isArray(fleet?.agents) || !fresh(fleet.updated, now, HEARTBEAT_MAX_AGE_MS)) return 'the list of CI agents on other PCs is missing or old';
-  const other = fleet.agents.find((a) => !beat.fleetId || a?.id !== beat.fleetId);
-  if (other && !(Date.parse(other.lastHeard ?? '') < now - FLEET_MEMORY_MS)) return `another PC runs a CI agent (${other.id}), and nothing shows that it refuses factory branches`;
+  const here = new Set(running.map(({ beat }) => beat.fleetId).filter(Boolean));
+  const other = fleet.agents.find((a) => !here.has(a?.id) && !(Date.parse(a?.lastHeard ?? '') < now - FLEET_MEMORY_MS));
+  if (other || other === null) return `another PC runs a CI agent (${other?.id ?? 'no name'}), and nothing shows that it refuses factory branches`;
   return null;
 }

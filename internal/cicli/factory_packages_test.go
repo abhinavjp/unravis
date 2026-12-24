@@ -10,9 +10,9 @@ import (
 	"testing"
 )
 
-// The unattended worker may only change packages that no program on the owner's PC loads by itself: the product's
-// own programs (the app, its command line and Lite) use them, and none of the programs that release, sign, update or run CI does.
-func TestFactoryPackagesReachOnlyTheProduct(t *testing.T) {
+// The unattended worker may only change packages that reach nothing but the desktop app: not the command line, which runs as
+// SYSTEM on servers, not Lite, which is often started as administrator, and no program that releases, signs, updates or runs CI.
+func TestFactoryPackagesReachOnlyTheDesktopApp(t *testing.T) {
 	policy, err := os.ReadFile("../../tools/factory/isolation/policy.mjs")
 	if err != nil {
 		t.Fatal(err)
@@ -32,7 +32,7 @@ func TestFactoryPackagesReachOnlyTheProduct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("go list: %v", err)
 	}
-	product := []string{"audit-explorer", "unravis", "unravis-lite"}
+	product := []string{"audit-explorer"}
 	seen := 0
 	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
 		fields := strings.Fields(line)
@@ -42,7 +42,7 @@ func TestFactoryPackagesReachOnlyTheProduct(t *testing.T) {
 		}
 		for _, dep := range fields[1:] {
 			for _, a := range allowed {
-				if strings.HasSuffix(dep, a) || strings.Contains(dep, a+"/") {
+				if strings.HasSuffix(dep, a) {
 					t.Errorf("%s uses %s: take it off ALLOWED_PACKAGES in policy.mjs", fields[0], dep)
 				}
 			}

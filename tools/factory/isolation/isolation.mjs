@@ -26,11 +26,12 @@ export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 // The review covers the boundary and its enforcement points: the isolation code, replenishment, the conductor's wiring,
-// the secret pattern (dispatch), the switches, jobs and packet store, the checks run as the worker, the merge tool that refuses factory
-// branches, and the CI agent's rule that does the same.
+// the secret pattern (dispatch), the switches, jobs and packet store, the checks run as the worker, the merge tools that refuse factory
+// branches, and the CI agent's rule that does the same, with the three places that ask it.
 export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs',
   'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs', 'tools/factory/watchdog/lib/jobs.mjs', 'tools/factory/lib/control.mjs',
-  'tools/factory/watchdog/merge-when-green.mjs', 'tools/ci/prepush.sh', 'internal/localci/factory_branch.go'];
+  'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
+  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
