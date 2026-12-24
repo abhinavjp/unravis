@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-24T00:15:03.172Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:7c88af7"
+          ],
+          "rev": "7c88af70de17aaade28fbe3bbbd74b151fb44eb2",
+          "at": "2026-12-24T00:38:00.352Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:7c88af7"
+          ],
+          "rev": "7c88af70de17aaade28fbe3bbbd74b151fb44eb2",
+          "at": "2026-12-24T00:38:07.837Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-24T00:38:07.837Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-htpwux\",\"thread\":null,\"backlog\":[\"BL-613\",\"BL-620\"]}"
+    },
+    {
+      "at": "2026-12-24T00:38:00.352Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-24T00:38:07.837Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
