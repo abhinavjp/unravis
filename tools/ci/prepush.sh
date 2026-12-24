@@ -364,7 +364,9 @@ if [ "$bad_t" = 0 ]; then
   heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; if grep -q '^Failed commands:' "$tmp/t.out"; then sed -n '/^Failed commands:/,$p' "$tmp/t.out"; else tail -40 "$tmp/t.out"; fi; }
 fi
 # The changed tools once more on Linux, where GitHub runs them: a path rule of Windows passes here and fails there. Needs Docker and the node:22 image already on this PC; without them it says so and GitHub is the first to know. PREPUSH_LINUX_TOOLS=0 turns it off.
-if [ "$bad_t" = 0 ] && [ "${PREPUSH_LINUX_TOOLS:-1}" != 0 ]; then
+if [ "$bad_t" = 0 ] && [ "$PP_SCOPE" = scoped ]; then
+  echo "tool tests on Linux: not run in a scoped run (it ends after 295 s); the full run has them"
+elif [ "$bad_t" = 0 ] && [ "${PREPUSH_LINUX_TOOLS:-1}" != 0 ]; then
   heavy "tool tests on Linux" "$tmp/tl.out" node tools/ci/linux-tool-tests.mjs --base "$base" || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests on Linux"; }
   tail -40 "$tmp/tl.out" 2>/dev/null
 fi

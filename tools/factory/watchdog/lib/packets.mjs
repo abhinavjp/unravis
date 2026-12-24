@@ -326,6 +326,7 @@ export function refusalStreak(packetsDir, group, fingerprint, exceptId) {
     const packet = readJson(path.join(packetsDir, id, 'packet.json'));
     if (packet?.supersede?.group !== group) continue;
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    if (progress?.superseded?.closedAt) continue; // Closed afterwards by the follow-up (closePacket): it says nothing about refusals.
     if (progress?.supersededAt) events.push({ at: Date.parse(progress.supersededAt) || 0, superseded: true, fingerprint: progress.superseded?.fingerprint });
     else if (progress?.completedAt) events.push({ at: Date.parse(progress.completedAt) || 0, superseded: false });
   }
