@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+// The Factory's follow-up of stuck work (closed-loop.mjs): what it closes, re-runs and says, how often, and what it leaves alone.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { after, test } from 'node:test';
+import { diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
+import { closePacket, refusalStreak } from '../watchdog/lib/packets.mjs';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'closed-loop-'));
+after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
+const NOW = Date.parse('2026-12-25T00:00:00Z'); const MIN = 60_000; const HOUR = 60 * MIN;
+const iso = (ms) => new Date(ms).toISOString();
+const A = 'a'.repeat(40); const B = 'b'.repeat(40);
+let count = 0;
+const factory = (latest = null) => { const dir = path.join(tmp, String(++count)); fs.mkdirSync(path.join(dir, 'packets'), { recursive: true }); if (latest) fs.writeFileSync(path.join(dir, 'alerts.json'), JSON.stringify({ latest })); return dir; };
+const packet = (dir, id, { status = 'escalated', stop = false, merge = null, extra = {}, at = NOW - 20 * HOUR, stepOf = {} } = {}) => {
+  const at_ = path.join(dir, 'packets', id); fs.mkdirSync(at_, { recursive: true });
+  const step = (name) => ({ name, needs: 'machine', command: ['node', 'x.mjs'], maxAttempts: 1, timeoutMinutes: 5 });
+  const names = merge ? ['green', 'merge'] : ['promote'];
+  fs.writeFileSync(path.join(at_, 'packet.json'), JSON.stringify({ schema: 1, id, title: id, cwd: path.resolve(tmp), inputs: [], steps: names.map(step), ...(merge ? { mergeWhenGreen: { pr: merge.pr, head: merge.head, reviewedBy: 'r', review: 'ok' } } : {}), ...extra }));
+  fs.writeFileSync(path.join(at_, 'progress.json'), JSON.stringify({ schema: 1, id, steps: Object.fromEntries(names.map((n, i) => [n, { status: i ? 'pending' : status, attempts: 1, runs: i ? 0 : 1, jobId: null, ...(stepOf[n] ?? {}) }])), history: [{ at: iso(at), step: names[0], text: 'gave up' }] }));
+  if (stop) fs.writeFileSync(path.join(at_, 'stop'), '');
+  return () => JSON.parse(fs.readFileSync(path.join(at_, 'progress.json'), 'utf8'));
+};
+const check = (conclusion, ago, run = '900') => ({ name: 'fast-build', status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion: conclusion ?? '', completedAt: iso(NOW - ago), detailsUrl: `https://github.com/abhinavjp/unravis/actions/runs/${run}/job/1` });
+const pull = (number, over = {}) => ({ number, title: `Change ${number}`, headRefName: `branch-${number}`, headRefOid: A, isDraft: false, author: { is_bot: false }, mergeable: 'MERGEABLE', statusCheckRollup: [check('FAILURE', HOUR)], ...over });
+/** A GitHub that answers the few calls this file may make, and fails the test on any other. */
+const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: [{ name: 'Tool tests', conclusion: 'failure' }] }], attempt = 1, status = 'completed', log = '', down = [] } = {}) => {
+  const g = { pulls, attempt, status, jobs, down, calls: [], comments: [], at: [], now: NOW, reruns: [] };
+  g.run = async (command, args) => {
+    assert.equal(command, 'gh'); g.calls.push(args.slice(0, 3).join(' '));
+    const what = args.slice(0, 2).join(' '); const ok = (v) => ({ code: 0, out: typeof v === 'string' ? v : JSON.stringify(v), err: '' });
+    if (g.down.includes(what)) return { code: 1, out: '', err: 'HTTP 503' };
+    if (what === 'pr list') return ok(g.pulls);
+    if (args.at(-1) === 'comments') return ok({ comments: [{ body: 'Looks good', createdAt: iso(NOW) }, ...[1, 2].map(() => ({ body: `<!-- factory-follow-up ${A} --> by a stranger`, createdAt: iso(NOW - HOUR), viewerDidAuthor: false })), ...g.comments.map((body, i) => ({ body, createdAt: iso(g.at[i][1]), viewerDidAuthor: true, pr: g.at[i][0] })).filter((c) => c.pr === args[2])] });
+    if (what === 'pr view') return ok({ state: states[args[2]] ?? 'OPEN' });
+    if (what === 'run view') return ok({ jobs: g.jobs, workflowName: 'Fast gate', attempt: g.attempt, status: g.status });
+    if (what === 'run rerun') { g.reruns.push(args); return ok(''); }
+    if (what === 'pr comment') { g.comments.push(args.at(-1)); g.at.push([args[2], g.now]); return ok(''); }
+    if (args[0] === 'api' && /\/actions\/jobs\/\d+\/logs$/u.test(args[1])) return ok(log);
+    return assert.fail(`unexpected call: gh ${args.join(' ')}`);
+  };
+  return g;
+};
+const go = (dir, g, now = NOW, over = {}) => (g.now = now, pass)({ root: tmp, dir, now, run: g.run, claims: [], space: () => [], ...over });
+
+test('a stopped merge job is closed when its pull request is merged, closed, or has a newer commit; GitHub unread closes none', async () => {
+  const dir = factory();
+  const merged = packet(dir, 'merge-pr-1-aaaaaaaaa', { merge: { pr: 1, head: A }, stop: true });
+  const newer = packet(dir, 'merge-pr-2-aaaaaaaaa', { merge: { pr: 2, head: A } });
+  const current = packet(dir, 'merge-pr-3-aaaaaaaaa', { merge: { pr: 3, head: A } });
+  const waiting = packet(dir, 'merge-pr-4-aaaaaaaaa', { merge: { pr: 4, head: A }, status: 'pending' });
+  const started = packet(dir, 'merge-pr-5-aaaaaaaaa', { merge: { pr: 5, head: A }, stepOf: { merge: { runs: 1 } } });
+  const pulls = [pull(2, { headRefOid: B }), pull(3), pull(5, { headRefOid: B })].map((p) => ({ ...p, statusCheckRollup: [check(null, 0)] }));
+  const g = github({ pulls, states: { 1: 'MERGED', 4: 'MERGED' }, down: ['pr list'] });
+  assert.deepEqual((await go(dir, g)).closed, []);
+  g.down = [];
+  assert.deepEqual((await go(dir, g)).closed.map((c) => c.id), ['merge-pr-1-aaaaaaaaa', 'merge-pr-2-aaaaaaaaa']);
+  assert.match(merged().superseded.reason, /pull request 1 is merged/u);
+  assert.match(newer().superseded.reason, /newer commit/u);
+  for (const p of [current, waiting, started]) assert.equal(p().completedAt, undefined);
+  assert.deepEqual((await go(dir, g)).closed, [], 'once is enough');
+});
+test('a release job is closed only when a newer version is published', async () => {
+  const dir = factory('v0.1.0-rc.98');
+  const again = packet(dir, 'rc-0-1-0-rc-98-a26ea2b', { extra: { rcCadence: { tag: 'v0.1.0-rc.98' } }, stop: true });
+  const g = github();
+  await go(dir, g); const before = again().completedAt;
+  fs.writeFileSync(path.join(dir, 'alerts.json'), JSON.stringify({ latest: 'v0.1.0-rc.102' }));
+  await go(dir, g);
+  assert.equal(before, undefined);
+  assert.match(again().superseded.reason, /rc\.102 is published/u);
+});
+test('closing refuses a running step and dates the end to when the job really stopped, so the refusal count does not grow', async () => {
+  const dir = factory(); const packets = path.join(dir, 'packets');
+  packet(dir, 'busy', { status: 'running', stop: true });
+  assert.equal(await closePacket(packets, 'busy', 'x', { now: NOW }), 'a step is running');
+  const read = packet(dir, 'old-one', { at: NOW - 50 * HOUR });
+  assert.equal(await closePacket(packets, 'old-one', 'x', { now: NOW }), 'closed');
+  assert.equal(read().supersededAt, iso(NOW - 50 * HOUR));
+  assert.equal(read().superseded.closedAt, iso(NOW));
+  assert.equal(await closePacket(packets, 'old-one', 'x', { now: NOW }), 'it is finished');
+  fs.writeFileSync(path.join(packets, 'old-one', 'progress.json'), '{');
+  assert.match(await closePacket(packets, 'old-one', 'x', { now: NOW }), /cannot be read/u);
+  const refused = (id, ago, fingerprint, closed) => {
+    packet(dir, id, { extra: { supersede: { group: 'rc', maxConsecutive: 3 } } });
+    fs.writeFileSync(path.join(packets, id, 'progress.json'), JSON.stringify({ steps: {}, supersededAt: iso(NOW - ago * HOUR), completedAt: iso(NOW - ago * HOUR), superseded: closed ? { closedAt: iso(NOW) } : { fingerprint } }));
+  };
+  refused('r1', 5, 'f'); refused('r2', 3, 'f'); const before = refusalStreak(packets, 'rc', 'f', 'new');
+  refused('r3', 1, null, true);
+  assert.deepEqual([before, refusalStreak(packets, 'rc', 'f', 'new')], [{ same: 2, any: 2 }, { same: 2, any: 2 }]);
+});
+test('red checks: one comment with the cause, a second and last after the deadline, then only the report', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(7)] });
+  const claims = [{ branch: 'branch-7', pr: 7, thread: 'Charts @someone' }];
+  await go(dir, g, NOW, { claims });
+  assert.equal(g.comments.length, 1);
+  assert.match(g.comments[0], /ci-tools|Tool tests|tool test/iu); assert.match(g.comments[0], /Owner: Charts someone/u);
+  assert.doesNotMatch(g.comments[0].replace(/`[^`]*`/gu, ''), /@/u, 'nobody is mentioned');
+  await go(dir, g, NOW + 10 * MIN, { claims }); await go(dir, g, NOW + SECOND_NOTICE - MIN, { claims });
+  assert.equal(g.comments.length, 1);
+  await go(dir, g, NOW + SECOND_NOTICE, { claims });
+  assert.match(g.comments[1], /second and last/u);
+  for (let h = 4; h < 60; h += 4) await go(dir, g, NOW + h * HOUR, { claims });
+  assert.equal(g.comments.length, 2); assert.equal(g.reruns.length, 0, 'a real failure is not re-run');
+  assert.match(followLines(dir, NOW + 56 * HOUR).map((l) => l[1]).join('\n'), /Pull request 7 .*raised twice, nobody has moved it.*Owner: Charts someone.*Cause:/u);
+  g.pulls = [pull(7, { headRefOid: B, statusCheckRollup: [check(null, 0)] })];
+  await go(dir, g, NOW + 57 * HOUR);
+  assert.deepEqual(readState(dir).solved.map((s) => [s.pr, s.notices]), [[7, 2]]);
+});
+test('red too short, a draft, or checks still running: nothing is said', async () => {
+  const dir = factory();
+  const g = github({ pulls: [pull(1, { statusCheckRollup: [check('FAILURE', 10 * MIN)] }), pull(2, { isDraft: true }), pull(3, { statusCheckRollup: [check(null, HOUR)] }), pull(4, { statusCheckRollup: [] })] });
+  await go(dir, g);
+  assert.deepEqual([g.comments.length, g.reruns.length], [0, 0]);
+});
+test('a machine failure is re-run once, the record survives the re-run, and a second failure is told', async () => {
+  const dir = factory(); const jobs = [{ name: 'web', conclusion: 'cancelled', databaseId: 5 }, { name: 'fast-build', conclusion: 'failure', databaseId: 6 }];
+  const g = github({ pulls: [pull(7)], jobs });
+  await go(dir, g);
+  assert.deepEqual([g.reruns.length, g.comments.length], [1, 0]);
+  g.status = 'in_progress'; await go(dir, g, NOW + MIN); // GitHub still shows the old check
+  assert.equal(g.comments.length, 0);
+  g.pulls = [pull(7, { statusCheckRollup: [] })]; await go(dir, g, NOW + 10 * MIN);
+  assert.deepEqual(readState(dir).solved, []);
+  Object.assign(g, { status: 'completed', attempt: 2, pulls: [pull(7)] }); await go(dir, g, NOW + HOUR);
+  assert.deepEqual([g.reruns.length, g.comments.length], [1, 1]);
+  assert.match(g.comments[0], /re-run was asked for once/u);
+});
+test('a re-run GitHub refuses, or that started without an answer, is asked for once and then told', async () => {
+  const jobs = [{ name: 'web', conclusion: 'cancelled', databaseId: 5 }]; const asked = (g) => g.calls.filter((c) => c.startsWith('run rerun')).length;
+  const refused = github({ pulls: [pull(7)], jobs, down: ['run rerun'] }); const dir = factory();
+  await go(dir, refused); assert.deepEqual([asked(refused), refused.comments.length], [1, 0]);
+  await go(dir, refused, NOW + 10 * MIN); assert.deepEqual([asked(refused), refused.comments.length], [1, 1]);
+  const late = github({ pulls: [pull(7)], jobs, down: ['run rerun'] }); const other = factory();
+  await go(other, late); late.status = 'in_progress';
+  await go(other, late, NOW + 10 * MIN); assert.deepEqual([asked(late), late.comments.length], [1, 0], 'it is running: nothing to tell yet');
+});
+test('a conflict and an unregistered green pull request are raised after three hours; a registered one is not', async () => {
+  const dir = factory(); packet(dir, 'merge-pr-3-aaaaaaaaa', { merge: { pr: 3, head: A }, status: 'pending' });
+  const green = { statusCheckRollup: [check('SUCCESS', 4 * HOUR)] };
+  const g = github({ pulls: [pull(1, { mergeable: 'CONFLICTING' }), pull(2, green), pull(3, green), pull(4, { ...green, author: { is_bot: true } })] });
+  await go(dir, g);
+  assert.equal(g.comments.length, 1); assert.match(g.comments[0], /nothing is going to merge it/u);
+  await go(dir, g, NOW + 2 * HOUR); assert.equal(g.comments.length, 1);
+  await go(dir, g, NOW + 3 * HOUR); assert.equal(g.comments.filter((c) => /conflicts with develop/u.test(c)).length, 1);
+  assert.match(followLines(dir, NOW + 3 * HOUR).map((l) => l[1]).join('\n'), /Pull request 4 .*update robot/u);
+});
+test('a comment GitHub refuses is tried again, at most four times; at most three pull requests are handled in a pass', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(1)], down: ['pr comment'] });
+  for (let i = 0; i < 9; i++) await go(dir, g, NOW + i * MIN);
+  assert.equal(g.calls.filter((c) => c.startsWith('pr comment')).length, 4);
+  const many = github({ pulls: [1, 2, 3, 4, 5].map((n) => pull(n, { mergeable: 'MERGEABLE', statusCheckRollup: [check('SUCCESS', 5 * HOUR)] })) });
+  await go(factory(), many);
+  assert.equal(many.comments.length, 3);
+});
+test('two comments for a commit whatever happens in between: an unknown conflict, a draft, a lost or broken record', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(1, { mergeable: 'CONFLICTING' })] });
+  for (let h = 0; h < 48; h++) {
+    g.pulls = [pull(1, { mergeable: h % 4 === 3 ? 'UNKNOWN' : h % 4 === 2 ? 'MERGEABLE' : 'CONFLICTING', isDraft: h % 5 === 4 })];
+    if (h % 7 === 6) fs.writeFileSync(path.join(dir, 'followup.json'), '{');
+    await go(dir, g, NOW + h * HOUR);
+  }
+  assert.equal(g.comments.length, 2);
+  const silent = github({ pulls: [pull(2)], down: ['pr view'] }); await go(factory(), silent);
+  assert.equal(silent.comments.length, 0, 'what was said before could not be read');
+});
+test('green after a re-run while its merge job gave up: raised, not forgotten', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(7)], jobs: [{ name: 'web', conclusion: 'cancelled', databaseId: 5 }] });
+  packet(dir, 'merge-pr-7-aaaaaaaaa', { merge: { pr: 7, head: A } });
+  await go(dir, g); assert.equal(g.reruns.length, 1);
+  g.pulls = [pull(7, { statusCheckRollup: [check('SUCCESS', 0)] })];
+  await go(dir, g, NOW + HOUR); await go(dir, g, NOW + 4 * HOUR);
+  assert.equal(g.comments.length, 1); assert.match(g.comments[0], /nothing is going to merge it/u);
+});
+test('the owner is found from a worktree, where the Factory runs', async () => {
+  const main = path.join(tmp, 'main'); const tree = path.join(tmp, 'tree'); fs.mkdirSync(main);
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/iu.test(k)));
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: main, env, windowsHide: true, stdio: 'ignore' });
+  git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'x'); git('worktree', 'add', '-q', '--detach', tree);
+  fs.mkdirSync(path.join(main, '.git/factory/claims'), { recursive: true });
+  fs.writeFileSync(path.join(main, '.git/factory/claims/BL-1.json'), JSON.stringify({ branch: 'branch-7', thread: 'Charts' }));
+  const g = github({ pulls: [pull(7)] });
+  await pass({ root: tree, dir: factory(), now: NOW, run: g.run, space: () => [] });
+  assert.match(g.comments[0], /Owner: Charts/u);
+});
+test('a comment that was sent is remembered even when the pass is stopped right after it', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(1), pull(2)] }); let sent = 0;
+  const dying = async (c, a) => { if (sent) throw new Error('stopped'); const r = await g.run(c, a); if (a[1] === 'comment') { sent++; throw new Error('stopped'); } return r; };
+  await assert.rejects(pass({ root: tmp, dir, now: NOW, run: dying, claims: [], space: () => [] }), /stopped/u);
+  await go(dir, g, NOW + MIN);
+  assert.equal(g.comments.length, 2);
+});
+test('GitHub unread changes no record, and a dry run writes and sends nothing', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(1)] });
+  await go(dir, g, NOW, { act: false });
+  assert.deepEqual([g.comments.length, fs.existsSync(path.join(dir, 'followup.json'))], [0, false]);
+  await go(dir, g); g.down = ['pr list']; await go(dir, g, NOW + MIN);
+  assert.ok(readState(dir).pulls['1']);
+  assert.match(followLines(dir, NOW + MIN).map((l) => l[1]).join('\n'), /could not be read from GitHub/u);
+});
+test('the log of a failed job gives the cause; an unreadable run gives none', async () => {
+  const g = github({ log: 'x' }); assert.equal((await diagnose('900', g.run)).machine, false);
+  g.down = ['run view']; assert.equal(await diagnose('900', g.run), null);
+});
+test('disk: a low drive is in the report, an unreadable one is left out', async () => {
+  const stat = (d) => { if (d.startsWith('D')) throw new Error('gone'); return { bavail: 5 * 2 ** 18, bsize: 4096 }; };
+  assert.deepEqual(freeSpace(['C:\\', 'D:\\'], stat), [{ drive: 'C:', freeGb: 5 }]);
+  const dir = factory(); assert.match(followLines(dir)[0][1], /has not run/u);
+  await go(dir, github(), NOW, { space: () => [{ drive: 'C:', freeGb: 12 }] });
+  assert.deepEqual(followLines(dir, NOW), [['verified', 'Drive C: is getting full: 12 GB free.']]);
+  assert.equal(followLines(dir, NOW + 2 * HOUR)[0][0], 'stale');
+});

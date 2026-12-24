@@ -11,12 +11,14 @@
 //
 //   PREPUSH_HEAVY_SLOTS      how many heavy commands may run at once on this PC (default 2; 0 turns the limit off)
 //   PREPUSH_HEAVY_WAIT_SECS  how long to wait for a slot (default 5400: longer than a holder's own wait for the desktop lock plus its tests; 0 = no limit)
+//   PREPUSH_MIN_FREE_GB      free space needed to start, on the drives of the temp folder and the current folder (default 8 on a Windows PC,
+//                            off elsewhere; 0 = off). A run that fills the drive breaks everything else on the PC too.
 //   PREPUSH_LOCK_STATE_DIR   lock folder, for tests
 //
 // Exit code: the command's own. NO_SLOT (76) means the command was never started (the wait ran out, the lock failed, or the caller is gone).
 // CUT_OFF (77) means it started and was stopped before it ended, so its output is incomplete. Neither is ever a pass.
 import { spawn } from 'node:child_process'
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -76,7 +78,24 @@ async function inner(marker, caller, out, command) {
   return code
 }
 
+// shortOfSpace names the first drive with less than the needed free space, or null. A drive that cannot be read stops nothing.
+function shortOfSpace() {
+  const need = wholeNumber('PREPUSH_MIN_FREE_GB', process.platform === 'win32' && !process.env.GITHUB_ACTIONS ? 8 : 0)
+  if (!need) return null
+  for (const at of new Set([os.tmpdir(), process.cwd()].map((d) => path.parse(path.resolve(d)).root))) {
+    let free
+    try { const s = statfsSync(at); free = (s.bavail * s.bsize) / 2 ** 30 } catch { continue }
+    if (free < need) return `${at} has ${free.toFixed(1)} GB free and ${need} GB is needed`
+  }
+  return null
+}
+
 async function outer(hs, what, caller, out, command) {
+  const full = process.env.PREPUSH_HEAVY_SLOT_HELD ? null : shortOfSpace()
+  if (full) {
+    console.error(`heavy-slot: ${what} was NOT run: ${full}. Free some space and run it again.`)
+    return NO_SLOT
+  }
   const slots = wholeNumber('PREPUSH_HEAVY_SLOTS', 2)
   const limit = wholeNumber('PREPUSH_HEAVY_WAIT_SECS', 5400)
   if (slots === 0 || process.env.PREPUSH_HEAVY_SLOT_HELD) return direct(out, command)
