@@ -532,7 +532,7 @@ func (s *Service) Import(records []Record) (int, error) {
 	err := s.mutate(func(v *vault) error {
 	next:
 		for _, rec := range records {
-			if rec.ID == "" || len(rec.ID) > 64 || rec.Label == "" || len(rec.Label) > maxLabelLength || strings.TrimSpace(rec.Collection) == "" ||
+			if !sealedfile.IsSavedID(rec.ID) || rec.Label == "" || len(rec.Label) > maxLabelLength || strings.TrimSpace(rec.Collection) == "" ||
 				!safeAddress(audit.ConnectionInput{URI: rec.URI}) || rec.HasCredentials != (rec.Password != "") {
 				return audit.ErrInvalidInput
 			}
