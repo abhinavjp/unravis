@@ -99,15 +99,21 @@ func (m *Migration) view() (keeperView, error) {
 // address under another id is someone else's (the import skipped the person's copy) and never counts as the person's being verified;
 // when that other copy lacks the secret the person's copy has, the person's secret is in no keeper record, so it counts as missing.
 func sqlIn(v keeperView, r sqlconn.Record) match {
+	r = sqlconn.AsImported(r)
 	dup := false
 	for _, k := range v.sql {
+		same := k.Host == r.Host && k.Port == r.Port && k.Username == r.Username && k.Auth == r.Auth && equalFold(k.Database, r.Database)
 		if k.ID == r.ID {
-			if !r.HasPassword || k.HasPassword {
+			if r.HasPassword && !k.HasPassword {
+				return missing
+			}
+			if same {
 				return verified
 			}
-			return missing
+			// The id is there but points somewhere else (BL-620): not the person's record, so their confirmation is needed.
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
-		if k.Host == r.Host && k.Port == r.Port && k.Username == r.Username && k.Auth == r.Auth && equalFold(k.Database, r.Database) && (!r.HasPassword || k.HasPassword) {
+		if same && (!r.HasPassword || k.HasPassword) {
 			dup = true
 		}
 	}
@@ -120,13 +126,17 @@ func sqlIn(v keeperView, r sqlconn.Record) match {
 func mongoIn(v keeperView, r history.Record) match {
 	dup := false
 	for _, k := range v.mongo {
+		same := k.URI == r.URI && k.Username == r.Username && k.AuthSource == r.AuthSource && k.TLSMode == r.TLSMode && k.CACertificate == r.CACertificate
 		if k.ID == r.ID {
-			if !r.HasCredentials || k.HasCredentials {
+			if r.HasCredentials && !k.HasCredentials {
+				return missing
+			}
+			if same {
 				return verified
 			}
-			return missing
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
-		if k.URI == r.URI && k.Username == r.Username && k.AuthSource == r.AuthSource && k.TLSMode == r.TLSMode && k.CACertificate == r.CACertificate && (!r.HasCredentials || k.HasCredentials) {
+		if same && (!r.HasCredentials || k.HasCredentials) {
 			dup = true
 		}
 	}
@@ -140,10 +150,13 @@ func bbIn(v keeperView, r bbsaved.Record) match {
 	dup := false
 	for _, k := range v.bb {
 		if k.ID == r.ID {
-			if !r.HasKey || k.HasKey {
+			if r.HasKey && !k.HasKey {
+				return missing
+			}
+			if k.Canon == r.Canon {
 				return verified
 			}
-			return missing
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
 		if (k.Canon == r.Canon || (r.RecorderHost != "" && r.RecorderName != "" && equalFold(k.RecorderHost, r.RecorderHost) && equalFold(k.RecorderName, r.RecorderName))) && (!r.HasKey || k.HasKey) {
 			dup = true

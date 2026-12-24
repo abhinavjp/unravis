@@ -184,6 +184,12 @@ function fakeGh(s) {
       const r = st.releases[args[2]];
       return r ? { code: 0, out: JSON.stringify(r), err: '' } : { code: 1, out: '', err: 'release not found' };
     }
+    // Is the commit in master? The promote step asks before anything else (BL-1302).
+    const compared = args[0] === 'api' && /\/compare\/([0-9a-f]{40})\.\.\.master$/u.exec(args.at(-1));
+    if (compared) {
+      git(s.merger, 'fetch', '-q', 'origin');
+      return { code: 0, out: JSON.stringify({ status: git(s.merger, 'merge-base', compared[1], 'origin/master') === compared[1] ? 'ahead' : 'diverged' }), err: '' };
+    }
     throw new Error(`unexpected gh ${args.join(' ')}`);
   };
   return { st, gh };
@@ -353,11 +359,11 @@ test('e2e: after the roll the slot freezes develop and the packet steps publish 
       throw new Error(script);
     };
     const passes = {};
-    const step = { ...cadenceDeps({ cwd: wt }), gh: fake.gh, pwsh, readState: () => rstate, log: () => {}, readGatePass: (sha) => passes[sha] ?? null, writeGatePass: (r) => { passes[r.sha] = r; } };
+    const step = { ...cadenceDeps({ cwd: wt }), queueVerifyAhead: async () => 'off in this test', verifyAheadStep: () => null, gh: fake.gh, pwsh, readState: () => rstate, log: () => {}, readGatePass: (sha) => passes[sha] ?? null, writeGatePass: (r) => { passes[r.sha] = r; } };
     const o = (verb, extra = []) => cadenceArgs([verb, '--sha', G, ...extra, '--repo', 'acme/app']);
     assert.equal(stepSnapshot(cadenceArgs(['snapshot', '--sha', G]), step), 0);
     assert.equal(stepPromote(o('promote'), step), 7, 'no promotion without a gate pass for exactly this commit');
-    assert.equal(stepGates(o('gates'), step), 0);
+    assert.equal(await stepGates(o('gates'), step), 0);
     assert.equal(stepPromote(o('promote'), step), 0);
     // A merge into develop after the freeze must not reach this rc.
     fs.writeFileSync(path.join(s.merger, 'later.txt'), 'x'); git(s.merger, 'checkout', '-q', '-B', 'develop', 'origin/develop'); git(s.merger, 'add', '-A'); git(s.merger, 'commit', '-qm', 'later'); git(s.merger, 'push', '-q', 'origin', 'develop');

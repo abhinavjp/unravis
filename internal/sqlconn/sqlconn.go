@@ -440,6 +440,16 @@ func (s *Service) Export() ([]Record, error) {
 	return v.Records, nil
 }
 
+// AsImported is rec as Import would store it, so the move can compare an old record with the keeper's copy. A record Import would refuse
+// comes back unchanged.
+func AsImported(rec Record) Record {
+	checked, err := checkedRecord(rec)
+	if err != nil {
+		return rec
+	}
+	return checked
+}
+
 // checkedRecord runs one imported record through the checks Save applies to typed details, so a record that arrives over the keeper pipe
 // is held to the same rules as one saved on the page. The dialled "server" text is never taken from the record: it is rebuilt from the
 // record's host and port, so a label and host that name one server cannot carry a Server field that points at another. The id and save
@@ -447,7 +457,7 @@ func (s *Service) Export() ([]Record, error) {
 // word, an out-of-range port, a host that does not read back as written, or a password that does not match its flag or sign-in kind)
 // is ErrInvalid.
 func checkedRecord(rec Record) (Record, error) {
-	if rec.ID == "" || len(rec.ID) > 64 || rec.Host == "" || rec.HasPassword != (rec.Password != "") {
+	if !sealedfile.IsSavedID(rec.ID) || rec.Host == "" || rec.HasPassword != (rec.Password != "") {
 		return Record{}, ErrInvalid
 	}
 	rec = repairedBracketHost(rec)
