@@ -283,8 +283,10 @@ test('the running CI agent must say that it refuses factory branches; anything u
     put('agents/second.json', { ...beat, pid: 77, refusesFactoryBranches: undefined });
     assert.match(problem(), /second\.json\) does not refuse/u);
     assert.equal(problem((pid) => pid !== 77), null);
-    fs.writeFileSync(path.join(store, 'agents', 'second.json'), '{');
-    assert.match(problem(), /second\.json cannot be read/u);
+    for (const text of ['{', '[]', '{}', JSON.stringify({ ...beat, pid: '77', refusesFactoryBranches: false })]) {
+      fs.writeFileSync(path.join(store, 'agents', 'second.json'), text);
+      assert.match(problem(), /second\.json cannot be read/u, text);
+    }
     fs.rmSync(path.join(store, 'agents', 'second.json'));
     fleet({ id: 'pc-old', lastHeard: at(8 * 24 * 3_600_000) }, { id: 'pc-2', lastHeard: at(1000) });
     assert.match(problem(), /pc-2/u, 'a forgotten PC does not hide a live one behind it');
@@ -309,7 +311,7 @@ test('the worker may change only .go files in the listed folders', () => {
   for (const name of ALLOWED_PACKAGES) assert.ok(fs.existsSync(new URL(`../../../internal/${name}`, import.meta.url)), name);
   for (const text of ['Fix `internal/importer/nlog` gaps', 'Fix internal\\importer\\nlog and `internal/importer/mel/mel.go`']) assert.equal(inScope(text), true, text);
   for (const text of ['Fix the importer', 'Fix `internal/importer`', 'Fix `internal/importer/importer.go`', 'Fix `internal/timeline`', ...['`internal/update`', 'internal\\masterkey', 'Internal/masterkey', '`web/src`', 'web\\src', '.github/x.yml',
-    'the release workflow', 'go.mod'].map((other) => `Fix \`internal/importer/nlog\` and ${other}`), undefined]) assert.equal(inScope(text), false, text);
+    'the release workflow', '`src-tauri/main.rs`', 'scripts/x.ps1', 'installer signing', 'go.mod'].map((other) => `Fix \`internal/importer/nlog\` and ${other}`), undefined]) assert.equal(inScope(text), false, text);
 });
 
 test('Go code the worker leaves behind cannot start a program, write a file or open a connection', () => {
@@ -317,7 +319,6 @@ test('Go code the worker leaves behind cannot start a program, write a file or o
   const good = '// Package nlog reads NLog files.\npackage nlog\n\n// why\nimport "fmt" // text\n\nimport (\n\t"strings"\n\n\t"golang.org/x/text/transform" // utf\n)\n\nvar a = 1\n\nfunc initial() {}\nfunc (x T) init() {}\n';
   assert.equal(problem(good), null);
   assert.equal(problem(good.replaceAll('\n', '\r\n')), null);
-  assert.equal(problem('//go:build windows\n\npackage nlog\n'), null);
   for (const name of ['os', 'os/exec', 'net', 'net/http', 'syscall', 'unsafe', 'C', 'reflect', 'embed', 'plugin', 'testing', 'golang.org/x/sys/windows']) {
     assert.equal(problem(`package nlog\n\nimport "${name}"\n`), `it imports ${name}`);
     assert.equal(problem(`package nlog\n\nimport (\n\t"fmt"\n\t"${name}"\n)\n`), `it imports ${name}`);
@@ -330,7 +331,13 @@ test('Go code the worker leaves behind cannot start a program, write a file or o
     assert.equal(problem(`package nlog\n${head}\n`), 'its head is not plain Go', head);
   }
   for (const text of ['', 'x\n', 'package nlog; import "os"\n', '\uFEFFpackage nlog\n', '/* a */ package nlog\n']) assert.equal(problem(text), 'its head is not plain Go', text);
-  for (const line of ['//go:linkname a b', '//go:cgo_import_dynamic a', '//go:generate x', 'var x = 1 //go:embed y']) assert.match(problem(`package nlog\n\nvar a = 1\n${line}\n`), /directive/u, line);
+  for (const line of ['//go:build never', '// +build never', '//go:linkname a b', '//go:cgo_import_dynamic a', '//go:generate x', 'var x = 1 //go:embed y']) assert.match(problem(`package nlog\n\nvar a = 1\n${line}\n`), /directive/u, line);
+  assert.match(problem('//go:build never\n\npackage nlog\n'), /directive/u);
+  for (const line of ['// a \u202E b', 'var x = "\u2066"', '// \u200B']) assert.match(problem(`package nlog\n\nvar a = 1\n${line}\n`), /invisible/u);
+  for (const line of ['\tgo f()', '{ go f() }', 'case 1: go f()', '/* a */ go f()', 'x(); go(f)()', 'go/**/f()', 'time.AfterFunc(1, f)', 'wg.Go(f)', 'b.RunParallel(f)']) {
+    assert.match(problem(`package nlog\n\nvar a = 1\n${line}\n`), /on the side/u, line);
+  }
+  assert.equal(problem('package nlog\n\n// we go on\nvar goal, cargo = 1, "go"\n'), null);
   for (const text of ['func init() {}', 'func  init () {}', 'func\ninit() {}', 'func /* a */ init() {}', 'func // a\ninit() {}', 'var a = 1; func init() {}']) assert.match(problem(`package nlog\n\n${text}\n`), /init function/u, text);
 });
 

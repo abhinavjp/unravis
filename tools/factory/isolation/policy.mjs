@@ -3,9 +3,10 @@
 // the installer, go.mod and a brand new package. The second failed a wider list of allowed ones: unravis.exe runs as SYSTEM on servers and
 // Lite is often started as administrator, and both load the packages that were on it.
 //
-// Merging a factory pull request means its code runs as the owner, in the app and in the tests. Two rules keep that harmless: the folders
-// below reach only the desktop app, and goProblem() keeps their code to imports that cannot start a program, write a file or open a
-// connection. The review of the exact commit before the merge is still the boundary.
+// Merging a factory pull request means its code runs as the owner, in the app and in the tests. Two rules make that less risky: the folders
+// below reach only the desktop app, and goProblem() keeps their code to a short list of imports. goProblem() is a filter, not a sandbox:
+// Go code with a data race can break memory safety without any of the refused imports (third review, N1), and a package variable can still
+// run code when the app starts, as the regular expressions there already do. The review of the exact commit before the merge is the boundary.
 
 /**
  * Exact folders under internal/, not the ones below them. Each reads one kind of log or export. Of the programs in cmd/, only the desktop
@@ -60,7 +61,10 @@ export function goProblem(file, text) {
     if (!allowed(name)) return `it imports ${name}`;
   }
   if (!packaged || block) return 'its head is not plain Go';
-  if (/\/\/go:(?!build )/u.test(text)) return 'it has a compiler directive';
+  // Also //go:build: a tag that is never true takes a file out of the build, which is a deletion nobody sees.
+  if (/\/\/go:|^\s*\/\/\s*\+build\b/mu.test(text)) return 'it has a compiler directive';
+  if (/\p{Cf}/u.test(text)) return 'it has invisible characters, which can show a reviewer something else than what runs';
+  if (/(?:^|[;{}:]|\*\/)\s*go\b(?!:)|\bAfterFunc\b|\.Go\b|\.\s+Go\s*\(|\bRunParallel\b/mu.test(text)) return 'it starts work on the side (a go statement or the like)';
   if (declared && /\bfunc(?:\s|\/\*[\s\S]*?\*\/|\/\/[^\n]*\n)*init\b/u.test(text)) return 'it has an init function, which runs as soon as the app starts';
   return null;
 }
@@ -70,10 +74,10 @@ export function inScope(text = '') {
   const plain = text.replaceAll('\\', '/').replace(/\/[a-z0-9_]+\.go\b/giu, '/'); // a file counts as its folder
   const named = [...plain.matchAll(/\binternal\/([a-z0-9_]+(?:\/[a-z0-9_]+)*)/giu)].map((m) => m[1]);
   return named.length > 0 && named.every((name) => ALLOWED_PACKAGES.includes(name))
-    && !/(?:^|[^a-z0-9_])(?:(?:cmd|web|desktop|tools|sql|build|\.github|\.forge)\/|workflows?\b|go\.(?:mod|sum)\b)/iu.test(plain);
+    && !/(?:^|[^a-z0-9_])(?:(?:cmd|web|desktop|tools|sql|build|scripts|src-tauri|\.github|\.forge)\/|workflows?\b|installers?\b|signing\b|go\.(?:mod|sum)\b)/iu.test(plain);
 }
 
 export const POLICY_TEXT = `You may change only .go files directly in these existing folders: ${ALLOWED_PACKAGES.map((p) => `internal/${p}`).join(', ')}; `
   + 'and docs/whatsnew/fragments/<name>.json. The factory refuses the whole branch if any commit touches anything else, a new package included, if a file is deleted, '
-  + `or if a Go file you changed has an init function, a //go: directive, a renamed import, or an import outside this list: ${[...IMPORTS].join(', ')}; and in tests also ${[...TEST_IMPORTS].join(', ')}. `
+  + `or if a Go file you changed has an init function, a //go: or +build line, a go statement, invisible characters, a renamed import, or an import outside this list: ${[...IMPORTS].join(', ')}; and in tests also ${[...TEST_IMPORTS].join(', ')}. `
   + 'A test file that already imports something else (os, for example) must stay as it is: put your tests in a new file.';

@@ -20,9 +20,9 @@ export function ciAgentProblem({ store = ciStoreOf(), now = Date.now(), isAlive 
   let names;
   try { names = fs.readdirSync(path.join(store, 'agents')).filter((n) => /\.json$/iu.test(n)); } catch { names = []; }
   const beats = names.map((name) => ({ name, beat: readJson(path.join(store, 'agents', name)) }));
-  const unreadable = beats.find(({ beat }) => !beat || typeof beat !== 'object');
+  const unreadable = beats.find(({ beat }) => !Number.isSafeInteger(beat?.pid));
   if (unreadable) return `the CI agent heartbeat ${unreadable.name} cannot be read, so nothing shows that it refuses factory branches`;
-  const running = beats.filter(({ beat }) => Number.isSafeInteger(beat.pid) && beat.pid > 0 && isAlive(beat.pid));
+  const running = beats.filter(({ beat }) => beat.pid > 0 && isAlive(beat.pid));
   if (!running.length) return 'no CI agent with a heartbeat is running on this PC, so nothing shows that it refuses factory branches';
   // A program that is still there but stopped writing can pick up work again, so an old heartbeat is a problem and not "gone".
   const old = running.find(({ beat }) => !fresh(beat.lastSeen, now, HEARTBEAT_MAX_AGE_MS));
