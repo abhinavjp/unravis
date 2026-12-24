@@ -152,7 +152,7 @@
       {:else if !stale && !settled}<span class="dc-tiny">{T.autoNote}</span>{/if}
     </div>
     {#if s.partialWhat && hasProblems}
-      <div class="dc-stale" role="status" data-partial><Icon kind="warn" size={16} /><span>{T.partialBanner(s.partialWhat)}</span></div>
+      <div class="dc-stale" role="status" data-partial><Icon kind="warn" size={16} /><span><b>{s.partialWhat}</b>{T.partialBanner('')}</span></div>
     {/if}
     {#if stale}
       <div class="dc-stale" role="status" data-stale><Icon kind="warn" size={16} /><span>{T.stale(mins)}</span><button type="button" class="btn" data-act="doctor-check" data-key="dc-recheck2" onclick={checkNow}>{T.checkNow}</button></div>
@@ -202,6 +202,11 @@
   :global(dialog.bb-status-pop:has([data-doctor]) .pop-foot .btn) { min-height: 35px; }
   :global(dialog.bb-status-pop:has([data-doctor]) .pop-head) { min-height: 57px; box-sizing: border-box; align-items: center; }
   :global(dialog.bb-status-pop:has([data-doctor])) { height: min(616px, calc(100vh - 48px)); max-height: none; }
+  /* The prototype keeps this screen a pop-up on a phone too, with its own sized Back button. */
+  @media (max-width: 640px) {
+    :global(dialog.bb-status-pop.pop.pop:has([data-doctor])) { width: calc(100% - 32px); max-width: calc(100% - 32px); height: min(616px, calc(100dvh - 48px)); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: 0 24px 64px var(--scrim); }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .foot-l .btn) { flex: 0 0 auto; }
+  }
   .dc-doc { max-width: 860px; margin: 0 auto; width: 100%; display: grid; gap: 16px; min-width: 0; }
   .dc-doc > .dc-head:first-child { position: sticky; top: calc(-1 * var(--space-5)); z-index: 3; }
   .dc-head { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left: 6px solid var(--pending); border-radius: var(--radius-sm); background: var(--surface-2); }
@@ -235,9 +240,10 @@
   @keyframes dc-ind { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
   @media (prefers-reduced-motion: reduce) { .dc-bar i { animation: none; width: 100%; opacity: .4; } }
   .dc-stale { border-left: 3px solid var(--warn); padding: 8px 12px; background: color-mix(in srgb, var(--warn) 10%, var(--surface)); display: flex; gap: 12px; align-items: center; font-size: 13px; }
-  .dc-stale :global(svg) { flex: none; color: var(--warn); }
+  .dc-stale :global(svg) { flex: none; }
   .dc-stale .btn { margin-left: auto; min-height: 32px; }
-  .dc-next { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dc-next { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .dc-next + .dc-see { margin: 0 0 4px; }
   .dc-next h4, .dc-h4 { margin: 0; font-size: 15px; }
   .dc-step { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: 14px 16px; display: grid; gap: 8px; }
   .dc-st { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -253,7 +259,7 @@
   .dc-bundle { border-left: 3px solid var(--pending); padding: 10px 14px; background: var(--surface-2); display: grid; gap: 8px; font-size: 13px; }
   .dc-bundle b { font-size: 14px; font-weight: 600; }
   .dc-say { margin: 0; font-size: 13px; font-weight: 600; }
-  .dc-err { margin: 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
+  .dc-err { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
   .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
   .dc-help { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
   .dc-helpnote { margin: 0; font-size: 13px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); color: var(--text); }

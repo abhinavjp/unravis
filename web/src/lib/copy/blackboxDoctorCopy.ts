@@ -235,7 +235,7 @@ export const STEP_WORDS: Record<string, { title: string; does: string; worked: s
   'enable-sql': { title: 'Turn SQL recording on', does: 'It starts the SQL reader with the recorder’s own Windows login.', worked: 'It says SQL collection is on. The first samples show in a minute.' },
   'apply': { title: 'Rewrite the settings file', does: 'It writes the recorder’s settings file again and restarts the recorder. Your recordings are not touched.', worked: 'It says the settings were saved and the recorder restarted.' },
   'update': { title: 'Update the recorder', does: 'It replaces the recorder program with the newer one that came with Unravis.', worked: 'It says the recorder was updated and is running.' },
-  'sc.exe': { title: 'Let Windows start the service', does: 'It switches the service from disabled to automatic start. It changes nothing else.', worked: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
+  'sc.exe': { title: 'Let Windows start the recorder', does: 'It switches the recorder service from disabled to automatic start. It changes nothing else.', worked: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
   'config': { title: 'Change one recorder setting', does: 'It saves one setting in the recorder’s settings file. It does not touch SQL Server.', worked: 'It says the setting was saved.' },
   'sql-fetch-cert': { title: 'Trust the SQL Server certificate', does: 'It reads the certificate SQL Server shows and saves its fingerprint for the recorder.', worked: 'It says the certificate was saved.' },
   'remove-sql': { title: 'Remove the old SQL service record', does: 'It removes the recorder’s own SQL service. It changes nothing in SQL Server.', worked: 'It says the SQL service was removed.' },

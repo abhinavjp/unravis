@@ -51,7 +51,7 @@
       <div class="dc-ok" role="status" data-state="done"><Icon kind="good" size={14} /><span>{T.out.done}</span></div>
     {:else}
       <div class={end.outcome === 'partial' ? 'dc-note' : 'dc-err'} role="alert" data-state={end.outcome} data-doctor-focus tabindex="-1">
-        <p><b>{lines?.say}</b></p>
+        <p>{lines?.say}</p>
         <div class="dc-row">
           {#if end.outcome === 'timed-out' || end.outcome === 'stopped' || end.outcome === 'network' || end.outcome === 'unexpected'}
             <button type="button" class="btn primary" data-act="doctor-check-now" data-key={'dc-chk-' + id} onclick={onCheck}>{T.checkNowAfter}</button>
@@ -98,8 +98,14 @@
   .dc-wait-h b { font-size: 14px; font-weight: 600; }
   .dc-count { margin-left: auto; font-size: 13px; color: var(--text-2); font-variant-numeric: tabular-nums; }
   .dc-next { font-size: 12px; color: var(--text-2); }
-  .dc-err { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
-  .dc-note { display: grid; gap: 6px; padding: 10px 14px; border: 1px solid var(--warn); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--warn) 8%, var(--surface)); }
+  .dc-err { display: grid; gap: 6px; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); }
+  .dc-note { display: grid; gap: 6px; padding: 8px 12px; border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--surface)); }
+  .dc-consent .btn, .dc-err .btn, .dc-note .btn { padding: 6px 12px; font-size: 13px; font-weight: 600; }
+  .dc-err .btn:not(.primary), .dc-note .btn:not(.primary) { border-color: transparent; }
+  .dc-err .btn:not(.primary):hover:not(:disabled), .dc-note .btn:not(.primary):hover:not(:disabled) { background: var(--surface-2); }
+  .dc-consent .btn.primary:disabled { opacity: 1; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--control-line); }
+  /* Phones keep the 44 px touch height. */
+  @media (min-width: 601px) { .dc-consent .btn, .dc-err .btn, .dc-note .btn { min-height: 0; } }
   .dc-err:focus, .dc-note:focus { outline: none; }
   .dc-ok { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border: 1px solid var(--tone-ok); border-radius: var(--radius-sm); font-size: 13px; font-weight: 600; }
   .dc-ok :global(svg) { color: var(--tone-ok); flex: none; }
