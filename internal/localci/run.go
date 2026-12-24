@@ -1364,7 +1364,7 @@ func neverBegan(marker string) bool {
 	if marker == "" {
 		return false
 	}
-	b, err := os.ReadFile(marker)
+	b, err := os.ReadFile(marker) //nolint:gosec // the runner made this file itself, in its own temp folder
 	return err == nil && string(b) == notBegan
 }
 
