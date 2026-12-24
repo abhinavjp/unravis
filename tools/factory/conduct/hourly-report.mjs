@@ -440,7 +440,7 @@ export async function main(args, { env = process.env, out = console.log, notify 
     try {
       const root = findRoot(values.root);
       out(`screen check: ${clean(await (run ?? runRead)('node', [SCREEN_CHECK, 'detect'], root, 180_000), 300)}`);
-    } catch (error) { out(`screen check: could not look, ${clean(error.message, 200)}`); }
+    } catch (error) { out(`screen check: could not look, ${error.killed ? 'it was stopped after 3 minutes' : clean(error.message, 200)}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
     if (result.notice) {
