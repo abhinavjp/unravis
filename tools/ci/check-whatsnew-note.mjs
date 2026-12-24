@@ -8,24 +8,32 @@ import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { isProductFile } from './check-pr-backlog-id.mjs';
 
-/** The CI runner lives in this repository but is not part of the app people install. */
-const OWN_TOOLS = /^(?:internal\/localci|cmd\/(?:homestretch|unravis-ci)[^/]*)\//;
+/** The CI runner and the release dashboard live in this repository but are not part of the app people install. */
+const OWN_TOOLS = /^(?:internal\/(?:localci|cicli|hscli|releasedash)|cmd\/(?:homestretch|unravis-ci)[^/]*)\//;
 /** A note file, or the compiled notes themselves (a correction to a release that is already prepared). */
-const NOTE = /^(?:docs\/whatsnew\/fragments\/.+\.json|web\/public\/releases\/notes\.json)$/;
+const NOTE = /^(?:docs\/whatsnew\/fragments\/[^/]+\.json|web\/public\/releases\/notes\.json)$/;
 const MIN_REASON = 12;
 
-export const isAppFile = (file) => isProductFile(file) && !OWN_TOOLS.test(file);
+const WEB_LOOKS = /^web\/src\/.+(?<!\.(?:test|spec))\.(?:css|js)$/;
 
-/** The reason after "no visible change", or null when nobody says it. The template's own words and unticked boxes are not an answer. */
+export const isAppFile = (file) => (isProductFile(file) || WEB_LOOKS.test(file)) && !OWN_TOOLS.test(file);
+
+/**
+ * The reason after "No visible change", or null when nobody says it. The phrase must start the line (a list mark, a ticked box or quotes may come first),
+ * so "there is no visible change to the CLI, but ..." is not an answer. The template's own line counts once it is ticked and its <reason> is replaced.
+ */
 export function noVisibleReason(body) {
-  const text = String(body).replace(/<!--[\s\S]*?-->/g, '').replace(/Otherwise: "no visible change"(?:, with the reason: `No visible change: <reason>`)?/gi, '').replace(/No visible change: <reason>/gi, '');
   let best = null;
-  for (const line of text.split('\n')) {
-    if (/^\s*[-*]\s*\[ \]/.test(line)) continue;
-    const m = /no visible change\b(.*)$/i.exec(line);
+  for (const raw of String(body).replace(/<!--[\s\S]*?(?:-->|$)/g, '').split(/\r\n|\r|\n/)) {
+    if (/^\s*[-*+]\s*\[ \]/.test(raw)) continue;
+    const line = raw.replace(/^[\s>*+-]*(?:\[x\])?[\s"'`*_]*/i, '');
+    const own = /^If people can see this change in the app:.*\bno visible change\b(.*)$/i.exec(line);
+    const m = own ?? /^no visible change\b(.*)$/i.exec(line);
     if (!m) continue;
-    const reason = m[1].replace(/^[\s"'`*_.:;,()-]+|[\s"'`*_.:;,()-]+$/g, '');
-    if (best === null || reason.length > best.length) best = reason;
+    const reason = m[1].replace(/<[^>]*>/g, '').replace(/^[\s"'`*_.:;,()-]+|[\s"'`*_.:;,()-]+$/g, '');
+    if (own && !reason) continue;
+    const real = /^(?:todo|tbd|fixme)\b/i.test(reason) ? '' : reason;
+    if (best === null || real.length > best.length) best = real;
   }
   return best;
 }
@@ -56,7 +64,8 @@ function main(argv) {
   let changes;
   try { changes = changesOf(base, opt('--head') || 'HEAD'); } catch (e) { console.error(e.message); return 2; }
   const file = opt('--pr-body-file');
-  const problems = noteProblems({ changes, body: file && existsSync(file) ? readFileSync(file, 'utf8') : '' });
+  if (file && !existsSync(file)) { console.error(`the pull request text is missing: ${file}`); return 2; }
+  const problems = noteProblems({ changes, body: file ? readFileSync(file, 'utf8') : '' });
   for (const p of problems) console.error(`ERROR: ${p}`);
   if (!problems.length) console.log("What's new note: ok");
   return problems.length ? 1 : 0;
