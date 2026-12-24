@@ -167,7 +167,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -273,6 +273,10 @@ export function seriesName(key: string): { name: string; where: string; group: s
     if (where === 'reasons') return { name: 'Requests refused or dropped by HTTP.sys', where: field, group };
     if (where === 'pools') return { name: 'HTTP.sys errors for an app pool', where: field, group };
     return { name: field === 'status503' ? 'HTTP.sys 503 answers' : field === 'lines' ? 'HTTP.sys errors logged' : field, where, group };
+  }
+  if (group === 'redisLog' || group === 'mongoLog') {
+    const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'fatal errors', restarts: 'server starts', saveFailed: 'failed saves', outOfMemory: 'out of memory lines', slowDisk: 'slow disk lines', slowOperations: 'slow operations', elections: 'elections' };
+    return { name: (group === 'redisLog' ? 'Redis ' : 'MongoDB ') + (own(words, field) ?? field), where, group };
   }
   if (group === 'services') {
     const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;

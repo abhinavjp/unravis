@@ -57,7 +57,7 @@ var groups = map[string]string{
 	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo,
 	"proc10": TypeProcesses, "procIO": TypeProcesses, "processes": TypeProcesses, "events": TypeEvents, "dumps": TypeEvents, "sqlHost": TypeSQL, "sqlDmv": TypeSQL,
 	// sqlLog is SQL data, although the old mapping defaulted it to host.
-	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "httpErr": TypeIISLog, "http": TypeQueue, "services": TypeServices,
+	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "httpErr": TypeIISLog, "iisSites": TypeQueue, "netCore": TypeProcesses, "redisLog": TypeRedis, "mongoLog": TypeMongo, "http": TypeQueue, "services": TypeServices,
 }
 
 // HasGroup reports whether group has an explicit entry in the coverage type map, as opposed to falling back to

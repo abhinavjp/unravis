@@ -25,6 +25,8 @@ const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
 const RETELL_MS = 6 * 60 * 60_000;
 const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
+const LIMITS = fileURLToPath(new URL('../../ci/near-limits.mjs', import.meta.url));
+const LIMITS_MS = 2 * 60_000;
 const LESSONS_MS = 5 * 60_000; // Its first call reads a week of runs. The scheduled task itself may run 15 minutes.
 const REPORT_NAME = /^report-(\d{4}-\d\d-\d\dT\d\d)\.json$/u;
 
@@ -88,9 +90,9 @@ const redactUrls = (text) => String(text).replace(/\b[a-z][a-z\d+.-]*:\/\/[^\s"'
 
 // Everything outside the factory's own files. A failed read is null, never an empty list.
 // What repeats in delivery, read from GitHub by ci-lessons.mjs (docs/factory/CI-LESSONS.md); null when it could not be read.
-async function readLessons({ root, run }) {
+async function readLines({ root, run }, script, timeout) {
   try {
-    const lines = (await run(process.execPath, [LESSONS, '--summary'], root, LESSONS_MS)).split(/\r?\n/u).map((line) => clean(line, 300)).filter(Boolean);
+    const lines = (await run(process.execPath, [script, '--summary'], root, timeout)).split(/\r?\n/u).map((line) => clean(line, 300)).filter(Boolean);
     return lines.length ? lines : null;
   } catch { return null; }
 }
@@ -100,7 +102,7 @@ async function readRemote({ root, run, since }) {
   const [rc, open, merged, runs] = await Promise.all([
     read(async () => latestRc(await run('git', ['ls-remote', '--tags', 'origin', 'v*-rc.*'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'open', '--limit', '100',
-      '--json', 'number,title,baseRefName,headRefName,isDraft,updatedAt,statusCheckRollup'], root))),
+      '--json', 'number,title,baseRefName,headRefName,headRefOid,isDraft,mergeable,updatedAt,statusCheckRollup'], root))),
     read(async () => JSON.parse(await run('gh', ['pr', 'list', '--state', 'merged', '--base', 'develop', '--limit', '50',
       '--search', `merged:>=${new Date(since).toISOString().slice(0, 19)}Z`, '--json', 'number,title,mergedAt'], root))),
     read(async () => JSON.parse(await run('gh', ['run', 'list', '--branch', 'develop', '--limit', '60',
@@ -222,7 +224,8 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const summary = latestSummary(dir);
   const previousAt = Date.parse(previous?.generatedAt);
   const since = Number.isFinite(previousAt) ? previousAt : now - HOUR_MS;
-  const [remote, checkout, lessons] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run }), readLessons({ root, run })]);
+  const [remote, checkout, lessons, limits] = await Promise.all([readRemote({ root, run, since }), checkoutState({ root, run }), readLines({ root, run }, LESSONS, LESSONS_MS),
+    readLines({ root, run }, LIMITS, LIMITS_MS)]);
   const read = readItems(root, env);
   // Work items and what is done (closed.json) are only as current as the checkout and the conductor pass.
   const passLabel = labelOf(conductor?.passTime, now);
@@ -320,6 +323,10 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   const repeats = section('What keeps going wrong');
   if (lessons) for (const line of lessons) repeats('verified', line.replace(/^- /u, ''));
   else repeats('unknown', 'Repeating failures could not be read from GitHub.');
+
+  const close = section('Close to a time limit');
+  if (limits) for (const line of limits) close('verified', line.replace(/^- /u, ''));
+  else close('unknown', 'Check times could not be read from GitHub.');
 
   const release = section('Release');
   if (remote.rcTag) release('verified', `Latest release candidate tag: ${remote.rcTag}${previous?.rcTag && previous.rcTag !== remote.rcTag ? ` (was ${previous.rcTag})` : ''}.`);

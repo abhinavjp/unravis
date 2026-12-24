@@ -38,7 +38,7 @@ import { AI_DENIED_TOOLS, aiCommandProblem, listPackets } from '../watchdog/lib/
 import { readJson } from '../watchdog/lib/jobs.mjs';
 import { plainFileBelow, readJsonBelow, readTail } from '../isolation/safe-read.mjs';
 import { readCliUsage } from './cli-usage.mjs';
-import { inboxFile, isolationStatus, jobState as isolatedJobState, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
+import { inboxFile, isolationStatus, jobState as isolatedJobState, linkProblem, outboxFile, readIsolation, submit as submitIsolated } from '../isolation/isolation.mjs';
 
 const HOUR = 3_600_000;
 export const DEFAULTS = { maxActive: 1, maxStartsPer5h: 1, maxStartsPerDay: 2, productShare: 0.75, effortDays: 7, reserveWeeklyPct: 90, reserveFiveHourPct: 85 };
@@ -53,6 +53,12 @@ const UNSAFE = /(?:^|[^a-z])(?:ui|ux|screens?|prototypes?|wireframe|svelte|css|s
 const UI_WORK = /\b(?:UI|copy)(?: and copy)? only\b|\bwizard steps?\b|\bbuttons?\b|\bpop-?ups?\b|\bdisclosure\b|\bdialogs?\b|\btray\b|\bweb\/src\b|\.svelte\b/iu;
 const ENABLEMENT = /factory|home ?stretch|homestretch|(?:^|[^a-z])ci(?:[^a-z]|$)|pipeline|prepush|(?:^|[^a-z])gates?(?:[^a-z]|$)|runner hub|watchdog|conductor|tooling|github actions|forge/iu;
 const DENIED_PATH = /^(?:tools\/(?:factory|ci|release)|\.github|\.githooks|\.claude|sql|docs\/factory)(?:\/|$)/iu;
+// Files that steer git or an AI session wherever they sit, so not only at the root.
+const DENIED_NAME = /^(?:\.claude|\.githooks|\.git|\.gitmodules|\.lfsconfig|\.mcp\.json|CLAUDE(?:\.local)?\.md|AGENTS(?:\.override)?\.md|GEMINI\.md|\.codex|\.cursor|\.cursorrules|\.factory|\.gemini|\.vscode|\.husky)$/iu;
+// Windows reads these as another name than git does: short names (CLAUDE~1), streams, trailing dots and spaces.
+const ALIAS_NAME = /~\d|[:\\\p{Cc}]|[. ]$/u;
+const MAX_PATCH = 1024 * 1024;
+const MAX_LINE = 16 * 1024; // the secret pattern takes time in the square of a line's length; the longest backlog row today is 8.5 KB
 const BRANCH_IN_TEXT = /`((?:claude|fix|feat|feature|chore|hs|ops)\/[A-Za-z0-9._/-]+)`/gu;
 
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
@@ -362,6 +368,43 @@ export function copyWorkerFile(source, target, base = null) {
   return target;
 }
 
+/** Why the worker's commits base..head must not be pushed, or null. Everything that would reach GitHub is looked at, not only the net diff. */
+export function publishRefusal(run, repo, base, head) {
+  const range = `${base}..${head}`;
+  // Plain git log shows no files and no patch for a merge commit, so a merge could carry anything past the checks below (review of
+  // 24 Dec 2026). The worker never needs one: refuse the bundle.
+  const merges = git(run, repo, ['rev-list', '--min-parents=2', range, '--']);
+  if (merges === null) return 'diff unreadable';
+  if (merges.trim()) return 'the worker\'s commits contain a merge commit';
+  // Every commit is pushed: a path or secret added in one commit and removed in a later one still reaches GitHub's history.
+  const listed = git(run, repo, ['log', '--no-renames', '--name-only', '-z', '--format=', range, '--']);
+  const net = git(run, repo, ['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', base, head, '--']);
+  const files = `${listed ?? ''}\0${net ?? ''}`.split('\0').map((f) => f.replace(/^\n+/u, '')).filter(Boolean);
+  if (listed === null || net === null || !files.length) return 'diff unreadable';
+  const denied = files.find((f) => DENIED_PATH.test(f) || f.split('/').some((part) => DENIED_NAME.test(part) || ALIAS_NAME.test(part)));
+  if (denied) return `diff touches a denied path (${denied})`;
+  // Only plain files: a symbolic link or a submodule points somewhere these checks do not look.
+  const raw = git(run, repo, ['log', '--raw', '--no-renames', '--no-abbrev', '--format=', range, '--']);
+  if (raw === null) return 'diff unreadable';
+  if (/^:\d{6} (?!(?:000000|100644|100755) )/mu.test(raw)) return 'diff adds a link or a submodule';
+  // Added lines start with ">" here, so a file header ("+++ b/x") and an added line whose own text starts with "++" cannot be confused.
+  const patch = git(run, repo, ['log', '-p', '--output-indicator-new=>', '--no-color', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', range, '--']);
+  if (patch === null) return 'diff unreadable';
+  if (Buffer.byteLength(patch) > MAX_PATCH) return 'diff is over 1 MiB';
+  // Git calls a file text when its first 8 KB hold no NUL; what follows can still be UTF-16, which the pattern cannot read.
+  if (/^Binary files /mu.test(patch) || /[\0\uFFFD]/u.test(patch)) return 'diff contains a binary file, which the secret check cannot read';
+  // The commit records go too: message, author, extra headers. --encoding=none: a commit can name an encoding, and git would then show other text than
+  // the bytes that are pushed.
+  const commits = git(run, repo, ['rev-list', '--header', '--encoding=none', range, '--']);
+  if (commits === null) return 'diff unreadable';
+  if (Buffer.byteLength(commits) > MAX_PATCH) return 'the commit messages are over 1 MiB';
+  if (commits.includes('\uFFFD')) return 'a commit record is not plain UTF-8, which the secret check cannot read';
+  const added = patch.split('\n').filter((line) => line.startsWith('>')).map((line) => line.slice(1));
+  const texts = [...added, ...files, ...commits.split(/[\n\0]/u)];
+  if (texts.some((line) => line.length > MAX_LINE)) return 'diff adds a line too long for the secret check';
+  return texts.some((line) => secretPattern.test(line)) ? 'diff adds a secret-like value' : null;
+}
+
 export async function publishIsolated(entry, { repo, dir, run, now, iso, submit = submitIsolated, state = isolatedJobState, stateDir = path.dirname(dir) }) {
   const file = path.join(dir, `${entry.id}.json`);
   const current = entry.publish;
@@ -381,23 +424,13 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
     catch (error) { return fail(`the worker's bundle was refused: ${error.message}`); }
     const quarantine = `refs/factory/quarantine/${entry.id}`;
     if (git(run, repo, ['bundle', 'verify', '-q', bundle]) === null) return fail('the worker\'s bundle does not verify against this repository');
-    if (git(run, repo, ['-c', 'fetch.fsckObjects=true', 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
+    if (git(run, repo, ['-c', 'fetch.fsckObjects=true', '-c', 'fetch.fsck.nulInCommit=error', 'fetch', '--no-tags', '--no-write-fetch-head', bundle, `+refs/heads/${branch}:${quarantine}`]) === null) return fail('the worker\'s bundle has no branch');
     const head = git(run, repo, ['rev-parse', '--verify', `${quarantine}^{commit}`])?.trim();
     const base = head && git(run, repo, ['merge-base', 'origin/develop', head])?.trim();
     if (!head || !base) return fail('the worker\'s commits are unreadable');
     if (head === base) return save({ stage: 'no-change', reason: 'the worker committed nothing' });
-    // Every commit is pushed, not only the net diff: a path or secret added in one commit and removed in a later one still reaches
-    // GitHub's history, so each commit's files and added lines are checked.
-    const listed = git(run, repo, ['log', '--no-renames', '--name-only', '-z', '--format=', `${base}..${head}`, '--']);
-    const files = (listed ?? '').split('\0').map((f) => f.replace(/^\n+/u, '')).filter(Boolean);
-    if (!files.length) return fail('diff unreadable');
-    const denied = files.find((f) => DENIED_PATH.test(f));
-    if (denied) return fail(`diff touches a denied path (${denied})`);
-    const patch = git(run, repo, ['log', '-p', '--no-ext-diff', '--no-textconv', '--no-renames', '--format=', `${base}..${head}`, '--']);
-    if (patch === null) return fail('diff unreadable');
-    if (patch.split('\n').some((line) => line.startsWith('+') && !line.startsWith('+++') && secretPattern.test(line.slice(1)))) {
-      return fail('diff adds a secret-like value');
-    }
+    const refused = publishRefusal(run, repo, base, head);
+    if (refused) return fail(refused);
     if (job.done.head && job.done.head !== head) return fail('the bundle head differs from the worker\'s report');
     const jobId = `${entry.id}.prepush.1`;
     submit(iso, { jobId, kind: 'prepush', id: entry.id, branch, head });
@@ -433,7 +466,7 @@ export async function publishIsolated(entry, { repo, dir, run, now, iso, submit 
 
 /** One replenish pass: publish finished work, then fill free slots. act=false writes nothing. */
 export async function replenish({ root = process.cwd(), env = process.env, run = runGit, facts, act = false, now = Date.now(),
-  pulls: suppliedPulls, readUsageFacts, cliUsage = readCliUsage, preview = false, isolation = isolationStatus, submit = submitIsolated, jobState = isolatedJobState,
+  pulls: suppliedPulls, readUsageFacts, cliUsage = readCliUsage, preview = false, isolation = isolationStatus, links = linkProblem, submit = submitIsolated, jobState = isolatedJobState,
   addRun = (command, args, cwd) => runGit(command, args, cwd, 180_000) } = {}) {
   const stateDir = stateDirOf(env);
   const config = readConfig(stateDir);
@@ -447,6 +480,10 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   // Fail closed: nothing is published or started unless every isolation check passes (isolation.mjs).
   const isolated = act && config.enabled ? isolation({ stateDir, repo: root, now, run }) : null;
   report.isolation = isolated ? (isolated.problem ?? 'verified') : 'not checked';
+  // The worker's outbox is read as the owner, so never while a link planted in it could be followed to another computer.
+  // A full isolation check has already looked at the links; without one (dry run, switched off) look here.
+  const settings = isolated ? null : readIsolation(stateDir);
+  const readable = isolated ? (isolated.problem ? null : isolated.iso) : settings && !links(run) ? settings : null;
   const packets = readPackets(stateDir, dir);
   if (act && config.enabled && packets && !isolated.problem && repo) {
     for (const entry of packets.filter((p) => p.isolated && !FINAL.includes(p.publish?.stage))) {
@@ -477,7 +514,7 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   // A fresh hub reading at the reserve is a real stop; the worker-written CLI reading can never override it (it could be forged low).
   const hubStop = usageGate(usage, now, { weeklyPct: effective.reserveWeeklyPct, fiveHourPct: effective.reserveFiveHourPct });
   if (hubStop && !/reserve/u.test(hubStop)) { // the hub reading is only a proxy: the claude CLI's own rate_limit_event (the worker's account) is the verified source
-    const iso = isolated?.iso ?? readIsolation(stateDir);
+    const iso = readable;
     const cli = iso ? await cliUsage({ stateDir, iso, now, probe: act && !!isolated && !isolated.problem && !!repo, waitMs: 40_000 }) : null;
     if (cli) usage = cli;
   }
@@ -486,7 +523,7 @@ export async function replenish({ root = process.cwd(), env = process.env, run =
   const usageStop = act ? gate : null;
   report.usageGate = gate;
   const claims = readClaims(path.join(dir, 'claims.jsonl'));
-  const effort = measureEffort(stateDir, now, effective.effortDays, isolated?.iso ?? readIsolation(stateDir));
+  const effort = measureEffort(stateDir, now, effective.effortDays, readable);
   const plan = planReplenish({ ready, refs, pulls, pullsComplete, packets: after, claims, effort, config: effective, now, usageStop });
   Object.assign(report, { stop: plan.stop, usage: usageNote, capacity: plan.capacity, share: plan.share,
     picks: plan.picks.map(({ id, lane, why }) => ({ id, lane, why })),
