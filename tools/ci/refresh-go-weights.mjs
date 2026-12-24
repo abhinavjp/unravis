@@ -2,7 +2,7 @@
 //   node tools/ci/refresh-go-weights.mjs --weights file.json [--serial 2] --run shard1.txt shard2.txt ... [--run ...]
 // Every --run lists the logs of all shards of ONE run: the parts of a split package add up there, and the median is taken over the runs.
 // Without --run each log counts as its own sample; that is refused for a package that runs in parts, whose weight must be the whole.
-// A log that was cut off (time limit, cancelled) is refused, because the packages it never finished would look cheap.
+// A run without all its shards, or with a log that was cut off (time limit, cancelled), is refused: the parts it lacks would look cheap.
 // --serial N multiplies packages that run alone (the desktop packages and those in parts): the others run N at a time (go test -p N).
 // Cached/build-only lines are ignored; unobserved packages keep their weight.
 // JSON timing artifacts are also accepted without --run: supply every shard from a single run together (their seconds add).
@@ -27,6 +27,14 @@ function timed(log) {
     if (m) out.push([m[1], Number(m[2])])
   }
   return out
+}
+
+// Every log says which shard it is (shard-go-packages.mjs prints `shard 2/4: ...`); one run needs each of them exactly once.
+function checkWholeRun(logs) {
+  const seen = logs.map(log => /(?:^|\s)shard (\d+)\/(\d+): \d+ packages/m.exec(log)?.slice(1).map(Number))
+  if (seen.some(s => !s)) throw new Error('a log does not say which shard it is (no "shard k/n:" line)')
+  const of = seen[0][1], have = seen.map(([k]) => k).sort((a, b) => a - b)
+  if (seen.some(s => s[1] !== of) || have.length !== of || have.some((k, i) => k !== i + 1)) throw new Error(`a run needs the logs of all ${of} shards, once each; got ${have.join(', ')}`)
 }
 
 const sorted = (config, weights) => ({ ...config, weights: Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))) })
@@ -60,6 +68,8 @@ export function refreshRuns(config, runs, { serial = 1, desktop = new Set() } = 
   if (!(serial >= 1)) throw new Error('--serial takes a number of 1 or more')
   const samples = new Map()
   for (const logs of runs) {
+    if (!logs.length) throw new Error('--run without logs')
+    checkWholeRun(logs)
     const total = new Map()
     for (const log of logs) for (const [pkg, seconds] of timed(log)) total.set(pkg, (total.get(pkg) ?? 0) + seconds)
     if (!total.size) throw new Error('no timed go test package results found in a run')

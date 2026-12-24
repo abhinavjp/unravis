@@ -19,14 +19,18 @@ assert.throws(()=>refresh(config,['{"m/a":-1}']),/invalid seconds/)
 
 // BL-1320: a package in parts was stored as the median of ONE part (internal/server 20 s instead of 168 s), so its shard ran past the limit.
 const split = { ...config, parts: { 'm/split': 3 } }
-const runA = ['ok m/split 50s\nok m/a 4s', 'ok m/split 55s\nok m/split 60s\nok m/desk 10s'], runB = ['ok m/split 170s\nok m/a 6s\nok m/desk 12s']
+const runA = ['shard 1/2: 2 packages, weight 9\nok m/split 50s\nok m/a 4s', '2026-12-24T01:03:20.8213068Z shard 2/2: 3 packages, weight 9\nok m/split 55s\nok m/split 60s\nok m/desk 10s'], runB = ['shard 1/1: 3 packages, weight 9\nok m/split 170s\nok m/a 6s\nok m/desk 12s']
 assert.deepEqual(refreshRuns(split, [runA, runB]).weights, { 'm/a': 5, 'm/desk': 11, 'm/old': 42, 'm/split': 167.5 }, 'parts add up inside a run, the median is over runs')
 assert.deepEqual(refreshRuns(split, [runA, runB], { serial: 2, desktop: new Set(['m/desk']) }).weights, { 'm/a': 5, 'm/desk': 22, 'm/old': 42, 'm/split': 335 }, 'packages that run alone count double when others run two at a time')
 assert.throws(() => refresh(split, runA), /m\/split runs in 3 parts/)
-const cut = 'ok m/a 4s\n2026-12-24T01:03:20.8213068Z ##[error]The operation was canceled.'
+const cut = 'shard 1/1: 1 packages, weight 1\nok m/a 4s\n2026-12-24T01:03:20.8213068Z ##[error]The operation was canceled.'
 assert.throws(() => refreshRuns(split, [[cut]]), /cut off/)
 assert.throws(() => refresh(config, [cut]), /cut off/)
-assert.throws(() => refreshRuns(split, [runA, []]), /no timed/)
+for (const said of ['The job has exceeded the maximum execution time of 12m0s', 'The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 12 minutes.']) assert.throws(() => refresh(config, [`ok m/a 4s\n2026-12-24T01:03:20Z ##[error]${said}`]), /cut off/)
+assert.throws(() => refreshRuns(split, [[runA[0]]]), /all 2 shards.*got 1$/, 'one shard is not a run')
+assert.throws(() => refreshRuns(split, [[runA[0], runA[0]]]), /all 2 shards/)
+assert.throws(() => refreshRuns(split, [['ok m/split 50s']]), /which shard/)
+assert.throws(() => refreshRuns(split, [runA, []]), /without logs/)
 assert.throws(() => refreshRuns(split, [runA], { serial: Number('x') }), /--serial/)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refresh-weights-'))
 try {
