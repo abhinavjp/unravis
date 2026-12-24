@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "05b6136cb262df5acf0d33ba3fc3565bbc6795fe54f734f28bf7e9d061b9d542",
-  "builtTreeHash": "639f93dd830e435b04251b9428cf9bd637c5b81918f889cc6419efad21b3d3cc",
-  "generatedAt": "2026-12-24T01:58:36.285Z",
+  "prototypeSha256": "e1c514db2c997b018d3b092ac8d21f08b9b3aec39cf6741e81264f8098c4a05f",
+  "builtTreeHash": "546c0de89e88389c44941187443272c939860230d7793875bfb502bcb39b076d",
+  "generatedAt": "2026-12-24T22:35:10.917Z",
   "gate": {
-    "states": 10939,
-    "pass": 10939,
+    "states": 11029,
+    "pass": 11029,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 752,
-    "verdictsStructural": 10187,
-    "verdictsTotal": 10939,
+    "verdictsMatches": 120,
+    "verdictsStructural": 10909,
+    "verdictsTotal": 11029,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -39,13 +39,13 @@
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 704
+      "states": 1629
     },
     {
       "id": "DEV-21",
       "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 704
+      "states": 1519
     },
     {
       "id": "DEV-21b",
@@ -132,7 +132,7 @@
       "states": 12
     }
   ],
-  "reportDir": "C:/Users/Abhinav/AppData/Local/Temp/claude/s/445325913301/scratchpad/fid1417",
+  "reportDir": "D:/Scratch/gate1396-out/status13",
   "packets": {
     "count": 15,
     "withHubJob": 5,

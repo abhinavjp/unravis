@@ -34,7 +34,6 @@
   .dc-port label { font-size: 13px; font-weight: 600; }
   .dc-portrow { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
   #dc-portin { width: 8em; min-height: 36px; font-family: var(--mono); font-size: 15px; padding: 6px 8px; border: 1px solid var(--control-line); background: var(--surface); color: var(--text); border-radius: var(--radius-sm); box-sizing: border-box; }
-  #dc-portin[aria-invalid='true'] { border-color: var(--bad); }
   .dc-link { border: 0; background: transparent; padding: 6px 4px; min-height: 36px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
   .dc-see { margin: 0; font-size: 13px; color: var(--text-2); }
 </style>
