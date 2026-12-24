@@ -25,7 +25,7 @@ func TestFactoryBranchKnowsTheNamesTheFactoryUses(t *testing.T) {
 		"../../tools/factory/conduct/replenish.mjs":  regexp.MustCompile("branchOf = \\(id\\) => `claude/\\$\\{id\\.toLowerCase\\(\\)\\}-factory`"),
 		"../../tools/factory/isolation/launcher.mjs": regexp.MustCompile(`const BRANCH = /\^claude.*-factory\$/u;`),
 	} {
-		text, err := os.ReadFile(file)
+		text, err := os.ReadFile(file) //nolint:gosec // two fixed files of this repository, named just above
 		if err != nil {
 			t.Fatal(err)
 		}
