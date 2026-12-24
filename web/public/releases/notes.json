@@ -13,6 +13,14 @@
         {
           "label": "SQL Server",
           "text": "Six new checks you can tick: processor split, backup age, last consistency check, damaged pages, and running and failed Agent jobs."
+        },
+        {
+          "label": "Check this PC",
+          "text": "Check this PC now lists what this PC records."
+        },
+        {
+          "label": "SQL Server",
+          "text": "An off-by-default setting records the slowest query plans from Query Store as numbers and fingerprints, never query text."
         }
       ],
       "changes": [
@@ -38,7 +46,14 @@
         "fix(fidelity): count only visible folds when replaying a control; order the new disk checks as the app does",
         "fix(picker): say the new multi-reading checks come from one query, as the approved screen does",
         "factory: sync gates for local-heavy-slot",
-        "Roll rc.103 scope forward: 100 unfinished item(s) to rc.104"
+        "Roll rc.103 scope forward: 100 unfinished item(s) to rc.104",
+        "Hourly report: read the CI time limits from the commit when the factory's work tree has no .github folder (BL-1309)",
+        "test: BBMX-2bo's list patch ignores a read still in flight when the test ends",
+        "fix(querystore): rank plans by longest run, keep a slow database list from eating the first read, reconnect cleanly after a list timeout",
+        "docs: What's new note for the Query Store reader",
+        "lint: a service stop during a Query Store read is not an error",
+        "lint: test file reads in temp dirs",
+        "gofmt the live test"
       ]
     },
     {
