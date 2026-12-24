@@ -329,7 +329,7 @@ func queryStoreDatabases(ctx context.Context, q Queryer) (dbs []queryStoreDB, mo
 func (r *Runner) visitQueryStore(ctx, parent context.Context, db queryStoreDB, now time.Time) error {
 	line, truncated, err := r.readQueryStore(ctx, db)
 	if parent.Err() != nil {
-		return nil // a service stop is nobody's fault
+		return nil //nolint:nilerr // a service stop is nobody's fault
 	}
 	if err != nil {
 		line.Outcome = queryStoreOutcome(err)
