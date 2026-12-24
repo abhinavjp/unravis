@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "item": "closed-loop",
+  "title": "BL-1238: the PC never runs code from factory branches; the agent says so in its heartbeat",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-24T22:50:08.683Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1238: the PC never runs code from factory branches; the agent says so in its heartbeat"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-24T22:50:08.683Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"closed-loop\",\"thread\":null,\"backlog\":[\"BL-1238\",\"BL-1335\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "closed-loop",
+    "thread": null,
+    "backlog": [
+      "BL-1238",
+      "BL-1335"
+    ]
+  }
+}
