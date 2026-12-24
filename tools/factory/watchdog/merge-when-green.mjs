@@ -55,6 +55,8 @@ export function assess({ pr, head, gh = runGh }) {
   if (pull.head.sha !== head) return { state: 'stop', reason: `#${pr} moved to ${pull.head.sha} after the review of ${head}; review it and register again` };
   if (pull.base.ref !== BASE) return { state: 'stop', reason: `#${pr} targets ${pull.base.ref}, not ${BASE}` };
   if (pull.head.repo?.full_name !== REPO) return { state: 'stop', reason: `#${pr} comes from another repository` };
+  // The unattended worker's branches: a person merges those, after reading the exact commit.
+  if (/-factory$/iu.test(pull.head.ref ?? '')) return { state: 'stop', reason: `#${pr} was made by the unattended worker; a person merges it` };
   if (pull.draft) return { state: 'stop', reason: `#${pr} is a draft` };
   // Before the check is read: GitHub starts no pull_request run on a conflicting PR, so waiting for one would never end.
   if (pull.mergeable === false) return { state: 'stop', reason: `#${pr} conflicts with ${BASE}` };

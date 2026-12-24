@@ -79,6 +79,8 @@ export function evaluateGuard(input = {}, policy = {}) {
     if (pr?.base !== 'develop') hold('PR does not target develop');
     if (typeof pr?.headBranch !== 'string' || !pr.headBranch.startsWith('claude/') ||
         !nonempty(pr.headBranch.slice('claude/'.length))) hold('PR head branch is not a claude branch');
+    // The unattended worker's branches (BL-1238) look like the owner's own; a person merges those.
+    if (/-factory$/iu.test(pr?.headBranch ?? '')) hold('PR head branch is a factory branch, which only a person merges');
     if (pr?.draft !== false) hold('PR is draft or draft state is unknown');
     if (pr?.mergeable !== true) hold('PR is not mergeable or mergeability is unknown');
 
