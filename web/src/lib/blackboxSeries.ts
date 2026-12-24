@@ -5,6 +5,7 @@
  * A value that was not read is absent in the answer and stays absent here: a line breaks, it never drops to 0.
  */
 import { SERIES_BODY_CAP } from './binaryBody';
+import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
 
 export type SeriesUnit = 'pct' | 'bytes' | 'bytesPerSec' | 'ms' | 'sec' | 'perSec' | 'count';
@@ -35,7 +36,7 @@ export interface SeriesAnswer {
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
 }
-export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4' }
+export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean }
 
 /** An own property of a plain lookup table, never one inherited from Object (recorded text can say "constructor"). */
 export const own = <T>(rec: Record<string, T>, key: unknown): T | undefined => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);
@@ -48,9 +49,11 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 /** The SQL part of an answer when it is an object (every count read as a number, never a guess), else undefined. */
 function readSql(v: unknown): SeriesSql | undefined {
   if (!isObj(v)) return undefined;
+  const checks = readSqlCards(v.checks), cpuPoints = readCpuPoints(v.cpuPoints);
   return {
     files: num(v.files), samples: num(v.samples), missing: num(v.missing), dropped: num(v.dropped), corrupt: num(v.corrupt), torn: num(v.torn), truncated: num(v.truncated),
-    locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true
+    locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true,
+    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {})
   };
 }
 

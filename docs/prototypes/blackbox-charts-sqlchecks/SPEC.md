@@ -1,6 +1,6 @@
 # Charts: the new SQL Server readings
 
-Version 1. Status: draft, waiting for the owner's approval. Nothing is built from it yet.
+Version 1. Status: approved 2026-12-24 (owner message cmsg_01VVUHoHEyyvssnDwyqE3iAcPBq7vSabmcHt7Tna9Aprtu), decisions D-1 to D-4 as drafted. Built as BL-1330; contract `docs/prototypes/contracts/blackbox-charts-sqlchecks.md`.
 Prototype: `web/prototype/blackbox-charts-sqlchecks-PROTOTYPE.html`. Every number in it is made up.
 
 ## Baseline (today)

@@ -47,10 +47,11 @@ const (
 	queryStoreSource = "sys.query_store_runtime_stats AS rs JOIN sys.query_store_plan AS p ON p.plan_id = rs.plan_id JOIN sys.query_store_query AS q ON q.query_id = p.query_id"
 )
 
-const stmtQueryStoreDBs = setPrefix + `SELECT TOP 65 database_id, name
+// A database the login cannot open is listed last and only counted, so "no access" is told apart from "Query Store is on nowhere".
+const stmtQueryStoreDBs = setPrefix + `SELECT TOP 65 database_id, name, HAS_DBACCESS(name) AS qs_access
 FROM sys.databases
-WHERE state = 0 AND database_id > 4 AND is_query_store_on = 1 AND is_auto_close_on = 0 AND HAS_DBACCESS(name) = 1
-ORDER BY database_id /* unravis:bb:qsdbs */`
+WHERE state = 0 AND database_id > 4 AND is_query_store_on = 1 AND is_auto_close_on = 0
+ORDER BY HAS_DBACCESS(name) DESC, database_id /* unravis:bb:qsdbs */`
 
 // The permission list is the effective one (roles, groups and public included, denials taken out). A name outside the list, a NULL
 // name, an empty list or an unreadable flag all refuse the database.
@@ -215,7 +216,9 @@ type queryStoreRun struct {
 	nextRound time.Time
 	fails     int // discovery failures in a row
 	off       bool
-	back      map[uint32]queryStoreBackoff
+	// none: the last discovery found no database to read. shut: it found some with Query Store on, but the login can open none.
+	none, shut bool
+	back       map[uint32]queryStoreBackoff
 }
 
 // waiting says whether t is still ahead of now. A time further ahead than any delay in use was left by a clock that moved back.
@@ -271,7 +274,7 @@ func (r *Runner) tickQueryStore(parent context.Context, now time.Time) error {
 
 func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) {
 	run := &r.queryStore
-	dbs, more, err := queryStoreDatabases(ctx, r.q)
+	dbs, shut, more, err := queryStoreDatabases(ctx, r.q)
 	if err != nil {
 		if parent.Err() != nil {
 			return
@@ -293,6 +296,7 @@ func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) 
 	run.fails = 0
 	run.nextRound = now.Add(queryStoreRound)
 	run.queue = dbs
+	run.none, run.shut = len(dbs) == 0, len(dbs) == 0 && shut > 0
 	back := make(map[uint32]queryStoreBackoff, len(dbs)) // a database that is gone is forgotten
 	for _, db := range dbs {
 		if b, ok := run.back[db.id]; ok {
@@ -307,10 +311,10 @@ func (r *Runner) discoverQueryStore(ctx, parent context.Context, now time.Time) 
 
 // queryStoreDatabases runs the discovery statement on the main connection. The rows are read by hand, not through decodeRows, so no
 // output struct or column table ever has a place for a name.
-func queryStoreDatabases(ctx context.Context, q Queryer) (dbs []queryStoreDB, more bool, err error) {
+func queryStoreDatabases(ctx context.Context, q Queryer) (dbs []queryStoreDB, shut int, more bool, err error) {
 	rows, err := Query(ctx, q, stmtQueryStoreDBs, quickLimit)
 	if err != nil {
-		return nil, false, err
+		return nil, 0, false, err
 	}
 	if len(rows) > CapQueryStoreDBs {
 		rows, more = rows[:CapQueryStoreDBs], true
@@ -319,11 +323,15 @@ func queryStoreDatabases(ctx context.Context, q Queryer) (dbs []queryStoreDB, mo
 		id, ok := ceilingFlag(row["database_id"])
 		name, okName := ceilingName(row["name"])
 		if !ok || !okName || id < queryStoreMinDB || id > queryStoreMaxDB {
-			return nil, false, errQueryStoreRow
+			return nil, 0, false, errQueryStoreRow
+		}
+		if access, known := ceilingFlag(row["qs_access"]); !known || access != 1 {
+			shut++ // the name is not kept
+			continue
 		}
 		dbs = append(dbs, queryStoreDB{id: uint32(id), name: name})
 	}
-	return dbs, more, nil
+	return dbs, shut, more, nil
 }
 
 func (r *Runner) visitQueryStore(ctx, parent context.Context, db queryStoreDB, now time.Time) error {

@@ -86,6 +86,9 @@ type bbSeriesBody struct {
 	// sub-selector: sqlDmv.memory, sqlDmv.pressure and so on (blackbox.SQLExtraSelectors). The screen never sets it, so its answer is the
 	// same as before; the command line, the AI tools and Code mode do (GAP-10).
 	SQLGroups []string `json:"sqlGroups,omitempty"`
+	// SQLChecks asks for the five SQL Server cards in sql.checks (blackbox.SQLCheckCards): the latest reading of each check and what it
+	// means, or why there is none. It adds no line to the answer.
+	SQLChecks bool `json:"sqlChecks,omitempty"`
 	// Shape is "" (the points are [t, avg, lo, hi]) or "m4" (the points are
 	// [t, avg, lo, hi, first, last]).
 	Shape string `json:"shape"`
@@ -892,7 +895,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	if rep.CoveredFrom.After(sqlWin.Start) {
 		sqlWin.Start = rep.CoveredFrom
 	}
-	sqlRead := b.readSQLSamples(r.Context(), e, sqlWin, body.SQLGroups)
+	sqlRead := b.readSQLSamples(r.Context(), e, sqlWin, body.SQLGroups, body.SQLChecks)
 	m4, bound := body.Shape == "m4", body.Width > 0 || body.Shape == "m4"
 	stateOf := func(rp blackbox.ReadReport) blackbox.StateInfo {
 		return blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
@@ -905,6 +908,15 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.Rows {
 		ans.Rows = buildBBRows(samples, win)
+	}
+	if body.SQLChecks && ans.SQL != nil {
+		var sqlNow blackbox.SQLStatus
+		if rd.Status != nil && b.now().Sub(win.End) < bbSQLStatusIsNow {
+			sqlNow = rd.Status.SQL
+		}
+		if ans.SQL.Checks = bbSQLCheckCards(sqlRead, sqlNow); ans.SQL.Checks != nil {
+			ans.SQL.CPUPoints = blackbox.SQLCPUPoints(sqlRead.Cards, win.Start, time.Duration(ans.BucketSeconds)*time.Second)
+		}
 	}
 	covered := rep.CoveredFrom.UTC()
 	// SQL has its own limits, newest first: when they stopped it, the answer is complete only from its oldest sample.

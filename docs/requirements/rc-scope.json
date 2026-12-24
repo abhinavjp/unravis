@@ -3809,5 +3809,24 @@
     "reason": "from rc.103: rolled at the rc.103 freeze on 2026-12-24, not merged then"
    }
   ]
+ },
+ "rc.104": {
+  "items": [
+   {
+    "id": "BL-1330",
+    "title": "Charts shows the new SQL Server readings as five cards, and says why a reading is missing",
+    "owner": "Blackbox charts",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcPBq7vSabmcHt7Tna9Aprtu",
+    "approvedWords": "Approved",
+    "markers": [
+     "Slowest query plans (Query Store)",
+     "Consistency checks and damaged pages",
+     "The recorder may not read this",
+     "bb-sqlstate-"
+    ],
+    "note": "Verified in a SQL Server 2022 Linux container; NOT live-verified on a Windows recorder."
+   }
+  ],
+  "deferrals": []
  }
 }
