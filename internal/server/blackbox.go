@@ -22,6 +22,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/correlate"
 	"api-audit-explorer/internal/discover"
 	"api-audit-explorer/internal/discover/configparse"
 	"api-audit-explorer/internal/investigate"
@@ -2124,77 +2125,6 @@ type hostRead struct {
 	State  blackbox.StateInfo
 }
 
-func hostSamples(in []blackbox.Sample) []investigate.HostSample {
-	out := make([]investigate.HostSample, 0, len(in))
-	var carried []investigate.HostEvent // events of a skipped round, handed to the next kept sample (each keeps its own time)
-	for _, s := range in {
-		// A round whose host read was slow holds no host reading. Leaving it out lets the host lane see the hole (and call it a gap),
-		// instead of a recording that looks whole and says "the host was quiet" about minutes nobody read.
-		if s.HostSkipped() {
-			carried = append(carried, hostEvents(s)...)
-			continue
-		}
-		hs := investigate.HostSample{T: s.T.UTC()}
-		hs.Events = append(carried, hostEvents(s)...)
-		carried = nil
-		if s.DiskCPU != nil && s.DiskCPU.CPU != nil && s.DiskCPU.CPU.MaxCorePct != nil {
-			v := *s.DiskCPU.CPU.MaxCorePct
-			hs.MaxCorePct = &v
-		}
-		if s.HTTP != nil {
-			for _, p := range s.HTTP.Pools {
-				if p.Recycles == nil || p.Pool == "" {
-					continue // missing stays missing, never 0
-				}
-				if hs.PoolRecycles == nil {
-					hs.PoolRecycles = map[string]float64{}
-				}
-				hs.PoolRecycles[strings.ToLower(p.Pool)] = *p.Recycles
-			}
-		}
-		if s.CPU != nil {
-			v := *s.CPU
-			hs.CPU = &v
-		}
-		if s.DiskMs != nil {
-			v := *s.DiskMs
-			hs.DiskMs = &v
-		}
-		for _, p := range s.Procs {
-			hp := investigate.HostProc{Name: p.Name}
-			if p.CPUPct != nil {
-				v := *p.CPUPct
-				hp.CPUPct = &v
-			}
-			hs.Procs = append(hs.Procs, hp)
-		}
-		out = append(out, hs)
-	}
-	if len(carried) > 0 && len(out) > 0 {
-		last := &out[len(out)-1]
-		last.Events = append(last.Events, carried...)
-	} else if len(carried) > 0 {
-		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
-		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
-		out = append(out, investigate.HostSample{Events: carried})
-	}
-	return out
-}
-
-// hostEvents is the event-log counts of one sample for the host lane (review R-08): provider name and code from the
-// recorder's fixed table, the id, the count and its time.
-func hostEvents(s blackbox.Sample) []investigate.HostEvent {
-	if s.Events == nil || len(s.Events.Events) == 0 {
-		return nil
-	}
-	out := make([]investigate.HostEvent, 0, len(s.Events.Events))
-	for _, e := range s.Events.Events {
-		out = append(out, investigate.HostEvent{Provider: blackbox.EventProviderName(e.Provider), Code: e.Provider, ID: e.EventID,
-			Count: float64(e.Count), T: e.T.UTC(), StorageDriver: e.Channel == 1 && blackbox.EventProviderIsStorageDriver(e.Provider)})
-	}
-	return out
-}
-
 func addNames(dst []string, src []string) []string {
 	for _, n := range src {
 		dup := false
@@ -2219,13 +2149,7 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 	if err != nil {
 		return hostRead{}, err
 	}
-	hi := investigate.HostInput{Name: rd.Manifest.Name, IntervalSeconds: rd.Manifest.CadenceSeconds(), Samples: hostSamples(kept)}
-	if rd.Manifest.FirstSample != nil {
-		hi.First = rd.Manifest.FirstSample.UTC()
-	}
-	if rd.Manifest.LastSample != nil {
-		hi.Last = rd.Manifest.LastSample.UTC()
-	}
+	hi := correlate.HostInput(rd.Manifest, kept)
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep})
 	return hostRead{Input: hi, Report: rep, State: b.savedState(e, state, rd.Manifest.LastSample)}, nil
 }
@@ -2300,14 +2224,7 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 		rep.OmittedFiles += r.OmittedFiles
 		rep.Limited = rep.Limited || r.Limited
 	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].T.Before(all[j].T) })
-	kept := all[:0]
-	for i, s := range all {
-		if i > 0 && s.T.Equal(all[i-1].T) && s.Run == all[i-1].Run {
-			continue
-		}
-		kept = append(kept, s)
-	}
+	kept := correlate.SortUnique(all)
 	rep.Samples = len(kept) + skipped
 	return rd, kept, rep, nil
 }

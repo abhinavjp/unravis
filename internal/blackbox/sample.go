@@ -108,6 +108,12 @@ type Sample struct {
 	// Services is the state of the watched Windows services this round: names, states, change times, restart counts and
 	// exit codes only (BL-1008, services_model.go).
 	Services *ServicesGroup `json:"services,omitempty"`
+	// HTTPErr counts the requests HTTP.sys refused or dropped itself since the reading before (BL-798, httperr.go).
+	HTTPErr *HTTPErrGroup `json:"httpErr,omitempty"`
+	// NetCore is the runtime counters of each watched .NET program (BL-799, netcore.go).
+	NetCore *NetCoreGroup `json:"netCore,omitempty"`
+	// IISSites is the Web Service counters of each IIS site (row 71, iissites.go).
+	IISSites *IISSitesGroup `json:"iisSites,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
 	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed

@@ -334,11 +334,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
 	},
 	"cases_show": {
-		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state; only when named in sections, the checklist and the written theories of the case (text the person typed, secrets masked; records backing a theory are counted, never listed). A case whose own key is locked answers locked and no data.",
 		Needs:   []string{"app", "cases"},
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","sections":["imports","environments"]}`,
-		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags or imported files (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
-		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags, imported files or checklist lines and 100 theories (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, the records behind a theory, import content, retry lists and query text"},
 	},
 	"cases_lanes": {
 		Summary: "Read the lanes under the Tracing paper of one case (API requests, database, web server) as the screen builds them: the state of each, how many events were counted in the window, and when a lane is empty or only partly read one plain sentence saying why (a file never imported or set aside, left out by the 8-source cap, a time zone rule not confirmed, files outside the window, a read that ran out of time). Answers: my IIS file is loaded, why is there no lane? With no window the hour before now is read, as the screen does. Reads live audit sources like the screen; writes nothing to the case.",
@@ -417,12 +417,12 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
 	},
 	"logs_list": {
-		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
 		Needs:   []string{"ops"},
 		Example: `{}`,
 	},
 	"logs_tail": {
-		Summary: "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+		Summary: "Read the newest lines of one Unravis log (app, crash, setup, blackbox or factory), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
 		Needs:   []string{"ops"},
 		Example: `{"kind":"app","lines":100,"level":"warn"}`,
 		Refuses: []string{"a path, a file name or a pattern (a log is named by its kind and a file by its number)", "the administrator-only logs"},
@@ -493,6 +493,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis ops history --from 2026-12-11T15:00:00Z --to 2026-12-11T17:00:00Z --collector cpu --json",
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 rows a page; follow history.page.nextCursor with --cursor", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "SQL statement text (the qtext collector is restricted)", "recorded text values (left out of the rows)"},
+	},
+	"ops suspects": {
+		NoApp:   true,
+		Example: "unravis ops suspects --from 2026-12-06T09:00:00Z --to 2026-12-06T09:30:00Z --json",
+		Limits:  []string{"incident and comparison window of at most 6 hours each, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the read, exit 7, and nothing is ruled out from the cut part"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "names written by the server (processes, pools, services) without --include-text"},
 	},
 	"ops case list": {
 		NoApp:   true,
@@ -808,7 +814,7 @@ var cmdDocs = map[string]cmdDoc{
 	"cases show": {
 		Needs:   []string{"cases"},
 		Example: "unravis cases show <case-id> --section imports --section environments -o json",
-		Refuses: []string{"key text, folder paths, file hashes, supplied text and ledger text"},
+		Refuses: []string{"key text, folder paths, file hashes and the records behind a theory"},
 	},
 	"cases lanes": {
 		Needs:   []string{"cases"},

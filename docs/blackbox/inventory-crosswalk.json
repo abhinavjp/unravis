@@ -423,13 +423,13 @@
     "70": {
       "name": "HTTPERR log counts",
       "matrix": [
-        "planned:70"
+        "group:httpErr"
       ]
     },
     "71": {
-      "name": "IIS per-site web service counters",
+      "name": "IIS per-site web service counters `web.iissites`",
       "matrix": [
-        "planned:71"
+        "group:iisSites"
       ]
     },
     "72": {
@@ -439,9 +439,9 @@
       ]
     },
     "73": {
-      "name": ".NET Core and ASP.NET Core counters",
+      "name": ".NET Core and ASP.NET Core counters `proc.netcore`",
       "matrix": [
-        "planned:73"
+        "group:netCore"
       ]
     },
     "74": {
@@ -528,7 +528,7 @@
     "88": {
       "name": "Service state each reading",
       "matrix": [
-        "planned:88"
+        "group:services"
       ]
     },
     "89": {

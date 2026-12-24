@@ -188,6 +188,21 @@ try {
     Assert-That 'malformed line: smoke fails' ($r.Code -ne 0) "(exit $($r.Code))"
     Assert-That 'malformed line: says so' ($r.Log -match 'Malformed SHA256SUMS\.txt line') $r.Log
 
+    # 6b. The app is gone, not only told to go, before the uninstall starts (rc.100 stopped on this race).
+    $smokeAst = [System.Management.Automation.Language.Parser]::ParseFile($smokeScript, [ref]$null, [ref]$null)
+    $stopApp = $smokeAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Stop-SmokeApp' }, $true)
+    . ([scriptblock]::Create($stopApp.Extent.Text))
+    $child = Start-Process -FilePath $hostExe -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 120' -PassThru -WindowStyle Hidden
+    Stop-SmokeApp $child
+    Assert-That 'stop app: the process has exited when it returns' ($child.HasExited -and -not (Get-Process -Id $child.Id -ErrorAction SilentlyContinue))
+    $stuck = [pscustomobject]@{ Id = 0; HasExited = $true }
+    $stuck | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $false }
+    $said = ''
+    try { Stop-SmokeApp $stuck -TimeoutSeconds 1 } catch { $said = $_.Exception.Message }
+    Assert-That 'stop app: a process that will not go is a failure' ($said -match 'was still running 1 seconds after') $said
+    $smokeText = Get-Content -LiteralPath $smokeScript -Raw
+    Assert-That 'stop app: the smoke test uses it before the uninstall' ($smokeText -match '(?s)try \{ Stop-SmokeApp \$proc \} catch \{.*if \(\$startFault\) \{ throw \$startFault \}.*Uninstalling silently')
+
     # 7. The file New-Sha256Sums.ps1 writes: one lower-case hash, two spaces and a bare name per line, LF endings, no byte order mark.
     $dir = New-AssetFolder 'format'
     $bytes = [System.IO.File]::ReadAllBytes((Join-Path $dir 'SHA256SUMS.txt'))
@@ -365,6 +380,15 @@ try {
     & $setFake 2 '{}' 'bad base ref'
     $v = Get-CompletenessVerdict $cvRoot
     Assert-That 'completeness: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'bad base ref' -and $v.Message -match 'fail closed') $v.Message
+    # The notes step asks only the rules that need no test run; promotion and release always run the tests.
+    Set-Content -LiteralPath $fake -Encoding utf8 -Value "const a=process.argv.slice(2).join(' ');process.stdout.write(JSON.stringify({questions:[{id:'args',question:a,close:'-'}]}));process.exit(1);"
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: the static check judges the named commit and runs no tests' ($v.Ok -eq $false -and $v.Message -match '--mode release --json --static --head abc123 --root ' -and $v.Message -notmatch '--run-tests') $v.Message
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: the release verdict always runs the tests' ($v.Message -match '--mode release --json --run-tests --root ' -and $v.Message -notmatch '--static') $v.Message
+    & $setFake 2 '{}' 'bad base ref'
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: a static check that cannot run is not ok' ($v.Ok -eq $false -and $v.Message -match 'exit 2') $v.Message
     $v = Get-CompletenessVerdict $cvRoot 'no-such-node-command-for-selftest'
     Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
     $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
@@ -384,7 +408,7 @@ try {
     finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
     foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
-        $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
+        $hit = switch ($f) { 'Invoke-RcSlot.ps1' { $text -match 'PromoteCompletenessExit' } 'Prepare-WhatsNew.ps1' { $text -match 'Invoke-CompletenessCheck \$repoRoot -StaticHead \$baseSha' } default { $text -match 'Get-CompletenessVerdict' -and $text -notmatch '-StaticHead' } }
         Assert-That "completeness: $f is wired" $hit
     }
 }
@@ -854,6 +878,12 @@ try {
     Assert-That 'preflight: markers-sources timeout exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
     $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
     Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
+
+    # The first run ran out of time, the second answered: the answer counts.
+    Set-Content -LiteralPath $msScript -Value "import fs from 'node:fs'; if (!fs.existsSync(process.argv[1] + '.once')) { fs.writeFileSync(process.argv[1] + '.once', ''); setTimeout(() => {}, 20000); } else process.exit(2);" -Encoding utf8
+    $againOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -TimeoutSeconds 2 -Json 2>&1 | Out-String)
+    $againGate = ($againOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: a check that ran out of time once is asked again, with a longer limit' ($againGate.Status -eq 'FAIL' -and $againGate.Detail -match 'exit 2' -and $againGate.Detail -notmatch 'timed out') $againGate.Detail
 
     # 8. Release lock free + -LockId
     $lockDataDir = Join-Path $pfRoot 'release-data'

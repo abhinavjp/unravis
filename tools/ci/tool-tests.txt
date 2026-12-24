@@ -144,6 +144,7 @@ node tools/blackbox/build-reliability-explorer.mjs --check
 node --test tools/blackbox/test-build-reliability-explorer.mjs
 node tools/blackbox/build-collections-status.mjs --check
 node --test tools/blackbox/test-build-collections-status.mjs
+node --test tools/blackbox/test-coverage-status.mjs
 node tools/instant/test-bench.mjs
 @8 node tools/instant/nodetests/test-memo.mjs
 @1 node tools/instant/test-instant.mjs
@@ -173,6 +174,8 @@ node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
 @60 node --test tools/factory/test-claims.mjs
 node tools/factory/conduct/test-hourly-report.mjs
+node --test tools/factory/conduct/test-delivery.mjs
+node --test tools/factory/conduct/test-pr-urgency.mjs
 node tools/factory/conduct/test-headline.mjs
 node tools/ci/test-instruction-pointers.mjs
 node tools/ci/test-real-build-journeys.mjs
@@ -188,3 +191,9 @@ node tools/ci/test-real-build-journeys.mjs
 node tools/factory/isolation/test-isolation.mjs
 @3 node tools/completeness/test-build-tags.mjs
 @55 node --test tools/ci/test-heavy-slot.mjs
+@10 node --test tools/ci/test-update-live-ci-agent.mjs
+node --test tools/factory/test-priority.mjs
+node --test tools/ci/test-check-scope-own.mjs
+node --test tools/release/test-promote-state.mjs
+@30 node --test tools/factory/watchdog/test-promote-recovery.mjs
+node --test tools/ci/test-check-new-ids.mjs

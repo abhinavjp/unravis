@@ -16,6 +16,8 @@ export { RC_SLOT_TASK };
 export const AGE_LIMIT = 12 * 60 * MINUTE;
 export const PACKET_LIMIT = 4 * 60 * MINUTE;
 export const REPEAT_LIMIT = 3;
+// The slot runs every two hours; half an hour more is a late start, not a missed one.
+export const SLOT_OVERDUE = 150 * MINUTE;
 export const START_COOLDOWN = 20 * MINUTE;
 // 24, not 8: on 22 Dec 2026 seven starts were used by noon while develop was busy, and the next morning a failed slot was not started again
 // for the green commit that fixed it. A start only runs the slot's own checks (minutes when nothing is due); the 20 min cooldown still spaces them.
@@ -174,7 +176,7 @@ export function rcPackets(packetsDir, jobsDir) {
     const stuck = steps.find((s) => s.status === 'escalated');
     const at = stuck ?? steps.find((s) => s.status !== 'done') ?? steps.at(-1);
     out.push({
-      id, version: String(packet.rcCadence.version ?? ''), step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
+      id, version: String(packet.rcCadence.version ?? ''), sha: packet.rcCadence.sha ?? null, step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
       stopped: fs.existsSync(path.join(dir, 'stop')), completed: Boolean(progress?.completedAt), frozenAt,
       supersededAt: progress?.supersededAt ? time(progress.supersededAt) : null,
       lastProgress: Math.max(0, ...times.filter((t) => t !== null)) || null,
@@ -198,9 +200,25 @@ function causeOf({ slot, auto, stopped }) {
   if (!auto) return { cause: 'approval-dependent', next: 'Automatic rc is OFF (rc-auto.json does not say enabled: true). The owner decides: set it on in %LOCALAPPDATA%\\Unravis\\rcslot\\rc-auto.json, or accept that releases are manual.' };
   if (stopped) return { cause: 'approval-dependent', next: `${stopped}: the owner lifts it (the factory never lifts a hold or stop).` };
   const reason = String(s?.reason ?? '');
-  if (/needs a person|escalated/iu.test(reason)) return { cause: 'permanent', next: 'An rc packet escalated after a step ended in an unknown state. A person reads node tools/factory/watchdog/packet.mjs status <packet> and decides retry or supersede (a mutating step is never re-run by itself).' };
+  if (/needs a person|escalated/iu.test(reason)) return { cause: 'permanent', next: 'An rc packet escalated after a step ended in an unknown state. A person reads node tools/factory/watchdog/packet.mjs status <packet> and decides retry or supersede (a stopped promote is first looked up on GitHub and continued by the factory itself; it is here because that was not safe or its limit was reached).' };
   if (s?.outcome === 'failed') return { cause: 'recoverable', next: 'Read the failing gate in rc-slot.log and last-output.txt, repair it by pull request; the slot reruns by itself on the next green develop commit (this watchdog starts it once per new commit).' };
   return { cause: 'transient', next: 'No action: the slot is waiting on a gate (green CI, notes pull request, release lock). If this episode does not clear within a day it is a permanent fault: read rc-slot.log.' };
+}
+
+// The slot's last words name a packet that "needs a person", but the packet went on after that (BL-1302 continues a stopped promote by itself).
+// Only the slot writes status.json, so its verdict stays there until the next slot run, up to two hours later (BL-1305).
+// live: the packet is still working and the slot is not overdue, so nobody has to act. Otherwise the verdict is only out of date: the packet ended
+// or stands still, or the slot has not run when it should have, and somebody must look.
+export function wentOn(slot, packets, now) {
+  const s = slot.status;
+  if (s?.outcome !== 'failed' || !/needs a person|escalated/iu.test(String(s.reason ?? ''))) return null;
+  const p = packets.find((x) => String(s.reason).includes(`rc packet ${x.id} `));
+  const at = time(s.at);
+  if (!p || p.stopped || at === null || p.lastProgress === null || p.lastProgress <= at) return null;
+  const ended = p.completed || p.supersededAt !== null;
+  if (!ended && p.status === 'escalated') return null;
+  const state = p.completed ? 'complete' : p.supersededAt !== null ? 'superseded' : `at step ${p.step} (${p.status})`;
+  return { id: p.id, state, live: !ended && now - at <= SLOT_OVERDUE && now - p.lastProgress <= PACKET_LIMIT };
 }
 
 export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, slotRunning = false, known = {} }) {
@@ -215,10 +233,10 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
   });
   const f = facts ? await facts() : null;
   const s = slot.status;
-  const slotEvidence = s ? `${slot.file}: outcome ${one(s.outcome, 20)} at ${one(s.at, 30)}${s.repeats > 1 ? `, unchanged since ${one(s.since, 30)}, ${s.repeats} slots` : ''}: ${one(s.reason)}` : `${slot.file} is missing or unreadable`;
-  const next = causeOf({ slot, auto, stopped });
-
   const packets = rcPackets(packetsDir, jobsDir);
+  const went = auto && !stopped ? wentOn(slot, packets, now) : null;
+  const slotEvidence = went ? `the rc slot said at ${one(s.at, 30)} that rc packet ${went.id} needs a person; the packet went on after that and is now ${went.state}${went.live ? '' : '; the slot has not run since'}` : s ? `${slot.file}: outcome ${one(s.outcome, 20)} at ${one(s.at, 30)}${s.repeats > 1 ? `, unchanged since ${one(s.since, 30)}, ${s.repeats} slots` : ''}: ${one(s.reason)}` : `${slot.file} is missing or unreadable`;
+  const next = went && !went.live ? { cause: 'recoverable', next: `The release slot has not run since rc packet ${went.id} went on. Check that the task "${RC_SLOT_TASK}" is enabled and runs every two hours, read rc-slot.log, and start it if it did not run. For the packet: node tools/factory/watchdog/packet.mjs status ${went.id}.` } : went ? { cause: 'transient', next: `No action: the factory continued rc packet ${went.id} by itself. If this episode does not clear within a day, read node tools/factory/watchdog/packet.mjs status ${went.id}.` } : causeOf({ slot, auto, stopped });
   const open = openOf(packets);
   const moving = open.some((p) => p.lastProgress !== null && now - p.lastProgress <= PACKET_LIMIT);
   const designedSkip = DESIGNED_SKIP.test(String(s?.reason ?? ''));
@@ -233,15 +251,15 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
     if (age > AGE_LIMIT && waiting > 0 && !quiet && !designedSkip) {
       row('rcstall:age', { name: f.tag }, [
         `product work has waited ${hours(age)} h since ${f.tag} (limit ${hours(AGE_LIMIT)} h; tag cut ${hours(now - f.tagAt)} h ago): origin/develop holds ${waiting} product file(s), e.g. ${f.developProducts.slice(0, 3).join(', ')}`,
-        slotEvidence, ...(slot.logLine ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);
+        slotEvidence, ...(slot.logLine && !went?.live ? [`${path.join(rcslotDir, 'rc-slot.log')} last line: ${one(slot.logLine, 260)}`] : [])], next.next, next.cause);
     }
-    if (s && Number(s.repeats) >= REPEAT_LIMIT && !designedSkip && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
+    if (s && !went?.live && Number(s.repeats) >= REPEAT_LIMIT && !designedSkip && (s.outcome === 'failed' || (s.outcome === 'skipped' && waiting > 0))) {
       row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence, `${waiting} product file(s) wait since ${f.tag}`], next.next, next.cause);
     }
   } else {
     unknown.push('unknown: release facts (git, gh) unavailable');
     // Without git the failed-repeat fact is still the slot's own file.
-    if (s && Number(s.repeats) >= REPEAT_LIMIT && s.outcome === 'failed') row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence], next.next, next.cause);
+    if (s && !went?.live && Number(s.repeats) >= REPEAT_LIMIT && s.outcome === 'failed') row('rcstall:repeat', { name: 'rc slot' }, [slotEvidence], next.next, next.cause);
   }
 
   for (const p of open) {
@@ -250,7 +268,7 @@ export async function detectReleaseStall({ rcslotDir, packetsDir, jobsDir, ciSto
       row(`rcstall:packet:${p.id}`, { id: p.id }, [
         `rc packet ${p.id} (${p.version}) step ${p.step} is ${p.status}; no progress (progress.json, job heartbeat, log) for ${hours(now - p.lastProgress)} h (limit ${hours(PACKET_LIMIT)} h)`,
         `reason: ${one(p.reason)}`], escalated
-        ? `node tools/factory/watchdog/packet.mjs status ${p.id}; a person decides retry (a refused promote is superseded by the factory itself) or stop. A mutating step is never re-run by itself.`
+        ? `node tools/factory/watchdog/packet.mjs status ${p.id}; a person decides retry (a refused promote is superseded by the factory itself) or stop. The factory continues a stopped promote by itself when GitHub shows that is safe; this one was not, or its limit was reached.`
         : `node tools/factory/watchdog/packet.mjs status ${p.id}; the packet's own step is not moving: read the step's job log.`, escalated ? 'permanent' : 'recoverable');
     }
   }
@@ -273,6 +291,13 @@ export function readTriggerState(file) {
 
 // First lines Invoke-RcSlot.ps1 writes when a tool gave no usable answer. A gate that refused never starts like this.
 const TOOL_FAILED = /^(?:rolling scope could not run|gh (?:run|pr) list gave unreadable output)/u;
+// The promote check's table when every row that failed only ran out of time ("<check> | FAIL | timed out after 120 s on a busy machine").
+const TIMED_OUT_ROW = /\| FAIL \| timed out after \d+ s on a busy machine/gu;
+export function toolFailed(reason) {
+  const line = String(reason ?? '').split('\n')[0];
+  if (TOOL_FAILED.test(line)) return true;
+  return line.startsWith('promote check: ') && (line.match(TIMED_OUT_ROW)?.length ?? 0) > 0 && line.match(TIMED_OUT_ROW).length === line.match(/\| FAIL\b/gu).length;
+}
 
 // Decides whether to start the slot now. Pure with respect to the machine: every read is a parameter.
 export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, now, facts, taskState, lockHeld, trigger }) {
@@ -310,7 +335,7 @@ export async function planSlotStart({ rcslotDir, packetsDir, jobsDir, ciStore, n
   }
   // 3. the slot's own tool broke (no answer, so nothing was refused): one more try per commit (per 24 h when no commit was read), after the
   // cooldown. Judged on the recorded starts, not the last key: two failures taking turns would otherwise make each other look new.
-  if (status?.outcome === 'failed' && TOOL_FAILED.test(String(status.reason ?? '').split('\n')[0]) && lastRun && now - lastRun >= START_COOLDOWN) {
+  if (status?.outcome === 'failed' && toolFailed(status.reason) && lastRun && now - lastRun >= START_COOLDOWN) {
     const key = status.gSha || 'no commit';
     if (!trigger.starts.some((x) => x.reason === 'tool-failed' && x.key === key && (status.gSha || now - x.at < DAY))) return { start: true, reason: 'tool-failed', key };
   }

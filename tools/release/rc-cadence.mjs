@@ -12,6 +12,8 @@
 //   node tools/release/rc-cadence.mjs promote  --sha <G> [--repo o/n]                Promote-Develop.ps1 -UpTo <G>; refuses (exit 7, nothing changed) without a pass for exactly G
 //   node tools/release/rc-cadence.mjs release  --sha <G> --version <V> [--repo o/n]  Release.ps1 -Channel rc -Version <V> -Yes
 //   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
+// Asked by the factory about a promote step that stopped (read only, one JSON line; promote-state.mjs):
+//   node tools/release/rc-cadence.mjs promote-state --sha <G> --tag <vV> [--repo o/n]
 // Every step also takes --tree <dir> (the frozen work tree; default: the current folder, which is what the packet's cwd is). The packet declares
 // tooling: 'runtime', so the factory runs THIS script from its own current checkout while the frozen tree is only the content: gates and
 // promote's pass check run the current gate runner, and a repair merged after the freeze reaches a frozen packet. Release.ps1 and the
@@ -27,6 +29,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { masterContains, promoteState } from './promote-state.mjs';
 
 export const DEFAULT_REPO = 'abhinavjp/unravis';
 export const REQUESTER = 'rc-cadence';
@@ -101,10 +104,11 @@ export function buildPacket({ sha, previous, releaseOnly = false, workTree, repo
   // a transient failure is an ordinary bounded retry (3 tries, 5/15/45 minutes), not a supersede or a person. Exit 7 is retried too (it also
   // means "the check could not run") and only the LAST try supersedes the packet. promote below still runs every gate and also demands this pass.
   if (!releaseOnly) steps.push({ name: 'gates', needs: 'machine', command: node('gates', '--sha', sha, '--repo', repo), maxAttempts: 3, timeoutMinutes: 150, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
-  // Merges into master: never run twice by the factory (mutates). A cut-off or an unknown end waits for a person. A pre-mutation refusal (exit 7,
+  // Merges into master (mutates): one attempt, and any other end is looked at on GitHub first (promote-state), then continued a bounded number
+  // of times, refrozen, or left to a person (BL-1302, watchdog/lib/promote-recovery.mjs). A pre-mutation refusal (exit 7,
   // refusalExitCodes) changed nothing: the packet is superseded and the next slot freezes a fresh one at the newest green develop commit.
   if (!releaseOnly) steps.push({ name: 'promote', needs: 'machine', mutates: true, command: node('promote', '--sha', sha, '--repo', repo), maxAttempts: 1, timeoutMinutes: 240, refusalExitCodes: [...PROMOTE_PRE_MUTATION_EXITS] });
-  // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9),
+  // Not "mutates": the wrapper is safe to run again. A published rc is left alone, a stopped or withdrawn one is a person's (exit 9; a Preflight stop runs once more),
   // and otherwise Release.ps1 continues its own unfinished run under its own locks. Two attempts at most: a cut-off resumes once.
   steps.push({ name: 'release', needs: 'machine', command: node('release', '--sha', sha, '--version', version, '--repo', repo), maxAttempts: 2, timeoutMinutes: 360 });
   steps.push({ name: 'verify', needs: 'machine', command: node('verify', '--sha', sha, '--version', version, '--previous', previous, '--repo', repo), maxAttempts: 2, timeoutMinutes: 10 });
@@ -156,6 +160,7 @@ const FLAGS = {
   snapshot: { values: ['--sha', '--tree'], switches: [] },
   gates: { values: ['--sha', '--repo', '--tree'], switches: [] },
   promote: { values: ['--sha', '--repo', '--tree'], switches: [] },
+  'promote-state': { values: ['--sha', '--tag', '--repo', '--tree'], switches: [] },
   release: { values: ['--sha', '--version', '--repo', '--tree'], switches: [] },
   verify: { values: ['--sha', '--version', '--previous', '--repo', '--tree'], switches: [] },
 };
@@ -179,6 +184,7 @@ export function parseArgs(argv) {
   opts.repo = repo;
   if (spec.values.includes('--sha') && !SHA.test(opts['--sha'] ?? '')) throw new Usage('--sha must be a full 40-character lowercase commit id');
   if (spec.values.includes('--version') && verb !== 'plan' && !RC_VERSION.test(opts['--version'] ?? '')) throw new Usage('--version must be X.Y.Z-rc.N');
+  if (spec.values.includes('--tag') && !TAG.test(opts['--tag'] ?? '')) throw new Usage('--tag must be a release tag like v0.1.0-rc.97');
   if (opts['--tree'] !== undefined && (!path.isAbsolute(opts['--tree']) || !fs.existsSync(opts['--tree']))) throw new Usage('--tree must be an existing absolute folder');
   if (['plan', 'freeze', 'verify', 'refused'].includes(verb) && !TAG.test(opts['--previous'] ?? '')) throw new Usage('--previous must be a release tag like v0.1.0-rc.96');
   return opts;
@@ -225,7 +231,18 @@ export function realDeps({ cwd = process.cwd(), env = process.env } = {}) {
       fs.renameSync(`${file}.tmp`, file);
     },
     now: () => Date.now(),
+    sleep: (ms) => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); },
+    // True only for the first record of this version and commit ('wx' fails when the file is there).
+    recordPreflightRerun: (record) => {
+      const file = path.join(path.dirname(gatePassFile(record.sha, env)), `preflight-rerun-${record.version}-${record.sha}.json`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      try { fs.writeFileSync(file, `${JSON.stringify(record, null, 2)}\n`, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+    },
     readState: () => readJson(path.join(releaseDataDir(env), 'state.json')),
+    // null when it cannot be read or one line is not JSON: then nothing may be concluded from it.
+    readAudit: () => {
+      try { return fs.readFileSync(path.join(releaseDataDir(env), 'audit.jsonl'), 'utf8').split(/\r?\n/u).filter((l) => l.trim()).map((l) => JSON.parse(l)); } catch { return null; }
+    },
     log: (line) => process.stdout.write(`${line}\n`),
   };
 }
@@ -283,6 +300,8 @@ export function stepPromote(opts, deps) {
   const sha = opts['--sha'];
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
+  // A run that was cut off after its merge: the promotion is done, whatever the age of the gate pass is by now. Unknown (null) goes on as usual.
+  if (masterContains({ sha, repo: opts.repo }, deps.gh) === true) { deps.log(`promote: master already contains ${sha}; nothing left to do`); return 0; }
   // No promotion without a pass for exactly this commit and tree (the gates step records it). A missing, stale or other-commit pass is a refusal
   // BEFORE any change (exit 7): the packet is superseded and a fresh one runs the gates. Promote-Develop.ps1 below still runs every gate itself
   // (a pass on the same tree is remembered by its own cache, not skipped), so this is an addition to the gates, never a replacement.
@@ -304,12 +323,94 @@ function stoppedBeforeThisCandidate(state, sha, deps) {
   return true;
 }
 
+// The only Preflight stops a machine may run again: plainly transient ones, matched whole. Everything else (who signed or pushed something,
+// a tag elsewhere, a failed gate table, a new or changed message) is a person's, so an unknown reason is never run again.
+const NETWORK_STOP = /^git (?:fetch of origin\/\S+ failed|could not ask GitHub whether the tag \S+ exists) \(network\?\)[.,]/u;
+export function transientPreflightStop(reason) {
+  const text = String(reason ?? '').trim();
+  if (NETWORK_STOP.test(text)) return true;
+  // Completeness: every open question must be a test that ran into its own time limit, not one that failed or is missing.
+  const open = /^Completeness check: (\d+) open question\(s\)\./u.exec(text);
+  if (!open) return false;
+  const whys = text.split(/\sWhy:\s/u).slice(1);
+  return whys.length > 0 && whys.length === Number(open[1]) && whys.every((why) => /^\S+ timed out after \d+ seconds(?:\s+To close:|\s*$)/u.test(why));
+}
+
+// The stop must come from a run of this very candidate: in Release.ps1's own audit file, the newest stop of the version carries the same
+// reason, and the run before it started at a commit that contains the frozen one. Not provable means it stays a person's.
+function stopIsOfCandidate(state, sha, deps) {
+  if (!Number.isFinite(Date.parse(state.updated))) return false;
+  const events = (deps.readAudit() ?? []).filter((e) => e.version === state.version && (e.event === 'run-start' || e.event === 'stopped'));
+  const [start, stop] = events.slice(-2);
+  if (start?.event !== 'run-start' || stop?.event !== 'stopped' || stop.reason !== state.reason || !SHA.test(start.head ?? '')) return false;
+  return deps.git(['merge-base', '--is-ancestor', sha, start.head]).code === 0;
+}
+
+// BL-1304: Preflight changes nothing, and one slow check in it (rc.99: a 90 second time limit) used to spend the packet's second attempt on
+// "a person decides". Such a stop of this very candidate therefore runs once more: Release.ps1 starts at Preflight again, so every check is
+// read again and none is skipped. The rerun is written down before it starts; without that record, or with one already there, it stays a person's.
+function rerunPreflightOnce(state, sha, deps) {
+  if (state.status !== 'stopped' || state.stage !== '' || !transientPreflightStop(state.reason) || !stopIsOfCandidate(state, sha, deps)) return false;
+  const record = { schema: 1, version: state.version, sha, stoppedAt: state.updated, reason: state.reason.slice(0, 500), rerunAt: new Date(deps.now()).toISOString() };
+  try { if (!deps.recordPreflightRerun(record)) return false; } catch (e) { deps.log(`the Preflight rerun could not be recorded (${e.message}); not run again`); return false; }
+  deps.log(`release ${state.version}: stopped in Preflight (${record.reason.slice(0, 200)}); running every check once more (the only automatic rerun of this candidate)`);
+  return true;
+}
+
+// GitHub's own words for a machine lost before the job could give a verdict. A check that failed writes "Process completed with exit code".
+// A time limit does not count: the install test takes under a minute of its 30, so reaching the limit most likely means the installer hung.
+const JOB_CUT = /^(?:The hosted runner lost communication with the server|The hosted runner: .+ lost communication with the server|The runner has received a shutdown signal)/u;
+export function jobWasCut(annotations) {
+  const texts = (Array.isArray(annotations) ? annotations : []).filter((a) => a?.annotation_level === 'failure').map((a) => String(a.message ?? '').trim());
+  return texts.some((t) => JOB_CUT.test(t)) && !texts.some((t) => /^Process completed with exit code|maximum execution time/u.test(t));
+}
+
+// BL-1307: a stop in Wait (tag pushed, nothing signed or published) says the release.yml run on GitHub failed. That run is the evidence, so
+// it is read again: when the same run, of the tag's commit, is now green or running again, Release.ps1 continues at Wait and judges it
+// itself, with every later stage. When only install tests lost their machine on the run's first attempt, with no failed step, they are
+// asked for once more. A check that failed or ran out of time is never run again here, and anything unreadable stays a person's.
+function continueAfterWait(state, sha, tag, opts, deps) {
+  if (state.status !== 'stopped' || state.stage !== 'Tag') return false;
+  const stop = /^release\.yml run (\d+) failed \((?:failure|cancelled|timed_out)\): https:\/\/github\.com\/(\S+)\/actions\/runs\/(\d+)$/u.exec(String(state.reason ?? '').trim());
+  if (!stop || stop[1] !== stop[3] || stop[2] !== opts.repo || !stopIsOfCandidate(state, sha, deps)) return false;
+  const id = stop[1];
+  const commit = deps.git(['rev-list', '-n', '1', tag]);
+  if (commit.code !== 0 || !SHA.test(commit.out.trim())) return false;
+  const read = () => {
+    const r = deps.gh(['run', 'view', id, '--repo', opts.repo, '--json', 'status,conclusion,attempt,headSha,workflowName,event,jobs']);
+    try { return r.code === 0 ? JSON.parse(r.out) : null; } catch { return null; }
+  };
+  const run = read();
+  if (!run || run.headSha !== commit.out.trim() || run.workflowName !== 'Release' || run.event !== 'push') return false;
+  if (run.status !== 'completed') { deps.log(`release ${state.version}: release.yml run ${id} is running again (attempt ${run.attempt}); continuing at Wait`); return true; }
+  if (run.conclusion === 'success') { deps.log(`release ${state.version}: release.yml run ${id} is green now (attempt ${run.attempt}${run.attempt > 1 ? '; an earlier attempt failed and was run again outside this script, see the run' : ''}); continuing at Wait`); return true; }
+  // "draft" waits for the install tests, so it is skipped when one of them did not pass.
+  const bad = (run.jobs ?? []).filter((j) => j.conclusion !== 'success' && j.conclusion !== 'skipped');
+  if (run.attempt !== 1 || !bad.length || !bad.every((j) => /^smoke \(/u.test(j.name ?? ''))) return false;
+  const cut = bad.every((j) => {
+    if (!Array.isArray(j.steps) || j.steps.some((s) => s?.conclusion === 'failure' || s?.conclusion === 'timed_out')) return false;
+    const notes = deps.gh(['api', `repos/${opts.repo}/check-runs/${j.databaseId}/annotations`]);
+    try { return notes.code === 0 && jobWasCut(JSON.parse(notes.out)); } catch { return false; }
+  });
+  if (!cut) return false;
+  if (deps.gh(['run', 'rerun', id, '--repo', opts.repo, '--failed']).code !== 0) { deps.log(`release.yml run ${id}: GitHub refused to run the install test again`); return false; }
+  deps.log(`release ${state.version}: GitHub lost the machine of the install test of run ${id} before a verdict; asked for it once more`);
+  // GitHub lists the first attempt as completed for a moment after the request; Release.ps1 must not read that old answer.
+  for (let i = 0; i < 12; i += 1) {
+    deps.sleep(10_000);
+    if ((read()?.attempt ?? 1) > 1) return true;
+  }
+  deps.log(`release.yml run ${id}: the second attempt did not show up within two minutes`);
+  return false;
+}
+
 export function stepRelease(opts, deps) {
   const sha = opts['--sha']; const version = opts['--version']; const tag = `v${version}`;
   const why = headIs(deps, sha);
   if (why) { deps.log(why); return 1; }
   const state = deps.readState();
-  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps)) {
+  if (state && state.version === version && PERSON_STATES.has(state.status) && !stoppedBeforeThisCandidate(state, sha, deps) && !rerunPreflightOnce(state, sha, deps)
+      && !continueAfterWait(state, sha, tag, opts, deps)) {
     deps.log(`release ${version} is ${state.status}${state.reason ? ` (${String(state.reason).slice(0, 200)})` : ''}: a person decides; not run again`);
     return 9;
   }
@@ -450,7 +551,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
       if (opts['--json']) d.log(JSON.stringify(packet, null, 2));
       else {
         d.log(`would freeze ${packet.rcCadence.sha.slice(0, 7)} as ${packet.rcCadence.tag} (after ${packet.rcCadence.previous}) in packet ${packet.id}, work tree ${packet.cwd}`);
-        for (const s of packet.steps) d.log(`  ${s.name.padEnd(8)} ${s.command.join(' ')}${s.mutates ? '   (changes the repository: never re-run by itself)' : ''}`);
+        for (const s of packet.steps) d.log(`  ${s.name.padEnd(8)} ${s.command.join(' ')}${s.mutates ? '   (changes the repository: continued by itself only after a look at GitHub)' : ''}`);
       }
       return 0;
     }
@@ -470,6 +571,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
     case 'snapshot': return stepSnapshot(opts, d);
     case 'gates': return stepGates(opts, d);
     case 'promote': return stepPromote(opts, d);
+    case 'promote-state': d.log(JSON.stringify(promoteState({ sha: opts['--sha'], repo: opts.repo, tag: opts['--tag'] }, d))); return 0;
     case 'release': return stepRelease(opts, d);
     case 'verify': return stepVerify(opts, d);
     default: return 2;

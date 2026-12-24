@@ -3,10 +3,11 @@
 // A source that cannot be read is said to be unknown; it is never counted as fine.
 import fs from 'node:fs';
 import path from 'node:path';
+import { rcPackets, readSlot, wentOn } from '../watchdog/lib/release-stall.mjs';
 
 const MINUTE = 60000, HOUR = 60 * MINUTE;
 export const WINDOW = 3 * HOUR; // Local checks looked at.
-export const LIMITS = { waitSecs: 600, waitShare: 0.25, minRuns: 2, cpuPct: 85, freeRamGB: 6, queuedMs: 15 * MINUTE, idleMs: 24 * HOUR, slotMs: 3 * HOUR };
+export const LIMITS = { waitSecs: 600, waitShare: 0.25, minRuns: 2, cpuPct: 85, freeRamGB: 6, queuedMs: 15 * MINUTE, idleMs: 24 * HOUR, readyMs: 2 * HOUR, slotMs: 3 * HOUR };
 const RED = new Set(['failure', 'timed_out', 'startup_failure']);
 const lower = (value) => String(value ?? '').toLowerCase();
 const short = (value, max = 160) => String(value ?? '').replace(/\s+/gu, ' ').trim().slice(0, max);
@@ -50,6 +51,8 @@ export function waitedSecs(log) {
   return lock + slot;
 }
 
+const BEHIND = /branch is \d+ commit\(s\) behind /u;
+
 /** Pre-push checks that ended in the window: how many failed and where, and how long they waited for a turn. */
 export function localChecks(dir, now, window = WINDOW) {
   let names;
@@ -57,21 +60,30 @@ export function localChecks(dir, now, window = WINDOW) {
   // Names start with the time the record was written, so older ones are skipped without being opened.
   const from = new Date(now - window).toISOString().replaceAll(':', '-');
   const runs = [];
+  let behind = 0;
   for (const name of names.filter((n) => n.endsWith('.json') && n >= from)) {
     let record;
     try { record = JSON.parse(fs.readFileSync(path.join(dir, 'gate-history', name), 'utf8')); } catch { continue; }
     if (record.verdict === 'running' || !Number.isFinite(record.secs) || !Array.isArray(record.steps)) continue;
+    // `failing` names only the first failed step, and a full run goes on after step 1. So a branch that was behind develop is set apart only
+    // when nothing else failed; otherwise the run counts, under the first other step that failed.
+    let step = record.verdict === 'fail' ? String(record.failing?.step ?? 'unknown') : null;
+    if (step === '1' && BEHIND.test([record.failing.tail].flat().join('\n'))) {
+      const other = record.steps.find((s) => s.status === 'failed' && String(s.id) !== '1');
+      if (!other) { behind++; continue; }
+      step = String(other.id);
+    }
     let waited = 0;
     for (const step of record.steps) {
       if (!step.logFile || !(step.secs > 20)) continue;
       try { waited += Math.min(step.secs, waitedSecs(fs.readFileSync(path.join(dir, 'gate-logs', path.win32.basename(step.logFile)), 'utf8'))); } catch { /* log already cleaned up */ }
     }
-    runs.push({ secs: record.secs, waited, failed: record.verdict === 'fail' ? String(record.failing?.step ?? 'unknown') : null });
+    runs.push({ secs: record.secs, waited, failed: step });
   }
   const steps = {};
   for (const { failed } of runs) if (failed) steps[failed] = (steps[failed] ?? 0) + 1;
   const total = runs.reduce((sum, r) => sum + r.secs, 0);
-  return { runs: runs.length, failed: runs.filter((r) => r.failed).length, medianSecs: median(runs.map((r) => r.secs)), medianWait: median(runs.map((r) => r.waited)),
+  return { runs: runs.length, behind, failed: runs.filter((r) => r.failed).length, medianSecs: median(runs.map((r) => r.secs)), medianWait: median(runs.map((r) => r.waited)),
     longestWait: Math.max(0, ...runs.map((r) => r.waited)), waitShare: total ? runs.reduce((sum, r) => sum + r.waited, 0) / total : 0,
     steps: Object.entries(steps).toSorted((a, b) => b[1] - a[1]) };
 }
@@ -89,17 +101,31 @@ export function machineLoad(dir, now) {
   } catch { return null; }
 }
 
-/** Open pull requests to develop that wait for somebody: red, or no change for a day. */
-export function stuckPulls(pulls, now) {
+// Pull requests registered for the merge without AI (watchdog/merge-when-green.mjs), as "<number>-<first 9 of the commit>".
+function registeredMerges(dir) {
+  // A merge that somebody stopped, or that was replaced, merges nothing.
+  const ended = (name) => {
+    const packet = path.join(dir, 'packets', `merge-${name}`);
+    if (fs.existsSync(path.join(packet, 'stop'))) return true;
+    try { return Boolean(JSON.parse(fs.readFileSync(path.join(packet, 'progress.json'), 'utf8')).supersededAt); } catch { return false; }
+  };
+  try { return new Set(fs.readdirSync(path.join(dir, 'merge-when-green')).filter((name) => !ended(name)).map((name) => name.replace(/^pr-/u, ''))); } catch (error) { return error.code === 'ENOENT' ? new Set() : null; }
+}
+
+/** Open pull requests to develop that wait for somebody: red, in conflict with develop, green with nobody merging them, or no change for a day. */
+export function stuckPulls(pulls, now, registered = null) {
   if (!Array.isArray(pulls)) return null;
-  const red = [], idle = [];
+  const red = [], idle = [], conflict = [], ready = [];
   for (const p of pulls.filter((x) => x.baseRefName === 'develop' && !x.isDraft)) {
     const checks = (p.statusCheckRollup ?? []).filter((c) => c.name === 'fast-build');
     const last = checks.toSorted((a, b) => Date.parse(b.completedAt) - Date.parse(a.completedAt))[0];
     if (last && checks.every((c) => c.status === 'COMPLETED') && RED.has(lower(last.conclusion))) red.push(p.number);
+    else if (p.mergeable === 'CONFLICTING') conflict.push(p.number);
+    else if (registered && p.mergeable === 'MERGEABLE' && last && checks.every((c) => lower(c.conclusion) === 'success') && p.headRefOid &&
+      !registered.has(`${p.number}-${p.headRefOid.slice(0, 9)}`) && now - Date.parse(p.updatedAt) > LIMITS.readyMs) ready.push(p.number);
     else if (now - Date.parse(p.updatedAt) > LIMITS.idleMs) idle.push(p.number);
   }
-  return { red, idle };
+  return { red, conflict, ready, idle };
 }
 
 // Releases that stand still or wait for a person, whatever their id looks like (watchdog/lib/release-stall.mjs, release-resume.mjs).
@@ -120,12 +146,15 @@ export function bottleneck({ develop, slot, packets, load, checks, hosted, stuck
 }
 
 export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
-  const develop = developState(runs), hosted = hostedQueue(runs, now), checks = localChecks(dir, now), load = machineLoad(dir, now), stuck = stuckPulls(pulls, now);
+  const develop = developState(runs), hosted = hostedQueue(runs, now), checks = localChecks(dir, now), load = machineLoad(dir, now), stuck = stuckPulls(pulls, now, registeredMerges(dir));
   let slot = null;
   try {
     const value = JSON.parse(fs.readFileSync(slotFile, 'utf8').replace(/^\uFEFF/u, ''));
     // Slots run every two hours: an older result says nothing about now.
     if (now - Date.parse(value.at) <= LIMITS.slotMs) slot = { failed: value.outcome === 'failed', outcome: short(value.outcome, 40), at: Date.parse(value.at), reason: short(String(value.reason ?? '').split(/\r?\n/u)[0].replace(/[:\s}]*Node\.js v[\d.]+\s*$/u, '')) };
+    // The slot may have stopped on a release that the factory continued afterwards; its file keeps the old words until its next run.
+    const went = slot?.failed ? wentOn(readSlot(path.dirname(slotFile)), rcPackets(path.join(dir, 'packets'), path.join(dir, 'jobs')), now) : null;
+    if (went) Object.assign(slot, { failed: !went.live, outcome: `${slot.outcome}, but its release went on after that (now ${went.state})`, reason: `its release went on after that and is now ${went.state}, but no slot has run since.` });
   } catch { /* unknown */ }
   const fresh = now - Date.parse(escalation?.generatedAt) <= HOUR && Array.isArray(escalation.open);
   const packets = fresh ? escalation.open.filter((e) => RELEASE_CLASSES.has(e.class) || /(?:^|:)rc-\d/u.test(e.id ?? ''))
@@ -141,11 +170,14 @@ export function headline({ dir, slotFile, escalation, runs, pulls, now }) {
   add(neck.key === 'unknown' ? 'unknown' : 'verified', `Bottleneck: ${neck.text}`);
   if (develop.state !== 'broken') add(develop.state === 'green' ? 'verified' : 'unknown', develop.state === 'green' ? 'Develop is green.' : 'Whether develop is green could not be read.');
   if (!checks) add('unknown', 'Local checks could not be read.');
-  else if (!checks.runs) add('verified', 'No local check ended in the last 3 hours.');
+  else if (!checks.runs) add('verified', 'No local check ran to an end in the last 3 hours.');
   else add('verified', `Local checks, last 3 hours: ${checks.runs} ended, ${checks.failed} failed${checks.steps.length ? ` (${checks.steps.slice(0, 3).map(([s, n]) => `step ${s}: ${n}`).join(', ')})` : ''}. Typical run ${mins(checks.medianSecs)}, of which ${mins(checks.medianWait)} waiting.`);
+  if (checks?.behind) add('verified', `Local checks refused only because the branch was behind develop: ${checks.behind}. They are not counted above.`);
   add(load ? 'verified' : 'unknown', load ? `This PC, last hour: CPU ${load.cpu}% on average, lowest free memory ${load.ram} GB.` : 'PC load could not be read.');
   add(slot ? 'verified' : 'unknown', slot ? `Last release slot, ${span(now - slot.at)} ago: ${slot.outcome}.` : 'No release slot result from the last 3 hours.');
   if (stuck?.red.length) add('verified', `Pull requests with failed checks: ${stuck.red.map((n) => `#${n}`).join(', ')}.`);
+  if (stuck?.conflict.length) add('verified', `Pull requests in conflict with develop: ${stuck.conflict.map((n) => `#${n}`).join(', ')}.`);
+  if (stuck?.ready.length) add('verified', `Pull requests that passed the required check and that nobody is merging: ${stuck.ready.map((n) => `#${n}`).join(', ')}.`);
   if (stuck?.idle.length) add('verified', `Pull requests without any change for a day: ${stuck.idle.map((n) => `#${n}`).join(', ')}.`);
   return { bottleneck: neck, develop: develop.state, lines };
 }

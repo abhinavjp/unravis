@@ -86,7 +86,7 @@
   <label>{T.marginLabel}<select bind:value={margin} onchange={() => { margin = clampMargin(Number(margin)); }}>{#each MARGIN_CHOICES as choice}<option value={choice}>{marginOption(choice)}</option>{/each}</select></label>
  </div>
  <p class="ct-note" id="ct-mode-note">{#if result && !realOk}{T.realUnavailable}{:else}{sharedNote}{/if}</p>
- <p class="ct-note">{T.overlapNote} {T.splitNote}</p>
+ <p class="ct-note">{T.overlapNote} {T.privacyNote} {T.splitNote}</p>
 
  {#if error}<div class="inline-error" role="alert">{error} <button type="button" class="secondary-button" onclick={() => void load()}>{T.retry}</button></div>{/if}
  {#if loading && !result}<div class="ct-loading" role="status"><div class="loading-pulse"></div><p>{T.loading}</p></div>{/if}

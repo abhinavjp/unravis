@@ -28,6 +28,9 @@ function fixture(over = {}) {
   write(path.join(factoryDir, 'status.json'), { generatedAt: iso(NOW - 4 * MIN), items: { total: 10, byStage: { implement: 3, review: 1, done: 6 }, blocked: [], stale: [{ item: 'old-one', stage: 'implement', days: 9 }] },
     usage: { freshness: 'current', observedAt: iso(NOW - 5 * MIN), source: 'runner-hub /api/usage', scope: 'hub lanes', fiveHourPct: 40, sevenDayPct: 60, fiveHourLane: 'a', sevenDayLane: 'b', limitFlag: null, lanes: { reported: 3, current: 3 } } });
   write(path.join(factoryDir, 'conductor.json'), { passTime: iso(NOW - 3 * MIN), seconds: 30, peakMemoryBytes: 100 * 1048576, overBudget: false, health: [] });
+  const report = path.join(factoryDir, 'board', 'reports', 'report-2026-12-20T10.json');
+  write(report, { schema: 1, delivery: { headline: 'Next rc.98: preparing', release: [['verified', 'Next release: 0.1.0-rc.98.']], priorities: [['unknown', 'Blackbox coverage: no reading yet.']], workers: [] } });
+  fs.utimesSync(report, new Date(NOW - 20 * MIN), new Date(NOW - 20 * MIN));
   write(path.join(factoryDir, 'liveness.json'), { schema: 1, passAt: iso(NOW - 3 * MIN), state: 'success', status: 'written', paused: false });
   write(path.join(factoryDir, 'escalation.json'), { generatedAt: iso(NOW - 5 * MIN), open: [], unknown: [], deadRecords: 0 });
   write(path.join(factoryDir, 'watchdog.json'), { schema: 1, history: [{ id: 'hub', class: 'hub-unreachable', firstSeen: NOW - 9e6, closedAt: NOW - 8e6, escalations: 2, attempts: 0 }] });
@@ -86,7 +89,7 @@ function forgeState(item, stage, updated, blockers) {
 }
 // A small backlog in the real format: two Must (one ticked, one open and built), one Should open, one deferred Must, one blocked Must.
 const BACKLOG = ['# Backlog', '## Planned now',
-  '- [x] **BL-1** [Must, ui] First thing.', '- [ ] **BL-2** [Must, ui, rc.9] Second thing.; Moved: rc.7 -> rc.8; not merged at the rc.7 freeze; Moved: rc.8 -> rc.9; not merged at the rc.8 freeze', '- [ ] **BL-3** [Must, ci] Third thing, blocked on the runner change.',
+  '- [x] **BL-1** [Must, ui] First thing.', '- [ ] **BL-2** [Must, ui, rc.9] Second thing.; Moved: rc.7 -> rc.8; not merged at the rc.7 freeze; Moved: rc.8 -> rc.9; not merged at the rc.8 freeze', '- [ ] **BL-3** [Must, ci] Third thing, blocked on the runner change.', '- [ ] **BL-7** [Must, security] Urgent thing, last in the file.',
   '- [ ] **BL-4** [Should] Nice to have.', '- [~] **BL-5** [Should] Half done.', '## Backlog (deferred)', '- [ ] **BL-6** [Must] Needs a collector.'].join('\n');
 const PRS = [{ number: 7, title: 'A change', headRefName: 'b', baseRefName: 'master', isDraft: false, updatedAt: iso(NOW - MIN), author: { login: 'me' }, reviewDecision: '',
   statusCheckRollup: [{ name: 'build', status: 'COMPLETED', conclusion: 'SUCCESS' }, { name: 'linux-gates', status: 'COMPLETED', conclusion: 'FAILURE' }] },
@@ -369,7 +372,16 @@ const beat = () => { const now = new Date().toISOString();
   fs.writeFileSync(path.join(dir, 'state.json'), JSON.stringify({ version: '0.1.0-rc.99', stage: 'Wait', status: 'running', updated: now }));
   fs.writeFileSync(path.join(dir, 'lock-info.json'), JSON.stringify({ pid: process.pid, started: now })); };
 beat(); setInterval(beat, 250);`);
-  const start = () => new Promise((resolve) => { const child = spawn(process.execPath, [stubFile, f.releaseData], { windowsHide: true, stdio: 'ignore' }); setTimeout(() => resolve(child), 700); });
+  const start = () => spawn(process.execPath, [stubFile, f.releaseData], { windowsHide: true, stdio: 'ignore' });
+  // A busy PC starts the stub, or runs its next beat, seconds late: read again until the panel says so, instead of after a fixed wait.
+  const until = async (read, status, why) => {
+    const deadline = Date.now() + 60_000;
+    for (;;) {
+      const p = panel(await read(), 'release');
+      if (p.status === status || Date.now() > deadline) { assert.equal(p.status, status, why); return p; }
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  };
   const exited = (child) => new Promise((resolve) => { if (child.exitCode !== null) resolve(); else child.once('exit', resolve); });
   const dash = createDashboard({ ctx });
   const address = await dash.listen(0);
@@ -377,22 +389,18 @@ beat(); setInterval(beat, 250);`);
     // The server caches for 4 s; take the collector straight from a fresh dashboard call by asking the collector, then confirm the page route works.
     http.get({ host: '127.0.0.1', port: address.port, path: '/api/snapshot', headers: { Host: `127.0.0.1:${address.port}` } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve(JSON.parse(b))); }).on('error', reject);
   });
-  let child = await start();
+  let child = start();
   const collect = createCollector(ctx);
-  let p = panel(await collect(), 'release');
-  assert.equal(p.status, 'OK'); assert.equal(p.data.verdict, 'running'); assert.equal(p.data.lockHolder.alive, true);
-  assert.equal(panel(await viaHttp(), 'release').status, 'OK');
+  const runs = async () => { const all = await collect(); return panel(all, 'release').data?.verdict === 'running' ? all : { panels: [{ id: 'release', status: 'not running yet' }] }; };
+  let p = await until(runs, 'OK', 'a running release shows');
+  assert.equal(p.data.verdict, 'running'); assert.equal(p.data.lockHolder.alive, true);
+  await until(viaHttp, 'OK');
   child.kill(); await exited(child);
-  await new Promise((r) => setTimeout(r, 2300));
-  p = panel(await collect(), 'release');
-  assert.equal(p.status, 'STALE', 'a dead heartbeat turns the panel STALE'); assert.equal(p.data.verdict, 'INTERRUPTED'); assert.equal(p.data.lockHolder.alive, false);
-  await new Promise((r) => setTimeout(r, 4200));   // the server's own 4 s snapshot cache
-  assert.equal(panel(await viaHttp(), 'release').status, 'STALE', 'and so does the page the browser reads');
-  child = await start();
-  p = panel(await collect(), 'release');
-  assert.equal(p.status, 'OK', 'a restarted release recovers the panel'); assert.equal(p.data.verdict, 'running');
-  await new Promise((r) => setTimeout(r, 4200));
-  assert.equal(panel(await viaHttp(), 'release').status, 'OK');
+  p = await until(collect, 'STALE', 'a dead heartbeat turns the panel STALE'); assert.equal(p.data.verdict, 'INTERRUPTED'); assert.equal(p.data.lockHolder.alive, false);
+  await until(viaHttp, 'STALE', 'and so does the page the browser reads');   // the server keeps its own snapshot for 4 s
+  child = start();
+  p = await until(runs, 'OK', 'a restarted release recovers the panel'); assert.equal(p.data.verdict, 'running');
+  await until(viaHttp, 'OK');
   child.kill(); await exited(child);
   await dash.close();
 }
@@ -446,10 +454,11 @@ beat(); setInterval(beat, 250);`);
 
   const b = panel(snap, 'backlog');
   assert.equal(b.status, 'OK'); assert.equal(b.health, 'healthy');
-  assert.deepEqual(b.data.tally.Must, { total: 4, done: 1, partial: 0, open: 3, built: 1, deferred: 1, blocked: 1 });
+  assert.deepEqual(b.data.tally.Must, { total: 5, done: 1, partial: 0, open: 4, built: 1, deferred: 1, blocked: 1 });
   assert.deepEqual(b.data.tally.Should, { total: 2, done: 0, partial: 1, open: 1, built: 0, deferred: 0, blocked: 0 });
-  assert.deepEqual(b.data.open.Must.map((i) => i.id), ['BL-3', 'BL-2'], 'remaining work first, built items after, deferred items left out');
-  assert.equal(b.data.open.Must[0].health, 'blocked'); assert.equal(b.data.open.Must[1].built, true);
+  assert.deepEqual(b.data.open.Must.map((i) => i.id), ['BL-7', 'BL-3', 'BL-2'], 'remaining work first, the most urgent tier first whatever its place in the file (BL-1269), built items after, deferred items left out');
+  assert.equal(b.data.open.Must[0].tier, 1);
+  assert.equal(b.data.open.Must[1].health, 'blocked'); assert.equal(b.data.open.Must[2].built, true);
   assert.ok(snap.failures.some((x) => x.panel === 'backlog' && x.label === 'blocked'));
   // Ageing and repeated deferrals for the drill-down: original rc kept, moves counted, never counted as done.
   assert.deepEqual(b.data.deferrals.map((d) => [d.id, d.moved, d.since, d.now]), [['BL-2', 2, 'rc.7', 'rc.9']]);
@@ -670,6 +679,23 @@ beat(); setInterval(beat, 250);`);
   assert.deepEqual([tried(1), tried(2), tried(3)], ['watchdog', 'watchdog', null]);
   fs.utimesSync(path.join(dir, 'stop'), new Date(NOW - 48 * 60 * MIN), new Date(NOW - 48 * 60 * MIN));
   assert.ok(!panel(await run(f.ctx), 'work').data.packets.some((p) => p.id === 'rc-0-1-0-rc-9-abc'));
+}
+
+// BL-1269: the release plan panel shows the newest hourly report as written, and is unknown or stale rather than old news.
+{
+  const f = fixture();
+  const dir = path.join(f.factoryDir, 'board', 'reports');
+  const p = panel(await run(f.ctx), 'delivery');
+  assert.equal(p.asOf, NOW - 20 * MIN);
+  assert.deepEqual(p.data.release, [{ label: 'verified', text: 'Next release: 0.1.0-rc.98.' }]);
+  assert.deepEqual(p.data.priorities, [{ label: 'unknown', text: 'Blackbox coverage: no reading yet.' }]);
+  fs.utimesSync(path.join(dir, 'report-2026-12-20T10.json'), new Date(NOW - 3 * 60 * MIN), new Date(NOW - 3 * 60 * MIN));
+  assert.equal(panel(await run(f.ctx), 'delivery').status, 'STALE', 'a report that stopped coming is said');
+  write(path.join(dir, 'report-2026-12-20T11.json'), { schema: 1 });
+  const older = panel(await run(f.ctx), 'delivery');
+  assert.equal(older.status, 'UNAVAILABLE'); assert.match(older.reason, /without these lines/);
+  fs.rmSync(dir, { recursive: true });
+  assert.match(panel(await run(f.ctx), 'delivery').reason, /no hourly report/);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });

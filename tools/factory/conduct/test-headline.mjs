@@ -61,6 +61,24 @@ test('local checks count finished runs of the window, with failures by step', (t
   assert.equal(localChecks(path.join(dir, 'missing'), now), null);
 });
 
+test('a branch that was only behind develop is counted apart from failed checks', (t) => {
+  const { dir, slotFile, gate } = factory(t);
+  const behind = { verdict: 'fail', secs: 30, failing: { step: '1', tail: ['== 1. branch is current with develop', 'FAIL: branch is 4 commit(s) behind origin/develop: merge or rebase it first'] } };
+  gate(HOUR, {}); gate(50 * MIN, {}); gate(40 * MIN, {});
+  for (const ago of [5, 6, 7, 8]) gate(ago * MIN, behind);
+  const got = localChecks(dir, now);
+  assert.deepEqual([got.runs, got.failed, got.behind, got.medianSecs, got.steps], [3, 0, 4, 1000, []]);
+  const { bottleneck: neck, lines } = headline({ dir, slotFile, now, pulls: [], runs: null, escalation: null });
+  assert.notEqual(neck.key, 'failures');
+  assert.equal(lines.filter((l) => /behind develop: 4\./u.test(l.text)).length, 1);
+  gate(9 * MIN, { verdict: 'fail', secs: 30, failing: { step: '1', tail: ['FAIL: git fetch failed'] } });
+  assert.deepEqual([localChecks(dir, now).failed, localChecks(dir, now).behind], [1, 4]);
+  // A full run goes on after step 1: a second failure is a real one, and it is named instead of step 1.
+  gate(10 * MIN, { ...behind, steps: [{ id: '1', status: 'failed', secs: 3 }, { id: '2', status: 'ok', secs: 1 }, { id: '13', status: 'failed', secs: 20 }] });
+  const both = localChecks(dir, now);
+  assert.deepEqual([both.failed, both.behind, both.steps], [2, 4, [['1', 1], ['13', 1]]]);
+});
+
 test('PC load reads the guard\'s UTC times and ignores old samples', (t) => {
   const { dir, samples } = factory(t);
   assert.equal(machineLoad(dir, now), null);
@@ -74,8 +92,15 @@ test('stuck pull requests: red ones, and quiet ones that are not drafts', () => 
   const pull = (number, conclusion, ago, extra) => ({ number, baseRefName: 'develop', isDraft: false, updatedAt: iso(now - ago),
     statusCheckRollup: [{ name: 'fast-build', status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion, completedAt: iso(now - ago) }], ...extra });
   assert.deepEqual(stuckPulls([pull(1, 'FAILURE', HOUR), pull(2, 'SUCCESS', 25 * HOUR), pull(3, 'SUCCESS', HOUR), pull(4, '', HOUR),
-    pull(5, 'FAILURE', 25 * HOUR, { isDraft: true }), pull(6, 'FAILURE', HOUR, { baseRefName: 'master' })], now), { red: [1], idle: [2] });
+    pull(5, 'FAILURE', 25 * HOUR, { isDraft: true }), pull(6, 'FAILURE', HOUR, { baseRefName: 'master' })], now), { red: [1], conflict: [], ready: [], idle: [2] });
   assert.equal(stuckPulls(null, now), null);
+  const sha = 'a'.repeat(40);
+  const open = [pull(1, 'SUCCESS', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }), pull(2, 'SUCCESS', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }),
+    pull(3, 'SUCCESS', 3 * HOUR, { mergeable: 'CONFLICTING', headRefOid: sha }), pull(4, 'SUCCESS', HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }),
+    pull(5, '', 3 * HOUR, { mergeable: 'MERGEABLE', headRefOid: sha }), pull(6, 'SUCCESS', 3 * HOUR, { mergeable: 'UNKNOWN', headRefOid: sha }),
+    pull(7, 'FAILURE', 3 * HOUR, { mergeable: 'CONFLICTING', headRefOid: sha })];
+  assert.deepEqual(stuckPulls(open, now, new Set([`2-${'a'.repeat(9)}`])), { red: [7], conflict: [3], ready: [1], idle: [] }, 'a registered one is being merged');
+  assert.deepEqual(stuckPulls(open, now, null).ready, [], 'nothing is called unattended while the registrations cannot be read');
 });
 
 test('one bottleneck, in a fixed order, and never "none" while something could not be read', () => {
@@ -110,4 +135,39 @@ test('the section reads a failed slot without the crash text, and drops an old o
   assert.equal(person.bottleneck.text, 'a release step stopped: release:0.1.0-rc.99.');
   slot(4 * HOUR);
   assert.deepEqual([run().bottleneck.key, run().lines[0].label], ['unknown', 'unknown']);
+});
+
+test('a failed slot whose release went on is no bottleneck; once that release ended without a new slot, it is one again (BL-1305)', (t) => {
+  const { dir, slotFile, gate, samples } = factory(t);
+  gate(HOUR, {}); samples([[5 * MIN, 20, 24]]);
+  const id = 'rc-0-1-0-rc-98-aaaaaaa', packet = path.join(dir, 'packets', id);
+  fs.mkdirSync(packet, { recursive: true });
+  fs.writeFileSync(path.join(packet, 'packet.json'), JSON.stringify({ id, rcCadence: { version: '0.1.0-rc.98', frozenAt: iso(now - 5 * HOUR) }, steps: [{ name: 'promote' }] }));
+  fs.writeFileSync(slotFile, JSON.stringify({ at: iso(now - 2 * HOUR), outcome: 'failed', reason: `rc packet ${id} (0.1.0-rc.98) needs a person at step promote: x` }));
+  const run = (progress) => {
+    fs.writeFileSync(path.join(packet, 'progress.json'), JSON.stringify(progress));
+    const r = headline({ dir, slotFile, now, pulls: [], runs: [push('CI', 'success', HOUR), push('Fast gate', 'success', HOUR)], escalation: { generatedAt: iso(now), open: [] } });
+    return [r.bottleneck.key, r.lines.map((l) => l.text).join(' ')];
+  };
+  const history = [{ at: iso(now - HOUR), step: 'promote', text: 'continued' }];
+  let [key, text] = run({ steps: { promote: { status: 'escalated' } }, history });
+  assert.equal(key, 'release'); assert.match(text, /needs a person/u);
+  [key, text] = run({ steps: { promote: { status: 'running' } }, history });
+  assert.notEqual(key, 'release'); assert.match(text, /went on after that \(now at step promote \(running\)\)/u); assert.doesNotMatch(text, /needs a person/u);
+  [key, text] = run({ steps: { promote: { status: 'escalated' } }, history, supersededAt: iso(now - HOUR) });
+  assert.equal(key, 'release'); assert.match(text, /now superseded, but no slot has run since/u); assert.doesNotMatch(text, /needs a person/u);
+});
+
+test('a merge that was stopped or replaced does not count as somebody merging the pull request (BL-1305)', (t) => {
+  const { dir, slotFile } = factory(t);
+  const sha = 'b'.repeat(40), name = `pr-7-${sha.slice(0, 9)}`, packet = path.join(dir, 'packets', `merge-${name}`);
+  fs.mkdirSync(path.join(dir, 'merge-when-green', name), { recursive: true }); fs.mkdirSync(packet, { recursive: true });
+  const pulls = [{ number: 7, baseRefName: 'develop', isDraft: false, mergeable: 'MERGEABLE', headRefOid: sha, updatedAt: iso(now - 3 * HOUR),
+    statusCheckRollup: [{ name: 'fast-build', status: 'COMPLETED', conclusion: 'SUCCESS', completedAt: iso(now - 3 * HOUR) }] }];
+  const told = () => headline({ dir, slotFile, now, pulls, runs: null, escalation: null }).lines.some((l) => /nobody is merging: #7/u.test(l.text));
+  assert.equal(told(), false);
+  fs.writeFileSync(path.join(packet, 'progress.json'), JSON.stringify({ supersededAt: iso(now) }));
+  assert.equal(told(), true);
+  fs.rmSync(path.join(packet, 'progress.json')); fs.writeFileSync(path.join(packet, 'stop'), '');
+  assert.equal(told(), true);
 });

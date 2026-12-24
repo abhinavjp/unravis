@@ -3,7 +3,7 @@
 `tools/ci/pr-text.mjs` runs every check that reads a pull request's title or description and lists all problems at once:
 backlog id, reuse map (R5), parity, fidelity attestation, and the owner citation for approved prototypes and contracts.
 
-- **Before opening a pull request:** `node tools/ci/pr-text.mjs --base origin/develop --outline` prints which sections this change needs.
+- **Before opening a pull request:** `node tools/ci/pr-text.mjs --base origin/develop --outline` prints which sections this change needs. A `Matrix: unchanged, <reason>` line in a commit message answers R3 there; the description needs the same line.
   `tools/ci/prepush.sh` prints the same.
 - **With a draft:** `node tools/ci/pr-text.mjs --base origin/develop --title "<title>" --pr-body-file <file>` gives the answer CI will give.
 - **After a red gate for the text:** edit the description, then re-run the failed job. The `ci-tools` job reads the text as it is at that

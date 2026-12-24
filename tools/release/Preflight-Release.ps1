@@ -46,6 +46,11 @@ function Invoke-ExternalWithTimeout {
         [int]$TimeoutSec = 120
     )
     $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSec
+    # The node checks only read. One of them running out of time says the machine is busy, not that the release is wrong (rc.100, 23 Dec 2026: the completeness check needs
+    # 36 to 69 s on a quiet machine), so it gets one longer try. An answer, good or bad, is never asked for again.
+    if ($r.TimedOut -and $FilePath -eq 'node') {
+        $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds ($TimeoutSec * 3)
+    }
     if ($r.TimedOut) {
         return [pscustomobject]@{ ExitCode = 124; StdOut = ''; StdErr = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"; TimedOut = $true }
     }

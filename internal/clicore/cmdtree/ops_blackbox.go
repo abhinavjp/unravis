@@ -713,7 +713,12 @@ func opsReadEvents(ctx context.Context, rec *opsRecording, opt clioffline.Window
 			full = true
 			break
 		}
-		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, "recorder/"+ev.Kind), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
+		// Two notes of one kind at one instant differ by their detail only (BL-1119). It goes into the hash, never into the id as text.
+		disc := "recorder/" + ev.Kind
+		if ev.Detail != "" {
+			disc += ":" + ev.Detail
+		}
+		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, disc), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
 		if includeText && ev.Detail != "" {
 			d := ops.UntrustedMasked(ev.Detail)
 			row.Detail = &d

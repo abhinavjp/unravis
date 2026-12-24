@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/casestore"
 )
 
@@ -38,7 +39,7 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "iisLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
 
 // BlackboxSeriesGroups lists the groups the chart series route can draw, a copy of bbSeriesGroups. Exported for
 // internal/blackbox/matrix, which checks every collection against this door's own list.
@@ -271,6 +272,8 @@ type bbSeriesAnswer struct {
 	// Dropped says, per group, how many lines the line budget left out (R-02): the host and machine-total lines are kept
 	// first, so these are per-instance or per-pool lines. Absent when nothing was left out.
 	Dropped []bbSeriesDropped `json:"droppedLines,omitempty"`
+	// NotRead lists the data types (redis, mongo) whose only samples in the window say the server could not be read (BL-1173).
+	NotRead []string `json:"notRead,omitempty"`
 	// SQL says what the SQL service's part of the answer rests on (absent when it was not asked for).
 	SQL *bbSeriesSQL `json:"sql,omitempty"`
 	// Rows are the Redis slow commands, Redis latency spikes and MongoDB operations of the window (blackbox_rows.go): only when asked for.
@@ -405,6 +408,8 @@ var bbSeriesSkip = map[string]bool{"v": true, "run": true, "seq": true, "t": tru
 	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
 	// IIS site names and overflow count are queue label metadata (BL-1045).
 	"sites": true, "sitesMore": true,
+	// Sites left out of the per-site counters.
+	"rowsMore": true,
 	// Started process names have their own list (processStarts); the count of names left out is not a measurement.
 	"procStartNames": true, "procStartNamesMore": true}
 
@@ -793,8 +798,11 @@ func bbSeriesUnit(key string) string {
 		return "ms"
 	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
 		return "us"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec":
+	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
+		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec":
 		return "sec"
+	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size":
+		return "bytes"
 	}
 	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
 	switch {
@@ -1073,12 +1081,19 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	var prev *blackbox.Sample
 	var times []time.Time
 	var hostBreaks []bbSeriesGap
-	var lastHost time.Time                // the newest sample that read the host
-	var deadlockCounter bbDeadlockCounter // BL-1004: the host's deadlock counter readings, for the deadlock-seen markers
-	hostRun := false                      // samples whose host read was slow follow lastHost
+	var lastHost time.Time                                // the newest sample that read the host
+	var deadlockCounter bbDeadlockCounter                 // BL-1004: the host's deadlock counter readings, for the deadlock-seen markers
+	hostRun := false                                      // samples whose host read was slow follow lastHost
+	read1, unread := map[string]bool{}, map[string]bool{} // BL-1173: kinds with a good block, and with a failure block
 	for sp := range each {
 		s := *sp
 		times = append(times, s.T)
+		for _, k := range coverage.FailedKinds(&s) {
+			unread[k] = true
+		}
+		for _, k := range coverage.SampleKinds(&s) {
+			read1[k] = true
+		}
 		deadlockCounter.observe(s.T, s.SQLHost)
 		if s.HostSkipped() {
 			hostRun = !lastHost.IsZero()
@@ -1427,6 +1442,11 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		Start: win.Start, End: win.End, BucketSeconds: int(width / time.Second), IntervalSeconds: m.CadenceSeconds(),
 		Samples: len(times), Lines: lines, Groups: groups, Processes: procs, ProcessStarts: startList, TargetStates: stateList, EventIDs: evs, EventProviders: byProvider, Dumps: dl,
 		Gaps: gaps, HostBreaks: hostBreaks, Markers: marks, Read: summarize(rep), State: state, Truncated: bk.over || iisLog.bk.over, Dropped: bk.droppedByGroup(), SQL: sqlPart,
+	}
+	for _, k := range []string{coverage.TypeRedis, coverage.TypeMongo} {
+		if unread[k] && !read1[k] {
+			ans.NotRead = append(ans.NotRead, k)
+		}
 	}
 	if len(times) > 0 {
 		f, l := times[0].UTC(), times[len(times)-1].UTC()

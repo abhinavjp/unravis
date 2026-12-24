@@ -331,9 +331,11 @@ export async function runWatchdog(paths, options = {}) {
       if (taskSeconds === null) unknown.push('unknown: previous scheduled task duration unavailable');
     }
     const findings = [];
-    // Enforcement beyond the scheduled task's fifteen-minute ExecutionTimeLimit belongs to TSK-14.5.
-    if (taskLogIndex && (seconds > 120 || taskSeconds > 120 || watchdogPeakBytes > 100 * 1024 * 1024 ||
-        task.conductorPeakBytes > 100 * 1024 * 1024)) {
+    // Enforcement beyond the scheduled task's fifteen-minute ExecutionTimeLimit belongs to TSK-14.5. The previous task is the whole chain
+    // (watchdog, sweep, runtime refresh, conductor, report: about 270 s), so it is told at ten of its fifteen minutes; the conductor has its
+    // own memory budget (conduct.mjs, PLACEHOLDER_BUDGET_MB). The old 120 s and 100 MB for both were over on every pass (BL-1305).
+    if (taskLogIndex && (seconds > 120 || taskSeconds > 600 || watchdogPeakBytes > 100 * 1024 * 1024 ||
+        task.conductorPeakBytes > 256 * 1024 * 1024)) {
       findings.push(finding('task:watchdog-budget', 'resource-budget',
         [`watchdog ${seconds}s, peak ${watchdogPeakBytes} bytes; previous task ${taskSeconds ?? 'unknown'}s, conductor peak ${task.conductorPeakBytes ?? 'unknown'} bytes`], generatedAt, previous));
     }
@@ -348,7 +350,7 @@ export async function runWatchdog(paths, options = {}) {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
         const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
         if (red === null) unknown.push('unknown: open pull requests could not be read');
-        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now);
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now, { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome) });
         await writeJson(alertFile, plan.state);
         const unshown = [];
         for (const item of bundle(plan.send)) {

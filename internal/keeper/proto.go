@@ -44,6 +44,7 @@ const (
 	CodePasswordAgain = "password-again" // a blank-password re-save asked for weaker encryption: the password must be typed again
 	CodeDuplicate     = "duplicate"
 	CodeCorrupt       = "corrupt"
+	CodeNewer         = "newer"          // the saved file was written by a newer Unravis, so it is left alone
 	CodeNotDamaged    = "not-damaged"    // mongo.setaside: the saved file reads fine, so there is nothing to set aside
 	CodeSetAsideFull  = "set-aside-full" // mongo.setaside: three damaged copies are already kept
 	CodeUnavailable   = "unavailable"

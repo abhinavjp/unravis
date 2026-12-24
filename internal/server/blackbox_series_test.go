@@ -145,6 +145,10 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 			IISLogCounts: &blackbox.IISLogCounts{Requests: 120, Status5xx: 2},
 			IISLogTimes:  &blackbox.IISLogTimes{Timed: 120, P95Ms: 90, MaxMs: 2500, Over1s: 3},
 		}}},
+		NetCore:       &blackbox.NetCoreGroup{Rows: []blackbox.NetCoreRow{{Name: "api", PID: 1, Threads: f64(4)}}},
+		IISSites:      &blackbox.IISSitesGroup{Rows: []blackbox.IISSiteRow{{Name: "Default Web Site", CurrentConnections: f64(1)}}},
+		HTTPErr:       &blackbox.HTTPErrGroup{Lines: 2, Status: 1, Reasons: map[string]int{"AppOffline": 1}},
+		Services:      &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: 4, Restarts: 1}}},
 		ExtraCounters: &blackbox.ExtraCountersGroup{Values: map[string]float64{"c1": 1}},
 		Redis:         &blackbox.RedisGroup{State: "ok", Numbers: map[string]float64{"connected_clients": 3}},
 		Mongo:         &blackbox.MongoGroup{State: "ok", Numbers: map[string]float64{"connCurrent": 4}},
@@ -173,7 +177,7 @@ func TestSeriesChartsEveryGroupAndNeverInventsValues(t *testing.T) {
 		"http.api.currentQueueSize", "iis.api.pingLatencyMs", "diskCpu.C:.readMs", "diskCpu.cpu.dpcPct", "diskCpu.cpu.utilityPct", "diskCpu.cpu.perfPct", "diskCpu.total.readMs", "diskCpu.total.writeMs",
 		"sqlHost.SQLEXPRESS.batchRequestsPerSec", "clr.w3wp.gen0Bytes", "proc10.w3wp.workingSet", "procIO.w3wp.ioReadBytesPerSec",
 		"volumes.C.p", "volumes.C.f", "tcp.retransmitsPerSec", "tcp.states.established", "tcp.states.time-wait", "aspnet.requestWaitTimeMs",
-		"memPressure.hardFaultsPerSec", "vm.stealPct", "events.level1", "extraCounters.values.c1",
+		"memPressure.hardFaultsPerSec", "vm.stealPct", "services.W3SVC.state", "httpErr.status503", "httpErr.reasons.AppOffline", "services.W3SVC.restarts", "events.level1", "extraCounters.values.c1",
 		"redis.numbers.connected_clients", "mongo.numbers.connCurrent", "mongoOps.slowCount", "mongoOps.slowMaxMs",
 		"iisLog.W3SVC1.requests", "iisLog.W3SVC1.status5xx", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.maxMs", "iisLog.coverSec",
 	} {
@@ -603,4 +607,20 @@ func seriesWithProviders(t *testing.T) bbSeriesAnswer {
 		samples = append(samples, s)
 	}
 	return buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(10 * time.Minute)}, 60)
+}
+
+// BL-1173: a window whose only Redis blocks say the server could not be read names redis in notRead; one good block clears it.
+func TestBL1173SeriesNamesAServerThatCouldNotBeRead(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	bad := blackbox.Sample{T: at.Add(time.Minute), Redis: &blackbox.RedisGroup{State: blackbox.RedisPasswordRefused}}
+	good := blackbox.Sample{T: at.Add(2 * time.Minute), Redis: &blackbox.RedisGroup{State: blackbox.RedisOK}}
+	build := func(s ...blackbox.Sample) []string {
+		return buildBBSeriesShape(blackbox.Manifest{}, s, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at, End: at.Add(time.Hour)}, 100, false, false).NotRead
+	}
+	if got := build(bad); len(got) != 1 || got[0] != "redis" {
+		t.Fatalf("notRead = %v, want redis", got)
+	}
+	if got := build(bad, good); len(got) != 0 {
+		t.Fatalf("notRead = %v after a good read, want none", got)
+	}
 }

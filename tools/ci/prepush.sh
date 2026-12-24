@@ -272,6 +272,17 @@ else
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"
   elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
   else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # The release list problem that release-scope.yml would report on this branch's own backlog items (BL-1301).
+  node tools/ci/check-scope-own.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "release list: $line"; done <"$tmp/c.out"
+  elif [ "$rc" != 0 ]; then fail "release list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # A new backlog number that another pushed branch or another branch's claim already uses for a different item (BL-1308).
+  only_local="--no-fetch"; [ "$fetch" = 0 ] || only_local=""
+  node tools/ci/check-new-ids.mjs --base "$base" $only_local >"$tmp/c.out" 2>"$tmp/c.err"; rc=$?
+  cat "$tmp/c.err"
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"
+  elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "backlog number: $line"; done <"$tmp/c.out"
+  else fail "backlog number check could not run (exit $rc)"; fi
   # Seconds each, and they used to fail inside step 4 after the wait for a slot (BL-1260).
   for cheap in tools/ci/check-hidden-windows.mjs tools/factory/matrix/check-matrix.mjs; do
     node "$cheap" >"$tmp/c.out" 2>&1 || { fail "$cheap"; head -20 "$tmp/c.out"; }

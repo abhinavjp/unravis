@@ -543,3 +543,30 @@ test('link does not advise claiming an id that is already ticked on develop', (t
   assert.match(out, /BL-2 is not claimed\. To claim/u);
   assert.doesNotMatch(out, /BL-1[^\]]*not claimed/u);
 });
+
+test('BL-1269: everyday work is not claimed while urgent work is free, unless the reason is given and kept', (t) => {
+  const { a, b } = repo(t);
+  const text = '## Planned now\n- [ ] **BL-1** one\n- [ ] **BL-2** [Must, urgent] two\n- [ ] **BL-3** three\n';
+  for (const dir of [a, b]) fs.writeFileSync(path.join(dir, 'docs', 'BACKLOG.md'), text);
+  const refused = factory(a, 'claim', 'add', '--bl', 'BL-1');
+  assert.equal(refused.status, 1, refused.out);
+  assert.match(refused.out, /BL-1 is priority 3 .*Next: BL-2, priority 1/);
+  assert.equal(factory(a, 'start', 'x', '--bl', 'BL-1').status, 1, 'factory start asks the same question');
+  assert.deepEqual(readClaims(a), []);
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--reason', 'the owner asked for it').status, 0);
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it');
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--pr', '7').status, 0, 'a claim this branch holds is renewed without a question');
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it', 'and keeps its reason');
+  assert.equal(factory(b, 'start', 'y', '--title', 'Y', '--branch', 'feat/y').status, 0);
+  assert.match(factory(b, 'link', 'y', '--bl', 'BL-3').out, /BL-3 is priority 3/, 'factory link asks the same question');
+  assert.deepEqual(readClaims(b).filter((c) => c.id === 'BL-3'), []);
+  assert.equal(factory(b, 'link', 'y', '--bl', 'BL-3', '--branch', 'feat/y', '--reason', 'small').status, 0);
+  assert.equal(readClaims(b).find((c) => c.id === 'BL-3').priorityReason, 'small');
+  const moved = factory(b, 'link', 'y', '--bl', 'BL-3', '--branch', 'feat/z');
+  assert.equal(moved.status, 0, `a claim that moves with its item is not a new one: ${moved.out}`);
+  assert.equal(factory(b, 'start', 'w', '--title', 'W', '--bl', 'BL-1', '--reason', 'r').status, 1, 'BL-1 belongs to a');
+  assert.equal(factory(a, 'start', 'v', '--title', 'V', '--bl', 'BL-1').status, 0, 'an item started without a branch');
+  const first = factory(a, 'link', 'v', '--bl', 'BL-1', '--branch', 'feat/v');
+  assert.equal(first.status, 0, `and naming its branch later is a move too: ${first.out}`);
+  assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-2').status, 0, 'urgent work needs no reason');
+});

@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-22.1"
+_TABLE_REV = "2026-12-23.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -35,8 +35,8 @@ _PATTERNS = {
 _MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
     "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
-    "http", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network",
-    "paths", "proc10", "procIO", "procs", "redis",
+    "http", "httpErr", "iis", "iisLog", "iisSites", "logs", "memPressure", "memory", "mongo", "mongoOps", "netCore", "network",
+    "paths", "proc10", "procIO", "procs", "redis", "services",
     "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.dbOptions", "sqlDmv.health",
     "sqlDmv.memory", "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases",
     "sqlDmv.perfLocking", "sqlDmv.perfMemory", "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash",
@@ -63,6 +63,10 @@ _READERS = {
             "collector": ("--collector", "collectors"), "limit": ("--limit", range(1, 5001)),
             "cursor": ("--cursor", "cursor"),
         },
+    },
+    # Suspects (BL-1178): the recording of this server lined up by time for an incident window; the reader judges, nothing else runs.
+    "suspects": {
+        "argv": ("ops", "suspects"), "window": True, "max_window_hours": 6, "fixed": _LOG_OUT,
     },
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
@@ -338,7 +342,7 @@ def _command(name, values, limits):
     if validated.get("events") and validated.get("group"):
         raise _Refusal("bad_value")
     if reader.get("window"):
-        hours = limits["max_window_hours"]
+        hours = min(limits["max_window_hours"], reader.get("max_window_hours", limits["max_window_hours"]))
         if reader.get("summary_window_hours") and validated.get("summary"):
             hours = hours * reader["summary_window_hours"] / _LIMITS["max_window_hours"][1]
         window = _window(values, hours)
@@ -1156,6 +1160,11 @@ def coverage(from_utc, to_utc, **kwargs):
 @_endpoint
 def history(from_utc, to_utc, collector=None, limit=None, cursor=None, **kwargs):
     """Read what the Blackbox recorded, and what it could not give, within a UTC window."""
+
+
+@_endpoint
+def suspects(from_utc, to_utc, **kwargs):
+    """Line up the recording by time for an incident window of at most 6 hours: each suspect named, ruled out or unknown."""
 
 
 @_endpoint

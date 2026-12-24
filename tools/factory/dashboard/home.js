@@ -37,7 +37,7 @@ function claim(id, text, panel, field, how) {
 }
 
 // ---------- derive: the only place that turns readings into what the page says ----------
-const SHORTN = {ci:'local checks', prs:'pull requests', usage:'AI usage', rc:'release', backlog:'scope', pipeline:'work items', stages:'work item list', homestretch:'Home Stretch app', watchdog:'watchdog', tasks:'scheduled tasks', conductor:'conductor', processes:'processes', claims:'branches', resources:'machine', work:'factory jobs', release:'release run', gate:'fidelity gate', decisions:'decisions'};
+const SHORTN = {ci:'local checks', prs:'pull requests', usage:'AI usage', rc:'release', backlog:'scope', pipeline:'work items', stages:'work item list', homestretch:'Home Stretch app', watchdog:'watchdog', tasks:'scheduled tasks', conductor:'conductor', delivery:'release plan', processes:'processes', claims:'branches', resources:'machine', work:'factory jobs', release:'release run', gate:'fidelity gate', decisions:'decisions'};
 const PROJECT = (y) => !y.project || /^unclassified$/i.test(y.project) ? 'Project not recorded' : /^unravis$/i.test(y.project) ? 'Unravis' : /^factory$/i.test(y.project) ? 'Factory' : /^home[ -]?stretch$/i.test(y.project) ? 'Home Stretch' : y.project;
 const GATE_FIX = {
   'github-ci':(g) => `Develop failed ci.yml on GitHub (${g.detail})`,
@@ -297,12 +297,15 @@ const PART_IDS = ['ci', 'prs', 'usage', 'watchdog', 'tasks', 'conductor', 'resou
 function partsBlock() {
   const ids = PART_IDS.filter((id) => SNAP.panels.some((p) => p.id === id));
   const bad = ids.filter((id) => M.hstate(M.P(id)) !== 'verified').length;
-  return `<footer class="parts"><button type="button" class="partsbtn" data-open="list:parts">Factory parts · ${bad ? stc('blocked', `${bad} of ${ids.length} need attention`, 'parts', '*', `health of ${ids.length} part readings`) : stc('verified', `all ${ids.length} working`, 'parts', '*', `health of ${ids.length} part readings`)}</button></footer>`;
+  const plan = M.fresh(M.P('delivery')), told = M.P('delivery').data?.headline;
+  const planBtn = `<button type="button" class="partsbtn" data-open="list:delivery">${plan === 'unknown' || !told ? stc('unknown', 'Release plan and priorities: no reading', 'plan', 'delivery', 'status')
+    : plan === 'live' ? claim('plan', told, 'delivery', 'data.headline') : stc('stale', told, 'plan', 'delivery', 'data.headline')}</button>`;
+  return `<footer class="parts">${planBtn}<button type="button" class="partsbtn" data-open="list:parts">Factory parts · ${bad ? stc('blocked', `${bad} of ${ids.length} need attention`, 'parts', '*', `health of ${ids.length} part readings`) : stc('verified', `all ${ids.length} working`, 'parts', '*', `health of ${ids.length} part readings`)}</button></footer>`;
 }
 function renderHome() { return `${header()}<main class="home">${verdict()}${inboxBlock()}${lineBlock()}${factoryBlock()}</main>${partsBlock()}`; }
 
 // ---------- drawers: the diagnostics live here ----------
-const PLAIN = {rc:'Release', backlog:'Scope: Must and Should', work:'Factory jobs', prs:'Pull requests', ci:'Checks on develop', usage:'AI usage', pipeline:'Work items', stages:'Work items in each step', homestretch:'Home Stretch app', conductor:'Conductor', claims:'Branches', processes:'Processes on this PC', release:'Release run', watchdog:'Watchdog', tasks:'Scheduled tasks', gate:'Fidelity gate', decisions:'Decisions waiting for you', resources:'Machine'};
+const PLAIN = {rc:'Release', delivery:'Release plan and priorities', backlog:'Scope: Must and Should', work:'Factory jobs', prs:'Pull requests', ci:'Checks on develop', usage:'AI usage', pipeline:'Work items', stages:'Work items in each step', homestretch:'Home Stretch app', conductor:'Conductor', claims:'Branches', processes:'Processes on this PC', release:'Release run', watchdog:'Watchdog', tasks:'Scheduled tasks', gate:'Fidelity gate', decisions:'Decisions waiting for you', resources:'Machine'};
 const COLS = {prs:{rows:['number', 'title', 'harness', 'base', 'failing', 'tally']}, ci:{develop:['workflow', 'conclusion', 'sha', 'at', 'reason'], running:['what', 'workflow', 'sha', 'minutes'], queued:['what', 'workflow', 'sha', 'minutes'], workflows:['workflow', 'runs', 'success', 'failure', 'medianWaitMin', 'medianRunMin'], slowestJobs:['job', 'status', 'minutes'], agents:['name', 'state', 'slots', 'running', 'hold'], stuckRecords:['request', 'job', 'days']},
   tasks:{rows:['name', 'state', 'lastRun', 'nextRun', 'meaning']}, watchdog:{open:['class', 'since', 'attempts', 'action', 'evidence']}, decisions:{open:['title', 'project', 'questions', 'waitingDays']},
   processes:{rows:['role', 'runningMinutes', 'cpuSeconds', 'memoryMB']}, claims:{worktrees:['branch', 'kind', 'backlog', 'ageHours']}, work:{jobs:['id', 'state', 'minutes']}, rc:{gates:['name', 'state', 'detail', 'source']}, stages:{items:['item', 'title', 'stage', 'idleDays']}};
@@ -461,6 +464,12 @@ function openDrawer(key, from, nested) {
     title = 'Factory parts';
     const ids = PART_IDS.filter((id) => SNAP.panels.some((p) => p.id === id));
     body = `<p class="lead">The programs that keep the factory running. A problem in any of them is also listed under "For the factory".</p><ul class="drows">${ids.map((id) => { const s = M.hstate(M.P(id)); return `<li><button type="button" class="row" data-open="${id}">${st(s, '')}<span class="t">${esc(PLAIN[id])}</span><span class="m">${WORD[s]}</span><span class="chev" aria-hidden="true">›</span></button></li>`; }).join('')}</ul>`;
+  } else if (key === 'list:delivery') {
+    const p = M.P('delivery'), d = p.data || {};
+    title = 'Release plan and priorities'; state = freshPill(p);
+    // The report's own words for how sure each line is: only what is not simply checked gets a mark.
+    const part = (name, rows) => `<h3>${name}</h3>${(rows || []).length ? `<ul class="drows">${rows.map((x) => `<li>${x.label === 'verified' ? '' : `<span class="tag">${esc(x.label)}</span> `}${esc(x.text)}</li>`).join('')}</ul>` : '<p class="muted">No reading.</p>'}`;
+    body = `<p class="lead">From the newest hourly report, written without AI.${d.headline ? '' : ` ${esc(p.summary || p.reason || 'No report carries these lines yet.')}`}</p>${part('Next release', d.release)}${part('Progress by priority', d.priorities)}${part('Inactive workers and corrections', d.workers)}`;
   } else if (key === 'link:hs') {
     const hs = M.P('homestretch');
     title = 'Home Stretch'; state = freshPill(hs);

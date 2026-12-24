@@ -400,6 +400,50 @@
       "gaps": []
     },
     {
+      "collection": "group:httpErr",
+      "group": "httpErr",
+      "id": "group:httpErr",
+      "kind": "group",
+      "title": "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "web.httperr",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "web.httperr"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "group:iis",
       "group": "iis",
       "id": "group:iis",
@@ -456,6 +500,50 @@
       "persisted": "host-sample",
       "legacyIds": [
         "web.iislog"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:iisSites",
+      "group": "iisSites",
+      "id": "group:iisSites",
+      "kind": "group",
+      "title": "IIS sites: connections, requests and data for each site",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "web.iissites",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "web.iissites"
       ],
       "doors": {
         "chart": {
@@ -588,6 +676,50 @@
       "persisted": "host-sample",
       "legacyIds": [
         "mongo.ops"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:netCore",
+      "group": "netCore",
+      "id": "group:netCore",
+      "kind": "group",
+      "title": ".NET Core and ASP.NET Core counters of watched programs (off until switched on)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "proc.netcore",
+      "defaultOn": false,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "proc.netcore"
       ],
       "doors": {
         "chart": {
@@ -767,6 +899,50 @@
       "persisted": "host-sample",
       "legacyIds": [
         "redis.info"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:services",
+      "group": "services",
+      "id": "group:services",
+      "kind": "group",
+      "title": "State of the IIS, SQL Server, Redis, MongoDB and Unravis services",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "host.services",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "host.services"
       ],
       "doors": {
         "chart": {
@@ -1728,153 +1904,12 @@
       "gaps": []
     },
     {
-      "collection": "planned:70",
-      "id": "planned:70",
-      "kind": "planned",
-      "title": "HTTPERR log counts",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 70 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:71",
-      "id": "planned:71",
-      "kind": "planned",
-      "title": "IIS per-site web service counters",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 71 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:72",
       "id": "planned:72",
       "kind": "planned",
       "title": "API timing per route",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 72 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:73",
-      "id": "planned:73",
-      "kind": "planned",
-      "title": ".NET Core and ASP.NET Core counters",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 73 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
@@ -2063,53 +2098,6 @@
       "title": "DNS settings and answers",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 87 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:88",
-      "id": "planned:88",
-      "kind": "planned",
-      "title": "Service state each reading",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 88 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,

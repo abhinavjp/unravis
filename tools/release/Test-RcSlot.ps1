@@ -305,6 +305,10 @@ try {
     Add-SlotLog -Dir $ld -Outcome 'failed' -Reason "two`nlines  token=abc123SECRET and ghp_0123456789abcdefABCDEF0123"
     $last = (Get-Content -LiteralPath (Join-Path $ld 'rc-slot.log') -Tail 1)
     Check ($last -notmatch 'abc123SECRET' -and $last -notmatch 'ghp_0123' -and $last -match 'token=\*\*\*') 'log: a token-like value is masked and a newline cannot split the line'
+    foreach ($secret in 'GH_TOKEN=abcSECRET1', 'UNRAVIS_PASSPHRASE: abcSECRET1', '{"Authorization":"Basic abcSECRET1"}', 'Authorization: Bearer abcSECRET1', 'https://abcSECRET1@github.com/x', 'https://u:abcSECRET1@github.com/x', 'passphrase="two words abcSECRET1"') {
+        Check ((Protect-Text $secret) -notmatch 'SECRET1') "log: masked: $($secret -replace 'abcSECRET1', '<value>')"
+    }
+    Check ((Protect-Text 'https://github.com/a/b/pull/1 passphrase prompt needed') -eq 'https://github.com/a/b/pull/1 passphrase prompt needed') 'log: a plain link and plain words stay'
 
     # The same failed outcome every slot is ONE log line that counts up, and status.json keeps the first time (no spam, still truthful).
     $rd = New-StateDir
@@ -536,6 +540,11 @@ try {
     $script:Promote = Bad @('Completeness refused:', '  1. Where does a person click Save?', '  2. Which screen shows it?') 7
     $r = Act
     Check ($r.Outcome -eq 'failed' -and $r.Reason -eq 'completeness check refused the promotion: 1. Where does a person click Save? | 2. Which screen shows it?') 'completeness refusal (exit 7) carries its questions'
+    # The real shape of the slot failures of 23 Dec: the question's first line names the item, the last line is the test tool's own text.
+    $asked = @('Completeness check: 2 open question(s). Answer each one:', '  1. Which passing test proves BL-1240? [R4:BL-1240] Why: tools/e2e/specs/bb-charts-range.spec.ts failed: Error: No tests found.', 'Make sure that arguments are regular expressions matching test files.', 'You may need to escape symbols like "$" or "*" and quote the arguments. To close: Name an existing spec.', '  2. Which passing test proves BL-7? [R4:BL-7] Why: none', 'To close: Name an existing spec.')
+    $why = Get-RunFailure 'prepare notes' ([pscustomobject]@{ Code = 1; Tail = $asked; Last = $asked[-1] })
+    Check ($why -like 'prepare notes: completeness check: 1. Which passing test proves BL-1240?*No tests found*| 2. Which passing test proves BL-7?*' -and $why -notlike '*escape symbols*') 'a refused notes step names each completeness question, not the last output line'
+    Check ((Get-RunFailure 'prepare notes' ([pscustomobject]@{ Code = 1; Tail = @('1. fetch', 'gh said no'); Last = 'gh said no' })) -eq 'prepare notes: gh said no') 'other numbered output keeps the last line as the reason'
     $script:Promote = Bad @($noNotes) 6
     $null = Act
     Check (-not ($script:Runs | Where-Object { $_ -match 'NoUserVisibleChange' })) 'no notes: the slot never passes -NoUserVisibleChange'
@@ -727,6 +736,18 @@ try {
     }
     Set-Roll 'Error: Cannot find module rc-roll.mjs' -Code 1
     Check ((Invoke-ScopeRoll $rctx 97 $refusal).Outcome -eq 'failed') 'roll: a crashed roll (old checkout without rc-roll.mjs) is failed, never a pass'
+    $crash = Get-Content -Raw -LiteralPath (Join-Path $script:Cfg.StateDir 'roll-crash.txt')
+    Check (@($script:RollCalls -match 'rc-roll').Count -eq 2 -and $crash -match 'run 1, exit 1' -and $crash -match 'run 2, exit 1' -and $crash -match 'Cannot find module') 'roll: a crash runs once more, not more often, and its output is kept'
+    $made = 'made' + 'UpValue123'
+    Set-Roll "token: $made`nBearer $made`nhttps://u:$made@host/x`n-----BEGIN PRIVATE KEY-----`n$made`n-----END PRIVATE KEY-----`nlast line" -Code 1
+    $null = Invoke-ScopeRoll $rctx 97 $refusal
+    $crash = Get-Content -Raw -LiteralPath (Join-Path $script:Cfg.StateDir 'roll-crash.txt')
+    Check ($crash -notmatch $made -and $crash -match 'last line' -and $crash -match 'host/x') 'roll: a crash file never keeps a token, a password in a web address or a private key'
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); if (@($script:RollCalls -match 'rc-roll').Count -eq 1) { return [pscustomobject]@{ Code = 1; Lines = @('}', 'Node.js v22') } }; return $script:RollOut }
+    Set-Roll '{"state":"opened","pr":13,"moves":2}'
+    $r = Invoke-ScopeRoll $rctx 97 $refusal
+    Check ($r.Outcome -eq 'skipped' -and $r.Reason -match 'pull request #13 opened') 'roll: the second run after one crash is used'
+    function Invoke-RcNode { param([string[]]$NodeArgs, [string]$Dir = '') $script:RollCalls.Add("$Dir|$($NodeArgs -join ' ')"); return $script:RollOut }
 
     # ---- release notes through a pull request: waiting note files make ONE whatsnew/<version> pull request; a later slot merges it on green
     Same (Get-NextRcVersion 'v0.1.0-rc.96') '0.1.0-rc.97' 'notes: next rc version'
