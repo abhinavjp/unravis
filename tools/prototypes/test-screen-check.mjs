@@ -248,3 +248,29 @@ test('BL-1340: newer finished runs never push out a run that can still be contin
   dropOldRuns(stateDir);
   assert.deepEqual([broken, ...finished].map((d) => fs.existsSync(d)), [true, true, true, true, false]);
 });
+
+test('BL-1340: a retry after develop moved continues the same commit, and a screen not captured is not a result', async (t) => {
+  const s = setup(t);
+  const id = packetId(screen());
+  const commits = [];
+  let errors = 0; let gateChanged = false;
+  const gate = (code) => async (args) => {
+    const at = (flag) => args[args.indexOf(flag) + 1];
+    commits.push(at('-Commit'));
+    fs.writeFileSync(path.join(at('-OutDir'), 'journal.jsonl'), '');
+    fs.writeFileSync(path.join(at('-OutDir'), 'triage.json'), JSON.stringify({ states: 10, notPass: 0, look: 0, needsLook: 0 }));
+    fs.writeFileSync(path.join(at('-OutDir'), 'report.json'), JSON.stringify({ summary: { 'tooling-error': errors } }));
+    return code;
+  };
+  const go = (code) => run({ ...s.deps, slug: 'status', id, fetch: () => {}, pollMs: 1, out: () => {}, gate: gate(code), unchanged: () => !gateChanged });
+  assert.equal(await go(1), 1);
+  s.world.head = 'h2';
+  errors = 2;
+  assert.equal(await go(0), 1, 'two screens were not captured');
+  assert.equal(fs.existsSync(resultFile(s.stateDir, id)), false);
+  gateChanged = true; errors = 0;
+  s.world.head = 'h3';
+  assert.equal(await go(0), 0);
+  assert.deepEqual(commits, ['h1', 'h1', 'h3']);
+  assert.equal(JSON.parse(fs.readFileSync(resultFile(s.stateDir, id), 'utf8')).head, 'h3');
+});

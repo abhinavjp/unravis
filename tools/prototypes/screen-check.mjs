@@ -140,8 +140,12 @@ export function whenFree({ dataDir, command, held = releaseHeld }) {
   });
 }
 
+// A retry after develop moved stays on the commit of the broken-off try, because the journal only continues the same build. A change
+// of the check's own code gives the pin up: the journal would be refused then anyway, and a fixed check has to be the one that runs.
+const sameCheck = (from, to) => { try { git('diff', '--quiet', from, to, '--', 'tools/prototypes', 'tools/release'); return true; } catch { return false; } };
+
 export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh,
-  fetch = () => git('fetch', '--quiet', 'origin', 'develop'), waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
+  fetch = () => git('fetch', '--quiet', 'origin', 'develop'), unchanged = sameCheck, waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
   const file = resultFile(stateDir, id);
   // The factory refuses a result when develop moved while the step ran, and starts the step again. The check is of one state of the
   // screen, so what it found still holds and is not done a second time.
@@ -161,13 +165,20 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
   }
   const report = path.join(path.dirname(file), 'report');
   keepFinished(report); // A try that broke off.
+  const attempt = path.join(path.dirname(file), 'attempt.json');
+  const pinned = fs.existsSync(path.join(report, 'journal.jsonl')) ? readJson(attempt)?.head : null;
+  const commit = pinned && unchanged(pinned, head) ? pinned : head;
+  writeJson(attempt, { head: commit });
   fs.mkdirSync(report, { recursive: true });
   dropOldRuns(stateDir);
-  const code = await gate(['-RepoFolder', cwd, '-Commit', head, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);
+  const code = await gate(['-RepoFolder', cwd, '-Commit', commit, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);
   const triage = readJson(path.join(report, 'triage.json'));
   if (code !== 0 || !(triage?.states > 0)) { out(`the screen check did not finish (exit ${code})`); return 1; }
+  // A screen that could not be captured is not a result. The next try continues from the journal and captures only what is not clean.
+  const broken = readJson(path.join(report, 'report.json'))?.summary?.['tooling-error'] ?? 0;
+  if (broken > 0) { out(`the screen check could not capture ${broken} states; the next try repeats what is not clean`); return 1; }
   // Differences are the result of the check, not a failed try.
-  writeJson(file, { slug, outcome: 'finished', head, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
+  writeJson(file, { slug, outcome: 'finished', head: commit, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
     look: triage.look, needsLook: triage.needsLook, report, at: new Date().toISOString() });
   out(`${slug}: ${triage.states} states, ${triage.notPass} not PASS, ${triage.needsLook} groups to look at in ${report}`);
   return 0;
