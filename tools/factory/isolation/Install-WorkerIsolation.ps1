@@ -63,18 +63,27 @@ function Test-WorkerDeny([string]$Path, [string]$Sid) {
 
 function Get-WorkerSid { $u = Get-LocalUser -Name $Account -ErrorAction SilentlyContinue; if ($u) { $u.SID.Value } }
 
+function Get-RightHolders([string]$Right, [string]$File) {
+  secedit /export /cfg $File /areas USER_RIGHTS /quiet | Out-Null
+  if ($LASTEXITCODE -or -not (Test-Path -LiteralPath $File)) { throw "the user rights could not be read (secedit $LASTEXITCODE)" }
+  $line = (Get-Content -LiteralPath $File | Where-Object { $_ -like "$Right *" }) -replace '^[^=]*=\s*', ''
+  @($line -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+}
+
 function Set-Right([string]$Right, [string]$Sid, [switch]$Remove) {
   # secedit is the only built-in way to edit user rights; the exported file is a temp file removed afterwards.
   $tmp = Join-Path ([IO.Path]::GetTempPath()) ("ur-" + [guid]::NewGuid())
   New-Item -ItemType Directory $tmp | Out-Null
   try {
-    secedit /export /cfg "$tmp\cur.inf" /areas USER_RIGHTS /quiet | Out-Null
-    $line = (Get-Content "$tmp\cur.inf" | Where-Object { $_ -like "$Right *" }) -replace '^[^=]*=\s*', ''
-    $list = @($line -split ',' | Where-Object { $_ })
+    $list = @(Get-RightHolders $Right "$tmp\cur.inf")
     $list = if ($Remove) { @($list | Where-Object { $_ -ne "*$Sid" }) } elseif ($list -notcontains "*$Sid") { $list + "*$Sid" } else { $list }
     "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO`$`"`r`nRevision=1`r`n[Privilege Rights]`r`n$Right = $($list -join ',')`r`n" |
       Set-Content -Encoding Unicode "$tmp\new.inf"
     secedit /configure /db "$tmp\new.sdb" /cfg "$tmp\new.inf" /areas USER_RIGHTS /quiet | Out-Null
+    # Read it back: the exit code alone does not say that this right changed. An account can be listed by name instead of SID.
+    $names = @("*$Sid", $Account, "$env:COMPUTERNAME\$Account")
+    $has = [bool](Get-RightHolders $Right "$tmp\after.inf" | Where-Object { $names -contains $_ })
+    if ($has -eq [bool]$Remove) { throw "$Right was not $(if ($Remove) { 'removed from' } else { 'given to' }) the worker account" }
   } finally { Remove-Item -Recurse -Force $tmp }
 }
 
@@ -134,10 +143,26 @@ function Set-LinkHardening {
 
 if ($Uninstall) {
   $sid = Get-WorkerSid
+  Stop-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -ErrorAction SilentlyContinue
   Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
   if ($sid) {
-    foreach ($p in Get-Denied) { if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$sid" | Out-Null } }
+    # Nothing of the account may keep running: disable it, then end its programs.
+    Disable-LocalUser -Name $Account
+    for ($i = 0; ; $i++) {
+      $left = @(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $sid })
+      if (-not $left) { break }
+      if ($i -ge 5) { throw "programs of $Account are still running: $($left.Name -join ', '). Restart Windows, then run -Uninstall again." }
+      $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+      Start-Sleep -Seconds 1
+    }
+    $old = try { (Get-Content -Raw -LiteralPath (Join-Path $Root 'runtime\worker.json') | ConvertFrom-Json).denied } catch { @() }
+    $kept = foreach ($p in @(Get-Denied) + @($old) | Where-Object { $_ } | Select-Object -Unique) {
+      if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$sid" | Out-Null; if (Test-WorkerDeny $p $sid) { $p } }
+    }
+    if ($kept) { throw "the deny entries on these paths are still there: $($kept -join ', '). The account was kept (disabled); run -Uninstall again." }
     foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $sid -Remove }
+    $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+    if ($userProfile) { try { $userProfile | Remove-CimInstance } catch { Write-Warning "Windows kept the profile folder $($userProfile.LocalPath): $_" } }
     Remove-LocalUser -Name $Account
   }
   # The worker could leave junctions or links in its folders: remove the links themselves first, so the elevated delete below never
@@ -148,6 +173,7 @@ if ($Uninstall) {
     Remove-Item -LiteralPath $Root -Recurse -Force
   }
   Write-Host "Removed the worker account, its task, its deny entries and $Root."
+  Write-Host "Now revoke the worker's Claude token in your Claude account settings: code the worker ran could have read it."
   return
 }
 
@@ -206,7 +232,7 @@ Copy-Item -Force $claudeSrc (Join-Path $runtime 'bin\claude.exe')
 $pathList = @((Join-Path $runtime 'bin'), (Split-Path $node), (Split-Path $git), (Split-Path $bash), (Join-Path (Split-Path (Split-Path $git)) 'usr\bin'),
   "$env:SystemRoot\System32", $env:SystemRoot) + $ExtraPath | Select-Object -Unique
 $worker = [ordered]@{ root = $Root; account = $Account; sid = $sid; home = $home_; path = $pathList; node = $node; git = $git; bash = $bash
-  claude = (Join-Path $runtime 'bin\claude.exe'); denied = $denied; ownerProfile = $OwnerProfile
+  claude = (Join-Path $runtime 'bin\claude.exe'); claudeSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath (Join-Path $runtime 'bin\claude.exe')).Hash; denied = $denied; ownerProfile = $OwnerProfile
   secretFiles = @(Get-SecretFiles); ownerExecDirs = @(Get-OwnerExecDirs) }
 Write-Utf8 (Join-Path $runtime 'worker.json') ($worker | ConvertTo-Json -Depth 3)
 Write-Utf8 (Join-Path $home_ '.gitconfig') "[user]`n`tname = Unravis factory worker`n`temail = factory-worker@unravis.invalid`n[core]`n`tfsmonitor = false`n"
@@ -230,7 +256,8 @@ if ($Credential -ne 'None') {
 # hidden-windows: allow a password-logon task of another, signed-out account runs non-interactively in session 0, so it has no desktop to flash a window on
 $action = New-ScheduledTaskAction -Execute $node -Argument "`"$(Join-Path $runtime 'launcher.mjs')`"" -WorkingDirectory $runtime
 $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
-$settings = New-ScheduledTaskSettingsSet -MultipleInstances Parallel -ExecutionTimeLimit (New-TimeSpan -Hours 4) -StartWhenAvailable
+# One launcher at a time: before each job it ends every other program of this account.
+$settings = New-ScheduledTaskSettingsSet -MultipleInstances Queue -ExecutionTimeLimit (New-TimeSpan -Hours 4) -StartWhenAvailable
 # A fresh password each install. Register-ScheduledTask takes only a string: keep it as briefly as possible.
 $secure = New-RandomPassword
 $ptr = [IntPtr]::Zero; $plain = $null

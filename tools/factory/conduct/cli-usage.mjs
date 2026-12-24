@@ -34,6 +34,7 @@ export function parseCliRateLimit(lines, { observedAt = null } = {}) {
   const found = { pct5h: null, pct7d: null };
   const resets = { pct5h: null, pct7d: null };
   let seen = false;
+  let extraUsage = false;
   for (const line of lines ?? []) {
     let event;
     try { event = JSON.parse(String(line)); } catch { continue; }
@@ -43,6 +44,8 @@ export function parseCliRateLimit(lines, { observedAt = null } = {}) {
       ? Object.entries(info.unifiedWindows).map(([name, w]) => [name, w])
       : (info.rateLimitType ? [[info.rateLimitType, info]] : []);
     seen = true;
+    // Paid extra usage is in use, or would be: any answer other than "rejected" means the account could spend money.
+    if (info.isUsingOverage === true || (info.overageStatus !== undefined && info.overageStatus !== 'rejected')) extraUsage = true;
     for (const [name, w] of entries) {
       const key = Object.hasOwn(WINDOWS, name) ? WINDOWS[name] : undefined;
       if (!key || !w || typeof w !== 'object') continue;
@@ -51,12 +54,12 @@ export function parseCliRateLimit(lines, { observedAt = null } = {}) {
       resets[key] = pct !== null && Number.isFinite(w.resetsAt) ? w.resetsAt : null;
     }
   }
-  return seen ? { ...found, observedAt: iso(observedAt), resetsAt: resets } : null;
+  return seen ? { ...found, observedAt: iso(observedAt), resetsAt: resets, extraUsage } : null;
 }
 
-/** The usage-observer envelope replenish's gate reads (observe/usage.mjs shape), or null when the reading is unusable. */
+/** The usage-observer envelope replenish's gate reads (observe/usage.mjs shape), or null when the reading is unusable or paid extra usage is possible. */
 export function envelopeOf(reading) {
-  if (!reading || reading.pct5h === null || reading.pct7d === null || !reading.observedAt) return null;
+  if (!reading || reading.extraUsage || reading.pct5h === null || reading.pct7d === null || !reading.observedAt) return null;
   return { value: { pct5h: reading.pct5h, pct7d: reading.pct7d, label: 'proxy', resetsAt: reading.resetsAt }, observedAt: reading.observedAt, source: SOURCE };
 }
 
