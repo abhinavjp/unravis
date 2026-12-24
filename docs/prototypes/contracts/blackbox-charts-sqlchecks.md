@@ -19,7 +19,7 @@ Key states: `[data-state="problems|fine|off|rights|empty"]` of the prototype too
 
 Owner rules: D-1 red without a full backup in 35 days, amber when the log backup is older than 24 hours. D-2 amber when never checked or older than 14 days. D-3 amber at 70% or more for 10 minutes. D-4 amber when one plan of a query runs at least 4 times longer than another.
 
-Deviations (NOT approved by the owner; listed so the owner can decide):
+Deviations (all seven approved by nachi on 24 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcJpqSkfRW2bTmhP9MGK4ceR):
 1. "Open What to record" is hidden on another server: that server's settings cannot be opened from here.
 2. "Show how to fix it" opens a script box in the card with Copy, and the button then reads "Hide how to fix it". The prototype button does nothing.
 3. States the prototype does not have: SQL Server refused the sign-in; stopped after 10 failures; failing and trying again; not available on this SQL Server; Query Store on in no database; nothing known (an older recorder); no user database.
