@@ -110,6 +110,9 @@ type Sample struct {
 	Services *ServicesGroup `json:"services,omitempty"`
 	// HTTPErr counts the requests HTTP.sys refused or dropped itself since the reading before (BL-798, httperr.go).
 	HTTPErr *HTTPErrGroup `json:"httpErr,omitempty"`
+	// RedisLog and MongoLog count the server log lines by kind since the reading before (BL-796, BL-797, dblog.go).
+	RedisLog *DBLogGroup `json:"redisLog,omitempty"`
+	MongoLog *DBLogGroup `json:"mongoLog,omitempty"`
 	// NetCore is the runtime counters of each watched .NET program (BL-799, netcore.go).
 	NetCore *NetCoreGroup `json:"netCore,omitempty"`
 	// IISSites is the Web Service counters of each IIS site (row 71, iissites.go).

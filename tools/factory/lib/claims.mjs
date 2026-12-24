@@ -3,8 +3,9 @@
 // worktrees share: <git-common-dir>/factory/claims/<ID>.json, one file per backlog id, written only under one short lock so two
 // starts cannot both win. It is never committed. A clone on another machine has its own store: a cloud thread claims with an early
 // pushed branch or draft pull request that names the BL id, and `factory claim add` records it here.
-// Nothing expires by itself: a claim ends when its item is ticked in docs/BACKLOG.md on origin/develop, or with `factory claim release`.
-// A merge does not end it (an item often takes several pull requests), nor does a deleted branch: git cannot say what a branch that
+// A claim ends when its item is ticked in docs/BACKLOG.md on origin/develop, with `factory claim release`, or when it is abandoned: five
+// days without a commit and nothing on its branch that develop lacks (releaseAbandoned, BL-1316). Nothing else expires by itself.
+// A merge by itself does not end it (an item often takes several pull requests), nor does a deleted branch: git cannot say what a branch that
 // is gone still had unmerged, and a renamed or never fetched branch looks the same.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -18,12 +19,15 @@ import { BACKLOG_ID } from './state.mjs';
 const NOT_A_CLAIMANT = new Set(['', 'master', 'main', 'develop']);
 const DETACHED = 'HEAD'; // no branch checked out: the folder itself is the owner
 const STALE_DAYS = 3;
+const ABANDON_LIMIT = 60_000; // for the whole check, so that a slow git never stops the hourly report
+const ABANDONED_DAYS = 5; // two days after the hourly report first lists it as quiet
 
 /** The environment without what a hook or `rebase --exec` sets: git would answer for that repository instead of the one asked about. */
 export const gitEnv = () => Object.fromEntries(Object.entries(process.env)
   .filter(([k]) => !/^GIT_(DIR|WORK_TREE|COMMON_DIR|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|ALTERNATE_OBJECT_DIRECTORIES|NAMESPACE)$/iu.test(k)));
 
-const run = (root, args) => spawnSync('git', args, { windowsHide: true, env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', timeout: 20_000, maxBuffer: 64 * 1024 * 1024 });
+const GIT_LIMIT = 20_000;
+const run = (root, args, timeout = GIT_LIMIT) => spawnSync('git', args, { windowsHide: true, env: { ...gitEnv(), LC_ALL: 'C' }, cwd: root, encoding: 'utf8', timeout, maxBuffer: 64 * 1024 * 1024 });
 const git = (root, args) => { const r = run(root, args); return r.status === 0 ? r.stdout : ''; };
 // "(or any of the parent directories)" is a plain folder; the same words followed by a path are a broken worktree.
 const notGit = (r) => r.status === 128 && /not a git repository \(or any/u.test(r.stderr);
@@ -97,20 +101,25 @@ export function tickedIds(root) {
 }
 
 // The last commit time of every branch, local or on origin: one git call however many claims there are.
-function branchTimes(root) {
+// `strict`: throw when git cannot say, instead of letting every branch look as old as its claim.
+function branchTimes(root, strict = false) {
   const times = new Map();
-  for (const line of git(root, ['for-each-ref', '--format=%(refname) %(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin']).split(/\r?\n/u)) {
+  const r = run(root, ['for-each-ref', '--format=%(refname) %(committerdate:iso-strict)', 'refs/heads', 'refs/remotes/origin']);
+  if (strict && r.status !== 0) throw gitFailed(root, r);
+  for (const line of (r.status === 0 ? r.stdout : '').split(/\r?\n/u)) {
     const m = /^refs\/(?:heads|remotes\/origin)\/(\S+) (\S+)$/u.exec(line);
     if (m) times.set(m[1], Math.max(times.get(m[1]) ?? 0, Date.parse(m[2])));
   }
   return times;
 }
 
+const lastMove = (claim, times) => Math.max(Date.parse(claim.at), Date.parse(claim.renewedAt) || 0, times.get(claim.branch) ?? 0);
+
 function stateOf(claim, ticked, times, now) {
   if (claim.unreadable) return 'unreadable';
   // Work claimed after the tick (a follow-up on a finished item) is not ended by that old tick.
   if (ticked?.has(claim.id) && !claim.wasTicked) return 'done';
-  return now - Math.max(Date.parse(claim.at), times.get(claim.branch) ?? 0) > STALE_DAYS * 86_400_000 ? 'stale' : 'active';
+  return now - lastMove(claim, times) > STALE_DAYS * 86_400_000 ? 'stale' : 'active';
 }
 
 function claimedIds(dir) {
@@ -123,7 +132,7 @@ function claimedIds(dir) {
 
 // The claims for these ids (default: all) with their state, plus the exact text each was judged on. A file that stays unreadable
 // is a claim by somebody unknown.
-function judge(root, dir, { ids, now = Date.now() } = {}, ticked = undefined) {
+function judge(root, dir, { ids, now = Date.now(), strict } = {}, ticked = undefined) {
   const found = claimedIds(dir).filter((id) => !ids || ids.includes(id)).flatMap((id) => {
     let text = '';
     try { text = readText(dir, id); } catch { /* parsed as unreadable */ }
@@ -131,8 +140,9 @@ function judge(root, dir, { ids, now = Date.now() } = {}, ticked = undefined) {
   });
   if (!found.length) return [];
   if (ticked === undefined) ticked = tickedIds(root);
-  const times = branchTimes(root);
+  const times = branchTimes(root, strict);
   return found.map(({ text, claim }) => ({ text, claim: { ...claim, state: stateOf(claim, ticked, times, now),
+    ...(claim.unreadable ? {} : { quietDays: Math.max(0, Math.floor((now - lastMove(claim, times)) / 86_400_000)) }),
     ...(claim.unreadable || claim.branch === DETACHED || times.has(claim.branch) ? {} : { branchGone: true }) } }));
 }
 
@@ -238,7 +248,8 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs, prior
   const dir = claimsDir(root);
   if (!dir) return none;
   for (const id of ids) requireValid(BACKLOG_ID.test(id), `Not a backlog id: ${id}`);
-  const who = { branch, from, folder: real(root) };
+  // Claiming for another branch, as from a coordinator's checkout, does not tell where the work is.
+  const who = { branch, from, folder: real(root), workFolder: currentBranch(root) === branch ? real(root) : null };
   const ticked = tickedIds(root);
   // Judging runs git, so it happens before the lock. Under the lock the files must still be the ones judged, else judge again.
   for (let left = 5; left; left -= 1) {
@@ -258,12 +269,13 @@ export function claim(root, ids, { branch, from, item, thread, pr, waitMs, prior
 }
 
 // The claim to write for one id.
-function nextClaim(id, old, { branch, folder, item, thread, pr, ticked, priorityReason }) {
+function nextClaim(id, old, { branch, folder, workFolder, item, thread, pr, ticked, priorityReason }) {
   const mine = old && old.state !== 'done' ? old : null;
   const same = mine?.branch === branch;
   return { schema: 1, id, branch, item: item ?? mine?.item ?? null, thread: thread ?? mine?.thread ?? null,
     pr: pr ?? (same ? mine.pr : null) ?? null, worktree: branch === DETACHED ? folder : null,
-    at: mine?.at ?? new Date().toISOString(), wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true,
+    folders: !workFolder || (mine && !mine.folders) ? null : [...new Set([...(mine?.folders ?? []), workFolder])], // null: not known where the work is
+    at: mine?.at ?? new Date().toISOString(), renewedAt: mine ? new Date().toISOString() : null, wasTicked: mine ? Boolean(mine.wasTicked) : ticked?.has(id) ?? true,
     ...(priorityReason ?? mine?.priorityReason ? { priorityReason: priorityReason ?? mine.priorityReason } : {}) }; // unknown: only a release ends it
 }
 
@@ -319,4 +331,94 @@ export function releaseClaims(root, ids, reason) {
       retry(() => fs.rmSync(fileOf(dir, id)));
     }
   });
+}
+
+// Why this folder may hold work that develop lacks, or ''. Whatever it has checked out counts: a rebase or a detached HEAD hides the branch.
+function folderWork(ask, dir) {
+  if (!fs.existsSync(dir)) return `its folder ${dir} cannot be reached`;
+  const top = ask(dir, ['rev-parse', '--show-toplevel']);
+  // A folder that lost its .git file is answered by the repository around it.
+  if (top.status !== 0 || !samePath(real(top.stdout.trim()), real(dir))) return `git could not read its folder ${dir}`;
+  const changes = ask(dir, ['--no-optional-locks', 'status', '--porcelain', '--untracked-files=normal']);
+  if (changes.status !== 0) return `git could not read its folder ${dir}`;
+  if (changes.stdout.trim()) return `its folder ${dir} has changes that are not committed`;
+  return ask(dir, ['merge-base', '--is-ancestor', 'HEAD', 'origin/develop']).status === 0 ? '' : `its folder ${dir} has commits that develop lacks`;
+}
+
+// Why this claim may still have work that develop lacks, or '' when none was found. Anything unknown counts as work.
+// `remote`: branch name to commit on GitHub, or null when GitHub did not answer. Not seen: ignored files, and clones elsewhere that were
+// never pushed, and a detached folder where the holder went on after reserving from another one. Ending a claim deletes no work.
+function workLeft(root, { branch, folders, at }, remote, ask) {
+  if (branch === DETACHED) return 'it was reserved without a branch';
+  if (!Array.isArray(folders) || !folders.length || !folders.every((f) => f && typeof f === 'string')) return 'its work folder was not recorded';
+  if (!remote) return 'GitHub could not be asked about its branch';
+  const local = ask(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+  if (local.status !== 0 && local.status !== 1) return 'git could not read its branch';
+  const tips = [remote.get(branch), local.stdout.trim()].filter(Boolean);
+  if (!tips.length) return 'its branch is gone, so what it held is unknown';
+  for (const tip of tips) if (ask(root, ['merge-base', '--is-ancestor', tip, 'origin/develop']).status !== 0) return 'its branch has commits that develop lacks';
+  const stashes = ask(root, ['stash', 'list', '--format=%ct %gs']);
+  if (stashes.status !== 0) return 'the stashed changes could not be listed';
+  for (const line of stashes.stdout.split(/\r?\n/u)) {
+    const [, seconds, on] = /^(\d+) (?:WIP on|On) (.+?): /u.exec(line) ?? [];
+    if (on === branch) return 'its branch has stashed changes';
+    // Stashed with no branch checked out: it can be anybody's, so one made since the reservation counts.
+    if (on === '(no branch)' && !(Number(seconds) * 1000 + 1000 < Date.parse(at))) return 'changes were stashed without a branch since it was reserved';
+  }
+  const trees = ask(root, ['worktree', 'list', '--porcelain']);
+  if (trees.status !== 0) return 'the work folders could not be listed';
+  const listed = trees.stdout.split(/\r?\n\r?\n/u).map((block) => ({ dir: /^worktree (.+)$/mu.exec(block)?.[1], on: /^branch refs\/heads\/(.+)$/mu.exec(block)?.[1] })).filter((w) => w.dir);
+  const same = (x, y) => samePath(path.resolve(x), path.resolve(y));
+  const dirs = listed.filter((w) => w.on === branch).map((w) => w.dir);
+  // A recorded folder that is gone may have been moved, so it keeps the claim too.
+  for (const f of folders) if (!dirs.some((d) => same(d, f))) dirs.push(f);
+  for (const dir of dirs) { const why = folderWork(ask, dir); if (why) return why; }
+  return '';
+}
+
+/**
+ * Ends the claims nobody works on any more, so the item can be taken again: five days without a commit or a renewal, no open pull request,
+ * and nothing on the branch or in its folders that develop lacks. `openBranches`: the head branches of all open pull requests, or null when
+ * they could not be read; then nothing is ended. Returns { released, kept }, kept with why. What was ended stays in `ended`.
+ * Throws, with nothing ended, when git cannot say how old the branches are.
+ */
+export function releaseAbandoned(root, { openBranches, now = Date.now(), limitMs = ABANDON_LIMIT }) {
+  const end = Date.now() + limitMs;
+  const dir = claimsDir(root);
+  const released = [];
+  const kept = [];
+  if (!dir || !openBranches) return { released, kept };
+  const ask = (cwd, args) => run(cwd, args, Math.max(1, Math.min(GIT_LIMIT, end - Date.now())));
+  const reasons = new Map(); // many claims share a branch. Only a reason to keep is reused: "nothing left" is checked again right before ending
+  let remote; // asked once, and only when there is something to decide
+  const onGitHub = () => {
+    const heads = ask(root, ['ls-remote', '--heads', 'origin']);
+    return heads.status === 0 ? new Map(heads.stdout.split(/\r?\n/u).filter(Boolean).map((l) => { const [sha, ref] = l.split('\t'); return [ref.slice('refs/heads/'.length), sha]; })) : null;
+  };
+  for (const { text, claim } of judge(root, dir, { now, strict: true })) {
+    if (claim.state !== 'stale' || claim.quietDays < ABANDONED_DAYS) continue;
+    const key = JSON.stringify([claim.branch, claim.folders]);
+    let why = reasons.get(key) ?? (openBranches.has(claim.branch) ? 'its pull request is still open' : '');
+    if (!why && Date.now() < end) {
+      try {
+        if (remote === undefined) remote = onGitHub();
+        why = workLeft(root, claim, remote, ask);
+      } catch (error) { why = `it could not be checked: ${error.message}`; }
+    }
+    if (Date.now() >= end) why ||= 'there was no time left to check it';
+    if (!why) {
+      try {
+        locked(dir, () => {
+          if (readText(dir, claim.id) !== text) return; // renewed or released meanwhile
+          archive(dir, claim.id, text, `abandoned: ${claim.quietDays} days without a commit and nothing on ${claim.branch} that develop lacks (released by the factory)`);
+          retry(() => fs.rmSync(fileOf(dir, claim.id)));
+          released.push({ id: claim.id, branch: claim.branch });
+        });
+      } catch (error) { kept.push({ id: claim.id, branch: claim.branch, why: `it could not be ended: ${error.message}` }); }
+      continue;
+    }
+    reasons.set(key, why);
+    kept.push({ id: claim.id, branch: claim.branch, why });
+  }
+  return { released, kept };
 }

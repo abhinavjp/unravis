@@ -181,6 +181,11 @@ export function deliverySections(d, now) {
   idle.push([label, w ? `Unattended workers: ${w.running} running, ${w.waiting} waiting, ${w.escalated} stopped${w.stopped.length ? ` (${list(w.stopped, 5)})` : ''}.` : 'Unattended workers could not be read.']);
   if (d.idle === null) idle.push(['unknown', 'Claims could not be read.']);
   else idle.push(['verified', d.idle.length ? `Claimed, but no commit for 3 days: ${list(d.idle, 10)}.` : 'No claimed item has been without a commit for 3 days.']);
+  const { released = [], kept = [], failed } = d.abandoned ?? {};
+  if (released.length) idle.push(['verified', `Reservations ended, because nobody had worked on them for 5 days and nothing would be lost: ${list(released.map((c) => c.id), 10)}. They can be taken again.`]);
+  for (const c of kept.slice(0, 5)) idle.push(['verified', `${c.id} is reserved by ${c.branch}, quiet for 5 days or more, and stays reserved: ${c.why}. To free it: node tools/factory/factory.mjs claim release --bl ${c.id} --reason "<why>"`]);
+  if (kept.length > 5) idle.push(['verified', `${kept.length - 5} more quiet reservations are not listed.`]);
+  if (failed) idle.push(['unknown', `Quiet reservations could not be checked: ${failed}`]);
   const recent = (d.fixes ?? []).filter((f) => now - Date.parse(f.mergedAt) < 24 * HOUR);
   if (recent.length) idle.push(['verified', `Corrections merged in the last 24 hours: ${recent.map((f) => `${f.title} (#${f.pr})`).join('; ')}. Their effect is under "What keeps going wrong".`]);
   // One line for the dashboard's button; the lists open behind it.

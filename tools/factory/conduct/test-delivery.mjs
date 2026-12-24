@@ -133,3 +133,11 @@ test('only finished releases count for the usual duration', (t) => {
   }
   assert.deepEqual(pastDurations(dir), [3 * H]);
 });
+
+test('ended and kept reservations are told, with the command that frees a kept one', () => {
+  const text = said({ idle: [], abandoned: { released: [{ id: 'BL-1', branch: 'x' }], kept: [{ id: 'BL-2', branch: 'y', why: 'its branch has commits that develop lacks' }] } });
+  assert.match(text, /Reservations ended.*: BL-1\. They can be taken again/u);
+  assert.match(text, /BL-2 is reserved by y.*commits that develop lacks.*claim release --bl BL-2/u);
+  assert.match(said({ idle: [], abandoned: { released: [], kept: [], failed: 'gh is down' } }), /\[unknown\] Quiet reservations could not be checked: gh is down/u);
+  assert.doesNotMatch(said({ idle: [] }), /eservations/u);
+});
