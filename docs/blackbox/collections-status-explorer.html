@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 20, PENDING 20.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 24, PENDING 16.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">20</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">20</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">24</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">16</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 20, PENDING 20 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:18.35%"><span aria-hidden="true">◐</span> 20</span><span class="seg pend" style="width:18.35%"><span aria-hidden="true">○</span> 20</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 24, PENDING 16 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:22.02%"><span aria-hidden="true">◐</span> 24</span><span class="seg pend" style="width:14.68%"><span aria-hidden="true">○</span> 16</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">20</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">20</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">24</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">16</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -974,36 +974,36 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-819; docs/blackbox/BL-819-footprint.md; git: first tag containing a commit that names BL-819</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="54 sql processor use: sql against other programs sql server would split processor use between sql server and other programs, using the sql scheduler monitor. pending deferred: needs a new collector or agent (owner has not given the go); bl-793 planned: bl-793 bl-793; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="54 sql processor use: sql against other programs sql server records the processor share of sql server, of other programs and idle, once a minute, from the sql scheduler monitor. in progress open pr. not checked on a live server. open pr bl-793; internal/bbsql/extras_cpusplit.go; run against sql server 2022 in a container, not on a windows server">
 <td class="num">54</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r53"><span class="chev" aria-hidden="true">▸</span> SQL processor use: SQL against other programs</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-793</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r53" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r53" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would split processor use between SQL Server and other programs, using the SQL scheduler monitor.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-793</dd>
-<dt>Release</dt><dd>planned: BL-793</dd>
-<dt>Evidence</dt><dd>BL-793; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records the processor share of SQL Server, of other programs and idle, once a minute, from the SQL scheduler monitor.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-793; internal/bbsql/extras_cpusplit.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="55 sql query store state and top queries sql server would record whether query store is on and the top query run times. no query text. pending deferred: needs a new collector or agent (owner has not given the go); bl-794; needs a security review of the allowlist planned: bl-794 bl-794; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="55 sql query store state and top queries sql server records, for each user database with query store on, its state and the 20 plans with the longest runs of the last hour (times, runs, forced or not, plans per query). off until sql.querystore is turned on. no query text, no database name. in progress open pr. not checked on a live server. open pr bl-1172, bl-794; internal/bbsql/querystore.go; run against sql server 2022 in a container, not on a windows server">
 <td class="num">55</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r54"><span class="chev" aria-hidden="true">▸</span> SQL Query Store state and top queries</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-794</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r54" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r54" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record whether Query Store is on and the top query run times. No query text.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist</dd>
-<dt>Release</dt><dd>planned: BL-794</dd>
-<dt>Evidence</dt><dd>BL-794; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records, for each user database with Query Store on, its state and the 20 plans with the longest runs of the last hour (times, runs, forced or not, plans per query). Off until sql.queryStore is turned on. No query text, no database name.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-1172, BL-794; internal/bbsql/querystore.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="56 sql missing index counts sql server would record counts of indexes sql server reports as missing. no query text. pending deferred: needs a new collector or agent (owner has not given the go); bl-794; needs a security review of the allowlist planned: bl-794 bl-794; docs/blackbox/coverage-matrix.md">
@@ -1022,36 +1022,36 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-794; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="57 sql backups and agent job failures sql server would record when the last good backup ran and which sql agent jobs failed. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs msdb reads that the lint bans today planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="57 sql backups and agent job failures sql server records each database's last full, differential and log backup age, and sql agent jobs that failed or are running (jobs need an extra msdb grant). in progress open pr. not checked on a live server. open pr bl-795; internal/bbsql/extras_upkeep.go, extras_jobs.go; run against sql server 2022 in a container, not on a windows server">
 <td class="num">57</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r56"><span class="chev" aria-hidden="true">▸</span> SQL backups and Agent job failures</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-795</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r56" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r56" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record when the last good backup ran and which SQL Agent jobs failed.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs msdb reads that the lint bans today</dd>
-<dt>Release</dt><dd>planned: BL-795</dd>
-<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records each database's last full, differential and log backup age, and SQL Agent jobs that failed or are running (jobs need an extra msdb grant).</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-795; internal/bbsql/extras_upkeep.go, extras_jobs.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="58 sql integrity checks sql server would record the date of the last good checkdb and any suspect pages. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs msdb reads that the lint bans today planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="58 sql integrity checks sql server records how long ago each database last passed a consistency check, and damaged pages. in progress open pr. not checked on a live server. open pr bl-795; internal/bbsql/extras_upkeep.go; run against sql server 2022 in a container, not on a windows server">
 <td class="num">58</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r57"><span class="chev" aria-hidden="true">▸</span> SQL integrity checks</button></td>
 <td>SQL Server</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-795</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r57" data-for-status="PENDING" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r57" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the date of the last good CHECKDB and any suspect pages.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs msdb reads that the lint bans today</dd>
-<dt>Release</dt><dd>planned: BL-795</dd>
-<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records how long ago each database last passed a consistency check, and damaged pages.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-795; internal/bbsql/extras_upkeep.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="59 sql trace flags sql server would record which sql server trace flags are switched on. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs a security review planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">

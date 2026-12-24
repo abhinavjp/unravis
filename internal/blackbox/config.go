@@ -199,6 +199,22 @@ type SQLSettings struct {
 	QueryText bool `json:"queryText,omitempty"`
 	// QueryTextMaxChars caps one kept statement. 0 is the default (querytext.DefaultMaxChars).
 	QueryTextMaxChars int `json:"queryTextMaxChars,omitempty"`
+	// QueryStore is the opt-in Query Store reader: the SQL service also opens each user database that has Query Store on, one at a time,
+	// and keeps the numbers of its heaviest plans (bbsql, kind querystore). No profile turns it on. No text and no database name is kept.
+	QueryStore bool `json:"queryStore,omitempty"`
+}
+
+// SQLQueryStore says whether the Query Store reader is on.
+func (c Config) SQLQueryStore() bool { return c.SQL != nil && c.SQL.QueryStore }
+
+// SQLRecordedOptionalKinds is every optional kind this SQL service records: the effective extras, and the kinds that have a setting of
+// their own (bbsql.FlagKinds).
+func (c Config) SQLRecordedOptionalKinds() []string {
+	kinds := c.SQLEffectiveExtras()
+	if c.SQLQueryStore() {
+		kinds = append(kinds, "querystore")
+	}
+	return kinds
 }
 
 // SQLQueryText says whether query text is kept and the size cap for one statement. Text is kept when the flag is set and either the

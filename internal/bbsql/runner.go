@@ -285,6 +285,11 @@ type Runner struct {
 	// default, keeps the text statement unbuilt and refused at every send gate.
 	QueryTextMaxChars int
 
+	// QueryStore turns on the Query Store reader (querystore.go), from the owner's sql.queryStore. ConnectDatabase is its connect
+	// seam; nil means DefaultConnectDatabase.
+	QueryStore      bool
+	ConnectDatabase ConnectDatabaseFunc
+
 	// KeepHours bounds the sample files; 0 means defaultKeepHours.
 	KeepHours int
 	// MinFreePercent is the owner's free-space floor for the drive holding Dir.
@@ -370,6 +375,8 @@ type Runner struct {
 	extras      []Sampler
 	extraRuns   map[string]*extraRun
 	extrasReady bool
+
+	queryStore queryStoreRun
 }
 
 // NewRunner loads the persisted back-off state. A corrupt or unreadable state
@@ -599,7 +606,10 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		r.state.OnSuccess()
 		r.lastReason, r.lastCode, r.lastFailedAt = "", "", nil
 	}
-	return r.persist()
+	if err := r.persist(); err != nil || partial {
+		return err // a tick that ran out of time adds no more work for the server
+	}
+	return r.tickQueryStore(parent, now)
 }
 
 // due reports whether a sampler's own interval has elapsed under the current
