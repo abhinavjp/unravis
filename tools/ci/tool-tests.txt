@@ -218,3 +218,5 @@ node tools/release/test-rc-status.mjs
 node tools/requirements/test-reconcile-untagged.mjs
 @3 node --test tools/ci/test-check-whatsnew-note.mjs
 @2 node --test tools/prototypes/test-screen-check.mjs
+@2 node --test tools/factory/conduct/test-closed-loop.mjs
+node --test tools/ci/test-linux-tool-tests.mjs

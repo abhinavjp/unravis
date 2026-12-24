@@ -31,7 +31,7 @@ function github(over = {}) {
     const url = args.at(-1);
     const body = url.includes('/reviews') ? state.reviews : url.includes('/check-runs') ? { check_runs: state.runs }
       : { merged: state.merged, state: state.open && !state.merged ? 'open' : 'closed', draft: state.draft, mergeable: state.mergeable, merge_commit_sha: 'c'.repeat(40),
-        head: { sha: state.head, repo: { full_name: state.repo } }, base: { ref: state.base } };
+        head: { sha: state.head, ref: state.ref ?? 'claude/some-work', repo: { full_name: state.repo } }, base: { ref: state.base } };
     return { code: 0, stdout: JSON.stringify(body), stderr: '' };
   };
   state.merges = () => state.calls.filter((c) => c[0] === 'pr');
@@ -56,6 +56,8 @@ const cases = [
   ['draft', { draft: true }, STOP],
   ['targets master', { base: 'master' }, STOP],
   ['from a fork', { repo: 'someone/unravis' }, STOP],
+  ['made by the unattended worker', { ref: 'claude/bl-11-factory' }, STOP],
+  ['made by the unattended worker, other letter case', { ref: 'claude/BL-11-Factory' }, STOP],
   ['conflict', { mergeable: false }, STOP],
   ['conflict, so GitHub started no check', { mergeable: false, runs: [] }, STOP],
   ['more reviews than one page', { reviews: Array.from({ length: 100 }, () => ({ user: { login: 'x' }, state: 'COMMENTED' })) }, STOP],

@@ -451,6 +451,7 @@ func TestCompareTrustRefusalIsNotADisagreement(t *testing.T) {
 	for _, reason := range []string{
 		"dependabot[bot] is not in the allow-list of authors who may run code on this PC",
 		"fork pull request: a maintainer pushes it to a branch of this repository",
+		factoryBranchReason,
 		`the code is not all the owner's and "feature" is not a base branch this PC trusts for that`,
 	} {
 		e := localPR(1, shaN(1), "failure", 1)

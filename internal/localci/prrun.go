@@ -248,7 +248,11 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		return res, hard
 	}
 
-	// 1. trust
+	// 1. trust. A factory branch is refused first: no flag, author or push record can let it in.
+	if FactoryBranch(pr.HeadRef) {
+		note("not run: %s", factoryBranchReason)
+		return finish(failedRun(file, TrustJobKey, factoryBranchReason, logPath, start, o.now()), "", factoryBranchReason, nil)
+	}
 	var collaborators []string
 	headOwner := pr.HeadRepoOwner
 	if pr.IsFork {

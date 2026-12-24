@@ -326,6 +326,7 @@ export function refusalStreak(packetsDir, group, fingerprint, exceptId) {
     const packet = readJson(path.join(packetsDir, id, 'packet.json'));
     if (packet?.supersede?.group !== group) continue;
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
+    if (progress?.superseded?.closedAt) continue; // Closed afterwards by the follow-up (closePacket): it says nothing about refusals.
     if (progress?.supersededAt) events.push({ at: Date.parse(progress.supersededAt) || 0, superseded: true, fingerprint: progress.superseded?.fingerprint });
     else if (progress?.completedAt) events.push({ at: Date.parse(progress.completedAt) || 0, superseded: false });
   }
@@ -486,6 +487,36 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
     else await run();
   }
   return { rows, actions, skipped };
+}
+
+/**
+ * Closes a packet whose question was answered elsewhere: its pull request is merged, or a newer release is out. Only a packet that stands
+ * still is closed (an escalated step or a stop file), never one with a running step, and closing starts nothing. `supersededAt` is when the
+ * packet last did something, not now: refusalStreak counts superseded packets newest first, and tidying up an old one is not a new refusal.
+ * Returns 'closed', or why it was left alone.
+ */
+export async function closePacket(packetsDir, id, reason, { now = Date.now(), lockWaitMs = PACKET_LOCK_WAIT_MS } = {}) {
+  const dir = path.join(packetsDir, id);
+  const packet = readJson(path.join(dir, 'packet.json'));
+  if (!PACKET_ID.test(id) || packet?.id !== id || validatePacket(packet).length) return 'its record cannot be read';
+  const result = await withPacketLock(path.join(dir, 'progress.json'), async () => {
+    const raw = readJson(path.join(dir, 'progress.json'));
+    if (raw?.schema !== 1 || raw.id !== id || !raw.steps) return 'its record cannot be read'; // it may hide a step that runs
+    const progress = readProgress(dir, packet);
+    if (progress.completedAt || progress.supersededAt) return 'it is finished';
+    const states = Object.values(progress.steps).map((s) => s.status);
+    if (states.includes('running')) return 'a step is running';
+    if (!states.includes('escalated') && !fs.existsSync(path.join(dir, 'stop'))) return 'it is still going on';
+    const last = Math.max(0, ...progress.history.map((h) => Date.parse(h.at) || 0));
+    const step = packet.steps.find((s) => progress.steps[s.name].status !== 'done')?.name ?? null;
+    progress.supersededAt = new Date(Math.min(last || now, now)).toISOString();
+    progress.completedAt = progress.supersededAt; // see refuse(): also finished for a reader that does not know supersededAt
+    progress.superseded = { by: 'factory', step, reason, closedAt: new Date(now).toISOString() };
+    progress.history.push({ at: new Date(now).toISOString(), step, text: `closed: ${reason}` });
+    writeProgress(dir, progress);
+    return 'closed';
+  }, lockWaitMs);
+  return result ?? 'another pass is working on it';
 }
 
 /** Marks the running steps of a stopped packet with their job (packet.mjs stop, and every pass while the stop file is there). */
