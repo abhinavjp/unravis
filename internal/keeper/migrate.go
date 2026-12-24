@@ -99,15 +99,22 @@ func (m *Migration) view() (keeperView, error) {
 // address under another id is someone else's (the import skipped the person's copy) and never counts as the person's being verified;
 // when that other copy lacks the secret the person's copy has, the person's secret is in no keeper record, so it counts as missing.
 func sqlIn(v keeperView, r sqlconn.Record) match {
+	r = sqlconn.AsImported(r)
 	dup := false
 	for _, k := range v.sql {
+		same := k.Host == r.Host && k.Port == r.Port && k.Username == r.Username && k.Auth == r.Auth && equalFold(k.Database, r.Database)
 		if k.ID == r.ID {
-			if !r.HasPassword || k.HasPassword {
+			if r.HasPassword && !k.HasPassword {
+				return missing
+			}
+			if same {
 				return verified
 			}
-			return missing
+			// The id is there but points somewhere else (BL-620): not the person's record, so their confirmation is needed.
+			dup = true
+			continue
 		}
-		if k.Host == r.Host && k.Port == r.Port && k.Username == r.Username && k.Auth == r.Auth && equalFold(k.Database, r.Database) && (!r.HasPassword || k.HasPassword) {
+		if same && (!r.HasPassword || k.HasPassword) {
 			dup = true
 		}
 	}
