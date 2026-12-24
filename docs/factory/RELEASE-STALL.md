@@ -46,7 +46,13 @@ red for 30 minutes to 24 hours with no run going on (one per head commit; the th
 More than three at once become one notification.
 
 `alerts.json` in the state folder remembers what was told for 30 days. It is written before the notification, so a crash loses one instead of repeating
-it. An alert Windows did not show waits there and is tried again at the next two passes, even when its cause is gone by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+it. An alert Windows did not show waits there and is tried again at the next two passes, unless its problem is over by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+A notification is taken off the screen once its problem is over (BL-1322): the slot got through or failed for another reason, the episode closed, the
+pull request was merged, closed, got a newer commit or a green check, or a newer release is out than the one whose packet stopped (such a packet is
+not told at all). Only a fact that was read ends it: with GitHub or the slot status unreadable, or a run still going on, it stays. `shown` in `alerts.json`
+remembers for three days (as long as Windows keeps them) what is on screen; a withdrawal that failed is tried at every pass. The text says what stopped,
+never a command to run. The hourly report shows one of its own, when develop breaks, and withdraws it in the first hour develop is green; every
+other bottleneck (a queue, a busy PC) is only in the report.
 Alerts only tell: they never start, retry, merge or fix anything. They appear on this PC while the owner is signed in; there is no phone alert.
 
 ## Dashboard

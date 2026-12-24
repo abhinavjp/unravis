@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, isOver, keepShown, keepUnshown, openPulls, planAlerts, redPullAlerts, showToast, slotAlerts, withdrawToast } from './lib/alerts.mjs';
 import { claim } from '../lib/claims.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -90,18 +90,21 @@ test('the first run remembers what is there and tells nothing; a broken state fi
 });
 
 test('stopped jobs and standing releases are told; other episodes are not; one that comes back is told again', () => {
-  const e = (cls, since = iso(T0)) => ({ id: 'packet:rc-99', class: cls, since, suggestedAction: 'node packet.mjs status rc-99' });
+  const e = (cls, since = iso(T0)) => ({ id: 'packet:rc-99', class: cls, since, evidence: ['cause class: x', 'step run failed: exit 1; look at C:\\Users\\x\\rc-99, then: node tools/x/packet.mjs retry rc-99 run'], suggestedAction: 'node packet.mjs status rc-99' });
   assert.equal(episodeAlerts([e('packet-escalated'), e('release-stalled'), e('release-needs-person'), e('stalled-suspect')], T0).length, 3);
   const release = episodeAlerts([{ ...e('release-needs-person'), id: 'release:0.1.0-rc.99' }], T0)[0];
   assert.equal(release.title, 'An Unravis release needs a person');
   assert.match(release.text, /^0\.1\.0-rc\.99: /u);
-  assert.match(episodeAlerts([e('packet-escalated')], T0)[0].text, /^rc-99: node packet/u);
+  const text = (id) => episodeAlerts([{ ...e('packet-escalated'), id }], T0)[0].text;
+  assert.equal(text('packet:rc-0-1-0-rc-100-9e61b81:release'), 'RC 100, step release: step run failed: exit 1; look at a folder on this PC. You have nothing to run: a Claude session has to look at it.');
+  assert.match(text('packet:merge-pr-1402-d82e49a28:green'), /^Merging pull request 1402, step green: /u);
+  assert.doesNotMatch(slotAlerts(slot({ reason: 'promote refused; run: pwsh tools/release/Release.ps1 -Status' }), T0)[0].text, /pwsh|Release\.ps1/u);
   assert.notEqual(episodeAlerts([e('packet-escalated')], T0)[0].id, episodeAlerts([e('packet-escalated', iso(T0 - HOUR))], T0)[0].id);
 });
 
 test('a red pull request is told after the grace time, with its thread; drafts, green, running and old ones are not', async () => {
   const claims = [{ branch: 'claude/x', thread: 'Add things' }];
-  const [one] = await redPullAlerts({ now: T0, exec: gh([pull()]), claims });
+  const [one] = redPullAlerts({ now: T0, pulls: [pull()], claims });
   assert.equal(one.id, `pr:7:${'b'.repeat(40)}`);
   assert.match(one.text, /Add a thing\. Being built in: Add things\./u);
   for (const [why, fields] of Object.entries({
@@ -110,9 +113,11 @@ test('a red pull request is told after the grace time, with its thread; drafts, 
     cancelled: { statusCheckRollup: [check('CANCELLED', T0 - HOUR)] },
     running: { statusCheckRollup: [check('FAILURE', T0 - HOUR), check('', 0, 'IN_PROGRESS')] },
     fixed: { statusCheckRollup: [check('FAILURE', T0 - 2 * HOUR), check('SUCCESS', T0 - HOUR)] },
-  })) assert.deepEqual(await redPullAlerts({ now: T0, exec: gh([pull(fields)]) }), [], why);
-  assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: 1, out: '' }) }), null);
-  assert.equal(await redPullAlerts({ now: T0, exec: async () => ({ code: -1, out: '[]' }) }), null);
+  })) assert.deepEqual(redPullAlerts({ now: T0, pulls: [pull(fields)] }), [], why);
+  assert.deepEqual(redPullAlerts({ now: T0, pulls: null }), []);
+  assert.equal((await openPulls(gh([pull()]))).length, 1);
+  assert.equal(await openPulls(async () => ({ code: 1, out: '' })), null);
+  assert.equal(await openPulls(async () => ({ code: -1, out: '[]' })), null);
 });
 
 test('threads come from the claim files the factory writes; no store is no thread', (t) => {
@@ -133,7 +138,7 @@ test('more than three at once become one notification', () => {
   assert.deepEqual(bundle(items)[0].covers, items);
 });
 
-test('an alert Windows did not show is tried again, three times in all, also when its cause is gone', () => {
+test('an alert Windows did not show is tried again, three times in all, unless its problem is over', () => {
   let state = planAlerts(null, [], T0).state; const sent = [];
   for (let pass = 0; pass < 5; pass += 1) {
     const plan = planAlerts(state, pass === 0 ? slotAlerts(slot(), T0) : [], T0);
@@ -141,6 +146,48 @@ test('an alert Windows did not show is tried again, three times in all, also whe
     state = plan.send.length ? keepUnshown(plan.state, plan.send) : plan.state;
   }
   assert.deepEqual(sent, [1, 1, 1, 0, 0]);
+  state = keepUnshown(planAlerts(null, [], T0).state, slotAlerts(slot(), T0));
+  assert.equal(planAlerts(state, [], T0, { over: () => true }).send.length, 0);
+});
+
+test('a notification is over only when a fact says so', () => {
+  const at = iso(T0); const none = { status: slot({ outcome: 'running' }), open: [], pulls: null };
+  const id = slotAlerts(slot(), T0)[0].id;
+  for (const [outcome, over] of [['released', true], ['frozen', true], ['skipped', true], ['off', true], ['running', false], ['busy', false], ['failed', false]]) assert.equal(isOver(id, { ...none, status: slot({ outcome }) }), over, outcome);
+  assert.equal(isOver(id, { ...none, status: null }), false, 'no slot status');
+  assert.equal(isOver(id, { ...none, status: slot({ reason: 'another' }) }), true);
+  const waits = (step, why) => slot({ reason: `rc packet rc-0-1-0-rc-100-9e61b81 (0.1.0-rc.100) needs a person at step ${step}: ${why}` });
+  const stuck = slotAlerts(waits('promote', 'a'), T0)[0].id;
+  assert.equal(isOver(stuck, { ...none, status: waits('promote', 'b') }), false, 'other words for the same stopped step');
+  assert.equal(isOver(stuck, { ...none, status: waits('release', 'a') }), true);
+
+  const packet = { id: 'packet:rc-0-1-0-rc-100-9e61b81:release', since: at };
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet] }), false);
+  assert.equal(isOver(`${packet.id}@${at}`, none), true, 'the step went on');
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet], latest: 'v0.1.0-rc.100' }), false, 'its own release may still need the later steps');
+  assert.equal(isOver(`${packet.id}@${at}`, { ...none, open: [packet], latest: 'v0.1.0-rc.101' }), true, 'a newer release is out');
+  assert.deepEqual(episodeAlerts([{ ...packet, class: 'packet-escalated' }], T0, 'v0.1.0-rc.101'), [], 'and it is not told any more');
+  assert.equal(episodeAlerts([{ ...packet, id: 'packet:merge-pr-1-abc:green', class: 'packet-escalated' }], T0, 'v0.1.0-rc.101').length, 1);
+
+  const red = `pr:7:${'b'.repeat(40)}`; const pr = (pulls) => isOver(red, { ...none, pulls });
+  assert.equal(pr(null), false, 'GitHub could not be read');
+  assert.equal(pr([]), true, 'merged or closed');
+  assert.equal(pr(Array.from({ length: 100 }, (_, n) => pull({ number: 100 + n }))), false, 'a full page may leave it out');
+  assert.equal(pr([pull()]), false);
+  assert.equal(pr([pull({ headRefOid: 'c'.repeat(40) })]), true, 'a newer commit');
+  assert.equal(pr([pull({ statusCheckRollup: [check('FAILURE', T0 - HOUR), check('', 0, 'IN_PROGRESS')] })]), false, 'running again');
+  assert.equal(pr([pull({ statusCheckRollup: [check('FAILURE', T0 - HOUR), check('SUCCESS', T0)] })]), true);
+});
+
+test('one that stands for several is withdrawn when all of them are over, and nothing is remembered after three days', () => {
+  const items = [1, 2, 3, 4].map((n) => ({ id: String(n), title: 'x', text: '', url: null }));
+  const [many] = bundle(items);
+  const state = keepShown(planAlerts(null, [], T0).state, [many], T0);
+  const plan = (over, now = T0) => planAlerts(state, [], now, { over });
+  assert.deepEqual(plan((id) => id !== '3').withdraw, []);
+  assert.deepEqual(plan(() => true).withdraw, [many.id]);
+  assert.deepEqual([plan(() => true, T0 + 73 * HOUR).withdraw, plan(() => false, T0 + 73 * HOUR).state.shown], [[], {}]);
+  assert.deepEqual(planAlerts({ schema: 1, seen: {} }, [], T0).withdraw, [], 'a state file from before this');
 });
 
 test('control characters never reach the notification', () => {
@@ -155,6 +202,13 @@ test('the notification gets its words as data, never as script, and only a GitHu
   assert.equal(calls[0].options.env.UNRAVIS_ALERT_TITLE, title);
   assert.equal(calls[0].options.env.UNRAVIS_ALERT_URL, '');
   assert.ok(!calls[0].args.join(' ').includes('calc') && !Buffer.from(calls[0].args.at(-1), 'base64').toString('utf16le').includes('calc'));
+  await showToast({ id: 'a$(calc)', title, text: 't' }, exec); await withdrawToast('a$(calc)', exec);
+  const [show, remove] = calls.slice(-2);
+  assert.match(show.options.env.UNRAVIS_ALERT_TAG, /^[0-9a-f]{16}$/u);
+  assert.equal(remove.options.env.UNRAVIS_ALERT_TAG, show.options.env.UNRAVIS_ALERT_TAG, 'found again by the same id');
+  assert.match(Buffer.from(show.args.at(-1), 'base64').toString('utf16le'), /\$t\.Group=\$g/u, 'Windows only removes one that has a group');
+  assert.equal(await withdrawToast('a', async () => ({ code: 0, out: 'withdrawn' })), 'withdrawn');
+  assert.match(await withdrawToast('a', async () => ({ code: 4, out: 'still there' })), /^not withdrawn \(still there\)$/u);
   assert.match(await showToast({ title: 'a', text: 'b' }, async () => ({ code: 3, out: 'off: DisabledForUser' })), /^not shown \(off: DisabledForUser\)$/u);
 });
 
@@ -164,11 +218,11 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   const p = (...x) => path.join(root, ...x);
   for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo']) fs.mkdirSync(p(d));
   const status = (s) => fs.writeFileSync(p('rcslot', 'status.json'), JSON.stringify(s));
-  let now = T0; let pulls = []; const shown = [];
+  let now = T0; let pulls = []; const shown = []; const gone = [];
   const pass = ({ act = true, ...more } = {}) => runWatchdog(buildPaths([...(act ? ['--act'] : []), '--state-dir', p('state'), '--claude-home', p('claude'), '--desktop-root', p('desktop'),
     '--temp-root', root, '--release-repo', p('repo'), '--rcslot-dir', p('rcslot'), '--ci-store', p('ci')], {}, () => now), {
     checkHub: () => ({ status: 'ok', jobs: [] }), lookupWindows: () => ({ starts: new Map(), tasks: [] }), rcFacts: async () => null, slotLockHeld: () => false,
-    execute: () => {}, allow: undefined, alertExec: (...a) => gh(pulls)(...a), notify: async (i) => { shown.push(i.id); return 'shown'; }, ...more });
+    execute: () => {}, allow: undefined, alertExec: (...a) => gh(pulls)(...a), notify: async (i) => { shown.push(i.id); return 'shown'; }, withdraw: async (id) => { gone.push(id); return 'withdrawn'; }, ...more });
   status(slot());
   await pass({ act: false });
   assert.equal(fs.existsSync(p('state', 'alerts.json')), false, 'a dry run remembers and shows nothing');
@@ -192,4 +246,11 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   status(slot({ reason: 'fourth', at: iso(now) }));
   await pass({ slotLockHeld: () => { status(slot({ outcome: 'running', at: iso(now) })); return true; } });
   assert.match(shown.at(-1), /fourth$/u);
+  gone.length = 0; pulls = []; now += 10 * MIN; status(slot({ outcome: 'released', rc: 'v0.1.0-rc.1', at: iso(now) }));
+  const stuck = await pass({ withdraw: async () => { throw new Error('x'); } });
+  assert.equal(stuck.actions.filter((a) => a.command.startsWith('withdraw alert ') && a.result === 'not withdrawn (failed)').length, 2);
+  await pass();
+  assert.deepEqual(gone.map((id) => id.split(':')[0]).sort(), ['pr', 'slot'], 'tried again, for the merged pull request and the slot that went through');
+  await pass();
+  assert.equal(gone.length, 2, 'withdrawn once');
 });

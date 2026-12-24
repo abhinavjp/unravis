@@ -151,35 +151,32 @@ test('a stopped merge packet of a merged pull request is not listed', async (t) 
   assert.match(markdown, /merge-pr-13-abc:green \(packet-escalated\): stopped Next: look at it/u);
 });
 
-test('the owner is notified once for a new bottleneck, and not for what the watchdog already told', async (t) => {
-  const states = { develop: 'broken', unknown: 'unknown' };
-  const record = (key, develop = states[key] ?? 'green') => ({ develop, bottleneck: { key, text: 'because' } });
-  assert.equal(reportNotice(record('develop'), record('queue')).title, 'Unravis: develop is broken');
-  assert.equal(reportNotice(record('queue'), null).text, 'because');
-  for (const [key, before] of [['queue', 'queue'], ['none', 'queue'], ['unknown', 'queue'], ['release', 'queue'], ['red', 'queue']]) {
-    assert.equal(reportNotice(record(key), record(before)), null, key);
-  }
-  const tell = (keys) => {
+test('the owner is notified once when develop breaks, never for a routine bottleneck, and it is withdrawn when develop is green', async (t) => {
+  const record = (develop, key = 'queue') => ({ develop, bottleneck: { key, text: 'because' } });
+  assert.deepEqual(reportNotice(record('broken', 'develop'), record('green')), { id: 'develop-broken', title: 'Unravis: develop is broken', text: 'because', url: null });
+  for (const key of ['queue', 'pc', 'none', 'unknown', 'release', 'red']) assert.equal(reportNotice(record('green', key), record('green', 'none')), null, key);
+  const tell = (states) => {
     let before = null, told = 0;
-    keys.forEach((key, i) => {
-      const next = { ...record(...[key].flat()), generatedAt: new Date(now + i * 3_600_000).toISOString() };
+    for (const state of states) {
+      const next = record(state);
       if (reportNotice(next, before)) told += 1;
       before = JSON.parse(JSON.stringify(next));
-    });
+    }
     return told;
   };
-  assert.equal(tell(['develop', 'unknown', 'develop', 'unknown', 'develop']), 1, 'an unreadable hour does not repeat a notice');
-  assert.equal(tell(['develop', ['unknown', 'green'], 'develop']), 2, 'green develop, unnamed bottleneck: the next break is new');
-  assert.equal(tell(['develop', ['queue', 'unknown'], 'develop']), 2, 'develop could not be read in between: the same break');
-  assert.equal(reportNotice(record('develop'), { bottleneck: { key: 'develop' } }), null, 'a report from before develop was remembered');
-  assert.equal(tell(['queue', 'pc', 'queue', 'pc', 'queue']), 2, 'two that take turns are told once each');
-  assert.equal(tell(['develop', 'none', 'develop']), 2, 'a develop that broke again is told again');
-  assert.equal(tell(['queue', 'none', 'none', 'none', 'none', 'none', 'none', 'queue']), 2, 'told again after six hours');
-  const { root, env, write } = fixture(t);
-  write('conductor.json', {});
-  const shown = [];
-  await main(['--write', '--root', root], { env, run, out: () => {}, notify: async (item) => { shown.push(item); return 'shown'; } });
-  assert.ok(shown.length <= 1);
+  assert.equal(tell(['broken', 'unknown', 'broken', 'unknown', 'broken']), 1, 'an unreadable hour does not repeat a notice');
+  assert.equal(tell(['broken', 'green', 'broken']), 2, 'a develop that broke again is told again');
+  assert.equal(reportNotice(record('broken'), { develop: 'broken' }), null, 'a report from before develop was remembered');
+  for (const [state, expected] of [['success', [[], ['develop-broken']]], ['failure', [['develop-broken'], []]]]) {
+    const { root, env, write } = fixture(t);
+    write('conductor.json', {});
+    const shown = []; const gone = [];
+    const asked = async (command, args) => (args[0] === 'run' && args[1] === 'list'
+      ? JSON.stringify(['CI', 'Fast gate'].map((workflowName) => ({ workflowName, event: 'push', status: 'completed', conclusion: state, headSha: TIP, createdAt: new Date(now - HOUR).toISOString(), url: 'https://example.test/run' })))
+      : run(command, args));
+    await main(['--write', '--root', root], { env, run: asked, out: () => {}, notify: async (item) => { shown.push(item.id); return 'shown'; }, withdraw: async (id) => { gone.push(id); return 'withdrawn'; } });
+    assert.deepEqual([shown, gone], expected, state);
+  }
 });
 
 test('what was told is kept in the written report, so the next hour knows it', async (t) => {
@@ -190,7 +187,7 @@ test('what was told is kept in the written report, so the next hour knows it', a
   const first = await writeReport({ root, env, now, run: broken });
   assert.equal(first.notice.title, 'Unravis: develop is broken');
   const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
-  assert.deepEqual([saved.told, saved.lastDevelop], [{ develop: new Date(now).toISOString() }, 'broken']);
+  assert.equal(saved.lastDevelop, 'broken');
   assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
 });
 

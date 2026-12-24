@@ -12,7 +12,7 @@ import {
   detectRelease, fileTimeToMs, findMasterWorktree, readLockInfo, releaseHeld, RESUME_TASK,
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
-import { bundle, claimedThreads, episodeAlerts, keepUnshown, planAlerts, redPullAlerts, showToast, slotAlerts } from './lib/alerts.mjs';
+import { bundle, claimedThreads, episodeAlerts, isOver, keepShown, keepUnshown, openPulls, planAlerts, redPullAlerts, showToast, slotAlerts, withdrawToast } from './lib/alerts.mjs';
 import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
@@ -348,18 +348,30 @@ export async function runWatchdog(paths, options = {}) {
     if (paths.act && paths.rcslotDir && options.notify) {
       try {
         const alertFile = path.join(paths.stateDir, 'alerts.json');
-        const red = await redPullAlerts({ now, exec: options.alertExec, claims: claimedThreads(paths.releaseRepo) });
-        if (red === null) unknown.push('unknown: open pull requests could not be read');
-        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now), ...(red ?? [])], now, { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome) });
-        await writeJson(alertFile, plan.state);
+        const pulls = await openPulls(options.alertExec);
+        const latest = slotStatus?.outcome === 'released' ? slotStatus.rc : slotStatus?.previous;
+        if (pulls === null) unknown.push('unknown: open pull requests could not be read');
+        const plan = planAlerts(readJson(alertFile), [...slotAlerts(slotStatus, now), ...episodeAlerts(report.open, now, latest), ...redPullAlerts({ now, pulls, claims: claimedThreads(paths.releaseRepo) })], now,
+          { slotPassed: ['frozen', 'released'].includes(slotStatus?.outcome), over: (id) => isOver(id, { status: slotStatus, open: report.open, pulls, latest }) });
+        const send = bundle(plan.send);
+        const alertState = keepShown(plan.state, send, now);
+        await writeJson(alertFile, alertState);
+        for (const id of plan.withdraw) {
+          let result;
+          try { result = await options.withdraw(id); } catch { result = 'not withdrawn (failed)'; }
+          actions.push({ command: `withdraw alert ${id}`, result });
+          if (result === 'withdrawn') delete alertState.shown[id];
+        }
         const unshown = [];
-        for (const item of bundle(plan.send)) {
+        for (const item of send) {
           let result;
           try { result = await options.notify(item); } catch { result = 'not shown (failed)'; }
           actions.push({ command: `alert ${item.id}`, result });
-          if (result !== 'shown') unshown.push(...(item.covers ?? [item]));
+          if (result === 'shown') continue;
+          unshown.push(...(item.covers ?? [item]));
+          delete alertState.shown[item.id];
         }
-        if (unshown.length) await writeJson(alertFile, keepUnshown(plan.state, unshown));
+        if (unshown.length || plan.withdraw.length) await writeJson(alertFile, keepUnshown(alertState, unshown));
       } catch { unknown.push('unknown: alerts could not be sent'); }
     }
     await writeLog(path.join(paths.stateDir, 'watchdog.log'), JSON.stringify({
@@ -400,7 +412,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
   // A hung probe must not hold the lock: the run ends itself after 150 s (the task also has a 15 minute limit).
   setTimeout(() => { console.error('Watchdog exceeded 150 s and stopped'); process.exit(1); }, 150_000).unref();
   try {
-    const result = await main(process.argv.slice(2), { notify: showToast });
+    const result = await main(process.argv.slice(2), { notify: showToast, withdraw: withdrawToast });
     if (result.error) process.exitCode = 1;
   } catch (error) {
     console.error(error instanceof FactoryError ? error.message : 'Watchdog could not complete the run');
