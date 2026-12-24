@@ -1285,11 +1285,10 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		return in.runScriptInDocker(ctx, ds, script, dir, env, n, lw)
 	}
 	marker := ""
-	if shell == "bash" {
-		marker = filepath.Join(in.tmpDir, fmt.Sprintf("step-%02d.began", n))
-		if err := os.WriteFile(marker, []byte(notBegan), 0o600); err != nil {
-			marker = "" // without the marker nothing can be proven, so this step is never repeated
-		} else {
+	// Bash runs the file named by BASH_ENV before the script's first line. That is the change's own code, so such a
+	// step is never repeated.
+	if startup, _ := env.get("BASH_ENV"); shell == "bash" && startup == "" {
+		if marker = newBeganMarker(in.tmpDir, n); marker != "" {
 			script = beganPrefix(marker) + script
 		}
 	}
@@ -1337,6 +1336,20 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 
 // notBegan is what the marker file of a step holds until the step's script runs.
 const notBegan = "not begun"
+
+// newBeganMarker writes the marker file of a step, under a name the step cannot guess. It returns "" when that
+// fails: then nothing can be proven, so the step is never repeated.
+func newBeganMarker(dir string, n int) string {
+	f, err := os.CreateTemp(dir, fmt.Sprintf("step-%02d-*.began", n))
+	if err != nil {
+		return ""
+	}
+	_, werr := f.WriteString(notBegan)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		return ""
+	}
+	return f.Name()
+}
 
 // beganPrefix is put in front of a bash step's script, on its first line so that line numbers in messages stay
 // right. It empties the marker file as the very first thing the script does. If that fails, bash says so, and a

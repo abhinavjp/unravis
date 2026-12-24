@@ -1,11 +1,13 @@
 package localci
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 const beganWorkflow = `
@@ -85,6 +87,45 @@ func TestShellThatDiedWithAMessageIsNotRepeated(t *testing.T) {
 	}
 	if j := job(t, h.run(), "a"); j.Status != "failure" || starts != 1 {
 		t.Fatalf("starts %d, job %+v", starts, j)
+	}
+}
+
+// The file named by BASH_ENV runs before the script's first line, so a step that has one is never repeated.
+func TestStepWithItsOwnBashStartFileIsNotRepeated(t *testing.T) {
+	needBash(t)
+	h := newHarness(t, strings.Replace(beganWorkflow, "      - name: count\n", "      - name: count\n        env:\n          BASH_ENV: start.sh\n", 1))
+	if err := os.WriteFile(filepath.Join(h.work, "start.sh"), []byte("exit 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	h.opts.stepCmdHook = func(step string, _ int, _ *exec.Cmd) {
+		if step == "count" {
+			starts++
+		}
+	}
+	if j := job(t, h.run(), "a"); j.Status != "failure" || starts != 1 {
+		t.Fatalf("starts %d, job %+v", starts, j)
+	}
+}
+
+func TestCancelledStepIsNotRepeated(t *testing.T) {
+	needBash(t)
+	h := newHarness(t, beganWorkflow)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	starts := 0
+	h.opts.stepCmdHook = func(step string, _ int, cmd *exec.Cmd) {
+		if step == "count" {
+			starts++
+			cmd.Args = []string{cmd.Args[0], "--noprofile", "--norc", "-c", "sleep 60"}
+			time.AfterFunc(time.Second, cancel)
+		}
+	}
+	if _, err := Run(ctx, h.opts); err != nil {
+		t.Log(err)
+	}
+	if starts != 1 {
+		t.Fatalf("a cancelled step was started %d times", starts)
 	}
 }
 
