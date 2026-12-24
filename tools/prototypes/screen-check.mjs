@@ -19,7 +19,7 @@ import { defaultStateDir, releaseDataDir } from '../release/rc-cadence.mjs';
 
 const PREFIX = 'screen-check-';
 const RELEASE_WAIT_MS = 4 * 3600_000;
-const PACKET_MINUTES = 720; // 4 h for a release to end, 3 h for a heavy-work slot, then the build and a run of about 50 minutes.
+const PACKET_MINUTES = 720; // 4 h for a release to end, 3 h for a heavy-work slot, then the build and a run of about 2 hours on a busy PC.
 const KEEP_RUNS = 3;
 const OLD_LOOK_MS = 3600_000; // It looks every 10 minutes.
 export const RELEASE_RUNS = 75;

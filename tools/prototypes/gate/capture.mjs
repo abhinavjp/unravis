@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { readScreen, runPath, watchBuilt, withPageRetry } from './driver.mjs';
+import { readScreen, runPath, takeScreenshot, watchBuilt, withPageRetry } from './driver.mjs';
 import { structuralDiff, structuralSignature } from './diff.mjs';
 import { coverDeviations } from './deviations.mjs';
 import { consistencyDiffs } from './consistency.mjs';
@@ -42,7 +42,7 @@ export async function pairHeaders(browser, PNG, widths) {
     const headers = new Map();
     for (const width of widths) {
       await page.setViewportSize({ width: 2 * viewports[width].width, height: 30 });
-      headers.set(width, PNG.sync.read(await page.screenshot()));
+      headers.set(width, PNG.sync.read(await takeScreenshot(page)));
     }
     return headers;
   } finally {
@@ -97,7 +97,7 @@ async function captureSide(browser, side, gate, state, viewport, builtUrl, share
       await active.evaluate(() => document.fonts.ready);
       await active.mouse.move(0, 0); // no hover state in either screenshot
       const snapshot = await readScreen(active, gate, side);
-      const image = await active.screenshot({ animations: 'disabled' });
+      const image = await takeScreenshot(active, { animations: 'disabled' });
       return { result, snapshot, image, diagnostics: structuredClone(diagnostics) };
     });
   } finally {

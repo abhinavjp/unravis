@@ -10,7 +10,7 @@ import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
 import { captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
-import { entryFailureText, runPath, withPageRetry } from './gate/driver.mjs';
+import { entryFailureText, runPath, takeScreenshot, withPageRetry } from './gate/driver.mjs';
 import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
 import { affectedScreens, carryVerdicts, changedMask, deltaStates, evaluateBaseline, evaluateCarryBaseline, pairsEquivalent, reusedVerdicts, reusePlan,
@@ -1364,4 +1364,29 @@ test('built fixtures: denied SQL answers the login the prototype card names', as
 test('the built fixture answers sqlServer sql01 for every denied SQL card (prototype sqlOpen g ? sql01)', async () => {
   const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
   assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
+});
+
+test('a picture the busy browser refuses is taken again, and never skipped', async () => {
+  const refused = () => new Error('page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot');
+  const page = (failures, error = refused) => ({ calls: 0, async screenshot(options) {
+    this.calls += 1; this.options = options;
+    if (this.calls <= failures) throw error();
+    return 'picture';
+  } });
+  const waits = [];
+  const wait = async (ms) => { waits.push(ms); };
+  const busy = page(2);
+  assert.equal(await takeScreenshot(busy, { animations: 'disabled' }, wait), 'picture');
+  assert.deepEqual([busy.calls, busy.options, waits], [3, { animations: 'disabled' }, [2000, 4000]]);
+  const stuck = page(Infinity);
+  await assert.rejects(takeScreenshot(stuck, {}, wait), /Unable to capture screenshot/);
+  assert.equal(stuck.calls, 5);
+  const other = page(Infinity, () => new Error('Timeout 30000ms exceeded'));
+  await assert.rejects(takeScreenshot(other, {}, wait), /Timeout/);
+  assert.equal(other.calls, 1);
+});
+
+test('every picture the gate captures goes through the retry', async () => {
+  const source = await readFile(new URL('./gate/capture.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /\.screenshot\(/);
 });

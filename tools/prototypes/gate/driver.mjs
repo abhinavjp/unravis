@@ -28,6 +28,19 @@ export async function withPageRetry(getPage, reopen, read) {
   }
 }
 
+// On a busy test PC the browser can refuse one picture ("Unable to capture screenshot"). The page itself is fine, so the same picture is asked for
+// again after a pause. A picture that is still refused, or any other error, is passed on: nothing is ever recorded without its picture.
+export async function takeScreenshot(page, options = {}, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await page.screenshot(options);
+    } catch (error) {
+      if (attempt > 4 || !/Unable to capture screenshot/.test(error.message)) throw error;
+      await wait(2000 * attempt);
+    }
+  }
+}
+
 export function controlStep(control) {
   const { role, name, occurrence, group, type, disabled, readonly } = control;
   return {
