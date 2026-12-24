@@ -111,8 +111,7 @@ func sqlIn(v keeperView, r sqlconn.Record) match {
 				return verified
 			}
 			// The id is there but points somewhere else (BL-620): not the person's record, so their confirmation is needed.
-			dup = true
-			continue
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
 		if same && (!r.HasPassword || k.HasPassword) {
 			dup = true
@@ -135,8 +134,7 @@ func mongoIn(v keeperView, r history.Record) match {
 			if same {
 				return verified
 			}
-			dup = true // the id points somewhere else: not the person's record
-			continue
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
 		if same && (!r.HasCredentials || k.HasCredentials) {
 			dup = true
@@ -158,8 +156,7 @@ func bbIn(v keeperView, r bbsaved.Record) match {
 			if k.Canon == r.Canon {
 				return verified
 			}
-			dup = true // the id points somewhere else: not the person's record
-			continue
+			continue // the id points somewhere else (BL-620): the person's record is not in the keeper unless a match by address says so
 		}
 		if (k.Canon == r.Canon || (r.RecorderHost != "" && r.RecorderName != "" && equalFold(k.RecorderHost, r.RecorderHost) && equalFold(k.RecorderName, r.RecorderName))) && (!r.HasKey || k.HasKey) {
 			dup = true

@@ -1358,10 +1358,11 @@ func TestMigrationDoesNotVerifyByIDAlone(t *testing.T) {
 	}
 	m := &Migration{Legacy: Legacy{SQL: old}, Client: h.client}
 	p, err := m.Migrate(context.Background())
-	if err != nil || p.Duplicates != 1 {
+	if err != nil || p.SQL != 1 || p.Duplicates != 0 {
 		t.Fatalf("migrate: %+v %v", p, err)
 	}
-	if err := m.RemoveOld(false); !errors.Is(err, ErrDuplicatesUnconfirmed) || !m.OldFilesPresent() {
+	// Not even a confirmation removes the person's only copy.
+	if err := m.RemoveOld(true); !errors.Is(err, ErrNotVerified) || !m.OldFilesPresent() {
 		t.Fatalf("removed on the strength of the id: %v", err)
 	}
 }
