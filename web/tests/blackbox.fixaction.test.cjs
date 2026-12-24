@@ -6,7 +6,8 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 // Shared BL-1107 fixture check: parseStep(line, key)?.action must match Go's FixActionForStep for every case.
 const api = { NO_SESSION_MESSAGE: 'Open Unravis again.', forgetSession: () => {}, readSessionToken: () => 'tok' };
-const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': api });
+const C = loadTypeScript('src/lib/blackboxDoctorCollections.ts', { './copy/blackboxDoctorCopy': loadTypeScript('src/lib/copy/blackboxDoctorCopy.ts') });
+const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': api, './blackboxDoctorCollections': C });
 
 const fixturePath = path.join(__dirname, '..', '..', 'internal', 'blackbox', 'testdata', 'fix_action_cases.json');
 const cases = JSON.parse(fs.readFileSync(fixturePath, 'utf8'));

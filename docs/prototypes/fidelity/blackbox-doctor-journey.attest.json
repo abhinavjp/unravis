@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-doctor-journey",
   "prototypeSha256": "4f902cb2a04642e52ec0dbb4448e843c2b4efe9eeae2d77f5c569d75d6aecc27",
-  "builtTreeHash": "af3a0cbb146d8001bcb644bb710d9fed67d097612af1fd70eced01f0144a0969",
-  "generatedAt": "2026-12-12T13:31:13.141Z",
+  "builtTreeHash": "f2b241b7be800c7028c4596f79641359d7323084f3cfe8b67fae9d8a9fa28468",
+  "generatedAt": "2026-12-24T14:14:39.289Z",
   "gate": {
-    "states": 1828,
-    "pass": 1828,
+    "states": 1825,
+    "pass": 1825,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 270,
-    "verdictsStructural": 1558,
-    "verdictsTotal": 1828,
+    "verdictsMatches": 62,
+    "verdictsStructural": 1763,
+    "verdictsTotal": 1825,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -27,7 +27,7 @@
       "id": "LIM-2",
       "note": "NOT EXERCISED, by the contract (deviations 2, 4 and 7): the built screen now offers \"Ask Windows, then run it\" for all eight recorder fixes (start, install-sql, set-sql-port, update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services), as well as \"I ran it. Go on to the next step\" on the SQL grant step and follow-up \"Ask Windows, then run it\" steps in SQL plans. What is still not exercised here: (a) the prototype's read-only status step (\"Read the recorder status\", Run it) and \"Copy command: unravis-blackbox status\" (not a step in the built screen; it re-checks itself); (b) in notinstalled, the install-recorder step (stays on the This PC page, not the doctor) and its sc.exe copy command; (c) in SQL plans, copy-only controls (\"Copy a note for the SQL administrator\"/\"Copied the note\", \"Change the sign-in\", and \"Can't run it here\" fallback clauses). Two further path families are also still not exercised because the two screens genuinely do not share them: in disabled, pressing \"Copy command: sc.exe config UnravisBlackbox start= auto\" (the built screen treats step 1, \"Let Windows start the service\", as a consent step with its own fold, while the prototype shows plain text there and gives the first fold to step 2, \"Start the recorder\"); and in notinstalled, pressing \"Copy command: unravis-blackbox install\" (the built screen keeps installing copy-only on purpose because it is done from the This PC page, while the prototype offers \"Ask Windows, then run it\" there and opens the fold under it). Paths that press those controls are not followed on the built side; the screens before them are compared. The real flow is covered by the e2e specs bb-doctor.spec.ts. Awaiting nachi per item.",
       "approved": true,
-      "states": 284
+      "states": 281
     },
     {
       "id": "LIM-3",
@@ -63,7 +63,7 @@
       "id": "DEV-5",
       "note": "Contract deviations 2 and 4: the built screen now offers \"Ask Windows, then run it\" for all eight recorder fixes (including update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services). What still differs: (a) the prototype's read-only status step (\"Read the recorder status\", Run it) is not a step in the built screen (it re-checks itself); (b) the steps that stay copy-only by design show the copy command instead of \"Ask Windows, then run it\": the SQL grant (SSMS), sql-fetch-cert, remove-sql, and install of the recorder (done from the This PC page, not the doctor). Where the built screen has a consent button the copy fallback is folded away in both. Awaiting nachi.",
       "approved": true,
-      "states": 247
+      "states": 209
     },
     {
       "id": "DEV-7",
@@ -75,13 +75,13 @@
       "id": "DEV-12",
       "note": "Phone width (390) only: the built check stacks the headline, its button and the message in one column and gives buttons a 44 px touch height; the prototype keeps the button beside the heading, which squeezes the heading into 103 px and wraps it over six lines. Sizes of the heading and the buttons differ; nothing else does. nachi uses the desktop; the phone layout is the author's call (desktop first). Awaiting nachi.",
       "approved": true,
-      "states": 564
+      "states": 548
     },
     {
       "id": "DEV-11",
       "note": "Knock-on of DEV-4: with the \"Re-checks by itself\" line gone the built page is one line shorter, so a page the prototype scrolls fits without scrolling in the built one. Only counted in a state where DEV-4 already covers a difference.",
       "approved": true,
-      "states": 24
+      "states": 22
     },
     {
       "id": "DEV-8",
@@ -108,7 +108,7 @@
       "states": 8
     }
   ],
-  "reportDir": "D:/Scratch/bbrel-fid-run/full5",
+  "reportDir": "D:/Scratch/gate1396-out/doctor12",
   "packets": {
     "count": 8,
     "withHubJob": 7,
