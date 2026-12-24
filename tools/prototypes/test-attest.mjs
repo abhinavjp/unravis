@@ -104,3 +104,32 @@ test('registry: the doctor journey is its own screen and every doctor file is in
   for (const file of doctorFiles) assert.ok(doctor.builtGlobs.some((glob) => matches(file, glob)), file + ' is in the doctor screen builtGlobs');
   for (const glob of doctor.builtGlobs) assert.ok(files.some((p) => matches(p, glob)), glob + ' matches a file');
 });
+test('BL-1323: the hash of a committed screen reads every file with a fixed number of git programs', () => {
+  const globs = ['tools/prototypes/**/*.mjs', 'tools/prototypes/testdata/**'];
+  const show = (p) => execFileSync('git', ['show', `HEAD:${p}`], { windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
+  const paths = execFileSync('git', ['ls-tree', '-r', '-z', '--name-only', 'HEAD', 'tools/prototypes/'], { windowsHide: true }).toString().split('\0')
+    .filter((p) => p && globs.some((g) => matches(p, g))).sort();
+  assert.ok(paths.length > 20);
+  const trace = join(mkdtempSync(join(tmpdir(), 'treehash-')), 'trace.txt');
+  const before = process.env.GIT_TRACE2_EVENT;
+  process.env.GIT_TRACE2_EVENT = trace;
+  let hash;
+  try { hash = treeHash(globs, 'HEAD'); } finally { if (before === undefined) delete process.env.GIT_TRACE2_EVENT; else process.env.GIT_TRACE2_EVENT = before; }
+  assert.equal(hash, sha256(paths.map((p) => p + '\0' + sha256(show(p))).join('\n')));
+  assert.equal(readFileSync(trace, 'utf8').split('\n').filter((l) => l.includes('"event":"start"')).length, 2);
+});
+test('BL-1323: file names that cannot be read are refused, not left out', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'treehash-names-'));
+  // Its own GIT_DIR: an inherited one (a hook, a rebase) would point these commands at the real repository.
+  const git = (args, input) => execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_DIR: dir }, input, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  git(['init', '-q', '--bare']);
+  const entry = (byte, text) => Buffer.concat([Buffer.from(`100644 blob ${git(['hash-object', '-w', '--stdin'], text).toString().trim()}\tx`), Buffer.from([byte, 0])]);
+  const tree = git(['mktree', '-z'], Buffer.concat([entry(0xfe, 'one'), entry(0xff, 'two')])).toString().trim();
+  const before = process.env.GIT_DIR;
+  process.env.GIT_DIR = dir;
+  try { assert.throws(() => treeHash(['**'], tree), /not UTF-8/); } finally { if (before === undefined) delete process.env.GIT_DIR; else process.env.GIT_DIR = before; }
+});
+test('BL-1323: a screen pattern that matches no committed file still has a hash, and an unknown commit is refused', () => {
+  assert.equal(treeHash(['no/such/folder/**'], 'HEAD'), sha256(''));
+  assert.throws(() => treeHash(screen.builtGlobs, 'no-such-commit'));
+});
