@@ -446,20 +446,6 @@ func (s *Service) Export() ([]Record, error) {
 // time are kept; every other field is the validated result. A record that Save could never have produced (a bad id, auth or encrypt
 // word, an out-of-range port, a host that does not read back as written, or a password that does not match its flag or sign-in kind)
 // is ErrInvalid.
-// isSavedID reports whether id is one Save made (newID: 32 lower-case hex digits). Only the move into the keeper reaches Import, and it
-// carries ids Save made, so a pipe caller cannot put a record under an id of its own choosing shape.
-func isSavedID(id string) bool {
-	if len(id) != 32 {
-		return false
-	}
-	for i := 0; i < len(id); i++ {
-		if c := id[i]; (c < '0' || c > '9') && (c < 'a' || c > 'f') {
-			return false
-		}
-	}
-	return true
-}
-
 // AsImported is rec as Import would store it, so the move can compare an old record with the keeper's copy. A record Import would refuse
 // comes back unchanged.
 func AsImported(rec Record) Record {
@@ -471,7 +457,7 @@ func AsImported(rec Record) Record {
 }
 
 func checkedRecord(rec Record) (Record, error) {
-	if !isSavedID(rec.ID) || rec.Host == "" || rec.HasPassword != (rec.Password != "") {
+	if !sealedfile.IsSavedID(rec.ID) || rec.Host == "" || rec.HasPassword != (rec.Password != "") {
 		return Record{}, ErrInvalid
 	}
 	rec = repairedBracketHost(rec)

@@ -127,13 +127,18 @@ func sqlIn(v keeperView, r sqlconn.Record) match {
 func mongoIn(v keeperView, r history.Record) match {
 	dup := false
 	for _, k := range v.mongo {
+		same := k.URI == r.URI && k.Username == r.Username && k.AuthSource == r.AuthSource && k.TLSMode == r.TLSMode && k.CACertificate == r.CACertificate
 		if k.ID == r.ID {
-			if !r.HasCredentials || k.HasCredentials {
+			if r.HasCredentials && !k.HasCredentials {
+				return missing
+			}
+			if same {
 				return verified
 			}
-			return missing
+			dup = true // the id points somewhere else: not the person's record
+			continue
 		}
-		if k.URI == r.URI && k.Username == r.Username && k.AuthSource == r.AuthSource && k.TLSMode == r.TLSMode && k.CACertificate == r.CACertificate && (!r.HasCredentials || k.HasCredentials) {
+		if same && (!r.HasCredentials || k.HasCredentials) {
 			dup = true
 		}
 	}
@@ -147,10 +152,14 @@ func bbIn(v keeperView, r bbsaved.Record) match {
 	dup := false
 	for _, k := range v.bb {
 		if k.ID == r.ID {
-			if !r.HasKey || k.HasKey {
+			if r.HasKey && !k.HasKey {
+				return missing
+			}
+			if k.Canon == r.Canon {
 				return verified
 			}
-			return missing
+			dup = true // the id points somewhere else: not the person's record
+			continue
 		}
 		if (k.Canon == r.Canon || (r.RecorderHost != "" && r.RecorderName != "" && equalFold(k.RecorderHost, r.RecorderHost) && equalFold(k.RecorderName, r.RecorderName))) && (!r.HasKey || k.HasKey) {
 			dup = true
