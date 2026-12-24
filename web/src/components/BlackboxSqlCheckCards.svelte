@@ -123,8 +123,10 @@
   .tb th { color: var(--text-2); font-weight: 600; font-size: 12px; background: none; box-shadow: none; letter-spacing: normal; text-transform: none; }
   .tb td.bad { color: var(--bad); font-weight: 600; } .tb td.warn { color: var(--warn); font-weight: 600; }
   .tb small { display: block; margin: 0; max-width: none; font-family: var(--mono); font-size: 11px; color: var(--text-2); }
+  /* On a phone the prototype's cards are 2 px wider on each side than this window's other charts. */
+  @media (max-width: 639px) { .sqc { margin-inline: -2px; } }
   @container (max-width: 480px) {
-    .card { margin: 0 -2px; padding: var(--space-3); }
+    .card { padding: var(--space-3); }
     .btn { min-height: 44px; }
     .tb th, .tb td { padding: 6px 3px; font-size: 11px; white-space: normal; }
     .tb small { font-size: 9px; }
