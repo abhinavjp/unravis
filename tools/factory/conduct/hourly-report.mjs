@@ -339,7 +339,8 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else addList(release, 'verified', 'Open release PR', remote.releasePrs.map((pr) => `#${pr.number} ${clean(pr.title, 100)} -> ${pr.baseRefName}${pr.isDraft ? ' (draft)' : ''}`));
 
   // A changed screen without a current attestation stops the next release (tools/prototypes/screen-check.mjs).
-  const waiting = screenLines(dir);
+  const waiting = screenLines(dir, now);
+  if (waiting.problem) release('unknown', clean(waiting.problem, 400));
   for (const line of waiting.lines) release(labelOf(waiting.checkedAt, now), clean(line.text, 400));
 
   const delivery = await readDelivery({ root, factory: dir, now, run, tag: remote.rcTag });

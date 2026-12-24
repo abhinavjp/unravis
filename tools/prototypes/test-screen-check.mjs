@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { staleScreens } from '../ci/check-fidelity-attest.mjs';
-import { validatePacket } from '../factory/watchdog/lib/packets.mjs';
-import { buildPacket, detect, main, packetId, resultFile, run, screenLines, stateFile } from './screen-check.mjs';
+import { addPacket, advanceNow, validatePacket } from '../factory/watchdog/lib/packets.mjs';
+import { buildPacket, detect, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
 import { sha256, treeHash } from './treehash.mjs';
 
 const screen = (prototype = 'p1', built = 'b1', slug = 'status') => ({ slug, prototype, built, problems: ['stale'] });
@@ -115,6 +115,91 @@ test('the step waits for the release, checks the newest version and reports diff
   s.world.screens = [screen('p1', 'b2')];
   assert.equal(await run({ ...base, gate: gate(0, found) }), 0);
   assert.deepEqual([result().outcome, calls.length], ['superseded', 3]);
+});
+
+test('a step started again after it finished keeps its report and runs no second gate', async (t) => {
+  const s = setup(t);
+  const id = packetId(screen());
+  let gates = 0;
+  const gate = async (args) => {
+    gates += 1;
+    fs.writeFileSync(path.join(args[args.indexOf('-OutDir') + 1], 'triage.json'), JSON.stringify({ states: 10, notPass: 3, look: 3, needsLook: 2 }));
+    return 0;
+  };
+  const go = () => run({ ...s.deps, slug: 'status', id, fetch: () => {}, pollMs: 1, out: () => {}, gate });
+  assert.equal(await go(), 0);
+  const report = path.join(path.dirname(resultFile(s.stateDir, id)), 'report');
+  s.world.held = true; // Nothing left to do, so nothing to wait for either.
+  assert.deepEqual([await go(), gates, fs.existsSync(path.join(report, 'triage.json'))], [0, 1, true]);
+  s.world.held = false;
+  fs.rmSync(report, { recursive: true });
+  assert.deepEqual([await go(), gates], [0, 2], 'a result whose pictures are gone is made again');
+});
+
+test('the factory finishes the packet when develop moves during the check', async (t) => {
+  const { dir, stateDir } = setup(t);
+  const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe', windowsHide: true });
+  // Stands in for the check: the real run(), with a gate during which develop moves.
+  fs.mkdirSync(path.join(dir, 'tools', 'prototypes'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tools', 'prototypes', 'screen-check.mjs'), `
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { run } from ${JSON.stringify(new URL('./screen-check.mjs', import.meta.url).href)};
+const at = (flag) => process.argv[process.argv.indexOf(flag) + 1];
+process.exitCode = await run({ slug: at('--slug'), id: at('--id'), stateDir: ${JSON.stringify(stateDir)}, dataDir: 'none', cwd: process.cwd(), fetch: () => {}, held: () => false,
+  range: () => ({ base: 'v1', head: 'h1' }), stale: () => [${JSON.stringify(screen())}], gate: async (args) => {
+    fs.appendFileSync(${JSON.stringify(path.join(stateDir, 'gates'))}, 'x');
+    execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', 'commit', '--allow-empty', '-qm', 'moved'], { windowsHide: true });
+    fs.writeFileSync(path.join(args[args.indexOf('-OutDir') + 1], 'triage.json'), '{"states":1,"notPass":0,"look":0,"needsLook":0}');
+    return 0;
+  } });
+`);
+  fs.writeFileSync(path.join(dir, '.gitignore'), 'factory/\n');
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'first');
+  const id = packetId(screen());
+  const packetsDir = path.join(stateDir, 'packets');
+  addPacket(packetsDir, buildPacket({ id, slug: 'status', cwd: dir }));
+  const progress = () => JSON.parse(fs.readFileSync(path.join(packetsDir, id, 'progress.json'), 'utf8'));
+  for (const end = Date.now() + 60_000; Date.now() < end;) {
+    await advanceNow({ stateDir, only: id, env: { ...process.env, WATCHDOG_STATE_DIR: stateDir } });
+    if (['done', 'escalated'].includes(progress().steps.check.status)) break;
+    await new Promise((resolve) => { setTimeout(resolve, 300); });
+  }
+  assert.match(JSON.stringify(progress().history), /attempt 1 failed: refused the result[^"]*inputs changed while it ran/u);
+  assert.deepEqual([progress().steps.check.status, fs.readFileSync(path.join(stateDir, 'gates'), 'utf8')], ['done', 'x'], 'done, after one gate');
+});
+
+test('a release that started while the check waited for its slot goes first', async (t) => {
+  const { dir } = setup(t);
+  const mark = path.join(dir, 'ran');
+  const command = ['-e', 'require("node:fs").writeFileSync(process.argv[1], ""); process.exitCode = 1', mark];
+  assert.equal(await whenFree({ dataDir: dir, command, held: () => true }), RELEASE_RUNS);
+  assert.equal(fs.existsSync(mark), false);
+  assert.equal(await whenFree({ dataDir: dir, command, held: () => false }), 1, 'the exit code of the gate is passed on');
+  assert.equal(fs.existsSync(mark), true);
+});
+
+test('the pictures of a run the release still waits for are never cleared', async (t) => {
+  const s = setup(t);
+  const root = path.join(s.stateDir, 'screen-check');
+  const reports = ['a', 'b', 'c', 'd', 'e'].map((name, i) => {
+    const report = path.join(root, `screen-check-${name}`, 'report');
+    fs.mkdirSync(report, { recursive: true });
+    fs.utimesSync(report, i + 1, i + 1);
+    return report;
+  });
+  fs.writeFileSync(stateFile(s.stateDir), JSON.stringify({ screens: [{ id: 'screen-check-a' }] }));
+  await run({ ...s.deps, slug: 'status', id: packetId(screen()), fetch: () => {}, out: () => {}, gate: async () => 1 });
+  assert.deepEqual(reports.map((r) => fs.existsSync(r)), [true, false, false, true, true]);
+});
+
+test('the report says when the look itself has not worked', async (t) => {
+  const s = setup(t);
+  assert.match(screenLines(s.stateDir).problem, /never worked/u);
+  await detect(s.deps);
+  assert.equal(screenLines(s.stateDir).problem, null);
+  assert.match(screenLines(s.stateDir, Date.now() + 2 * 3600_000).problem, /has not worked since/u);
 });
 
 test('a screen is stale when only its prototype or only its built files changed, as the release check sees it', (t) => {

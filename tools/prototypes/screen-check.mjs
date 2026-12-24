@@ -3,6 +3,8 @@
 //
 //   node tools/prototypes/screen-check.mjs detect            every factory pass: a screen on develop has no current attestation -> one work packet
 //   node tools/prototypes/screen-check.mjs run --slug <s> --id <packet id>   the packet's only step: wait for a free PC, run the gate, sort the result
+//   node tools/prototypes/screen-check.mjs wait-release      waits until no release runs
+//   node tools/prototypes/screen-check.mjs when-free -- <node arguments>     started under the heavy-work slot: runs node, or exits 75 when a release runs
 //
 // It runs the check and sorts the differences. It never attests: someone still looks at every group and runs attest.mjs.
 import { execFileSync, spawn } from 'node:child_process';
@@ -19,6 +21,8 @@ const PREFIX = 'screen-check-';
 const RELEASE_WAIT_MS = 4 * 3600_000;
 const PACKET_MINUTES = 720; // 4 h for a release to end, 3 h for a heavy-work slot, then the build and a run of about 50 minutes.
 const KEEP_RUNS = 3;
+const OLD_LOOK_MS = 3600_000; // It looks every 10 minutes.
+export const RELEASE_RUNS = 75;
 const git = (...args) => execFileSync('git', args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
 const writeJson = (file, value) => {
@@ -43,7 +47,7 @@ export function releaseRange() {
 export const buildPacket = ({ id, slug, cwd }) => ({
   schema: 1, id, title: `Full screen check of ${slug}`, cwd, inputs: [],
   steps: [{ name: 'check', needs: 'machine', command: ['node', 'tools/prototypes/screen-check.mjs', 'run', '--slug', slug, '--id', id],
-    maxAttempts: 2, timeoutMinutes: PACKET_MINUTES }],
+    maxAttempts: 3, timeoutMinutes: PACKET_MINUTES }],
 });
 
 function packetOpen(packetsDir, id) {
@@ -95,24 +99,49 @@ function pwsh(args) {
   });
 }
 
-// The pictures of a run are large: only the newest runs keep theirs. The result line of every run stays.
+// The pictures of a run are large: only the newest runs keep theirs, and every run a release still waits for. The result line of every run stays.
 function dropOldRuns(stateDir) {
   const root = path.join(stateDir, 'screen-check');
-  const runs = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && fs.existsSync(path.join(root, e.name, 'report')))
+  const waiting = new Set((readJson(stateFile(stateDir))?.screens ?? []).map((s) => s.id));
+  const runs = fs.readdirSync(root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(root, e.name, 'report')))
     .map((e) => ({ dir: path.join(root, e.name, 'report'), at: fs.statSync(path.join(root, e.name, 'report')).mtimeMs })).sort((a, b) => b.at - a.at);
   for (const { dir } of runs.slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
 }
 
-export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh,
-  fetch = () => git('fetch', '--quiet', 'origin', 'develop'), waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
+export async function waitForRelease({ dataDir, held = releaseHeld, waitMs = RELEASE_WAIT_MS, pollMs = 60_000 }) {
   for (const end = Date.now() + waitMs; held(dataDir);) {
-    if (Date.now() >= end) { out('a release still runs; this check was not started'); return 1; }
+    if (Date.now() >= end) return false;
     await new Promise((resolve) => { setTimeout(resolve, pollMs); });
   }
+  return true;
+}
+
+// A release can start while the check waits for its heavy-work slot, so it looks again once it has the slot.
+// Exit 75 gives the slot back; the caller waits for the release and asks for a slot again.
+export function whenFree({ dataDir, command, held = releaseHeld }) {
+  if (held(dataDir)) return RELEASE_RUNS;
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, command, { windowsHide: true, stdio: 'inherit' });
+    child.once('error', () => resolve(127));
+    child.once('exit', (code) => resolve(code ?? 1));
+  });
+}
+
+export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh,
+  fetch = () => git('fetch', '--quiet', 'origin', 'develop'), waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
+  const file = resultFile(stateDir, id);
+  // The factory refuses a result when develop moved while the step ran, and starts the step again. The check is of one state of the
+  // screen, so what it found still holds and is not done a second time.
+  const before = readJson(file);
+  if (before && (before.outcome !== 'finished' || fs.existsSync(path.join(before.report, 'triage.json')))) {
+    out(`${slug}: this version already has its result (${before.outcome})`);
+    return 0;
+  }
+  if (!await waitForRelease({ dataDir, held, waitMs, pollMs })) { out('a release still runs; this check was not started'); return 1; }
   fetch();
   const { base, head } = range();
   const screen = stale({ base, head }).find((s) => s.slug === slug);
-  const file = resultFile(stateDir, id);
   if (!screen || !id.startsWith(packetId(screen))) {
     writeJson(file, { slug, outcome: 'superseded', head, at: new Date().toISOString() });
     out(screen ? `${slug} changed again; the next pass checks the newer version` : `${slug} no longer needs a check`);
@@ -132,18 +161,19 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
   return 0;
 }
 
-// For the hourly report: one line per screen the next release waits for.
-export function screenLines(stateDir) {
+// For the hourly report: one line per screen the next release waits for, and one when the look itself keeps failing.
+export function screenLines(stateDir, now = Date.now()) {
   const state = readJson(stateFile(stateDir));
-  if (!state) return { checkedAt: null, lines: [] };
+  if (!state) return { checkedAt: null, problem: 'It is not known whether a changed screen holds the next release: the screen look has never worked here.', lines: [] };
+  const old = !(now - Date.parse(state.checkedAt) < OLD_LOOK_MS);
   const packetsDir = path.join(stateDir, 'packets');
-  return { checkedAt: state.checkedAt, lines: state.screens.map(({ slug, id }) => {
+  return { checkedAt: state.checkedAt, problem: old ? `The look for changed screens has not worked since ${state.checkedAt}; a newer screen change may hold the next release.` : null, lines: state.screens.map(({ slug, id }) => {
     const result = readJson(resultFile(stateDir, id));
     const wait = `The next release waits for a full screen check of ${slug}`;
     if (result?.outcome === 'finished') return { look: true, text: `${wait}: the check finished, ${result.needsLook} groups of differences need a look in ${result.report}` };
     if (result) return { look: false, text: `${wait}: ${result.note ?? 'handled elsewhere'}` };
     if (!fs.existsSync(path.join(packetsDir, id))) return { look: false, text: `${wait}: not started yet` };
-    return packetOpen(packetsDir, id) ? { look: false, text: `${wait}: the check is running` }
+    return packetOpen(packetsDir, id) ? { look: false, text: `${wait}: the check has started and is not finished yet` }
       : { look: true, text: `${wait}: the check stopped before it finished (packet ${id})` };
   }) };
 }
@@ -159,10 +189,12 @@ export async function main([verb, ...args], env = process.env) {
     console.log(await detect(common));
     return 0;
   }
+  if (verb === 'wait-release') return await waitForRelease(common) ? 0 : 1;
+  if (verb === 'when-free' && args[0] === '--' && args.length > 1) return whenFree({ ...common, command: args.slice(1) });
   if (verb === 'run' && /^[a-z0-9][a-z0-9-]*$/u.test(at('--slug')) && at('--id').startsWith(PREFIX) && /^[a-z0-9-]+$/u.test(at('--id'))) {
     return run({ ...common, slug: at('--slug'), id: at('--id') });
   }
-  console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id>');
+  console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id> | wait-release | when-free -- <node arguments>');
   return 2;
 }
 

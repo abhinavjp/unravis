@@ -58,8 +58,15 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'the heavy-work limiter could not be built' }
         $env:PREPUSH_HEAVY_WAIT_SECS = '10800'
         Write-CheckLine "checking $Slug at $($Commit.Substring(0, 8))"
-        node tools/ci/heavy-slot.mjs --hs $hs --what "screen check $Slug" --caller $PID -- node tools/prototypes/fidelity-gate.mjs --gate $Slug --built-exe $ready.Exe --out $OutDir --cache $CacheDir
-        $gate = $LASTEXITCODE
+        # This script's own copy: the commit under check may be older than it.
+        $check = Join-Path $PSScriptRoot 'screen-check.mjs'
+        do {
+            node $check wait-release
+            if ($LASTEXITCODE -ne 0) { throw 'a release still runs' }
+            node tools/ci/heavy-slot.mjs --hs $hs --what "screen check $Slug" --caller $PID -- node $check when-free -- tools/prototypes/fidelity-gate.mjs --gate $Slug --built-exe $ready.Exe --out $OutDir --cache $CacheDir
+            $gate = $LASTEXITCODE
+            if ($gate -eq 75) { Write-CheckLine 'a release started first; the slot was given back' }
+        } while ($gate -eq 75)
         # 0 is clean and 1 is differences found; anything else (no slot, cut off, a crash) is not a finished check.
         if ($gate -notin 0, 1 -or -not (Test-Path -LiteralPath (Join-Path $OutDir 'report.json'))) { throw "the gate did not finish (exit $gate)" }
         node tools/prototypes/gate/triage.mjs $OutDir --out (Join-Path $OutDir 'triage.json')
