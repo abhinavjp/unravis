@@ -210,7 +210,7 @@ func TestQueryStoreOnARealSQLServer(t *testing.T) {
 	all := logs.String()
 	files, _ := filepath.Glob(filepath.Join(dir, "*"))
 	for _, f := range files {
-		b, _ := os.ReadFile(f)
+		b, _ := os.ReadFile(f) //nolint:gosec // a test reading and copying files it made in its own temp dirs
 		all += string(b)
 	}
 	for _, leak := range []string{"unravis_qs_", "evil", marker, "SELECT", "dbo."} {
@@ -221,8 +221,8 @@ func TestQueryStoreOnARealSQLServer(t *testing.T) {
 	t.Logf("log:\n%s", logs.String())
 	if keep := os.Getenv("UNRAVIS_QS_LIVE_KEEP"); keep != "" { // a recording for the CLI doors
 		for _, f := range files {
-			b, _ := os.ReadFile(f)
-			_ = os.WriteFile(filepath.Join(keep, filepath.Base(f)), b, 0o600)
+			b, _ := os.ReadFile(f) //nolint:gosec // a test reading and copying files it made in its own temp dirs
+			_ = os.WriteFile(filepath.Join(keep, filepath.Base(f)), b, 0o600) //nolint:gosec // a test reading and copying files it made in its own temp dirs
 		}
 	}
 }

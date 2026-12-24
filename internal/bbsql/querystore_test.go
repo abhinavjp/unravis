@@ -233,7 +233,7 @@ func TestQueryStoreFailuresStayWithTheDatabase(t *testing.T) {
 			files, _ := filepath.Glob(filepath.Join(g.r.Dir, "*"))
 			all := g.logs.String()
 			for _, f := range files {
-				b, _ := os.ReadFile(f)
+				b, _ := os.ReadFile(f) //nolint:gosec // a test reading and copying files it made in its own temp dirs
 				all += string(b)
 			}
 			if strings.Contains(all, secret) || strings.Contains(all, "requested by") {
