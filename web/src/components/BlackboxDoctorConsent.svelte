@@ -114,7 +114,7 @@
   .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spin .9s linear infinite; }
   @keyframes dc-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .dc-spin { animation: none; } }
-  .dc-fb { margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 6px; }
+  .dc-fb { margin-top: 10px; border-top: 1px dashed var(--line); padding-top: 6px; }
   :global(dialog.pop.pop) .dc-fb > summary { display: list-item; list-style: revert; cursor: pointer; font-size: 13px; color: var(--text-2); padding: 4px 0; min-height: 28px; }
   :global(dialog.pop.pop) .dc-fb > summary::before, :global(dialog.pop.pop) .dc-fb > summary::after { content: none; display: none; }
   :global(dialog.pop.pop) .dc-fb > summary::-webkit-details-marker { display: inline-block; }

@@ -231,7 +231,7 @@
   .dc-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; flex-wrap: wrap; }
   .dc-meta b { color: var(--text); font-weight: 600; }
   .dc-fixed { display: inline; }
-  .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; margin-right: 2px; }
+  .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; }
   .dc-chk { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
   .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spn .9s linear infinite; }
   @keyframes dc-spn { to { transform: rotate(360deg); } }
@@ -255,7 +255,7 @@
   .dc-then { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
   :global(dialog.pop.pop) .dc-then > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
   .dc-then > summary::-webkit-details-marker { display: none; }
-  .dc-then > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 6px; flex: none; }
+  .dc-then > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 4px; flex: none; }
   .dc-then[open] > summary::before { transform: rotate(45deg); }
   .dc-ct { margin-left: auto; color: var(--text-2); font-weight: 400; font-size: 13px; }
   .dc-then-in { padding: 0 14px 14px; }
@@ -263,7 +263,7 @@
   .dc-bundle b { font-size: 14px; font-weight: 600; }
   .dc-say { margin: 0; font-size: 13px; font-weight: 600; }
   .dc-err { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
-  .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
+  .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: flex-start; }
   .dc-help { width: 20px; height: 20px; min-width: 20px; min-height: 0; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
   .dc-helpnote { margin: 0; font-size: 13px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); color: var(--text); }
   @media (max-width: 600px) {
