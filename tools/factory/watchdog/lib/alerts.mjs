@@ -18,7 +18,7 @@ const TRIES = 3;
 const REPO = 'abhinavjp/unravis';
 const line = (text, max) => { const s = String(text ?? '').replace(/[\s\p{Cc}]+/gu, ' ').trim(); return s.length > max ? `${s.slice(0, max - 3)}...` : s; };
 /** The words of a finding without the command or the folder it ends with: the owner is told what happened, not what to type. */
-const plain = (text) => String(text ?? '').replace(/[\s;,.(]*(?:\b(?:to continue|then|rerun|run|read)\b:?\s*)*\b(?:(?:node|pwsh|powershell)(?:\.exe)?\s+\S*[\\/.]\S*|(?:packet|job|factory)\.mjs\s)[\s\S]*$/iu, '')
+const plain = (text) => String(text ?? '').replace(/[\s:;,.(]*(?:\b(?:to continue|then|rerun|run|read)\b:?\s*)*\b(?:(?:node|pwsh|powershell)(?:\.exe)?\s+\S*[\\/.]\S*|(?:packet|job|factory)\.mjs\s|(?<=\brun:?\s+)\S+\.ps1\b)[\s\S]*$/iu, '')
   .replace(/\b[A-Za-z]:[\\/]\S*/gu, 'a folder on this PC');
 /** "rc-0-1-0-rc-100-9e61b81:release" as "RC 100, step release". */
 const jobName = (id) => {
@@ -144,8 +144,10 @@ function oneCause(items, seen, now) {
   const known = items.some((i) => !i.symptom && !i.id.startsWith('pr:') && /^(?:slot:|release:|packet:rc-)/u.test(i.id));
   // Behind a known cause a symptom stays quiet. Still there QUIET after that cause went away, it is told after all.
   const quiet = (i) => `quiet:${i.id}`;
+  // One that was told still speaks while its source cannot be read: it is not open then, but remembered until it is known to be over.
+  const speaking = Object.keys(seen).some((id) => id.startsWith('rcstall:') && !seen[`quiet:${id}`]);
   if (known) for (const i of symptoms) { if (!has(i) || seen[quiet(i)]) seen[quiet(i)] = new Date(now).toISOString(); }
-  else if (symptoms.length && !symptoms.some((i) => has(i) && !seen[quiet(i)]) && !symptoms.some((i) => now - Date.parse(seen[quiet(i)]) < QUIET)) {
+  else if (symptoms.length && !speaking && !symptoms.some((i) => now - Date.parse(seen[quiet(i)]) < QUIET)) {
     send.push(symptoms[0]);
     delete seen[quiet(symptoms[0])];
     // The others stand behind the one that speaks: when it ends and they do not, one of them is told.

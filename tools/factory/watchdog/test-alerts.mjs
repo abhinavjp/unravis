@@ -103,6 +103,9 @@ test('stopped jobs and standing releases are told; other episodes are not; one t
   for (const command of ['Look at it, then packet.mjs retry rc-1 release', 'not continued by itself. To continue: packet.mjs retry rc-1 release', 'sign in, then run packet.mjs retry rc-1 release (or set x)']) {
     assert.doesNotMatch(episodeAlerts([{ ...e('packet-escalated'), evidence: [`The step stopped. ${command}`] }], T0)[0].text, /packet\.mjs|retry|To continue/u, command);
   }
+  const slotText = (reason) => slotAlerts(slot({ reason }), T0)[0].text;
+  assert.match(slotText('release lock held by pid 4 (stuck?): run Release.ps1 -Status'), /release lock held by pid 4 \(stuck\?\)(?!.*(?:Release\.ps1|-Status))/u);
+  assert.match(slotText('Release.ps1 failed: exit 1'), /Release\.ps1 failed: exit 1/u);
   assert.doesNotMatch(slotAlerts(slot({ reason: 'promote refused; run: pwsh tools/release/Release.ps1 -Status' }), T0)[0].text, /pwsh|Release\.ps1/u);
   assert.notEqual(episodeAlerts([e('packet-escalated')], T0)[0].id, episodeAlerts([e('packet-escalated', iso(T0 - HOUR))], T0)[0].id);
 });
@@ -220,6 +223,20 @@ test('a standing-still release that is told for one reason is still told when th
   }
   assert.deepEqual(told, ['rcstall:repeat', '', '', 'rcstall:age', '']);
   assert.deepEqual(gone, [0, 0, 1, 0, 0]);
+});
+
+test('a standing-still release that was told keeps speaking while its source cannot be read', () => {
+  const e = (kind, at) => ({ id: `rcstall:${kind}`, class: 'release-stalled', since: iso(at), evidence: ['x'] });
+  const age = e('age', T0); const repeat = e('repeat', T0 + HOUR);
+  const subjects = Object.fromEntries([age, repeat].map((x) => [x.id, { firstSeen: Date.parse(x.since) }]));
+  let state = planAlerts(null, [], T0).state; const told = [];
+  for (const [hours, open] of [[0, [age]], [1, [age, repeat]], [5, [repeat]], [6, [age, repeat]]]) {
+    const now = T0 + hours * HOUR;
+    const plan = planAlerts(state, episodeAlerts(open, now), now, { over: (id) => isOver(id, { status: null, subjects, pulls: null }) });
+    told.push(plan.send.map((i) => i.id.split('@')[0]).join()); assert.deepEqual(plan.withdraw, []);
+    state = keepShown(plan.state, plan.send, now);
+  }
+  assert.deepEqual(told, ['rcstall:age', '', '', '']);
 });
 
 test('control characters never reach the notification', () => {
