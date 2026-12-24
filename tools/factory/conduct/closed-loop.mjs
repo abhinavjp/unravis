@@ -109,7 +109,7 @@ export function comment(p, e, owner, now) {
   return [`<!-- factory-follow-up ${e.head} -->`,
     `**Factory follow-up${second ? ', second and last' : ''}:** this pull request stands still: ${WHAT[e.kind]} (since ${at(Date.parse(e.since))}).`,
     ...(e.causes?.length ? ['', 'Cause:', ...e.causes.map((c) => `- \`${c}\``)] : []),
-    ...(e.rerun ? ['', 'It was re-run once, because the machine failed and not the change. That did not help.'] : []),
+    ...(e.rerun ? ['', 'A re-run was asked for once, because the machine failed and not the change. It is still red.'] : []),
     '', `Next: ${TODO[e.kind]}`,
     `Owner: ${owner === undefined ? 'the claims could not be read' : owner ? `${line(owner.thread, 80)} (branch ${line(p.headRefName, 80)})` : `nobody has claimed it; branch ${line(p.headRefName, 80)}`}.`,
     second ? 'It has not moved since the first comment. The hourly report lists it as standing still until it does.' : `Without a new commit by ${at(now + SECOND_NOTICE)}, this is raised once more and then listed in every hourly report.`,
@@ -119,7 +119,7 @@ export function comment(p, e, owner, now) {
 /** When this commit was commented on before, read from GitHub: the file here can be lost, or a pass stopped right after sending. null = unread. */
 async function told(key, head, run) {
   const all = json(await run('gh', ['pr', 'view', key, '-R', REPO, '--json', 'comments']))?.comments;
-  return Array.isArray(all) ? all.filter((c) => String(c.body ?? '').startsWith(`<!-- factory-follow-up ${head} -->`)).map((c) => c.createdAt).toSorted() : null;
+  return Array.isArray(all) ? all.filter((c) => c.viewerDidAuthor === true && String(c.body ?? '').startsWith(`<!-- factory-follow-up ${head} -->`)).map((c) => c.createdAt).toSorted() : null;
 }
 
 /** One bounded step for every pull request that stands still. */
@@ -145,8 +145,8 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
       acts++; e.run = why.run; e.causes = d.causes;
       if (d.machine && d.attempt === 1 && !did.rerun) {
         did.rerun = iso; save(); // First written, then done: a pass stopped in between must not do it twice.
-        if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; done.push(`re-ran the checks of ${key}: ${d.causes[0]}`); e.run = null; save(); continue; }
-        did.rerun = null;
+        if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; done.push(`re-ran the checks of ${key}: ${d.causes[0]}`); }
+        e.run = null; save(); continue; // Refused, or no answer although it started: the next pass reads the run again, and a refusal then goes to the owner.
       }
     }
     if (e.bot || did.notices.length >= 2 || did.tries >= 4) continue; // Nobody reads a comment on an update robot's pull request: the report has it.

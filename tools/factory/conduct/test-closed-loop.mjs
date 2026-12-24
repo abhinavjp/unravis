@@ -35,7 +35,7 @@ const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusio
     const what = args.slice(0, 2).join(' '); const ok = (v) => ({ code: 0, out: typeof v === 'string' ? v : JSON.stringify(v), err: '' });
     if (g.down.includes(what)) return { code: 1, out: '', err: 'HTTP 503' };
     if (what === 'pr list') return ok(g.pulls);
-    if (args.at(-1) === 'comments') return ok({ comments: [{ body: 'Looks good', createdAt: iso(NOW) }, ...g.comments.map((body, i) => ({ body, createdAt: iso(g.at[i][1]), pr: g.at[i][0] })).filter((c) => c.pr === args[2])] });
+    if (args.at(-1) === 'comments') return ok({ comments: [{ body: 'Looks good', createdAt: iso(NOW) }, ...[1, 2].map(() => ({ body: `<!-- factory-follow-up ${A} --> by a stranger`, createdAt: iso(NOW - HOUR), viewerDidAuthor: false })), ...g.comments.map((body, i) => ({ body, createdAt: iso(g.at[i][1]), viewerDidAuthor: true, pr: g.at[i][0] })).filter((c) => c.pr === args[2])] });
     if (what === 'pr view') return ok({ state: states[args[2]] ?? 'OPEN' });
     if (what === 'run view') return ok({ jobs: g.jobs, workflowName: 'Fast gate', attempt: g.attempt, status: g.status });
     if (what === 'run rerun') { g.reruns.push(args); return ok(''); }
@@ -128,7 +128,16 @@ test('a machine failure is re-run once, the record survives the re-run, and a se
   assert.deepEqual(readState(dir).solved, []);
   Object.assign(g, { status: 'completed', attempt: 2, pulls: [pull(7)] }); await go(dir, g, NOW + HOUR);
   assert.deepEqual([g.reruns.length, g.comments.length], [1, 1]);
-  assert.match(g.comments[0], /re-run once/u);
+  assert.match(g.comments[0], /re-run was asked for once/u);
+});
+test('a re-run GitHub refuses, or that started without an answer, is asked for once and then told', async () => {
+  const jobs = [{ name: 'web', conclusion: 'cancelled', databaseId: 5 }]; const asked = (g) => g.calls.filter((c) => c.startsWith('run rerun')).length;
+  const refused = github({ pulls: [pull(7)], jobs, down: ['run rerun'] }); const dir = factory();
+  await go(dir, refused); assert.deepEqual([asked(refused), refused.comments.length], [1, 0]);
+  await go(dir, refused, NOW + 10 * MIN); assert.deepEqual([asked(refused), refused.comments.length], [1, 1]);
+  const late = github({ pulls: [pull(7)], jobs, down: ['run rerun'] }); const other = factory();
+  await go(other, late); late.status = 'in_progress';
+  await go(other, late, NOW + 10 * MIN); assert.deepEqual([asked(late), late.comments.length], [1, 0], 'it is running: nothing to tell yet');
 });
 test('a conflict and an unregistered green pull request are raised after three hours; a registered one is not', async () => {
   const dir = factory(); packet(dir, 'merge-pr-3-aaaaaaaaa', { merge: { pr: 3, head: A }, status: 'pending' });
