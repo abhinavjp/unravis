@@ -434,9 +434,10 @@ export function transcriptPath(cwd, sessionId, env = process.env) {
  */
 export async function advancePackets({ packetsDir, jobsDir, now, act = false, starts = null, deps = {}, ai = null,
   delays = ATTEMPT_DELAYS, staleMs, startGraceMs, launch, kill, only = null, alive, poll, transcriptExists,
-  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null, promote = {} } = {}) {
+  bootAt = Date.now() - os.uptime() * 1000, runtimeRoot = null, promote = {}, lockWaitMs } = {}) {
   const rows = [];
   const actions = [];
+  let skipped = false;
   runtimeRoot ??= runtimeRootFor(packetsDir);
   // A release goes first, then product packets: they claim the AI worker slots before engineering-enablement ones. Then by id.
   const rankOf = (id) => { const p = readJson(path.join(packetsDir, id, 'packet.json')); return p?.rcCadence ? 0 : (p?.lane ?? 'product') === 'product' ? 1 : 2; };
@@ -481,10 +482,10 @@ export async function advancePackets({ packetsDir, jobsDir, now, act = false, st
       actions.push(...out.actions);
     };
     // The lock makes a second pass (a manual run during the scheduled one) skip this packet rather than start the step twice.
-    if (act) { if ((await withPacketLock(path.join(dir, 'progress.json'), async () => { await run(); return true; })) === null) actions.push({ packet: id, result: 'skipped: another pass held the lock for 30 s' }); }
+    if (act) { if ((await withPacketLock(path.join(dir, 'progress.json'), async () => { await run(); return true; }, lockWaitMs)) === null) { skipped = true; actions.push({ packet: id, result: 'skipped: another pass held the lock for 30 s' }); } }
     else await run();
   }
-  return { rows, actions };
+  return { rows, actions, skipped };
 }
 
 /** Marks the running steps of a stopped packet with their job (packet.mjs stop, and every pass while the stop file is there). */
