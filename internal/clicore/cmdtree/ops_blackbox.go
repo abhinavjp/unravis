@@ -489,7 +489,7 @@ The window is at most 24 hours (7 days with --summary) and must end no later tha
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json")
 	fl = f
 	flg := c.Flags()
-	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions; repeat it, at most 4 (an unknown name lists the valid ones)")
+	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs; repeat it, at most 4 (an unknown name lists the valid ones)")
 	flg.BoolVar(&events, "events", false, "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text")
 	flg.BoolVar(&summary, "summary", false, "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows")
 	flg.BoolVar(&includeText, "include-text", false, "also print text fields (process names, event details), scrubbed and marked untrusted; off by default")

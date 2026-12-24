@@ -174,3 +174,41 @@ func TestSQLQueryFiguresServeAQuietPlanFlipApart(t *testing.T) {
 		t.Errorf("%d lines, want exactly the 40 of 3 cost x 8, 3 longest x 4 and 2 plan x 2", len(f))
 	}
 }
+
+// A kind the SQL extras can draw must become rows here too: the builder once kept its own list of kinds, so sqlDmv.cpu, sqlDmv.upkeep and
+// sqlDmv.jobs answered with no rows on `ops blackbox` while the recorder wrote them (found while proving BL-1172's Query Store lines).
+func TestSQLRowBuilderGivesRowsForEveryExtraKind(t *testing.T) {
+	age, idle := int64(48), uint8(20)
+	samples := map[string]blackbox.SQLSample{
+		"mem":         {Mem: &bbsql.Mem{ProcKb: 1}},
+		"memclerks":   {MemClerks: []bbsql.MemClerk{{Type: "CACHESTORE_SQLCP", PagesKb: 1}}},
+		"grants":      {Grants: &bbsql.Grants{Total: 1}},
+		"workers":     {Workers: &bbsql.Workers{Total: 1}},
+		"perfctr":     {Perf: []bbsql.PerfCounter{{K: "bm.ple", V: 300}}},
+		"cpusplit":    {CPU: &bbsql.CPUSplit{SQLPct: 35, IdlePct: &idle}},
+		"backups":     {Backups: []bbsql.Backup{{DatabaseID: 5, Model: 3, FullMin: &age}}},
+		"checkdb":     {CheckDB: []bbsql.CheckDB{{DatabaseID: 5, AgeHours: &age}}},
+		"suspect":     {Suspect: []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}}},
+		"jobfails":    {JobFails: []bbsql.JobFailure{{Job: "7d2904ad", StartAgo: 100, Duration: 5}}},
+		"jobsrunning": {JobsRunning: []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}}},
+	}
+	for _, sel := range blackbox.SQLExtraSelectors() {
+		for _, kind := range blackbox.SQLExtraKindsOf(sel) {
+			s, ok := samples[kind]
+			if !ok {
+				continue
+			}
+			s.Kind, s.T = kind, sqlRowsT0
+			if len(blackbox.SQLExtraFigures(&s)) == 0 {
+				t.Errorf("the %s sample of this test draws nothing", kind)
+			}
+			rows := NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{sel}).Add([]blackbox.SQLSample{s})
+			if kind == "perfctr" && sel != "sqlDmv.perfBuffer" {
+				continue // one counter, one family
+			}
+			if len(rows) != 1 || rows[0].Group != sel {
+				t.Errorf("%s of %s gave rows %+v, want one row", kind, sel, rows)
+			}
+		}
+	}
+}

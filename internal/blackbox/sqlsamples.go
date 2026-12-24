@@ -122,9 +122,17 @@ type SQLSample struct {
 	Perf      []bbsql.PerfCounter
 	// Facts, FactsDB and FactsCfg are the daily facts of the instance. They are read so a recording that holds them is not called damaged;
 	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg have none.
-	Facts    *bbsql.Facts
-	FactsDB  []bbsql.FactsDB
-	FactsCfg []bbsql.FactsCfg
+	Facts *bbsql.Facts
+	// The processor split, database upkeep and Agent jobs (BL-793, BL-795). An empty Suspect, JobFails or JobsRunning list is a
+	// reading ("none"); a sample of another kind has nil.
+	CPU         *bbsql.CPUSplit
+	Backups     []bbsql.Backup
+	CheckDB     []bbsql.CheckDB
+	Suspect     []bbsql.SuspectPages
+	JobFails    []bbsql.JobFailure
+	JobsRunning []bbsql.JobRunning
+	FactsDB     []bbsql.FactsDB
+	FactsCfg    []bbsql.FactsCfg
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -536,6 +544,22 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 		return decodeArrayKind(rows, limit, &s.FactsDB, bbsql.ValidFactsDB)
 	},
 	"factscfg": func(rows []byte, limit int, s *SQLSample) bool { return decodeArrayKind(rows, limit, &s.FactsCfg, nil) },
+	"cpusplit": func(rows []byte, _ int, s *SQLSample) bool { return decodeObjectRow(rows, &s.CPU, bbsql.ValidCPUSplit) },
+	"backups": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Backups, bbsql.ValidBackup)
+	},
+	"checkdb": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.CheckDB, bbsql.ValidCheckDB)
+	},
+	"suspect": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Suspect, bbsql.ValidSuspect)
+	},
+	"jobfails": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.JobFails, bbsql.ValidJobFailure)
+	},
+	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)
+	},
 }
 
 // decodeObjectKind is decodeObjectRow for a kind whose object must carry exactly the keys of its struct: every key spelled exactly, none
