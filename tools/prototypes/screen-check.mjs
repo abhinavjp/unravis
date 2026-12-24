@@ -100,13 +100,17 @@ function pwsh(args) {
 }
 
 // The pictures of a run are large: only the newest runs keep theirs, and every run a release still waits for. The result line of every run stays.
-function dropOldRuns(stateDir) {
+// Finished and broken-off runs are counted apart, so finished ones never push out a run that can still be continued.
+export function dropOldRuns(stateDir) {
   const root = path.join(stateDir, 'screen-check');
   const waiting = new Set((readJson(stateFile(stateDir))?.screens ?? []).map((s) => s.id));
   const runs = fs.readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(root, e.name, 'report')))
-    .map((e) => ({ dir: path.join(root, e.name, 'report'), at: fs.statSync(path.join(root, e.name, 'report')).mtimeMs })).sort((a, b) => b.at - a.at);
-  for (const { dir } of runs.slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
+    .map((e) => ({ dir: path.join(root, e.name, 'report'), at: fs.statSync(path.join(root, e.name, 'report')).mtimeMs,
+      done: fs.existsSync(path.join(root, e.name, 'result.json')) })).sort((a, b) => b.at - a.at);
+  for (const done of [true, false]) {
+    for (const { dir } of runs.filter((r) => r.done === done).slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // What the gate can continue from after a try that broke off: its journal and the pictures the journal names. The rest is made again.

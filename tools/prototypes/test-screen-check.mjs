@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { staleScreens } from '../ci/check-fidelity-attest.mjs';
 import { addPacket, advanceNow, validatePacket } from '../factory/watchdog/lib/packets.mjs';
-import { buildPacket, detect, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
+import { buildPacket, detect, dropOldRuns, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
 import { sha256, treeHash } from './treehash.mjs';
 
 const screen = (prototype = 'p1', built = 'b1', slug = 'status') => ({ slug, prototype, built, problems: ['stale'] });
@@ -232,3 +232,19 @@ function staleCases() {
   attest(); fs.writeFileSync('screen/proto', 'two'); commit('redrawn');
   assert.match(stale('redrawn')[0], /^prototype attestation stale[^;]*$/u);
 }
+
+test('BL-1340: newer finished runs never push out a run that can still be continued', (t) => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-check-drop-'));
+  t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+  const report = (name, age, done) => {
+    const dir = path.join(stateDir, 'screen-check', `screen-check-${name}`, 'report');
+    fs.mkdirSync(dir, { recursive: true });
+    if (done) fs.writeFileSync(path.join(dir, '..', 'result.json'), '{}');
+    fs.utimesSync(dir, new Date(Date.now() - age * 1000), new Date(Date.now() - age * 1000));
+    return dir;
+  };
+  const broken = report('broken', 100, false);
+  const finished = [1, 2, 3, 4].map((n) => report(`done${n}`, n, true));
+  dropOldRuns(stateDir);
+  assert.deepEqual([broken, ...finished].map((d) => fs.existsSync(d)), [true, true, true, true, false]);
+});
