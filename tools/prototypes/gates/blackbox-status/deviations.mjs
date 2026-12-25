@@ -16,6 +16,7 @@ const sqlOnAnotherComputer = (state) => sqlFormScreen(state) && (state.path ?? [
   || /^SQL Server No access/.test(step?.name ?? '') || /^(Orders reporting|Billing server) \(example\)/.test(step?.name ?? ''));
 const trustBoxNote = String.raw`Trust server certificate works only for SQL Server on this PC\. For this server, its certificate must be trusted by this PC: install the server.s certificate \(or the authority that issued it\) on this PC, then press Test only\.`;
 
+const opensAdminNote = (state) => (state.path ?? []).some((step) => step?.action === 'click' && step?.name === 'Copy a note for the server admin');
 export const deviations = [
   {
     id: 'DEV-1', approved: true,
@@ -189,6 +190,25 @@ export const deviations = [
     scope: (state) => state.fixture?.who === 'pc' && state.screenId === 'overview' && String(state.viewport) === '390',
     kinds: ['element styles'],
     pattern: /^"(div\.headline\.warn\[0\] size: 358x(271|323|290|342)|div\.hl-act\[0\] size: 311x(176|228))"$/
+  },
+  {
+    id: 'DEV-29', approved: true,
+    note: 'The check command in the note for the server admin (BL-AUD-086). The app adds three lines before "Thank you.": "To find out what is wrong, open PowerShell as administrator on <server> and run:", "    unravis-blackbox doctor" and "It only reads and changes nothing. Please send me what it prints." The prototype note ends after the list of problems. The owner chose this on 25 Dec 2026 07:51 UTC (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi, "Add the check command"), answering which way the note for another server\u2019s admin should go. The same note is copied on this PC\u2019s SQL "Ask a SQL server admin" step, so it is covered there too. Only those three lines, only in states that pressed "Copy a note for the server admin".',
+    scope: opensAdminNote,
+    kinds: ['visible text lines'],
+    pattern: new RegExp('^"(' + [
+      String.raw`To find out what is wrong, open PowerShell as administrator on [A-Za-z0-9._-]+ and run:`,
+      String.raw`unravis-blackbox doctor`,
+      String.raw`It only reads and changes nothing\. Please send me what it prints\.`
+    ].join('|') + ')"$')
+  },
+  {
+    id: 'DEV-29b', approved: true,
+    note: 'What DEV-29 does to the picture, only in a state where DEV-29 already covers a difference: the note box shows the new lines where the prototype\u2019s note ends, so the pixels inside the note box differ. Checked by eye on Windows run 51831639491 (the changed box is the note, nothing else). Approved with DEV-29 (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).',
+    after: ['DEV-29'],
+    scope: opensAdminNote,
+    kinds: ['picture'],
+    pattern: /^\[null,null\]$/
   },
   {
     id: 'LIM-2', approved: true, limit: true,
