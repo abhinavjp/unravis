@@ -1365,3 +1365,11 @@ test('the built fixture answers sqlServer sql01 for every denied SQL card (proto
   const fixture = await readFile(new URL('./gates/blackbox-status/built-fixtures.mjs', import.meta.url), 'utf8');
   assert.match(fixture, /sqlDenied \? \{ sqlServer: 'sql01' \}/);
 });
+
+test('a whole-area deviation that lists picture covers the picture of that area only', async () => {
+  const { wholeAreaPictures } = await import('./gate/capture.mjs');
+  const inside = (state) => state.path.some((step) => step.name === 'Window');
+  const gate = { deviations: [{ id: 'A', kinds: ['picture'], everything: inside }, { id: 'B', kinds: ['element styles'], everything: inside }, { id: 'C', kinds: ['picture'], pattern: /x/ }] };
+  assert.deepEqual(wholeAreaPictures(gate, { path: [{ name: 'Window' }] }), ['A']);
+  assert.deepEqual(wholeAreaPictures(gate, { path: [{ name: 'Other' }] }), []);
+});
