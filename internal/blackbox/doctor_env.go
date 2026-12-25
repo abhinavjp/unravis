@@ -435,6 +435,9 @@ func (e *OSDoctorEnv) RedisStatus(folder string, now time.Time) (RedisStatus, er
 	return st, nil
 }
 
+// SQLInstances lists the SQL Server instances registered on this PC (the Windows registry; empty elsewhere).
+func (e *OSDoctorEnv) SQLInstances() ([]SQLInstance, error) { return NewSQLPortSource().Instances() }
+
 // DialLocalTCP performs a single loopback TCP dial to 127.0.0.1:port with the given timeout.
 func (e *OSDoctorEnv) DialLocalTCP(port int, timeout time.Duration) error {
 	if port <= 0 || port > 65535 {
