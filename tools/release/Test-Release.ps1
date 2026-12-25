@@ -673,6 +673,13 @@ try {
     $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe
     Assert-That 'scope marker: exe missing marker is not ok and lists problem + guidance' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker' -and $v.Message -match 'Fix rc-scope\.json markers') $v.Message
 
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","artifact":"blackbox","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe $goodExe
+    Assert-That 'scope marker: a recorder item is read in the recorder exe' ($v.Ok -eq $true) $v.Message
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $goodExe $badExe
+    Assert-That 'scope marker: a recorder item missing from the recorder exe is not ok' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker') $v.Message
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+
     function Test-ScopeMarkerFakeGoFail { Write-Output 'compile failed'; $global:LASTEXITCODE = 1 }
     $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'Test-ScopeMarkerFakeGoFail'
     Assert-That 'scope marker: go build failure is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'could not build' -and $v.Message -match 'compile failed') $v.Message

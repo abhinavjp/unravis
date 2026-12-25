@@ -428,19 +428,20 @@ func TestServersPullOutputsHoldTheirSchemas(t *testing.T) {
 // --wait has no overall time limit: --timeout bounds each call to the app, not the waiting.
 func TestServersPullWaitOutlivesTheTimeout(t *testing.T) {
 	old := pullPoll
-	pullPoll = 60 * time.Millisecond
+	// One call must fit in --timeout even on a busy PC; the six waits together (2.4 s) must not.
+	pullPoll = 400 * time.Millisecond
 	t.Cleanup(func() { pullPoll = old })
 	d := newPullDash()
 	d.states = []string{"running", "running", "running", "running", "running", "running", "done"}
 	o := newPullOwner(t, d)
-	r := o.run(with(pullArgs, "--yes", "--wait", "--timeout", "200ms", "-o", "json")...)
+	r := o.run(with(pullArgs, "--yes", "--wait", "--timeout", "2s", "-o", "json")...)
 	if r.code != 0 {
 		t.Fatalf("exit %d: %+v", r.code, r)
 	}
 	d.pmu.Lock()
 	reads := d.reads
 	d.pmu.Unlock()
-	if reads < 7 { // seven polls at 60 ms each need more than the 200 ms timeout
+	if reads < 7 { // seven polls 400 ms apart need more than the 2 s timeout
 		t.Errorf("the wait polled %d times, want 7", reads)
 	}
 }

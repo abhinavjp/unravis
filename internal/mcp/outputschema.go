@@ -143,6 +143,7 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_get_history": {
 		"contract": jsonType("string"), "range": jsonType("object"), "servers": jsonType("array"), "timeline": jsonType("array"), "page": jsonType("object"),
 		"complete": jsonType("boolean"), "timeZone": jsonType("string"), "note": jsonType("string"),
+		"untrustedStatementText": jsonType("object"),
 	},
 	"blackbox_get_happened": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "screen": jsonType("object"), "note": jsonType("string"),

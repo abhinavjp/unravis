@@ -1,0 +1,308 @@
+{
+  "schema": 1,
+  "item": "project-thread-g27ohe",
+  "title": "Freeze GitHub Actions use and record the plan to move CI/CD to Home Stretch (BL-1370)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a3c8c3c"
+          ],
+          "rev": "a3c8c3c55d699c6d7876e50ba437fd0a84803593",
+          "at": "2026-12-25T09:54:15.047Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a3c8c3c"
+          ],
+          "rev": "a3c8c3c55d699c6d7876e50ba437fd0a84803593",
+          "at": "2026-12-25T09:54:23.669Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5d50f55"
+          ],
+          "rev": "5d50f551a36a3e2d8011f2d450b284ddf56b5850",
+          "at": "2026-12-25T11:06:32.691Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5d50f55"
+          ],
+          "rev": "5d50f551a36a3e2d8011f2d450b284ddf56b5850",
+          "at": "2026-12-25T11:06:41.238Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5490589"
+          ],
+          "rev": "54905897ba431d39d914eb20b042de24aa772890",
+          "at": "2026-12-25T15:40:06.624Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5490589"
+          ],
+          "rev": "54905897ba431d39d914eb20b042de24aa772890",
+          "at": "2026-12-25T15:40:07.863Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:d69a3d9"
+          ],
+          "rev": "d69a3d920f1f87eb8cfd8f12f4ce61b462f44a9f",
+          "at": "2026-12-25T20:16:55.958Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:d69a3d9"
+          ],
+          "rev": "d69a3d920f1f87eb8cfd8f12f4ce61b462f44a9f",
+          "at": "2026-12-25T20:16:56.089Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:af40742"
+          ],
+          "rev": "af40742beaa7b0d6fe7f00b55b2016461012591f",
+          "at": "2026-12-25T21:07:04.805Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:af40742"
+          ],
+          "rev": "af40742beaa7b0d6fe7f00b55b2016461012591f",
+          "at": "2026-12-25T21:07:04.932Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e5901e9"
+          ],
+          "rev": "e5901e95d3cf89a3f397c496677de014823b61af",
+          "at": "2026-12-25T21:43:45.435Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e5901e9"
+          ],
+          "rev": "e5901e95d3cf89a3f397c496677de014823b61af",
+          "at": "2026-12-25T21:43:45.569Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-25T21:43:45.569Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T09:35:57.652Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Freeze GitHub Actions use and record the plan to move CI/CD to Home Stretch (BL-1370)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T09:35:57.652Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-g27ohe\",\"thread\":null,\"backlog\":[\"BL-1370\"]}"
+    },
+    {
+      "at": "2026-12-25T09:54:15.047Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T09:54:23.669Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T11:06:32.691Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T11:06:41.238Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T15:40:06.624Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T15:40:07.863Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T20:16:55.958Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T20:16:56.089Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T21:07:04.805Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T21:07:04.932Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T21:43:45.435Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T21:43:45.569Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-g27ohe",
+    "thread": null,
+    "backlog": [
+      "BL-1370"
+    ]
+  }
+}

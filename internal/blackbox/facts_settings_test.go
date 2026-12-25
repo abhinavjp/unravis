@@ -59,3 +59,15 @@ func TestBL801HotfixListIsBoundedNewestFirst(t *testing.T) {
 		t.Fatal("not read became an empty list")
 	}
 }
+
+// BL-1378: a monthly update's package names carry no KB number; its install folder does. Component packages that share the
+// folder are not counted.
+func TestBL1378RollupUpdateKBComesFromTheInstallFolder(t *testing.T) {
+	const loc = `\\?\C:\WINDOWS\SoftwareDistribution\Download\5e4b\metadata\Windows11.0-KB5143899-x64\`
+	if got := rollupKB("Package_for_RollupFix~31bf3856ad364e35~amd64~~26100.10253.1.1", loc); got != "KB5143899" {
+		t.Fatalf("rollup = %q", got)
+	}
+	if got := rollupKB("Microsoft-Windows-Client~31bf3856ad364e35~amd64~~10.0.26100.1", loc); got != "" {
+		t.Fatalf("component = %q", got)
+	}
+}

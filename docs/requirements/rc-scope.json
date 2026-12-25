@@ -5061,7 +5061,712 @@
     "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
     "to": "rc.106",
     "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1350",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.106",
+    "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1353",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.106",
+    "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
    }
   ]
+ },
+ "rc.106": {
+  "items": [
+   {
+    "id": "BL-1352",
+    "title": "unravis commands work when the app runs in the browser",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcKDdPVJAD6NX8xPes2NVaT7",
+    "approvedWords": "Yes, same user only",
+    "markers": [
+     "The command line can reach this copy over the ui and ag pipes"
+    ]
+   },
+   {
+    "id": "BL-1350",
+    "title": "Doctor no longer calls a PC without SQL Server failing",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcMRNNKybadNkbqre8jdK2Je",
+    "approvedWords": "Prioritise urgent bugs, security, recorder reliability",
+    "artifact": "blackbox",
+    "markers": [
+     "No SQL Server is installed on this PC"
+    ]
+   },
+   {
+    "id": "BL-1353",
+    "title": "A nearly full drive keeps the recording history when deleting it cannot help",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2fMfUg8ixA56TbYXE9RSdK",
+    "approvedWords": "Keep them, just pause",
+    "artifact": "blackbox",
+    "markers": [
+     "deleting old recordings would not free enough"
+    ]
+   }
+  ],
+  "deferrals": [
+   {
+    "id": "BL-1141",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1174",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1177",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1324",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1178",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1207",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1175",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1176",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1211",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1306",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1052",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1053",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1054",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1057",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1058",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1059",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1060",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1061",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1062",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1063",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1064",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1065",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1067",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1068",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1069",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1070",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1071",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1072",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1073",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1084",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1085",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1086",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1087",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-001",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-002",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-003",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-004",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-005",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-006",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-008",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-009",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-010",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-011",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-012",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-013",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-014",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-015",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-016",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-017",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-018",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-019",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-020",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-021",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-022",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-023",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-024",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-026",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-027",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-028",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-029",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-030",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-031",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-032",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-033",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-034",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-035",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-037",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-043",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-046",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-047",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-049",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-050",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-051",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-052",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-053",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-054",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-055",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-056",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-057",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-058",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-059",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-060",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-061",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-062",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-064",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-065",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-068",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-069",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-074",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-075",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-076",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-077",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-078",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-079",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-080",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-081",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-082",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-083",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-084",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-085",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-AUD-086",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1364",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.107",
+    "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
+   }
+  ]
+ },
+ "rc.107": {
+  "items": [
+   {
+    "id": "BL-1381",
+    "title": "Collect Redis settings, data files, errors, cluster and Sentinel figures",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcJzKGs2aSpPQY8qiCasMg6M",
+    "approvedWords": "complete remaining collectors",
+    "markers": [
+     "cfg_save_shortest_sec",
+     "rdb_file_age_sec",
+     "sentinel_masters_not_ok",
+     "cluster_slots_pfail"
+    ]
+   },
+   {
+    "id": "BL-1386",
+    "title": "Count MongoDB slow operations",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSEWKEbydeEvgaxBXB9JD9G",
+    "approvedWords": "Prioritise urgent bugs, recorder reliability and Blackbox completion",
+    "markers": [
+     "slowCount"
+    ]
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.108": {
+  "items": [
+   {
+    "id": "BL-1382",
+    "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSEWKEbydeEvgaxBXB9JD9G",
+    "approvedWords": "account for every remaining collector, chart and investigation stage",
+    "markers": [
+     "slowCount"
+    ]
+   }
+  ],
+  "deferrals": []
  }
 }

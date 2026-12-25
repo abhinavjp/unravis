@@ -7,6 +7,8 @@ export const problemClasses = new Set([
   'dependency-down', 'packet-escalated',
   // Installed watchdog files differ from the runtime (develop): a repair episode (Unravis-WatchdogRefresh), not only a report.
   'hash-drift', 'release-stalled', 'packet-waiting-ai', 'packet-waiting-owner', 'packet-blocked', 'job-interrupted',
+  // BL-1342: the one-minute pulse, which watches this watchdog, stopped looking.
+  'pulse-quiet', 'cleanup-stopped', 'cleanup-ineffective',
 ]);
 export const iso = (time) => new Date(time).toISOString();
 

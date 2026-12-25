@@ -105,12 +105,14 @@ func readHotfixes() ([]string, bool) {
 	}
 	out, seen := []string{}, map[string]bool{}
 	for _, n := range names {
-		m := hotfixPackage.FindStringSubmatch(n)
-		if m == nil {
-			continue
+		kb := ""
+		if m := hotfixPackage.FindStringSubmatch(n); m != nil {
+			kb = strings.ToUpper(m[1])
+		} else if strings.HasPrefix(n, "Package_for_") {
+			location, _ := regString(winreg.LOCAL_MACHINE, regPackages+`\`+n, "InstallLocation")
+			kb = rollupKB(n, location)
 		}
-		kb := strings.ToUpper(m[1])
-		if seen[kb] {
+		if kb == "" || seen[kb] {
 			continue
 		}
 		if state, ok := regDWord(winreg.LOCAL_MACHINE, regPackages+`\`+n, "CurrentState"); ok && (state == packageInstalled || state == packagePermanent || state == packageRemoving) {

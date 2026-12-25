@@ -1142,7 +1142,8 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 				rep.Checks = append(rep.Checks, skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped))
 			}
 		} else {
-			rep.Checks = append(rep.Checks, evalSQLPort(env, cfgOK, cfgAdminSkipped, cfgRes.Config))
+			everSignedIn := sqlRun.LastOK != nil || sqlFacts.LoginSavedAt != nil
+			rep.Checks = append(rep.Checks, evalSQLPort(env, cfgOK, cfgAdminSkipped, cfgRes.Config, everSignedIn))
 		}
 	}
 
@@ -1791,7 +1792,30 @@ func mapSQLReasonToDoctor(r, fallback string) string {
 	}
 }
 
-func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config) DoctorCheck {
+// sqlInstanceLister is the part of a DoctorEnv that can say which SQL Server instances this PC has registered.
+type sqlInstanceLister interface{ SQLInstances() ([]SQLInstance, error) }
+
+// noLocalSQLServer is true only when the list of instances was read and is empty. Anything else (no way to read it, an error, too slow)
+// is false, so the port check still fails.
+func noLocalSQLServer(env DoctorEnv) bool {
+	l, ok := env.(sqlInstanceLister)
+	if !ok {
+		return false
+	}
+	type out struct {
+		n   int
+		err error
+	}
+	r, done := withDeadline(doctorCallTimeout, func() out {
+		in, err := l.SQLInstances()
+		return out{len(in), err}
+	})
+	return done && r.err == nil && r.n == 0
+}
+
+// evalSQLPort checks the port the SQL reader dials. everSignedIn says the reader has worked or had a sign-in saved here before: then a
+// silent default port is a failure even when no instance is registered any more.
+func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, everSignedIn bool) DoctorCheck {
 	if !cfgOK {
 		return skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped)
 	}
@@ -1817,6 +1841,12 @@ func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config) DoctorC
 	}
 	if dialErr != nil {
 		if isDefault {
+			if !everSignedIn && noLocalSQLServer(env) {
+				c := checkFromRegistry(CheckSQLPort, DoctorSkipped, DoctorReasonNotConfigured, nil)
+				c.Say = "No SQL Server is installed on this PC, so there is no SQL Server to record."
+				c.Fix = nil
+				return c
+			}
 			return checkFromRegistry(CheckSQLPort, DoctorFail, DoctorReasonPortNotSet, facts)
 		}
 		c := checkFromRegistry(CheckSQLPort, DoctorFail, DoctorReasonNothingListening, facts)

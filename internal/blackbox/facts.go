@@ -3,6 +3,7 @@ package blackbox
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -84,6 +85,22 @@ type SetFact struct {
 }
 
 // setFact fingerprints a set of entries. The order the machine lists them in does not matter.
+// rollupLocation is the folder name a monthly update was installed from; its packages have no KB number in their own names.
+var rollupLocation = regexp.MustCompile(`Windows[0-9.]+-(KB\d{6,8})-`)
+
+// rollupKB is the KB of a Package_for_RollupFix or Package_for_DotNetRollup entry, read from its InstallLocation; "" for
+// any other package (hundreds of component packages carry the same folder).
+func rollupKB(key, location string) string {
+	if !strings.HasPrefix(key, "Package_for_RollupFix~") && !strings.HasPrefix(key, "Package_for_DotNetRollup") {
+		return ""
+	}
+	m := rollupLocation.FindStringSubmatch(location)
+	if m == nil {
+		return ""
+	}
+	return m[1]
+}
+
 func setFact(entries []string) *SetFact {
 	sorted := append([]string(nil), entries...)
 	sort.Strings(sorted)

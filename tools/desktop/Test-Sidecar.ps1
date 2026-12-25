@@ -123,6 +123,8 @@ if ($Check -in 'TenStarts', 'Stale', 'Acl') {
         if ($Check -eq 'TenStarts') {
             1..10 | ForEach-Object { $procs += Start-Sidecar @('--pipe-server', '--demo') }
             $rec = Wait-LiveLocator
+            # A busy PC takes longer than a fixed 3 s to end the other copies: wait for them, then give a wrong extra owner time to show.
+            for ($i = 0; $i -lt 240 -and @($procs | Where-Object { $_.HasExited }).Count -lt 9; $i++) { Start-Sleep -Milliseconds 250 }
             Start-Sleep -Seconds 3
             $running = @($procs | Where-Object { -not $_.HasExited })
             $codes = @($procs | Where-Object { $_.HasExited } | ForEach-Object { [int]$_.ExitCode })

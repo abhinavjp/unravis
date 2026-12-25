@@ -19,9 +19,9 @@
   let limit = $state(PAGE);
   let run = 0;
 
-  const when = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' });
+  const when = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: true, fallback: '' });
   const day = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
-  const clock = (iso: string) => when(iso).match(/\d{2}:\d{2}$/)?.[0] ?? '';
+  const clock = (iso: string) => when(iso).match(/\d{2}:\d{2}/)?.[0] ?? '';
   let loadedAt = $state(Date.now());
   const certDay = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', year: true, suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
   const latest = $derived(answer?.facts.latest ?? null);

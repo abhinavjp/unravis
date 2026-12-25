@@ -8,8 +8,12 @@ export const RC_SLOT_TASK = 'Unravis rc slot';
 export const HOUSEKEEPING = 'Unravis-Housekeeping';
 // Install-Watchdog.ps1 registers it: runs the runtime's (develop's) installer once, on demand.
 export const REFRESH_TASK = 'Unravis-WatchdogRefresh';
+// The disk cleanup (tools/maint); lib/storage-watch.mjs reads whether it really runs.
+export const STORAGE_TASK = 'Unravis-StorageGuard';
 export const startTask = (name) => ['Start-ScheduledTask', ['-TaskName', name]];
-const allowed = [startTask(HOUSEKEEPING), startTask(RESUME_TASK), startTask(REDEPLOY_TASK), startTask(DASHBOARD_TASK), startTask(REFRESH_TASK), startTask(RC_SLOT_TASK)];
+const allowed = [startTask(HOUSEKEEPING), startTask(RESUME_TASK), startTask(REDEPLOY_TASK), startTask(DASHBOARD_TASK), startTask(REFRESH_TASK), startTask(RC_SLOT_TASK), startTask(STORAGE_TASK)];
+// The redeploy script as Update-LiveCiAgent.ps1 -Install leaves it.
+const REDEPLOY_SCRIPT = 'D:\\Projects\\unravis-ci-live\\auto-redeploy.ps1';
 const LOOKUP_TIMEOUT = 15_000;
 const RECOVERY_TIMEOUT = 30_000;
 export const psLiteral = (value) => "'" + value.replaceAll("'", "''") + "'";
@@ -27,10 +31,22 @@ export function powershell(script, timeout = LOOKUP_TIMEOUT, run = command) {
 
 export function executeAllowed(cmd, args, run = command) {
   if (cmd === 'Start-ScheduledTask' && args.length === 2 && args[0] === '-TaskName' &&
-      (args[1] === HOUSEKEEPING || args[1] === RESUME_TASK || args[1] === REDEPLOY_TASK || args[1] === DASHBOARD_TASK || args[1] === REFRESH_TASK || args[1] === RC_SLOT_TASK)) {
-    return powershell(`Start-ScheduledTask -TaskName ${psLiteral(args[1])} -ErrorAction Stop`, RECOVERY_TIMEOUT, run);
+      (args[1] === HOUSEKEEPING || args[1] === RESUME_TASK || args[1] === REDEPLOY_TASK || args[1] === DASHBOARD_TASK || args[1] === REFRESH_TASK || args[1] === RC_SLOT_TASK || args[1] === STORAGE_TASK)) {
+    const script = args[1] === REDEPLOY_TASK ? redeployStart() : `Start-ScheduledTask -TaskName ${psLiteral(args[1])} -ErrorAction Stop`;
+    return powershell(script, RECOVERY_TIMEOUT, run);
   }
   throw new BlockedAction('Recovery command is outside the built-in executor');
+}
+
+// A disabled or deleted redeploy task cannot be started, and it is the only thing that restarts the agent. Then run the
+// installed script itself, detached (a swap may drain for an hour). The task's own setting is left as it is.
+export function redeployStart(script = REDEPLOY_SCRIPT) {
+  return [
+    `$task = Get-ScheduledTask -TaskName ${psLiteral(REDEPLOY_TASK)} -ErrorAction SilentlyContinue`,
+    `if ($task -and $task.State -ne 'Disabled') { Start-ScheduledTask -TaskName ${psLiteral(REDEPLOY_TASK)} -ErrorAction Stop }`,
+    `elseif (Test-Path -LiteralPath ${psLiteral(script)}) { Start-Process powershell.exe -WindowStyle Hidden -ErrorAction Stop -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-File',${psLiteral(`"${script}"`)} }`,
+    `else { throw 'the redeploy task is off and its installed script is missing' }`,
+  ].join('\n');
 }
 
 export class BlockedAction extends Error {}
@@ -54,5 +70,7 @@ export function recoveryFor(row) {
   if (row.class === 'dependency-down' && row.recoveryTask === DASHBOARD_TASK) return startTask(DASHBOARD_TASK);
   // Installed watchdog files differ from develop (the runtime): reinstall from the runtime; the next run re-hashes them.
   if (row.class === 'hash-drift') return startTask(REFRESH_TASK);
+  // Not for 'cleanup-ineffective': there the cleanup ran, and what is left may not be deleted.
+  if (row.class === 'cleanup-stopped' && !row.waiting) return startTask(STORAGE_TASK);
   return null;
 }

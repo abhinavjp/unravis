@@ -39,6 +39,13 @@ const keepNewestFiles = 25
 // keep floor stopped a removal the free-space rule wanted.
 const FloorHeldMessage = "The disk is low, but the newest 24 hours of recordings are kept. Free some space on the recordings drive."
 
+// ForSpaceDetail is the part of the housekeeping note that says files went because the drive was nearly full. The web reads it
+// (web/src/lib/blackboxHappened.ts).
+const ForSpaceDetail = ", %d of them to keep %.0f%% of the drive free"
+
+// KeptHistoryWhy ends the pause note when old recordings are kept because deleting them would not free enough.
+const KeptHistoryWhy = "deleting old recordings would not free enough, so they are all kept"
+
 // Housekeeping is what one housekeeping pass did.
 type Housekeeping struct {
 	Removed     []string // files removed, oldest first
@@ -50,6 +57,10 @@ type Housekeeping struct {
 	// FloorHeld: the free-space rule wanted to remove a file but it is inside the
 	// newest 24 hours (KeepFloor), so it stayed. DiskLow is set with it.
 	FloorHeld bool
+	// ForSpace is how many of Removed went only because the drive was below the free-space limit.
+	ForSpace int
+	// Kept: the drive is short, and old recordings were left alone because deleting them all would not free enough.
+	Kept bool
 }
 
 // Incomplete reports that a file could not be removed, so the pass may have
@@ -63,7 +74,8 @@ func (h Housekeeping) Incomplete() bool { return len(h.Skipped) > 0 }
 // volume is at least the minimum. The file being written (and the one for the
 // current hour) is never removed, and nothing outside the recording files is
 // touched (the snapshots folder, the manifest). The free-space rule also keeps
-// the newest KeepFloor (24 hours) of recordings. If the free space is still too
+// the newest KeepFloor (24 hours) of recordings, and removes nothing when
+// removing all it may would still leave the drive short. If the free space is still too
 // low when only protected files and the floor are left, DiskLow is set (and
 // FloorHeld when the floor was what stopped a removal): the recorder pauses
 // until space comes back. A file that cannot be removed (a reader downloading
@@ -184,6 +196,15 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 			}
 			return FileEntry{}, false, held
 		}
+		// History is only worth deleting when that gets the drive back over the limit (owner, 25 Dec 2026). When every file that
+		// may go would still leave it short, all are kept and DiskLow pauses the recorder: deleting them bought nothing.
+		var removable uint64
+		for _, c := range files {
+			if c.Name != cur && c.Name != protected && !skipped[c.Name] && !gone[c.Name] && !inFloor(c) && c.Bytes > 0 {
+				removable += uint64(c.Bytes)
+			}
+		}
+		asked := false
 		for {
 			info, err := disk.Free(s.dir)
 			if err != nil {
@@ -193,19 +214,33 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 			if res.FreePercent >= l.MinFreePercent {
 				break
 			}
+			if !asked {
+				asked = true
+				if info.Total > 0 && (DiskInfo{Free: info.Free + removable, Total: info.Total}).FreePercent() < l.MinFreePercent {
+					res.DiskLow, res.Kept = true, true
+					break
+				}
+			}
 			f, ok, held := nextOutsideFloor()
 			if !ok {
 				res.DiskLow = true
 				res.FloorHeld = held
 				break
 			}
+			n := len(res.Removed)
 			remove(f)
+			res.ForSpace += len(res.Removed) - n
 		}
 	}
 	res.Bytes = total
 	if len(res.Removed) > 0 {
 		// One manifest write for the whole pass: the event below writes it.
-		s.Event(EventHousekeeping, fmt.Sprintf("removed %d file(s), oldest first: %s to %s", len(res.Removed), res.Removed[0], res.Removed[len(res.Removed)-1]))
+		// History cut short by a full drive says so (ForSpaceDetail). The "oldest first: A to B" end is what bbhistory reads.
+		why := ""
+		if res.ForSpace > 0 {
+			why = fmt.Sprintf(ForSpaceDetail, res.ForSpace, l.MinFreePercent)
+		}
+		s.Event(EventHousekeeping, fmt.Sprintf("removed %d file(s)%s, oldest first: %s to %s", len(res.Removed), why, res.Removed[0], res.Removed[len(res.Removed)-1]))
 	}
 	return res, nil
 }

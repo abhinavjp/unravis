@@ -153,6 +153,11 @@ func TestWritersFailFastWhileAnImportRuns(t *testing.T) {
 // A second import that finds the first finished inside the wait goes on instead
 // of failing.
 func TestSecondImportWaitsForAShortFirst(t *testing.T) {
+	// The first import ends after 50 ms plus its own writes, which take seconds on a busy PC; the default wait is one second.
+	old := importWaitMax
+	importWaitMax = time.Minute
+	t.Cleanup(func() { importWaitMax = old })
+
 	s, _ := newTestStore(t)
 	c := mustOpen(t, s, mustCreate(t, s, "Case").ID)
 	release, done := blockingImport(t, c, "first")

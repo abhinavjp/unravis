@@ -254,8 +254,10 @@ type Agent struct {
 	MinFree int64
 	// FreeBytes tells the free space of the drive of a folder; nil uses the system's. A test sets it.
 	FreeBytes func(dir string) (int64, error)
-	Now       func() time.Time
-	Log       io.Writer
+	// StorageState is the file in which the PC's cleanup job reports its drives (see judgeStorage). Empty: none.
+	StorageState string
+	Now          func() time.Time
+	Log          io.Writer
 
 	mu             sync.Mutex
 	jobs           map[string]*agentJob
@@ -274,6 +276,8 @@ type Agent struct {
 	trimming       atomic.Bool
 	trimmingRun    atomic.Bool
 	lowDisk        atomic.Bool
+	storageHeld    atomic.Bool
+	storageNote    string // the last reported note; only the claim loop touches it
 	wake           chan struct{}
 	wg             sync.WaitGroup
 	logMu          sync.Mutex
@@ -536,7 +540,7 @@ func (a *Agent) claim(ctx context.Context) {
 		if a.machinePaused() || (a.Paused != nil && a.Paused()) {
 			return
 		}
-		if a.diskIsLow(ctx) {
+		if a.diskIsLow(ctx) || a.storageHold(ctx) {
 			return
 		}
 		r, err := a.Queue.Claim(a.Name, a.Labels)
@@ -735,11 +739,16 @@ func (a *Agent) diskIsLow(ctx context.Context) bool {
 	if a.lowDisk.CompareAndSwap(false, true) {
 		a.logf("low disk: %d MB free on the drive of the store (needs %d MB); claiming nothing until there is room", n>>20, min>>20)
 	}
+	a.trimForRoom(ctx)
+	return true
+}
+
+// trimForRoom cuts the build cache harder, at most every ten minutes, while the agent is waiting for room.
+func (a *Agent) trimForRoom(ctx context.Context) {
 	if now := a.now(); now.Sub(a.lastLowTrim) >= 10*time.Minute {
 		a.lastLowTrim = now
 		a.trimCaches(ctx, now, 4)
 	}
-	return true
 }
 
 // trimCaches cuts the build caches down to the limit (divided by div) in the background: walking tens of thousands
@@ -832,7 +841,7 @@ func (a *Agent) state() string {
 		return "draining"
 	case a.machinePaused() || (a.Paused != nil && a.Paused()):
 		return "paused"
-	case a.lowDisk.Load():
+	case a.lowDisk.Load(), a.storageHeld.Load():
 		return "low-disk"
 	}
 	return "ready"

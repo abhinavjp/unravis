@@ -28,6 +28,8 @@ test('SD-02 BL-1325: current setup comes first, changes below it page through', 
   await page.route('**/api/blackbox/*/facts', (route) => route.fulfill({ json: { missing: false, facts: { readings: 24, latest, changes, changesMore: 0 } } }));
   const dialog = await openDetails(page);
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Current setup', 'What changed']);
+  // BL-1378: every time on this pop-up says which zone it is in.
+  await expect(dialog.getByRole('heading', { name: 'Server details' }).locator('..')).toContainText(/\d{2}:\d{2} ?(UTC|GMT|[A-Z]{2,5})/);
   await expect(dialog.getByText('Windows is waiting for a restart.')).toBeVisible();
   await expect(dialog.getByRole('listitem')).toHaveCount(20);
   await dialog.getByRole('button', { name: 'Show 4 more' }).click();

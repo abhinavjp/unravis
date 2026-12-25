@@ -20,6 +20,7 @@
     { "starts": "Security and performance sweep", "tier": 3 },
     { "starts": "Sweep 2026", "tier": 3 },
     { "starts": "Local pipeline", "tier": 3 },
+    { "starts": "Leaving GitHub Actions", "tier": 3 },
     { "starts": "Remote Salt access", "tier": 3 },
     { "starts": "CI reliability", "tier": 3 },
     { "starts": "Whole-project review", "tier": 3 },

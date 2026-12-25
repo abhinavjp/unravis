@@ -43,8 +43,8 @@
           },
           {
             "type": "command",
-            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/pre-bash.mjs\"",
-            "timeout": 10
+            "command": "command -v node >/dev/null || exit 0; node \"$CLAUDE_PROJECT_DIR/tools/completeness/hooks/pre-bash.mjs\" --cap-ms 52000",
+            "timeout": 60
           }
         ]
       },
