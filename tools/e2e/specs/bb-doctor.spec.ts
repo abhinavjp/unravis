@@ -379,3 +379,39 @@ test('BBDOC-21 the collection list sits under the verdict: a card per fault, a t
   await list.getByRole('button', { name: 'Open Redis settings' }).first().click();
   await expect(pop.locator('[data-doctor-collections]')).toHaveCount(0);
 });
+
+/** The browser refuses the clipboard both ways (navigator.clipboard and execCommand), as a locked-down PC does. The fixture has
+ * already opened the page, so the block goes into this page now and into any page loaded later. */
+const blockClipboard = async (page: Page) => {
+  const block = () => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('blocked')) }, configurable: true });
+    document.execCommand = () => false;
+  };
+  await page.addInitScript(block);
+  await page.evaluate(block);
+};
+
+test('BBDOC-22 a blocked clipboard: the command is selected and a screen reader hears it could not copy (BL-AUD-086)', async ({ page }) => {
+  await blockClipboard(page);
+  await fake(page, { report: () => json(report(STOPPED)) });
+  const pop = await open(page, true);
+  await pop.locator('[data-act="doctor-fallback"]').first().click();
+  await pop.locator('[data-act="doctor-copy"]').first().click();
+  await expect(pop.locator('.dc-sr[role="status"]').first()).toHaveText('Could not copy. The text is selected. Copy it by hand.');
+  await expect(pop.locator('textarea.dc-script').first()).toBeFocused();
+  await expect(pop.getByText('Select the text below and copy it by hand.')).toBeVisible();
+});
+
+test('BBDOC-23 the SQL grant note: a blocked clipboard selects the note; the port step says it saves one number (BL-AUD-086)', async ({ page }) => {
+  await blockClipboard(page);
+  await fake(page, { report: () => json(report({ ...SQL_UNVERIFIED, ...PORT })) });
+  // Registered after fake, so it answers first (Playwright tries the newest route first).
+  await page.route('**/api/blackbox/this-pc/doctor/fixes', (route) => route.fulfill(json({ fixes: FIXES.fixes.filter((f) => f.action !== 'set-sql-port') })));
+  const pop = await open(page, true);
+  // With no consent sentence from the recorder for the port step, the screen says what the step does in the prototype's words.
+  await expect(pop.getByText('It saves this one number in the recorder\u2019s settings. It does not touch SQL Server.')).toBeVisible();
+  await pop.locator('[data-act="doctor-grant-note"]').click();
+  // The grant step also holds the script box, which has its own announcement; the note's one is marked data-grant-said.
+  await expect(pop.locator('[data-doctor-grant] [data-grant-said]')).toHaveText('Could not copy. The text is selected. Copy it by hand.');
+  await expect(pop.locator('[data-doctor-grant] textarea[aria-label="Copy a note for the SQL administrator"]')).toBeFocused();
+});

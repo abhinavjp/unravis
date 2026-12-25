@@ -454,7 +454,7 @@ export function parseStep(line: string, key: string): Step | null {
     const placeholder = /<[^>]+>/.test(cmd);
     const optional = /^Optional/i.test(prefix);
     return {
-      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: action === 'set-sql-port' ? DOC.portTitle : words.title, does: words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
+      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: action === 'set-sql-port' ? DOC.portTitle : words.title, does: action === 'set-sql-port' ? DOC.portDoes : words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
       detail: prefix && !optional && !/^For a named instance/i.test(prefix) ? prefix.replace(/\.$/, '') + '.' : undefined
     };
   }

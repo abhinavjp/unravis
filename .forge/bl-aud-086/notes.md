@@ -77,3 +77,8 @@ recorder card. develop removed both doors in 14db2ef68 (PR #1030, 15 Dec), with 
 prototype (12 Dec) still has them. So no change to the doctor files can be attested clean on develop as it stands. The item
 stays on external2/bl-aud-086; PR 1156 carries develop's doctor files unchanged, so the doctor-journey attestation there holds.
 Needs nachi: restore the two doors, or approve a NOT EXERCISED limit for them (and point the gate's healthy entry elsewhere).
+
+## Back on develop (25 Dec 2026)
+BL-1177 (7e1a18c2e, b0921d098, 23 Dec) restored both doors, and the doctor-journey attestation on develop passed 1825 of 1825
+states on 24 Dec. The blocker above is gone, so the BL-AUD-086 work is put back on top of develop (a revert of 66d69d61b) and the
+doctor-journey screen is attested again.

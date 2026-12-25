@@ -21,8 +21,8 @@
    "slug": "blackbox-doctor-journey",
    "prototype": "docs/prototypes/blackbox-doctor-journey/index.html",
    "artifact": "unravis",
-   "minPct": 84,
-   "currentPct": 86,
+   "minPct": 88,
+   "currentPct": 88,
    "mustHave": []
   },
   {

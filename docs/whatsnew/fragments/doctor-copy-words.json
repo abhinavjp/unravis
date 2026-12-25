@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Check this PC says more about two steps",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "In Check this PC, the step that tells the recorder the SQL Server port now says it saves this one number and does not touch SQL Server."
+    }
+  ],
+  "changes": [
+    "When the browser blocks copying, a screen reader now hears that the text could not be copied and is selected, so you can copy it by hand. This works for the commands and for the note to the SQL administrator."
+  ]
+}
