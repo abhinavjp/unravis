@@ -16,6 +16,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { ciAgentProblem } from './ci-agent.mjs';
+import { DASHBOARD_CHECK } from './probe.mjs';
 import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -31,7 +32,8 @@ export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs',
   'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs', 'tools/factory/watchdog/lib/jobs.mjs', 'tools/factory/lib/control.mjs',
   'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
-  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go'];
+  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go',
+  'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -177,6 +179,7 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
   }
   for (const file of worker.secretFiles ?? []) if (!checks.some((c) => c.name === `cannot read ${file}`)) return `the probe did not test ${file}`;
   for (const dir of worker.ownerExecDirs ?? []) if (!checks.some((c) => c.name === `cannot plant in ${dir}`)) return `the probe did not test ${dir}`;
+  if (!checks.some((c) => c.name === DASHBOARD_CHECK)) return 'the probe did not test the owner\'s status page';
   if (!(worker.ownerExecDirs ?? []).length) return 'worker.json lists none of the owner\'s program folders';
   return null;
 }

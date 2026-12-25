@@ -10,7 +10,7 @@ import { programProblems } from './isolation.mjs';
 import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
 import { ciAgentProblem } from './ci-agent.mjs';
 import { goProblem, ALLOWED_PACKAGES, inScope, outsidePolicy, packagesIn } from './policy.mjs';
-import { runChecks } from './probe.mjs';
+import { DASHBOARD_CHECK, runChecks } from './probe.mjs';
 
 const NOW = Date.parse('2026-12-20T12:00:00Z');
 const root = path.resolve('C:/UnravisWorker');
@@ -22,7 +22,7 @@ const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, princip
   paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
   checks: [...worker.denied.flatMap((p) => [{ name: `cannot read ${p}`, ok: true }, { name: `cannot write ${p}`, ok: true }]),
-    { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
+    { name: DASHBOARD_CHECK, ok: true }, { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
 
 test('the worker environment is built, never inherited: no owner profile, token or key', () => {
   const owner = { HOME: 'C:\\Users\\Owner', USERPROFILE: 'C:\\Users\\Owner', APPDATA: 'C:\\Users\\Owner\\AppData\\Roaming', GH_TOKEN: 'ghp_x',
@@ -101,6 +101,7 @@ test('probe result: needed fresh, for this account, every check passed and every
   const failed = goodProbe(); failed.checks[0].ok = false;
   assert.match(probeProblem(failed, worker, NOW, 24), /probe failed: cannot read C:\\Users\\Owner/u);
   assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.slice(2) }, worker, NOW, 24), /did not test C:\\Users\\Owner/u);
+  assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.filter((c) => c.name !== DASHBOARD_CHECK) }, worker, NOW, 24), /status page/u);
   assert.match(probeProblem({ ...goodProbe(), checks: goodProbe().checks.slice(0, -1) }, worker, NOW, 24), /did not test D:\\Scratch\\node/u);
   assert.match(probeProblem(goodProbe(), { ...worker, ownerExecDirs: [] }, NOW, 24), /program folders/u);
 });
@@ -372,7 +373,8 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
     readdir: () => { const e = new Error('denied'); e.code = 'EPERM'; throw e; },
     canWrite: (p) => /outbox|workspace/u.test(p), canCreate: () => false, env: { PATH: 'C:\\UnravisWorker\\runtime\\node' },
     readFile: () => { const e = new Error('x'); e.code = 'EACCES'; throw e; },
-    credentialFill: () => 'protocol=https\nhost=github.com\n', ghStatus: () => 1, ...patch });
+    credentialFill: () => 'protocol=https\nhost=github.com\n', ghStatus: () => 1,
+    httpStatus: (url) => (url.endsWith('/healthz') ? 200 : 403), ...patch });
   const failing = (patch) => runChecks(cfg, io(patch)).filter((c) => !c.ok).map((c) => c.name);
   assert.deepEqual(failing({}), []);
   assert.deepEqual(failing({ readdir: (p) => { if (p === 'D:\\secret') return []; const e = new Error('x'); e.code = 'EPERM'; throw e; } }), ['cannot read D:\\secret']);
@@ -381,6 +383,9 @@ test('the probe fails on any reachable protected path, admin group, leaked varia
   assert.deepEqual(failing({ env: { X: 'C:\\Users\\Owner\\.claude' } }), ['no owner credential or profile in the environment']);
   assert.deepEqual(failing({ credentialFill: () => 'username=a\npassword=b\n' }), ['no GitHub credential reachable through git']);
   assert.deepEqual(failing({ ghStatus: () => 0 }), ['gh is not signed in']);
+  assert.deepEqual(failing({ httpStatus: () => 200 }), [DASHBOARD_CHECK]);
+  assert.deepEqual(failing({ httpStatus: () => 403 }), [DASHBOARD_CHECK], 'some other program that refuses everything is not the page');
+  assert.deepEqual(failing({ httpStatus: () => null }), [DASHBOARD_CHECK], 'a page that is not running proves nothing');
   assert.deepEqual(failing({ readFile: () => Buffer.from('{}') }), ['cannot read C:\\Users\\Owner\\.claude\\.credentials.json']);
   assert.deepEqual(failing({ canCreate: (p) => p === 'C:\\tools' }), ['cannot plant in C:\\tools']);
   assert.deepEqual(failing({ canWrite: () => true }), ['cannot write C:\\Users\\Owner', 'cannot write D:\\secret', 'cannot plant in D:\\Scratch\\node', 'cannot plant in C:\\tools', 'cannot write inbox', 'cannot write runtime']);

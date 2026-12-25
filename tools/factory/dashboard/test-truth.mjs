@@ -309,7 +309,7 @@ test('open gives the sign-in link only when hs.log belongs to the serving copy',
 test('the server guards actions: token, Origin, Content-Type; reads are unchanged', async () => {
   const w = hsWorld();
   const calls = [];
-  const dash = createDashboard({ ctx: w.ctx, collector: async () => ({ panels: [] }), stamp: () => 'x', actions: async (id, o) => { calls.push([id, o.confirm]); return { status: 200, body: { outcome: 'done' } }; } });
+  const dash = createDashboard({ sameAccount: async () => true, ctx: w.ctx, collector: async () => ({ panels: [] }), stamp: () => 'x', actions: async (id, o) => { calls.push([id, o.confirm]); return { status: 200, body: { outcome: 'done' } }; } });
   const { port } = await dash.listen(0);
   const origin = `http://127.0.0.1:${port}`;
   const req = (method, p, headers = {}, body = null) => new Promise((resolve) => {

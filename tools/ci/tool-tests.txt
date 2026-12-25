@@ -222,3 +222,4 @@ node tools/requirements/test-reconcile-untagged.mjs
 node --test tools/ci/test-linux-tool-tests.mjs
 node --test tools/factory/watchdog/test-quiet-watch.mjs
 node --test tools/factory/isolation/test-worker-folders.mjs
+@5 node --test tools/factory/dashboard/test-peer.mjs
