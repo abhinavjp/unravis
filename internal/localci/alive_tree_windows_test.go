@@ -4,6 +4,7 @@ package localci
 
 import (
 	"os/exec"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -37,5 +38,24 @@ func TestProcessTreeAliveIsFalseForAHolderThatLeftNothing(t *testing.T) {
 	}
 	if processTreeAlive(p.Process.Pid, before) {
 		t.Fatal("a finished process with no children must report the tree gone")
+	}
+}
+
+// A running program that was given a dead holder's id is not the holder, and neither is what it started.
+func TestProcessTreeAliveIgnoresAProgramWithAReusedID(t *testing.T) {
+	p := exec.Command("cmd", "/c", "ping -n 20 127.0.0.1 >nul") //nolint:gosec // a fixed test command
+	if err := p.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = exec.Command("taskkill", "/PID", strconv.Itoa(p.Process.Pid), "/T", "/F").Run()
+		_ = p.Wait()
+	}) //nolint:gosec // this test's own process
+	time.Sleep(time.Second) // ping has started
+	if processTreeAlive(p.Process.Pid, time.Now().Add(-time.Hour)) {
+		t.Fatal("a program that began an hour after the lock was taken for its holder")
+	}
+	if !processTreeAlive(p.Process.Pid, time.Now()) {
+		t.Fatal("the real holder was called gone")
 	}
 }

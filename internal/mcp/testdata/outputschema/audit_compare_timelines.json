@@ -128,6 +128,9 @@
         "note"
       ],
       "type": "object"
+    },
+    "zone": {
+      "type": "string"
     }
   },
   "required": [

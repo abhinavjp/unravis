@@ -6,7 +6,8 @@ import { pathToFileURL } from 'node:url'
 import { listNames, partRegexes } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
-// Mirror localTimeoutFactor and localTimeoutFloor in internal/localci/run.go.
+// The factor is localTimeoutFactor in internal/localci/run.go. The floor stays below localTimeoutFloor there (45), so that
+// Go's own timeout names the test that hangs before the runner stops the whole job.
 const localTimeoutFactor = 4
 const localTimeoutFloor = 30 // minutes
 
@@ -45,8 +46,11 @@ export function chunkPackages(pkgs, max = maxPackageChars) {
   return chunks
 }
 
-export function run(packages, flags, desktop = readDesktopPackages()) {
+// only: 'ordinary' runs everything but the desktop packages, 'desktop' runs just those, so a caller can wait for the desktop lock
+// without holding anything else (prepush.sh). A half with no packages passes: the other half has them.
+export function run(packages, flags, desktop = readDesktopPackages(), only = '') {
   if (!packages.length) throw new Error('empty package list')
+  if (!['', 'ordinary', 'desktop'].includes(only)) throw new Error(`--only takes ordinary or desktop, not ${only}`)
   if (flags.some(f => /^-run(?:=|$)/.test(f))) throw new Error('-run is owned by the part runner')
   const whole = [], parts = []
   for (const unit of packages) {
@@ -64,6 +68,7 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
   const calls = chunkPackages(ordinary).map(pkgs => ({ pkgs }))
   calls.push(...parts.map(p => ({ ...p, pkgs: [p.pkg] })))
   if (locked.length) calls.push({ pkgs: locked, desktop: true })
+  if (only) calls.splice(0, calls.length, ...calls.filter(c => Boolean(c.desktop) === (only === 'desktop')))
   const names = new Map()
   let header = null
   try {
@@ -113,9 +118,12 @@ export function run(packages, flags, desktop = readDesktopPackages()) {
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const args = process.argv.slice(2), sep = args.indexOf('--')
-    if (args[0] !== '--packages-file' || ![2, 4].includes(sep) || (sep === 4 && args[2] !== '--desktop-packages')) throw new Error('usage: --packages-file <file|-> [--desktop-packages <file>] -- <go test flags>')
+    const args = process.argv.slice(2)
+    let only = ''
+    if (args[0] === '--only') { only = args[1] || 'nothing'; args.splice(0, 2) }
+    const sep = args.indexOf('--')
+    if (args[0] !== '--packages-file' || ![2, 4].includes(sep) || (sep === 4 && args[2] !== '--desktop-packages')) throw new Error('usage: [--only ordinary|desktop] --packages-file <file|-> [--desktop-packages <file>] -- <go test flags>')
     const packages = fs.readFileSync(args[1] === '-' ? 0 : args[1], 'utf8').trim().split(/\s+/).filter(Boolean)
-    process.exitCode = run(packages, args.slice(sep + 1), readDesktopPackages(sep === 4 ? args[3] : undefined))
+    process.exitCode = run(packages, args.slice(sep + 1), readDesktopPackages(sep === 4 ? args[3] : undefined), only)
   } catch (error) { console.error(`go-test-run: ${error.message}`); process.exitCode = 2 }
 }

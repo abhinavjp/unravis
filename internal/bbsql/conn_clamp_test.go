@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mssql "github.com/microsoft/go-mssqldb"
+	"github.com/microsoft/go-mssqldb/msdsn"
 )
 
 // orphanConnector dials through the clamped dialer, then stalls past the
@@ -64,7 +65,7 @@ func TestAbandonedConnectStaysClamped(t *testing.T) {
 		}
 	}()
 	o := orphanConnector{addr: ln.Addr().String(), release: make(chan struct{}), result: make(chan error, 1)}
-	cc := ceilingConnector{inner: func(d mssql.Dialer) driver.Connector {
+	cc := ceilingConnector{inner: func(_ msdsn.Config, d mssql.Dialer) driver.Connector {
 		o.d = d
 		return o
 	}}

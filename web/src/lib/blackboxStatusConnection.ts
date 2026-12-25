@@ -2,7 +2,7 @@ import { api, ApiError } from './api';
 import { BlackboxError, blackboxApi, refusalText, type MongoTlsMode, type ThisPc } from './blackbox';
 import { mongoCredentialBody, mongoSavedBody, mongoSectionOf, type MongoEncryption } from './blackboxMongo';
 import { isFarRedis, isThisPcRedis, redisAddress, redisHostKey, redisSectionOf, redisEncrypted, splitRedisAddress, type RedisEncryption } from './blackboxRedis';
-import { isThisPcServer, looksLikeScript, mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, type Outcome, type RemoteAsk, type WholeKind, type WholeProblem } from './blackboxWhole';
+import { isThisPcServer, looksLikeScript, mongoAddressProblem, outcomeOfAnswer, outcomeOfSqlFailure, portProblem, sqlServerProblem, tlsStateWords, type Outcome, type RemoteAsk, type SqlCertState, type WholeKind, type WholeProblem } from './blackboxWhole';
 import type { Watch } from './blackboxApproval';
 import { runMongo, runRedis, runSql, type Deps, type RunResult } from './blackboxWholeRun';
 import { BB_REFUSAL } from './copy/blackboxCopy';
@@ -72,7 +72,19 @@ export const redisPrefill = (pc: ThisPc): Partial<ConnectionDraft> => {
   return host ? { host, ...(port ? { port } : {}) } : {};
 };
 
-export const connectionFailure = (e: unknown) => e instanceof BlackboxError ? refusalText(e, { ...BB_REFUSAL, ...MONGO_STAGE_FALLBACK, ...REDIS_REMOTE_FALLBACK }) : e instanceof Error ? e.message : DETAIL.failed;
+/** The Encryption choice of a MongoDB or Redis form, for the words of a refused encryption step. */
+export interface TlsState { tls: string; caPath: string }
+/**
+ * The words of a failure. With the form's Encryption choice (`state`), a refused encryption step that asks for a CA file or a choice the form already
+ * has says what is true instead (HOTFIX-TRUST): a failure never asks for something already done.
+ */
+export const connectionFailure = (e: unknown, state?: TlsState): string => {
+  if (e instanceof BlackboxError) {
+    const own = state ? tlsStateWords(e.refusal.reason, state.tls, state.caPath) : '';
+    return own || refusalText(e, { ...BB_REFUSAL, ...MONGO_STAGE_FALLBACK, ...REDIS_REMOTE_FALLBACK });
+  }
+  return e instanceof Error ? e.message : DETAIL.failed;
+};
 const deps: Deps = {
   checkConnection: api.checkConnection, testSql: api.testSqlConnection, saveSql: api.saveSqlConnection,
   sqlSetup: blackboxApi.sqlSetup, apply: blackboxApi.apply, saveRedis: api.saveRedisConnection, rememberMongo: api.rememberConnection,
@@ -115,18 +127,38 @@ export async function savedConnections(kind: WholeKind, ownNames: readonly strin
 export function chooseConnection(kind: WholeKind, draft: ConnectionDraft, row?: SavedChoice, ownNames: readonly string[] = []): ConnectionDraft {
   // BBC-06: a saved "trust the certificate" belongs to this PC only. Picked for another server it comes up off.
   const v = row?.values && kind === 'sql' ? { ...row.values, trust: !!row.values.trust && isThisPcServer(row.values.server ?? '', ownNames) } : row?.values;
+  // HOTFIX-TRUST: a saved connection for another computer that still holds the tick (the Sources screen can save one) is used by the app as it is saved,
+  // tick included, and refused. The form shows it off, so it is not kept as a pick: it is a new connection on the same server, and the password is typed.
+  const stale = kind === 'sql' && !!row?.values.trust && !v?.trust;
   const changed = !!v && (kind === 'sql' ? !!draft.server && draft.server !== v.server : kind === 'redis' ? draft.port !== '6379' && draft.port !== v.port || draft.host !== '127.0.0.1' && draft.host !== v.host : draft.address !== T.defaultAddress && draft.address !== v.address);
   return {
     ...draft, savedPassword: false, ...v, pick: row?.id ?? '', password: '', fresh: false,
-    replaced: row && (changed || draft.user && draft.user !== v?.user) ? row.name : ''
+    replaced: row && (changed || draft.user && draft.user !== v?.user) ? row.name : '',
+    ...(stale ? { pick: '', savedPassword: false, fresh: true, remember: false } : {})
   };
 }
 
 /** BBC-06: "Trust server certificate" is for this PC only, so a server that is not this PC puts it back to off. */
 export function editConnection<K extends keyof ConnectionDraft>(kind: WholeKind, draft: ConnectionDraft, key: K, value: ConnectionDraft[K], ownNames: readonly string[] = []): ConnectionDraft {
+  // The tick has no box for another computer, so a tick for one changes nothing.
+  if (kind === 'sql' && key === 'trust' && value === true && !trustBoxShown(draft.server, ownNames)) return draft;
   const next = editDraft(kind, draft, key, value);
-  return kind === 'sql' && key === 'server' && next.trust && !isThisPcServer(String(value), ownNames) ? { ...next, trust: false } : next;
+  return kind === 'sql' && key === 'server' ? settleTrust(next, ownNames) : next;
 }
+
+/**
+ * HOTFIX-TRUST (BL-1208): is the Trust server certificate box offered for this server? Only for this PC (BBC-06), and while no server is typed yet
+ * (the box starts off). For any other server the form shows a note in its place, so a tick cannot sit in the form that is never sent.
+ */
+export const trustBoxShown = (server: string, ownNames: readonly string[] = []): boolean => server.trim() === '' || isThisPcServer(server, ownNames);
+
+/** The draft with a tick the form cannot honour put back to off: the tick shown is always the tick sent. A server not typed yet is left as it is. */
+export function settleTrust(draft: ConnectionDraft, ownNames: readonly string[] = []): ConnectionDraft {
+  return draft.trust && !trustBoxShown(draft.server, ownNames) ? { ...draft, trust: false } : draft;
+}
+
+/** What a SQL form really sends about the certificate, for the words of a failure: this PC or not, the skip as sent, and Encrypt. */
+export const certStateOf = (f: ConnectionDraft, ownNames: readonly string[] = []): SqlCertState => ({ thisPc: sqlOnThisPc(f, ownNames), trust: trustOf(f, ownNames), encrypt: f.encrypt });
 
 function editDraft<K extends keyof ConnectionDraft>(kind: WholeKind, draft: ConnectionDraft, key: K, value: ConnectionDraft[K]): ConnectionDraft {
   const next = { ...draft, [key]: value, replaced: '' };
@@ -134,7 +166,9 @@ function editDraft<K extends keyof ConnectionDraft>(kind: WholeKind, draft: Conn
   if (kind === 'mongo' && !draft.pick && draft.savedPassword && ['address', 'user', 'authDb', 'tls', 'caPath'].includes(key)) return { ...next, savedPassword: false, fresh: true };
   // The recorder's own saved SQL login stays tied to the server and login it was saved with: changing either drops it, and the password is typed again.
   if (kind === 'sql' && !draft.pick && draft.savedPassword && ['server', 'user'].includes(key) && value !== draft[key]) return { ...next, savedPassword: false, fresh: true };
-  if (!draft.pick || !['server', 'user', 'address', 'authDb', 'host', 'port', 'auth', 'tls', 'caPath', 'serverName'].includes(key)) return next;
+  // A picked SQL connection is used by the app as it was saved (Encrypt and the tick included), so changing either is a new connection.
+  const dropsPick = ['server', 'user', 'address', 'authDb', 'host', 'port', 'auth', 'tls', 'caPath', 'serverName'].includes(key) || kind === 'sql' && ['encrypt', 'trust'].includes(key);
+  if (!draft.pick || !dropsPick) return next;
   return { ...next, pick: '', savedPassword: false, fresh: true, ...(kind === 'sql' ? { remember: false, name: '' } : {}) };
 }
 
@@ -170,7 +204,9 @@ export function validateConnection(kind: WholeKind, draft: ConnectionDraft, part
 }
 
 /** "Trust server certificate" counts only when the server is this PC (BBC-06): whatever the draft holds, another server never sends it. */
-const trustOf = (f: ConnectionDraft, ownNames: readonly string[]): boolean => f.trust && isThisPcServer(f.server, ownNames);
+/** True when the form's SQL Server is this PC. The recorder's own Windows account with no server typed is this PC too (the form saves it as "."). */
+const sqlOnThisPc = (f: ConnectionDraft, ownNames: readonly string[]): boolean => isThisPcServer(f.server, ownNames) || f.auth === 'windows' && f.server.trim() === '';
+const trustOf = (f: ConnectionDraft, ownNames: readonly string[]): boolean => f.trust && sqlOnThisPc(f, ownNames);
 /** "Also keep the password" counts only with the save tick on and a SQL login (BBC-03). */
 const rememberOf = (f: ConnectionDraft): boolean => f.remember && f.keep && f.auth === 'sql';
 const sqlInput = (f: ConnectionDraft, ownNames: readonly string[] = []): SqlConnectionInput => ({
@@ -248,7 +284,7 @@ export async function testConnection(kind: WholeKind, f: ConnectionDraft, partia
   } catch (e) {
     const ask = askOfError(e);
     if (ask) return { r: 'ask', why: ask.what, ask };
-    return outcomeOfSqlFailure(e instanceof ApiError ? e.code : undefined, connectionFailure(e));
+    return outcomeOfSqlFailure(e instanceof ApiError ? e.code : undefined, connectionFailure(e, kind === 'sql' ? undefined : { tls: f.tls, caPath: f.caPath }), kind === 'sql' ? certStateOf(f, ownNames) : undefined);
   }
 }
 
@@ -267,11 +303,12 @@ export const redisHostChanged = (f: ConnectionDraft, pc: Pick<ThisPc, 'redisRemo
   redisIsFar(f, pc.ownNames) || !!pc.redisRemoteAddress?.trim();
 
 export async function saveConnection(kind: WholeKind, f: ConnectionDraft, pc: ThisPc, partial: PartialConnection, anyway: boolean, watch?: Watch, accept?: string): Promise<RunResult> {
-  const deps = watched(watch);
+  // MongoDB and Redis: a refused encryption step is worded with the form's own Encryption choice, the same as Test only does.
+  const deps = kind === 'sql' ? watched(watch) : { ...watched(watch), say: (e: unknown) => connectionFailure(e, { tls: f.tls, caPath: f.caPath }) };
   if (kind === 'sql') {
     // Nothing changed and the saved password is kept: the only honest save is a real check of what the recorder already holds.
     if (sqlKept(f)) return checkSaved(kind);
-    return runSql({ server: f.server, user: f.user, password: f.password, windows: f.auth === 'windows', hasSavedPassword: f.savedPassword, keep: f.keep || !!f.pick }, f.name, f.pick, deps, anyway, sqlInput(f, pc.ownNames));
+    return runSql({ cert: certStateOf(f, pc.ownNames), server: f.server, user: f.user, password: f.password, windows: f.auth === 'windows', hasSavedPassword: f.savedPassword, keep: f.keep || !!f.pick }, f.name, f.pick, deps, anyway, sqlInput(f, pc.ownNames));
   }
   if (kind === 'redis') {
     if (partial === 'address' && pc.redisHasCredential) {

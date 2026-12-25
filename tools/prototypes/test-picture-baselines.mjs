@@ -23,7 +23,7 @@ test('default limit is 2 blocks', () => assert.equal(pictureLimit.blocks, 2));
 test('pictureLimitFor matches by prefix with a hash suffix', () => {
   assert.equal(pictureLimitFor('redis-1a2b3c').blocks, 3);
   assert.equal(pictureLimitFor('disk-space-form-all-drives-every-drive-in-this-pc-including-ab12').blocks, 3);
-  assert.equal(pictureLimitFor('recorder-form-recommended-process-list-iis-log-catalogue-ser-ff00').blocks, 5);
+  assert.equal(pictureLimitFor('recorder-form-recommended-process-list-iis-log-catalogue-iis-ff00').blocks, 5);
   assert.equal(pictureLimitFor('mongodb-9f9f').blocks, 3);
   assert.deepEqual(pictureLimitFor('redis-1a2b3c'), { ...pictureLimit, blocks: 3, measured: true });
 });

@@ -12,7 +12,7 @@
   import SqlConnectionForm from './SqlConnectionForm.svelte';
   import StateSticker from './StateSticker.svelte';
   import SavedFileDamaged from './SavedFileDamaged.svelte';
-  import { damagedInfo, isSavedFileDamaged } from '../../lib/savedFile';
+  import { damagedInfo, isSavedFileDamaged, newerNote } from '../../lib/savedFile';
   import { SAVED_FILE_TEXT, keptNote } from '../../lib/copy/savedFileCopy';
   import KeeperCard from './KeeperCard.svelte';
   import { app } from '../../lib/appState.svelte';
@@ -34,6 +34,7 @@
   let demo = $state(false);
   // RV-DAT-1: the saved MongoDB file cannot be read. The page offers to set it aside; SQL connections still show.
   let mongoDamaged = $state(false);
+  let mongoNewer = $state('');
   // The server's own sentence for it (it names the real folder), and whether the list is the whole PC's.
   let damaged = $state({ detail: '', shared: false });
   let tests = $state.raw<Record<string, TestResult>>(recallTests());
@@ -73,10 +74,12 @@
     // An unreadable saved MongoDB file also answers 503, but it is not the demo: the server names it, and the page offers the way out.
     mongoDamaged = b.status === 'rejected' && isSavedFileDamaged(b.reason);
     damaged = b.status === 'rejected' ? damagedInfo(b.reason) : { detail: '', shared: false };
-    const refused = (r: PromiseSettledResult<unknown>) => r.status === 'rejected' && (r.reason as { status?: number } | null)?.status === 503 && !isSavedFileDamaged(r.reason);
+    mongoNewer = b.status === 'rejected' ? newerNote(b.reason) : '';
+    const refused = (r: PromiseSettledResult<unknown>) => r.status === 'rejected' && (r.reason as { status?: number } | null)?.status === 503 && !isSavedFileDamaged(r.reason) && newerNote(r.reason) === '';
     demo = refused(a) && refused(b) && !keeperDown;
     // The damaged file has its own way out; the generic "Try again" would sit beside it and cannot help.
     loadFailed = a.status === 'rejected' && b.status === 'rejected' && !demo && !keeperDown && !mongoDamaged;
+    if (mongoNewer !== '') loadFailed = false;
     loaded = true;
   }
   // A set-aside failed and left the file as it was: read the list again, so the way out is offered only while the file really is unreadable.
@@ -169,15 +172,15 @@
   <h3 id="conn-head" tabindex="-1">{CONN_TEXT.heading}</h3>
 
   <KeeperCard primary={promoted} status={offerMove || kView !== 'migrate' ? keeper : null} onStatus={(next) => void keeperChanged(next)} onRetry={() => load()} onLater={() => { moveLater = true; }} />
-  {#if moveLater && kView === 'migrate'}<div class="actions" data-keeper-later><span class="hint">{KEEPER_TEXT.notNowNote}</span><button type="button" class="btn" onclick={() => { moveLater = false; }}>{KEEPER_TEXT.notNowUndo}</button></div>{/if}
+  {#if moveLater && kView === 'migrate'}<div class="actions" data-keeper-later><span class="hint">{KEEPER_TEXT.notNowNote}</span><button type="button" class="btn" data-keeper-show-move onclick={() => { moveLater = false; }}>{KEEPER_TEXT.notNowUndo}</button></div>{/if}
 
   {#if adding}
     <SqlConnectionForm initial={editing} onSaved={saved} onCancel={() => { adding = false; editing = null; }} />
   {:else}
     <div class="actions">
-      <button type="button" class={primary ? 'btn-primary' : 'btn'} disabled={full || readOnly} onclick={() => { editing = null; adding = true; notice = ''; }}>{CONN_TEXT.addSql}</button>
-      <button type="button" class="btn" disabled={readOnly || !onMongoAdd} onclick={() => { askedMongo = true; onMongoAdd?.(); }}>{CONN_TEXT.addMongo}</button>
-      <button type="button" class="btn" onclick={() => void load()}>{CONN_TEXT.refresh}</button>
+      <button type="button" class={primary ? 'btn-primary' : 'btn'} data-conn-add-sql disabled={full || readOnly} onclick={() => { editing = null; adding = true; notice = ''; }}>{CONN_TEXT.addSql}</button>
+      <button type="button" class="btn" data-conn-add-mongo disabled={readOnly || !onMongoAdd} onclick={() => { askedMongo = true; onMongoAdd?.(); }}>{CONN_TEXT.addMongo}</button>
+      <button type="button" class="btn" data-conn-refresh onclick={() => void load()}>{CONN_TEXT.refresh}</button>
       {#if askedMongo}<span class="hint" data-after-mongo>{CONN_TEXT.refreshAfterMongo}</span>{/if}
       <span class="hint" data-count>{connectionCountText(sql.length, CONNECTION_LIMIT, mongo.length)}</span>
     </div>
@@ -186,17 +189,18 @@
     {#if readOnly}<p class="hint" data-read-only>{HUB_TEXT.readOnlyWhy}</p>{/if}
   {/if}
   {#if notice !== ''}<p class="say" role="status" data-notice>{notice}</p>{/if}
+  {#if mongoNewer !== ''}<p class="say bad" role="alert" data-saved-file-newer>{mongoNewer}</p>{/if}
   {#if mongoDamaged}<SavedFileDamaged page {readOnly} detail={damaged.detail} shared={damaged.shared} onRecheck={recheckDamaged} onDone={async (name, folder) => { notice = keptNote(name, folder); await finishRecentSetAside(name, folder); await load(false); announceConnectionsChanged(); }} />{/if}
 
   {#if demo}
     <div class="empty" data-demo><p class="lead">{CONN_TEXT.demo}</p></div>
   {:else if loadFailed}
-    <div class="empty"><p class="say bad" role="alert">{CONN_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" onclick={() => void load()}>{CONN_TEXT.retry}</button></div></div>
-  {:else if loaded && rows.length === 0 && !mongoDamaged}
+    <div class="empty"><p class="say bad" role="alert">{CONN_TEXT.loadFailed}</p><div class="actions"><button type="button" class="btn" data-conn-retry onclick={() => void load()}>{CONN_TEXT.retry}</button></div></div>
+  {:else if loaded && rows.length === 0 && !mongoDamaged && mongoNewer === ''}
     <div class="empty"><h4>{CONN_TEXT.noneHeading}</h4><p class="lead">{CONN_TEXT.noneBody}</p></div>
   {:else}
     {#if loaded && sql.length === 0}<p class="hint" data-no-sql>{CONN_TEXT.noSql}</p>{/if}
-    {#if loaded && mongo.length === 0 && !mongoDamaged}<p class="hint" data-no-mongo>{CONN_TEXT.noMongo}</p>{/if}
+    {#if loaded && mongo.length === 0 && !mongoDamaged && mongoNewer === ''}<p class="hint" data-no-mongo>{CONN_TEXT.noMongo}</p>{/if}
     <ul class="rows" aria-label={CONN_TEXT.heading}>
       {#each rows as row (row.key)}
         <li data-kind={row.kind}>
@@ -212,16 +216,16 @@
             {#if row.word === 'Works' && row.problem !== ''}<span class="hint">{row.problem}</span>{/if}
           </span>
           <StateSticker word={row.word} />
-          <button type="button" class="btn" disabled={testing !== '' || readOnly} aria-label="{CONN_TEXT.test}: {row.label}" onclick={() => void test(row)}>{testing === row.key ? CONN_TEXT.testing : CONN_TEXT.test}</button>
-          {#if row.kind === 'sql'}<button type="button" class="btn" disabled={readOnly} aria-label="{CONN_TEXT.edit}: {row.label}" onclick={() => edit(row)}>{CONN_TEXT.edit}</button>{/if}
+          <button type="button" class="btn" data-conn-test={row.key} disabled={testing !== '' || readOnly} aria-label="{CONN_TEXT.test}: {row.label}" onclick={() => void test(row)}>{testing === row.key ? CONN_TEXT.testing : CONN_TEXT.test}</button>
+          {#if row.kind === 'sql'}<button type="button" class="btn" data-conn-edit={row.key} disabled={readOnly} aria-label="{CONN_TEXT.edit}: {row.label}" onclick={() => edit(row)}>{CONN_TEXT.edit}</button>{/if}
           {#if asking === row.key}
             <!-- The question takes the focus on the safe answer ("Keep it", listed first) and Esc withdraws it, as the key keeper's question does. -->
             <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
             <span class="what" role="alertdialog" tabindex="-1" aria-label={CONN_TEXT.forgetAsk} onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); void withdraw(row); } }}>
               <span class="hint">{CONN_TEXT.forgetAsk}</span>
               <span class="actions">
-                <button type="button" class="btn" use:focusNow onclick={() => void withdraw(row)}>{CONN_TEXT.forgetNo}</button>
-                <button type="button" class="btn" onclick={() => void forget(row)}>{CONN_TEXT.forgetYes}</button>
+                <button type="button" class="btn" data-forget-keep use:focusNow onclick={() => void withdraw(row)}>{CONN_TEXT.forgetNo}</button>
+                <button type="button" class="btn" data-forget-yes onclick={() => void forget(row)}>{CONN_TEXT.forgetYes}</button>
               </span>
             </span>
           {:else}

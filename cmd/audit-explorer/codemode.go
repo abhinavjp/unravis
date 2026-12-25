@@ -7,6 +7,7 @@ import (
 	"api-audit-explorer/internal/codeapi"
 	"api-audit-explorer/internal/codemode"
 	"api-audit-explorer/internal/codemode/settingsfile"
+	"api-audit-explorer/internal/codemode/winsandbox"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/mcpsrv"
 	"api-audit-explorer/internal/server"
@@ -17,7 +18,8 @@ import (
 // dashboard handler the MCP server and the command line use) and hung the handler on the mount.
 //
 // What is real in this slice: the settings file, the routes, the case lease and the record of a run in the case. What is not there yet:
-// the JavaScript worker. Spawner stays nil, so the Broker refuses every run with sandbox_unavailable before it records anything.
+// the JavaScript worker in the installed product (BL-368): the spawner (internal/codemode/winsandbox) starts only a worker file this build
+// is pinned to, no release is pinned to one yet, so the Broker still refuses every run with sandbox_unavailable before it records anything.
 //
 // Admit is not set here: it charges the calls of a scoped run (a grant from the MCP surface, slice 2b) to the grant's budgets, and the
 // dispatcher that supplies it is built inside the MCP endpoint, after this runs. bindCodeBroker sets it there (SetAdmit). Until then, and
@@ -36,8 +38,9 @@ func mountCodeMode(getenv func(string) string, served http.Handler, token string
 	// broker's Authorize hook, so it holds on every path to Run, and the settings route (cliMinutes) is the only thing that opens it.
 	cliGate := codemode.NewCLIGate(nil)
 	broker, err := codemode.New(codemode.Config{
-		Hosts: codemode.DashboardHosts(served, token),
-		Cases: codeapi.Resolver(mount),
+		Spawner: codeSpawner(),
+		Hosts:   codemode.DashboardHosts(served, token),
+		Cases:   codeapi.Resolver(mount),
 		// Every run reads the settings first; a read that finds code mode off (or the file unreadable) shuts the command line, so a
 		// file edited off and back on by hand does not bring an open command line back (the route closes it too, on a read and a save).
 		Settings: func() codemode.Settings {
@@ -57,6 +60,15 @@ func mountCodeMode(getenv func(string) string, served http.Handler, token string
 	}
 	codeapi.Install(codeapi.Options{Mount: mount, Broker: broker, Settings: files, CLIGate: cliGate})
 	return broker
+}
+
+// codeSpawner makes the sandbox launcher of the broker; the Windows test puts a worker it built itself behind it. Nil: no run can start.
+var codeSpawner = func() codemode.Spawner {
+	sp, err := winsandbox.Default()
+	if err != nil {
+		return nil // an untyped nil, never a typed nil inside the interface
+	}
+	return sp
 }
 
 // codeBackendFor is the code-mode backend of the MCP endpoint (BL-574 slice 2b): the dispatcher runs unravis_types and unravis_execute

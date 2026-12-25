@@ -70,6 +70,14 @@ Test it by looking at the screen with the explanations hidden: cover the title, 
 - [ ] Same pattern for the same thing everywhere.
 - [ ] Squint test: with the text blurred, the layout still shows what matters.
 
+## Responsiveness and evidence (spec-check enforces these; PIPELINE.md Step 14)
+- [ ] [auto] Every state ran at 1920x1080, 1536x864, 1366x768 and 1280x720 in dark and light (`viewport-run.mjs`). Windows scaling 125% and 150% are the 1536x864 and 1280x720 runs.
+- [ ] [auto] No sideways page scroll, at most one contained scroll area, nothing clipped, primary action and navigation visible without scrolling, focus ring visible, AA contrast, no console errors, no jump on expand/collapse.
+- [ ] [auto] Keyboard record: tab order lists every control; focus returns to the opener when a dialog closes.
+- [ ] Resize mid-flow and with long content: typed data is kept. (Looked at by hand; the runner cannot judge this.)
+- [ ] Three review files exist (first-time, adversarial, polish and accessibility) with no open item except a reasoned "Accepted residual".
+- [ ] SPEC.md has "Simulated vs Verified" and one acceptance line per state; BEFORE-AFTER.md exists if an existing screen changes.
+
 ## After the real UI is built
 
 - [ ] Prototype and build compared in the same state (see PIPELINE.md step 9); every difference has a reason; the build was fixed, not the prototype.

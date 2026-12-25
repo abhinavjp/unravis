@@ -13,7 +13,7 @@ const savedSql = [
   { id: 's1', label: 'Orders reporting (example)', server: 'sql01', host: 'sql01', port: 1433, auth: 'sql',
     username: 'blackbox_reader', database: 'master', encrypt: 'mandatory', trustServerCertificate: false, hasPassword: true },
   { id: 's2', label: 'Billing server (example)', server: '192.168.4.2,1655', host: '192.168.4.2', port: 1655, auth: 'sql',
-    username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true },
+    username: 'report_user', database: '', encrypt: 'optional', trustServerCertificate: false, hasPassword: true },
   { id: 's3', label: 'This PC (SQL Express) (example)', server: '.\\SQLEXPRESS', host: '.\\SQLEXPRESS', port: 1433, auth: 'windows',
     username: '', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: false }
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
@@ -31,13 +31,13 @@ const savedRedis = [
 ].map((entry) => ({ ...entry, savedAt: snap.lastSample }));
 
 // Under a full parallel run the built app can answer slowly: one long wait and one retry before it counts as a tooling error.
-// A long full run opens many short connections to the built app, so Windows can run out of local ports for a moment (EADDRINUSE, EADDRNOTAVAIL, ECONNRESET): wait and try again, up to six times, before it counts as a tooling error.
+// A long full run opens many short connections to the built app, so Windows can run out of local ports for a moment (EADDRINUSE, EADDRNOTAVAIL, ECONNRESET, ENOBUFS): wait and try again, up to six times, before it counts as a tooling error.
 async function fetchRoute(route, options = {}) {
   for (let attempt = 0; ; attempt++) {
     try { return await route.fetch({ timeout: 90000, ...options }); } catch (error) {
       const text = String(error);
       if (/Timeout/i.test(text) && attempt < 1) continue;
-      if (/EADDRINUSE|EADDRNOTAVAIL|ECONNRESET/.test(text) && attempt < 6) { await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1))); continue; }
+      if (/EADDRINUSE|EADDRNOTAVAIL|ECONNRESET|ENOBUFS/.test(text) && attempt < 6) { await new Promise((resolve) => setTimeout(resolve, 1000 * (attempt + 1))); continue; }
       throw error;
     }
   }
@@ -50,6 +50,9 @@ export async function configureBuilt(page, fixture, url) {
   page.route = (matcher, handler, options) => addRoute(matcher, async (route, request) => {
     try { return await handler(route, request); } catch (error) {
       if (/Request context disposed|Response has been disposed|has been closed|Target closed/i.test(String(error))) return undefined;
+      // The PC could not reach the built app at all: the page records a failed request, so only this state fails and is taken again (see capture.mjs).
+      // Thrown from a route handler it would end the whole run.
+      if (/route\.fetch: /.test(String(error))) return route.abort('connectionfailed').catch(() => {});
       throw error;
     }
   }, options);
@@ -83,6 +86,8 @@ export async function configureBuilt(page, fixture, url) {
       if (['GET', 'HEAD', 'OPTIONS'].includes(request.method())) return route.fallback();
       if (request.method() === 'POST' && address.pathname === '/api/ui/presence') return route.fulfill({ json: { ok: true } });
       if (request.method() === 'POST' && ['/api/analyze', '/api/breakdown'].includes(address.pathname)) return route.fallback();
+      // HOTFIX-TRUST (BL-1208): the form asks the server whether a typed SQL server is this PC. The question is read-only and answers one flag, so the real built server answers it.
+      if (request.method() === 'POST' && address.pathname === '/api/blackbox/this-pc/sql/this-pc') return route.fallback();
     }
     return route.fulfill({ status: 501, json: { error: 'No fidelity fixture for ' + request.method() + ' ' + address.pathname } });
   });
@@ -94,6 +99,12 @@ export async function configureBuilt(page, fixture, url) {
   // The Coverage window (DEV-25, a stand-in in the prototype) asks for the recording's coverage. This fixture has no recording to read, so the
   // window gets a staged refusal it is meant to show, not a failed request. Its content is not compared (covered on both sides).
   await page.route('**/api/blackbox/*/coverage', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'Unravis could not read the recording from that computer.', reason: 'unreadable' } });
+  });
+  // The Server details window (DEV-27) asks for the recorded server facts. The demo behind this gate records none, so the window gets the same
+  // staged refusal as Coverage, not a failed request. Its content is covered by the window's own tests, not by this comparison.
+  await page.route('**/api/blackbox/*/facts', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'Unravis could not read the recording from that computer.', reason: 'unreadable' } });
   });

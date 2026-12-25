@@ -488,6 +488,8 @@ function hashFixture(t) {
     checkHub: () => ({ status: 'ok', total: 0, jobs: [] }),
     resourceUsage: () => ({ maxRSS: 1024 }),
     monotonicNow: () => 0,
+    // The repair start (Unravis-WatchdogRefresh) is recorded, never run against the real Task Scheduler.
+    starts: [], execute: async (...action) => { options.starts.push(action.flat().join(' ')); },
   };
   return { dir, source, installed, manifestFile, runtimeDir, runtimeSource, paths, options };
 }
@@ -571,7 +573,7 @@ test('installer-copies-and-hashes-sweep-closure', async (t) => {
   const dog = path.join(factory, 'watchdog');
   fs.mkdirSync(dog, { recursive: true });
   fs.cpSync(path.join(here, 'lib'), path.join(dog, 'lib'), { recursive: true });
-  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
+  for (const name of ['Install-Watchdog.ps1', 'watchdog.mjs', 'resume-release.mjs', 'README.md', 'job.mjs', 'packet.mjs']) fs.copyFileSync(path.join(here, name), path.join(dog, name));
   if (process.platform !== 'win32') {
     const installer = path.join(dog, 'Install-Watchdog.ps1');
     fs.writeFileSync(installer, fs.readFileSync(installer, 'utf8').replace('[Security.Principal.WindowsIdentity]::GetCurrent().Name', "'test-user'"));
@@ -790,14 +792,14 @@ test('hash-match-ok', async (t) => {
 test('over-budget-finding', async (t) => {
   const f = hashFixture(t);
   const taskLogIndex = path.join(f.dir, 'index.json');
-  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120001 }] } } }));
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 600001 }] } } }));
   const result = await runWatchdog(f.paths, { ...f.options, taskLogIndex });
-  assert.equal(result.measurement.previousTaskSeconds, 120.001);
+  assert.equal(result.measurement.previousTaskSeconds, 600.001);
   assert.equal(result.measurement.watchdogPeakBytes, 1024 * 1024);
   assert(!Object.hasOwn(result.measurement, 'taskPeakBytes'));
   assert.equal(result.open[0].class, 'resource-budget');
   assert(!result.unknown.includes('unknown: scheduled task peak memory unavailable'));
-  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 120000 }] } } }));
+  fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ durationMs: 600000 }] } } }));
   assert.deepEqual((await runWatchdog(f.paths, { ...f.options, taskLogIndex,
     resourceUsage: () => ({ maxRSS: 100 * 1024 }) })).open, []);
   const memory = await runWatchdog(f.paths, { ...f.options, taskLogIndex,
@@ -807,15 +809,17 @@ test('over-budget-finding', async (t) => {
   const start = '2026-11-01T00:00:00.000Z';
   const end = '2026-11-01T00:01:00.000Z';
   fs.writeFileSync(taskLogIndex, JSON.stringify({ tasks: { 'factory-watchdog': { runs: [{ start, end, durationMs: 60000 }] } } }));
-  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 256 * 1024 * 1024 }));
+  assert.deepEqual((await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile })).open, []);
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 256 * 1024 * 1024 + 1 }));
   const conductor = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.equal(conductor.open[0].class, 'resource-budget');
-  assert.equal(conductor.measurement.previousConductorPeakBytes, 100 * 1024 * 1024 + 1);
-  assert.equal(conductor.measurement.taskPeakBytes, 100 * 1024 * 1024 + 1);
+  assert.equal(conductor.measurement.previousConductorPeakBytes, 256 * 1024 * 1024 + 1);
+  assert.equal(conductor.measurement.taskPeakBytes, 256 * 1024 * 1024 + 1);
   fs.writeFileSync(conductorFile, JSON.stringify({ passTime: start, peakMemoryBytes: 512 * 1024 }));
   const watchdogPeak = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.equal(watchdogPeak.measurement.taskPeakBytes, 1024 * 1024);
-  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: '2026-10-31T23:59:59.000Z', peakMemoryBytes: 100 * 1024 * 1024 + 1 }));
+  fs.writeFileSync(conductorFile, JSON.stringify({ passTime: '2026-10-31T23:59:59.000Z', peakMemoryBytes: 256 * 1024 * 1024 + 1 }));
   const stale = await runWatchdog(f.paths, { ...f.options, taskLogIndex, conductorFile });
   assert.deepEqual(stale.open, []);
   assert(!Object.hasOwn(stale.measurement, 'taskPeakBytes'));
@@ -831,4 +835,25 @@ test('over-budget-finding', async (t) => {
 test('the installed task has a fifteen minute limit, longer than the watchdog and conductor steps together', () => {
   const install = fs.readFileSync(fileURLToPath(new URL('./Install-Watchdog.ps1', import.meta.url)), 'utf8');
   assert.match(install, /New-ScheduledTaskSettingsSet -ExecutionTimeLimit \(New-TimeSpan -Minutes 15\)/u);
+});
+
+test('hash-drift is a repair job: the refresh task starts with backoff, three times at most, then a person is named', async (t) => {
+  const f = hashFixture(t);
+  fs.writeFileSync(f.installed, 'changed');
+  let clock = base;
+  const paths = { ...f.paths, now: () => clock };
+  const first = await runWatchdog(paths, f.options);
+  assert.deepEqual(first.actions, [{ command: 'Start-ScheduledTask -TaskName Unravis-WatchdogRefresh', result: 'ran' }]);
+  assert.match(first.open.find((e) => e.id === 'task:watchdog-hash').suggestedAction, /Unravis-WatchdogRefresh ran/u);
+  clock += 60_000;
+  assert.deepEqual((await runWatchdog(paths, f.options)).actions, [], 'backoff: no second start within 5 minutes');
+  for (const minutes of [5, 15, 45]) { clock += minutes * 60_000; await runWatchdog(paths, f.options); }
+  assert.equal(f.options.starts.length, 3, 'three starts at most');
+  const last = await runWatchdog(paths, f.options);
+  assert.equal(last.open.find((e) => e.id === 'task:watchdog-hash').attempts, 3);
+  assert.match(last.open.find((e) => e.id === 'task:watchdog-hash').suggestedAction, /still differ after 3 starts/u);
+  // Repaired (the installer copied develop's file): the episode closes on the next run.
+  fs.writeFileSync(f.installed, 'original');
+  clock += 60_000;
+  assert.equal((await runWatchdog(paths, f.options)).open.find((e) => e.id === 'task:watchdog-hash'), undefined);
 });

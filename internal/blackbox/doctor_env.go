@@ -123,11 +123,13 @@ type DoctorEnv interface {
 // Platform-specific methods (IsAdmin, ServiceState, ServiceDetail, ProgramFolderWriteAccounts)
 // live in doctor_env_windows.go and doctor_env_other.go.
 type OSDoctorEnv struct {
-	ConfigPath string
-	Svc        ServiceControl
-	DetailSvc  ServiceDetailReader
-	Disk       DiskSpace
-	Timeout    time.Duration
+	// ProgramFolder, when set, is used in place of %ProgramFiles%\Unravis Blackbox, so a reader need not trust its environment.
+	ProgramFolder string
+	ConfigPath    string
+	Svc           ServiceControl
+	DetailSvc     ServiceDetailReader
+	Disk          DiskSpace
+	Timeout       time.Duration
 }
 
 const defaultDoctorCallTimeout = 2 * time.Second
@@ -171,6 +173,9 @@ func NewOSDoctorEnv(configPath string) *OSDoctorEnv {
 }
 
 func (e *OSDoctorEnv) progDir() string {
+	if e.ProgramFolder != "" {
+		return e.ProgramFolder
+	}
 	dir, err := OSEnv{}.ProgramDir()
 	if err != nil {
 		return ""
@@ -221,7 +226,7 @@ func (e *OSDoctorEnv) LoadSettings() DoctorConfigResult {
 			return DoctorConfigResult{Config: cfg, ConfigPath: path}
 		}
 		if !e.IsAdmin() && !errors.Is(err, fs.ErrNotExist) {
-			if pub := PublicConfigPath(); pub != "" {
+			if pub := TrustedPublicConfigPath(); pub != "" {
 				if pcfg, perr := LoadConfig(pub); perr == nil {
 					return DoctorConfigResult{Config: pcfg, ConfigPath: path, FromPublic: true}
 				}
@@ -366,6 +371,8 @@ func (e *OSDoctorEnv) SQLStatus(folder string, now time.Time) (SQLStatus, SQLFac
 				Reason:   pub.Reason,
 				Code:     pub.Code,
 				FailedAt: pub.FailedAt,
+
+				SettingsFallback: SQLSettingsFellBack(folder),
 			}
 			return sqlRes{st: st, facts: SQLFacts{SignIn: pub.SignIn, LoginSavedAt: pub.LoginSavedAt}, age: age, found: true}
 		}
@@ -427,6 +434,9 @@ func (e *OSDoctorEnv) RedisStatus(folder string, now time.Time) (RedisStatus, er
 	}
 	return st, nil
 }
+
+// SQLInstances lists the SQL Server instances registered on this PC (the Windows registry; empty elsewhere).
+func (e *OSDoctorEnv) SQLInstances() ([]SQLInstance, error) { return NewSQLPortSource().Instances() }
 
 // DialLocalTCP performs a single loopback TCP dial to 127.0.0.1:port with the given timeout.
 func (e *OSDoctorEnv) DialLocalTCP(port int, timeout time.Duration) error {

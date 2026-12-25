@@ -5,6 +5,7 @@
  * server's own wait type name, a memory-grant pool is its numeric id.
  * Blocking chain lines add overall, lock-class, head-query-fingerprint, and head-session counts and waits (sessions by number).
  */
+import type { SqlCard, SqlCpuPoint } from './blackboxSqlChecks';
 
 export const SQL_DMV_GROUP = 'sqlDmv';
 
@@ -116,6 +117,8 @@ export function sqlDmvLine(key: string): SqlDmvName | null {
 export interface SeriesSql {
   files: number; samples: number; missing: number; dropped: number; corrupt: number; torn: number; truncated: number;
   locked?: boolean; unsupported?: boolean; limited?: boolean; newer?: boolean; failed?: boolean;
+  /** The five SQL Server cards and the drawing of the processor card (BL-1330). Absent from an older server and where SQL Server is not recorded. */
+  checks?: SqlCard[]; cpuPoints?: SqlCpuPoint[];
 }
 
 export function sqlNote(s: SeriesSql | undefined): string | null {

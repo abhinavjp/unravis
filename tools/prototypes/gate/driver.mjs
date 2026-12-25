@@ -28,6 +28,19 @@ export async function withPageRetry(getPage, reopen, read) {
   }
 }
 
+// On a busy test PC the browser can refuse one picture ("Unable to capture screenshot"). The page itself is fine, so the same picture is asked for
+// again after a pause. A picture that is still refused, or any other error, is passed on: nothing is ever recorded without its picture.
+export async function takeScreenshot(page, options = {}, wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await page.screenshot(options);
+    } catch (error) {
+      if (attempt > 4 || !/Unable to capture screenshot/.test(error.message)) throw error;
+      await wait(2000 * attempt);
+    }
+  }
+}
+
 export function controlStep(control) {
   const { role, name, occurrence, group, type, disabled, readonly } = control;
   return {
@@ -45,7 +58,8 @@ function byName(scope, step) {
     // native disclosure as DisclosureTriangle.
     // A count or an icon beside the words (a fold named "Fine 4") may or may not have a space in the markup, so a space in the name may be no space in the text.
     const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
-    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
+    // An occurrence number counts the folds a person can see (readScreen lists visible controls only), so a fold hidden inside a closed one is not counted.
+    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$'))).filter({ visible: true });
   }
   return scope.getByRole(step.role, exact);
 }

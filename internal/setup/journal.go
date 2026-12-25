@@ -344,7 +344,11 @@ func undoOne(sys *System, u Undo) error {
 		if ok, _ := sys.Reg.KeyExists(u.Root, u.Key); !ok {
 			return nil
 		}
-		return sys.Reg.DeleteValue(u.Root, u.Key, u.Name)
+		// No old value: the undo is "not there", so a value that is already gone is done.
+		if err := sys.Reg.DeleteValue(u.Root, u.Key, u.Name); err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		return nil
 	case UndoRegKey:
 		return sys.Reg.DeleteKey(u.Root, u.Key)
 	case UndoPathEntry:

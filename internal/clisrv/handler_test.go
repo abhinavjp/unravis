@@ -310,7 +310,7 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if row.Op == "sources.show" && (!r.OK || !called) || row.Op == "sources.coverage" && (r.OK || r.Error.Code != "INVALID_ARGUMENT" || called) {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "cases.lanes" || row.Op == "cases.tracing" || row.Op == "cases.suspects" || row.Op == "cases.timeline" || row.Op == "cases.health" || row.Op == "cases.verify" || row.Op == "update.status" || row.Op == "update.check" || row.Op == "cases.resource" || row.Op == "hosts.list" || row.Op == "sources.scan":
+		case row.Op == "cases.lanes" || row.Op == "cases.tracing" || row.Op == "cases.suspects" || row.Op == "cases.timeline" || row.Op == "cases.health" || row.Op == "cases.verify" || row.Op == "update.status" || row.Op == "update.check" || row.Op == "sources.mongoversions" || row.Op == "cases.resource" || row.Op == "hosts.list" || row.Op == "sources.scan":
 			// built (GAP-07): the verb runs the tool, which the fake backend answers
 			if !r.OK || !called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
@@ -325,15 +325,26 @@ func TestGateIsTheMatrix(t *testing.T) {
 			if r.OK || r.Error.Code != "INVALID_ARGUMENT" {
 				t.Errorf("%s: %+v", row.Op, r)
 			}
+		case row.Op == "cases.create" || row.Op == "cases.close" || row.Op == "cases.reopen" || row.Op == "import.check" || row.Op == "import.run":
+			// built (BL-954): with no title or case id each is a usage error before any write path or tool
+			if r.OK || r.Error.Code != "INVALID_ARGUMENT" || called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
+		case row.Op == "sources.mongoversions.accept":
+			// built (BL-AUD-061): this handler has no internal door, so the accept answers ENDPOINT_UNAVAILABLE and never reaches a tool
+			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
+				t.Errorf("%s: %+v called=%v", row.Op, r, called)
+			}
 		case strings.HasPrefix(row.Op, "servers.pull"):
 			// built (BL-955): this handler has no Servers pull door, so each of the four answers ENDPOINT_UNAVAILABLE (and never reaches a tool)
 			if r.OK || r.Error.Code != "ENDPOINT_UNAVAILABLE" || called {
 				t.Errorf("%s: %+v called=%v", row.Op, r, called)
 			}
-		case row.Op == "code.types" || row.Op == "code.run":
-			// built (BL-371): this handler has no broker behind it, so types answer ENDPOINT_UNAVAILABLE, and a run with no script is a usage error
+		case strings.HasPrefix(row.Op, "code."):
+			// built (BL-371, BL-370): this handler has no broker behind it, so types and verify answer ENDPOINT_UNAVAILABLE, and a run with no
+			// script or a replay with no run id is a usage error
 			want := "ENDPOINT_UNAVAILABLE"
-			if row.Op == "code.run" {
+			if row.Op == "code.run" || row.Op == "code.replay" {
 				want = "INVALID_ARGUMENT"
 			}
 			if r.OK || r.Error.Code != want {
@@ -409,6 +420,20 @@ func TestAnswerShapeAndMeta(t *testing.T) {
 	r = op(t, h, "audit.groups", `{"resultId":"x"}`)
 	if r.OK || r.Error.Code != "RESULT_EXPIRED" || r.Error.Action != "again" || strings.Contains(r.Raw, `"retryable":true`) {
 		t.Errorf("error: %+v", r)
+	}
+}
+
+// The stdio MCP server wraps a result with an `untrusted` block; the command line prints the bare data, so meta carries the mark
+// for every tool whose answer holds text from outside Unravis.
+func TestToolAnswersWithOutsideTextAreMarkedUntrusted(t *testing.T) {
+	h := newHandler(echo())
+	for _, name := range []string{"audit.compare", "audit.patterns", "audit.activity", "audit.stallminutes"} {
+		if r := op(t, h, name, ""); !r.OK || r.Meta["untrustedText"] != true {
+			t.Errorf("%s: %s", name, r.Raw)
+		}
+	}
+	if r := op(t, h, "audit.guide", ""); !r.OK || r.Meta["untrustedText"] != nil {
+		t.Errorf("the guide is our own text: %s", r.Raw)
 	}
 }
 

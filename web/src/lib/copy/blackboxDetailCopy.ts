@@ -43,7 +43,13 @@ export const DETAIL = {
   queryRead: 'Reads everything, with query details.',
   customRead: 'Reads the figures you picked.',
   denied: 'Signed in, but may not read the figures.',
-  sqlDenied: (user: string) => `The login ${user} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
+  // A name with anything but printable ASCII sits between U+2068 and U+2069 (first-strong isolate): a right-to-left letter or override in a
+  // login cannot reorder the sentence (FID-24). Printable ASCII has no right-to-left letter and no bidi control, so it is left as typed,
+  // which keeps the words the same as the approved prototype's. An isolate mark inside the name (U+2066 to U+2069) would close or reopen
+  // the isolate, and a paragraph separator (U+000A, U+000D, U+001C to U+001E, U+0085, U+2029) ends every isolate (UAX #9, rule X8), so the
+  // rest of the sentence could be reordered; a segment separator (U+0009, U+000B, U+001F) and a line separator (U+2028) split the line
+  // inside the name (BL-1216). Each of these shows as U+FFFD. An override or embedding inside the isolate ends at its close (rule X6a).
+  sqlDenied: (user: string) => `The login ${/^[\x20-\x7e]*$/.test(user) ? user : '\u2068' + user.replace(/[\u2066-\u2069\n\r\t\v\u001c-\u001f\u0085\u2028\u2029]/g, '\ufffd') + '\u2069'} can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.`,
   noLogin: 'No login',
   noLoginLine: 'SQL Server does not know this login.',
   facts: {

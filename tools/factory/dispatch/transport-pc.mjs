@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 
 const launcher = fileURLToPath(new URL('../tasklog/hidden-launch.vbs', import.meta.url));
 const allowFile = fileURLToPath(new URL('../actors/check-allow.json', import.meta.url));
@@ -85,7 +85,7 @@ export function createPcTransport({
       limits.jobSeconds <= limits.monthSeconds && limits.jobTokens <= limits.monthTokens &&
       limits.jobSeconds <= Math.floor(2147483647 / 1000) ? value : null;
   };
-  const authority = () => !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
+  const authority = () => !isPaused(env) && effectiveLevel({ root, run }) >= 2 && actorAllowed(env, 'dispatch') && !isPaused(env);
   const requirements = (spec, config) => ({
     launcherPath, wrapperPath: config.wrapper, command: spec.command, args: [...spec.args],
     cwd: spec.cwd, timeoutMs: spec.timeoutMs, maxBytes: spec.maxBytes,

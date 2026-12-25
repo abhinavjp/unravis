@@ -212,7 +212,7 @@ func startShutdownSidecarOn(t *testing.T, exePath, data string, env map[string]s
 			t.Error("timed out waiting for sidecar exit after cleanup Kill")
 		}
 	})
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(90 * time.Second) // start-up, not a speed check: a busy PC takes long to start the app
 	for s.pipeName == "" {
 		select {
 		case <-s.done:

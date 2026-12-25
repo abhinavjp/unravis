@@ -178,13 +178,13 @@
       <h3 id="bbl-h">{BBL_TEXT.heading}</h3>
       {#if status !== 'error'}<span class="hint">{BBL_TEXT.summary(chosen.length, MAX_LANES)}</span>{/if}
       <span class="push">
-        <button type="button" class="secondary-button" onclick={reset} title={BBL_TEXT.reset}>{BBL_TEXT.reset}</button>
+        <button type="button" class="secondary-button" data-bbl-reset onclick={reset} title={BBL_TEXT.reset}>{BBL_TEXT.reset}</button>
         <button type="button" class="primary-button" onclick={() => { pickerOpen = true; }} data-testid="bbl-choose">{BBL_TEXT.choose}</button>
       </span>
     </header>
     <p class="hint">{BBL_TEXT.intro}</p>
     {#if undo}
-      <p class="undo" role="status">{undo.text} <button type="button" class="link" onclick={undoLast}>{BBL_TEXT.undo}</button></p>
+      <p class="undo" role="status">{undo.text} <button type="button" class="link" data-bbl-undo onclick={undoLast}>{BBL_TEXT.undo}</button></p>
     {/if}
 
     <div class="bblchart" bind:clientWidth={width}>
@@ -192,7 +192,7 @@
       {#if status === 'loading' && !data}
         <p class="hint" role="status">{BBL_TEXT.loading}</p>
       {:else if status === 'error'}
-        <p class="problem" role="alert">{BBL_TEXT.failed} <button type="button" class="link" onclick={() => { retry += 1; }}>{BBL_TEXT.retry}</button></p>
+        <p class="problem" role="alert">{BBL_TEXT.failed} <button type="button" class="link" data-bbl-retry onclick={() => { retry += 1; }}>{BBL_TEXT.retry}</button></p>
       {:else if views.length === 0}
         <p class="hint">{BBL_TEXT.empty}</p>
       {:else}
@@ -212,7 +212,7 @@
                   {#if v.points.length > 0}<path d={path(v, 54)} fill="none" stroke={colour(v.def.group)} stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" />{/if}
                   {#each marks as m, i (i)}<line x1={xOf(m.start)} x2={xOf(m.start)} y1="0" y2="54" class="mark" vector-effect="non-scaling-stroke" />{/each}
                 </svg>
-                <button type="button" class="rm" aria-label={BBL_TEXT.hide(laneName(v.def.id))} title={BBL_TEXT.hideTitle} onclick={() => hideLane(v.def.id)}>&times;</button>
+                <button type="button" class="rm" data-bbl-hide aria-label={BBL_TEXT.hide(laneName(v.def.id))} title={BBL_TEXT.hideTitle} onclick={() => hideLane(v.def.id)}>&times;</button>
               </div>
             </div>
           {/each}

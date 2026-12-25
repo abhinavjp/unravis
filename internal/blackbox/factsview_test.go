@@ -127,3 +127,16 @@ func TestFactsViewCapsChangesAndHandlesNoFacts(t *testing.T) {
 		t.Errorf("changes %d more %d", len(v.Changes), v.ChangesMore)
 	}
 }
+
+func TestFactsOSNameSaysWindows11(t *testing.T) {
+	for in, want := range map[string]string{
+		"Windows 10 Pro 26100.2605":               "Windows 11 Pro 26100.2605",
+		"Windows 10 Pro 19045.5247":               "Windows 10 Pro 19045.5247",
+		"Windows Server 2025 Standard 26100.2605": "Windows Server 2025 Standard 26100.2605",
+		"Windows Server 2019 Standard 17763.6532": "Windows Server 2019 Standard 17763.6532",
+	} {
+		if got := factsOSName(in); got != want {
+			t.Errorf("factsOSName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

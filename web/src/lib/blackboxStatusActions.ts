@@ -5,6 +5,7 @@ import { GUIDE } from './copy/blackboxGuideCopy';
 import { DETAIL as T } from './copy/blackboxDetailCopy';
 import { BBA_TEXT as A } from './copy/blackboxAreasCopy';
 import { adminNote, adminRequest, redisSecurityNote } from './blackboxWhole';
+import { sqlGrantForLogin } from './blackboxSql';
 
 export const folderOf = (item: BlackboxItem, pc: ThisPc) => item.thisPc && (pc.settings?.folder || pc.folder) || (item.kind !== 'url' ? item.location : '');
 
@@ -48,13 +49,15 @@ export { redisSecurityNote };
 /** The heading of the copied-note panel: the Redis security note has its own, every other note is for the server admin. */
 export const noteTitle = (from: string): string => from === 'redis-far' ? A.redisNoteTitle : A.adminTitle;
 
-export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts): string {
+/** `sqlLogin`: the SQL login the recorder signs in with, when known; a "No access" card's script then grants to it (FID-24), as the guide does. */
+export function noteFor(name: string, cards: AreaCard[], scripts?: HelpScripts, sqlLogin?: string): string {
   // Something off by choice on another server is asked for, not reported as a problem (DEV-12).
   if (cards.length === 1 && cards[0].off === 'off' && cards[0].id !== 'recorder') return adminRequest(name, cards[0].title);
   return adminNote(name, cards.map((card) => {
     // More than one drive or path watched: the note carries the drive lines (FID-22).
     if (card.id === 'disk' && card.disks) return { ...card, note: card.disks.admin };
-    const script = card.id === 'sql' && (card.word === A.noAccess || card.word === T.noLogin) ? scripts?.sql
+    const script = card.id === 'sql' && card.word === A.noAccess ? sqlGrantForLogin(scripts?.sqlLogin, sqlLogin) ?? scripts?.sql
+      : card.id === 'sql' && card.word === T.noLogin ? scripts?.sql
       : (card.id === 'redis' || card.id === 'mongo') && card.access === 'denied' ? scripts?.[card.id]
       : card.id === 'recorder' && card.word === T.serviceWord ? GUIDE.serviceScript : undefined;
     return script ? { ...card, note: (card.id === 'sql' ? GUIDE.sqlAdminLead : card.note) + '\n' + script } : card;

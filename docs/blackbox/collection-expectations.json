@@ -11,6 +11,7 @@
           "group:memPressure",
           "group:tcp",
           "group:vm",
+          "group:services",
           "group:extraCounters"
         ]
       },
@@ -63,7 +64,8 @@
       "match": {
         "ids": [
           "group:proc10",
-          "group:procIO"
+          "group:procIO",
+          "group:netCore"
         ]
       },
       "doors": [
@@ -167,6 +169,8 @@
         "ids": [
           "group:iis",
           "group:iisLog",
+          "group:httpErr",
+          "group:iisSites",
           "group:aspnet",
           "group:clr",
           "group:http"
@@ -272,7 +276,8 @@
       "title": "Redis",
       "match": {
         "ids": [
-          "group:redis"
+          "group:redis",
+          "group:redisLog"
         ]
       },
       "doors": [
@@ -324,6 +329,7 @@
       "match": {
         "ids": [
           "group:mongo",
+          "group:mongoLog",
           "group:mongoOps",
           "catalogue:mongo.slow"
         ]

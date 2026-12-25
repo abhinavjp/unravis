@@ -37,40 +37,58 @@
    "slug": "recorder-connect",
    "prototype": "web/prototype/recorder-connect.html",
    "artifact": "unravis",
-   "minPct": 82,
-   "currentPct": 84,
+   "minPct": 90,
+   "currentPct": 90,
    "mustHave": []
   },
   {
    "slug": "scheduled-cadence",
    "prototype": "web/prototype/scheduled-cadence.html",
    "artifact": "unravis",
-   "minPct": 79,
-   "currentPct": 81,
+   "minPct": 89,
+   "currentPct": 89,
    "mustHave": []
   },
   {
    "slug": "servers-wizard",
    "prototype": "web/prototype/servers-wizard-copy-progress-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 73,
-   "currentPct": 75,
-   "mustHave": []
+   "minPct": 80,
+   "currentPct": 82,
+   "mustHave": [
+    "Salt master address",
+    "Compare this ID with the one your admin gives you.",
+    "Copy a note for your IT admin",
+    "Current file progress",
+    "The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy."
+   ]
+  },
+  {
+   "slug": "servers-copy-progress",
+   "prototype": "web/prototype/servers-copy-progress-PROTOTYPE.html",
+   "artifact": "unravis",
+   "minPct": 87,
+   "currentPct": 89,
+   "mustHave": [
+    "Estimating time",
+    "Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.",
+    "Files already copied are kept. Only the unfinished file starts again."
+   ]
   },
   {
    "slug": "blackbox-charts-iislog",
    "prototype": "web/prototype/blackbox-charts-iislog-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 42,
-   "currentPct": 44,
+   "minPct": 62,
+   "currentPct": 62,
    "mustHave": []
   },
   {
    "slug": "blackbox-charts-iisqueue",
    "prototype": "web/prototype/blackbox-charts-iisqueue-PROTOTYPE.html",
    "artifact": "unravis",
-   "minPct": 41,
-   "currentPct": 43,
+   "minPct": 75,
+   "currentPct": 75,
    "mustHave": []
   },
   {
@@ -85,8 +103,8 @@
    "slug": "blackbox-check",
    "prototype": "web/prototype/blackbox-check.html",
    "artifact": "unravis",
-   "minPct": 80,
-   "currentPct": 82,
+   "minPct": 96,
+   "currentPct": 96,
    "mustHave": []
   },
   {

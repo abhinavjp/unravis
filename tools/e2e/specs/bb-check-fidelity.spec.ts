@@ -81,6 +81,6 @@ test('BBCHK-3 BBFLOW-14: SQL Server on this PC is checked by the recorder\'s own
   await expect(sql.getByLabel(/user( name)?/i)).toHaveCount(0);
   await expect(sql.getByLabel(/password/i)).toHaveCount(0);
   await sql.getByRole('button', { name: 'Check connection: SQL Server' }).click();
-  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Passed');
+  await expect(sql.locator('[data-check-state]').first()).toHaveText('✓Works');
   expect(asked).toEqual([{ kind: 'sql', thisPc: true }]);
 });

@@ -20,11 +20,16 @@ test('the one pair of button words replaces the three old words', () => {
   assert.equal(blackbox.BB_TEXT ? blackbox.BB_TEXT.check : W.CHK_TEXT.again, W.CHK_TEXT.again);
   const wiz = read('src/lib/copy/sourceWizardCopy.ts');
   assert.ok(!/check:\s*'Check it works'/.test(wiz), 'the wizard no longer says Check it works');
-  assert.ok(!/works:\s*'Works'/.test(wiz) && !/failed:\s*'Failed'/.test(wiz), 'the wizard takes Passed and Failed from one place');
+  assert.ok(!/works:\s*'Works'/.test(wiz) && !/failed:\s*'Failed'/.test(wiz), 'the wizard takes Works and Failed from one place');
 });
 
 test('the four stickers use the same words everywhere', () => {
-  assert.equal(W.CHK_STATE_WORD.ok, 'Passed');
+  assert.equal(W.CHK_STATE_WORD.ok, 'Works');
+  // BL-1217: the badge of a failed check names the reason where the approved check prototype has a word for it.
+  assert.equal(W.chkStateWord('fail', 'login_refused'), 'Login refused');
+  assert.equal(W.chkStateWord('fail', 'cannot_reach'), 'Cannot reach');
+  assert.equal(W.chkStateWord('fail', 'permission_missing'), 'Failed');
+  assert.equal(W.chkStateWord('ok', 'login_refused'), 'Works');
   assert.equal(W.CHK_STATE_WORD.fail, 'Failed');
   assert.equal(W.CHK_STATE_WORD.notset, 'Not set up');
   assert.equal(W.CHK_STATE_WORD.idle, 'Not checked yet');

@@ -38,6 +38,32 @@ func ReadFolderSecurity(path string) (FolderSecurity, error) {
 	return SecurityOfHandle(h)
 }
 
+// ReadFileSecurity is ReadFolderSecurity for one file: it opens the file itself (never what a link points to) and refuses a folder.
+func ReadFileSecurity(path string) (FolderSecurity, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return FolderSecurity{}, err
+	}
+	h, err := windows.CreateFile(p, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE, nil, windows.OPEN_EXISTING,
+		windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_FILE_NOT_FOUND) || errors.Is(err, windows.ERROR_PATH_NOT_FOUND) {
+			return FolderSecurity{}, ErrNotShared
+		}
+		return FolderSecurity{}, err
+	}
+	defer windows.CloseHandle(h)
+	var info windows.ByHandleFileInformation
+	if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+		return FolderSecurity{}, err
+	}
+	if info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY != 0 {
+		return FolderSecurity{}, errors.New("it is a folder, not a file")
+	}
+	return SecurityOfHandle(h)
+}
+
 // SecurityOfHandle reads the file ID, owner, access list and link flag of an open file or folder, all from that one handle (it needs
 // READ_CONTROL and FILE_READ_ATTRIBUTES on it). It does not close the handle and never changes a permission. ReadFolderSecurity is
 // this after opening a folder by name.

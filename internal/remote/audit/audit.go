@@ -78,7 +78,10 @@ func validActor(a string) bool {
 }
 
 // writeVerbs are the lines that change something on this PC or in the saved list; they must name their actor.
-var writeVerbs = map[string]bool{"pull-start": true, "pull-finish": true, "pull-cancel": true, "pin": true, "replace-key": true}
+var writeVerbs = map[string]bool{"pull-start": true, "pull-finish": true, "pull-cancel": true, "pin": true, "replace-key": true,
+	// The case writes of the command line (BL-954); they go to their own log, cases-audit.jsonl.
+	"case-create-start": true, "case-create-finish": true, "case-close-start": true, "case-close-finish": true,
+	"case-reopen-start": true, "case-reopen-finish": true, "case-import-start": true, "case-import-finish": true}
 
 type actorKey struct{}
 

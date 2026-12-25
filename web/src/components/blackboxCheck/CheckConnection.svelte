@@ -4,7 +4,7 @@
   import { checks } from '../../lib/blackboxCheck.svelte';
   import { checkKey, isLocked, plainSentence, seconds, secondsUsed, stateOf } from '../../lib/blackboxCheck';
   import {
-    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, CHK_STATE_WORD, CHK_TEXT, CHK_TONE,
+    CHK_DEST, CHK_DONE, CHK_DONE_BY_REASON, chkNotSetDone, CHK_DONE_SQL_THIS_PC, CHK_GLYPH, CHK_KIND, CHK_LABEL, chkStateWord, CHK_TEXT, CHK_TONE,
     chkAdminNote, chkFix, chkHelpFoot, type CheckKind
   } from '../../lib/copy/blackboxCheckCopy';
   import { shownTime } from '../../lib/blackbox';
@@ -35,6 +35,8 @@
     server?: string;
     /** SQL Server on this PC asks the recorder's own login, so "What was checked" says so. */
     sqlThisPc?: boolean;
+    /** The row is the This PC Blackbox: its sources are set up by the recorder, not by a saved connection. */
+    thisPcRow?: boolean;
     /** The script the server admin runs, when the app has one for this source. */
     fixText?: () => string;
     /** Setup only: puts the cursor in the step's password box. */
@@ -47,7 +49,7 @@
     onEdit?: (opener: HTMLElement) => void;
     children?: Snippet;
   }
-  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, fixText, focusPassword, onSetIt, notSetFix, onEdit, children }: Props = $props();
+  let { scope, kind, set, addr = '', body, setup = false, intro = '', server = '', sqlThisPc = false, thisPcRow = false, fixText, focusPassword, onSetIt, notSetFix, onEdit, children }: Props = $props();
 
   const key = $derived(checkKey(scope, kind));
   const entry = $derived(checks.get(key));
@@ -143,12 +145,13 @@
 
   const sentence = $derived(res ? plainSentence(res) : '');
   const headWord = $derived(res && !res.ok ? (CHK_LABEL[code] ?? 'Failed') : '');
+  const notSetDone = $derived(chkNotSetDone(kind, { thisPcRow, sqlThisPc, answer: res && !res.ok && res.reasonCode === 'not_set_up' ? plainSentence(res) : '' }));
   const done = $derived(res ? (res.ok ? (sqlThisPc && kind === 'sql' ? CHK_DONE_SQL_THIS_PC : CHK_DONE[kind]) : (CHK_DONE_BY_REASON[code] ?? [])) : []);
   const took = $derived(res ? seconds(code === 'timeout' ? 8000 : res.tookMs) : '');
 </script>
 
 {#snippet sticker()}
-  <span class="sticker {CHK_TONE[st]}" data-check-state={st}><span class="glyph" aria-hidden="true">{CHK_GLYPH[st]}</span>{CHK_STATE_WORD[st]}</span>
+  <span class="sticker {CHK_TONE[st]}" data-check-state={st}><span class="glyph" aria-hidden="true">{CHK_GLYPH[st]}</span>{chkStateWord(st, code)}</span>
 {/snippet}
 
 {#snippet mainButton()}
@@ -164,7 +167,16 @@
     {:else if st === 'notset'}
       <p>{CHK_TEXT.notSet}</p>
       {#if fix}<p class="fix" data-check-fix><b>Fix:</b><span>{fix}</span></p>{/if}
-      {#if !setup && onSetIt}<div class="actions"><button type="button" class="secondary-button" data-set-it onclick={setIt}>{CHK_TEXT.setIt}</button></div>{/if}
+      <div class="actions">
+        {#if !setup && onSetIt}<button type="button" class="secondary-button" data-set-it onclick={setIt}>{CHK_TEXT.setIt}</button>{/if}
+        <button type="button" class="quiet-button" data-check-help="notset" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
+      </div>
+      {#if help}
+        <div class="help" data-check-help-list="notset">
+          <strong>{CHK_TEXT.help}</strong>
+          <ul>{#each notSetDone as line (line)}<li>{line}</li>{/each}</ul>
+        </div>
+      {/if}
     {:else if entry?.stopped}
       <p class="note" role="status">{CHK_TEXT.stopped}</p>
     {:else if entry?.error}
@@ -176,12 +188,12 @@
       <div class="actions">
         {#if onEdit}<button type="button" class="secondary-button" data-check-edit={kind} onclick={edit}>{FIX_LABEL[kind]}</button>{/if}
         {#if step}<button type="button" class="secondary-button" data-check-step={step.action} onclick={() => doStep(step)}>{step.label}</button>{/if}
-        <button type="button" class="quiet-button" aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
+        <button type="button" class="quiet-button" data-check-what aria-expanded={help} onclick={() => (help = !help)}>{CHK_TEXT.help}</button>
       </div>
     {/if}
     {#if note}<p class="dest" role="status">{note}</p>{/if}
     {#if problem}<p class="note bad" role="alert">{problem}</p>{/if}
-    {#if help && res}
+    {#if help && res && st !== 'notset'}
       <div class="help">
         <strong>{CHK_TEXT.help}</strong>
         <ul>{#each done as line (line)}<li>{line}</li>{/each}</ul>
@@ -192,7 +204,7 @@
       <div class="pwd" role="group" aria-label={CHK_TEXT.redisPasswordLabel}>
         <label>{CHK_TEXT.redisPasswordLabel}<input type="password" name="db-cred-check" autocomplete="new-password" onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); go(pw); } }} bind:value={pw} bind:this={pwInput} aria-describedby={'pwn-' + key} /></label>
         <span class="note" id={'pwn-' + key}>{CHK_TEXT.redisPasswordNote}</span>
-        <button type="button" class="secondary-button" onclick={() => go(pw)} disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
+        <button type="button" class="secondary-button" data-check-pw-go onclick={() => go(pw)} disabled={st === 'run' || busyElsewhere}>{CHK_TEXT.redisPasswordGo}</button>
       </div>
     {/if}
   </div>

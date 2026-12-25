@@ -44,6 +44,15 @@ func (d *Dash) registerCI(mux *http.ServeMux) {
 			writeJSON(w, v.Overview())
 		}
 	})
+	// Merged pull requests, from GitHub's list of recently closed ones (cached 2 min, ETag), so the Overview can drop a merged
+	// pull request from "Needs you". Its own route: the Overview never waits on GitHub. Unreachable: said, nothing is dropped.
+	mux.HandleFunc("/api/merged", func(w http.ResponseWriter, r *http.Request) {
+		v, ok := view(w, r)
+		if !ok {
+			return
+		}
+		writeJSON(w, d.merged(r.Context(), v.p.Repo))
+	})
 	mux.HandleFunc("/api/runs", func(w http.ResponseWriter, r *http.Request) {
 		v, ok := view(w, r)
 		if !ok {

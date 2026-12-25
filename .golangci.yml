@@ -1,6 +1,6 @@
 version: "2"
 run:
-  timeout: 10m
+  timeout: 30m
 linters:
   default: none
   enable: [errcheck, govet, staticcheck, gosec, rowserrcheck, bodyclose, nilerr, nolintlint]

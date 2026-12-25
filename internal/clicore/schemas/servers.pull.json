@@ -45,8 +45,10 @@
         "type": "integer",
         "minimum": 0,
         "maximum": 8784,
-        "description": "Only files written in the last so many hours; 0 or left out means no limit"
+        "description": "Only files written in the last so many hours; 0 or left out means no limit. Not with from and to"
       },
+      "from": {"type": "string", "maxLength": 40, "description": "Start of an absolute window: UTC RFC 3339 with its zone, included. Give with to, instead of sinceHours"},
+      "to": {"type": "string", "maxLength": 40, "description": "End of the window: UTC RFC 3339 with its zone, not included; after from, within 366 days, not in the future"},
       "resume": {
         "type": "string",
         "pattern": "^job-[0-9a-f]{16}$",

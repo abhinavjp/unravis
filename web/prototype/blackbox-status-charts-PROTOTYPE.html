@@ -682,6 +682,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
   <section class="casew" id="casew" aria-labelledby="cwh" hidden></section></div>
   <dialog class="chd" id="charts" aria-labelledby="chd-t"></dialog>
   <dialog class="chd" id="cover" aria-labelledby="cov-t"></dialog>
+  <dialog class="chd" id="details" aria-labelledby="sd-t"></dialog>
   <div class="scrim" id="scrim" hidden><div class="pop" id="pop" role="dialog" aria-modal="true" aria-labelledby="pt" tabindex="-1"></div></div>
 </div>
 <script>
@@ -878,6 +879,9 @@ const RROWS = [
   { id: 'crash', t: 'Crash dump list', d: 'A note when a program leaves a crash file.', tag: 'when present', f: ['Crash dump files found'] },
   { id: 'sqlhost', t: 'SQL Server host counters', d: 'Counters SQL Server keeps in Windows. No SQL login needed. Choose single counters in the SQL step.', tag: 'extra step', f: SQL13 },
   { id: 'facts', key: 'facts', t: 'Server facts', d: 'Versions, services, certificate expiry dates, time sync and pending reboot. Once an hour.', tag: 'new', f: ['Versions and install paths', 'Services and their state', 'Certificate expiry dates', 'Time sync and pending reboot'] },
+  /* BL-AUD-076: the IIS request log row, word for word from internal/blackbox/items/catalog.json (iisLog). The note under it is iisRecordNote
+     in web/src/lib/blackboxIisLog.ts; the recorder reads the logs at its 15 s cadence. */
+  { id: 'iisLog', key: 'iisLog', t: 'IIS request logs (numbers only)', d: 'Counts and times of web requests for each website. Numbers only: no address, page name or user name is kept.', tag: 'new', f: ['Requests and their status classes (2xx to 5xx)', 'Exact server error codes (500, 502, 503, 504)', 'Requests slower than 1, 5 and 30 seconds', 'Typical, slowest 5% and slowest times'], extra: 'iisnote' },
   { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
   { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
 ];
@@ -915,11 +919,17 @@ const SQLCK = [
     { key: 'workers', t: 'Worker threads', cost: 'Light', d: 'How many of SQL Server’s worker threads are busy or stuck. Every 15 s.', f: ['Workers in total', 'Running, runnable and suspended', 'Sick and preemptive workers'] },
     { key: 'rg', t: 'Resource Governor pools', cost: 'Light', d: 'Only if you use Resource Governor. Pools show as numbers, never names. Every minute.', f: ['Memory used and target per pool', 'Waiters and active grants', 'Processor time, grant timeouts and out-of-memory counts'] },
     { key: 'perfctr', t: 'SQL Server counters read from SQL', cost: 'Light', d: 'Batches, compiles, page life and log flushes, per database. Some also appear in the Windows counters. Every 30 s.', f: ['Batches and compiles', 'Page life and buffer figures', 'Log flushes and log growths', 'Transactions, locks and latches per database'] },
+    { key: 'cpusplit', t: 'Processor split', cost: 'Light', d: 'How much processor time SQL Server used, how much other programs used and how much was idle. Once a minute.', f: ['SQL Server’s share', 'Other programs’ share', 'Idle share'] },
+    { key: 'jobsrunning', t: 'Running Agent jobs', cost: 'Light', d: 'Which SQL Server Agent jobs are running and for how long. A job shows as the first eight characters of its id, never its name. Needs the Agent jobs grant.', f: ['Jobs running', 'How long each has run'] },
+    { key: 'jobfails', t: 'Failed Agent jobs', cost: 'Light', d: 'Job runs that failed or were cancelled in the last day. A job shows as the first eight characters of its id, never its name or message. Needs the Agent jobs grant.', f: ['Failed and cancelled runs', 'When and for how long'] },
     { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
     { key: 'pendingio', t: 'Disk requests still waiting', cost: 'Light', d: 'Requests SQL Server sent to disk that have not finished. Every 15 s.', f: ['Pending requests in total', 'Pending on disk', 'Pending in Windows or in SQL Server'] },
-    { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] }
+    { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] },
+    { key: 'backups', t: 'Backup age', cost: 'Light', d: 'How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.', f: ['Last full, differential and log backup', 'Databases with no backup in 35 days'] },
+    { key: 'checkdb', t: 'Last consistency check', cost: 'Light', d: 'How long ago each database last passed DBCC CHECKDB. Databases show as numbers.', f: ['Hours since the last clean check', 'Databases never checked'] },
+    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] }
   ] },
   { theme: 'Server facts', rows: [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
@@ -936,17 +946,17 @@ const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), 
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
 const DEPS = { sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
-const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'counters', 'paths'];
+const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
-  recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'facts', 'paths']), light: ON6([]) },
-    opts: [['recommended', 'Recommended', 'Process list, IIS log catalogue, server facts and log paths. Log copies off.'], ['light', 'Light', 'Only what is recorded on its own. All the extras off.'], ['custom', 'Custom', 'Tick the groups you want.']] },
+  recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'iisLog', 'facts', 'paths']), light: ON6([]) },
+    opts: [['recommended', 'Recommended', 'Process list, IIS log catalogue, IIS request log numbers, server facts and log paths. Log copies off.'], ['light', 'Light', 'Only what is recorded on its own. All the extras off.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   redis: { keys: ['slow', 'latency', 'clients', 'slowArgs'], def: 'standard', pre: { standard: { slow: 1, latency: 0, clients: 0, slowArgs: 0 }, everything: { slow: 1, latency: 1, clients: 1, slowArgs: 0 } },
     opts: [['standard', 'Standard', 'Server figures and slow commands.'], ['everything', 'Everything', 'Adds latency spikes and client counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 15 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 21 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
@@ -1005,6 +1015,7 @@ function pRow(id, r, d) {
   let h = '<div class="wz-row">' + (lock ? '<div class="wz-h lock"><span class="lockok" role="img" aria-label="Recorded on its own. It cannot be changed.">' + TICKI + '</span>' + body + cnt + '</div>' : '<label class="wz-h"><input type="checkbox" data-tick="' + r.key + '"' + (on ? ' checked' : '') + '>' + body + cnt + '</label>');
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
+  if (r.extra === 'iisnote' && id === 'recorder') h += '<p class="hint wz-extra" data-iislog-state="' + (on ? 'on' : 'off') + '">' + (on ? 'On. The recorder reads the logs about every 15 seconds.' : 'Off. Earlier recordings are kept; no new IIS log numbers are recorded.') + '</p>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
   if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
   if (r.id === 'processes' && id === 'recorder') h += lvPicker(id, d);
@@ -1448,7 +1459,7 @@ function areas() {
   const sr = run.sql;
   if (sr && sr.untested) A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Not tested', line: 'Sign-in saved. Recording is off.', attn: false, untested: true, help: sqlHelp, mode: 'untested', method: sr.method, admin: '' });
   else if ((sr && !sr.noaccess) || (!sr && d === 'fine' && ui.prob !== 'sqlperm')) { const m = sr ? sr.method : 'windows'; A.push({ id: 'sql', name: 'SQL Server', tone: 'good', word: 'Recording', line: (m === 'windows' ? 'Windows login. ' : 'Saved SQL login. ') + detailLine(sc.detail), attn: false, help: sqlHelp, mode: 'ok', method: m, admin: '' }); }
-  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + SQL_SCRIPTS[k] }); }
+  else if (many || ui.prob === 'sqlperm') { const k = gkind('sql'), nl = k === 'nologin'; A.push({ id: 'sql', name: 'SQL Server', tone: 'bad', word: nl ? 'No login' : 'No access', line: nl ? 'SQL Server does not know this login.' : 'The login ' + sqlWho() + ' can sign in but cannot read the health numbers. Give it access, or change the whole connection if the server or login is wrong.', attn: true, help: sqlHelp, mode: 'grant', method: 'login', fixLabel: nl ? 'Create the login' : 'Give the login access', admin: 'Please run this in SSMS (safe to run twice). On SQL Server 2019 or older, change VIEW SERVER PERFORMANCE STATE to VIEW SERVER STATE.\n' + sqlScriptOf(k) }); }
   /* Off by choice is not a problem (DEV-12): grey, the word Off, nothing to fix. A Blackbox on another server reports it as a setting. */
   else if (ui.who === 'other') A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. Not turned on at this server.', say: 'This Blackbox is not recording SQL Server. Recording it is optional. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
   else A.push({ id: 'sql', name: 'SQL Server', tone: 'idle', word: 'Off', line: 'Optional. You have not turned this on.', say: 'SQL Server is on this PC. Recording it is optional and you have not turned it on. Nothing is broken.', attn: false, help: sqlHelp, mode: 'off', fixLabel: 'Set up SQL recording', admin: '', offFact: 'Off', offAsk: 'SQL Server' });
@@ -1535,11 +1546,13 @@ const CHART_CAP = 'Charts appear after the first reading, within about 15 s.';
 const capFor = (rs) => rstView() || rs === 'on' ? CHART_CAP : rs === 'user' ? 'Recording is paused, so there are no new readings. Press Start recording to see charts.' : (rs === 'service' || rs === 'disk' || rs === 'room') ? 'Recording is stopped, so there are no new readings. Start recording to see charts.' : 'Charts appear after recording is set up and takes its first reading.';
 const noReadings = () => ui.readings === 'none';
 /* PR 1167: Coverage sits beside Open charts in the headline banner and in the head of the charts pop-up. */
+// Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAc3xjCVwh7NCryzRNNTRjsNx (Server details sits next to Open charts, BL-1325)
+const detailsBtn = () => '<button type="button" class="btn" data-act="open-details" title="How this server is set up, and what changed on it.">Server details</button>';
 const coverBtn = () => '<button type="button" class="btn" data-act="open-coverage" title="See which data this Blackbox recorded, and in which minutes nothing was recorded.">Coverage</button>';
 const chartsBtn = (where, rs) => '<button type="button" class="btn" data-act="open-charts" data-where="' + where + '" aria-label="Open charts: web"' + (noReadings() || (where === 'row' && rstBlock()) ? ' disabled title="' + (noReadings() ? capFor(rs) : rstReason()) + '" aria-describedby="cc-' + where + '"' : '') + '>' + CHART_ICON + 'Open charts</button>';
 function renderOverview() {
   const A = areas(), need = A.filter((a) => a.attn), pc = ui.who === 'pc', H = headlineInfo(A);
-  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + (rstView() && H.sub2 ? '<p class="hint">' + esc(H.sub2) + '</p>' : '') + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : H.again ? againBtn() + ' ' : '') + chartsBtn('banner', A[0].rs) + coverBtn() + '<span class="cc-note" id="cc-banner">' + (noReadings() ? capFor(A[0].rs) : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
+  const h = '<div class="headline ' + H.t + '"><span class="big-ico">' + ICON[H.t] + '</span><div class="hl-txt"><h3 id="hl" tabindex="-1">' + esc(H.h) + '</h3>' + subHtml(H) + (rstView() && H.sub2 ? '<p class="hint">' + esc(H.sub2) + '</p>' : '') + '</div><div class="hl-act">' + (H.late ? '<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check">' + RST.check + '</button> ' : H.again ? againBtn() + ' ' : '') + chartsBtn('banner', A[0].rs) + detailsBtn() + coverBtn() + '<span class="cc-note" id="cc-banner">' + (noReadings() ? capFor(A[0].rs) : '') + '</span></div></div>' + (rstOn() ? '<p class="rst-note">' + RST.note + '</p>' : '') + '<ul class="grid" aria-label="Areas">' + A.map(card).join('') + '</ul>';
   return { body: h, left: btn('Close', { act: 'close', key: 'close' }), right: !pc && need.length ? NOTEBTN('admin') : '' };
 }
 const factsHtml = (a) => '<dl class="facts">' + a.facts.map((f) => '<div><dt>' + esc(f[0]) + '</dt><dd>' + esc(f[1]) + '</dd></div>').join('') + '</dl>';
@@ -1598,8 +1611,22 @@ const SQL_SCRIPT_REAL = [
   'GRANT VIEW ANY DATABASE TO [NT SERVICE\\UnravisBlackboxSql];'
 ].join('\n');
 const SQL_SCRIPTS = { perm: SQL_SCRIPT_REAL, nologin: SQL_SCRIPT_REAL };
+/* FID-24: a recorder that signs in with a SQL login gets the grant to that login, not to its Windows account. The login exists (it signed in),
+   so nothing is created. The name goes in only as one bracketed identifier, ] doubled; a name that cannot be one (empty, over 128, a
+   semicolon, a comment marker or a character that does not print) keeps the Windows script and its "give these same rights" line.
+   Real text: SQLLoginGrantTemplate in internal/blackbox/sqlgrant_text.go, filled by sqlGrantForLogin in web/src/lib/blackboxSql.ts. */
+const SQL_LOGIN_TEMPLATE = [
+  '-- Run in SSMS as an admin. The Blackbox never runs this for you.',
+  '-- The recorder signs in with this SQL login. Safe to run again: a repeat GRANT changes nothing.',
+  'GRANT VIEW SERVER PERFORMANCE STATE TO {{login}};',
+  '-- SQL Server 2019 and older: use VIEW SERVER STATE instead.',
+  'GRANT VIEW ANY DATABASE TO {{login}};'
+].join('\n');
+const sqlIdent = (login) => { const s = String(login || ''); if (/^\p{White_Space}/u.test(s)) return ''; const t = s.replace(/ +$/, ''); if (t.length < 1 || t.length > 128 || /;|--|\/\*|\*\//.test(t)) return ''; const syn = /[[\]';\-/*]/; for (const c of t) if (c === '\uFFFD' || (c !== ' ' && /[\p{C}\p{Z}]/u.test(c)) || (!syn.test(c) && syn.test(c.normalize('NFKC')))) return ''; return '[' + t.split(']').join(']]') + ']'; };
+const sqlNamed = (k) => { const who = sqlWho(); if (k !== 'perm' || who === RECORDER_LOGIN) return ''; const id = sqlIdent(who); return id ? SQL_LOGIN_TEMPLATE.split('{{login}}').join(id) : ''; };
+const sqlScriptOf = (k) => sqlNamed(k) || SQL_SCRIPTS[k];
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
-const sqlScript = (k, ver) => { let t = SQL_SCRIPTS[k].split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
+const sqlScript = (k, ver) => { let t = sqlScriptOf(k).split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
 const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
 const MONGO_SCRIPT = [
   'use admin',
@@ -1669,7 +1696,7 @@ function guideParts(id) {
   if (S.help) h += '<p class="g-do"><button type="button" class="linkbtn" data-act="help" data-id="g" aria-expanded="false" aria-controls="help-g">' + esc(S.helpLabel) + '</button></p><div class="helpbox" id="help-g" hidden>' + esc(S.help) + '</div>';
   h += S.fields;
   if (S.script) h += S.fold ? '<details class="fold btnfold"' + (S.open ? ' open' : '') + '><summary>Show the script</summary><pre class="code" id="g-code">' + esc(S.script) + '</pre></details>' : '<pre class="code" id="g-code">' + esc(S.script) + '</pre>';
-  if (id === 'sql' && S.script) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
+  if (id === 'sql' && S.script && !sqlNamed(g.kind)) h += '<p class="g-small">If the recorder signs in with a SQL login, give these same rights to that login instead.</p>';
   if (S.small) h += '<p class="g-small">' + esc(S.small) + '</p>';
   if (conn && hintHere(id, g.kind, S.n)) h += '<p class="g-small whole-hint">' + esc(wrongText(id)) + '</p>';
   let b = '';
@@ -2110,6 +2137,16 @@ function openCover() {
     + '<div class="chd-foot"><button type="button" class="btn" data-act="close-coverage">Close coverage</button></div>';
   ui.covFrom = document.activeElement; d.showModal(); document.getElementById('cov-t').focus({ preventScroll: true });
 }
+// The Server details screen is a stand-in here, like Coverage: it was approved on its own (BL-1325, DEV-27).
+function openDetails() {
+  const d = document.getElementById('details'); if (d.open) return;
+  d.innerHTML = '<div class="chd-head"><h2 id="sd-t" tabindex="-1">Server details</h2></div>'
+    + '<div class="chd-body"><p class="chd-stand" data-proto-inert>PROTOTYPE: the Server details screen opens here. It was approved on its own (BL-1325).</p></div>'
+    + '<div class="chd-foot"><button type="button" class="btn" data-act="close-details">Close</button></div>';
+  ui.sdFrom = document.activeElement; d.showModal(); document.getElementById('sd-t').focus({ preventScroll: true });
+}
+document.getElementById('details').addEventListener('close', () => { const o = ui.sdFrom; if (o && o.isConnected) o.focus({ preventScroll: true }); });
+document.getElementById('details').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-details"]')) e.currentTarget.close(); });
 document.getElementById('cover').addEventListener('close', () => { const o = ui.covFrom; if (o && o.isConnected) o.focus({ preventScroll: true }); });
 document.getElementById('cover').addEventListener('click', (e) => { e.stopPropagation(); if (e.target.closest('[data-act="close-coverage"]')) e.currentTarget.close(); });
 function closeCharts() {
@@ -2726,6 +2763,7 @@ document.addEventListener('click', (e) => {
   if (name === 'open-status') openPop(b);
   else if (name === 'open-charts') openCharts(b);
   else if (name === 'open-coverage') openCover();
+  else if (name === 'open-details') openDetails();
   else if (name === 'more-inert') { const n = document.getElementById('more-note'); if (n) { n.textContent = 'Prototype only. ' + b.textContent + ' does nothing here.'; n.hidden = false; } }
   else if (name === 'close') { if (ui.next && ui.next.kh) return; if (!askSave({ k: 'close' }, b)) closePop(); }
   else if (name === 'whole-swap') { syncForm(); cur().key = 'whole'; renderPop('#dt', false); announce('Showing the whole connection.'); }
@@ -2795,7 +2833,7 @@ document.addEventListener('paste', (e) => {
   const er = document.getElementById('e-' + t.id); if (er) { er.hidden = false; er.textContent = t.id === 'f-srv' ? SCRIPTY : t.id === 'dk-path' ? 'That looks like a script, not a path.' : 'That looks like a script, not an address.'; } t.setAttribute('aria-invalid', 'true');
 });
 document.addEventListener('keydown', (e) => {
-  if (chartsOpen() || document.getElementById('cover').open || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
+  if (chartsOpen() || document.getElementById('cover').open || document.getElementById('details').open || !popOpen()) return; /* while the charts stand-in is open, the pop-up underneath ignores keys */
   const pop = document.getElementById('pop');
   if (e.key === 'Escape') {
     e.preventDefault();

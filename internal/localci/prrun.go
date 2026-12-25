@@ -37,16 +37,16 @@ type PROptions struct {
 	Workflows map[string]string
 	// Workflow, when set, is used whatever the base branch is.
 	Workflow string
-	// Protect are paths (besides DefaultProtected) read from the base branch when the author is not the owner.
+	// Protect are paths (besides DefaultProtected) read from the base branch for every pull request.
 	Protect []string
-	// TrustedBases are the base branches whose content may supply the runner definition of a pull request that
-	// is not all the owner's. A pull request of anybody else into another base is refused, whatever Workflow
-	// says. When empty, the keys of Workflows are the trusted bases.
+	// TrustedBases are the base branches whose content may supply the runner definition. A pull request into
+	// another base is refused, the owner's included, whatever Workflow says. When empty, the keys of Workflows
+	// are the trusted bases.
 	TrustedBases []string
 	// TrustOwnerBranch skips the per-commit author check (CommitsByOwner) for a pull request the owner opened
 	// from a branch in the same repository. It is for a run the owner starts by hand at their own console (the
-	// agent never sets it): commits made by tools often carry no GitHub login, and without it the pull request
-	// would run from the base branch's runner definition. It does NOT skip the check of who pushed to the
+	// agent never sets it): commits made by tools often carry no GitHub login, and without it the run would use
+	// the caches kept apart from the owner's. The runner definition is the base branch's either way. It does NOT skip the check of who pushed to the
 	// branch (HeadPushedByOwner), which runs unless the head is a trusted base branch whose head commit this PC
 	// already ran on push (a promotion; see pushedHere).
 	TrustOwnerBranch bool
@@ -163,7 +163,8 @@ func failedRun(workflow, stage, reason, logFile string, start, end time.Time) *R
 //  1. the host says who wrote it and where its head lives, and Trusted decides whether it may run at all;
 //  2. the mirror is fetched, the merge of head into base is computed locally and checked out in a worktree
 //     (a merge conflict is a failed run, nothing runs);
-//  3. for an author who is not the owner, the workflow files and the protected paths come from the base branch;
+//  3. for every pull request, the owner's included, the workflow files and the protected paths come from the
+//     base branch; the pull request's changes to them are listed as pending and are not applied to its own run;
 //  4. the workflow of the base branch runs in the worktree with the store's persistent caches;
 //  5. run.json, logs and summary.md are in runs/<id>/, one line is appended to runs/index.jsonl, and the
 //     worktree is removed (unless Keep).
@@ -216,6 +217,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	logPath := clog.Name()
 
 	// finish records the run: run.json, the index line and the console line. A non-nil hard error makes it "error".
+	var wtPending []string // the pull request's own tooling changes, not applied to this run
 	finish := func(run *RunResult, commit, reason string, hard error) (*PRResult, error) {
 		end := o.now()
 		if hard != nil {
@@ -231,6 +233,9 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 				}
 			}
 		}
+		if len(wtPending) > 0 {
+			run.ToolingPending = wtPending
+		}
 		if werr := WriteRunRecord(runDir, run); werr != nil && hard == nil {
 			hard = werr
 		}
@@ -243,7 +248,11 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		return res, hard
 	}
 
-	// 1. trust
+	// 1. trust. A factory branch is refused first: no flag, author or push record can let it in.
+	if FactoryBranch(pr.HeadRef) {
+		note("not run: %s", factoryBranchReason)
+		return finish(failedRun(file, TrustJobKey, factoryBranchReason, logPath, start, o.now()), "", factoryBranchReason, nil)
+	}
 	var collaborators []string
 	headOwner := pr.HeadRepoOwner
 	if pr.IsFork {
@@ -263,13 +272,12 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	}
 	// A promotion (develop into master): its head is itself a trusted base branch, and this PC has already run
 	// this exact head commit on its push to that branch (the run is in the store's index). The per-commit and
-	// push-record checks only keep a stranger's commit off the PC, so here they prove nothing new, and failing
-	// them would send the runner definition to the base branch, which then disagrees with the code under test.
-	// Only the owner's own pull request gets here (a collaborator's has FromBase already) and a fork never
+	// push-record checks only keep a stranger's commit off the PC, so here they prove nothing new.
+	// Only the owner's own pull request gets here (a collaborator's is Untrusted already) and a fork never
 	// does. A head commit with no push run here (the agent does not watch pushes, or the commit is newer than
 	// its run) keeps the checks.
 	headIsTrustedBase := !pr.IsFork && TrustedBase(pr.HeadRef, o.trustedBases()) && o.pushedHere(pr)
-	if !trust.FromBase && !o.TrustOwnerBranch && !headIsTrustedBase {
+	if !trust.Untrusted && !o.TrustOwnerBranch && !headIsTrustedBase {
 		// The owner opened it, but a commit on the branch may be somebody else's (a collaborator pushed to the
 		// owner's branch). Only a branch written start to end by the owner gets the owner's trust.
 		commits, cerr := o.Host.Commits(ctx, o.Repo, pr.Number)
@@ -278,16 +286,16 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 			return finish(nil, "", "", fmt.Errorf("cannot read the commits of pull request %d: %w", pr.Number, cerr))
 		}
 		if !CommitsByOwner(owner, commits) {
-			trust.FromBase = true
+			trust.Untrusted = true
 			note("not every commit of the branch was written and committed by %s: treated like a collaborator's pull request", owner)
 		}
 	}
-	if !trust.FromBase && !headIsTrustedBase {
+	if !trust.Untrusted && !headIsTrustedBase {
 		// The logins in a commit are text, and TrustOwnerBranch only waives that check. Whatever the flag, the
 		// owner's trust needs the host's own record to show that nobody but the owner ever pushed to the branch;
 		// any doubt, a failed lookup included, is the untrusted path.
 		if ok, why := HeadPushedByOwner(ctx, o.Host, o.Repo, owner, pr); !ok {
-			trust.FromBase = true
+			trust.Untrusted = true
 			note("%s: treated like a collaborator's pull request", why)
 		}
 	}
@@ -296,13 +304,13 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		// the head is merged into origin/<base> by name, and any other branch can be created or rewritten by
 		// whoever has push access.
 		reason := fmt.Sprintf("the code is not all the owner's and %q is not a base branch this PC trusts for that", pr.BaseRef)
-		if !trust.FromBase {
+		if !trust.Untrusted {
 			reason = fmt.Sprintf("%q is not a base branch this PC trusts, so a pull request into it is not run, the owner's included", pr.BaseRef)
 		}
 		note("not run: %s", reason)
 		return finish(failedRun(file, TrustJobKey, reason, logPath, start, o.now()), "", reason, nil)
 	}
-	note("trusted (workflow files from %s)", map[bool]string{true: "the base branch", false: "the pull request"}[trust.FromBase])
+	note("trusted (workflow files and protected paths from the base branch; %s)", map[bool]string{true: "caches apart from the owner's", false: "the owner's caches"}[trust.Untrusted])
 
 	// 2. mirror and merge worktree
 	co := &Checkout{Store: o.Store, Env: o.Env, Log: clog, Redact: o.Redact}
@@ -314,7 +322,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	if err := co.Mirror(ctx, origin); err != nil {
 		return finish(nil, "", "", fmt.Errorf("fetch: %w", err))
 	}
-	wt, err := co.PullRequest(ctx, PRSpec{RunID: runID, BaseRef: pr.BaseRef, HeadSHA: pr.HeadSHA, FromBase: trust.FromBase, Protect: o.Protect})
+	wt, err := co.PullRequest(ctx, PRSpec{RunID: runID, BaseRef: pr.BaseRef, HeadSHA: pr.HeadSHA, FromBase: true, Protect: o.Protect})
 	if err != nil {
 		return finish(nil, "", "", fmt.Errorf("checkout: %w", err))
 	}
@@ -323,6 +331,15 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 		return finish(failedRun(file, CheckoutLogName, "merge conflict", logPath, start, o.now()), "", "merge conflict", nil)
 	}
 	res.Workdir = wt.Path
+	for _, f := range wt.Pending {
+		if o.Redact != nil {
+			f = o.Redact(f)
+		}
+		wtPending = append(wtPending, f)
+	}
+	if len(wtPending) > 0 {
+		o.logf("%s%s", toolingPendingNote, logNames(wtPending))
+	}
 	defer func() {
 		_ = os.RemoveAll(filepath.Join(runDir, "tmp")) // scripts of the steps; the logs are what stays
 		if o.Keep {
@@ -358,7 +375,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	// The github context stays that of a pull request (event_name pull_request, see prGitHubContext): the steps
 	// are written for the merge commit of a pull request, and the manual-run-only steps (event_name ==
 	// 'workflow_dispatch') must stay skipped because RunPR has already built that merge commit.
-	// Every other trust check above and in the checkout (fork and stranger refusal, FromBase files, protected
+	// Every other trust check above and in the checkout (fork and stranger refusal, base-branch files and protected
 	// paths, the environment allow-list) is unchanged.
 	var cfgData []byte
 	if p := filepath.Join(wt.Path, ".github", "local-ci.yml"); fileIsRegular(p) {
@@ -370,7 +387,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	if err != nil {
 		return finish(nil, wt.Commit, "", fmt.Errorf("local-ci.yml: %w", err))
 	}
-	env, cleanupHome, err := o.Store.StepEnv(o.Env, runID, trust.FromBase)
+	env, cleanupHome, err := o.Store.StepEnv(o.Env, runID, trust.Untrusted)
 	if err != nil {
 		return finish(nil, wt.Commit, "", err)
 	}
@@ -380,10 +397,10 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	pr.Body, pr.Labels = refreshPRMetadata(ctx, o.Host, o.Repo, pr.Number, o.QueuedBody, o.QueuedLabels, o.logf)
 	o.logf("running %s on the merge of %s into %s (%s)", file, shortSHA(wt.HeadSHA), pr.BaseRef, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
-		EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
+		Untrusted: trust.Untrusted, EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
 		Vars: o.Vars, Env: env, Slots: o.Slots, Log: o.Log, Redact: o.Redact, Now: o.Now, Progress: o.Progress, HoldFile: o.HoldFile, HeldMarker: o.HeldMarker, HoldPoll: o.HoldPoll,
 		JobTree: func(c context.Context, name string) (string, func(), error) {
-			jt, err := co.JobTree(c, wt, name, trust.FromBase, o.Protect)
+			jt, err := co.JobTree(c, wt, name, true, o.Protect)
 			if err != nil {
 				return "", nil, err
 			}

@@ -812,6 +812,7 @@ func TestRotationBoundsTheFolder(t *testing.T) {
 	}
 	old := write("bb-sql-" + now.Add(-3*time.Hour).UTC().Format(hourLayout) + ".ndjson")
 	fresh := write("bb-sql-" + now.Add(-time.Hour).UTC().Format(hourLayout) + ".ndjson")
+	oldState := write(StateSamplePrefix + now.Add(-3*time.Hour).UTC().Format(hourLayout) + SampleSuffix)
 	bogus := write("bb-sql-20060102-99.ndjson")
 	foreign := write("notes.txt")
 
@@ -823,8 +824,10 @@ func TestRotationBoundsTheFolder(t *testing.T) {
 			t.Errorf("%s was removed, want kept (%v)", name, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(r.Dir, old)); !os.IsNotExist(err) {
-		t.Errorf("%s survived rotation, want deleted (older than %d hours)", old, r.KeepHours)
+	for _, name := range []string{old, oldState} {
+		if _, err := os.Stat(filepath.Join(r.Dir, name)); !os.IsNotExist(err) {
+			t.Errorf("%s survived rotation, want deleted (older than %d hours)", name, r.KeepHours)
+		}
 	}
 	if _, err := os.Stat(SamplePath(r.Dir, now)); err != nil {
 		t.Errorf("this hour's file is missing: %v", err)

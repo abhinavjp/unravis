@@ -1,0 +1,140 @@
+{
+  "schema": 1,
+  "item": "bl1211-history",
+  "title": "docs: audit of historical Blackbox retrieval across collectors and interfaces",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a0698de"
+          ],
+          "rev": "a0698de1672de922ec4096ab0e2317e5cf8d3bb9",
+          "at": "2026-12-18T20:49:02.142Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a0698de"
+          ],
+          "rev": "a0698de1672de922ec4096ab0e2317e5cf8d3bb9",
+          "at": "2026-12-18T20:49:10.553Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-18T20:49:10.553Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-18T20:41:43.773Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "docs: audit of historical Blackbox retrieval across collectors and interfaces"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-18T20:41:43.773Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1211-history\",\"thread\":null,\"backlog\":[\"BL-1066\",\"BL-1175\",\"BL-1211\"]}"
+    },
+    {
+      "at": "2026-12-18T20:49:02.142Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-18T20:49:10.553Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1211-history",
+    "thread": null,
+    "backlog": [
+      "BL-1066",
+      "BL-1175",
+      "BL-1211"
+    ]
+  }
+}

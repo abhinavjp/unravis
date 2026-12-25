@@ -1,0 +1,268 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Unravis Factory status</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1b2430; --mute:#5b6675; --line:#d9dee6; --ok:#17613a; --okbg:#e3f4ea; --stale:#7a4a00; --stalebg:#fff1d6; --bad:#8f1d1d; --badbg:#fde4e4; --idle:#44505f; --idlebg:#e8ecf1; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 "Segoe UI", system-ui, sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--card); border-bottom:1px solid var(--line); padding:10px 20px; display:flex; gap:16px; align-items:center; flex-wrap:wrap; }
+  h1 { font-size:18px; margin:0; font-weight:650; }
+  #banner { padding:4px 10px; border-radius:4px; font-weight:650; }
+  .b-ok { background:var(--okbg); color:var(--ok); } .b-stale { background:var(--stalebg); color:var(--stale); } .b-bad { background:var(--badbg); color:var(--bad); } .b-idle { background:var(--idlebg); color:var(--idle); }
+  #meta { color:var(--mute); margin-left:auto; font-size:13px; }
+  main { padding:16px 20px 40px; display:grid; grid-template-columns:repeat(auto-fill, minmax(560px, 1fr)); gap:14px; max-width:1900px; margin:0 auto; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:6px; padding:12px 14px; min-width:0; }
+  section.wide { grid-column:1 / -1; }
+  section.st-STALE { border-left:6px solid #c27c00; } section.st-UNAVAILABLE { border-left:6px solid #b42318; } section.st-OK { border-left:6px solid #2e8b57; }
+  .head { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  h2 { font-size:15px; margin:0; font-weight:650; }
+  .badge { font-size:12px; font-weight:700; letter-spacing:.04em; padding:1px 8px; border-radius:3px; }
+  .src { color:var(--mute); font-size:12px; margin:2px 0 6px; overflow-wrap:anywhere; }
+  .sum { margin:4px 0 8px; font-weight:560; }
+  .warn { color:var(--bad); font-weight:600; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th { text-align:left; color:var(--mute); font-weight:600; border-bottom:1px solid var(--line); padding:3px 6px; }
+  td { padding:3px 6px; border-bottom:1px solid #eef1f5; vertical-align:top; overflow-wrap:anywhere; }
+  .lv-bad { color:var(--bad); font-weight:650; } .lv-warn { color:var(--stale); font-weight:650; } .lv-ok { color:var(--ok); } .lv-idle { color:var(--idle); }
+  .bar { height:10px; background:#e5e9ef; border-radius:5px; overflow:hidden; margin:6px 0; } .bar > i { display:block; height:100%; background:#2e8b57; }
+  ul { margin:4px 0; padding-left:18px; } li { margin:2px 0; }
+  .note { color:var(--mute); font-size:12px; }
+  .h-healthy { background:var(--okbg); color:var(--ok); } .h-failed { background:var(--badbg); color:var(--bad); } .h-blocked { background:var(--stalebg); color:var(--stale); }
+  .h-stale { background:#efe4fb; color:#5b2a86; } .h-unavailable { background:#e6e6e6; color:#333; outline:1px dashed #777; }
+  .kv { display:flex; gap:18px; flex-wrap:wrap; margin:4px 0 8px; } .kv b { font-size:20px; display:block; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Unravis Factory status</h1>
+  <span id="banner" class="b-stale">loading...</span>
+  <span id="meta"></span>
+</header>
+<main id="main"></main>
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined && text !== null) e.textContent = String(text); return e; };
+const MIN = 60000;
+let snap = null, lastOk = 0, lastError = null;
+
+function ago(ms) { if (ms === null || ms === undefined) return 'never'; const s = Math.max(0, Math.round(ms / 1000)); if (s < 90) return s + ' s ago'; const m = Math.round(s / 60); if (m < 120) return m + ' min ago'; const h = Math.round(m / 6) / 10; if (h < 48) return h + ' h ago'; return Math.round(h / 24) + ' days ago'; }
+function stamp(ms) { if (ms === null || ms === undefined) return 'no time'; const d = new Date(ms); return d.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'medium' }); }
+function lim(ms) { if (ms === null || ms === undefined) return 'no limit (a record, not a heartbeat)'; return ms >= 60000 ? Math.round(ms / 60000) + ' min' : Math.round(ms / 1000) + ' s'; }
+
+function table(cols, rows, cell) {
+  const t = el('table'); const h = el('tr'); for (const c of cols) h.append(el('th', '', c)); t.append(h);
+  for (const r of rows) { const tr = el('tr'); cols.forEach((c, i) => { const td = el('td'); const v = cell(r, i); if (v instanceof Node) td.append(v); else td.textContent = v === null || v === undefined ? '' : String(v); tr.append(td); }); t.append(tr); }
+  return t;
+}
+const lv = (level, text) => el('span', 'lv-' + level, text);
+const none = (text) => el('div', 'note', text);
+const tag = (health) => el('span', 'badge h-' + health, health);
+const kv = (pairs) => { const d = el('div', 'kv'); for (const [k, v] of pairs) { const s = el('span'); s.append(el('b', '', v), k); d.append(s); } return d; };
+const at = (ms) => ms ? stamp(ms) + ' (' + ago(Date.now() - ms) + ')' : 'no time';
+
+const renderers = {
+  rc(d, box) {
+    box.append(kv([['latest rc', d.latest.tag], ['hours since', d.latest.sinceHours], ['commits waiting on develop', d.ahead === null ? '?' : d.ahead], ['automatic release', d.auto.enabled === null ? '?' : d.auto.enabled ? 'ON' : 'OFF']]));
+    box.append(el('div', '', 'Published ' + at(d.latest.publishedAt) + '.'));
+    box.append(el('div', 'sum', 'Readiness: ' + d.readiness));
+    if (d.cadence) box.append(el('div', 'warn', d.cadence));
+    box.append(el('div', '', 'Next expected rc: ' + d.next));
+    box.append(el('div', 'note', 'Switch: ' + d.auto.file + ' (' + d.auto.why + '). Slot task: ' + (d.slotTask ? d.slotTask.state + (d.slotTask.nextRun ? ', next run ' + stamp(d.slotTask.nextRun) : '') : (d.taskError || 'not installed')) + '.'));
+    box.append(el('div', 'note', 'develop CI (GitHub ci.yml, newest finished push run): ' + (d.developCi ? d.developCi.conclusion + ' on ' + d.developCi.sha + ', ' + at(d.developCi.at) : 'unavailable (' + (d.ciError || 'none found') + ')') + (d.aheadError ? '. Commits waiting: unavailable (' + d.aheadError + ')' : '')));
+    if (d.openPackets.length) box.append(table(['rc packet', 'Version', 'Step', 'Status'], d.openPackets, (r, i) => [r.id, r.version, r.step, r.needsPerson ? lv('bad', r.status + ' (needs a person)') : r.status][i]));
+  },
+  backlog(d, box) {
+    for (const p of ['Must', 'Should']) {
+      const t = d.tally[p];
+      box.append(el('h2', '', p));
+      box.append(kv([['ticked', t.done + ' / ' + t.total], ['open', t.open], ['named by a develop commit', t.built], ['partial', t.partial], ['deferred', t.deferred], ['say blocked', t.blocked]]));
+      const b = el('div', 'bar'); const i = el('i'); i.style.width = (t.total ? Math.round(100 * t.done / t.total) : 0) + '%'; b.append(i); box.append(b);
+      if (d.open[p].length) box.append(table(['Item', 'Remaining (not named by a commit first, then file order)', 'Section', 'State'], d.open[p], (r, k) => [r.id, r.text, r.section, r.built ? 'named by a commit, not ticked' : tag(r.health === 'blocked' ? 'blocked' : 'healthy')][k]));
+    }
+    box.append(el('div', 'note', 'Rule: ' + d.rule + '. origin/develop ' + d.developSha + ' committed ' + at(d.developAt) + '.'));
+  },
+  work(d, box) {
+    if (!d.packets.length) box.append(none('No open work packet in factory/packets.'));
+    else box.append(table(['Packet', 'Step', 'Steps done', 'Needs', 'Waits on', 'Status', 'Label'], d.packets, (r, i) => [r.title || r.id, r.step || '', r.done + '/' + r.steps, r.needs || '', r.requires.join(', '), r.status + (r.reason ? ': ' + r.reason : ''), tag(r.health)][i]));
+    if (!d.jobs.length) box.append(none('No job running or finished in the last 24 h.'));
+    else box.append(table(['Job', 'State', 'Duration', 'Last sign', 'Label'], d.jobs, (r, i) => [r.id, r.state, r.minutes === null ? '' : r.minutes + ' min', at(r.at), tag(r.health)][i]));
+    if (d.abandoned) box.append(el('div', 'note', d.abandoned + ' unfinished job record(s) with no sign of life for over 7 days are not listed.'));
+  },
+  ci(d, box) {
+    box.append(table(['Agent', 'State', 'Slots', 'Running', 'Last seen', 'Hold'], d.agents, (r, i) => [r.name, r.state, r.slots, r.running, at(r.lastSeen), (r.paused ? 'paused by ' + r.paused : '') + (r.hold && r.hold !== 'none' ? ' hold ' + r.hold : '')][i]));
+    if (d.running.length) box.append(table(['Running', 'Workflow', 'Commit', 'For'], d.running, (r, i) => [r.what, r.workflow, r.sha, r.minutes + ' min'][i]));
+    if (d.queued.length) box.append(table(['Queued', 'Workflow', 'Commit', 'Waiting'], d.queued, (r, i) => [r.what, r.workflow, r.sha, r.minutes + ' min'][i]));
+    box.append(el('div', 'sum', 'develop on Home Stretch (newest finished push per workflow)'));
+    box.append(table(['Workflow', 'Result', 'Commit', 'Finished', 'Where it failed'], d.develop, (r, i) => [r.workflow, tag(r.conclusion === 'success' ? 'healthy' : 'failed'), r.sha, at(r.at), r.reason || ''][i]));
+    box.append(el('div', 'sum', 'Last 24 h by workflow: where the time goes'));
+    box.append(table(['Workflow', 'Runs', 'Passed', 'Failed', 'Other', 'Median queue wait', 'Median run', 'Longest run'], d.workflows, (r, i) => [r.workflow, r.runs, r.success, r.failure, r.other, r.medianWaitMin === null ? '' : r.medianWaitMin + ' min', r.medianRunMin === null ? '' : r.medianRunMin + ' min', r.longestRunMin === null ? '' : r.longestRunMin + ' min'][i]));
+    if (d.stuckRecords && d.stuckRecords.length) { box.append(el('div', 'warn', 'Stuck records: these job records still say "running", but their request is no longer running. They are not work in progress.')); box.append(table(['Request', 'Job', 'Says running since', 'Days', 'Label'], d.stuckRecords, (r, i) => [r.request, r.job, stamp(r.since), r.days, tag(r.health)][i])); }
+    if (d.slowestJobs.length) { box.append(el('div', 'sum', 'Slowest jobs (from the ' + d.progressRecords + ' progress record(s) on disk)')); box.append(table(['Job', 'Status', 'Minutes'], d.slowestJobs, (r, i) => [r.job, r.status, r.minutes][i])); }
+  },
+  usage(d, box) {
+    box.append(el('div', '', 'Source: ' + d.source + (d.limitFlag ? '. Limit flag: ' + d.limitFlag : '')));
+    box.append(el('div', 'note', d.note));
+  },
+  pipeline(d, box) {
+    const stages = Object.entries(d.byStage || {});
+    box.append(table(['Stage', 'Items'], stages, (r, i) => r[i]));
+    if (d.blocked.length) { box.append(el('div', 'warn', 'Blocked')); box.append(table(['Item', 'Blockers'], d.blocked, (r, i) => i ? r.blockers : r.item)); }
+    if (d.stale.length) { box.append(el('div', 'note', 'Stalled in a stage (days)')); box.append(table(['Item', 'Stage', 'Days'], d.stale, (r, i) => [r.item, r.stage, r.days][i])); }
+  },
+  conductor(d, box) {
+    box.append(el('div', '', 'Pass took ' + d.passSeconds + ' s, peak memory ' + d.peakMemoryMB + ' MB' + (d.overBudget ? ' (OVER BUDGET)' : '')));
+    if (d.liveness) box.append(el('div', '', 'Liveness: ' + d.liveness.state + (d.liveness.paused ? ' (PAUSED)' : '') + ', pass ' + ago(snap.generatedAt - d.liveness.passAt)));
+    else box.append(el('div', 'warn', 'Liveness file unreadable'));
+    for (const h of d.health) box.append(el('div', 'warn', h.kind + ': ' + h.reason));
+  },
+  claims(d, box) {
+    box.append(el('div', 'note', 'A claim here is a branch with its own worktree; the BL id is read from the branch name. Reservations are packets held for outside executors.'));
+    box.append(table(['Branch', 'Backlog', 'Last commit', 'Activity', 'Worktree'], d.worktrees.slice(0, 25),
+      (r, i) => i === 0 ? r.branch : i === 1 ? (r.backlog || '') : i === 2 ? (r.lastCommit ? ago(snap.generatedAt - r.lastCommit) : 'unknown') : i === 3 ? lv(r.activity === 'active' ? 'ok' : r.activity === 'unknown' ? 'warn' : 'idle', r.activity) : r.worktree));
+    if (d.totalWorktrees > 25) box.append(el('div', 'note', 'Showing the 25 most recently committed of ' + d.totalWorktrees + ' worktrees'));
+    if (d.reservationsError) box.append(el('div', 'warn', 'Reservations unavailable: ' + d.reservationsError));
+    else if (d.reservations && d.reservations.length) box.append(table(['Reservation', 'Executor', 'Items', 'Expires'], d.reservations, (r, i) => i === 0 ? r.package : i === 1 ? r.executor : i === 2 ? r.items.join(', ') : (r.expired ? 'EXPIRED ' : '') + r.expiresAt));
+  },
+  processes(d, box) {
+    box.append(table(['Role', 'PID', 'Started', 'Running', 'CPU s (total)', 'Memory MB'], d.rows,
+      (r, i) => [r.role, r.pid, r.started ? stamp(r.started) : '', r.runningMinutes === null ? '' : r.runningMinutes + ' min', r.cpuSeconds, r.memoryMB][i]));
+    if (d.more) box.append(el('div', 'note', d.more + ' more not shown'));
+  },
+  release(d, box) {
+    const cls = d.verdict === 'running' ? 'ok' : d.verdict === 'idle' || d.verdict === 'done' || d.verdict === 'withdrawn' ? 'idle' : 'bad';
+    box.append(el('div', '', '')); box.lastChild.append('Verdict: ', lv(cls, d.verdict));
+    if (d.version) {
+      box.append(el('div', '', 'Version ' + d.version + ', last finished stage ' + (d.stage || 'none') + ', state "' + d.status + '"'));
+      box.append(el('div', '', 'Lock: ' + (d.lockHeld ? 'HELD by a running process' : 'not held') + (d.lockHolder ? ', bootstrap pid ' + d.lockHolder.pid + (d.lockHolder.alive ? ' (alive)' : ' (gone)') : '')));
+      box.append(el('div', '', 'Last sign of life ' + ago(snap.generatedAt - d.lastSignOfLife) + ' (' + stamp(d.lastSignOfLife) + ')'));
+      if (d.reason) box.append(el('div', 'warn', 'Reason: ' + d.reason));
+      if (d.noAutoResume) box.append(el('div', 'warn', 'no-auto-resume switch is on: the watchdog will not resume this release'));
+    }
+  },
+  watchdog(d, box) {
+    if (!d.open.length) box.append(none('No open episode.'));
+    else box.append(table(['Episode', 'Class', 'Since', 'Escalations', 'Attempts', 'Evidence'], d.open, (r, i) => [r.id, r.class, r.since ? ago(snap.generatedAt - r.since) : '', r.escalations, r.attempts, r.evidence][i]));
+    for (const u of d.unknown) box.append(el('div', 'warn', 'Probe unknown: ' + u));
+    if (d.history.length) { box.append(el('div', 'note', 'Recently closed')); box.append(table(['Class', 'Subject', 'Closed', 'Escalations'], d.history, (r, i) => [r.class, r.id, r.closedAt ? ago(snap.generatedAt - r.closedAt) : '', r.escalations][i])); }
+  },
+  tasks(d, box) {
+    box.append(table(['Task', 'State', 'Last run', 'Last result', 'Next run', 'Label'], d.rows, (r, i) => [r.name, r.state, r.lastRun ? ago(snap.generatedAt - r.lastRun) : 'never', r.meaning || r.lastResult, r.nextRun ? stamp(r.nextRun) : '', tag(r.health)][i]));
+  },
+  prs(d, box) {
+    box.append(el('div', 'note', d.requiredNote));
+    box.append(table(['PR', 'Harness', 'Title', 'Base', 'Review', 'Checks (pass/fail/wait)', 'Required', 'Updated', 'Label'], d.rows, (r, i) => {
+      if (i === 0) return '#' + r.number + (r.draft ? ' (draft)' : '');
+      if (i === 1) return r.harness; if (i === 2) return r.title; if (i === 3) return r.base; if (i === 4) return r.review;
+      if (i === 5) return lv(r.tally.fail ? 'bad' : r.tally.wait ? 'warn' : 'ok', r.tally.pass + '/' + r.tally.fail + '/' + r.tally.wait + (r.failing.length ? ' failing: ' + r.failing.join(', ') : '') + (r.running.length ? ' running: ' + r.running.join(', ') : ''));
+      if (i === 6) return r.required ? r.required.map((c) => c.name + ': ' + c.state).join('; ') : 'n/a (not to master)';
+      if (i === 7) return r.updatedAt ? ago(snap.generatedAt - r.updatedAt) : '';
+      return tag(r.health);
+    }));
+  },
+  gate(d, box) {
+    box.append(el('div', '', '')); box.lastChild.append('Verdict: ', lv(d.verdict === 'running' ? 'ok' : d.verdict === 'INTERRUPTED' ? 'bad' : 'idle', d.verdict));
+    if (d.running) {
+      box.append(el('div', '', 'pid ' + d.pid + ', started ' + stamp(d.startedAt) + ' (' + d.runningMinutes + ' min)'));
+      if (d.captured !== null) {
+        const pct = d.total ? Math.round(100 * d.captured / d.total) : 0;
+        const bar = el('div', 'bar'); const i = el('i'); i.style.width = pct + '%'; bar.append(i); box.append(bar);
+        box.append(el('div', '', 'Capture ' + d.captured + ' of ' + d.total + ' (' + pct + '%) in this phase' + (d.ratePerMinute ? ', ' + d.ratePerMinute + ' per min' : '') + (d.etaMinutes !== null ? ', ETA about ' + d.etaMinutes + ' min for this phase' : '')));
+        if (d.plan) box.append(el('div', 'note', 'Plan: ' + d.plan.baseline + ' baseline + ' + d.plan.additional + ' additional comparisons. ETA is per phase; the diff and report phases follow.'));
+      } else box.append(none('No "Captured N of M" line in the log yet.'));
+      if (d.retries) box.append(el('div', 'note', d.retries + ' retried capture line(s)'));
+      box.append(el('div', 'note', 'Last log line: ' + d.lastLogLine));
+    } else if (d.finalLine) box.append(el('div', '', 'Last result: ' + d.finalLine));
+  },
+  decisions(d, box) {
+    // Only Unravis, Factory and Home Stretch rounds (rank 0-2) are listed as this project's; other projects and unclassified apart.
+    const own = d.open.filter((r) => (r.rank ?? 4) <= 2), other = d.open.filter((r) => (r.rank ?? 4) > 2);
+    const others = () => { if (other.length) box.append(el('div', 'note', other.length + ' from other projects or not classified, not counted: ' + other.map((r) => r.title + ' (' + (r.project && r.project !== 'unclassified' ? r.project : 'project not recorded') + ')').join(' · '))); };
+    if (!own.length) { box.append(none('Nothing waiting.')); return others(); }
+    box.append(table(['Round', 'Holds a release', 'Questions', 'Waiting', 'Page'], own, (r, i) => {
+      if (i === 0) { const s = el('div'); s.append(el('div', '', r.title)); if (r.asks && r.asks.length) s.append(el('div', 'note', r.asks.join(' · '))); return s; }
+      if (i === 1) return r.holdsRelease ? lv('warn', 'yes') : 'no';
+      if (i === 2) return r.questions ?? '?';
+      if (i === 3) return r.waitingDays === null ? '' : r.waitingDays + ' days';
+      if (!r.page) return 'no page built';
+      const a = el('a', '', 'Open the decision page'); a.href = '/round/' + encodeURIComponent(r.round); a.target = '_blank'; a.rel = 'noopener'; return a;
+    }));
+    others();
+    if (d.rule) box.append(el('div', 'note', d.rule));
+  },
+  stages(d, box) {
+    box.append(el('div', 'note', d.rule + (d.commit ? ' Runtime checkout at ' + d.commit + '.' : '')));
+    for (const g of ['Discover', 'Prototype', 'Plan', 'Build', 'Review', 'Done']) {
+      const rows = d.items.filter((x) => x.group === g);
+      const det = el('details'); const sum = el('summary', '', g + ': ' + rows.length + ' item(s)'); det.append(sum);
+      if (rows.length) det.append(table(['Item', 'Title', 'Stage', g === 'Done' ? 'Finished' : 'Idle', 'Blocked by', 'Next'], rows, (r, i) => [r.item, r.title, r.stage,
+        g === 'Done' ? (r.updatedAt ? stamp(r.updatedAt) : '') : (r.idleDays === null ? 'unknown' : r.idleDays + ' days'),
+        r.blockers.length ? lv('warn', r.blockers.map((b) => b.text).join('; ')) : '', r.next || ''][i]));
+      box.append(det);
+    }
+    if (d.unreadable) box.append(el('div', 'warn', d.unreadable + ' item state file(s) could not be read and are not listed.'));
+  },
+  homestretch(d, box) {
+    if (d.url) { const a = el('a', '', 'Open Home Stretch (' + d.url + ')'); a.href = d.url; a.target = '_blank'; a.rel = 'noopener'; box.append(a); }
+    if (d.apps.length) box.append(table(['Process', 'PID', 'Started', 'Listens on'], d.apps, (r, i) => [r.name, r.pid, r.started ? stamp(r.started) : '', r.port === null ? 'no loopback port' : r.port][i]));
+    else if (d.start) box.append(el('div', 'note', 'Start it with ' + d.start + '.'));
+    if (d.note) box.append(el('div', 'note', d.note));
+  },
+  resources(d, box) {
+    const bar = (label, free, total, lowIsBad) => { const used = Math.round(100 * (1 - free / total)); box.append(el('div', '', label + ': ' + free + ' GB free of ' + total + ' GB')); const b = el('div', 'bar'); const i = el('i'); i.style.width = used + '%'; if (used > 90) i.style.background = '#b42318'; b.append(i); box.append(b); };
+    bar('Disk', d.diskFreeGB, d.diskTotalGB); bar('Memory', d.memFreeGB, d.memTotalGB);
+    const g = d.guard; box.append(el('div', g.stale ? 'warn' : '', 'Resource guard: ' + g.level + (g.at ? ', read ' + ago(snap.generatedAt - g.at) : ', no reading') + (g.stale ? ' (STALE)' : '') + (g.recommendedParallel !== undefined ? ', recommends ' + g.recommendedParallel + ' parallel jobs' : '')));
+  },
+};
+
+function panel(p) {
+  const s = el('section', 'st-' + p.status + (p.wide ? ' wide' : ''));
+  const head = el('div', 'head'); head.append(el('h2', '', p.title));
+  head.append(tag(p.health));
+  head.append(el('span', 'note', p.asOf ? 'as of ' + stamp(p.asOf) + ' (' + ago(Date.now() - p.asOf) + ')' : 'no reading'));
+  s.append(head);
+  s.append(el('div', 'src', 'Source: ' + p.source + '. Freshness limit: ' + lim(p.limitMs) + (p.limitWhy ? ' (' + p.limitWhy + ')' : '')));
+  s.append(el('div', 'sum lv-' + (p.status === 'OK' ? p.level : 'bad'), p.summary));
+  if (p.reason && p.status !== 'OK') s.append(el('div', 'warn', (p.status === 'UNAVAILABLE' ? 'UNAVAILABLE: ' : 'STALE: ') + p.reason));
+  if (p.data && renderers[p.id]) { const box = el('div'); try { renderers[p.id](p.data, box); } catch (e) { box.append(el('div', 'warn', 'This panel could not be drawn: ' + e.message)); } s.append(box); }
+  return s;
+}
+
+function render() {
+  const main = $('main'); main.replaceChildren();
+  const banner = $('banner'); const meta = $('meta');
+  if (!snap) { banner.className = 'b-bad'; banner.textContent = 'NO DATA: the status server has not answered' + (lastError ? ' (' + lastError + ')' : ''); return; }
+  const serverAge = Date.now() - lastOk;
+  const lost = serverAge > 20000;
+  const notOk = snap.panels.filter((p) => p.status !== 'OK');
+  const bad = snap.failures.filter((f) => f.severity !== 'warn');
+  if (lost) { banner.className = 'b-bad'; banner.textContent = 'STATUS SERVER NOT ANSWERING for ' + Math.round(serverAge / 1000) + ' s: everything below is OLD'; }
+  else if (notOk.length || bad.length) { banner.className = notOk.some((p) => p.status === 'UNAVAILABLE') || bad.length ? 'b-bad' : 'b-stale'; banner.textContent = notOk.length + ' of ' + snap.panels.length + ' panels STALE or UNAVAILABLE' + (bad.length ? ', ' + bad.length + ' failure(s)' : ''); }
+  else { banner.className = 'b-ok'; banner.textContent = 'All ' + snap.panels.length + ' sources fresh' + (snap.failures.length ? ', ' + snap.failures.length + ' item(s) need attention' : ''); }
+  if (!lost && snap.overall.health) banner.textContent += '. Panels: ' + Object.entries(snap.overall.health).filter(([, n]) => n).map(([h, n]) => n + ' ' + h).join(', ');
+  meta.textContent = 'Host ' + snap.host + '. Collected ' + stamp(snap.generatedAt) + ' in ' + snap.tookMs + ' ms. Page checks every 5 s. All times are this PC\'s local time.';
+  // Failures and blockers first.
+  const f = el('section', 'wide st-' + (snap.failures.length ? (bad.length ? 'UNAVAILABLE' : 'STALE') : 'OK'));
+  const fh = el('div', 'head'); fh.append(el('h2', '', 'Failures and blockers'), el('span', 'note', 'derived from the panels below, nothing separate'));
+  f.append(fh);
+  if (!snap.failures.length) f.append(none('None reported by any readable source.'));
+  else { const ul = el('ul'); for (const x of snap.failures) { const li = el('li'); li.append(tag(x.label), ' ', x.text, el('span', 'note', ' (source: ' + x.source + '; ' + (x.asOf ? 'as of ' + ago(Date.now() - x.asOf) : 'no reading') + ')')); ul.append(li); } f.append(ul); }
+  main.append(f);
+  for (const p of snap.panels) main.append(panel(p));
+}
+
+async function poll() {
+  try {
+    const r = await fetch('/api/snapshot', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    snap = await r.json(); lastOk = Date.now(); lastError = null;
+  } catch (e) { lastError = e.message; }
+  render();
+}
+poll(); setInterval(poll, 5000); setInterval(() => { if (snap && Date.now() - lastOk > 20000) render(); }, 5000);
+</script>
+</body>
+</html>

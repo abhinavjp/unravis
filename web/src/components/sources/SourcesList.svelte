@@ -97,16 +97,16 @@
     <p class="hint" role="status">{T.loading}</p>
   {:else if phase === 'failed'}
     <div class="say bad" role="alert">{T.loadFailed}</div>
-    <div class="actions"><button type="button" class="btn" onclick={() => void read()}>{T.retry}</button></div>
+    <div class="actions"><button type="button" class="btn" data-testid="srclist-retry" onclick={() => void read()}>{T.retry}</button></div>
   {:else if list.length === 0}
     <p class="hint" data-testid="srclist-empty">{T.empty}</p>
   {:else}
     {#if summary !== ''}<p class="hint" data-testid="srclist-counts"><b>{T.countsLabel}:</b> {summary}</p>{/if}
     {#if envs.length > 0}
       <div class="actions" role="group" aria-label={T.filterLabel} data-testid="srclist-filter">
-        <button type="button" class="btn" aria-pressed={envFilter === ''} onclick={() => { envFilter = ''; }}>{T.filterAll}</button>
+        <button type="button" class="btn" data-testid="srclist-filter-all" aria-pressed={envFilter === ''} onclick={() => { envFilter = ''; }}>{T.filterAll}</button>
         {#each envs as name (name)}
-          <button type="button" class="btn" aria-pressed={envFilter === name} onclick={() => pickEnv(name)}>{name}</button>
+          <button type="button" class="btn" data-testid="srclist-filter-env" aria-pressed={envFilter === name} onclick={() => pickEnv(name)}>{name}</button>
         {/each}
       </div>
     {/if}
@@ -121,7 +121,7 @@
               {#if row.sticker !== ''}<span class="src-sticker" data-testid="srclist-lane">{row.sticker}</span>{/if}
               {#if row.tz}<span class="src-sticker {stateClass(row)}" data-testid="srclist-tz" data-tz={row.tz.state}>{TZ_STATE_LABEL[row.tz.state]}</span>{/if}
               <span class="sp"></span>
-              <button type="button" class="btn quiet" aria-expanded={!!open[row.key]} aria-controls="srclist-d-{row.key}" onclick={() => toggle(row.key)}>{open[row.key] ? T.lessLabel : T.moreLabel}<span class="sr"> {row.name}</span></button>
+              <button type="button" class="btn quiet" data-testid="srclist-more" aria-expanded={!!open[row.key]} aria-controls="srclist-d-{row.key}" onclick={() => toggle(row.key)}>{open[row.key] ? T.lessLabel : T.moreLabel}<span class="sr"> {row.name}</span></button>
             </div>
             <p class="hint tags" data-testid="srclist-tags">
               {#if row.env !== ''}{row.env}{:else}<span class="warnc">{T.noEnv}</span>{/if}{#if row.portal !== ''}{' · ' + row.portal}{/if}{#if row.api !== ''}{' · ' + row.api}{/if}
@@ -139,7 +139,7 @@
                   <p class="say" class:bad={row.tz.state === 'needs-check'} data-testid="srclist-why">{tzWhyText(row.tz)}</p>
                   {#if row.isFile && row.tz.state !== 'known' && !(!readOnly && row.host !== '' && (row.tz.why === 'no-zone' || row.tz.why === 'host-gone'))}
                     <p class="hint">{T.fixHelp}</p>
-                    {#if onAddFiles}<div class="actions"><button type="button" class="btn" disabled={readOnly} onclick={onAddFiles}>{T.addFiles}</button></div>{/if}
+                    {#if onAddFiles}<div class="actions"><button type="button" class="btn" data-testid="srclist-add-files" disabled={readOnly} onclick={onAddFiles}>{T.addFiles}</button></div>{/if}
                   {/if}
                 {/if}
                 <SourceEdit {caseId} {row} {envs} {readOnly} {onTag} />
@@ -149,7 +149,7 @@
         {/each}
       </ul>
     {/if}
-    <div class="actions"><button type="button" class="link" onclick={() => void read()}>{T.refresh}</button></div>
+    <div class="actions"><button type="button" class="link" data-testid="srclist-refresh" onclick={() => void read()}>{T.refresh}</button></div>
   {/if}
 </div>
 

@@ -30,6 +30,74 @@
  "reads": [
   {
    "paths": [
+    "docs/blackbox/BL-816-footprint.md"
+   ],
+   "dirs": [
+    "internal/bbsql"
+   ],
+   "why": "internal/bbsql/extras_qhash_test.go keeps the two plan-cache statement texts in the footprint doc equal to the statements the recorder sends (BL-1004 P-04)"
+  },
+  {
+   "paths": [
+    "tools/factory/isolation/policy.mjs"
+   ],
+   "dirs": [
+    "internal/cicli"
+   ],
+   "why": "internal/cicli/factory_packages_test.go checks the packages the unattended worker may change"
+  },
+  {
+   "paths": [
+    "tools/factory/conduct/replenish.mjs",
+    "tools/factory/isolation/launcher.mjs"
+   ],
+   "dirs": [
+    "internal/localci"
+   ],
+   "why": "internal/localci/factory_branch_test.go keeps the refused branch names equal to the names the Factory makes"
+  },
+  {
+   "paths": [
+    "web/src/lib/blackboxHappened.ts",
+    "web/src/lib/blackboxSeries.ts"
+   ],
+   "dirs": [
+    "internal/blackbox"
+   ],
+   "why": "internal/blackbox/marker_words_test.go keeps the CLI and AI tool words for recorder notes equal to the screen words"
+  },
+  {
+   "paths": [
+    "web/tests/fixtures/blackbox-range-parts.json"
+   ],
+   "dirs": [
+    "internal/server"
+   ]
+  },
+  {
+   "paths": [
+    "tools/release/Preflight-Release.ps1"
+   ],
+   "dirs": [
+    "internal/blackbox/matrix"
+   ]
+  },
+  {
+   "paths": [
+    "MCP.md",
+    "docs/llms.txt",
+    "docs/blackbox/HISTORY-EXAMPLES.md",
+    "docs/blackbox/HISTORY-CONTRACT.md",
+    "internal/capdata/llms.txt"
+   ],
+   "dirs": [
+    "internal/bbhistory"
+   ],
+   "web": false,
+   "why": "internal/bbhistory/review_test.go reads these docs (every collector name they show must be accepted)"
+  },
+  {
+   "paths": [
     "MCP.md"
    ],
    "dirs": [
@@ -916,6 +984,7 @@
      "internal/activitylog/**",
      "internal/cicli/**",
      "internal/cliattach/**",
+     "internal/bbhistory/**",
      "internal/clioffline/**",
      "internal/dotnetdiag/**",
      "internal/hsaction/**",
@@ -934,6 +1003,7 @@
    }
   },
   "specs": {
+   "bl1330-sql-check-cards.spec.ts": ["blackbox-charts"],
    "factory-board.spec.ts": ["no-e2e"],
    "a11y.spec.ts": [
     "blackbox",
@@ -950,6 +1020,9 @@
     "blackbox"
    ],
    "blackbox-status-flows.spec.ts": [
+    "blackbox"
+   ],
+   "blackbox-status-sql-grant-login.spec.ts": [
     "blackbox"
    ],
    "blackbox-card-help.spec.ts": [
@@ -1015,7 +1088,19 @@
    "blackbox-status-unread.spec.ts": [
     "blackbox"
    ],
+   "operation-table-twin.spec.ts": [
+    "analysis"
+   ],
+   "mongo-version-offer.spec.ts": [
+    "sources"
+   ],
    "servers-skip-copied.spec.ts": [
+   "servers"
+  ],
+   "servers-copy-progress.spec.ts": [
+   "servers"
+  ],
+   "servers-leave-out.spec.ts": [
    "servers"
   ],
   "computer-flows.spec.ts": [
@@ -1059,12 +1144,24 @@
    ],
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
+    "bb-server-details.spec.ts": ["blackbox"],
+    "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
+      "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
    "bb-open-charts.spec.ts": [
     "blackbox",
     "blackbox-charts"
    ],
    "bb-charts-site-names.spec.ts": ["blackbox"],
+   "bb-charts-iislog.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bb-charts-httpqueue.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+  "bb-charts-range.spec.ts": ["blackbox"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
@@ -1094,6 +1191,56 @@
     "blackbox"
    ],
    "bb-check-connection.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-panel.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-connections-drawer.spec.ts": [
+    "sources",
+    "analysis",
+    "case-home"
+   ],
+   "bbmx2-blackbox-charts.spec.ts": [
+    "blackbox-charts",
+    "blackbox"
+   ],
+   "bbmx2-blackbox-connect.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
+   "bbmx2-blackbox-tools.spec.ts": [
+    "blackbox"
+   ],
+   "bbmx2-blackbox-lanes.spec.ts": [
+    "blackbox-charts",
+    "timeline",
+    "blackbox"
+   ],
+   "bbmx2-saved-connections.spec.ts": [
+    "sources",
+    "keeper"
+   ],
+   "bbmx2-wizard-cards.spec.ts": [
+    "case-wizard",
+    "sources",
+    "blackbox"
+   ],
+   "bbmx2-wizard.spec.ts": [
+    "case-wizard",
+    "import",
+    "sources",
+    "case-home",
+    "timeline"
+   ],
+   "bl-aud-078-blackbox-check.spec.ts": [
+    "blackbox"
+   ],
+   "bl-aud-080-recorder-connect.spec.ts": [
+    "blackbox",
+    "case-wizard"
+   ],
+   "bl-aud-081-scheduled-cadence.spec.ts": [
     "blackbox"
    ],
    "bb-check-fidelity.spec.ts": [

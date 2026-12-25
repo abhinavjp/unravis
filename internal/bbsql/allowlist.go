@@ -324,6 +324,8 @@ var lintBannedColumns = []string{
 	// .xel names a file target. Only the pinned bb:deadlocks statement may carry
 	// ".xel" (its wildcard); nothing may name file_name (lintPinnedExempt).
 	"file_name", ".xel",
+	// BL-1172: the Query Store view that holds statement text. The Query Store reader joins the numeric views only.
+	"query_store_query_text",
 }
 
 // lintPinnedExempt lists the lintBannedColumns tokens the exact-text pin of

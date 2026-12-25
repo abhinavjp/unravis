@@ -18,7 +18,9 @@
       "latencySpikes",
       "mongoOperations",
       "rowCounts",
-      "rowsTruncated"
+      "rowsTruncated",
+      "errorLog",
+      "markersTruncated"
     ]
   },
   "if": {
@@ -69,6 +71,9 @@
       ],
       "type": "object"
     },
+    "errorLog": {
+      "type": "array"
+    },
     "eventIds": {
       "type": "array"
     },
@@ -89,6 +94,9 @@
     },
     "markers": {
       "type": "array"
+    },
+    "markersTruncated": {
+      "type": "boolean"
     },
     "mongoOperations": {
       "type": "array"

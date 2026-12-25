@@ -108,11 +108,17 @@ func nativeBox(title, text string, flags uint32, shown func(closeBox func())) in
 	return r
 }
 
+// closeWindowCallback is the EnumThreadWindows callback that posts WM_CLOSE to one window, made once at package level (BL-623, a
+// tidy-up). The old per-call syscall.NewCallback was not a leak: its closure captured nothing, and the Go runtime keys callbacks by
+// function value (runtime compileCallback), so every call already reused one slot. The package-level variable makes that explicit,
+// and keeps it true if someone later gives the callback captured state (each new closure value would then take one of the
+// runtime's 2000 slots, which are never freed).
+var closeWindowCallback = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
+	_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
+	return 1
+})
+
 // closeThreadWindows posts WM_CLOSE to every top-level window owned by thread tid (the message box). Best effort.
 func closeThreadWindows(tid uint32) {
-	cb := syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
-		_, _, _ = procPostMessageW.Call(hwnd, wmClose, 0, 0)
-		return 1
-	})
-	_, _, _ = procEnumThreadWindow.Call(uintptr(tid), cb, 0)
+	_, _, _ = procEnumThreadWindow.Call(uintptr(tid), closeWindowCallback, 0)
 }

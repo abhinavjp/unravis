@@ -1,0 +1,1 @@
+{ "ai": { "maxConcurrent": 1, "command": ["claude", "-p", "--model", "haiku", "--permission-mode", "acceptEdits", "--output-format", "stream-json", "--verbose", "--max-turns", "12", "--allowedTools", "Read", "Edit", "Bash(sleep:*)"] } }

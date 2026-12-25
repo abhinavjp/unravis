@@ -1,10 +1,17 @@
 import { FactoryError, itemName, nonempty, requireAllowed, requireValid, utc } from '../../factory/lib/cli-util.mjs';
-import { isObject, questionIds } from './round.mjs';
+import { applies, isObject, questionIds } from './round.mjs';
 
 export const ANSWERS_LIMIT = 1024 * 1024;
 export const NOT_ANSWERED = 'NOT ANSWERED (not approved)';
 export const NOT_SURE = 'NOT SURE (wants more explanation)';
-export const STATUSES = ['answered', 'custom', 'not-sure', 'unanswered'];
+export const LATER = 'DECIDE LATER (not approved)';
+export const NOT_ASKED = 'NOT ASKED (it depends on an earlier answer)';
+export const CHECK_AGAIN = 'CHECK AGAIN (an earlier answer changed; not approved)';
+export const STATUSES = ['answered', 'custom', 'not-sure', 'unanswered', 'later', 'not-asked', 'check-again'];
+// Nothing more to ask the person. 'later' stays open, and none of these but 'answered' can hold an approval.
+export const DONE = ['answered', 'custom', 'not-asked'];
+// The one text each status without an answer may emit.
+const FIXED = { 'not-sure': NOT_SURE, later: LATER, 'not-asked': NOT_ASKED, 'check-again': CHECK_AGAIN };
 const ANSWER_KEYS = ['questionId', 'ids', 'status', 'selected', 'perItem', 'exceptions', 'custom', 'note', 'out'];
 const TOP_KEYS = ['schema', 'item', 'roundId', 'revision', 'submittedAt', 'buildId', 'answers', 'block'];
 
@@ -23,7 +30,7 @@ function outFor(choice, id) {
 }
 
 function lineText(q, a, id, first) {
-  if (a.status === 'not-sure') return NOT_SURE;
+  if (FIXED[a.status]) return FIXED[a.status];
   if (a.status === 'custom') return id === first ? 'CUSTOM - ' + one(a.custom) : 'CUSTOM - same as ' + first;
   if (q.kind === 'perItem') {
     const choice = choiceOf(q, a.perItem[id]);
@@ -68,16 +75,20 @@ export function blockText(round, answers) {
   return lines.join('\n');
 }
 
+export const pickedIn = (byQuestion) => (id) => (byQuestion[id]?.status === 'answered' ? byQuestion[id].selected ?? [] : []);
+
 // byQuestion: { questionId: fields } for the questions that were answered; the rest stay unanswered.
 export function makeAnswers(round, byQuestion = {}, submittedAt = new Date().toISOString()) {
-  const answers = orderedQuestions(round).map((q) => buildAnswer(q, byQuestion[q.id]));
+  const answers = orderedQuestions(round).map((q) => buildAnswer(q, applies(round, q, pickedIn(byQuestion)) ? byQuestion[q.id] : { status: 'not-asked' }));
   return { schema: 1, item: round.item, roundId: round.roundId, revision: round.revision, submittedAt,
     buildId: round.build, answers, block: blockText(round, answers) };
 }
 
 export function summarize(answers) {
   const count = (...names) => answers.answers.filter((a) => names.includes(a.status)).length;
-  return `${count('answered', 'custom')} answered, ${count('not-sure')} not-sure, ${count('unanswered')} unanswered`;
+  const extra = [['later', 'to decide later'], ['check-again', 'to check again'], ['not-asked', 'not needed']]
+    .filter(([name]) => count(name)).map(([name, words]) => `, ${count(name)} ${words}`).join('');
+  return `${count('answered', 'custom')} answered, ${count('not-sure')} not-sure, ${count('unanswered')} unanswered${extra}`;
 }
 
 // Refuses (exit 1) when the answers belong to another item, round or revision.
@@ -125,7 +136,7 @@ function checkOut(q, a, path, add) {
   if (!isObject(a.out) || !sameList(Object.keys(a.out), ids) || !Object.values(a.out).every((t) => typeof t === 'string')) {
     return add(`${path}.out`, 'must hold one text per output id of the question');
   }
-  if (a.status === 'not-sure' && !startsWith(a.out, 'NOT SURE')) add(`${path}.out`, 'not-sure must emit NOT SURE text');
+  if (FIXED[a.status] && !startsWith(a.out, FIXED[a.status])) add(`${path}.out`, `${a.status} must emit ${FIXED[a.status]}`);
   if (a.status === 'custom' && !startsWith(a.out, 'CUSTOM')) add(`${path}.out`, 'custom must emit CUSTOM text');
   if (a.status !== 'unanswered') return;
   const unapproved = q.kind === 'perItem'
@@ -145,6 +156,7 @@ function checkAnswer(a, q, path, add) {
   if (a.status === 'custom' && (!nonempty(a.custom) || q.allowCustom === false)) add(`${path}.custom`, 'custom answer text is required (and must be allowed)');
   if (a.status !== 'custom' && a.custom !== '') add(`${path}.custom`, 'must be empty unless status is custom');
   if (a.status === 'not-sure' && q.allowNotSure === false) add(`${path}.status`, 'not-sure is not allowed for this question');
+  if (a.status === 'later' && q.allowLater === false) add(`${path}.status`, 'later is not allowed for this question');
   checkSelection(q, a, path, add);
   checkOut(q, a, path, add);
 }
@@ -175,6 +187,19 @@ export function validateAnswers(answers, round) {
     seen.add(q.id);
     checkAnswer(a, q, path, add);
   });
+  // A question whose condition is not met holds no answer, and one whose condition is met cannot be passed off as not needed.
+  const picked = pickedIn(Object.fromEntries(answers.answers.filter(isObject).map((a) => [a.questionId, { status: a.status, selected: Array.isArray(a.selected) ? a.selected : [] }])));
+  answers.answers.forEach((a, i) => {
+    const q = questions.get(a?.questionId);
+    if (q && (a.status === 'not-asked') === applies(round, q, picked)) add(`$.answers[${i}].status`, 'does not match the condition of the question (showIf)');
+  });
+  // The printed text is worked out again from what was picked, so an approval cannot be written in by hand.
+  if (!problems.length) {
+    answers.answers.forEach((a, i) => {
+      if (JSON.stringify(buildAnswer(questions.get(a.questionId), a).out) !== JSON.stringify(a.out)) add(`$.answers[${i}].out`, 'does not match what was picked');
+    });
+    if (answers.block !== blockText(round, answers.answers)) add('$.block', 'does not match the answers');
+  }
   for (const id of questions.keys()) if (!seen.has(id)) add('$.answers', `question ${id} is missing`);
   return problems;
 }

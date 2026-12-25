@@ -67,6 +67,9 @@ function runStep([exe, ...args], timeoutSec, budget) {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      // A grandchild that inherited the pipes (a server started with Start-Process) keeps them open for its whole life; let go of our
+      // ends so this wrapper can end, and with it the scheduled task's run (else every later trigger is refused, 0x800710E0).
+      child?.stdout?.destroy(); child?.stderr?.destroy();
       resolve({ exitCode, timedOut, output: Buffer.concat(chunks).toString('utf8') + extra });
     };
     let timer;
@@ -128,3 +131,5 @@ async function main(argv) {
 }
 
 await main(process.argv.slice(2));
+// The run is logged: end now, whatever handle a grandchild still shares with us.
+process.exit();

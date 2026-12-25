@@ -30,8 +30,8 @@ func winEvery(times []int64) map[string][]int64 {
 
 func winKind(t *testing.T, r WindowResult, typ string) WindowKind {
 	t.Helper()
-	if len(r.Kinds) != len(Order) {
-		t.Fatalf("got %d kinds, want %d", len(r.Kinds), len(Order))
+	if len(r.Kinds) != len(WindowKinds) {
+		t.Fatalf("got %d kinds, want %d", len(r.Kinds), len(WindowKinds))
 	}
 	for _, k := range r.Kinds {
 		if k.Type == typ {
@@ -139,12 +139,12 @@ func TestBL1005WindowMissingListed(t *testing.T) {
 }
 
 func TestBL1005WindowNotRecordedNeverZero(t *testing.T) {
-	r := winJudge(0, 1800, nil)
+	r := winJudge(0, 10800, nil)
 	for _, k := range r.Kinds {
-		if k.State != WindowNotRecorded || k.Say == "" || k.TotalMinutes != 30 || k.RecordedMinutes != 0 {
+		if k.State != WindowNotRecorded || k.Say == "" || k.TotalMinutes != 180 || k.RecordedMinutes != 0 {
 			t.Fatalf("%+v", k)
 		}
-		if len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(0)) || !k.Missing[0].To.Equal(winAt(1800)) {
+		if len(k.Missing) != 1 || !k.Missing[0].From.Equal(winAt(0)) || !k.Missing[0].To.Equal(winAt(10800)) {
 			t.Fatalf("missing %+v", k.Missing)
 		}
 	}
@@ -217,7 +217,7 @@ func TestBL1005WindowEmptyAfterClamp(t *testing.T) {
 			in.IntervalSeconds = 15
 			in.Times = winEvery(winRun(0, 8000, 15))
 			r := JudgeWindow(in)
-			if r.TotalMinutes != 0 || len(r.Kinds) != len(Order) {
+			if r.TotalMinutes != 0 || len(r.Kinds) != len(WindowKinds) {
 				t.Fatalf("%+v", r)
 			}
 			for _, k := range r.Kinds {

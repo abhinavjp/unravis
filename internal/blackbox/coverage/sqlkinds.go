@@ -22,11 +22,15 @@ import (
 var legacySQLKinds = map[string]bool{"health": true}
 
 // StandardSQLKinds are the kinds every configured SQL service records whatever the profile: the served kinds (bbsql.SampleKinds) that are
-// not legacy and are not one of the optional extras (bbsql.ExtrasForProfile of the deepest profile lists every extra). Derived, not
+// not legacy and are not one of the optional extras (bbsql.ExtrasForProfile of the deepest profile lists every extra) or the kinds
+// with a setting of their own (bbsql.FlagKinds). Derived, not
 // listed, so a kind added to the recorder is classified without a second list to keep in step.
 func StandardSQLKinds() []string {
 	extra := map[string]bool{}
 	for _, k := range bbsql.ExtrasForProfile("deep") {
+		extra[k] = true
+	}
+	for k := range bbsql.FlagKinds {
 		extra[k] = true
 	}
 	var out []string
@@ -41,7 +45,7 @@ func StandardSQLKinds() []string {
 
 // SQLKindInput is the door-agnostic input for SQLKindStates.
 type SQLKindInput struct {
-	// Recorded is every kind this server's SQL profile records: StandardSQLKinds() plus Config.SQLEffectiveExtras()
+	// Recorded is every kind this server's SQL profile records: StandardSQLKinds() plus Config.SQLRecordedOptionalKinds()
 	// (internal/blackbox/sqlchecks.go). A kind in bbsql.SampleKinds but not in Recorded is disabled.
 	Recorded []string
 	// Rows is the row (sample) count seen per kind in the window, keyed by kind.
@@ -51,6 +55,8 @@ type SQLKindInput struct {
 	Service string
 	// Readable says whether the SQL service's own files were read in this window (the sql entry's own Readable).
 	Readable bool
+	// Locked is SQLStateInput.Locked: the sample files may not be opened by this account.
+	Locked bool
 	// Profile is the sql.profile word (standard, everything, deep or unknown), named in a disabled kind's Say.
 	Profile string
 	// Known is false when the settings file that lists the recorded kinds could not be read: then nothing can be
@@ -87,6 +93,9 @@ func allSQLKinds() []string {
 
 // sqlKindDisabledSetting is the state.Disabled setting name for a kind this server's profile does not tick.
 func sqlKindDisabledSetting(kind string, checksExplicit bool) string {
+	if setting, ok := bbsql.FlagKinds[kind]; ok {
+		return setting
+	}
 	if checksExplicit {
 		return "sql.checks:" + kind
 	}
@@ -97,6 +106,9 @@ func sqlKindDisabledSetting(kind string, checksExplicit bool) string {
 // blocking chain") when the kind has a catalog entry (directly or as one of a merged item's recorderIds), else
 // the kind name itself.
 func sqlKindPlainName(kind string) string {
+	if kind == "querystore" { // has a setting, not a catalog entry
+		return "the Query Store reader"
+	}
 	area, ok := items.ForArea(items.AreaSQL)
 	if !ok {
 		return kind
@@ -143,6 +155,9 @@ func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
 		if in.ChecksExplicit {
 			say = fmt.Sprintf("Not recorded: %s is not in this server's chosen list of SQL checks. Tick it under Record > SQL Server.", sqlKindPlainName(kind))
 		}
+		if setting, ok := bbsql.FlagKinds[kind]; ok { // neither the profile nor the Record screen turns it on
+			say = fmt.Sprintf("Not recorded: %s is off on this server. Turn it on there with: unravis-blackbox config set %s on.", sqlKindPlainName(kind), setting)
+		}
 		return SQLKindState{Kind: kind, State: string(ans.State), Say: say}
 	}
 	live := in.WindowEnd.IsZero() || in.Now.IsZero() || in.Now.Sub(in.WindowEnd) <= liveWindowSlack
@@ -153,6 +168,9 @@ func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
 		// fresh rows the same priority over a stale service word). There is no per-kind timestamp to give
 		// state.Observed, so the shared state word is reported without forging one.
 		return SQLKindState{Kind: kind, State: string(state.StateObserved), Say: state.SayFor(state.StateObserved)}
+	}
+	if lockedOut(in.Locked, in.Rows[kind], svc) {
+		return SQLKindState{Kind: kind, State: string(state.StateInsufficientPermissions), Say: sqlLockedSay}
 	}
 	if svc != ServiceWorking {
 		ans, err := sqlStateFromService(SQLStateInput{ServiceState: in.Service}, svc, -1)

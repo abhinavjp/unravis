@@ -36,15 +36,20 @@
     "basedOn": "everything",
     "ticked": [
      "agdetail",
+     "backups",
      "batchRequestsPerSec",
      "blocking",
+     "checkdb",
      "compilationsPerSec",
      "conns",
+     "cpusplit",
      "deadlocksPerSec",
      "facts",
      "forwardedRecordsPerSec",
      "freeListStallsPerSec",
      "grants",
+     "jobfails",
+     "jobsrunning",
      "latches",
      "lockWaitTimeMs",
      "lockWaitsPerSec",
@@ -59,6 +64,7 @@
      "processesBlocked",
      "reCompilationsPerSec",
      "rg",
+     "suspect",
      "trans",
      "userConnections",
      "waiting",
@@ -81,16 +87,21 @@
     "basedOn": "deep",
     "ticked": [
      "agdetail",
+     "backups",
      "batchRequestsPerSec",
      "blocking",
+     "checkdb",
      "compilationsPerSec",
      "conns",
+     "cpusplit",
      "deadlocks",
      "deadlocksPerSec",
      "facts",
      "forwardedRecordsPerSec",
      "freeListStallsPerSec",
      "grants",
+     "jobfails",
+     "jobsrunning",
      "latches",
      "lockWaitTimeMs",
      "lockWaitsPerSec",
@@ -107,6 +118,7 @@
      "qtext",
      "reCompilationsPerSec",
      "rg",
+     "suspect",
      "trans",
      "userConnections",
      "waiting",
@@ -223,15 +235,20 @@
     "basedOn": "everything",
     "ticked": [
      "agdetail",
+     "backups",
      "batchRequestsPerSec",
      "blocking",
+     "checkdb",
      "compilationsPerSec",
      "conns",
+     "cpusplit",
      "deadlocksPerSec",
      "facts",
      "forwardedRecordsPerSec",
      "freeListStallsPerSec",
      "grants",
+     "jobfails",
+     "jobsrunning",
      "latches",
      "lockWaitTimeMs",
      "lockWaitsPerSec",
@@ -246,6 +263,7 @@
      "processesBlocked",
      "reCompilationsPerSec",
      "rg",
+     "suspect",
      "trans",
      "userConnections",
      "waiting",
@@ -268,16 +286,21 @@
     "basedOn": "deep",
     "ticked": [
      "agdetail",
+     "backups",
      "batchRequestsPerSec",
      "blocking",
+     "checkdb",
      "compilationsPerSec",
      "conns",
+     "cpusplit",
      "deadlocks",
      "deadlocksPerSec",
      "facts",
      "forwardedRecordsPerSec",
      "freeListStallsPerSec",
      "grants",
+     "jobfails",
+     "jobsrunning",
      "latches",
      "lockWaitTimeMs",
      "lockWaitsPerSec",
@@ -294,6 +317,7 @@
      "qtext",
      "reCompilationsPerSec",
      "rg",
+     "suspect",
      "trans",
      "userConnections",
      "waiting",
@@ -411,7 +435,13 @@
       "agdetail",
       "facts",
       "factsdb",
-      "factscfg"
+      "factscfg",
+      "backups",
+      "checkdb",
+      "cpusplit",
+      "jobfails",
+      "jobsrunning",
+      "suspect"
      ]
     }
    },
@@ -419,15 +449,20 @@
     "basedOn": "everything",
     "ticked": [
      "agdetail",
+     "backups",
      "batchRequestsPerSec",
      "blocking",
+     "checkdb",
      "compilationsPerSec",
      "conns",
+     "cpusplit",
      "deadlocksPerSec",
      "facts",
      "forwardedRecordsPerSec",
      "freeListStallsPerSec",
      "grants",
+     "jobfails",
+     "jobsrunning",
      "latches",
      "lockWaitTimeMs",
      "lockWaitsPerSec",
@@ -442,6 +477,7 @@
      "processesBlocked",
      "reCompilationsPerSec",
      "rg",
+     "suspect",
      "trans",
      "userConnections",
      "waiting",
@@ -616,6 +652,7 @@
     "basedOn": "recommended",
     "ticked": [
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -638,6 +675,7 @@
     "ticked": [
      "copyLogsOnSnapshot",
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths"
     ],
@@ -657,6 +695,7 @@
    "expect": {
     "basedOn": "recommended",
     "ticked": [
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -679,6 +718,7 @@
     "ticked": [
      "counters",
      "facts",
+     "iisLog",
      "logsCatalogue",
      "paths",
      "processes"
@@ -701,12 +741,41 @@
      },
      "paths.files": {
       "on": false
+     },
+     "web.iislog": {
+      "on": false
      }
     }
    },
    "expect": {
     "basedOn": "light",
     "ticked": [],
+    "textSize": 1000
+   }
+  },
+  {
+   "name": "recorder: a Light saved before IIS request logs reads back with IIS request logs on (no web.iislog entry is on)",
+   "area": "recorder",
+   "saved": {
+    "record": {
+     "processes": false,
+     "logsCatalogue": false,
+     "copyLogsOnSnapshot": false
+    },
+    "collectors": {
+     "host.facts": {
+      "on": false
+     },
+     "paths.files": {
+      "on": false
+     }
+    }
+   },
+   "expect": {
+    "basedOn": "recommended",
+    "ticked": [
+     "iisLog"
+    ],
     "textSize": 1000
    }
   }
@@ -741,15 +810,20 @@
    "basedOn": "everything",
    "ticked": [
     "agdetail",
+    "backups",
     "batchRequestsPerSec",
     "blocking",
+    "checkdb",
     "compilationsPerSec",
     "conns",
+    "cpusplit",
     "deadlocksPerSec",
     "facts",
     "forwardedRecordsPerSec",
     "freeListStallsPerSec",
     "grants",
+    "jobfails",
+    "jobsrunning",
     "latches",
     "lockWaitTimeMs",
     "lockWaitsPerSec",
@@ -764,6 +838,7 @@
     "processesBlocked",
     "reCompilationsPerSec",
     "rg",
+    "suspect",
     "trans",
     "userConnections",
     "waiting",
@@ -779,16 +854,21 @@
    "basedOn": "deep",
    "ticked": [
     "agdetail",
+    "backups",
     "batchRequestsPerSec",
     "blocking",
+    "checkdb",
     "compilationsPerSec",
     "conns",
+    "cpusplit",
     "deadlocks",
     "deadlocksPerSec",
     "facts",
     "forwardedRecordsPerSec",
     "freeListStallsPerSec",
     "grants",
+    "jobfails",
+    "jobsrunning",
     "latches",
     "lockWaitTimeMs",
     "lockWaitsPerSec",
@@ -804,6 +884,7 @@
     "qhash",
     "reCompilationsPerSec",
     "rg",
+    "suspect",
     "trans",
     "userConnections",
     "waiting",
@@ -819,16 +900,21 @@
    "basedOn": "deep",
    "ticked": [
     "agdetail",
+    "backups",
     "batchRequestsPerSec",
     "blocking",
+    "checkdb",
     "compilationsPerSec",
     "conns",
+    "cpusplit",
     "deadlocks",
     "deadlocksPerSec",
     "facts",
     "forwardedRecordsPerSec",
     "freeListStallsPerSec",
     "grants",
+    "jobfails",
+    "jobsrunning",
     "latches",
     "lockWaitTimeMs",
     "lockWaitsPerSec",
@@ -845,6 +931,7 @@
     "qtext",
     "reCompilationsPerSec",
     "rg",
+    "suspect",
     "trans",
     "userConnections",
     "waiting",
@@ -862,14 +949,19 @@
    "basedOn": "everything",
    "ticked": [
     "agdetail",
+    "backups",
     "batchRequestsPerSec",
+    "checkdb",
     "compilationsPerSec",
     "conns",
+    "cpusplit",
     "deadlocksPerSec",
     "facts",
     "forwardedRecordsPerSec",
     "freeListStallsPerSec",
     "grants",
+    "jobfails",
+    "jobsrunning",
     "lockWaitTimeMs",
     "lockWaitsPerSec",
     "locks",
@@ -883,6 +975,7 @@
     "processesBlocked",
     "reCompilationsPerSec",
     "rg",
+    "suspect",
     "trans",
     "userConnections",
     "waiting",
@@ -903,6 +996,12 @@
      "perfctr",
      "pendingio",
      "agdetail",
+     "cpusplit",
+     "jobsrunning",
+     "jobfails",
+     "backups",
+     "checkdb",
+     "suspect",
      "facts",
      "factsdb",
      "factscfg"
@@ -1024,14 +1123,19 @@
    "basedOn": "everything",
    "ticked": [
     "agdetail",
+    "backups",
     "batchRequestsPerSec",
+    "checkdb",
     "compilationsPerSec",
     "conns",
+    "cpusplit",
     "deadlocksPerSec",
     "facts",
     "forwardedRecordsPerSec",
     "freeListStallsPerSec",
     "grants",
+    "jobfails",
+    "jobsrunning",
     "latches",
     "lockWaitTimeMs",
     "lockWaitsPerSec",
@@ -1047,6 +1151,7 @@
     "qtext",
     "reCompilationsPerSec",
     "rg",
+    "suspect",
     "trans",
     "userConnections",
     "waiting",
@@ -1067,6 +1172,12 @@
      "rg",
      "pendingio",
      "agdetail",
+     "cpusplit",
+     "jobsrunning",
+     "jobfails",
+     "backups",
+     "checkdb",
+     "suspect",
      "facts",
      "factsdb",
      "factscfg",
@@ -1199,6 +1310,7 @@
    "basedOn": "recommended",
    "ticked": [
     "facts",
+    "iisLog",
     "logsCatalogue",
     "paths",
     "processes"
@@ -1228,6 +1340,9 @@
      },
      "paths.files": {
       "on": false
+     },
+     "web.iislog": {
+      "on": false
      }
     }
    }
@@ -1238,6 +1353,7 @@
    "basedOn": "recommended",
    "ticked": [
     "facts",
+    "iisLog",
     "logsCatalogue",
     "processes"
    ],

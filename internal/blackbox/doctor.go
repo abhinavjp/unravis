@@ -201,7 +201,7 @@ func DoctorReasonRegistryEntries() []DoctorReasonEntry {
 
 // doctorReasonRegistry is the single source of truth for every non-ok check reason,
 // its default plain-English sentence and its ordered fix steps.
-var doctorReasonRegistry = []DoctorReasonEntry{
+var doctorReasonRegistry = withNeedsAdmin([]DoctorReasonEntry{
 	// elevation
 	{
 		CheckID: CheckElevation, Reason: DoctorReasonNotElevated,
@@ -441,6 +441,15 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		CheckID: CheckSQLReader, Reason: DoctorReasonTimedOut,
 		Say: "Skipped because reading the SQL reader status timed out.",
 		Fix: []string{"unravis-blackbox doctor (check again)"},
+	},
+	{
+		CheckID: CheckSQLReader, Reason: DoctorReasonSettingsFallback,
+		Say: "The SQL reader started on the last settings that worked, because its settings file was damaged. It keeps no query text while it runs like this. Changes you save are not used until the file is repaired and the SQL service is restarted.",
+		Fix: []string{
+			"Check permissions on the settings file, or recreate it. Run as administrator: unravis-blackbox apply",
+			"Run as administrator: net stop " + SQLServiceName,
+			"Run as administrator: net start " + SQLServiceName,
+		},
 	},
 	{
 		CheckID: CheckSQLReader, Reason: DoctorReasonTurnedOff,
@@ -727,6 +736,20 @@ var doctorReasonRegistry = []DoctorReasonEntry{
 		Say: "Leftover Blackbox install files remain even though the services are not installed.",
 		Fix: []string{"Run as administrator: unravis-blackbox remove"},
 	},
+})
+
+const sayNeedsAdmin = "Skipped because this command is not running as administrator."
+
+// withNeedsAdmin adds the needs-admin reason for every check: any of them can be skipped that way, and the tools
+// describe only reasons that are in the registry.
+func withNeedsAdmin(entries []DoctorReasonEntry) []DoctorReasonEntry {
+	for _, id := range []string{
+		CheckHostService, CheckRecording, CheckSettings, CheckSQLService, CheckSQLReader, CheckSQLPort,
+		CheckSQLInstallRecord, CheckMongo, CheckRedis, CheckProgramFolderRights, CheckLeftovers,
+	} {
+		entries = append(entries, DoctorReasonEntry{CheckID: id, Reason: DoctorReasonNeedsAdmin, Say: sayNeedsAdmin, Fix: []string{fixRunElevated}})
+	}
+	return entries
 }
 
 func lookupReason(checkID, reason string) DoctorReasonEntry {
@@ -775,13 +798,7 @@ func unknownOrSkipped(elevated bool, checkID, reason string, facts map[string]an
 }
 
 func skippedNeedsAdmin(checkID string) DoctorCheck {
-	return DoctorCheck{
-		ID:     checkID,
-		State:  DoctorSkipped,
-		Reason: DoctorReasonNeedsAdmin,
-		Say:    "Skipped because this command is not running as administrator.",
-		Fix:    []string{fixRunElevated},
-	}
+	return checkFromRegistry(checkID, DoctorSkipped, DoctorReasonNeedsAdmin, nil)
 }
 
 func skippedUnreadableSettings(checkID string, cfgAdminSkipped bool) DoctorCheck {
@@ -998,6 +1015,15 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 			if !ok {
 				installRecTimedOut = true
 			}
+			// BL-1104: a damaged settings file names no folder, so the marker of a SQL service that started on the last settings that
+			// worked is looked for in the folder of the administrator-only install record. Nothing else is taken from there.
+			if ok && !cfgOK && sqlSvc == SvcRunning && installRec.Present && installRec.Folder != "" {
+				fell, fok := withDeadline(doctorCallTimeout, func() bool {
+					st, _, _, _ := env.SQLStatus(installRec.Folder, nowUTC)
+					return st.SettingsFallback
+				})
+				sqlRun.SettingsFallback = fok && fell
+			}
 		}
 		sqlConfigured = isSQLConfigured(sqlSvc, installRec, cfgOK, cfgRes.Config, sqlRun, sqlFacts, sqlFound)
 	}
@@ -1116,7 +1142,8 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 				rep.Checks = append(rep.Checks, skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped))
 			}
 		} else {
-			rep.Checks = append(rep.Checks, evalSQLPort(env, cfgOK, cfgAdminSkipped, cfgRes.Config))
+			everSignedIn := sqlRun.LastOK != nil || sqlFacts.LoginSavedAt != nil
+			rep.Checks = append(rep.Checks, evalSQLPort(env, cfgOK, cfgAdminSkipped, cfgRes.Config, everSignedIn))
 		}
 	}
 
@@ -1637,6 +1664,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 		return checkFromRegistry(CheckSQLReader, DoctorSkipped, DoctorReasonStopped, nil)
 	}
 	if !cfgOK {
+		if run.SettingsFallback {
+			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonSettingsFallback, map[string]any{"kind": "lkg"})
+		}
 		return skippedUnreadableSettings(CheckSQLReader, cfgAdminSkipped)
 	}
 
@@ -1679,6 +1709,9 @@ func evalSQLReader(env DoctorEnv, elevated, cfgOK, cfgAdminSkipped bool, folder 
 	w := DescribeSQL(sqlSvc, sqlErr, run)
 	switch w.State {
 	case SQLWordWorking:
+		if run.SettingsFallback {
+			return checkFromRegistry(CheckSQLReader, DoctorWarn, DoctorReasonSettingsFallback, map[string]any{"kind": "lkg"})
+		}
 		return DoctorCheck{
 			ID:    CheckSQLReader,
 			State: DoctorOK,
@@ -1759,7 +1792,30 @@ func mapSQLReasonToDoctor(r, fallback string) string {
 	}
 }
 
-func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config) DoctorCheck {
+// sqlInstanceLister is the part of a DoctorEnv that can say which SQL Server instances this PC has registered.
+type sqlInstanceLister interface{ SQLInstances() ([]SQLInstance, error) }
+
+// noLocalSQLServer is true only when the list of instances was read and is empty. Anything else (no way to read it, an error, too slow)
+// is false, so the port check still fails.
+func noLocalSQLServer(env DoctorEnv) bool {
+	l, ok := env.(sqlInstanceLister)
+	if !ok {
+		return false
+	}
+	type out struct {
+		n   int
+		err error
+	}
+	r, done := withDeadline(doctorCallTimeout, func() out {
+		in, err := l.SQLInstances()
+		return out{len(in), err}
+	})
+	return done && r.err == nil && r.n == 0
+}
+
+// evalSQLPort checks the port the SQL reader dials. everSignedIn says the reader has worked or had a sign-in saved here before: then a
+// silent default port is a failure even when no instance is registered any more.
+func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config, everSignedIn bool) DoctorCheck {
 	if !cfgOK {
 		return skippedUnreadableSettings(CheckSQLPort, cfgAdminSkipped)
 	}
@@ -1785,6 +1841,12 @@ func evalSQLPort(env DoctorEnv, cfgOK, cfgAdminSkipped bool, cfg Config) DoctorC
 	}
 	if dialErr != nil {
 		if isDefault {
+			if !everSignedIn && noLocalSQLServer(env) {
+				c := checkFromRegistry(CheckSQLPort, DoctorSkipped, DoctorReasonNotConfigured, nil)
+				c.Say = "No SQL Server is installed on this PC, so there is no SQL Server to record."
+				c.Fix = nil
+				return c
+			}
 			return checkFromRegistry(CheckSQLPort, DoctorFail, DoctorReasonPortNotSet, facts)
 		}
 		c := checkFromRegistry(CheckSQLPort, DoctorFail, DoctorReasonNothingListening, facts)

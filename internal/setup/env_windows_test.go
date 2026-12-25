@@ -3,6 +3,8 @@
 package setup
 
 import (
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -14,7 +16,8 @@ import (
 func scratchEnv(t *testing.T, initial string, typ uint32) (osEnv, registry.Key) {
 	t.Helper()
 	const base = `Software\UnravisSetupTest\Env-`
-	path := base + strings.ReplaceAll(t.Name(), "/", "-")
+	// The process id keeps two test runs on one PC (a pre-push check and the CI agent) from deleting each other's key.
+	path := base + strconv.Itoa(os.Getpid()) + "-" + strings.ReplaceAll(t.Name(), "/", "-")
 	_ = registry.DeleteKey(registry.CURRENT_USER, path)
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.ALL_ACCESS)
 	if err != nil {

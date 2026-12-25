@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"strings"
@@ -418,6 +419,11 @@ func (g *sqlHostGroup) discoveryWanted(now time.Time, changed, retryDue bool) bo
 	if retryDue {
 		return true
 	}
+	// With no engine running and no instance known there is no counter object for the safety net to find (BL-1184: it
+	// cost a full performance-library refresh every 30 minutes on a PC without SQL Server).
+	if sig == 0 && len(g.prefixes) == 0 {
+		return false
+	}
 	return changed && (g.lastDiscover.IsZero() || now.Sub(g.lastDiscover) >= sqlRediscoverEvery)
 }
 
@@ -430,6 +436,11 @@ func (g *sqlHostGroup) availability() map[string]string {
 		out[k] = v
 	}
 	return out
+}
+
+// unreadableLabels are the instance labels of availability(), sorted: the fixed words the sample's missing list carries.
+func (g *sqlHostGroup) unreadableLabels() []string {
+	return slices.Sorted(maps.Keys(g.availability()))
 }
 
 // build folds emitted path->value pairs into instances. Only paths the engine
@@ -457,7 +468,7 @@ func (g *sqlHostGroup) build(out map[string]float64) *SQLHostGroup {
 		labels = append(labels, label)
 	}
 	sort.Strings(labels)
-	group := &SQLHostGroup{Instances: make([]SQLHostInstance, 0, len(labels))}
+	group := &SQLHostGroup{Instances: make([]SQLHostInstance, 0, len(labels)), unreadable: g.unreadableLabels()}
 	for _, label := range labels {
 		group.Instances = append(group.Instances, *instances[label])
 	}

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The lines below are built from the message templates on Microsoft Learn (Database Engine events and errors, SQL Server
@@ -89,7 +90,7 @@ func TestParseLogTextMessagesKeepNoText(t *testing.T) {
 	}
 	b.WriteString("2026-12-01 02:00:21.00 spid8s      Error: 17890, Severity: 10, State: 1.\r\n")
 	b.WriteString("2026-12-01 02:00:21.00 spid8s      A significant part of sql server process memory has been paged out. Duration: 5 seconds.\r\n")
-	evs := parseLogText(b.String(), utc)
+	evs, _ := parseLogText(b.String(), utc, time.Time{})
 	if len(evs) != len(c10Lines)+1 {
 		t.Fatalf("%d events, want %d: %+v", len(evs), len(c10Lines)+1, evs)
 	}

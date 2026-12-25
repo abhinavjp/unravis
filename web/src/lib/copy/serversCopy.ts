@@ -71,7 +71,7 @@ export const SV_TEXT = {
   fieldSeed: 'Seed machine',
   fieldSeedHelp: 'Enter one machine name to select it in the machine list.',
   fieldSeedInvalid: 'Use only letters, numbers, dots, dashes or underscores for the machine name.',
-  fieldHost: 'Address',
+  fieldHost: 'Salt master address',
   fieldHostHelp: 'The name or IP address of the server that runs the Salt master.',
   fieldPort: 'Port',
   fieldPortHelp: 'Most servers use 22.',
@@ -81,7 +81,8 @@ export const SV_TEXT = {
   statusUnknown: 'Status unknown',
   unknownNote: 'Check whether this machine is online before choosing it.',
   pickHelp: 'Not sure you have access? Check first.',
-  trustGood: 'What good looks like: the fingerprint matches the one your admin gave you.',
+  trustGoodLead: 'What good looks like.',
+  trustGood: 'The fingerprint from your PC and the one from the server are the same. If they differ, stop and tell your admin.',
   trustReason: 'Compare the fingerprint before continuing.',
   fieldAuth: 'How you sign in',
   authPassword: 'Password (like PuTTY)',
@@ -101,6 +102,7 @@ export const SV_TEXT = {
 
   /* trust */
   trustTitle: 'Is this really your server?',
+  trustPurpose: 'Compare this ID with the one your admin gives you.',
   trustLead: 'Unravis asked the server for its key. It did not send your password. Check the fingerprint below with your server admin. PuTTY asks the same question the first time.',
   trustFetching: 'Asking the server for its key.',
   trustFingerprint: 'Fingerprint the server shows',
@@ -300,8 +302,13 @@ export const SV_TEXT = {
   copyMachines: (n: number) => n + ' machines',
   copySlow: 'Slow connection, still working',
   copySlowNote: 'Slow link. Waiting keeps your progress.',
+  copySlowHelp: 'Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.',
+  copySlowHelpLabel: 'Help about the slow connection',
+  copyEstimating: 'Estimating time',
+  copyResumeHelp: 'Files already copied are kept. Only the unfinished file starts again.',
+  copyResumeHelpLabel: 'Help about trying again',
   copyQuiet: 'Still waiting for data',
-  copyQuietNote: 'The link is slow, not broken. Unravis keeps waiting. If you would rather start again, press Resume the copy.',
+  copyQuietNote: 'The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy.',
   copyStuck: 'Copy may be stuck',
   copyDroppedLink: 'The connection dropped',
   copyStuckNote: 'Nothing has arrived for 3 minutes. Press Resume the copy. Finished files are kept. The file in progress starts again.',
@@ -326,6 +333,7 @@ export const SV_TEXT = {
   copyLeaveOut: 'Leave it out',
   copyRetryFile: 'Retry file',
   copyFileList: 'Show files',
+  copyFileProgress: (name: string) => 'Current file progress: ' + name,
   copyServerFolder: 'On the server',
   copyShownFrom: (dir: string) => 'Copied from ' + dir + ' on the server',
   copyHideFiles: 'Hide files',
@@ -411,6 +419,10 @@ export const SV_TEXT = {
   back: 'Back',
   next: 'Next',
   copy: 'Copy',
+  copyCommands: 'Copy the commands',
+  copyAdminNote: 'Copy a note for your IT admin',
+  commandsToRun: 'Commands to run',
+  adminNote: 'Note for your IT admin',
   copied: 'Copied',
   copyFailed: 'Copy failed. Select the text and copy it yourself.',
   working: 'Working.',
@@ -455,6 +467,7 @@ export function serversCopyEntries(): LintEntry[] {
       else if (key === 'copyReusedOutcome') add(key, fn(3, 5, 2));
       else if (key === 'copyNothingNew') add(key, fn(5));
       else if (key === 'copyShownFrom') add(key, fn('/logs'));
+      else if (key === 'copyFileProgress') add(key, fn('bb-20261128-11.ndjson'));
       else if (key === 'copyAge' || key === 'copyRemaining' || key === 'copyMachines' || key === 'copyDoneOmissions' || key === 'copyFailedFiles' || key === 'landLogsUnavailable') { add(key + '.1', fn(1)); add(key + '.2', fn(180)); }
       else if (key === 'landAdded') add(key, fn('Payroll slowdown'));
       else if (key === 'pullCopied') add(key, fn('12.0 MB'));

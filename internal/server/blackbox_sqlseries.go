@@ -38,6 +38,9 @@ type bbSQLRead struct {
 	Failed bool
 	// Families are the key families of the SQL extras that were asked for (memClerks, perfBuffer and so on); none means the plain answer.
 	Families map[string]bool
+	// Cards are the samples the five SQL Server cards read, and States the newest state line of the window; only when they were asked for.
+	Cards  []blackbox.SQLSample
+	States *blackbox.SQLCheckStates
 }
 
 // bbSeriesSQL says what the SQL part of the answer rests on, so the view can say why a
@@ -56,6 +59,22 @@ type bbSeriesSQL struct {
 	Limited     bool `json:"limited,omitempty"`
 	Newer       bool `json:"newer,omitempty"`
 	Failed      bool `json:"failed,omitempty"`
+	// BL-1004: the heaviest statements of the window and what they rest on (blackbox_sqltop.go), and what the deadlock
+	// markers rest on (blackbox_sqldeadlocks.go): deadlocksTotal markers in the window, of which the oldest deadlocksCut
+	// were left out of markers[]. deadlocksTotal counts markers, not deadlocks: a deadlock marker is one exact deadlock time,
+	// but a deadlock-seen marker is one counter reading above 0, which can stand for several deadlocks in that interval.
+	// Hashes, numbers, times and fixed words only.
+	TopStatements      []bbTopStatement `json:"topStatements"`
+	TopStatementsState string           `json:"topStatementsState"`
+	DeadlocksState     string           `json:"deadlocksState"`
+	DeadlocksCut       int              `json:"deadlocksCut"`
+	DeadlocksTotal     int              `json:"deadlocksTotal"`
+	// RowsByKind counts the good samples of the window per kind (BL-1173): the coverage doors say from it which kinds hold data.
+	RowsByKind map[string]int `json:"rowsByKind,omitempty"`
+	// Checks are the five SQL Server cards (BL-1330): only when sqlChecks was asked for, and only where SQL Server is or was recorded.
+	Checks []blackbox.SQLCheckCard `json:"checks,omitempty"`
+	// CPUPoints is the drawing of the processor card, in the answer's own buckets.
+	CPUPoints []blackbox.SQLCPUPoint `json:"cpuPoints,omitempty"`
 }
 
 func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
@@ -64,12 +83,19 @@ func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {
 	}
 	r := in.Report
 	out := &bbSeriesSQL{Files: r.Files, Samples: len(in.Samples), Missing: r.Missing, Dropped: r.Dropped, Corrupt: r.Corrupt, NotServed: r.NotServed, Torn: r.Torn,
-		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed}
+		Locked: r.Locked, Unsupported: r.Unsupported, Limited: r.Limited, Newer: r.Newer, Failed: in.Failed, RowsByKind: r.Kinds}
 	for _, s := range in.Samples {
 		if s.Truncated {
 			out.Truncated++
 		}
 	}
+	out.TopStatements, out.TopStatementsState = bbTopStatements(in.Samples)
+	if out.TopStatementsState == bbSQLStateRows && (r.Limited || in.Failed) {
+		// The read stopped at its byte, line or hour limit, or part way: the ranking rests on a shorter span than the window, so
+		// its totals are low, as when a sample was cut at the service's row cap.
+		out.TopStatementsState = bbSQLStateCut
+	}
+	out.DeadlocksState = bbSQLStateNotRecord // the series build fills it from the file times and the host counter
 	return out
 }
 

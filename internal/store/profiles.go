@@ -36,11 +36,13 @@ type mongoCursor interface {
 type sharedClient struct {
 	publicID string
 	label    string
-	client   clientHandle
-	key      string
-	refs     int
-	uses     int
-	removed  bool
+	// givenLabel is the connection label the person gave, empty when none; label falls back to the host for the sources list.
+	givenLabel string
+	client     clientHandle
+	key        string
+	refs       int
+	uses       int
+	removed    bool
 }
 
 type profile struct {
@@ -130,11 +132,22 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 			parsed, _ := url.Parse(validated.URI)
 			connectionLabel = parsed.Host
 		}
-		shared = &sharedClient{client: client, key: connectionKey, publicID: publicID, label: connectionLabel}
+		shared = &sharedClient{client: client, key: connectionKey, publicID: publicID, label: connectionLabel, givenLabel: validated.ConnectionLabel}
 		newShared = true
 	}
 	version, warning, err := shared.client.Probe(ctx, validated.Database, validated.Collection)
 	if err != nil {
+		if ctx.Err() == nil {
+			facts, known := unsupportedFactsOf(err)
+			if !known && !errors.Is(err, errUnsupportedMongoVersion) {
+				if f := unreadableServer(ctx, shared.client, err); f != nil {
+					facts, known, err = *f, true, unsupportedServer(*f)
+				}
+			}
+			if known {
+				s.rememberUnreadable(validated.URI, shared.versionLabel(), facts)
+			}
+		}
 		if newShared {
 			closeClientWithTimeout(shared.client)
 		}
@@ -142,6 +155,13 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 			return audit.Source{}, ctx.Err()
 		}
 		return audit.Source{}, sourceAddFailure(validated.Database, validated.Collection, err)
+	}
+	mongoLine, refusal := s.observeMongoVersion(validated.URI, shared, version)
+	if refusal != nil {
+		if newShared {
+			closeClientWithTimeout(shared.client)
+		}
+		return audit.Source{}, refusal
 	}
 	if err := ctx.Err(); err != nil {
 		if newShared {
@@ -162,7 +182,7 @@ func (s *Store) AddSource(ctx context.Context, in audit.SourceInput) (audit.Sour
 		}
 	}
 	p := &profile{
-		source: audit.Source{SelectionKey: sourceSelectionKey(validated), ID: id, Label: validated.Label, Database: validated.Database, Collection: validated.Collection, ConnectionID: shared.publicID, ConnectionLabel: shared.label},
+		source: audit.Source{SelectionKey: sourceSelectionKey(validated), ID: id, Label: validated.Label, Database: validated.Database, Collection: validated.Collection, ConnectionID: shared.publicID, ConnectionLabel: shared.label, Mongo: mongoLine},
 		uri:    validated.URI, identity: identity, connectionKey: connectionKey,
 		shared: shared, version: version, indexWarning: warning,
 	}

@@ -61,13 +61,17 @@ type shape struct {
 	hint string
 }
 
+// HasUntrustedText says a tool's answer holds strings that come from outside Unravis (audit data, a monitored host). The MCP
+// envelope lists their paths; the command line, which prints the bare data, marks its own meta from this.
+func HasUntrustedText(tool string) bool { return len(toolShapes[tool].untrusted) > 0 }
+
 var toolShapes = map[string]shape{
 	"audit_get_guide": {
 		stable: []string{"guide"},
 	},
 	"audit_list_sources": {
 		rows:      "sources",
-		untrusted: []string{"sources[].label", "sources[].connectionLabel", "sources[].database", "sources[].collection"},
+		untrusted: []string{"sources[].label", "sources[].connectionLabel", "sources[].database", "sources[].collection", "sources[].mongo.notice"},
 		stable:    []string{"sources", "note"},
 		hint:      "some sources are not listed; disconnect the ones you do not need in the dashboard",
 	},
@@ -162,14 +166,14 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "gaps[].cause"},
-		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "gaps", "state", "truncated", "read", "note"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause"},
+		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "targetStates", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
 	"blackbox_get_coverage": {
@@ -201,6 +205,15 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_fix_script": {
 		stable: []string{"kind", "why", "steps", "script", "note"},
+	},
+	"connections_grant_script": {
+		stable: []string{"kind", "version", "script", "checks", "guide", "note"},
+	},
+	"connections_check_access": {
+		rows:      "checks",
+		untrusted: []string{"version"},
+		stable:    []string{"reached", "ready", "verdict", "version", "checks", "script", "writableDatabases", "note"},
+		hint:      "the access check has at most six checks already",
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
@@ -237,6 +250,9 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "view", "window", "asOf", "zoom", "lanes", "bars", "suspects", "ranking", "counts", "timeline", "rows", "sources", "sourceNotes", "warnings", "truncated", "note"},
 		hint:      "fewer bars cannot be returned: use zoom to keep a range of bars, or a shorter window",
 	},
+	"cases_plan": {
+		stable: []string{"action", "applied", "command", "note"},
+	},
 	"cases_resource": {
 		rows:      "rules",
 		untrusted: []string{"hosts[].host", "hosts[].summary[]", "hosts[].coverage[].metric", "hosts[].processes[]", "rules[].host", "rules[].title", "rules[].wording", "rules[].label", "rules[].thresholds", "rules[].evidence[]", "markers[].kind", "markers[].edge", "markers[].host", "markers[].text", "gaps[]"},
@@ -248,6 +264,11 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"host", "findings[].detector", "findings[].kind", "findings[].display", "gaps[].detector", "gaps[].kind", "gaps[].display", "progress[].detector"},
 		stable:    []string{"supported", "state", "complete", "elevated", "findings", "gaps", "progress", "truncated", "note"},
 		hint:      "findings are capped at 200 already: run it again after the cause is fixed",
+	},
+	"glossary_get": {
+		rows:   "terms",
+		stable: []string{"count", "terms"},
+		hint:   "give term to read one word",
 	},
 	"hosts_list": {
 		rows:      "hosts",
@@ -265,7 +286,8 @@ var toolShapes = map[string]shape{
 		rows: "history",
 		untrusted: []string{"title", "history[].kind", "sourceTags[].kind", "sourceTags[].label", "sourceTags[].env", "sourceTags[].portal", "sourceTags[].api", "sourceTags[].classification",
 			"importList[].importer", "importList[].fileName", "importList[].hostLabel", "importList[].tzRule", "importList[].knownGaps[]", "importList[].status", "importList[].reason",
-			"importList[].quality.sourceVersion", "importList[].quality.threshold", "importList[].quality.sampling", "importList[].quality.timezoneRule", "environmentNames[]", "sampler.stopReason"},
+			"importList[].quality.sourceVersion", "importList[].quality.threshold", "importList[].quality.sampling", "importList[].quality.timezoneRule", "environmentNames[]", "sampler.stopReason",
+			"checklistItems[].list", "checklistItems[].text", "checklistItems[].suspect", "theories[].text", "theories[].state", "theories[].notes", "theories[].settlingObservation", "theories[].strongBlockedBy[]"},
 		stable: []string{"recordId", "id", "title", "created", "closed", "bytes", "imports", "ownKey", "keyLocked", "archived", "missing", "untrustedFolder", "envs", "sources", "history", "truncated", "note"},
 		hint:   "the oldest history lines are left out (the newest 100 are kept); the case fields themselves are complete",
 	},
@@ -304,6 +326,11 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "machine", "dir", "files", "total", "truncated", "note"},
 		hint:      "browse a narrower folder",
 	},
+	"audit_get_mongo_versions": {
+		rows:      "servers",
+		untrusted: []string{"servers[].label", "servers[].current.version", "servers[].change.from.version", "servers[].change.to.version", "servers[].change.offer"},
+		stable:    []string{"servers", "waiting", "truncated", "note"},
+	},
 	"update_status": {
 		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
@@ -327,6 +354,18 @@ var toolShapes = map[string]shape{
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note", "paths", "pathsAt"},
 		hint:   "ask for a shorter window",
 	},
+	"blackbox_get_history": {
+		rows:        "timeline",
+		cursorPaged: true,
+		untrusted:   []string{"servers[].host", "servers[].reason", "servers[].coverage[].spans[].reason", "servers[].read.torn[]", "servers[].read.dropped[]", "servers[].read.missing[]", "servers[].read.corrupt[]", "timeline[].server", "timeline[].run", "timeline[].recordId", "timeline[].values"},
+		stable:      []string{"contract", "range", "servers", "timeline", "page", "complete", "timeZone", "note"},
+		hint:        "lower limit, or read the next page with page.nextCursor",
+	},
+	"blackbox_get_happened": {
+		untrusted: []string{"hostName", "screen.verdict", "screen.items[].title", "screen.items[].detail", "screen.health[].value", "screen.latest.counters[].title", "screen.latest.counters[].sentence"},
+		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
+		hint:      "ask for a shorter window",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},
@@ -341,8 +380,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }
@@ -476,6 +515,17 @@ func tooLarge() error {
 // "approximate" is not read: the dashboard sets it on every comparison (latency quantiles are histogram estimates), so it says nothing
 // about this answer; the tool's own interpretation text carries it.
 func isPartial(fields map[string]json.RawMessage) bool {
+	// blackbox_get_history: a server that lost or could not give part of the range says complete false.
+	var histServers []struct {
+		Complete *bool `json:"complete"`
+	}
+	if json.Unmarshal(fields["servers"], &histServers) == nil {
+		for _, s := range histServers {
+			if s.Complete != nil && !*s.Complete {
+				return true
+			}
+		}
+	}
 	var sources []struct {
 		OK *bool `json:"ok"`
 	}

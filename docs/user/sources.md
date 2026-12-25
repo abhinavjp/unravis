@@ -139,6 +139,8 @@ These pictures show the same panel with each version chosen (2019 and 2022). Typ
 ![The grant script for SQL Server 2022 or later, dark](screenshots/P7/p7-grant-script-2022-dark.png)
 ![The grant script for SQL Server 2022 or later, light](screenshots/P7/p7-grant-script-2022-light.png)
 
+The same scripts are available without the window. `unravis connections grant-script sql` prints the SQL Server script (add `--sql-version 2019` for 2019 or earlier, and `--login` and `--database` to fill in the names); `mongo` and `mongo-profiler` print the MongoDB roles script and the profiler guide. `unravis connections access-check NAME` runs Check access on a saved SQL Server connection and says which rights the login has and which it is missing. It signs in with the login the app saved, so you never type a password there. An AI client has the same two as the MCP tools `connections_grant_script` and `connections_check_access`, and Code mode as `unravis.connections_grant_script` and `unravis.connections_check_access`.
+
 ### Read MongoDB
 
 Read MongoDB reads the MongoDB server itself, not the audit logs. The user needs the clusterMonitor role on admin and the read role on the audit database. The panel shows the script for the owner to run in mongosh.
@@ -149,6 +151,24 @@ This is Read MongoDB. With no MongoDB server read it says Cannot test yet and sh
 
 ![Read MongoDB, dark](screenshots/P7/p7-step-8-dark.png)
 ![Read MongoDB, light](screenshots/P7/p7-step-8-light.png)
+
+### MongoDB server versions
+
+Unravis reads MongoDB 4.4 or newer with its main driver, and keeps a separate path for MongoDB 3.4 (which this build cannot use yet; see the known limit below). When it connects to a MongoDB source it reads the server's version from the connection handshake (no command is run on the server, and nothing is changed there) and remembers it, per server, in a sealed file in your own user folder. The file holds the server's version, a short key made from its host names with a secret that only this Unravis install keeps (a keyed hash: never the names themselves, and the key cannot be turned back into a name by trying names) and the connection label you gave, or the word connection and the connection's id when you gave none. A memory written by an earlier test build (before the keyed hash) is upgraded once: its servers are listed under new keys, and each takes its lasting key, with what was remembered about it, at its next connect. It never holds a host, a password or a link.
+
+- **Check connection** and **Add source** on a server this build cannot read say which MongoDB it runs and that nothing was changed, for example "This server runs MongoDB 3.4. Unravis reads MongoDB 4.4 or newer, so it cannot read this server. Nothing was changed on the server." When the version cannot be read the sentence is "This MongoDB server version is not supported. Unravis reads MongoDB 4.4 or newer. Nothing was changed on the server."
+- **When a server's MongoDB changes** (it was upgraded or moved back) so that it needs the other driver path, Unravis does not switch drivers by itself, so the source is not opened. The New connection form shows the change in a box: which MongoDB it was, which it is now, which driver read it and which one the new version needs. **Accept and open** records your decision and opens the source with the driver the new version needs. **Not now** leaves the source closed and the change waiting; it is offered again at the next try and stays in the list below. A change that keeps the same driver path (for example 7.0 to 8.0) is only noted: the source opens, and its row in the Sources list says "MongoDB on {label} changed from 7.0 to 8.0. Unravis reads it the same way as before." A change on a server this build never read is only noted too.
+- **In the Sources list**, each MongoDB audit source shows the MongoDB release it runs and the driver that reads it, for example "MongoDB 8.0, main driver".
+- **After an install or an update**, the saved sources are opened again on start, and the same check runs for each MongoDB source, so a server that changed while Unravis was not running is caught then.
+
+From a command line or an AI client:
+
+    unravis sources mongo-versions list
+    unravis sources mongo-versions accept --key KEY
+
+`list` shows each remembered server (key, label, MongoDB version, driver path, when it was seen) and any change that waits. `accept` takes the key that `list` shows. Accepting with the command does the same as Accept and open in the app; add the source again afterwards. `unravis sources list` shows the MongoDB line of each source too (column MONGODB), with the same-driver notice under the table. Accepting is your decision: an AI client can list the versions (the MCP tool `audit_get_mongo_versions`, read only) but cannot accept a change.
+
+Known limit in this build: the driver the 3.4 path uses needs MongoDB 3.6 or later, so a real MongoDB 3.4 server cannot be read yet (tested against real MongoDB 3.4, 4.2, 4.4, 6.0, 7.0 and 8.0 servers). Check connection, `unravis sources mongo-versions list` and the MCP tool all say that the server runs MongoDB 3.4 and that Unravis reads MongoDB 4.4 or newer. A way to read MongoDB 3.4 again is planned (BL-1239).
 
 ### The profiler guide
 
@@ -214,3 +234,29 @@ The Combinations tab shows what each set of sources can answer, so you know what
 | + Blackbox (web server), and one on the SQL host | adds 9 and the host lane of 5, and SQL host counters | none from missing sources |
 
 The last row of the tab says what the case holds today. Application logs add lines to Step 5 only. A Query Store export is for SQL you cannot connect to. Neither is needed to start.
+
+## Copy logs and recordings from a server (Servers)
+
+**Servers** gets Blackbox recordings and logs from a server onto your PC, so you do not copy files by hand. Unravis connects over SSH to the server that runs the Salt master, shows what is there, and copies the parts you choose. It only reads; it never changes anything on the server. The steps are: Connect, Trust the key, Choose machines, Reach them, See what they have, Copy to your PC and In your timeline.
+
+- **Connect.** Give the **Salt master address** (the name or IP address of the server that runs the Salt master), the port (most servers use 22), your user name and how you sign in: a password, like PuTTY, or a key file your admin gave you. The password or key is sent once, sealed on this PC and never shown again.
+- **Trust the key.** Unravis asks the server for its key without sending your password. Compare the fingerprint with the one your server admin gives you. What good looks like: the fingerprint from your PC and the one from the server are the same. If they differ, stop and tell your admin. If the key changes later, Unravis stops and does not sign in.
+- **Choose machines and reach them.** Pick the machines you want data from. Unravis checks each one: the connection to the main server, the connection to the machine, the permission to read files, and the list of recordings and logs. Unravis only reads folders on the list you allow. When a check needs your admin, **Commands to run** gives the commands that only read, and **Copy a note for your IT admin** copies a message you can send.
+- **Copy to your PC.** Choose the time to copy: **Case window + reference** or **Case window only** when the case has its windows, or the last 24 hours, 3 days or 7 days. While the copy runs, **Current file progress** shows the file being copied and the time chip says how long is left (see [A copy from a server is slow or looks stuck](troubleshooting.md)).
+- **In your timeline.** Recordings are saved in the Blackbox view, where a case can use them as a source, and the copied logs are listed with a button to save each file.
+
+From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`) but cannot start a copy.
+
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The connected sources | `unravis sources list` | `audit_list_sources` |
+| Source detail and coverage | `unravis sources show`, `unravis sources coverage` | `audit_get_source_coverage` |
+| Find on this PC | `unravis sources scan` | `discover_scan` |
+| Host map | `unravis hosts list` | `hosts_list` |
+| MongoDB version notice | `unravis sources mongo-versions list` | `audit_get_mongo_versions` |
+
+A new connection with a password, or a file you pick, is made in the app. `unravis sources import-list` can save many sources that use connections already saved (a dry run unless `--yes`), and no AI tool can do that. Accepting a new MongoDB version is your own decision: `unravis sources mongo-versions accept` has no AI tool.
+
+Of the tools above, an AI host with limited access can use only `audit_list_sources`.

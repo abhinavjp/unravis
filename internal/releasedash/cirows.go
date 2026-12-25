@@ -186,6 +186,9 @@ func (v *ciView) out(row ciRow, agents map[string]localci.Heartbeat) CIRun {
 		}
 		if n := v.staleNote(row.Agent, agents); n != "" {
 			r.Stale, r.Note = true, n
+		} else if !row.claimedAt.IsZero() && v.now.Sub(row.claimedAt) > stuckRunAfter {
+			// No workflow here runs this long: the record says running, but nothing has closed it. It is not work in progress.
+			r.Stuck, r.Note = true, "Stuck record: it has said running for "+ago(v.now.Sub(row.claimedAt))+" with no end recorded. No check runs this long, so this is not work in progress."
 		}
 	}
 	r.Agent = v.rd(r.Agent)

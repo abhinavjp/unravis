@@ -56,12 +56,14 @@ func (r Row) Cell(s Surface) Access {
 }
 
 // The v1 matrix (spec 05-cli, section 3.6). Add a row before the operation exists. The code.* rows of area 04 stay deny except the cells that
-// area has flipped: code.run and code.types are open to the person at the command line (BL-371) and to nobody else; code.replay stays
-// closed until it is built (BL-370).
+// area has flipped: code.run, code.types (BL-371), code.replay and code.verify (BL-370) are open to the person at the command line
+// and to nobody else.
 var matrix = []Row{
 	{Op: "version", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "schema", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "capabilities", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// GAP-50 (BL-1068): the built-in glossary, printed by the command line itself; an AI tool you run yourself reads it with glossary_get.
+	{Op: "glossary", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "sources.list", Tool: "audit_list_sources", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.guide", Tool: "audit_get_guide", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
 	{Op: "audit.compare", Tool: "audit_compare", Gui: Allow, Human: Allow, Auto: Scoped, MCP: Scoped, Sandbox: Deny},
@@ -105,6 +107,16 @@ var matrix = []Row{
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-954 (parity wave 4, GAP-26 and GAP-43): the case writes of the command line ('unravis cases create | close | reopen' and 'unravis import check | run').
+	// They change cases, so they are the command line only (anything that can run it as the person, a shell agent included, can use it; an AI
+	// host reached through MCP or Code Mode cannot): dry run by default, --yes to act, one audit line for the start and one for the finish of each
+	// write, actor "cli". They run on the dashboard handler in this process (clisrv.InternalCase), never on the MCP bridge. The plan-only twin for an
+	// AI tool is cases_plan. No key is ever taken: a case locked with its own key is refused.
+	{Op: "cases.create", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.close", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "cases.reopen", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "import.check", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "import.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-07 (BL-612, BL-953): 'unravis cases lanes' runs the MCP tool cases_lanes on the owner's bridge (the dashboard's own POST /api/cases/{id}/tracing: the lanes of the
 	// Tracing paper with the plain reason a lane is empty). Read only, and the person's own command line only, like cases.list and cases.show.
 	{Op: "cases.lanes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -125,6 +137,11 @@ var matrix = []Row{
 	// GAP-56 (BL-610 OPS-04): the last known update answer and a fresh look at the signed release feed run the tool update_status. Read only: no download, no install.
 	{Op: "update.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "update.check", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-AUD-061 (BL-1027, BL-1028): the MongoDB version memory. The list runs the tool audit_get_mongo_versions (GET /api/mongo-versions, read only).
+	// The accept is the person's own decision (the owner: a prompt only, never a silent switch), so it is never an MCP tool or a Code Mode
+	// function: the command line posts it through the internal door (POST /api/mongo-versions/accept).
+	{Op: "sources.mongoversions", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "sources.mongoversions.accept", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "doctor", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "app.status", Gui: NA, Human: Allow, Auto: Allow, MCP: Deny, Sandbox: Deny},
 	{Op: "app.start", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -142,6 +159,8 @@ var matrix = []Row{
 	// OPS-R2: the two Blackbox verbs of the reader read the recording files of this server and print them; they change nothing.
 	{Op: "ops.blackbox", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.coverage", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.history", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.suspects", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	// OPS-R3: the two case verbs of the reader read the case FILES of the account that runs it (no database, no key, no write) and print them.
 	{Op: "ops.case.list", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.case.show", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
@@ -159,6 +178,7 @@ var matrix = []Row{
 	{Op: "ops.logs.search", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.status", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "ops.diag.bundle", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	{Op: "ops.doctor", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
 	{Op: "logs.list", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.tail", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "logs.search", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -174,7 +194,9 @@ var matrix = []Row{
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.diagnostics", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_diagnostics (GAP-23): the same
 	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
+	{Op: "blackbox.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},     // blackbox_get_history (BL-1211): the same
 	{Op: "blackbox.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_suspects (BL-1178): the same
+	{Op: "blackbox.happened", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_happened (BL-1067): the same
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_coverage (RC R7): the same
 	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},      // blackbox_doctor: read-only this-PC dependency check
 	// BBCK-7: what the recorder can record (blackbox_list_items), what the Blackbox on this PC records for one area (blackbox_get_record) and
@@ -198,6 +220,9 @@ var matrix = []Row{
 	{Op: "blackbox.check.saved", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.forget.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-1070 (GAP-53): the grant script of an audit source (text only) and the access check of a saved SQL Server connection, the same way.
+	{Op: "connections.grantscript", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "connections.access", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "connections.save", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-952: the three read-only Servers tools (servers_list, servers_browse, servers_plan), the same way. The person's own command line
 	// ('unravis servers list | browse | plan') runs that tool code on the owner's bridge; a host grant and an automation profile never
@@ -244,7 +269,8 @@ var matrix = []Row{
 	{Op: "blackbox.disks.set", Gui: Allow, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.run", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "code.types", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
-	{Op: "code.replay", Gui: Deny, Human: Deny, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.replay", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "code.verify", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 }
 
 var byOp = func() map[string]Row {

@@ -74,7 +74,7 @@ async function runMatrixSpec(plan, root) {
 // slowest spec, not the sum. A spec that fails under that load is run again alone once the others are done, and must then pass in full, exactly as before.
 export async function judge(root, { runner = runMatrixSpec } = {}) {
   const read = (file) => { try { return readFileSync(join(root, file), 'utf8'); } catch { return undefined; } };
-  const plans = MATRIX_SPECS.map(file => ({ file, plan: specEvidence({ id: MATRIX_ID, fields: { Test: file } }, read) }));
+  const plans = MATRIX_SPECS.map(file => ({ file, plan: specEvidence({ id: MATRIX_ID, fields: { Test: file }, ownTitles: true }, read) }));
   for (const { file, plan } of plans) {
     if (plan.problem) return { ok: false, message: `Click matrix (${MATRIX_ID}): ${plan.problem}. A release is refused until ${file} exists and has a test with a ${MATRIX_ID} group id.` };
   }

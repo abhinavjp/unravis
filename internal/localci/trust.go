@@ -11,9 +11,9 @@ import (
 type Trust struct {
 	// Run is true when the pull request may run on this PC.
 	Run bool
-	// FromBase is true when the runner definition (workflows, config, protected folders) must come from the
-	// base branch, not from the pull request: the author is not the owner of the base repository.
-	FromBase bool
+	// Untrusted is true when the code is not all the owner's: the run gets caches kept apart from the owner's.
+	// It does not choose the runner definition: that comes from the base branch for every pull request (BL-1180).
+	Untrusted bool
 	// Reason says why the pull request may not run (empty when it may).
 	Reason string
 }
@@ -164,6 +164,7 @@ func TrustedBase(base string, trusted []string) bool {
 // follows it: the pull request was kept off this PC on purpose, so it has no verdict to compare with GitHub's.
 func IsTrustRefusal(reason string) bool {
 	return strings.HasPrefix(reason, "fork pull request:") ||
+		reason == factoryBranchReason ||
 		strings.HasSuffix(reason, "is not in the allow-list of authors who may run code on this PC") ||
 		strings.HasPrefix(reason, "the code is not all the owner's and ") ||
 		strings.HasSuffix(reason, " is not a base branch this PC trusts, so a pull request into it is not run, the owner's included") ||
@@ -174,8 +175,10 @@ func IsTrustRefusal(reason string) bool {
 //
 //   - A pull request whose head branch lives outside the base repository (a fork, or an unknown head owner)
 //     never runs.
-//   - The owner of the base repository runs, with the workflow files of the pull request.
-//   - A collaborator (the allow-list) runs, but the runner definition is read from the base branch.
+//   - The owner of the base repository runs as trusted (the owner's caches).
+//   - A collaborator (the allow-list) runs as untrusted (caches of its own).
+//
+// Whoever it is, RunPR reads the runner definition from the base branch (BL-1180).
 //   - Anybody else never runs.
 func Trusted(prAuthor, headRepoOwner string, collaborators []string, baseRepo string) Trust {
 	owner, _, ok := splitRepo(baseRepo)
@@ -194,7 +197,7 @@ func Trusted(prAuthor, headRepoOwner string, collaborators []string, baseRepo st
 	}
 	for _, c := range collaborators {
 		if strings.EqualFold(strings.TrimSpace(c), author) {
-			return Trust{Run: true, FromBase: true}
+			return Trust{Run: true, Untrusted: true}
 		}
 	}
 	return Trust{Reason: fmt.Sprintf("%s is not in the allow-list of authors who may run code on this PC", author)}

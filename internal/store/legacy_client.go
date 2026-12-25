@@ -4,13 +4,16 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"net"
 	"net/url"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/mongoversion"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/event"
 	mongov1 "go.mongodb.org/mongo-driver/mongo"
@@ -25,13 +28,15 @@ import (
 // maxWireVersion 5. Authentication, certificate, and network errors alone
 // never select or downgrade the driver.
 type adaptiveMongoHandle struct {
-	mu              sync.RWMutex
-	switchMu        sync.Mutex
-	modern          clientHandle
-	legacy          clientHandle
-	uri             string
-	tlsConfig       *tls.Config
-	probeWire       func(context.Context, string, *tls.Config) (int32, error)
+	mu        sync.RWMutex
+	switchMu  sync.Mutex
+	modern    clientHandle
+	legacy    clientHandle
+	uri       string
+	tlsConfig *tls.Config
+	probeWire func(context.Context, string, *tls.Config) (int32, error)
+	// probedWire is the wire version the last capability probe read (0 = none); see serverWire.
+	probedWire      atomic.Int32
 	newLegacyClient func(context.Context, string, *tls.Config) (clientHandle, error)
 }
 
@@ -71,6 +76,33 @@ func usesLegacyMongo(client clientHandle) bool {
 	return ok && legacy.isLegacy()
 }
 
+// serverWire is the maxWireVersion known for the server without asking it again: from the capability probe, else from the modern
+// client's own heartbeats. 0 means not known yet.
+func (a *adaptiveMongoHandle) serverWire() int32 {
+	if w := a.probedWire.Load(); w > 0 {
+		return w
+	}
+	if m, ok := a.modern.(*mongoHandle); ok {
+		return m.wire.load()
+	}
+	return 0
+}
+
+// ServerFacts says which MongoDB generation the server runs and which driver path reads it (BL-1027). It uses the wire version already
+// seen; when none was, it runs the read-only handshake probe once (no login, no command). ok is false when the server did not answer.
+func (a *adaptiveMongoHandle) ServerFacts(ctx context.Context) (mongoversion.Facts, bool) {
+	wire := a.serverWire()
+	if wire == 0 {
+		probed, err := a.probeWire(ctx, a.uri, a.tlsConfig)
+		if err != nil || probed <= 0 {
+			return mongoversion.Facts{}, false
+		}
+		a.probedWire.Store(probed)
+		wire = probed
+	}
+	return mongoversion.FromWire(int(wire)), true
+}
+
 func (a *adaptiveMongoHandle) switchToLegacy(ctx context.Context, original error) error {
 	if a.isLegacy() {
 		return nil
@@ -92,6 +124,9 @@ func (a *adaptiveMongoHandle) switchToLegacy(ctx context.Context, original error
 		return original
 	}
 	wireVersion, err := a.probeWire(ctx, a.uri, a.tlsConfig)
+	if err == nil && wireVersion > 0 {
+		a.probedWire.Store(wireVersion)
+	}
 	if err != nil || wireVersion != 5 {
 		return original
 	}
@@ -194,29 +229,119 @@ func (a *adaptiveMongoHandle) Close(ctx context.Context) error {
 // probeMongoWireVersion uses only the legacy driver's read-only handshake
 // command. Userinfo is stripped; URI query transport options and typed TLS
 // configuration are preserved exactly.
+// wireProbeTimeout bounds one wire version probe: one unauthenticated handshake, never a command.
+const wireProbeTimeout = 10 * time.Second
+
+var errNoWireVersion = errors.New("the MongoDB server did not answer the handshake")
+
+// probeMongoWireVersion reads the server's maxWireVersion from the driver's own handshake (the heartbeat isMaster that every MongoDB
+// answers, logged in or not), with the credentials taken out of the address. It runs no command: a command waits for server selection,
+// and both bundled drivers refuse to select a server older than they support, so a command never answers for exactly the old servers
+// this probe exists to name (BL-1027). Read-only towards the server.
 func probeMongoWireVersion(ctx context.Context, uri string, tlsConfig *tls.Config) (int32, error) {
 	probeURI, err := withoutMongoCredentials(uri)
 	if err != nil {
 		return 0, err
 	}
-	clientOptions := legacyClientOptions(probeURI, tlsConfig).SetMaxPoolSize(1).SetMaxConnIdleTime(0)
+	ctx, cancel := context.WithTimeout(ctx, wireProbeTimeout)
+	defer cancel()
+	seen := make(chan int32, 1)
+	// A heartbeat that failed on every host the address names ends the probe at once with that failure (a closed port, a refused TLS
+	// handshake), instead of waiting out the probe's deadline. A mongodb+srv address names no hosts until it is resolved, so it waits.
+	seeds := seedHosts(probeURI)
+	failed := make(chan error, 1)
+	var failedMu sync.Mutex
+	failedHosts := map[string]bool{}
+	monitor := &event.ServerMonitor{
+		ServerHeartbeatSucceeded: func(e *event.ServerHeartbeatSucceededEvent) {
+			if e == nil || e.Reply.WireVersion == nil {
+				return
+			}
+			select {
+			case seen <- e.Reply.WireVersion.Max:
+			default: // the first answer is enough
+			}
+		},
+		ServerHeartbeatFailed: func(e *event.ServerHeartbeatFailedEvent) {
+			if e == nil || len(seeds) == 0 {
+				return
+			}
+			failedMu.Lock()
+			failedHosts[heartbeatHost(e.ConnectionID)] = true
+			all := true
+			for _, h := range seeds {
+				all = all && failedHosts[h]
+			}
+			failedMu.Unlock()
+			if !all {
+				return
+			}
+			err := e.Failure
+			if err == nil {
+				err = errNoWireVersion
+			}
+			select {
+			case failed <- err:
+			default:
+			}
+		},
+	}
+	clientOptions := legacyClientOptions(probeURI, tlsConfig).SetMaxPoolSize(1).SetMaxConnIdleTime(0).SetServerMonitor(monitor)
 	client, err := mongov1.Connect(ctx, clientOptions)
 	if err != nil {
 		return 0, err
 	}
 	defer func() {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
+		closeCtx, closeCancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer closeCancel()
 		_ = client.Disconnect(closeCtx)
 	}()
-	var response struct {
-		MaxWireVersion int32 `bson:"maxWireVersion"`
-	}
-	err = client.Database("admin").RunCommand(ctx, bson.D{{Key: "isMaster", Value: 1}}).Decode(&response)
-	if err != nil {
+	select {
+	case wire := <-seen:
+		return wire, nil
+	case err := <-failed:
+		select {
+		case wire := <-seen: // a host answered as the last one failed
+			return wire, nil
+		default:
+		}
 		return 0, err
+	case <-ctx.Done():
+		if err := context.Cause(ctx); err != nil && !errors.Is(err, context.DeadlineExceeded) {
+			return 0, err
+		}
+		return 0, errNoWireVersion
 	}
-	return response.MaxWireVersion, nil
+}
+
+// seedHosts is the host list of a mongodb:// address in the driver's spelling (lower case, MongoDB's default port added); none for
+// mongodb+srv, whose hosts are known only once it is resolved.
+// heartbeatHost is the host:port of a heartbeat's connection id, which the driver writes as host:port[-N]. An IPv6 host is
+// [::1]:27017[-3], so only the last "[-" starts the counter.
+func heartbeatHost(connectionID string) string {
+	if i := strings.LastIndex(connectionID, "[-"); i > 0 {
+		connectionID = connectionID[:i]
+	}
+	return strings.ToLower(connectionID)
+}
+
+func seedHosts(uri string) []string {
+	u, err := url.Parse(uri)
+	if err != nil || u.Scheme != "mongodb" {
+		return nil
+	}
+	var out []string
+	for _, h := range strings.Split(strings.ToLower(u.Host), ",") {
+		h = strings.TrimSpace(h)
+		if h == "" {
+			continue
+		}
+		if _, _, err := net.SplitHostPort(h); err != nil {
+			h = net.JoinHostPort(strings.Trim(h, "[]"), "27017")
+		}
+		out = append(out, h)
+	}
+	return out
 }
 
 func withoutMongoCredentials(uri string) (string, error) {
@@ -296,7 +421,7 @@ func (m *legacyMongoHandle) Probe(ctx context.Context, database, collection stri
 		return "", "", err
 	}
 	if !isMongo34(build.Version) {
-		return build.Version, "", errUnsupportedMongoVersion
+		return build.Version, "", unsupportedServer(mongoversion.FromVersion(build.Version, 0))
 	}
 	readProbe := m.client.Database(database).Collection(collection).FindOne(ctx, bson.D{}, optionsv1.FindOne().SetProjection(bson.D{{Key: "_id", Value: 1}}))
 	if err := readProbe.Err(); err != nil {

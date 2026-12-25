@@ -62,6 +62,10 @@ type Heartbeat struct {
 	Status *StatusHealth `json:"status,omitempty"`
 	// FleetID is the opaque id this agent has on the other PCs' screens; empty when claims are off.
 	FleetID string `json:"fleetId,omitempty"`
+	// RefusesFactoryBranches is this running program's own answer to "would you run a factory branch?". The
+	// worker isolation (tools/factory/isolation/isolation.mjs) stays closed until the live agent says no here,
+	// so an agent built before the rule cannot be handed the worker's code.
+	RefusesFactoryBranches bool `json:"refusesFactoryBranches"`
 }
 
 // AgentsDir is where heartbeats and drain marks live.
@@ -80,6 +84,53 @@ func drainPath(stateDir, name string) string {
 	return filepath.Join(AgentsDir(stateDir), name+".drain")
 }
 
+// jsonFileOf is the .json file a name in a state folder stands for, or "". The temp file of writeAtomic
+// (.<name>.json.<8 hex>.tmp) stands for its target: a listing made during the rename can hold only the temp name.
+func jsonFileOf(n string) string {
+	if t, ok := strings.CutSuffix(n, ".tmp"); ok && strings.HasPrefix(t, ".") && len(t) > 10 {
+		n = t[1 : len(t)-9]
+	}
+	if len(n) < 6 || !strings.HasSuffix(n, ".json") || n[0] == '.' {
+		return ""
+	}
+	return n
+}
+
+// replaceTime bounds how long a reader waits for a file that writeAtomic is replacing; an older temp file was left by a crash.
+const replaceTime = 5 * time.Second
+
+// replaceInFlight says whether a recent temp file shows that writeAtomic is replacing the .json file at path.
+func replaceInFlight(path string) bool {
+	ents, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		return false
+	}
+	for _, e := range ents {
+		if e.Name() == filepath.Base(path) || jsonFileOf(e.Name()) != filepath.Base(path) {
+			continue
+		}
+		if info, err := e.Info(); err == nil && time.Since(info.ModTime()) < replaceTime {
+			return true
+		}
+	}
+	return false
+}
+
+// readBeat reads a heartbeat file that was just listed. While the agent renames a new beat over it, Windows refuses the
+// read, or the file does not exist until the rename succeeds. Without the retries a live agent is missing from ReadAgents,
+// and requeueStale takes its running requests for abandoned ones. A file that is really gone costs about 30 ms.
+func readBeat(path string) (b []byte, err error) {
+	deadline := time.Now().Add(replaceTime)
+	for wait := time.Millisecond; ; wait = min(2*wait, 32*time.Millisecond) {
+		again := wait < 32*time.Millisecond || (time.Now().Before(deadline) && replaceInFlight(path)) // asked before the read
+		err = retryFS(func() (e error) { b, e = os.ReadFile(path); return e })                        //nolint:gosec // folder of the store, listing is the point
+		if !errors.Is(err, fs.ErrNotExist) || !again {
+			return b, err
+		}
+		time.Sleep(wait)
+	}
+}
+
 // ReadAgents lists the heartbeat files, by name.
 func ReadAgents(stateDir string) ([]Heartbeat, error) {
 	ents, err := os.ReadDir(AgentsDir(stateDir))
@@ -90,12 +141,14 @@ func ReadAgents(stateDir string) ([]Heartbeat, error) {
 		return nil, err
 	}
 	var out []Heartbeat
+	seen := map[string]bool{}
 	for _, e := range ents {
-		n := e.Name()
-		if e.IsDir() || len(n) < 6 || n[len(n)-5:] != ".json" || n[0] == '.' {
+		n := jsonFileOf(e.Name())
+		if e.IsDir() || n == "" || seen[n] {
 			continue
 		}
-		b, err := os.ReadFile(filepath.Join(AgentsDir(stateDir), n)) //nolint:gosec // folder of the store, listing is the point
+		seen[n] = true
+		b, err := readBeat(filepath.Join(AgentsDir(stateDir), n))
 		if err != nil {
 			continue
 		}
@@ -201,8 +254,10 @@ type Agent struct {
 	MinFree int64
 	// FreeBytes tells the free space of the drive of a folder; nil uses the system's. A test sets it.
 	FreeBytes func(dir string) (int64, error)
-	Now       func() time.Time
-	Log       io.Writer
+	// StorageState is the file in which the PC's cleanup job reports its drives (see judgeStorage). Empty: none.
+	StorageState string
+	Now          func() time.Time
+	Log          io.Writer
 
 	mu             sync.Mutex
 	jobs           map[string]*agentJob
@@ -221,6 +276,8 @@ type Agent struct {
 	trimming       atomic.Bool
 	trimmingRun    atomic.Bool
 	lowDisk        atomic.Bool
+	storageHeld    atomic.Bool
+	storageNote    string // the last reported note; only the claim loop touches it
 	wake           chan struct{}
 	wg             sync.WaitGroup
 	logMu          sync.Mutex
@@ -483,7 +540,7 @@ func (a *Agent) claim(ctx context.Context) {
 		if a.machinePaused() || (a.Paused != nil && a.Paused()) {
 			return
 		}
-		if a.diskIsLow(ctx) {
+		if a.diskIsLow(ctx) || a.storageHold(ctx) {
 			return
 		}
 		r, err := a.Queue.Claim(a.Name, a.Labels)
@@ -682,11 +739,16 @@ func (a *Agent) diskIsLow(ctx context.Context) bool {
 	if a.lowDisk.CompareAndSwap(false, true) {
 		a.logf("low disk: %d MB free on the drive of the store (needs %d MB); claiming nothing until there is room", n>>20, min>>20)
 	}
+	a.trimForRoom(ctx)
+	return true
+}
+
+// trimForRoom cuts the build cache harder, at most every ten minutes, while the agent is waiting for room.
+func (a *Agent) trimForRoom(ctx context.Context) {
 	if now := a.now(); now.Sub(a.lastLowTrim) >= 10*time.Minute {
 		a.lastLowTrim = now
 		a.trimCaches(ctx, now, 4)
 	}
-	return true
 }
 
 // trimCaches cuts the build caches down to the limit (divided by div) in the background: walking tens of thousands
@@ -779,7 +841,7 @@ func (a *Agent) state() string {
 		return "draining"
 	case a.machinePaused() || (a.Paused != nil && a.Paused()):
 		return "paused"
-	case a.lowDisk.Load():
+	case a.lowDisk.Load(), a.storageHeld.Load():
 		return "low-disk"
 	}
 	return "ready"
@@ -792,7 +854,7 @@ func (a *Agent) Snapshot() Heartbeat {
 	pause, holding := ReadPause(a.Dir, a.Name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	hb := Heartbeat{Name: a.Name, PID: os.Getpid(), Slots: a.slots(), Labels: a.Labels, State: st, Started: a.started, LastSeen: a.now(), Jobs: []AgentJob{}, Status: a.Status.Health()}
+	hb := Heartbeat{Name: a.Name, PID: os.Getpid(), Slots: a.slots(), Labels: a.Labels, State: st, Started: a.started, LastSeen: a.now(), Jobs: []AgentJob{}, Status: a.Status.Health(), RefusesFactoryBranches: FactoryBranch("claude/probe-factory")}
 	if a.lastSpecsDisk.IsZero() || a.now().Sub(a.lastSpecsDisk) >= time.Minute {
 		free := a.FreeBytes
 		if free == nil {

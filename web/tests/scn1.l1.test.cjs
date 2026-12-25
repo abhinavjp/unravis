@@ -311,7 +311,7 @@ test('D-A-34: recent connections are read in the demo too and the demo New tab e
   assert.match(state, /recentHistoryError = recentFileDamaged \? '' : 'Recent connections could not be loaded\. You can still test and add a connection\.';/);
   assert.match(state, /if \(!info\?\.demo\) await rememberConnection\(/, 'the demo still saves nothing');
   const drawer = read('src/components/ConnectionsDrawer.svelte');
-  assert.match(drawer, /\{#if !app\.info\?\.demo\}<button class="primary-button" onclick=\{startNewConnection\}>Create a connection<\/button>\{\/if\}/);
+  assert.match(drawer, /\{#if !app\.info\?\.demo\}<button class="primary-button" data-cd-create onclick=\{startNewConnection\}>Create a connection<\/button>\{\/if\}/);
   assert.match(drawer, /\{#if !app\.info\?\.demo\}<div class="recent-card-actions">/);
   assert.match(drawer, /remove=\{\(\) => forgetRecent\(recent\)\} \/><\/div>\{\/if\}<\/article>/);
   assert.match(drawer, /<\/div>\s*\{:else\}\s*<div class="drawer-empty" data-demo-connections><strong>This is the demo<\/strong><p>The demo uses sample data, so new connections cannot be added here\.<\/p><\/div>\s*\{\/if\}\s*<\/div>\s*\{\/if\}\s*<\/Drawer>/);

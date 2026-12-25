@@ -212,5 +212,5 @@ test('W7: the database count comes from the save answer, not from a status field
 });
 
 test('W7: Replace sign-in is off while a call runs', () => {
-  assert.match(src, /<button type="button" class="secondary-button" disabled=\{busy !== ''\} onclick=\{replaceLogin\}>/);
+  assert.match(src, /<button type="button" class="secondary-button" data-mongox-replace disabled=\{busy !== ''\} onclick=\{replaceLogin\}>/);
 });

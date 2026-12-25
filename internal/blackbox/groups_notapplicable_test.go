@@ -1,7 +1,9 @@
 package blackbox
 
 import (
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 )
@@ -272,5 +274,28 @@ func TestSlowFactoryOfAGroupThatIsNotDormantIsStillNamed(t *testing.T) {
 	close(release)
 	if !missingHas(s, "vm: busy") {
 		t.Fatalf("Missing = %v, want \"vm: busy\" for a slow group that is not dormant", s.Missing)
+	}
+}
+
+// BL-1230: a not-applicable group is named in the sample's Absent list (a fixed group name), never in Missing, and the list is omitted from the
+// file when empty so an old reader and an old recording see no change.
+func TestNotApplicableIsNamedInAbsentNotMissing(t *testing.T) {
+	f := &naFactory{answer: notApplicable}
+	c, _ := newNACollector(t, f)
+	s, err := c.Collect(time.Unix(1_000_000, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Missing) != 0 || len(s.Absent) != 1 || s.Absent[0] != "vm" {
+		t.Fatalf("Missing = %v, Absent = %v, want vm only in Absent", s.Missing, s.Absent)
+	}
+	b, _ := json.Marshal(s)
+	if !strings.Contains(string(b), `"absent":["vm"]`) {
+		t.Fatalf("recorded line lacks the absent list: %s", b)
+	}
+	var none Sample
+	nb, _ := json.Marshal(none)
+	if strings.Contains(string(nb), "absent") {
+		t.Fatalf("an empty list must not be written: %s", nb)
 	}
 }

@@ -152,7 +152,7 @@ func TestClientLogValidation(t *testing.T) {
 
 // The batch form is as strict as the single form: an unknown field in an entry or beside "entries", or text after the JSON, is refused
 // and nothing is logged (RV-SEC-5).
-func TestClientLogBatchRefusesUnknownFieldsAndTrailingData(t *testing.T) {
+func TestRVSEC5ClientLogBatchRefusesUnknownFieldsAndTrailingData(t *testing.T) {
 	cases := map[string]string{
 		"unknown field in a batch entry": `{"entries":[{"kind":"nav","screen":"cases","evil":"x"}]}`,
 		"unknown field beside entries":   `{"entries":[{"kind":"nav","screen":"cases"}],"evil":"x"}`,
@@ -180,7 +180,7 @@ func TestClientLogBatchRefusesUnknownFieldsAndTrailingData(t *testing.T) {
 
 // screen, action, code, stage and reqId pass through the log scrubber like the message does. A secret that starts inside the length cap
 // and runs past it must not leave a readable piece behind (RV-SEC-5).
-func TestClientLogScrubsEveryTextField(t *testing.T) {
+func TestRVSEC5ClientLogScrubsEveryTextField(t *testing.T) {
 	var buf bytes.Buffer
 	h := New(&fakeRepository{}, nil, testToken, false, WithLogger(bufLogger(&buf)))
 	const conn = "Server=db1;User Id=sa;Password=Hunter2Secret;"

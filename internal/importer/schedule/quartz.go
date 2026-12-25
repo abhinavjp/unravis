@@ -561,7 +561,7 @@ func (m *Quartz) Parse(ctx context.Context, r io.Reader, opts importer.Options, 
 	)
 	inWindow := func(a, b time.Time) bool {
 		w := opts.Window
-		return (w.From.IsZero() || !b.Before(w.From)) && (w.To.IsZero() || !a.After(w.To))
+		return (w.From.IsZero() || !b.Before(w.From)) && !w.PastEnd(a)
 	}
 	send := func(line int64, kind string, from, to time.Time, dur *float64, sev string, a map[string]string) error {
 		if !inWindow(from, to) {

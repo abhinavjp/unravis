@@ -62,6 +62,11 @@ func WriteSQLLoginFile(root string, s bbsql.StoredLogin) (SQLLoginFile, error) {
 	if err != nil {
 		return SQLLoginFile{}, errors.New("a private folder for the SQL login could not be made")
 	}
+	// Windows ignores the mode bits above, so the folder gets its own permission list before the password goes into it (SWP-1123-1).
+	if err := lockLoginDir(dir); err != nil {
+		_ = os.RemoveAll(dir)
+		return SQLLoginFile{}, errors.New("a private folder for the SQL login could not be made")
+	}
 	path := filepath.Join(dir, "login.json")
 	if err := os.WriteFile(path, data, 0o600); err != nil {
 		_ = os.RemoveAll(dir)
@@ -94,7 +99,9 @@ func SweepSQLLoginFiles(root string) int {
 		if fi, err := os.Lstat(dir); err != nil || !fi.IsDir() || fi.Mode()&(os.ModeSymlink|os.ModeIrregular) != 0 {
 			continue
 		}
-		RemoveSQLLoginFile(SQLLoginFile{Dir: dir, Path: filepath.Join(dir, "login.json")})
+		// Removed, not wiped first: a write by path could follow a folder swapped for a link after the check above (BL-750).
+		// RemoveAll removes a link itself and never what it points to.
+		_ = os.RemoveAll(dir)
 		if _, err := os.Lstat(dir); err != nil {
 			removed++
 		}

@@ -75,10 +75,9 @@ type sqlLogInstance struct {
 	LogPath string // absolute path of its ERRORLOG
 }
 
-// errQuiet is "nothing to report this tick". The collector treats errNotApplicable
-// as "leave no trace", which is right here: a poll every 60 s means most ticks have
-// nothing new, and each of those must not read as a missing group in the sample.
-var errQuiet = errNotApplicable
+// errQuiet is "nothing to report this tick": neither a missing group in the sample nor something this PC does not have. A poll
+// every 60 s means most ticks have nothing new.
+var errQuiet = errNotDue
 
 // errXELUnsupported says the system_health event file reader is not available.
 var errXELUnsupported = errors.New("system_health files not readable")
@@ -97,6 +96,9 @@ type sqlLogCursor struct {
 	Offset  int64
 	Head    [sqlLogHeadBytes]byte
 	HeadLen int
+	// LastT is the latest line time read in this log (UTC): the next poll uses it to tell the two passes of
+	// the repeated hour at the end of daylight saving apart.
+	LastT time.Time
 }
 
 // sqlLogCursors is the whole read position of the group.
@@ -233,7 +235,7 @@ func (g *sqlLogGroup) Collect(now time.Time, dt float64) (any, error) {
 	}
 	g.active.Store(len(g.insts) > 0)
 	if len(g.insts) == 0 {
-		return nil, errQuiet // no SQL Server on this host: stays quiet, looks again later
+		return nil, errNotApplicable // no SQL Server on this host: said as absent, looks again later
 	}
 
 	next := cur.clone()
@@ -384,6 +386,7 @@ func aggregateSQLLog(rows []SQLLogEvent) ([]SQLLogEvent, bool) {
 		}
 		if r.T.After(e.T) {
 			e.T = r.T
+			e.RepeatedHour = r.RepeatedHour
 		}
 	}
 	out := make([]SQLLogEvent, 0, len(by))

@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bl-aud-076",
+  "title": "BL-AUD-076 IIS request log charts",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:97815bb"
+          ],
+          "rev": "97815bb0c53a6136e8b9ddc8875871865169a88e",
+          "at": "2026-12-16T21:07:52.480Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:97815bb"
+          ],
+          "rev": "97815bb0c53a6136e8b9ddc8875871865169a88e",
+          "at": "2026-12-16T21:08:04.192Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:83a4a9d"
+          ],
+          "rev": "83a4a9da8c6e8a5d0112eb52f91af77056a7ab62",
+          "at": "2026-12-17T00:32:11.863Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:83a4a9d"
+          ],
+          "rev": "83a4a9da8c6e8a5d0112eb52f91af77056a7ab62",
+          "at": "2026-12-17T00:32:16.386Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5ef1116"
+          ],
+          "rev": "5ef1116aa3621360ea4b7be6e8f6b54eb2e4de44",
+          "at": "2026-12-17T01:22:28.802Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "fail",
+          "evidence": [
+            "completeness:5ef1116"
+          ],
+          "rev": "5ef1116aa3621360ea4b7be6e8f6b54eb2e4de44",
+          "at": "2026-12-17T01:22:33.839Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T01:22:33.839Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:31:06.601Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-076 IIS request log charts"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:31:06.601Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-076\",\"thread\":null,\"backlog\":[\"BL-AUD-076\"]}"
+    },
+    {
+      "at": "2026-12-16T21:07:52.480Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T21:08:04.192Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:32:11.863Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T00:32:16.386Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T01:22:28.802Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-17T01:22:33.839Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: fail"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-076",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-076"
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import HelpNote from './HelpNote.svelte';
   import { onMount } from 'svelte';
   import { ApiError, api } from '../lib/api';
   import { DAILY_DAY_CHOICES, DEFAULT_DAILY_DAYS, STEP_TEXT, dailyChartRuns, dailyPartialNotice, dailyRows, dailyWarnings, dailyWindow } from '../lib/patterns';
@@ -41,6 +42,7 @@
 <section class="endpoint-daily" aria-labelledby="endpoint-daily-title">
   <div class="daily-head">
     <h3 id="endpoint-daily-title" tabindex="-1" bind:this={heading}>{STEP_TEXT.dailyTitle}: {operation}</h3>
+    <HelpNote id="endpoint-daily" />
     <label class="daily-days">{STEP_TEXT.dailyDays}
       <select bind:value={days}>
         {#each DAILY_DAY_CHOICES as choice (choice)}<option value={String(choice)}>{choice}</option>{/each}

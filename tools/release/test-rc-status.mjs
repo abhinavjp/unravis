@@ -105,3 +105,19 @@ test('a missing base scope makes head checks new', () => {
   const result = validateChecks({base:'base',exe:'fake',gitReader,commitReader:()=>new Map(),runner:()=>true});
   assert.equal(result.results[0].status,'PASS'); assert.equal(result.exitCode,0);
 });
+test('a move under the owner delegation asks no Owner-ack; a designated blocker still does (SCHEDULING-AUTHORITY.md)', async () => {
+  const { OWNER_DELEGATION_ID } = await import('./check-release-scope.mjs');
+  const { exitLines } = await import('./rc-status.mjs');
+  const backlogText = `- [ ] **BL-21** [Must, rc.93] moved; Moved: rc.91 -> rc.92; first reason here; Moved: rc.92 -> rc.93; second reason here; Owner-Delegation: ${OWNER_DELEGATION_ID}
+- [ ] **BL-22** [Must, rc.93] moved; Moved: rc.91 -> rc.92; first reason here; Moved: rc.92 -> rc.93; second reason here; Owner-Delegation: ${OWNER_DELEGATION_ID}; Blocker: true
+- [ ] **BL-23** [Must, rc.93] moved; Moved: rc.91 -> rc.92; first reason here; Moved: rc.92 -> rc.93; second reason here
+- [ ] **BL-24** [Must, rc.93] moved; Moved: rc.91 -> rc.92; first reason here; Moved: rc.92 -> rc.93; second reason here; Owner-Delegation: ${OWNER_DELEGATION_ID}`;
+  const baseText = ['BL-21', 'BL-22', 'BL-23', 'BL-24'].map(id => `- [ ] **${id}** [Must, rc.91] open`).join('\n');
+  const scope = { 'rc.91': { items: [], deferrals: [{ id: 'BL-24', blocker: true }] } };
+  const r = rcStatus({ ...base, backlogText, baseText, scope, preflight: true });
+  const kinds = r.preflight.approvals.map(x => [x.id, x.kind]);
+  assert.ok(!kinds.some(([id]) => id === 'BL-21'), 'delegated, non-blocker: a flag, not an approval');
+  for (const id of ['BL-22', 'BL-23', 'BL-24']) assert.ok(kinds.some(([x, k]) => x === id && k === 'moved twice'), `${id} still needs the owner`);
+  assert.ok(r.items.find(x => x.id === 'BL-21').movedTwice, 'still listed under "Moved twice" for the morning report');
+  assert.deepEqual(exitLines(r), [`Blockers without a commit: ${r.blockersWithoutCommit.join(', ') || 'none'}`, 'Failed checks: none']);
+});

@@ -2,6 +2,7 @@ package statuscards
 
 import (
 	"errors"
+	"strings"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -64,6 +65,26 @@ var adminSteps = map[string][]string{
 // ErrUnknownFix is the answer for a kind or reason that has no script.
 var ErrUnknownFix = errors.New("no fix script for that database")
 
+// ErrBadLogin is the answer for a SQL login name that cannot be written into a script safely (blackbox.SQLGrantScriptFor), or a login given
+// for anything but the SQL Server grant.
+var ErrBadLogin = errors.New("the login name cannot be written into the script")
+
+// FixForLogin is FixFor for a recorder that signs in with the SQL login named login (FID-24): the grant then names that login, as a
+// bracketed identifier, and creates nothing. An empty login is FixFor.
+func FixForLogin(kind, why, login string) (Fix, error) {
+	if login == "" {
+		return FixFor(kind, why)
+	}
+	if kind != KindSQL || (why != "" && why != WhyGrant) {
+		return Fix{}, ErrBadLogin
+	}
+	script, ok := blackbox.SQLGrantScriptFor(login)
+	if !ok {
+		return Fix{}, ErrBadLogin
+	}
+	return Fix{Kind: kind, Why: WhyGrant, Steps: stepsGrant, Script: script}, nil
+}
+
 // FixFor returns the fix help of one database. why is only read for SQL Server ("grant", the default, or "stopped"); the other databases have one script.
 func FixFor(kind, why string) (Fix, error) {
 	switch kind {
@@ -84,6 +105,30 @@ func FixFor(kind, why string) (Fix, error) {
 		}
 	}
 	return Fix{}, ErrUnknownFix
+}
+
+// loginArg is a SQL login as one argument of the command line: bare when it is ASCII letters, digits and _ . @ -, in double quotes when
+// it also has spaces, and the word NAME otherwise. A quote, a backslash (it escapes the closing quote), a dollar, a percent, a leading
+// dash or @ (PowerShell splatting), a non-ASCII letter (a code page can map one to a quote) or a control character would change the
+// command; the login itself is in the status answer's recorder block, sqlLogin.
+func loginArg(login string) string {
+	plain, spaced := login != "", false
+	for _, r := range login {
+		switch {
+		case r == ' ':
+			spaced = true
+		case r == '_' || r == '.' || r == '@' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9'):
+		default:
+			plain = false
+		}
+	}
+	switch {
+	case !plain || strings.HasPrefix(login, "-") || strings.HasPrefix(login, "@") || strings.TrimSpace(login) != login:
+		return "NAME"
+	case spaced:
+		return `"` + login + `"`
+	}
+	return login
 }
 
 // fixCommand is the command line that prints the script of a card, for the card's own "fix" line.

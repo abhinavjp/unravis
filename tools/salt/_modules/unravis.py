@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-15.1"
+_TABLE_REV = "2026-12-23.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -29,14 +29,16 @@ _PATTERNS = {
     "thumbprint": r"[0-9a-fA-F]{40}",
     "utc": r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,3})?Z",
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
+    "collector": r"[A-Za-z][A-Za-z0-9.]{0,63}",
+    "cursor": r"[A-Za-z0-9_-]{1,2048}",
 }
+_MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
     "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
-    "http", "iis", "iisLog", "logs", "memPressure", "memory", "mongo", "mongoOps", "network",
-    "paths", "proc10", "procIO", "procs", "redis",
-    "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.dbOptions", "sqlDmv.health",
+    "http", "httpErr", "iis", "iisLog", "iisSites", "logs", "memPressure", "memory", "mongo", "mongoLog", "mongoOps", "netCore", "network", "paths", "proc10", "procIO", "procs", "redis", "redisLog", "services", "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.cpu", "sqlDmv.dbOptions", "sqlDmv.health", "sqlDmv.jobs",
     "sqlDmv.memory", "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases",
     "sqlDmv.perfLocking", "sqlDmv.perfMemory", "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash",
+    "sqlDmv.queryStore", "sqlDmv.upkeep",
     "sqlHost", "sqlLog", "tcp", "vm", "volumes",
 )
 _MAX_GROUPS = 4
@@ -53,6 +55,18 @@ _READERS = {
     "window_flags": ("--from", "--to"),
     "version": {"argv": ("ops", "version")},
     "coverage": {"argv": ("ops", "coverage"), "window": True},
+    # History (BL-1211): the history.v1 answer of the one local recording. The reader checks the collector names against its own list.
+    "history": {
+        "argv": ("ops", "history"), "window": True, "optional": ("limit", "cursor"),
+        "params": {
+            "collector": ("--collector", "collectors"), "limit": ("--limit", range(1, 5001)),
+            "cursor": ("--cursor", "cursor"),
+        },
+    },
+    # Suspects (BL-1178): the recording of this server lined up by time for an incident window; the reader judges, nothing else runs.
+    "suspects": {
+        "argv": ("ops", "suspects"), "window": True, "max_window_hours": 6, "fixed": _LOG_OUT,
+    },
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
         "params": {
@@ -79,6 +93,8 @@ _READERS = {
         "optional": _LOG_OPTIONAL, "fixed": _LOG_OUT,
     },
     "diag_status": {"argv": ("ops", "diag", "status"), "fixed": _LOG_OUT},
+    # The Blackbox doctor (BL-1100): the reader runs it in its own process; it starts no other program.
+    "doctor": {"argv": ("ops", "doctor"), "fixed": _LOG_OUT},
     "diag_bundle": {
         "argv": ("ops", "diag", "bundle"),
         "params": {"lines_per_log": ("--lines-per-log", range(1, 201))},
@@ -221,7 +237,7 @@ def _value(kind, value):
             return value
         if type(value) is str and value in ("true", "false"):
             return value == "true"
-    elif kind in ("id", "name", "zone"):
+    elif kind in ("id", "name", "zone", "cursor"):
         if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
                 and (kind == "name" or ".." not in value)):
             return value
@@ -249,6 +265,12 @@ def _value(kind, value):
                 value = int(digits)
         if type(value) is int and value in kind:
             return value
+    elif kind == "collectors":
+        names = [value] if type(value) is str else value
+        if (type(names) is list and 1 <= len(names) <= _MAX_COLLECTORS
+                and all(type(name) is str and _re.fullmatch(_PATTERNS["collector"], name) for name in names)
+                and len(set(names)) == len(names)):
+            return list(names)
     elif kind == "groups":
         groups = [value] if type(value) is str else value
         if (type(groups) is list and 1 <= len(groups) <= _MAX_GROUPS
@@ -277,7 +299,7 @@ def _command(name, values, limits):
 
     params = []
     for key, (flag, kind) in reader.get("params", {}).items():
-        if kind == "groups" and key not in values:
+        if kind in ("groups", "collectors") and key not in values:
             continue
         if key in reader.get("optional", ()) and values.get(key) is None:
             continue
@@ -287,7 +309,7 @@ def _command(name, values, limits):
         if kind == "flag":
             if value:
                 params.append(flag)
-        elif kind == "groups":
+        elif kind in ("groups", "collectors"):
             for group in value:
                 params.extend((flag, group))
         elif kind == "text":
@@ -319,7 +341,7 @@ def _command(name, values, limits):
     if validated.get("events") and validated.get("group"):
         raise _Refusal("bad_value")
     if reader.get("window"):
-        hours = limits["max_window_hours"]
+        hours = min(limits["max_window_hours"], reader.get("max_window_hours", limits["max_window_hours"]))
         if reader.get("summary_window_hours") and validated.get("summary"):
             hours = hours * reader["summary_window_hours"] / _LIMITS["max_window_hours"][1]
         window = _window(values, hours)
@@ -1135,6 +1157,16 @@ def coverage(from_utc, to_utc, **kwargs):
 
 
 @_endpoint
+def history(from_utc, to_utc, collector=None, limit=None, cursor=None, **kwargs):
+    """Read what the Blackbox recorded, and what it could not give, within a UTC window."""
+
+
+@_endpoint
+def suspects(from_utc, to_utc, **kwargs):
+    """Line up the recording by time for an incident window of at most 6 hours: each suspect named, ruled out or unknown."""
+
+
+@_endpoint
 def blackbox(from_utc, to_utc, group=None, events=False, summary=False, **kwargs):
     """Read Blackbox recordings within a UTC window."""
 
@@ -1172,6 +1204,11 @@ def diag_status(**kwargs):
 @_endpoint
 def diag_bundle(lines_per_log=None, **kwargs):
     """Read the findings and the newest scrubbed lines of every readable log."""
+
+
+@_endpoint
+def doctor(**kwargs):
+    """Check what the Blackbox recorder on this server needs, and how to fix it."""
 
 
 @_endpoint

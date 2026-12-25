@@ -556,6 +556,40 @@ test('rates and time estimates appear only with usable progress', () => {
   assert.equal(sv.etaText(10, 10, 10), '');
 });
 
+test('BL-AUD-083: a running copy with no speed yet says Estimating time, a stopped or finished one says nothing', () => {
+  const estimating = SV_TEXT.copyEstimating;
+  assert.equal(estimating, 'Estimating time');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, true, estimating), estimating);
+  assert.equal(sv.etaChipText(0, 10_000, Infinity, true, estimating), estimating);
+  assert.equal(sv.etaChipText(0, 23_000, 100, true, estimating), 'about 4 min left');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, false, estimating), '');
+  assert.equal(sv.etaChipText(0, 23_000, 100, false, estimating), 'about 4 min left');
+  assert.equal(sv.etaChipText(10, 10, undefined, true, estimating), '', 'nothing left to copy needs no estimate');
+  assert.equal(sv.etaChipText(0, 0, undefined, true, estimating), '', 'no planned size yet gives no chip');
+});
+
+test('BL-AUD-083 review: a quiet or stuck copy no longer says Estimating time beside Copy may be stuck', () => {
+  const estimating = SV_TEXT.copyEstimating;
+  assert.equal(sv.copyLooksRunning(true, null), true, 'a copy with no age yet is running');
+  assert.equal(sv.copyLooksRunning(true, 29), true, 'under 30 s without news it is still running');
+  assert.equal(sv.copyLooksRunning(true, 30), false, 'quiet from 30 s');
+  assert.equal(sv.copyLooksRunning(true, 200), false, 'stuck');
+  assert.equal(sv.copyLooksRunning(false, null), false, 'no running copy');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 45), estimating), '', 'quiet: no estimate chip');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 200), estimating), '', 'stuck: no estimate chip');
+  assert.equal(sv.etaChipText(0, 10_000, undefined, sv.copyLooksRunning(true, 5), estimating), estimating);
+});
+
+test('BL-AUD-083: the copy step has the help the approved copy-progress prototype shows', () => {
+  assert.equal(SV_TEXT.copySlowHelp, 'Files come through a slow connection to the server. Your files are kept; waiting does not restart anything.');
+  assert.equal(SV_TEXT.copyResumeHelp, 'Files already copied are kept. Only the unfinished file starts again.');
+  const pull = read('src/components/servers/PullStep.svelte');
+  assert.match(pull, /text=\{T\.copySlowHelp\}/, 'the slow note has its help');
+  assert.match(pull, /text=\{T\.copyResumeHelp\}/, 'the resume button has its help when the copy looks stuck');
+  assert.match(read('src/components/servers/CopyProgress.svelte'), /etaChipText\(/, 'the ETA chip uses the shared rule');
+  assert.match(pull, /<CopyProgress\b[^\n]*\brunning=\{copyLooksRunning\(!!current, age\)\}/, 'the copy step tells the progress bar a copy is running and not quiet, or Estimating time shows wrongly or never');
+});
+
 test('the active file list is capped and supports older progress', () => {
   const running = ['a', 'b', 'c', 'd'].map((name) => ({ name, bytes: 5, size: 20 }));
   assert.deepEqual(sv.activeFiles({ active: running }), running.slice(0, 3));
@@ -1076,4 +1110,38 @@ test('one range for all servers drops a single-row plan read still running (WO32
   assert.equal(flow.rows[b].range, '168');
   assert.equal(flow.rows[b].plan, weekPlan);
   assert.equal(flow.rows[b].state, 'ok');
+});
+
+/* ------------------------------------------------ BL-AUD-084: approved wizard prototype wording */
+
+test('BL-AUD-084: the range choices use the approved wizard prototype words', () => {
+  assert.equal(sv.rangeLabel('window'), 'Case window only');
+  assert.equal(sv.rangeLabel('case'), 'Case window + reference');
+  assert.equal(sv.rangeLabel('24'), 'Last 24 hours');
+  assert.equal(sv.rangeLabel('72'), 'Last 3 days');
+  assert.equal(sv.rangeLabel('168'), 'Last 7 days');
+});
+
+test('BL-AUD-084: connect, trust and copy words match the approved wizard prototype', () => {
+  assert.equal(SV_TEXT.fieldHost, 'Salt master address');
+  assert.equal(SV_TEXT.trustPurpose, 'Compare this ID with the one your admin gives you.');
+  assert.equal(SV_TEXT.trustGood, 'The fingerprint from your PC and the one from the server are the same. If they differ, stop and tell your admin.');
+  assert.equal(SV_TEXT.commandsToRun, 'Commands to run');
+  assert.equal(SV_TEXT.copyAdminNote, 'Copy a note for your IT admin');
+  assert.equal(SV_TEXT.copyQuietNote, 'The link is slow, not broken. Wait up to 3 minutes. If nothing arrives, press Resume the copy.');
+  assert.equal(SV_TEXT.copyFileProgress('a.ndjson'), 'Current file progress: a.ndjson');
+  const trust = read('src/components/servers/TrustStep.svelte');
+  assert.match(trust, /purpose=\{T\.trustPurpose\}/, 'the trust step shows the short purpose line');
+  assert.match(trust, /\{T\.trustLead\}/, 'the longer explanation stays on the trust step');
+  for (const step of ['TrustStep', 'PickStep', 'ReachStep']) {
+    const source = read('src/components/servers/' + step + '.svelte');
+    assert.match(source, /copyLabel=\{T\.copyAdminNote\}/, step + ': the admin note has its own copy button words');
+  }
+  assert.match(read('src/components/servers/CommandBlock.svelte'), /aria-label=\{textLabel\}/, 'the command text has an accessible name');
+  assert.match(read('src/components/servers/CopySource.svelte'), /T\.copyFileProgress\(/, 'a copying file bar is named as the current file');
+});
+
+test('BL-AUD-084 review: the labelled command text has a role that may carry a name', () => {
+  // ARIA 1.2 forbids aria-label on a generic element such as a bare <pre>; screen readers may then never read "Commands to run".
+  assert.match(read('src/components/servers/CommandBlock.svelte'), /<pre\b[^>]*\brole="group"[^>]*\baria-label=\{textLabel\}/);
 });

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Clearer Blackbox charts",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The busiest-core and clock figures have plain names, and chart labels are spaced to fit narrow screens."
+    }
+  ]
+}

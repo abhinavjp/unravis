@@ -423,7 +423,7 @@ func simHTTPRows(start, t time.Time, step time.Duration) *blackbox.HTTPGroup {
 			orders.RejectedRequests = f64(float64(5 + (k%5)*5))
 		}
 	}
-	return &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{def, orders, dotted}, ApplicationQueueRequests: f64(0)}
+	return &blackbox.HTTPGroup{Queues: []blackbox.HTTPQueue{def, orders, dotted}, ApplicationQueueRequests: f64(0), BlockedAsyncIORequests: f64(0), BlockedAsyncIORequestsPerSec: f64(0)}
 }
 
 /* ------------------------------------------------------------- the world */
@@ -983,7 +983,7 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 	boxes := []seedBox{
 		{name: "web-a", loc: "http://127.0.0.1:7788", thisPC: true, rec: simRec{
 			Name: "web-a", Start: four, End: now.Add(-5 * time.Second), Now: now, CPU: spike, Busy: "w3wp",
-			Key: "ubk-demo-a-NOT-A-REAL-KEY", SQL: true, IIS: true,
+			Key: "ubk-demo-a-NOT-A-REAL-KEY", SQL: true, SQLExtras: true, IIS: true,
 			// A short hiccup (90 seconds) well before the busy stretch.
 			Skip: [][2]time.Time{{now.Add(-3 * time.Hour), now.Add(-3*time.Hour + 90*time.Second)}},
 			// Things that happened, for the "What happened" view: two crash dumps, a restart and some Windows events.

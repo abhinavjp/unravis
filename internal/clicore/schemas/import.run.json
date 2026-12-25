@@ -1,0 +1,133 @@
+{
+  "operation": "import.run",
+  "description": "Import files into an open case, with the same checks and import job as Add files (apply false only checks). apply true confirms the condition given in notice. A file that is not ready is skipped, not guessed.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "case": {
+        "type": "string",
+        "pattern": "^[a-z2-7]{26}$",
+        "description": "The case id from cases.list"
+      },
+      "path": {
+        "type": "string",
+        "description": "A full path to one file, or to a folder whose files are taken (at most 200)"
+      },
+      "apply": {
+        "type": "boolean",
+        "description": "true does it; false or missing is a dry run that changes nothing"
+      },
+      "computer": {
+        "type": "string",
+        "description": "The computer a file comes from, for files that do not say"
+      },
+      "year": {
+        "type": "integer",
+        "description": "The year of a log that does not write it"
+      },
+      "type": {
+        "type": "string",
+        "description": "The importer id to use when several fit"
+      }
+    },
+    "required": [
+      "case",
+      "path"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "case": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "applied": {
+        "type": "boolean"
+      },
+      "notFiles": {
+        "type": "integer"
+      },
+      "notice": {
+        "type": "string"
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "bytes": {
+              "type": "integer"
+            },
+            "result": {
+              "type": "string",
+              "enum": [
+                "ready",
+                "skipped",
+                "imported",
+                "duplicate",
+                "failed"
+              ]
+            },
+            "verdict": {
+              "type": "string"
+            },
+            "importer": {
+              "type": "string"
+            },
+            "tied": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "string"
+              }
+            },
+            "serverName": {
+              "type": "string"
+            },
+            "why": {
+              "type": "string"
+            },
+            "rows": {
+              "type": "integer"
+            },
+            "rejected": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis import run ge3dgmrtgq4tkmzrha2tomjxgi C:\\logs\\web01 --yes -o json"
+    }
+  ]
+}

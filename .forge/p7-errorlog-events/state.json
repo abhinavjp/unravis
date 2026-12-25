@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "p7-errorlog-events",
+  "title": "BL-1059: SQL ERRORLOG events as discrete rows (blackbox events, MCP, Code Mode)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:994fe38"
+          ],
+          "rev": "994fe38868c665252558aea6412bb9e3e6d266a6",
+          "at": "2026-12-21T21:44:03.436Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:994fe38"
+          ],
+          "rev": "994fe38868c665252558aea6412bb9e3e6d266a6",
+          "at": "2026-12-21T21:44:19.551Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-21T21:44:19.551Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:19:43.523Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1059: SQL ERRORLOG events as discrete rows (blackbox events, MCP, Code Mode)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:19:43.523Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p7-errorlog-events\",\"thread\":null,\"backlog\":[\"BL-1059\"]}"
+    },
+    {
+      "at": "2026-12-21T21:44:03.436Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-21T21:44:19.551Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p7-errorlog-events",
+    "thread": null,
+    "backlog": [
+      "BL-1059"
+    ]
+  }
+}

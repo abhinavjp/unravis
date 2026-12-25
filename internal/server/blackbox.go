@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,6 +24,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/correlate"
 	"api-audit-explorer/internal/discover"
 	"api-audit-explorer/internal/discover/configparse"
 	"api-audit-explorer/internal/investigate"
@@ -154,8 +157,12 @@ type blackboxHub struct {
 	// so trying addresses cannot lock the owner out of the key, and it is tight:
 	// the key is a secret (SEC-FIX-13).
 	reveals connectionTestLimiter
+	// thisPCNames is the budget of "is this typed SQL server this PC" answers; the page asks once per typed name.
+	thisPCNames connectionTestLimiter
 	// setup is the app's own record of the set-up it did (nil when none is kept).
 	setup *bbSetupRecord
+	// factsCache keeps the facts route's answers for a minute per Blackbox and window (SWP-1213-3).
+	factsCache *bbFactsCache
 }
 
 func newBlackboxHub(d BlackboxDeps) *blackboxHub {
@@ -164,7 +171,9 @@ func newBlackboxHub(d BlackboxDeps) *blackboxHub {
 	b.probes.limit = 30
 	b.quietProbes.limit = 12
 	b.reveals.limit = 5
+	b.thisPCNames.limit = 120
 	b.setup = newBBSetupRecord(d.SetupRecordPath, d.SetupProtector)
+	b.factsCache = newBBFactsCache(b.now)
 	return b
 }
 
@@ -260,6 +269,7 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/remove", bbExact("/api/blackbox/this-pc/remove"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRemoveThisPC(w, r) })),
 		bbRoute("/api/blackbox/this-pc/update", bbExact("/api/blackbox/this-pc/update"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbUpdate(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/setup", bbExact("/api/blackbox/this-pc/sql/setup"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLSetup(w, r) })),
+		bbRoute("/api/blackbox/this-pc/sql/this-pc", bbExact("/api/blackbox/this-pc/sql/this-pc"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLThisPC(w, r) })),
 		bbRoute("/api/blackbox/this-pc/sql/login/clear", bbExact("/api/blackbox/this-pc/sql/login/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLClearLogin(w, r) })),
 		bbRoute("/api/blackbox/this-pc/redis/check", bbExact("/api/blackbox/this-pc/redis/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbRedisCheck(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/check", bbExact("/api/blackbox/this-pc/mongo/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoCheck(w, r) })),
@@ -484,6 +494,9 @@ type bbHelpScripts struct {
 	SQL   string `json:"sql"`
 	Redis string `json:"redis"`
 	Mongo string `json:"mongo"`
+	// SQLLogin is the grant for a recorder that signs in with a SQL login (FID-24): blackbox.SQLLoginPlaceholder marks where the window
+	// writes the login, as a bracketed identifier with the same rule as blackbox.SQLGrantScriptFor.
+	SQLLogin string `json:"sqlLogin"`
 }
 
 type bbListAnswer struct {
@@ -766,7 +779,7 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 		pc.Restarting, _ = b.restart.snapshot()
 	}
 	b.markUpdate(&pc, items)
-	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript()}}, maxResponseBytes)
+	writeJSON(w, http.StatusOK, bbListAnswer{Items: items, ThisPC: pc, CanPack: b.deps.Program != nil, HelpScripts: bbHelpScripts{SQL: blackbox.SQLGrantScript, Redis: blackbox.RedisAclScript(), Mongo: blackbox.MongoAclScript(), SQLLogin: blackbox.SQLLoginGrantTemplate}}, maxResponseBytes)
 }
 
 // markUpdate fills the update fields of the this-PC block from the version the
@@ -1430,6 +1443,7 @@ func (h *handler) bbSetKey(w http.ResponseWriter, r *http.Request, id string) {
 		failFromLook(w, l)
 		return
 	}
+	b.factsCache.forget(id) // the answers read with the old key (SWP-1213-3)
 	if err := b.deps.Store.SetKey(id, key); err != nil {
 		bbStoreFailure(w, err)
 		return
@@ -1536,6 +1550,7 @@ func (h *handler) bbRemoveEntry(w http.ResponseWriter, _ *http.Request, id strin
 	if !h.bbReady(w) {
 		return
 	}
+	h.bb.factsCache.forget(id) // its kept facts answers (SWP-1213-3)
 	if err := h.bb.deps.Store.Remove(id); err != nil {
 		bbStoreFailure(w, err)
 		return
@@ -1721,6 +1736,7 @@ func (h *handler) bbInstall(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(serr, bbsaved.ErrDuplicate) {
 			// Already in the list (added by hand before): keep that entry, give it the
 			// key the new install made and mark it as run by this PC.
+			h.bb.factsCache.forget(e.ID) // the answers read with the old key (SWP-1213-3)
 			serr = h.bb.deps.Store.SetKey(e.ID, key)
 			if serr == nil {
 				serr = h.bb.deps.Store.SetThisPC(e.ID, true)
@@ -1978,6 +1994,7 @@ func (h *handler) bbRemoveThisPC(w http.ResponseWriter, r *http.Request) {
 	}
 	ans := bbRemoveAnswer{ServiceRemoved: out.ServiceRemoved, RecordingsDeleted: out.RecordingsDeleted, FilesDeleted: out.FilesDeleted, SQLServiceRemoved: out.SQLServiceRemoved, Note: out.Note}
 	if listed {
+		h.bb.factsCache.forget(entry.ID) // its kept facts answers (SWP-1213-3)
 		if rerr := h.bb.deps.Store.Remove(entry.ID); rerr != nil {
 			if ans.Note != "" {
 				ans.Note += " "
@@ -2071,6 +2088,9 @@ func (w bbWindow) valid() bool {
 	return !w.Start.IsZero() && w.End.After(w.Start) && w.End.Sub(w.Start) <= bbMaxSpan
 }
 
+// validRange is valid without the length limit: only the series read, which reports how far it got, takes any length.
+func (w bbWindow) validRange() bool { return !w.Start.IsZero() && w.End.After(w.Start) }
+
 func (w bbWindow) engine() investigate.Window {
 	return investigate.Window{Start: w.Start.UTC(), End: w.End.UTC()}
 }
@@ -2107,77 +2127,6 @@ type hostRead struct {
 	State  blackbox.StateInfo
 }
 
-func hostSamples(in []blackbox.Sample) []investigate.HostSample {
-	out := make([]investigate.HostSample, 0, len(in))
-	var carried []investigate.HostEvent // events of a skipped round, handed to the next kept sample (each keeps its own time)
-	for _, s := range in {
-		// A round whose host read was slow holds no host reading. Leaving it out lets the host lane see the hole (and call it a gap),
-		// instead of a recording that looks whole and says "the host was quiet" about minutes nobody read.
-		if s.HostSkipped() {
-			carried = append(carried, hostEvents(s)...)
-			continue
-		}
-		hs := investigate.HostSample{T: s.T.UTC()}
-		hs.Events = append(carried, hostEvents(s)...)
-		carried = nil
-		if s.DiskCPU != nil && s.DiskCPU.CPU != nil && s.DiskCPU.CPU.MaxCorePct != nil {
-			v := *s.DiskCPU.CPU.MaxCorePct
-			hs.MaxCorePct = &v
-		}
-		if s.HTTP != nil {
-			for _, p := range s.HTTP.Pools {
-				if p.Recycles == nil || p.Pool == "" {
-					continue // missing stays missing, never 0
-				}
-				if hs.PoolRecycles == nil {
-					hs.PoolRecycles = map[string]float64{}
-				}
-				hs.PoolRecycles[strings.ToLower(p.Pool)] = *p.Recycles
-			}
-		}
-		if s.CPU != nil {
-			v := *s.CPU
-			hs.CPU = &v
-		}
-		if s.DiskMs != nil {
-			v := *s.DiskMs
-			hs.DiskMs = &v
-		}
-		for _, p := range s.Procs {
-			hp := investigate.HostProc{Name: p.Name}
-			if p.CPUPct != nil {
-				v := *p.CPUPct
-				hp.CPUPct = &v
-			}
-			hs.Procs = append(hs.Procs, hp)
-		}
-		out = append(out, hs)
-	}
-	if len(carried) > 0 && len(out) > 0 {
-		last := &out[len(out)-1]
-		last.Events = append(last.Events, carried...)
-	} else if len(carried) > 0 {
-		// Every round was host-skipped: keep the events on a sample with no time and no readings, so they still count (each
-		// event keeps its own time) while the gap check, which reads only sample times, still sees no host reading at all.
-		out = append(out, investigate.HostSample{Events: carried})
-	}
-	return out
-}
-
-// hostEvents is the event-log counts of one sample for the host lane (review R-08): provider name and code from the
-// recorder's fixed table, the id, the count and its time.
-func hostEvents(s blackbox.Sample) []investigate.HostEvent {
-	if s.Events == nil || len(s.Events.Events) == 0 {
-		return nil
-	}
-	out := make([]investigate.HostEvent, 0, len(s.Events.Events))
-	for _, e := range s.Events.Events {
-		out = append(out, investigate.HostEvent{Provider: blackbox.EventProviderName(e.Provider), Code: e.Provider, ID: e.EventID,
-			Count: float64(e.Count), T: e.T.UTC(), StorageDriver: e.Channel == 1 && blackbox.EventProviderIsStorageDriver(e.Provider)})
-	}
-	return out
-}
-
 func addNames(dst []string, src []string) []string {
 	for _, n := range src {
 		dup := false
@@ -2202,21 +2151,44 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 	if err != nil {
 		return hostRead{}, err
 	}
-	hi := investigate.HostInput{Name: rd.Manifest.Name, IntervalSeconds: rd.Manifest.CadenceSeconds(), Samples: hostSamples(kept)}
-	if rd.Manifest.FirstSample != nil {
-		hi.First = rd.Manifest.FirstSample.UTC()
-	}
-	if rd.Manifest.LastSample != nil {
-		hi.Last = rd.Manifest.LastSample.UTC()
-	}
+	hi := correlate.HostInput(rd.Manifest, kept)
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep})
 	return hostRead{Input: hi, Report: rep, State: b.savedState(e, state, rd.Manifest.LastSample)}, nil
+}
+
+// readPacked is readSamples for one window with the samples kept packed, so a
+// long window is not all in memory at once (BL-AUD-075).
+func (b *blackboxHub) readPacked(ctx context.Context, e bbsaved.Entry, w investigate.Window) (blackbox.Reading, *blackbox.PackedSamples, blackbox.ReadReport, error) {
+	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	defer cancel()
+	var none blackbox.ReadReport
+	src, err := b.source(e)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	rd, err := blackbox.ProbeSource(ctx, src, b.now)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	if !w.Valid() {
+		return rd, &blackbox.PackedSamples{}, none, nil
+	}
+	packed, rep, err := blackbox.ReadPacked(ctx, src, rd.Manifest, w.Start, w.End)
+	if err != nil {
+		return blackbox.Reading{}, nil, none, err
+	}
+	return rd, packed, rep, nil
 }
 
 // readSamples is the read under readHost: the samples of the windows, in time
 // order with repeats removed, with the manifest and the report of what could not
 // be read. The charts view uses it too, so both see the same recording.
 func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
+	return b.readSamplesWith(ctx, e, blackbox.ReadOptions{}, windows...)
+}
+
+// readSamplesWith is readSamples that decodes only the sample groups opts names (blackbox.ReadOptions).
+func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts blackbox.ReadOptions, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
@@ -2229,14 +2201,18 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 	}
 	var all []blackbox.Sample
 	var rep blackbox.ReadReport
+	skipped := 0
 	for _, w := range windows {
 		if !w.Valid() {
 			continue
 		}
-		part, r, rerr := blackbox.ReadSamples(ctx, src, rd.Manifest, w.Start, w.End)
+		part, r, rerr := blackbox.ReadSamplesWith(ctx, src, rd.Manifest, w.Start, w.End, opts)
 		if rerr != nil {
 			return blackbox.Reading{}, nil, blackbox.ReadReport{}, rerr
 		}
+		// Lines the read checked but did not keep (opts.Groups) still count as recorded samples. They are not de-duplicated across
+		// windows as kept samples are, so overlapping windows would count a line twice; the facts route passes one window.
+		skipped += r.Samples - len(part)
 		all = append(all, part...)
 		rep.Files += r.Files
 		rep.Torn = addNames(rep.Torn, r.Torn)
@@ -2250,15 +2226,8 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 		rep.OmittedFiles += r.OmittedFiles
 		rep.Limited = rep.Limited || r.Limited
 	}
-	sort.SliceStable(all, func(i, j int) bool { return all[i].T.Before(all[j].T) })
-	kept := all[:0]
-	for i, s := range all {
-		if i > 0 && s.T.Equal(all[i-1].T) && s.Run == all[i-1].Run {
-			continue
-		}
-		kept = append(kept, s)
-	}
-	rep.Samples = len(kept)
+	kept := correlate.SortUnique(all)
+	rep.Samples = len(kept) + skipped
 	return rd, kept, rep, nil
 }
 
@@ -2269,7 +2238,10 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 //
 // extras names the sub-selectors of the SQL extras that were asked for (sqlDmv.memory and so on, already checked); only the samples of
 // those families are kept, the rest are read, checked and dropped.
-func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string) *bbSQLRead {
+//
+// cards also reads the kinds of the five SQL Server cards. Their samples go into Cards and, unless a sub-selector asked for the same kind,
+// not into Samples, so the lines and counts of the answer stay as they were.
+func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string, cards bool) *bbSQLRead {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
@@ -2285,10 +2257,31 @@ func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win b
 			families[f] = true
 		}
 	}
-	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, kinds)
+	read := kinds
+	if cards {
+		read = maps.Clone(kinds)
+		for _, k := range blackbox.SQLCardKinds() {
+			read[k] = true
+		}
+	}
+	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, read)
 	// A read that stopped early (timeout, cancel, key refused, throttled) keeps what was read and says so: the view then
 	// tells the person some points are missing instead of acting as if the server were older.
-	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
+	out := &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
+	if cards {
+		out.Samples = nil
+		for _, s := range ss {
+			card := slices.Contains(blackbox.SQLCardKinds(), s.Kind)
+			if card {
+				out.Cards = append(out.Cards, s)
+			}
+			if !card || kinds[s.Kind] {
+				out.Samples = append(out.Samples, s)
+			}
+		}
+		out.States = blackbox.ReadSQLCheckStates(ctx, src, win.Start, win.End)
+	}
+	return out
 }
 
 func summarize(r blackbox.ReadReport) bbReadSummary {

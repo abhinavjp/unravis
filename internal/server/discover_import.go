@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api-audit-explorer/internal/timewin"
 	"bytes"
 	"context"
 	"crypto/cipher"
@@ -248,11 +249,8 @@ func (h *handler) postDiscoverImports(w http.ResponseWriter, r *http.Request, ra
 // cleanWindow checks a request window: both bounds, UTC, from before to, at most
 // 31 days.
 func cleanWindow(from, to time.Time) (importer.Window, bool) {
-	if from.IsZero() || to.IsZero() {
-		return importer.Window{}, false
-	}
 	from, to = from.UTC(), to.UTC()
-	if !from.Before(to) || to.Sub(from) > maxDiscoverWindow {
+	if timewin.Check(from, to, timewin.Limits{Max: maxDiscoverWindow}) != timewin.OK {
 		return importer.Window{}, false
 	}
 	return importer.Window{From: from, To: to}, true

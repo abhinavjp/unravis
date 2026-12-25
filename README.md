@@ -117,6 +117,16 @@ If a Windows checkout shows those folders as modified only because of line endin
 
 
 
+## Release reconciliation
+
+`node tools/release/reconcile.mjs` reads GitHub (read only, no AI) and writes `snapshot.json` and `report.md`: every merged pull request and direct commit since the previous release tag, open pull requests and their state, check results, the evidence that is valid for the frozen git tree, and what must still be run. The first run freezes the commit; later runs keep it and list newer merges as carried to the next RC (`--refreeze` starts again). Any read it cannot complete exits 2 and writes nothing. Nothing calls it from `Promote-Develop.ps1` yet.
+
+As a work packet step (`tools/factory/watchdog`), set the packet `cwd` to the repository checkout, because the step's script path must be relative to it:
+
+```json
+{ "name": "reconcile", "needs": "machine", "command": ["node", "tools/release/reconcile.mjs"] }
+```
+
 ## Incident patterns and the ledger
 
 The **Patterns** and **Ledger** buttons in the header open two side panels.

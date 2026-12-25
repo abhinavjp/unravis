@@ -535,6 +535,18 @@ export const HOST_CAS_ATTEMPTS = 3;
 
 export function hostConflict(): CaseApiError { return new CaseApiError(HOST_CONFLICT_GUIDANCE, 412, 'hosts-conflict'); }
 
+let hostWriteTail: Promise<unknown> = Promise.resolve();
+
+/** One save of the computer list at a time in this tab: `work` runs after the one before it. A failed save does not block the next. */
+export function queuedHostWrite<T>(work: () => Promise<T>): Promise<T> {
+  const run = hostWriteTail.then(work);
+  hostWriteTail = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+/** Drops the queue (the list was reset): a save still in flight must not hold the next one back. */
+export function resetHostWrites(): void { hostWriteTail = Promise.resolve(); }
+
 /** Re-read and reapply intent, never replay an old replacement. Null entries mean no write is needed. */
 export async function modifyHosts<T>(apply: (entries: HostEntry[]) => { entries: HostEntry[] | null; result: T }, api: HostsApi = { get: () => getHostSnapshot(), put: (entries, tag) => putHostEntries(entries, tag) }): Promise<{ snapshot: HostSnapshot; result: T }> {
   for (let attempt = 0; attempt < HOST_CAS_ATTEMPTS; attempt++) {

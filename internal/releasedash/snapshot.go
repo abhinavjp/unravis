@@ -53,6 +53,11 @@ type Feed struct {
 	Blocked   []string `json:"blocked,omitempty"`
 	Rollout   string   `json:"rollout,omitempty"`
 	Note      string   `json:"note,omitempty"`
+	// For a channel that was not reached: when this program last reached it, and since when it has not (both kept in memory, so
+	// after a restart they count from Watching, the time this program first asked).
+	LastOK    string `json:"lastOk,omitempty"`
+	DownSince string `json:"downSince,omitempty"`
+	Watching  string `json:"watching,omitempty"`
 }
 
 type Source struct {
@@ -101,6 +106,9 @@ type Dash struct {
 	feedAt   time.Time
 	feedErr  string
 	fetchers map[string]*update.Fetcher
+	feedOK   map[string]time.Time // last time each channel answered
+	feedDown map[string]time.Time // first failed check since the last answer
+	watching time.Time            // first feed check of this program
 }
 
 func New(dataDir, statePath string, keys []update.Key) *Dash {
@@ -170,6 +178,9 @@ func (d *Dash) readFeeds(ctx context.Context, force bool) ([]Feed, string) {
 				}
 			}
 		}
+		if ctx.Err() == nil { // a check cut short by the caller says nothing about the feed
+			d.noteFeed(&fd, ch, res.Detail)
+		}
 		out = append(out, fd)
 	}
 	if ctx.Err() != nil { // the caller went away: keep the last answer and ask again next time
@@ -181,6 +192,34 @@ func (d *Dash) readFeeds(ctx context.Context, force bool) ([]Feed, string) {
 	}
 	d.feeds, d.feedErr = out, bad
 	return out, bad
+}
+
+// noteFeed remembers when a channel last answered and since when it has not, so "unknown" says how long it has been unknown.
+// Called with d.mu held.
+func (d *Dash) noteFeed(fd *Feed, ch, detail string) {
+	now := time.Now().UTC()
+	if d.feedOK == nil {
+		d.feedOK, d.feedDown = map[string]time.Time{}, map[string]time.Time{}
+	}
+	if d.watching.IsZero() {
+		d.watching = now
+	}
+	if fd.Status == "ok" {
+		d.feedOK[ch] = now
+		delete(d.feedDown, ch)
+		return
+	}
+	if _, ok := d.feedDown[ch]; !ok {
+		d.feedDown[ch] = now
+	}
+	fd.DownSince = d.feedDown[ch].Format(time.RFC3339)
+	fd.Watching = d.watching.Format(time.RFC3339)
+	if t, ok := d.feedOK[ch]; ok {
+		fd.LastOK = t.Format(time.RFC3339)
+	}
+	if fd.Status == "unreachable" && fd.Detail == "" {
+		fd.Detail = clip(detail)
+	}
 }
 
 // Snapshot gathers everything. Network reads are cached (see GH and FeedGap); local reads happen every call.

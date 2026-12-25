@@ -25,6 +25,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/bbredis"
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
@@ -94,14 +96,31 @@ func CheckLocalTarget(server string) error {
 	if host == "" && instance == "" && lpc {
 		return nil // bare "lpc:" is the local default instance
 	}
+	if ipv6Loopback(host) {
+		return errIPv6ThisPC // lpc: too: connDSN drops the hint and dials TCP
+	}
 	switch strings.ToLower(host) {
-	case ".", "(local)", "localhost", "127.0.0.1", "::1":
+	case ".", "(local)", "localhost", "127.0.0.1":
 		return nil
 	}
 	if ownName(host) {
 		return nil
 	}
 	return &Error{CodeRemoteTarget, "Only the local SQL Server can be monitored."}
+}
+
+// errIPv6ThisPC refuses a typed "::1" before any connection. It was added (SWP-1129-3) while the listener check read the IPv4 table
+// only. Since SWP-1126-2 the check reads the IPv4 and IPv6 tables, so a connection over [::1] can be checked, but a typed "::1"
+// stays refused here (no change of behaviour): "." and "localhost" reach the same SQL Server. Only "localhost" (or "."), when it
+// resolves to ::1, reaches the listener check over IPv6, and is judged there by the same trust rule as an IPv4 connection.
+var errIPv6ThisPC = &Error{CodeRemoteTarget, "The recorder reaches SQL Server on this PC over IPv4 only. Use . or localhost in place of ::1."}
+
+// ipv6Loopback says whether host is the IPv6 loopback in any spelling (::1, 0:0:0:0:0:0:0:1, ::0001). A bracketed "[::1]" is not a
+// SQL Server name, and the shared this-PC table (testdata/this-pc-table.json, which the page follows too) says it is not this PC.
+// An IPv4-mapped address such as ::ffff:127.0.0.1 is IPv4 and is not counted here.
+func ipv6Loopback(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.To4() == nil && ip.IsLoopback()
 }
 
 // thisMachineHost is the one shared "this PC" rule (bbmongo.ThisMachineHost: host name, FQDN, own addresses, localhost; a name is
@@ -123,8 +142,9 @@ func ownName(host string) bool {
 }
 
 // ThisPCServer says whether server (as typed: optional lpc:, host\instance, or host,port / host:port) names SQL Server on this PC.
+// ::1 is this PC too: only the recorder's own connection refuses it (errIPv6ThisPC), the health check's driver can still use it.
 func ThisPCServer(server string) bool {
-	if CheckLocalTarget(server) == nil {
+	if err := CheckLocalTarget(server); err == nil || err == errIPv6ThisPC {
 		return true
 	}
 	s := strings.TrimSpace(server)
@@ -338,8 +358,9 @@ var openDB = sql.OpenDB
 // sets it. A test sets it to a fake database/sql/driver connector so the WHOLE
 // OpenContext path — no-Ping acquisition, per-physical-connection ceiling
 // admission and the cancellable connect watchdog — can be proven without a
-// live server. It receives the same clamped dialer production builds.
-var connectInner func(d mssql.Dialer) driver.Connector
+// live server. It receives the same config and clamped dialer production uses, so
+// a test can prove which database a connection asked for.
+var connectInner func(cfg msdsn.Config, d mssql.Dialer) driver.Connector
 
 // lookupIP is the resolver seam for the loopback dial assert (hosts-file
 // aware, like the driver's own pre-dial resolution).
@@ -402,14 +423,87 @@ func (d loopbackDialer) DialContext(ctx context.Context, network, addr string) (
 		}
 	}
 	var dl net.Dialer
+	start := time.Now()
 	c, err := dl.DialContext(ctx, network, net.JoinHostPort(ips[0].String(), port))
 	if err != nil {
 		return nil, err
+	}
+	// SWP-1129-3: a connection to this PC is checked BEFORE the driver writes its first byte (PRELOGIN, then TLS, then the login).
+	// Any local user may open a port above 1023 while SQL Server is stopped, so a loopback address alone does not say who answers.
+	// Only a TCP connection carries PRELOGIN, TLS and the login. The driver's SQL Browser lookup for a named instance is a UDP
+	// datagram on 1434 that only names a port; the TCP dial to that port is checked here like any other, so the browser query is
+	// left alone (checking it would refuse every named instance: the listener table holds TCP rows only).
+	if isTCP(network) && (!d.remote || thisPCAddress(ips[0])) {
+		if err := checkListener(c, port, start); err != nil {
+			_ = c.Close()
+			return nil, err
+		}
 	}
 	if !d.deadline.IsZero() && d.released != nil {
 		return clampedConn{Conn: c, dialer: d}, nil
 	}
 	return c, nil
+}
+
+// CodeListenerNotTrusted (SWP-1129-3): the program that accepted the connection to SQL Server on this PC could not be confirmed as a
+// Windows service or a service account (or the table, process or service list could not be read), so nothing was sent to it (no PRELOGIN, no TLS, no login, no password).
+const CodeListenerNotTrusted = "listener-not-trusted"
+
+// ListenerNotTrustedText is the plain sentence for CodeListenerNotTrusted.
+const ListenerNotTrustedText = "The recorder could not confirm that the program on the local SQL Server port is a Windows service or runs under a service account, so it sent it nothing."
+
+// isTCP says whether network is a TCP network name as net.Dial takes it.
+func isTCP(network string) bool { return network == "tcp" || network == "tcp4" || network == "tcp6" }
+
+var errListenerNotTrusted = &Error{CodeListenerNotTrusted, ListenerNotTrustedText}
+
+// listenerCheck says whether the program that accepted conn (a TCP connection to port on this PC) may be sent anything. It is the
+// one listener-owner check the Redis and Mongo collectors use (bbredis.ConnTrustedSince: the owner of the server end of THIS
+// connection must run under a service account or be an active Windows service, and be older than its socket and than dialStart;
+// the IPv4 and IPv6 tables are read, and no row or any lookup failure is refused; off Windows nothing is refused). A variable so
+// tests run without Windows.
+var listenerCheck func(conn net.Conn, port int, dialStart time.Time) error = bbredis.ConnTrustedSince
+
+// checkListener runs listenerCheck and turns any refusal into the one fixed error.
+func checkListener(c net.Conn, port string, dialStart time.Time) error {
+	p, err := strconv.Atoi(port)
+	if err != nil || p < 1 || p > 65535 || listenerCheck(c, p, dialStart) != nil {
+		return errListenerNotTrusted
+	}
+	return nil
+}
+
+// ownAddrs lists this PC's interface addresses (both families). A variable so tests can fake it.
+var ownAddrs = func() ([]net.Addr, error) { return net.InterfaceAddrs() }
+
+// thisPCAddress says whether ip is this PC: loopback or one of its own interface addresses, IPv4 or IPv6. A remote target (a stored
+// login with a server name) that resolves to this PC is checked like a local one. If the addresses cannot be listed the answer is
+// "this PC", so the check runs (and refuses what it cannot prove) rather than being skipped.
+//
+// It is deliberately not thisMachineHost: that rule decides whether a typed target is ALLOWED, so it fails closed (an unlistable or
+// IPv6 address is "not this PC" and the target is refused). Here the answer decides whether the listener check is SKIPPED, so the
+// safe side is the opposite: an own IPv6 address or a failed listing must count as this PC, or the check would be skipped.
+func thisPCAddress(ip net.IP) bool {
+	if ip.IsLoopback() {
+		return true
+	}
+	addrs, err := ownAddrs()
+	if err != nil {
+		return true
+	}
+	for _, a := range addrs {
+		var own net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			own = v.IP
+		case *net.IPAddr:
+			own = v.IP
+		}
+		if own != nil && own.Equal(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // clampedConn refuses any deadline later than the absolute connect deadline
@@ -453,7 +547,7 @@ type ceilingConnector struct {
 	cfg msdsn.Config
 	// inner builds the driver connector with the per-connect dialer. Test seam;
 	// nil means the real go-mssqldb connector.
-	inner func(d mssql.Dialer) driver.Connector
+	inner func(cfg msdsn.Config, d mssql.Dialer) driver.Connector
 	// remote replaces the loopback assert with the remote dial rules (a stored
 	// login and a server on another machine).
 	remote bool
@@ -469,13 +563,13 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	d := loopbackDialer{deadline: deadline, released: &atomic.Bool{}, remote: c.remote}
 	inner := c.inner
 	if inner == nil {
-		inner = func(dl mssql.Dialer) driver.Connector {
-			mc := mssql.NewConnectorConfig(c.cfg)
+		inner = func(cfg msdsn.Config, dl mssql.Dialer) driver.Connector {
+			mc := mssql.NewConnectorConfig(cfg)
 			mc.Dialer = dl
 			return mc
 		}
 	}
-	conn, err := connectGuarded(ctx, inner(d))
+	conn, err := connectGuarded(ctx, inner(c.cfg, d))
 	if err != nil {
 		// The clamp stays on: when the watchdog gave up, the driver's attempt is
 		// still running on the dialed socket, and only the clamp makes it die at
@@ -507,6 +601,17 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 	ch := make(chan result, 1)
 	go func() {
 		conn, err := inner.Connect(ctx)
+		// go-mssqldb returns a typed-nil *mssql.Conn inside the driver.Conn interface together with an error, and a non-nil
+		// connection together with an error on its ResetSession path. Neither may reach a caller or the orphan closer below:
+		// Close on the typed nil dereferences nil and kills the recorder process; the other would leak a socket.
+		if err != nil {
+			if !isNilConn(conn) {
+				_ = conn.Close()
+			}
+			conn = nil
+		} else if isNilConn(conn) {
+			conn, err = nil, errors.New("sql driver returned no connection")
+		}
 		ch <- result{conn, err}
 	}()
 	if ctx.Done() == nil {
@@ -518,6 +623,7 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 		return r.conn, r.err
 	case <-ctx.Done():
 		go func() {
+			defer orphanDone()
 			r := <-ch
 			if r.conn != nil {
 				_ = r.conn.Close()
@@ -525,6 +631,18 @@ func connectGuarded(ctx context.Context, inner driver.Connector) (driver.Conn, e
 		}()
 		return nil, ctx.Err()
 	}
+}
+
+// orphanDone runs when an abandoned connect attempt has finished and been cleaned up. A test seam; production does nothing.
+var orphanDone = func() {}
+
+// isNilConn says whether c is nil or an interface holding a nil pointer (the driver's typed nil).
+func isNilConn(c driver.Conn) bool {
+	if c == nil {
+		return true
+	}
+	v := reflect.ValueOf(c)
+	return v.Kind() == reflect.Pointer && v.IsNil()
 }
 
 // guardedConn forwards the driver connection but watches every statement's
@@ -735,6 +853,13 @@ func Open(cfg ConnConfig) (*sql.DB, error) {
 // the approved, tagged ceiling controls. Failures are fixed-code errors; a
 // failed ceiling proof keeps its C8 origin (W9-03).
 func OpenContext(ctx context.Context, cfg ConnConfig) (*sql.DB, error) {
+	return openDatabase(ctx, cfg, "")
+}
+
+// openDatabase is OpenContext with the session's database chosen ("" keeps the login's default). The name is set as a typed field on
+// a copy of the parsed config: it is never put in a DSN, where it could carry a setting of its own. The config was parsed for this
+// connection alone, so its maps and TLS settings are shared with no other connection.
+func openDatabase(ctx context.Context, cfg ConnConfig, database string) (*sql.DB, error) {
 	if err := CheckTarget(cfg); err != nil {
 		return nil, err
 	}
@@ -766,7 +891,11 @@ func OpenContext(ctx context.Context, cfg ConnConfig) (*sql.DB, error) {
 	case <-cctx.Done():
 		return nil, classified(CodeConnectTimeout)
 	}
-	db := openDB(ceilingConnector{cfg: mcfg, inner: connectInner, remote: remoteWithLogin(cfg)})
+	dbcfg := mcfg
+	if database != "" {
+		dbcfg.Database = database
+	}
+	db := openDB(ceilingConnector{cfg: dbcfg, inner: connectInner, remote: remoteWithLogin(cfg)})
 	applyPool(db, pool)
 	// Acquire the physical connection WITHOUT a Ping: Connect runs the ceiling
 	// admission on it, and closing the handle returns it to the idle pool for
@@ -801,6 +930,19 @@ type ConnectFuncContext func(ctx context.Context, cfg ConnConfig) (Queryer, func
 // hands back the send seam with its closer.
 func DefaultConnectContext(ctx context.Context, cfg ConnConfig) (Queryer, func() error, error) {
 	db, err := OpenContext(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return DBQueryer{DB: db}, db.Close, nil
+}
+
+// DefaultConnectDatabase is DefaultConnectContext for a session in the named database (querystore.go): the same dialer, TLS, login and
+// server-level ceiling admission, on a connection of its own that the caller closes.
+func DefaultConnectDatabase(ctx context.Context, cfg ConnConfig, database string) (Queryer, func() error, error) {
+	if !usableDatabaseName(database) {
+		return nil, nil, classified(CodeDatabase)
+	}
+	db, err := openDatabase(ctx, cfg, database)
 	if err != nil {
 		return nil, nil, err
 	}

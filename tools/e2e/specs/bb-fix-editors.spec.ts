@@ -162,7 +162,7 @@ test.afterEach(async ({ page }) => { await page.unrouteAll({ behavior: 'ignoreEr
 // The recorder's answers are stubbed (page.route), because the real approval box is Windows' own. The credential call is held until the test
 // answers it, so every state of the waiting panel can be looked at. The reason words are the server's own (REASONS in web/src/lib/blackboxApproval.ts).
 // Only the MongoDB desktop group and the home-page test carry the item ID in their titles: the release check (tools/completeness) runs the tests
-// named for an ID and stops them after 90 seconds, and all 47 take about 3 minutes. The rest run in every gate through the whole file.
+// named for an ID and stops them after a time limit (SPEC_TIMEOUT_SECONDS), and all 47 take about 3 minutes. The rest run in every gate through the whole file.
 test.describe('The Windows approval step of Start recording', () => {
   const openStatus = openApprovalStatus; // this file has its own openStatus above
   type Kind = 'mongo' | 'redis';

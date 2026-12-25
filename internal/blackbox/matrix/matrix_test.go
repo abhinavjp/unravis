@@ -19,6 +19,7 @@ var update = flag.Bool("update", false, "rewrite docs/blackbox/collection-matrix
 // TestMatrixFile is the file's contract: a change to any registry this package reads shows up as a diff of one
 // generated JSON file. Update it on purpose (go test ./internal/blackbox/matrix -run TestMatrixFile -update) and
 // say why in the PR.
+// BL-1171: the collection matrix is generated and current.
 func TestMatrixFile(t *testing.T) {
 	m, err := Build(Sources{})
 	if err != nil {
@@ -148,8 +149,7 @@ func TestKnownDoorGapsAreListed(t *testing.T) {
 	}
 
 	wantChart := map[string]bool{
-		"extraCounters": true, "facts": true, "mongo": true, "mongoOps": true,
-		"paths": true, "redis": true,
+		"facts": true, "paths": true,
 	}
 	wantMCP := map[string]bool{}
 

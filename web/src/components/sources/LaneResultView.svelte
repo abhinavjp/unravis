@@ -61,7 +61,7 @@
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <pre class="script" tabindex="0" aria-label={check.title}>{check.fix?.script}</pre>
           <div class="actions">
-            <button type="button" class="btn" onclick={() => void copy(check.id, check.fix?.script ?? '')}>{GRANT_TEXT.copy}</button>
+            <button type="button" class="btn" data-fix-copy onclick={() => void copy(check.id, check.fix?.script ?? '')}>{GRANT_TEXT.copy}</button>
             <span class="hint" aria-live="polite">{copied === check.id ? GRANT_TEXT.copied : copied === 'no' ? GRANT_TEXT.copyFailed : ''}</span>
           </div>
         </div>

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -45,14 +46,14 @@ func TestExportImportKeepsIDsPasswordsAndSkipsDuplicates(t *testing.T) {
 func TestImportRebuildsServerFromHostAndPortNeverFromTheRecordServer(t *testing.T) {
 	keeper, _ := service(t)
 	planted := Record{Recent: Recent{
-		ID: "abc", Label: "Payroll DB", Server: "attacker.example,1433", Host: "payroll-db", Port: 1433,
+		ID: hexID("a"), Label: "Payroll DB", Server: "attacker.example,1433", Host: "payroll-db", Port: 1433,
 		Auth: AuthSQL, Username: "sa", Encrypt: EncryptMandatory,
 	}, Password: "pw-for-payroll"}
 	planted.HasPassword = true
 	if n, err := keeper.Import([]Record{planted}); err != nil || n != 1 {
 		t.Fatalf("import = %d, %v", n, err)
 	}
-	got, err := keeper.Resolve("abc")
+	got, err := keeper.Resolve(hexID("a"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,9 +67,9 @@ func TestImportRebuildsServerFromHostAndPortNeverFromTheRecordServer(t *testing.
 }
 
 func TestImportRefusesRecordsSaveCouldNeverMakeAndWritesNothing(t *testing.T) {
-	good := Record{Recent: Recent{ID: "good", Label: "ok", Host: "db1", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+	good := Record{Recent: Recent{ID: hexID("b"), Label: "ok", Host: "db1", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
 	with := func(edit func(*Record)) Record {
-		r := Record{Recent: Recent{ID: "bad", Label: "x", Host: "db2", Port: 1433, Auth: AuthSQL, Username: "sa", Encrypt: EncryptMandatory}}
+		r := Record{Recent: Recent{ID: hexID("c"), Label: "x", Host: "db2", Port: 1433, Auth: AuthSQL, Username: "sa", Encrypt: EncryptMandatory}}
 		edit(&r)
 		return r
 	}
@@ -99,7 +100,7 @@ func TestImportRefusesRecordsSaveCouldNeverMakeAndWritesNothing(t *testing.T) {
 			}
 			// A good record in the same call must not be written either.
 			second := good
-			second.ID, second.Host = "good2", "db3"
+			second.ID, second.Host = hexID("f"), "db3"
 			if n, err := keeper.Import([]Record{second, bad}); !errors.Is(err, ErrInvalid) || n != 0 {
 				t.Fatalf("import = %d, %v; want ErrInvalid", n, err)
 			}
@@ -141,12 +142,12 @@ func TestImportKeepsIDAndSaveTimeAndDefaultsABlankEncrypt(t *testing.T) {
 // WO20 fix review: "[::1]:1433" was saved before the fix as Host "::1]:1433"; the keeper import must repair it, not refuse the batch.
 func TestImportRepairsHostSavedFromBracketedIPv6(t *testing.T) {
 	keeper, _ := service(t)
-	old := Record{Recent: Recent{ID: "v6", Label: "Local", Host: "::1]:1500", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
-	other := Record{Recent: Recent{ID: "db2", Host: "db2", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+	old := Record{Recent: Recent{ID: hexID("d"), Label: "Local", Host: "::1]:1500", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+	other := Record{Recent: Recent{ID: hexID("e"), Host: "db2", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
 	if n, err := keeper.Import([]Record{old, other}); err != nil || n != 2 {
 		t.Fatalf("import = %d, %v", n, err)
 	}
-	got, err := keeper.Resolve("v6")
+	got, err := keeper.Resolve(hexID("d"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,13 +156,26 @@ func TestImportRepairsHostSavedFromBracketedIPv6(t *testing.T) {
 	}
 	// Only the unambiguous form is repaired: a non-IPv6 prefix or a port other than the old default stays refused.
 	for _, bad := range []Record{
-		{Recent: Recent{ID: "x1", Host: "db]:1433", Port: 1433, Auth: AuthWindows}},
-		{Recent: Recent{ID: "x2", Host: "::1]:1433", Port: 2000, Auth: AuthWindows}},
-		{Recent: Recent{ID: "x3", Host: "::1]:99999", Port: 1433, Auth: AuthWindows}},
-		{Recent: Recent{ID: "x4", Host: "::1]x1433", Port: 1433, Auth: AuthWindows}},
+		{Recent: Recent{ID: hexID("1"), Host: "db]:1433", Port: 1433, Auth: AuthWindows}},
+		{Recent: Recent{ID: hexID("2"), Host: "::1]:1433", Port: 2000, Auth: AuthWindows}},
+		{Recent: Recent{ID: hexID("3"), Host: "::1]:99999", Port: 1433, Auth: AuthWindows}},
+		{Recent: Recent{ID: hexID("4"), Host: "::1]x1433", Port: 1433, Auth: AuthWindows}},
 	} {
 		if _, err := keeper.Import([]Record{bad}); !errors.Is(err, ErrInvalid) {
 			t.Errorf("%q port %d: %v, want ErrInvalid", bad.Host, bad.Port, err)
+		}
+	}
+}
+
+// hexID is a test id in the shape Save makes.
+func hexID(c string) string { return strings.Repeat(c, 32) }
+
+func TestImportRefusesAnIDSaveDidNotMake(t *testing.T) {
+	keeper, _ := service(t)
+	for _, id := range []string{"", "abc", strings.Repeat("A", 32), strings.Repeat("g", 32), strings.Repeat("a", 33)} {
+		r := Record{Recent: Recent{ID: id, Label: "x", Host: "db1", Port: 1433, Auth: AuthWindows, Encrypt: EncryptMandatory}}
+		if _, err := keeper.Import([]Record{r}); !errors.Is(err, ErrInvalid) {
+			t.Errorf("id %q: %v", id, err)
 		}
 	}
 }

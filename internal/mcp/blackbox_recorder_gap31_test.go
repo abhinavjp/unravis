@@ -60,3 +60,20 @@ func TestGAP31RecorderFoldersAreCutToTheirLastName(t *testing.T) {
 		}
 	}
 }
+
+// FID-24 parity: the recorder block says how the recorder's SQL service signs in and the login it uses, from a closed set; a word
+// outside the set says nothing, and "none" carries no login.
+func TestFID24RecorderSaysTheSQLSignIn(t *testing.T) {
+	for _, c := range []struct{ signIn, login, wantSignIn, wantLogin string }{
+		{"sql", "blackbox_reader", "sql", "blackbox_reader"},
+		{"windows", `NT SERVICE\UnravisBlackboxSQL`, "windows", `NT SERVICE\UnravisBlackboxSQL`},
+		{"none", "x", "none", ""},
+		{"made-up", "x", "", ""},
+		{"", "", "", ""},
+	} {
+		r := bbRecorderOf(statuscards.ThisPC{Installed: true, SQLSignIn: c.signIn, SQLLogin: c.login})
+		if r.SQLSignIn != c.wantSignIn || r.SQLLogin != c.wantLogin {
+			t.Errorf("%q %q: %q %q", c.signIn, c.login, r.SQLSignIn, r.SQLLogin)
+		}
+	}
+}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"slices"
+	"strconv"
 	"time"
 )
 
@@ -30,4 +31,24 @@ func bbRowsOut(id string, in *bbRowsIn) ([]BlackboxSlowCommand, []BlackboxLatenc
 	}
 	cut := in.Truncated || len(in.SlowCommands) > bbMaxRows || len(in.LatencySpikes) > bbMaxRows || len(in.MongoOperations) > bbMaxRows
 	return slow, spikes, ops, in.Counts, cut
+}
+
+// bbErrorLogKinds are the kind words an ERRORLOG row may carry; anything else reads "other".
+var bbErrorLogKinds = map[string]bool{"error": true, "startup": true, "shutdown": true, "slowio": true, "message": true, "other": true}
+
+// bbErrorLogOut cleans and caps the SQL ERRORLOG rows and gives each a recordId. The server already reduced every word to a fixed set.
+func bbErrorLogOut(id string, in *bbRowsIn) ([]BlackboxErrorLogRow, bool) {
+	if in == nil {
+		return []BlackboxErrorLogRow{}, false
+	}
+	rows := slices.Clone(capSlice(in.ErrorLog, bbMaxRows))
+	for i := range rows {
+		r := &rows[i]
+		r.T, r.Instance, r.Meaning = r.T.UTC(), cleanText(r.Instance), cleanText(r.Meaning)
+		if !bbErrorLogKinds[r.Kind] {
+			r.Kind = "other"
+		}
+		r.RecordID = bbRecID(id, "errorlog", r.T, r.Instance+"/"+r.Kind+"/"+strconv.FormatUint(uint64(r.Number), 10)+"/"+strconv.FormatUint(uint64(r.Severity), 10)+"/"+strconv.FormatUint(uint64(r.State), 10)+"/"+strconv.FormatUint(uint64(r.Database), 10))
+	}
+	return rows, in.Truncated || len(in.ErrorLog) > bbMaxRows
 }

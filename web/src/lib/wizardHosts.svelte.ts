@@ -1,4 +1,4 @@
-import { CaseApiError, getHostSnapshot, getHostEntries, putHostEntries, modifyHosts, hostConflict } from './cases';
+import { CaseApiError, getHostSnapshot, getHostEntries, putHostEntries, modifyHosts, queuedHostWrite, resetHostWrites, hostConflict } from './cases';
 import type { HostEntry, HostsApi } from './cases';
 export type { HostsApi } from './cases';
 import { findListedHost, labelProblem, listedOwnerLabel, zoneNameProblem } from './zoneChoice';
@@ -71,17 +71,6 @@ export function failure(error: unknown): SaveFailure {
 }
 
 /** Local scheduling avoids needless collisions; snapshot CAS, not this per-tab queue, protects shared writes. */
-let writeTail: Promise<unknown> = Promise.resolve();
-
-/** Runs `work` after the save before it has finished. A failed save does not block the next one; the caller still gets its own result. */
-function queued<T>(work: () => Promise<T>): Promise<T> {
-  const run = writeTail.then(work);
-  writeTail = run.then(
-    () => undefined,
-    () => undefined
-  );
-  return run;
-}
 
 /**
  * Adds a computer to the list. The name and zone are checked first, with the server's own rules. `zoneOptional` lets the zone stay empty
@@ -93,7 +82,7 @@ export async function saveHost(label: string, tz: string, zoneOptional: boolean,
   if (labelProblem(name, null) !== '') return { ok: false, reason: 'label' };
   if (!(zoneOptional && zone === '') && zoneNameProblem(zone) !== '') return { ok: false, reason: 'zone' };
   try {
-    return await queued(async () => {
+    return await queuedHostWrite(async () => {
       const saved = await modifyHosts<SaveHostResult>((fresh) => {
         if (labelProblem(name, fresh) === 'taken') {
           const owner = listedOwnerLabel(name, fresh);
@@ -125,7 +114,7 @@ export async function saveHosts(labels: readonly string[], api: HostsApi = realH
     if (!findListedHost(name, wanted.map((label) => ({ label })))) wanted.push(name);
   }
   try {
-    return await queued(async () => {
+    return await queuedHostWrite(async () => {
       const saved = await modifyHosts((fresh) => {
         const added = wanted.filter((name) => labelProblem(name, fresh) !== 'taken');
         return { entries: added.length === 0 ? null : [...fresh, ...added.map((name) => blankEntry(name, ''))], result: null };
@@ -145,10 +134,10 @@ export async function saveHostZone(label: string, tz: string, api: HostsApi = re
   const zone = tz.trim();
   if (zoneNameProblem(zone) !== '') return { ok: false, reason: 'zone' };
   try {
-    return await queued(async () => {
+    return await queuedHostWrite(async () => {
       let originalZone: string | undefined;
       const saved = await modifyHosts<SaveHostResult>((fresh) => {
-        const found = fresh.find((entry) => entry.label === label);
+        const found = findListedHost(label, fresh);
         if (!found) {
           if (originalZone !== undefined) throw hostConflict();
           return { entries: null, result: { ok: false, reason: 'failed' } };
@@ -156,7 +145,7 @@ export async function saveHostZone(label: string, tz: string, api: HostsApi = re
         // Other fields may change; a different concurrent zone must be reviewed.
         if (originalZone !== undefined && found.tz !== originalZone && found.tz !== zone) throw hostConflict();
         originalZone ??= found.tz;
-        return { entries: found.tz === zone ? null : fresh.map((entry) => entry.label === label ? { ...entry, tz: zone } : entry), result: { ok: true, label } };
+        return { entries: found.tz === zone ? null : fresh.map((entry) => entry === found ? { ...entry, tz: zone } : entry), result: { ok: true, label: found.label } };
       }, api);
       hostsView.entries = saved.snapshot.entries;
       hostsView.failed = false;
@@ -174,5 +163,5 @@ export function resetHosts(): void {
   hostsView.failed = false;
   inflight = null;
   // Drop the queue too: a save still in flight after a reset must not hold the next one back.
-  writeTail = Promise.resolve();
+  resetHostWrites();
 }

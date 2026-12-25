@@ -37,19 +37,10 @@ func TestUnlistedOpDenied(t *testing.T) {
 	}
 }
 
-// code.replay is not built (BL-370): it stays closed everywhere.
-func TestCodeReplayIsDeniedEverywhere(t *testing.T) {
-	for _, s := range Surfaces() {
-		if Check("code.replay", s) != Deny {
-			t.Errorf("code.replay on %s: %s", s, Check("code.replay", s))
-		}
-	}
-}
-
-// code.run and code.types (BL-371) are for the person at the command line and nobody else: not the app window (it has its own routes),
+// code.run, code.types (BL-371), code.replay and code.verify (BL-370) are for the person at the command line and nobody else: not the app window (it has its own routes),
 // not an automation profile, not an MCP host, not a script in the sandbox. No grant opens them either.
-func TestCodeRunAndTypesAreHumanCLIOnly(t *testing.T) {
-	for _, op := range []string{"code.run", "code.types"} {
+func TestCodeIsHumanCLIOnly(t *testing.T) {
+	for _, op := range []string{"code.run", "code.types", "code.replay", "code.verify"} {
 		if ok, grant := Gate(op, CLIHuman); !ok || grant {
 			t.Errorf("%s for a person: %v %v", op, ok, grant)
 		}
@@ -159,7 +150,7 @@ var blackboxWriteOps = []string{
 }
 
 // blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
-var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.diagnostics": true, "blackbox.coverage": true, "blackbox.doctor": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "blackbox.disks.get": true, "blackbox.disks.plan": true}
+var blackboxReads = map[string]bool{"blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.happened": true, "blackbox.history": true, "blackbox.diagnostics": true, "blackbox.coverage": true, "blackbox.doctor": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "connections.grantscript": true, "connections.access": true, "blackbox.disks.get": true, "blackbox.disks.plan": true}
 
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
 // the person's own command line only (the unscoped stdio bridge that also serves them is not a column of this matrix, and neither a host
@@ -286,6 +277,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"capabilities":              {n, a, n, n, n},
 		"sources.list":              {a, a, s, s, d},
 		"audit.guide":               {a, a, s, s, d},
+		"glossary":                  {n, a, n, n, n},
 		"audit.compare":             {a, a, s, s, d},
 		"audit.groups":              {a, a, s, s, d},
 		"audit.timeline":            {a, a, s, s, d},
@@ -295,6 +287,11 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"audit.breakdown":           {a, a, s, s, d},
 		"audit.activity":            {a, a, s, s, d},
 		"sources.import":            {d, a, d, d, d},
+		"cases.create":              {d, a, d, d, d},
+		"cases.close":               {d, a, d, d, d},
+		"cases.reopen":              {d, a, d, d, d},
+		"import.check":              {d, a, d, d, d},
+		"import.run":                {d, a, d, d, d},
 		"sources.aireadable.mark":   {d, a, d, d, d},
 		"sources.aireadable.unmark": {d, a, d, d, d},
 		"sources.aireadable.list":   {d, a, d, d, d},
@@ -311,6 +308,8 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"ops.version":               {n, a, n, n, n},
 		"ops.blackbox":              {n, a, n, n, n},
 		"ops.coverage":              {n, a, n, n, n},
+		"ops.history":               {n, a, n, n, n},
+		"ops.suspects":              {n, a, n, n, n},
 		"ops.case.list":             {n, a, n, n, n},
 		"ops.case.show":             {n, a, n, n, n},
 		"ops.case.series":           {n, a, n, n, n},
@@ -322,6 +321,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"ops.logs.search":           {n, a, n, n, n},
 		"ops.diag.status":           {n, a, n, n, n},
 		"ops.diag.bundle":           {n, a, n, n, n},
+		"ops.doctor":                {n, a, n, n, n},
 		"logs.list":                 {n, a, d, d, d},
 		"logs.tail":                 {n, a, d, d, d},
 		"logs.search":               {n, a, d, d, d},
@@ -329,16 +329,21 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"diag.bundle":               {n, a, d, d, d},
 		"code.run":                  {d, a, d, d, d},
 		"code.types":                {d, a, d, d, d},
-		"code.replay":               {d, d, d, d, d},
+		"code.replay":               {d, a, d, d, d},
+		"code.verify":               {d, a, d, d, d},
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.suspects", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "servers.list", "servers.browse", "servers.plan", "servers.test", "servers.audit.verify", "update.status", "update.check", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan"} {
+	for _, op := range []string{"blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.suspects", "blackbox.happened", "blackbox.history", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "connections.grantscript", "connections.access", "servers.list", "servers.browse", "servers.plan", "servers.test", "servers.audit.verify", "update.status", "update.check", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
 		golden[op] = [5]Access{a, d, d, d, d}
 	}
+	// BL-AUD-061: the MongoDB version memory list is a read for the app window and the person's command line; its accept is the person's
+	// command line only (BL-1028: a prompt only, never a silent switch, so no AI tool and no Code mode).
+	golden["sources.mongoversions"] = [5]Access{a, a, d, d, d}
+	golden["sources.mongoversions.accept"] = [5]Access{d, a, d, d, d}
 	// BL-955: the four Servers pull operations are the person's command line only (a pull copies files onto this PC).
 	for _, op := range []string{"servers.pull", "servers.pulls", "servers.pull.status", "servers.pull.discard"} {
 		golden[op] = [5]Access{d, a, d, d, d}
@@ -358,7 +363,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 // opsReadVerbs are the only operations an "ops." row may name: the one-shot reader of a server has read verbs and nothing else. The
 // matrix has no write column, so this is the guard that no ops verb becomes a write: a new ops row must be added here by a person who
 // has read what it does.
-var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true, "ops.live": true, "ops.logs.list": true, "ops.logs.tail": true, "ops.logs.search": true, "ops.diag.status": true, "ops.diag.bundle": true}
+var opsReadVerbs = map[string]bool{"ops.version": true, "ops.blackbox": true, "ops.coverage": true, "ops.history": true, "ops.suspects": true, "ops.case.list": true, "ops.case.show": true, "ops.case.series": true, "ops.case.events": true, "ops.audit": true, "ops.live": true, "ops.logs.list": true, "ops.logs.tail": true, "ops.logs.search": true, "ops.diag.status": true, "ops.diag.bundle": true, "ops.doctor": true}
 
 func TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces(t *testing.T) {
 	found := 0

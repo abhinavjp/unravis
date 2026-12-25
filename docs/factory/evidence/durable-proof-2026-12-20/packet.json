@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "durable-proof-2",
+  "title": "Durable worker proof 2: scratch doc fix, interrupted",
+  "lane": "enablement",
+  "cwd": "C:\\Users\\Abhinav\\AppData\\Local\\Temp\\claude\\s\\987923893482\\scratchpad\\durable-proof\\work",
+  "steps": [
+    {
+      "name": "edit",
+      "needs": "ai",
+      "resume": true,
+      "timeoutMinutes": 10,
+      "heartbeatMs": 5000,
+      "prompt": "Do these three things in order, one tool call each. 1) In docs/factory/proof/durable-worker-proof-2.md replace \"Teh runner\" with \"The runner\" using the Edit tool. 2) Run the Bash command: sleep 30 . 3) In the same file replace \"recieve\" with \"receive\" using the Edit tool. Change nothing else. Then reply DONE."
+    },
+    {
+      "name": "check",
+      "needs": "machine",
+      "command": [
+        "node",
+        ".factory-proof/check-2.cjs"
+      ]
+    },
+    {
+      "name": "commit",
+      "needs": "machine",
+      "mutates": true,
+      "command": [
+        "git",
+        "commit",
+        "-am",
+        "docs: fix two typos in durable worker proof note 2"
+      ]
+    }
+  ]
+}

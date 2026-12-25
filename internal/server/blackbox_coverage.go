@@ -87,11 +87,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 	}
 	clockAhead := rd.Manifest.LastSample != nil && coverage.ClockAhead(*rd.Manifest.LastSample, now)
 	for i, s := range spans {
-		times, truncated, unread := bbCoverageTimes(ctx, src, rd.Manifest, s.From, s.To)
-		res := coverage.JudgeWindow(coverage.WindowInput{
-			From: s.From, To: s.To, Now: now, Earliest: earliest, IntervalSeconds: rd.Manifest.CadenceSeconds(),
-			Times: times, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
-		})
+		res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, s, now, clockAhead)
 		if i == 0 {
 			ans.Investigation = &res
 			continue
@@ -104,11 +100,43 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
 }
 
+// bbJudgeCoverageSpan reads one span of the recording and judges it, as the Coverage window answers it: the record times of each kind
+// (bbCoverageTimes, by coverage.SampleKinds) judged by coverage.JudgeWindow.
+func bbJudgeCoverageSpan(ctx context.Context, src blackbox.Source, m blackbox.Manifest, s coverage.Span, now time.Time, clockAhead bool) coverage.WindowResult {
+	times, truncated, unread := bbCoverageTimes(ctx, src, m, s.From, s.To)
+	return coverage.JudgeWindow(coverage.WindowInput{
+		From: s.From, To: s.To, Now: now, Earliest: m.FirstSample, IntervalSeconds: m.CadenceSeconds(),
+		Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
+		SampleTimes: times.Samples, Failed: times.Failed, Absent: times.Absent, Removed: bbRemovedSpans(m),
+	})
+}
+
 // bbCoverageTimes collects, for [from, to), the record times of each kind of data. truncated is true when any part of the
 // sample files could not be read and unread names a kind whose own files could not be, so a missing minute there reads
 // "cannot tell" and never "not recorded".
-func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manifest, from, to time.Time) (times map[string][]int64, truncated bool, unread map[string]bool) {
-	times, unread = map[string][]int64{}, map[string]bool{}
+// bbCoverageRecorded is what one read of [from, to) found: the record times per kind, the time of every sample (the recorder was running), and
+// per kind the times of samples that named its group in Missing (it was tried and failed).
+type bbCoverageRecorded struct {
+	Kinds   map[string][]int64
+	Samples []int64
+	Failed  map[string][]int64
+	// Absent is, per kind, the times of samples whose absent list names its group (not applicable on this PC).
+	Absent map[string][]int64
+}
+
+// bbRemovedSpans is the manifest's ledger of removed hours as coverage spans.
+func bbRemovedSpans(m blackbox.Manifest) []coverage.Span {
+	out := make([]coverage.Span, 0, len(m.Removed))
+	for _, r := range m.Removed {
+		out = append(out, coverage.Span{From: r.From.UTC(), To: r.To.UTC()})
+	}
+	return out
+}
+
+func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manifest, from, to time.Time) (rec bbCoverageRecorded, truncated bool, unread map[string]bool) {
+	times, unread := map[string][]int64{}, map[string]bool{}
+	rec.Kinds, rec.Failed, rec.Absent = times, map[string][]int64{}, map[string][]int64{}
+	rec.Samples = []int64{}
 	add := func(kind string, t time.Time) { times[kind] = append(times[kind], t.UnixMilli()) }
 	for start := from; start.Before(to); start = start.Add(bbCoverageChunk) {
 		end := start.Add(bbCoverageChunk)
@@ -120,20 +148,22 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 			truncated = true
 		}
 		for _, s := range samples {
-			if !s.HostSkipped() {
-				add(coverage.TypeHost, s.T)
+			rec.Samples = append(rec.Samples, s.T.UnixMilli())
+			for _, w := range s.Missing {
+				if kind, ok := coverage.MissingKind(w); ok {
+					rec.Failed[kind] = append(rec.Failed[kind], s.T.UnixMilli())
+				}
 			}
-			if len(s.Procs) > 0 {
-				add(coverage.TypeProcesses, s.T)
+			for _, w := range s.Absent {
+				if kind, ok := coverage.AbsentKind(w); ok {
+					rec.Absent[kind] = append(rec.Absent[kind], s.T.UnixMilli())
+				}
 			}
-			if s.Events != nil || s.Dumps != nil {
-				add(coverage.TypeEvents, s.T)
+			for _, kind := range coverage.FailedKinds(&s) {
+				rec.Failed[kind] = append(rec.Failed[kind], s.T.UnixMilli())
 			}
-			if s.IISLog != nil {
-				add(coverage.TypeIISLog, s.T)
-			}
-			if s.HTTP != nil {
-				add(coverage.TypeQueue, s.T)
+			for _, kind := range coverage.SampleKinds(&s) {
+				add(kind, s.T)
 			}
 		}
 		// SQL is what the SQL service read from the server itself. The host's own SQL counters are not a record that SQL was read.
@@ -145,8 +175,8 @@ func bbCoverageTimes(ctx context.Context, src blackbox.Source, m blackbox.Manife
 			add(coverage.TypeSQL, s.T)
 		}
 		if ctx.Err() != nil {
-			return times, true, unread
+			return rec, true, unread
 		}
 	}
-	return times, truncated, unread
+	return rec, truncated, unread
 }

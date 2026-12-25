@@ -622,7 +622,7 @@ func TestSpansStayUTCAcrossALocalDSTChange(t *testing.T) {
 	for i := 0; i < 21; i++ {
 		h.add(pdh("web-a", start.Add(time.Duration(i)*time.Minute), "Processor", "_Total", "% Processor Time", 40, "percent-host"))
 	}
-	w := importer.Window{From: start, To: start.Add(20 * time.Minute)}
+	w := importer.Window{From: start, To: start.Add(21 * time.Minute)} // half open: the sample at minute 20 needs the end one cadence later
 	x := h.catalogue(w)
 	ss := x.Series(resource.HostCPU, resource.Filter{})
 	if len(ss) != 1 || len(ss[0].Samples) != 21 {

@@ -1,0 +1,170 @@
+{
+  "schema": 1,
+  "item": "bl-aud-075-stream",
+  "title": "Blackbox week chart: build the series one hourly file at a time, peak heap halved (BL-AUD-075)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f067c63"
+          ],
+          "rev": "f067c6353b0eef8c31661a48d4938fe1f7a143e8",
+          "at": "2026-12-20T15:27:00.208Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f067c63"
+          ],
+          "rev": "f067c6353b0eef8c31661a48d4938fe1f7a143e8",
+          "at": "2026-12-20T15:27:08.539Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1dd2bd0"
+          ],
+          "rev": "1dd2bd0147a53c36655279932175abbc8c96c7d0",
+          "at": "2026-12-20T15:35:29.613Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1dd2bd0"
+          ],
+          "rev": "1dd2bd0147a53c36655279932175abbc8c96c7d0",
+          "at": "2026-12-20T15:35:37.769Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-20T15:35:37.769Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-20T15:19:44.285Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Blackbox week chart: build the series one hourly file at a time, peak heap halved (BL-AUD-075)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-20T15:19:44.285Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl-aud-075-stream\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-20T15:27:00.208Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-20T15:27:08.539Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-20T15:35:29.613Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-20T15:35:37.769Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl-aud-075-stream",
+    "thread": null,
+    "backlog": []
+  }
+}

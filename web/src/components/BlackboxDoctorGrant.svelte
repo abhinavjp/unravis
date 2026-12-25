@@ -51,7 +51,7 @@
   .dc-grant :global(.dc-cmd code) { font-size: 12px; line-height: 1.5; }
   .dc-see { margin: 0; font-size: 13px; color: var(--text-2); }
   .dc-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .dc-err { padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
+  .dc-err { padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
   .dc-link { border: 0; background: transparent; padding: 4px 2px; min-height: 32px; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-size: 13px; }
   .dc-script { font-family: var(--mono); font-size: 12px; width: 100%; box-sizing: border-box; resize: vertical; background: var(--surface); color: var(--text); border: 1px solid var(--control-line); padding: 8px; border-radius: var(--radius-sm); }
 </style>

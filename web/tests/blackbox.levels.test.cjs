@@ -93,10 +93,14 @@ test('BL1018 levels: an older recorder is judged only when it answered with a li
 test('BL1018 levels: whole settings carry the level, an explicit top10 included (the route keeps the saved level when the key is absent), and the route never writes the default', () => {
   const settings = { collectors: {}, counters: { extra: [] }, logPaths: [], intervalSeconds: 15, record: { processes: true, logsCatalogue: true, copyLogsOnSnapshot: false } };
   const fields = { every: 15, folders: '', counters: '' };
-  const withLevel = cap.settingsWithCapture(settings, saved('top50'), fields);
+  const withLevel = cap.settingsWithCapture(catalog, settings, saved('top50'), fields);
   assert.equal(withLevel.record.processScope, 'top50');
-  const plain = cap.settingsWithCapture(settings, saved('top10'), fields);
+  const plain = cap.settingsWithCapture(catalog, settings, saved('top10'), fields);
   assert.equal(plain.record.processScope, 'top10');
+  // The collectors come from the catalog's rows: unticking IIS request logs writes web.iislog off and leaves the others absent (on).
+  const noIis = saved('top10', ['processes', 'logsCatalogue', 'facts', 'paths']);
+  assert.equal(noIis.ticks.iisLog, false);
+  assert.deepEqual(cap.settingsWithCapture(catalog, settings, noIis, fields).collectors, { 'web.iislog': { on: false } });
 });
 
 test('BL1018 levels: every sentence on the screen is plain: under 22 words, no MCP or Code mode', () => {

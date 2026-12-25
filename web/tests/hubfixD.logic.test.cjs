@@ -150,7 +150,7 @@ test('F35: the three restored kinds exist, are labelled and send no importer', (
     assert.equal(kinds.isExtraKind(id), true);
   }
   assert.equal(kinds.isPanelKind(''), false, 'the blank choice (Do not use) is not a kind');
-  assert.equal(kinds.FILE_KIND_IDS.length, 8, 'the eight real kinds are unchanged');
+  assert.equal(kinds.FILE_KIND_IDS.length, 9, 'the real kinds: the eight of F35 and the Redis server log (BL-CF-02)');
 });
 
 test('F35: a restored kind needs no computer and has no time-zone rule', () => {

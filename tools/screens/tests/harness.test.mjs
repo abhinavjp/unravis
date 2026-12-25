@@ -253,7 +253,11 @@ test('run-screens.ps1 without a build says to build first and leaves nothing beh
   const root = mkdtempSync(join(tmpdir(), 'unravis-nobuild-'));
   try {
     mkdirSync(join(root, 'tools', 'screens'), { recursive: true });
-    cpSync(script, join(root, 'tools', 'screens', 'run-screens.ps1'));
+    // Own lock name: a screenshot run going on elsewhere on this computer must not decide this test.
+    const copy = join(root, 'tools', 'screens', 'run-screens.ps1');
+    const text = readFileSync(script, 'utf8');
+    assert.match(text, /Local\\UnravisScreenshotRun/);
+    writeFileSync(copy, text.replace('Local\\UnravisScreenshotRun', `Local\\UnravisScreenshotRunTest${process.pid}`));
     const before = leftovers();
     const run = powershell([join(root, 'tools', 'screens', 'run-screens.ps1')]);
     assert.equal(run.status, 2, run.stdout + run.stderr);

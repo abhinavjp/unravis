@@ -810,7 +810,7 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
         $gText = [regex]::Match($go, '(?s)const grantScript = `(.*?)`').Groups[1].Value
         # The plain part of the grant lives in internal/blackbox/sqlgrant_text.go (grant.go joins it with the rest), so read both.
         $plainGo = Join-Path $repoTop 'internal\blackbox\sqlgrant_text.go'
-        if ((Test-Path -LiteralPath $plainGo) -and $go.Contains('const grantScript = blackbox.SQLGrantScript +')) {
+        if ((Test-Path -LiteralPath $plainGo) -and ($go -match '(?:const|var) grantScript = blackbox\.SQLGrantScript \+')) {
             $gText = [regex]::Match((Get-Content -LiteralPath $plainGo -Raw), '(?s)const SQLGrantScript = `(.*?)`').Groups[1].Value + $gText
         }
         $rText = [regex]::Match($go, '(?s)const revokeScript = `(.*?)`').Groups[1].Value
@@ -868,8 +868,11 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
     # Run the real recipe logic against a fake connection (no SQL Server is contacted), in a child process.
     $harness = Join-Path $tmp 'SqlHarness.ps1'
     $harnessText = @'
-param([string]$RecipePath, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none')
+param([string]$RecipePath, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none', [string]$Service = 'none')
 $ErrorActionPreference = 'Stop'
+# The revoke recipe reads the recorder service. Never read this PC's real one: the result would depend on what is installed here.
+$global:ServiceV = $Service
+function Get-Service { param($Name, $ErrorAction) if ($global:ServiceV -ne 'none') { New-Object psobject -Property @{ Status = $global:ServiceV } } }
 $global:Log = New-Object System.Collections.ArrayList
 $global:MajorV = $Major; $global:HaveV = $Have; $global:FailV = [bool]$FailOpen
 # What the fake server says the login holds: right:state pairs, and server roles. 'auto' = exactly the allowed set for that version.
@@ -902,11 +905,11 @@ $out = & ([scriptblock]::Create(($lines -join "`n")))
 "LOG: " + ($global:Log -join ' || ')
 '@
     Set-Content -LiteralPath $harness -Value $harnessText -Encoding ASCII
-    function Invoke-SqlHarness([string]$Mode, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none') {
+    function Invoke-SqlHarness([string]$Mode, [string]$Major, [int]$Have, [switch]$FailOpen, [string]$Perms = 'auto', [string]$Roles = 'none', [string]$Service = 'none') {
         $rp = Join-Path $tmp "recipe-$Mode.ps1"; Set-Content -LiteralPath $rp -Value (Get-EmbeddedScript (New-SqlGrantCommand $Mode).Cmd) -Encoding ASCII
         $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         try {
-            $ha = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $harness, '-RecipePath', $rp, '-Major', $Major, '-Have', [string]$Have, '-Perms', $Perms, '-Roles', $Roles)
+            $ha = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $harness, '-RecipePath', $rp, '-Major', $Major, '-Have', [string]$Have, '-Perms', $Perms, '-Roles', $Roles, '-Service', $Service)
             if ($FailOpen) { $ha += '-FailOpen' }
             $o = & $ps @ha 2>&1 | ForEach-Object { "$_" } | Out-String; $code = $LASTEXITCODE
         } finally { $ErrorActionPreference = $prev }
@@ -945,6 +948,8 @@ $out = & ([scriptblock]::Create(($lines -join "`n")))
     Check 'recipe revoke on SQL 2019 uses VIEW SERVER STATE' ($h.Code -eq 0 -and $h.Log -eq ($script:SqlRevoke2019 -join ' || '))
     $h = Invoke-SqlHarness 'revoke' '16' 0
     Check 'recipe revoke with no login does nothing' ($h.Code -eq 0 -and $h.Log -eq '' -and $h.Out.Contains('login-was-present=False'))
+    $h = Invoke-SqlHarness 'revoke' '16' 1 -Service 'Running'
+    Check 'recipe revoke refuses while the service runs and sends no SQL' ($h.Code -eq 1 -and $h.Out.Contains('REVOKE-FAILED') -and $h.Out.Contains('not stopped') -and $h.Log -eq '')
 
     # End to end through the script (dry run and a fake SSH boundary). The settings file is rewritten per case.
     $sqlTarget = $updateTarget

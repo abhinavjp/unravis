@@ -59,7 +59,7 @@
   </div>
   <footer>
     <span class="hint">{BBL_TEXT.pickerFoot(chosen.length, MAX_LANES)}</span>
-    <button type="button" class="primary-button" onclick={onClose}>{BBL_TEXT.pickerDone}</button>
+    <button type="button" class="primary-button" data-bbl-picker-done onclick={onClose}>{BBL_TEXT.pickerDone}</button>
   </footer>
 </dialog>
 

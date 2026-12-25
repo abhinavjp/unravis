@@ -3,6 +3,12 @@ import { MINUTE } from './signals.mjs';
 export const problemClasses = new Set([
   'stalled', 'disconnected', 'limit-reset-due', 'hub-stalled-job', 'hub-unreachable', 'task-overdue',
   'interrupted-release', 'release-needs-person',
+  // BL-1212: dependency probes, work packets and durable jobs.
+  'dependency-down', 'packet-escalated',
+  // Installed watchdog files differ from the runtime (develop): a repair episode (Unravis-WatchdogRefresh), not only a report.
+  'hash-drift', 'release-stalled', 'packet-waiting-ai', 'packet-waiting-owner', 'packet-blocked', 'job-interrupted',
+  // BL-1342: the one-minute pulse, which watches this watchdog, stopped looking.
+  'pulse-quiet',
 ]);
 export const iso = (time) => new Date(time).toISOString();
 
