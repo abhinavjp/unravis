@@ -4454,28 +4454,7 @@
    "at": "2026-12-25",
    "note": "Declared at the rc.105 freeze by tools/release/rc-roll.mjs: no owner-approved item; unfinished items were carried forward (deferrals)."
   },
-  "items": [
-   {
-    "id": "BL-1350",
-    "title": "Doctor no longer calls a PC without SQL Server failing",
-    "owner": "Urgent bugs and recorder reliability",
-    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcMRNNKybadNkbqre8jdK2Je",
-    "approvedWords": "Prioritise urgent bugs, security, recorder reliability",
-    "markers": [
-     "No SQL Server is installed on this PC"
-    ]
-   },
-   {
-    "id": "BL-1353",
-    "title": "A nearly full drive keeps the recording history when deleting it cannot help",
-    "owner": "Urgent bugs and recorder reliability",
-    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2fMfUg8ixA56TbYXE9RSdK",
-    "approvedWords": "Keep them, just pause",
-    "markers": [
-     "deleting old recordings would not free enough"
-    ]
-   }
-  ],
+  "items": [],
   "deferrals": [
    {
     "id": "BL-1141",
@@ -5082,7 +5061,44 @@
     "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
     "to": "rc.106",
     "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1350",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.106",
+    "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
+   },
+   {
+    "id": "BL-1353",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.106",
+    "reason": "from rc.105: rolled at the rc.105 freeze on 2026-12-25, not merged then"
    }
   ]
+ },
+ "rc.106": {
+  "items": [
+   {
+    "id": "BL-1350",
+    "title": "Doctor no longer calls a PC without SQL Server failing",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcMRNNKybadNkbqre8jdK2Je",
+    "approvedWords": "Prioritise urgent bugs, security, recorder reliability",
+    "markers": [
+     "No SQL Server is installed on this PC"
+    ]
+   },
+   {
+    "id": "BL-1353",
+    "title": "A nearly full drive keeps the recording history when deleting it cannot help",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2fMfUg8ixA56TbYXE9RSdK",
+    "approvedWords": "Keep them, just pause",
+    "markers": [
+     "deleting old recordings would not free enough"
+    ]
+   }
+  ],
+  "deferrals": []
  }
 }
