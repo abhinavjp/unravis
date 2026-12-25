@@ -442,3 +442,15 @@ func TestManyCaseArmsAreJudgedAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// BL-1211: a statement full of branch words is judged in one pass, so it cannot stall the recorder. 64 KiB took over 6 s before.
+func TestBL1211BranchWordsStayFast(t *testing.T) {
+	for _, word := range []string{"ELSE ", "BEGIN ", "THEN @a = "} {
+		in := strings.Repeat(word, 64*1024/len(word))
+		start := time.Now()
+		Scrub(in, MaxMaxChars)
+		if took := time.Since(start); took > time.Second {
+			t.Errorf("Scrub of 64 KiB of %q took %v", word, took)
+		}
+	}
+}

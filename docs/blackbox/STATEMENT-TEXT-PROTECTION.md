@@ -101,3 +101,7 @@ A security review of those `internal/querytext` changes found three blockers: th
 - A statement is judged in one pass. The time doubled with each `BEGIN`, `ELSE`, `THEN`, `TRY` or `CATCH`. Test: `TestBL1211ManyBranchesAreLinear`.
 - Text with a hex value continued over a line (a backslash at the end of the line) is withheld whole. The first fix judged it joined and unjoined but kept the joined text, and a further review found that joining also hides the start of a word from the masking (`0x1\` then `AccountKey=...` kept the key). Withholding is stricter than `develop`, which kept such a text. Test: `TestBL1211HexContinuationHidesNoWord`.
 - `TestBL1211NeverLooserThanBefore` compares random statements with the older judgement: none that it withheld is released.
+
+### Third review of the scrubber, 25 December 2026
+
+An independent review of the branch after the merge with `develop` (BL-1304, BL-1306): no door serves statement text, and no input was found where the scrubber releases what `develop` withholds or masks (3 million random inputs). One finding, fixed: judging each piece after `BEGIN`, `ELSE`, `THEN`, `TRY` or `CATCH` by itself made a 64 KiB statement take seconds. The one-pass judgement covers every such piece (checked on 5 million random token lists), so the piece-by-piece pass is removed. Test: `TestBL1211BranchWordsStayFast`. The open findings per door above still block enabling a door.
