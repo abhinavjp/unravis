@@ -432,6 +432,13 @@ func run(args []string, getenv func(string) string) error {
 		}
 		defer removeLocator()
 	}
+	if interactive {
+		group, closeChannel := openCommandChannel(f, getenv, served, token, cancel, codeBroker)
+		if group != nil {
+			stopServers = append(stopServers, group)
+		}
+		defer closeChannel()
+	}
 	afterServing(cancel)
 
 	if pipeMode {

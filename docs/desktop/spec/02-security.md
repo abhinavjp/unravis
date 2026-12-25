@@ -20,6 +20,7 @@ Does not own (we only set rules for them):
 - Updater, installer, Authenticode (BL-312), WebView2 install: area 06. Key Keeper protocol: unchanged.
 - Code-mode sandbox: area 04. Perf budgets: area 07. Test harness and `windows-2025` job layout: area 08.
 - Browser mode loopback: stays as is.
+- Browser mode command line (BL-1352, owner 25 Dec 2026, "Yes, same user only"): on Windows the browser copy also opens the two secured pipes and writes the locator, with the command line route only (no MCP, hello or shutdown route), and only when it holds the owner lease.
 
 What the code says today (differences from the report):
 - `internal/server/server.go:218` already sends a CSP with `style-src 'unsafe-inline'`, `img-src data:`, `font-src data:`. Browser mode keeps it. The desktop CSP is stricter and separate.
