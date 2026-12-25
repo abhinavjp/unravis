@@ -2,6 +2,28 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.104",
+      "date": "2026-12-25",
+      "headline": "Charts shows SQL Server backups, checks and jobs",
+      "highlights": [
+        {
+          "label": "Blackbox charts",
+          "text": "Five new cards show SQL Server processor share, backups, consistency checks, Agent jobs and the slowest query plans, and say why a reading is missing."
+        }
+      ],
+      "changes": [
+        "Draft chart design for the new SQL Server readings (prototype, awaiting approval)",
+        "factory: start closed-loop",
+        "factory: sync gates for closed-loop",
+        "Screen check: keep the demo's data folder from being swept mid-run, and say when the demo stopped answering",
+        "Screen check: a run whose demo stopped answering is broken off (exit 2) and retried, with the reason in the report",
+        "Screen check: automatic runs write their pictures to the data drive, and a clean run drops them",
+        "Screen check: drop pictures only from older clean runs; the newest keeps its own",
+        "Remote Salt test: read the grant text when grant.go declares it with var",
+        "Roll rc.104 scope forward: 101 unfinished item(s) to rc.105"
+      ]
+    },
+    {
       "version": "0.1.0-rc.103",
       "date": "2026-12-24",
       "headline": "Slow cache commands now show up",
