@@ -24,7 +24,7 @@ test('SD-01: a window with no facts says so and Escape closes only this pop-up',
   await expect(statusDialog(page)).toBeVisible();
 });
 
-test('SD-02: current setup comes first, changes below it page through', async ({ page }) => {
+test('SD-02 BL-1325: current setup comes first, changes below it page through', async ({ page }) => {
   await page.route('**/api/blackbox/*/facts', (route) => route.fulfill({ json: { missing: false, facts: { readings: 24, latest, changes, changesMore: 0 } } }));
   const dialog = await openDetails(page);
   await expect(dialog.getByRole('heading', { level: 3 })).toHaveText(['Current setup', 'What changed']);
