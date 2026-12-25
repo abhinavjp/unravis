@@ -15,6 +15,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[a-z0-9][a-z0-9-]*$')][string]$Slug,
     [Parameter(Mandatory)][string]$OutDir,
     [Parameter(Mandatory)][string]$CacheDir,
+    [string]$Baseline,
     [string]$NodeDir = 'D:\Scratch\node-dl\x\node-v22.23.5-win-x64',
     [string]$GoDir = 'D:\Scratch\go1.27.5\go\bin'
 )
@@ -50,6 +51,7 @@ try {
     if (-not $ready.Ok -or -not $ready.Exe) { throw "the demo program could not be built: $($ready.Message)" }
     $env:PRECHECK_PLAYWRIGHT = Join-Path $workTree 'tools\uiaudit\node_modules\playwright'
 
+    $reuse = if ($Baseline) { @('--baseline', $Baseline) } else { @() }
     Push-Location $workTree
     try {
         $hs = Join-Path (Split-Path $workTree) 'homestretch.exe'
@@ -63,7 +65,7 @@ try {
         do {
             node $check wait-release
             if ($LASTEXITCODE -ne 0) { throw 'a release still runs' }
-            node tools/ci/heavy-slot.mjs --hs $hs --what "screen check $Slug" --caller $PID -- node $check when-free -- tools/prototypes/fidelity-gate.mjs --gate $Slug --built-exe $ready.Exe --out $OutDir --cache $CacheDir
+            node tools/ci/heavy-slot.mjs --hs $hs --what "screen check $Slug" --caller $PID -- node $check when-free -- tools/prototypes/fidelity-gate.mjs --gate $Slug --built-exe $ready.Exe --out $OutDir --cache $CacheDir @reuse
             $gate = $LASTEXITCODE
             if ($gate -eq 75) { Write-CheckLine 'a release started first; the slot was given back' }
         } while ($gate -eq 75)
