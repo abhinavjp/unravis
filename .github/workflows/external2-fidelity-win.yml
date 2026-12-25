@@ -32,6 +32,10 @@ on:
         description: 'true: capture again what did not pass, then wait for reviews/<run>.json on external2/evidence and review in this job'
         required: false
         default: ''
+      resume:
+        description: 'run id of an interrupted capture (hold empty) whose journal of clean states this capture continues'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -61,7 +65,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           WANT: ${{ inputs.capture }}
         run: |
-          if [ "$EVENT" = workflow_dispatch ]; then run=$([ "$WANT" = true ] && echo true || echo false)
+          if [ "$EVENT" = workflow_dispatch ]; then run=$([ "$WANT" = true ] && node -p "(require('./external2/fidelity-ci-win.json').capture || []).includes('${{ matrix.gate }}')" || echo false)
           else run="$(node -p "(require('./external2/fidelity-ci-win.json').capture || []).includes('${{ matrix.gate }}')")"; fi
           echo "run=$run" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -113,9 +117,16 @@ jobs:
           path: ${{ runner.temp }}\out\${{ matrix.gate }}
           key: fidelity-out-win-${{ matrix.gate }}-${{ inputs.baseline }}
           fail-on-cache-miss: true
+      - name: Restore an interrupted capture to continue (its journal keeps the clean states)
+        if: ${{ steps.want.outputs.run == 'true' && inputs.resume != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\out\${{ matrix.gate }}
+          key: fidelity-out-win-${{ matrix.gate }}-${{ inputs.resume }}
+          fail-on-cache-miss: true
       - name: Run the fidelity gate
         if: ${{ steps.want.outputs.run == 'true' }}
-        timeout-minutes: 240
+        timeout-minutes: 330
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
           BASELINE: ${{ inputs.baseline }}
