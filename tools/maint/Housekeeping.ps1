@@ -461,6 +461,13 @@ function Register-HousekeepingTask {
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName $script:HkTask -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StorageGuard.ps1') -Destination (Join-Path $dir 'StorageGuard.ps1') -Force
+    # Every 5 minutes: free-space watch, forecast and safe cleanup (writes storage-state.json).
+    $guardArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'StorageGuard.ps1'))
+    $guardAction = New-HiddenTaskAction -Task 'storage-guard' -Exe $pwsh -ArgumentList $guardArgs -Launcher $launcher
+    $guardTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+    $guardSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -MultipleInstances IgnoreNew -Hidden
+    Register-ScheduledTask -TaskName 'Unravis-StorageGuard' -Action $guardAction -Trigger $guardTrigger -Settings $guardSettings -Force | Out-Null
     Unregister-ScheduledTask -TaskName 'Unravis-CleanScratch' -Confirm:$false -ErrorAction SilentlyContinue
     Write-Host "registered '$($script:HkTask)' (hourly, user level), scripts copied to $dir, repository $RepoFolder"
 }
@@ -477,7 +484,7 @@ if ($MyInvocation.InvocationName -ne '.') {
             if ($refusal) { Write-Host $refusal; exit 1 }
         }
         if ($Install) { . (Join-Path $PSScriptRoot 'Clean-Scratch.ps1'); Register-HousekeepingTask -RepoFolder (Get-RepoFolder -Explicit $Repo -Dir $dir); exit 0 }
-        if ($Uninstall) { Unregister-ScheduledTask -TaskName $script:HkTask -Confirm:$false -ErrorAction SilentlyContinue; Write-Host 'task removed'; exit 0 }
+        if ($Uninstall) { Unregister-ScheduledTask -TaskName $script:HkTask, 'Unravis-StorageGuard' -Confirm:$false -ErrorAction SilentlyContinue; Write-Host 'task removed'; exit 0 }
 
         # Throttle first: one timestamp read, before anything slow (process list, git).
         $stateFile = Join-Path $dir 'housekeeping.state'
