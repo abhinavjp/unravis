@@ -243,7 +243,7 @@ ul { padding: 0; list-style: none; }
     <button type="button" id="thbtn" aria-pressed="false">Light</button>
     <button type="button" id="notebtn" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <p class="exb"><strong>Example data,</strong> <span>no real server.</span></p>
+  <p class="exb"><strong>Example data</strong> <span>only.</span></p>
   <div class="proto-note" id="pnote" hidden>
     <p>Service names, states and stop codes follow the recorder's own rules. No server was read; every time is invented.</p>
     <p>Owner decisions used: lane look A (one coloured bar per service, state written in it); BL-1008 D-1 to D-5 A.</p>
@@ -362,8 +362,9 @@ const SETS = {
 const DOORS = [['Command line', 'unravis blackbox series --group services'], ['AI tools (MCP)', 'blackbox_get_series'], ['Code mode', 'unravis.blackbox_get_series']];
 const ADD_CMD = 'unravis-blackbox config set services.watch add <name>';
 const NOTE = {
-  notFound: (l) => 'Added, not found on this server: ' + l.join(', ') + '.',
-  leftOut: (l) => 'Left out because more than 16 matched: ' + l.join(', ') + '.'
+  /* Round 2 m5 and m4: say what it was added to; left-out names use the plain names of the rows (the Windows names stay in the CLI). */
+  notFound: (l) => 'Added to the watch list, but not on this server: ' + l.join(', ') + '.',
+  leftOut: (l) => 'Left out because more than 16 matched: ' + l.map((n) => label(n)).join(', ') + '.'
 };
 
 /* ---------- data: segments and changes from the modelled events ---------- */
@@ -381,7 +382,7 @@ function buildSvc(def, setGap) {
     if (s !== null && (s !== last || e.x.restart)) {
       const c = { t: e.t, from: last, s, restart: !!e.x.restart };
       if (s === 1 && e.x.exit !== undefined) c.exit = e.x.exit;
-      if (c.restart) restarts += 1;
+      if (c.restart) { restarts += 1; const st = changes.filter((x) => x.s === 1).pop(); if (st && c.from !== c.s) c.down = e.t - st.t; }
       changes.push(c);
     }
     if (s !== null) last = s;
@@ -434,7 +435,11 @@ const CODE = {
   3: 'An error: a file or folder the service needs was not found.',
   1067: 'An error: the program ended unexpectedly, as in a crash.'
 };
-const codeShort = (x) => x === 0 ? 'Stop code 0: stopped on purpose, not a crash.' : 'Stop code ' + x + ': an error.';
+/* Round 2 m2: the banner says what the code means in two or three words; the "?" keeps the longer meaning. */
+const SHORT = { 0: 'stopped on purpose, not a crash', 1: 'a failure', 3: 'a missing file or folder', 1067: 'a crash' };
+const codeShort = (x) => 'Stop code ' + x + ': ' + (SHORT[x] || 'an error') + '.';
+/* How long something lasted, in whole minutes (seconds under a minute, hours past two hours). */
+const dur = (m) => m < 1 ? Math.round(m * 60) + ' seconds' : m < 120 ? Math.round(m) + (Math.round(m) === 1 ? ' minute' : ' minutes') : Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min';
 const codeQ = (x) => B('code', String(x), 'help sm', '?', ' aria-expanded="' + (S.sel === 'c:' + x) + '" aria-label="What stop code ' + x + ' means"');
 const evBtn = (t) => B('events', clock(t, true), 'btn', 'Windows events near ' + clock(t));
 function rows() {
@@ -468,7 +473,10 @@ function zoomFor(cl) {
   return { a: Math.max(0, Math.floor(f - pad)), b: Math.min(1440, Math.ceil(l + pad)) };
 }
 const mkId = (v, i) => v.name + '#' + i;
-const changeWord = (c) => c.restart && c.from === c.s ? 'restarted between two readings' : WORD[c.from] + ' → ' + WORD[c.s] + (c.restart ? ', restart' : '');
+/* Round 2 m1: a restart after a long stop says how long it was down, so 39 minutes down is not read as a quick bounce. */
+const LONG = 2;
+const changeWord = (c) => c.restart && c.from === c.s ? 'restarted between two readings' : WORD[c.from] + ' → ' + WORD[c.s] + (c.restart ? (c.down >= LONG ? ', back after ' + dur(c.down) + ' down' : ', restart') : '');
+const restartWords = (list) => { const r = list.filter((c) => c.restart), d = Math.max(0, ...r.map((c) => c.down || 0)); return r.length ? 'Restarted ' + times(r.length) + (d >= LONG ? (r.length === 1 ? ' after ' : ', the longest after ') + dur(d) + ' down' : '') : ''; };
 function markersHtml(v) {
   return clusters(v).map((cl, i) => {
     const id = mkId(v, i), n = cl.items.length, rs = cl.items.some((c) => c.restart), c0 = cl.items[0];
@@ -490,7 +498,14 @@ function rowHtml(v, tip) {
 }
 function axisHtml() {
   const a = win0(), n = S.narrowNow ? 3 : 5, sp = [];
-  for (let i = 0; i < n; i++) { const t = a + span() * i / (n - 1); sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + clock(t) + '</span>'); }
+  /* Round 2 m3: when the range crosses midnight in the shown zone, the first tick and the first tick of the new day carry the day. */
+  const day = (t) => Math.floor((SNAPSHOT.endClock - (1440 - t) + ZONES[S.zone][1]) / 1440) - Math.floor((SNAPSHOT.endClock + ZONES[S.zone][1]) / 1440);
+  const cross = day(a) !== day(win1());
+  for (let i = 0; i < n; i++) {
+    const t = a + span() * i / (n - 1), d = day(t), prev = i ? day(a + span() * (i - 1) / (n - 1)) : null;
+    const pre = cross && (i === 0 || d !== prev) ? (d === 0 ? 'Today ' : d === -1 ? 'Yesterday ' : '') : '';
+    sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + pre + clock(t) + '</span>');
+  }
   return '<div class="axis" aria-hidden="true"><span class="utc" title="' + esc(zoneNamed()) + '">' + esc(zoneShort()) + '</span><div class="ticks">' + sp.join('') + '</div></div>';
 }
 function legendHtml(rs) {
@@ -503,7 +518,7 @@ function legendHtml(rs) {
   const any = rs.some((v) => chIn(v).length), anyR = rs.some((v) => chIn(v).some((c) => c.restart)), anyG = rs.some((v) => clusters(v).some((cl) => cl.items.length > 1));
   if (any) h += B('legend', 'change', 'lg', '<span class="mkw"><span class="mk"><span class="dot"></span></span></span>change', ' aria-pressed="' + (S.sel === 'l:change') + '"');
   if (anyR) h += B('legend', 'restart', 'lg', '<span class="mkw"><span class="mk rs"><span class="dot"></span></span></span>restart', ' aria-pressed="' + (S.sel === 'l:restart') + '"');
-  if (anyG) h += B('legend', 'group', 'lg', '<span class="mkw"><span class="mk"><span class="dot grp">2</span></span></span>changes close together', ' aria-pressed="' + (S.sel === 'l:group') + '"');
+  if (anyG) h += B('legend', 'group', 'lg', '<span class="mkw"><span class="mk"><span class="dot grp">2</span></span></span>grouped', ' aria-pressed="' + (S.sel === 'l:group') + '"');
   return '<div class="legend" role="group" aria-label="What the bars mean">' + h + '</div>';
 }
 function changeLine(v, c) {
@@ -523,8 +538,8 @@ function tipHtml(rs) {
     head = headName(v.name) + (cl.items.length > 1 ? ' · ' + cl.items.length + ' changes' : '');
     if (cl.items.length === 1) body = changeLine(v, cl.items[0]);
     else {
-      const r = cl.items.filter((c) => c.restart).length, z = zoomFor(cl);
-      body = '<p>' + clock(cl.items[0].t, true) + ' to ' + clock(cl.items[cl.items.length - 1].t, true) + ' ' + esc(zoneShort()) + '.' + (r ? ' Restarted ' + times(r) + '.' : '') + '</p>'
+      const r = restartWords(cl.items), z = zoomFor(cl);
+      body = '<p>' + clock(cl.items[0].t, true) + ' to ' + clock(cl.items[cl.items.length - 1].t, true) + ' ' + esc(zoneShort()) + '.' + (r ? ' ' + r + '.' : '') + '</p>'
         + '<table class="mini"><tbody>' + cl.items.map((c) => '<tr><td class="t">' + clock(c.t, true) + '</td><td>' + esc(changeWord(c)) + (c.exit !== undefined ? ', stop code ' + c.exit : '') + '</td></tr>').join('') + '</tbody></table>'
         + '<div class="row-btns">' + B('zoom', id, 'btn', 'Zoom to ' + clock(z.a) + ' to ' + clock(z.b)) + '</div>';
     }
@@ -535,23 +550,29 @@ function tipHtml(rs) {
     if (ns === 'unread') body = '<p>Could not be read in ' + rangeWords() + '. The state is not known. This is not stopped.</p><p class="sub">The recorder was refused, often because its account may not read this service. The answer covers the whole range, not each reading.</p><div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>';
     else {
       body = '<p>Now: <b>' + (ns === null ? 'no reading' : WORD[ns]) + '</b>. ' + (ch.length ? ch.length + (ch.length === 1 ? ' change' : ' changes') : 'No change') + ' in ' + rangeWords() + '.</p>';
-      const r = ch.filter((c) => c.restart).length;
-      if (r) body += '<p>Restarted ' + times(r) + ' in ' + rangeWords() + '.</p>';
+      const r = restartWords(ch);
+      if (r) body += '<p>' + r + ', in ' + rangeWords() + '.</p>';
       if (ns === 1 && v.exitNow !== undefined) body += '<p>' + esc('Stop code ' + v.exitNow + '. ' + (CODE[v.exitNow] || 'Not 0, so it stopped on an error.')) + '</p>';
-      if (v.unread === 'part') body += '<p class="sub">Some readings of this service were refused in this range, so some gaps may be refused readings. The answer does not say which.</p><div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>';
+      if (v.unread === 'part') body += '<p class="sub">Some readings were refused in this range, so some gaps may be refused readings. Often its account may not read this service, or the service was removed.</p><div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>';
     }
   } else if (S.sel.startsWith('c:')) {
     const x = +S.sel.slice(2);
     head = 'Stop code ' + x; body = '<p>' + esc(CODE[x] || 'Not 0, so it stopped on an error.') + '</p><p class="sub">The number Windows keeps when a service stops.</p>';
   } else if (S.sel.startsWith('l:')) {
     const k = S.sel.slice(2);
-    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A thin mark where the state changed. Select it for the time.'], restart: ['restart', 'A teal mark: the service restarted. A pause and resume is not a restart.'], group: ['changes close together', 'Changes too close to draw apart. The number says how many. Select it to zoom in.'] };
+    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A thin mark where the state changed. Select it for the time.'], restart: ['restart', 'A teal mark: the service restarted. A pause and resume is not a restart.'], group: ['grouped', 'Changes too close to draw apart. The number says how many. Select it to zoom in.'] };
     if (T2[k]) { head = T2[k][0]; body = '<p>' + T2[k][1] + '</p>'; }
     else { head = WORD[k]; body = '<p>' + MEANS[k] + '</p>'; }
   }
   return '<div class="tip" role="group" aria-label="Details" aria-live="polite"><div class="tip-h"><b>' + head + '</b>' + close + '</div>' + body + '</div>';
 }
 const box = (tone, h, p, acts) => '<div class="status ' + tone + '" role="status">' + ICON[tone] + '<div><h4>' + h + '</h4>' + (p ? '<p>' + p + '</p>' : '') + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
+/* Round 2 M1: a stop that is over reads like the pause: how long, from when to when, running again now. Same words in every range. */
+function downBox(v, c) {
+  const back = v.changes.find((x) => x.t > c.t && x.s === 4), code = c.exit !== undefined ? ' ' + codeShort(c.exit) + codeQ(c.exit) : '';
+  if (!back) return box('warn', esc(label(v.name)) + ' stopped at ' + clock(c.t, true) + '.', code.trim(), evBtn(c.t));
+  return box('warn', esc(label(v.name)) + ' was stopped for ' + dur(back.t - c.t) + '.', clock(c.t, true) + ' to ' + clock(back.t, true) + ', ' + (nowState(v) === 4 ? 'running again now.' : 'running again then.') + code, evBtn(c.t));
+}
 let gapSaid = false;
 function statusLine(all) {
   gapSaid = false;
@@ -567,11 +588,11 @@ function statusLine(all) {
     if (st.length > 1 || rs > 2) {
       /* Round 1 fix 6: one count. Every restart is either after a stop that was seen or too quick to see one. */
       const h = rs ? esc(label(v.name)) + ' restarted ' + times(rs) + '.' : esc(label(v.name)) + ' stopped ' + times(st.length) + '.';
-      const p = clock(ch[0].t, true) + ' to ' + clock(ch[ch.length - 1].t, true) + '. ' + (st.length === 1 ? '1 stop seen' : st.length + ' stops seen') + (quick ? '; ' + quick + (quick === 1 ? ' restart was' : ' restarts were') + ' too quick to see a stop' : '') + '. Last ' + codeShort(last.exit).replace('Stop', 'stop') + codeQ(last.exit);
+      /* Round 2 m7: one short line; the restarts too quick to see a stop are listed in the grouped mark's details. */
+      const p = clock(ch[0].t, true) + ' to ' + clock(ch[ch.length - 1].t, true) + ', ' + dur(ch[ch.length - 1].t - ch[0].t) + '. Last ' + codeShort(last.exit).replace('Stop', 'stop') + codeQ(last.exit);
       return box('warn', h, p, evBtn(st[0].t));
     }
-    const c = st[0], back = v.changes.find((x) => x.t > c.t && x.s === 4);
-    return box('warn', esc(label(v.name)) + ' stopped at ' + clock(c.t, true) + '.', (back ? 'Running since ' + clock(back.t, true) + '. ' : '') + (c.exit !== undefined ? codeShort(c.exit) + codeQ(c.exit) : ''), evBtn(c.t));
+    return downBox(v, st[0]);
   }
   const paused = all.find((v) => chIn(v).some((c) => c.s === 7));
   if (paused) {
@@ -584,7 +605,7 @@ function statusLine(all) {
   if (other) {
     /* Round 1 fix 17: a range that starts after the stop still says it stopped before. */
     const back = chIn(other).find((c) => c.s === 4), prev = other.changes.filter((c) => c.s === 1 && c.t < win0()).pop();
-    if (back && prev) return box('warn', esc(label(other.name)) + ' started again at ' + clock(back.t, true) + '.', 'It stopped at ' + clock(prev.t, true) + ', before this range. ' + (prev.exit !== undefined ? codeShort(prev.exit) + codeQ(prev.exit) : ''), evBtn(prev.t));
+    if (back && prev) return downBox(other, prev);
     return box('warn', esc(label(other.name)) + ' changed state.', 'At ' + clock(chIn(other)[0].t, true) + '.');
   }
   const d = dataFor(S.data), unk = all.filter((v) => v.unread).length, g = gapIn(d.gap) ? d.gap : null;
@@ -592,16 +613,15 @@ function statusLine(all) {
     /* Round 1 fix 5: say when, for whom, and that unknown is not stopped; the unread rows open their reason. */
     gapSaid = !!g;
     const h = g ? 'No readings ' + clock(g[0]) + ' to ' + clock(g[1]) + ', every service.' : (unk === 1 ? '1 service' : unk + ' services') + ' could not be read at times.';
-    const part = all.filter((v) => v.unread === 'part').length, none = all.filter((v) => v.unread === 'all').length;
-    const unread = [part ? (part === 1 ? '1 service' : part + ' services') + ' could not be read at times' : '', none ? (none === 1 ? '1 service' : none + ' services') + ' not at all' : ''].filter(Boolean).join('; ');
-    const p = (g ? 'Their state then is not known, not stopped. ' : '') + (g && unk ? unread.charAt(0).toUpperCase() + unread.slice(1) + '. ' : '') + 'No stop in the readings that exist.';
+    /* Round 2 M2: one sentence; the rows' own chips say which services could not be read. */
+    const p = g ? 'State unknown in that gap, not stopped; no stop seen outside it.' : 'No stop in the readings that exist.';
     return box('idle', h, p, unk ? B('status', '', 'btn', 'Open Blackbox status') : '');
   }
   return box('good', 'All ' + all.length + ' services kept running.', 'No change in ' + rangeWords() + '.');
 }
 function capLine(all) {
   const ch = all.filter((v) => chIn(v).length).length, st = all.filter((v) => nowState(v) === 1).length;
-  return '<p class="cap counts" aria-label="' + all.length + ' services watched, ' + ch + ' changed state in this range, ' + st + ' stopped now"><span class="chip">' + all.length + ' watched</span><span class="chip' + (ch ? ' warn' : '') + '">' + ch + (ch === 1 ? ' service changed' : ' services changed') + '</span><span class="chip' + (st ? ' bad' : '') + '">' + st + ' stopped now</span></p>';
+  return '<p class="cap counts" aria-label="' + all.length + ' services watched, ' + ch + ' changed state in this range, ' + st + ' stopped now"><span class="chip">' + all.length + ' watched</span><span class="chip' + (ch ? ' warn' : '') + '">' + ch + ' changed</span><span class="chip' + (st ? ' bad' : '') + '">' + st + ' stopped now</span></p>';
 }
 function notesHtml() {
   const d = dataFor(S.data), out = [];

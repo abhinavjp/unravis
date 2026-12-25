@@ -3,7 +3,7 @@ State: Stopped and back
 Light
 ?
 
-Example data, no real server.
+Example data only.
 
 Unravis
 Blackbox
@@ -25,12 +25,12 @@ Windows services
 ?
 
 9 watched
-1 service changed
+1 changed
 0 stopped now
 
-IIS web sites stopped at 13:02:15.
+IIS web sites was stopped for 39 minutes.
 
-Running since 13:41:00. Stop code 1067: an error.?
+13:02:15 to 13:41:00, running again now. Stop code 1067: a crash.?
 
 Windows events near 13:02
 London time
@@ -66,7 +66,7 @@ starting
 change
 restart
 2
-changes close together
+grouped
 All changes (3)
 Use it from the command line
 Close charts

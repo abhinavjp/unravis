@@ -8,7 +8,7 @@ Goal (step 0): one look at the Windows services lane answers "did a watched serv
 
 Owner decisions followed: lane look A (25 Dec 2026, "the Windows services chart draws one coloured bar per service with the state written in it"); BL-1008 D-1 A (default list), D-2 A (exact added names, at most 8, 16-row cap), D-3 A (every reading; a missing reading is a gap), D-4 A (stop code only while stopped, a number), D-5 A (safe names only). A pause and resume is not a restart.
 
-Data: example data, not a reading of a real server (no recorder with the `services` group has run on a Live server yet; P-12 does that). The `SNAPSHOT` comment separates REAL (state numbers and words from `internal/blackbox/services_model.go`, plain names from `internal/server/blackbox_series_services.go` on `external3/bl-1008-p04`, the answer shape: `services.<name>.state` unit `state`, `services.<name>.restarts` unit `count`, `serviceChanges` with `t`, `service`, `state`, `from`, `restart`, `exitCode`, `serviceNotes` with `notFound` and `leftOut`, the group cover's `unread` names, the 15 s reading, the 16-row cap) from MODELLED (which services exist, every time, every change, the stop codes, the gap, the added names). The yellow bar says "Example data, not a real server."
+Data: example data, not a reading of a real server (no recorder with the `services` group has run on a Live server yet; P-12 does that). The `SNAPSHOT` comment separates REAL (state numbers and words from `internal/blackbox/services_model.go`, plain names from `internal/server/blackbox_series_services.go` on `external3/bl-1008-p04`, the answer shape: `services.<name>.state` unit `state`, `services.<name>.restarts` unit `count`, `serviceChanges` with `t`, `service`, `state`, `from`, `restart`, `exitCode`, `serviceNotes` with `notFound` and `leftOut`, the group cover's `unread` names, the 15 s reading, the 16-row cap) from MODELLED (which services exist, every time, every change, the stop codes, the gap, the added names). The yellow bar says "Example data only." (round 2; earlier "Example data, not a real server.")
 
 Research (step 1): `docs/prototypes/research/blackbox-chart-groups.md` is the note for this screen type and is 17 days old, so it was reused; a dated addendum covers the only new part (a lane of state words: Grafana state timeline, the windows_exporter one-series-per-state trap, New Relic's state list).
 
@@ -24,7 +24,7 @@ Earlier mock-up reused: `docs/prototypes/proposals/ws3-r3/q5-services-lane.html`
 | Paused | IIS web sites pausing, paused 42 min, resuming, running; "A pause is not a restart." No restart mark |
 | Many restarts | Memurai: 3 stops (code 1) and 5 times came up again, two with no stop seen ("came back between two readings"); marks merge into one with a count at 6 hours, separate at Last hour |
 | Gap and unreadable | a 22 min gap for every service (hatched, "No reading ... never as stopped" note); one service "Could not be read at times" (chip plus gaps); one service never read (cross-hatched row "could not be read in this range") |
-| Not installed | MongoDB running, then "not installed" (dotted outline) from 12:00; note "Added, not found on this server: OrdersWorker." |
+| Not installed | MongoDB running, then "not installed" (dotted outline) from 12:00; note "Added to the watch list, but not on this server: OrdersWorker." (round 2) |
 | 16 services | 16 rows without an inner scroll; note "Left out because more than 16 matched: ..." |
 | Long names | `MSSQL$LONGINSTANCENAMEFORREPORTING2019` cut in the middle, full name in the title and the details; an owner-added name with `.`, `-` and `#` |
 | None installed / Not recorded / Loading / Error | REQ-020 empty words and "How to add a service" (the server command); older or turned-off recorder with "Open Blackbox status"; skeleton; Try again |
@@ -112,7 +112,41 @@ Still pending for the PC (not installed in the cloud container; not run or fetch
 - [x] Every stop has a next action about the failure (Windows events near the stop, the stop code's meaning behind "?").
 - [x] Flow continuity: "Done" in Choose lanes lands on the timeline with the lanes shown (0 extra clicks).
 - [x] Times: one zone everywhere, the header's choice, UTC in the details.
-- [ ] Round 2 goldfish: required (8 majors in round 1), after 3.2 and 3.3.
+- [x] Round 2 goldfish: done (`blackbox-charts-services-r2.md`), triaged there; see Run 3. It ran before 3.2 and 3.3, which are still pending for the PC.
+
+## Run 3 (25 Dec 2026, after the round 2 triage: final auto gate, step 8)
+
+Round 2 (`blackbox-charts-services-r2.md`: 0 blockers, 2 majors, 7 minors) was triaged there: 8 fixed, 1 fixed in part with the rest rejected (m4: left-out services are never recorded, so no screen can show them). Stop rule: no third review round.
+
+What changed on the screen: a stop that is over reads "<service> was stopped for 39 minutes." with "13:02:15 to 13:41:00, running again now." in every range and zoom; the gap banner is one sentence; stop codes get plain words in the banner (1067 a crash, 1 a failure, 3 a missing file or folder); a restart after a long stop says how long it was down; the 24-hour axis carries Yesterday and Today; the notes say "Added to the watch list, but not on this server" and list left-out services by their plain names; the "could not be read at times" details give the likely cause; the Many restarts banner is one short line. One in, one out on the first screen: chip "1 changed", legend "grouped", yellow bar "Example data only."
+
+### 3.1 Precheck (final run)
+
+Same command and tools as Runs 1 and 2 (`/tmp/chromium`, `/home/claude/pwtools/node_modules`, no tool change). First run after the fixes: FAIL 1 (first-screen-words 125, the M1 banner); a second run at 122 after the chip and legend cuts; then the final run:
+
+```
+PASS first-screen-words - 120 words at 1440x900 (budget 120); densest block: "13:02:15 to 13:41:00, running again now. Stop code 1067: a crash.?"
+PASS label-length - all labels within 8 words
+PASS sentence-length - no sentence over 20 words
+PASS overflow-390 - scrollWidth 390 vs innerWidth 390
+PASS overflow-1440 - scrollWidth 1440 vs innerWidth 1440
+PASS contrast - no color-contrast violations
+PASS click-dead - 5 clicked, 5 changed, 0 inert (data-proto-inert)
+PASS layout - no text collisions, far icons, spread rows or empty gaps (first screens and after every click)
+PASS state-shots - 5 screenshots of changed states
+PASS console-errors - none during load and clicks
+SUMMARY first-screen words: 120 (budget 120) | clicked 5 | FAIL 0 | WARN 0
+```
+
+PASS 10, WARN 0, FAIL 0. Words on first screen: 120 (Run 2: 120).
+
+Scratch checks (not committed): the status line, axis and notes read in 8 data states at Last hour, 6 hours and 24 hours, with every mark and every changed row opened (0 page errors); a button sweep of 13 states x 3 ranges at 1440 and 390 (0 page errors, no sideways scroll); the 24-hour ticks do not overlap at 1440 or 390.
+
+Screenshots: `blackbox-charts-services-precheck/first-screen-1440.png`, `first-screen-390.png` and `states/` retaken in this run. `extra/` is from Run 2 and shows the old banner words.
+
+### 3.2 Impeccable and 3.3 AI Slop Detector
+
+Still pending for the PC (not installed in the cloud container; not run or fetched here). Run both on this version before it is shown (step 8). Step 8's other parts (open on nachi's screen, Desktop copy, `/mnt/project-files/prototypes/` copy) are also PC work and not done here.
 
 ## Step 4: self-check (UX-CHECKLIST, boxes not marked [auto])
 
