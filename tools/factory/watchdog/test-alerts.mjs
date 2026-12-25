@@ -265,7 +265,7 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alerts-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const p = (...x) => path.join(root, ...x);
-  for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo']) fs.mkdirSync(p(d));
+  for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo', 'release']) fs.mkdirSync(p(d));
   const status = (s) => fs.writeFileSync(p('rcslot', 'status.json'), JSON.stringify(s));
   let now = T0; let pulls = []; const shown = []; const gone = [];
   const pass = ({ act = true, ...more } = {}) => runWatchdog(buildPaths([...(act ? ['--act'] : []), '--state-dir', p('state'), '--claude-home', p('claude'), '--desktop-root', p('desktop'),
