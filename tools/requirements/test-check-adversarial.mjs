@@ -54,6 +54,19 @@ const sw = (exe) => check({ rc: 5, exe: W('s.exe', exe), scopePath: W('ss.json',
 assert.deepEqual(sw('xx Auto update is on xx'), [], 'a delivered marker still present passes');
 assert.ok(rules(sw('xx nothing xx')).includes('S8:BL-7001'), 'a delivered marker that vanished fails S8');
 
+// 6. recorder text is read in the recorder program, and only for items that say so (rc.106)
+const bb = ({ app = 'nothing', rec, items = [item({ artifact: 'blackbox' })], require = true } = {}) => check({
+  rc: 5, exe: W('b-app.exe', app), blackboxExe: rec === undefined ? undefined : W('b-rec.exe', rec), requireArtifact: require,
+  scopePath: W('bs.json', JSON.stringify({ 'rc.5': { items, deferrals: [] } })), backlogPath: W('Bb.md', ''), screensPath: '/nonexistent', shippedPath: '/nonexistent',
+  commits: new Map([['BL-8001', [{ code: 4, inSubject: true }]]]),
+});
+const BOTH = 'xx Save this connection xx Use my own login xx';
+assert.deepEqual(bb({ rec: BOTH }), [], 'a recorder marker in the recorder program passes');
+assert.ok(rules(bb({ app: BOTH, rec: 'nothing' })).includes('S3:BL-8001'), 'the app never vouches for a recorder item');
+assert.ok(rules(bb({ app: BOTH })).includes('S3:BL-8001'), 'no recorder program given fails closed');
+assert.ok(rules(bb({ rec: BOTH, items: [item()] })).includes('S3:BL-8001'), 'the recorder never vouches for an app item');
+assert.ok(rules(bb({ app: BOTH, rec: BOTH, items: [item({ artifact: 'blackbx' })] })).includes('S3:BL-8001'), 'an unknown artifact fails');
+
 // the BL-1089 regression: the real rc.91 scope against a binary that has none of its markers (rc.90) fails, naming the item
 import { readFileSync } from 'node:fs';
 const real = JSON.parse(readFileSync('docs/requirements/rc-scope.json', 'utf8'));
