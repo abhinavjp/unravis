@@ -17,6 +17,7 @@ import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import { quietPulse } from './lib/quiet-watch.mjs';
+import { storageRow } from './lib/storage-watch.mjs';
 import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
@@ -253,6 +254,8 @@ export async function runWatchdog(paths, options = {}) {
       exhaustedAction: `Installed watchdog files still differ after 3 starts of ${REFRESH_TASK}: run tools/factory/watchdog/Install-Watchdog.ps1 -Status, then -Install from the runtime, and read its task log (watchdog-refresh).` });
     const pulse = quietPulse(paths.stateDir, now);
     if (pulse) rows.push(pulse);
+    const storage = storageRow(paths.stateDir, now, { remember: paths.act });
+    if (storage) rows.push(storage);
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);

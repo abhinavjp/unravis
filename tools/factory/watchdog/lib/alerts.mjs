@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { ATTEMPT_DELAYS } from './episodes.mjs';
 import { readJson } from './jobs.mjs';
 import { run } from './release-stall.mjs';
 
@@ -44,6 +45,7 @@ export function slotAlerts(status, now) {
 const EPISODE_TITLES = {
   'packet-escalated': 'An Unravis Factory job stopped', 'release-stalled': 'Unravis releases are standing still',
   'release-needs-person': 'An Unravis release needs a person', 'pulse-quiet': 'An Unravis Factory task has stopped',
+  'cleanup-stopped': 'Unravis disk cleanup has stopped', 'cleanup-ineffective': 'A drive is nearly full',
 };
 /** A release packet that an already published newer release made history: v0.1.0-rc.102 is out, so rc-0-1-0-rc-100-... needs nobody. */
 export function overtaken(id, latest) {
@@ -51,10 +53,14 @@ export function overtaken(id, latest) {
   return Boolean(p && l && p.slice(1, 4).join() === l.slice(1, 4).join() && Number(p[4]) < Number(l[4]));
 }
 
+// Starting the cleanup again usually helps: the owner hears of it only when the last of the three starts had its time and did not.
+const START_TIME = 10 * 60_000;
+const stillTrying = (e, now) => e.class === 'cleanup-stopped' && !(e.attempts >= ATTEMPT_DELAYS.length && now - Date.parse(e.lastAttemptAt) >= START_TIME);
+
 /** Open watchdog episodes that wait for a person. Releases that stand still count for as long as they do: such an episode may have been kept
  * quiet behind its cause for longer than a day. `since` is part of the id, so an episode that closed and came back is told again. */
 export function episodeAlerts(open, now, latest = null) {
-  return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && !overtaken(e.id, latest) && (e.class === 'release-stalled' || recent(e.since, now))).map((e) => ({
+  return open.filter((e) => Object.hasOwn(EPISODE_TITLES, e.class) && !overtaken(e.id, latest) && !stillTrying(e, now) && (e.class === 'release-stalled' || recent(e.since, now))).map((e) => ({
     id: `${e.id}@${e.since}`, title: EPISODE_TITLES[e.class], cause: /^packet:(rc-[\w-]+:[\w-]+)$/u.exec(e.id)?.[1] ?? e.id, since: e.since, symptom: e.class === 'release-stalled',
     text: episodeText(e), url: null,
   }));
@@ -63,6 +69,7 @@ export function episodeAlerts(open, now, latest = null) {
 function episodeText(e) {
   const why = line(plain((e.evidence ?? []).find((x) => !/^cause class:/u.test(x)) ?? e.suggestedAction), 120);
   const name = e.id.startsWith('packet:') ? `${jobName(e.id.slice(7))}: ` : e.id.startsWith('release:') ? `${e.id.slice(8)}: ` : '';
+  if (e.class === 'cleanup-ineffective') return line(`${why.replace(/[.\s]+$/u, '')}. You choose what may go: open a Claude chat and ask what fills it.`, 260);
   return line(`${name}${why.replace(/[.\s]+$/u, '')}. You have nothing to run: a Claude session has to look at it.`, 220);
 }
 

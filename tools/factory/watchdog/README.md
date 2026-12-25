@@ -245,3 +245,17 @@ The offline suite uses a temporary fixture directory and an injected remote hub 
 On Windows, run `node tools/factory/watchdog/test-watchdog-real.mjs` manually
 to exercise Task Scheduler recovery and process creation times. The manual
 test temporarily registers `Unravis-FactoryWatchdog-Test`.
+
+## When the disk cleanup stops (BL-1380)
+
+The storage guard (`tools/maint/StorageGuard.ps1`, task `Unravis-StorageGuard`, every 5 minutes) writes `maint/storage-state.json` at each run. Every
+watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never deletes anything itself.
+
+- Class `cleanup-stopped`: the file is older than 20 minutes, gone, unreadable, or the last cleanup failed. The watchdog starts the task, at most three
+  times (5, 15 and 45 minutes apart). It tells the owner only when the third start did not help either.
+- Only a newer file from a real run closes the problem. A start that "worked" proves nothing.
+- Class `cleanup-ineffective`: a drive is critical and six cleanups in a row freed too little. Nothing is started; the owner is told at once, because
+  what is left is protected or unknown.
+- Time the PC slept or was off does not count: the guard gets its 20 minutes again. No file yet means not installed, which is not a problem.
+
+Memory: `storage-watch.json` in the state folder. A dry run does not write it.
