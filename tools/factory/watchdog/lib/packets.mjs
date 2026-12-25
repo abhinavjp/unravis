@@ -856,7 +856,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       else actions.push({ packet: packet.id, step: step.name, result: `waiting until ${new Date(s.nextAttemptAt).toISOString()}` });
       return { rows, actions };
     }
-    const down = requiredBy(step).filter((name) => deps[name] && deps[name].ok === false);
+    const startsNothing = step.needs === 'ai' && !ai?.command?.length;
+    const down = (startsNothing ? step.requires ?? [] : requiredBy(step)).filter((name) => deps[name] && deps[name].ok === false);
     const unknownDeps = (step.requires ?? []).filter((name) => !deps[name]);
     if (down.length || unknownDeps.length) {
       const reason = down.length ? `waiting for ${down.map((name) => `${name} (${deps[name].reason})`).join(', ')}` : `dependency not probed: ${unknownDeps.join(', ')}`;
@@ -1051,7 +1052,7 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
     for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of requiredBy(step)) required.add(name);
   }
-  const deps = required.size ? (await probeDependencies([...required], { env, now })).results : {};
+  const deps = required.size ? (await probeDependencies([...required], { env, now, stateDir: path.dirname(packetsDir) })).results : {};
   const pids = packetJobPids(packetsDir, jobsDir);
   const starts = pids.length ? await processStarts(pids) : new Map();
   let ai = null;

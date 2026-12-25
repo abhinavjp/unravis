@@ -42,8 +42,10 @@ export function probeAgent({ env = process.env, now = Date.now(), file } = {}) {
 
 // May heavy work start now? tools/maint/StorageGuard.ps1 writes the file. As in Home Stretch, only a fresh "no" holds: an old or
 // missing file must not stop work for ever (noticing a stopped guard is lib/storage-watch.mjs's job).
-export function probeStorageCapacity({ env = process.env, now = Date.now(), file } = {}) {
-  file ??= path.join(local(env), 'Unravis', 'maint', 'storage-state.json');
+export function probeStorageCapacity({ env = process.env, now = Date.now(), stateDir } = {}) {
+  // maint/ sits beside the Factory state folder, so a sandboxed state folder never reads this PC's real file.
+  const home = stateDir ? path.dirname(path.resolve(stateDir)) : path.join(local(env), 'Unravis');
+  const file = path.join(home, 'maint', 'storage-state.json');
   let state = null;
   try { state = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, '')); } catch { /* no state holds nothing */ }
   const age = now - Date.parse(state?.ts ?? '');
@@ -113,12 +115,12 @@ export const DEPENDENCIES = {
 };
 
 /** Probes the named dependencies at once. Returns { results: { name: { ok, reason } }, rows }. */
-export async function probeDependencies(names, { env = process.env, now = Date.now(), probes = {} } = {}) {
+export async function probeDependencies(names, { env = process.env, now = Date.now(), probes = {}, stateDir } = {}) {
   const results = {};
   await Promise.all(names.map(async (name) => {
     const spec = DEPENDENCIES[name];
     if (!spec) { results[name] = { ok: false, reason: 'unknown dependency' }; return; }
-    try { results[name] = await (probes[name] ?? spec.probe)({ env, now }); } catch { results[name] = { ok: false, reason: 'probe failed' }; }
+    try { results[name] = await (probes[name] ?? spec.probe)({ env, now, stateDir }); } catch { results[name] = { ok: false, reason: 'probe failed' }; }
   }));
   const rows = [];
   for (const name of names) {
