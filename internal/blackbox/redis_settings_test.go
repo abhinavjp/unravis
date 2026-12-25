@@ -32,6 +32,7 @@ func redisSettingsRun(t *testing.T, f *redisFake, cfg Config, ticks int) (map[st
 	return nums, words, all.String()
 }
 
+// BL-796 and BL-1381: CONFIG GET settings and the size and age of the RDB and AOF files.
 func TestRedisSettingsFilesAndErrorsAreRecordedAsNumbers(t *testing.T) {
 	dir := t.TempDir()
 	if r, err := filepath.EvalSymlinks(dir); err == nil {
