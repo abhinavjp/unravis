@@ -61,7 +61,7 @@ export async function withWatchdogLock(file, run) {
         try {
           const existing = await patient(() => fs.readFileSync(lock, 'utf8'));
           const created = lockTime(existing) ?? info.mtimeMs;
-          if (Date.now() - created <= STALE_LOCK) return null;
+          if (Date.now() - created <= STALE_LOCK && !holderGone(existing)) return null;
           await patient(() => { if (fs.lstatSync(lock).mtimeMs === info.mtimeMs && fs.readFileSync(lock, 'utf8') === existing) fs.unlinkSync(lock); });
         } catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
@@ -76,6 +76,15 @@ export async function withWatchdogLock(file, run) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
+}
+
+// A pass that ran out of time ends itself without giving the lock back. The next pass must not wait for the lock to get old.
+// Only a certain "no such process" counts: an unreadable lock, a refused question or a reused pid keeps the 10 minute wait.
+function holderGone(content) {
+  if (lockTime(content) === null) return false;
+  const { pid } = JSON.parse(content);
+  if (pid < 1) return false;
+  try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
 }
 
 function lockTime(content) {

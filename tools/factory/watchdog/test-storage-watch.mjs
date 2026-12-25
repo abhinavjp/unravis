@@ -1,5 +1,6 @@
 // The cleanup watch (BL-1380): real files and the real watchdog pass; the scheduler and the hub are replaced. Run: node --test tools/factory/watchdog/test-storage-watch.mjs
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -268,6 +269,24 @@ test('an enormous state file is refused unread', (t) => {
   r.guard(T0);
   fs.appendFileSync(r.file, ' '.repeat(1024 * 1024));
   assert.match(r.look(0).evidence[0], /far too large/u);
+});
+
+test('the lock of a process that is gone is taken over at once; a live, empty or unreadable one is respected', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dead-lock-')), 'state.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  // A real pass that ends itself while it holds the lock, as the 150 s limit does.
+  const lib = new URL('./lib/episodes.mjs', import.meta.url).href;
+  const dead = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { withWatchdogLock } from ${JSON.stringify(lib)}; await withWatchdogLock(process.env.LOCKED_FILE, () => process.exit(1));`],
+  { env: { ...process.env, LOCKED_FILE: file }, windowsHide: true, encoding: 'utf8' });
+  assert.equal(dead.status, 1, dead.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(`${file}.lock`, 'utf8')).pid, dead.pid, 'the lock was left behind');
+  assert.equal(await withWatchdogLock(file, () => 'done'), 'done');
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  for (const content of [JSON.stringify({ pid: process.pid, time: Date.now() }), JSON.stringify({ pid: 0, time: Date.now() }), '', '{']) {
+    fs.writeFileSync(`${file}.lock`, content);
+    assert.equal(await withWatchdogLock(file, () => 'done'), null, content);
+  }
 });
 
 test('a lock file that Windows refuses for a moment is waited for; a refusal that lasts is an error, and the lock is always given back', async (t) => {
