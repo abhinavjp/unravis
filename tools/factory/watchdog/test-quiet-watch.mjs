@@ -108,6 +108,33 @@ test('told as switched off, then switched on but still not running: started, and
   assert.deepEqual(r.calls.shows.map((s) => /switched off/u.test(s.title)), [true, false]);
 });
 
+test('told as switched off, switched on after a sleep, and it runs: the notification goes away', async (t) => {
+  const r = rig(t, { task: 'Disabled' });
+  r.pass(T0);
+  await r.minutes(0, 40);
+  await r.minutes(600, 629);
+  r.task = 'Ready';
+  assert.equal(await r.look(T0 + 630 * MIN), `started ${WATCHDOG_TASK}`);
+  r.pass(T0 + 631 * MIN);
+  assert.equal(await r.look(T0 + 631 * MIN), 'recovered');
+  assert.deepEqual(r.calls.withdrawn, [r.calls.shows[0].id]);
+});
+
+test('after a sleep, one failed look at the scheduler does not cost the new start, and the tries are limited', async (t) => {
+  const r = rig(t);
+  r.pass(T0);
+  await r.minutes(0, 60);
+  r.task = new Error('busy');
+  await r.minutes(600, 630);
+  r.task = 'Ready';
+  assert.equal(await r.look(T0 + 631 * MIN), `started ${WATCHDOG_TASK}`);
+  r.task = new Error('busy');
+  const before = r.calls.states;
+  await r.minutes(1200, 1300);
+  assert.equal(r.calls.states - before, 5);
+  assert.equal(r.calls.shows.length, 1);
+});
+
 test('a pass that began before the quiet spell and finished in it counts as recovery', async (t) => {
   const r = rig(t);
   r.pass(T0);

@@ -80,12 +80,12 @@ export async function quietWatch(dir, { now = Date.now(), state: readTask = task
       const e = s.episode;
       s.history = [...s.history, { ...e, closedAt: now, result }].slice(-HISTORY);
       // Tried counts too: a notification can be up although showing it was not confirmed.
-      if (e.tries > 0) s.toWithdraw = { id: notice(e).id, tries: 0 };
+      if (e.tried) s.toWithdraw = { id: notice(e).id, tries: 0 };
       s.episode = null;
     };
     if (old && (now - old.lastSeen > GAP || old.lastSeen > now + CLOCK_SKEW)) {
       s.watchingSince = now;
-      if (s.episode) Object.assign(s.episode, { restartAt: null, asked: false });
+      if (s.episode) Object.assign(s.episode, { restartAt: null, asked: false, unread: 0 });
     }
     const pass = lastPass(path.join(dir, 'watchdog.log'), now);
     const quietSince = Math.max(pass ?? 0, s.watchingSince);
@@ -101,14 +101,14 @@ export async function quietWatch(dir, { now = Date.now(), state: readTask = task
     }
     if (answer !== 'quiet') { await save(); return answer; }
 
-    s.episode ??= { startedAt: now, quietSince: pass ?? s.watchingSince, taskState: null, restartAt: null, restarted: null, error: null, asked: false, tries: 0, shownAt: null };
+    s.episode ??= { startedAt: now, quietSince: pass ?? s.watchingSince, taskState: null, restartAt: null, restarted: null, error: null, asked: false, unread: 0, tried: false, tries: 0, shownAt: null };
     const e = s.episode;
     const told = () => e.shownAt || e.tries >= TRIES;
     if (told() && e.asked) { await save(); return answer; }
     if (!e.restartAt) {
       const before = e.taskState;
-      try { e.taskState = await readTask(WATCHDOG_TASK); e.error = null; } catch { e.taskState = null; e.error = 'the task scheduler could not be read'; }
-      e.asked = e.taskState !== 'Running';
+      try { e.taskState = await readTask(WATCHDOG_TASK); e.error = null; } catch { e.taskState = null; e.error = 'the task scheduler could not be read'; e.unread++; }
+      e.asked = e.taskState ? e.taskState !== 'Running' : e.unread >= TRIES;
       // Told as switched off, and it is on again: that it still does not run is news.
       if (before === 'Disabled' && e.taskState && e.taskState !== 'Disabled') Object.assign(e, { shownAt: null, tries: 0 });
       // Running: the task ends itself after 15 minutes, so a pass that hangs is started again by the next look after that.
@@ -125,6 +125,7 @@ export async function quietWatch(dir, { now = Date.now(), state: readTask = task
     const waitedFrom = e.restartAt ?? Math.max(e.startedAt, s.watchingSince + QUIET);
     if (!told() && (e.taskState === 'Disabled' || now - waitedFrom >= RESTART_WAIT)) {
       e.tries++;
+      e.tried = true;
       await save();
       let result;
       try { result = await show(notice(e)); } catch { result = 'not shown (failed)'; }
