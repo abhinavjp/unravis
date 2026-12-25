@@ -216,6 +216,8 @@ const FIELD_NAMES: Record<string, string> = {
   requestsPerSec: 'Requests', currentConnections: 'Connections open', receivedBytesPerSec: 'Data received', sentBytesPerSec: 'Data sent',
   notFoundPerSec: 'Not found errors', siteUptimeSec: 'Site running time', gcHeapBytes: 'Managed heap size', threadQueueLength: 'Thread pool queue', requestsFailedTotal: 'Failed requests',
   lost: 'Events not read in time', unreadable: 'Events that could not be read',
+  maxCorePct: 'Busiest core: processor time', maxCoreDpcPct: 'Busiest core: deferred calls time', maxCoreInterruptPct: 'Busiest core: interrupt time',
+  offsetUs: 'Clock offset from the time source', roundtripUs: 'Time source round trip', freqAdjustPpb: 'Clock speed correction',
   memCommitLimit: 'Memory commit limit', memCommitPct: 'Memory committed, share of the limit', sysHandles: 'Open handles (all programs)',
   sysProcesses: 'Processes running', sysThreads: 'Threads (all programs)', procsMore: 'Programs not listed', procStarts: 'Programs started',
   procExits: 'Programs stopped', procStartNamesMore: 'Started programs not named', perfPct: 'Processor speed (% Processor Performance)',
@@ -303,6 +305,7 @@ export function seriesName(key: string): { name: string; where: string; group: s
   if (group === 'facts' && field === 'count') return { name: (own(FACT_SETS, where) ?? where) + ' (number of entries)', where: '', group };
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
+  if (where === 'timeSync') return { name: fieldName(group, field) ?? field, where: '', group };
   if (group === 'diskCpu' && where === 'cpu') return { name: fieldName(group, field) ?? field, where: '', group };
   return { name: fieldName(group, field) ?? field, where, group };
 }
