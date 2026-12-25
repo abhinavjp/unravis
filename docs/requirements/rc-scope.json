@@ -5740,6 +5740,31 @@
      "sentinel_masters_not_ok",
      "cluster_slots_pfail"
     ]
+   },
+   {
+    "id": "BL-1383",
+    "title": "Count MongoDB slow operations",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSEWKEbydeEvgaxBXB9JD9G",
+    "approvedWords": "Prioritise urgent bugs, recorder reliability and Blackbox completion",
+    "markers": [
+     "slowCount"
+    ]
+   }
+  ],
+  "deferrals": []
+ },
+ "rc.108": {
+  "items": [
+   {
+    "id": "BL-1382",
+    "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSEWKEbydeEvgaxBXB9JD9G",
+    "approvedWords": "account for every remaining collector, chart and investigation stage",
+    "markers": [
+     "slowCount"
+    ]
    }
   ],
   "deferrals": []

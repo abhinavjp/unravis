@@ -15,8 +15,6 @@ type PlannedInfo struct {
 var plannedCollections = []PlannedInfo{
 	{Row: 56, Title: "SQL missing index counts", Source: "SQL Server"},
 	{Row: 59, Title: "SQL trace flags", Source: "SQL Server"},
-	{Row: 64, Title: "Redis on another machine", Source: "Redis"},
-	{Row: 68, Title: "MongoDB on another machine", Source: "MongoDB"},
 	{Row: 72, Title: "API timing per route", Source: "IIS"},
 	{Row: 90, Title: "Dynamic port range and TIME_WAIT share", Source: "Network"},
 	{Row: 91, Title: "Virtual machine CPU steal", Source: "Machine"},
