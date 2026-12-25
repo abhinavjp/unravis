@@ -1829,7 +1829,7 @@ function farTls() {
 function encHtml(k, f) {
   const p = k === 'mongo' ? 'm' : 'r';
   let h = '<div class="encw"><fieldset class="enc" aria-describedby="h-' + p + '-enc"><legend>Encryption</legend>' + TLS.map((o) => '<label class="enc-opt"><input type="radio" name="' + p + '-tls" id="' + p + '-tls-' + o[0] + '" value="' + o[0] + '"' + (f.tls === o[0] ? ' checked' : '') + '> <span>' + esc(o[1]) + (o[0] === 'off' ? '<span class="enc-sub">' + OFF_HINT + '</span>' : '') + '</span></label>').join('') + '</fieldset><span class="hint" id="h-' + p + '-enc">Encryption protects the password on the way to the server.</span></div>';
-  if (f.tls === 'ca') h += fld(p + '-ca', 'Path of ca.pem on this PC', f.ca, { ph: 'C:\\certs\\ca.pem', hint: 'Use the CA file (ca.pem), never the server\'s key file.' });
+  if (f.tls === 'ca') h += fld(p + '-ca', 'Path of ca.pem on this PC', f.ca, { ph: 'C:\\certs\\ca.pem', hint: 'Use the CA file (ca.pem) from a local disk of this PC, never the server\'s key file.' });
   if (f.tls === 'insecure') h += '<p class="enc-warn" role="note">' + ICON.warn + '<span>The connection is still encrypted but Unravis cannot tell whether it reached the right server.</span></p>';
   if (k === 'redis' && (f.tls === 'system' || f.tls === 'ca')) h += fld('r-sn', 'Server name on its certificate', f.sname, { hint: 'The name on the certificate of the Redis server. Ask whoever runs Redis if you are not sure.' });
   return h + RESBOX; /* the warning and the result lines sit under the Encryption block, inside the scrolled form */
