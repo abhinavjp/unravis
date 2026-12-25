@@ -139,6 +139,8 @@ type SQLSample struct {
 	Suspect     []bbsql.SuspectPages
 	JobFails    []bbsql.JobFailure
 	JobsRunning []bbsql.JobRunning
+	// TraceFlags are the global flags that are on (BL-795). An empty list is a reading.
+	TraceFlags []bbsql.TraceFlag
 	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
 	QueryStore *bbsql.QueryStore
 	FactsDB    []bbsql.FactsDB
@@ -566,6 +568,9 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"jobfails": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobFails, bbsql.ValidJobFailure)
+	},
+	"traceflags": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.TraceFlags, bbsql.ValidTraceFlag)
 	},
 	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)
