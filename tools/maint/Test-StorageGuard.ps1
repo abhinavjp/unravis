@@ -99,6 +99,25 @@ try {
     $state = Invoke-Guard locked
     Check 'failed cleanup is retried at once and recovers' ($state.cleanup.result -eq 'ok' -and -not (Test-Path "$s\g\shots\locked.png"))
 
+    # Session scratchpads: pictures of finished, idle runs go; everything doubtful stays.
+    $pads = "$root\pads\claude"; $sp = "$pads\s\123\scratchpad"
+    New-Run "$sp\done" 30
+    New-File "$sp\done\delta\d.png" 30
+    New-File "$sp\done\sheets\c.png" 30
+    New-Run "$sp\fresh" 2
+    New-Run "$sp\reviewing" 30
+    New-File "$sp\reviewing\notes.json" 1
+    New-Run "$sp\kept" 30
+    New-File "$sp\bare\shots\p.png" 300
+    New-Run "$sp\repo\tracked" 30
+    git -C "$sp\repo" init -q; git -C "$sp\repo" add -A; git -C "$sp\repo" -c user.name=t -c user.email=t@t commit -qm t
+    New-Item -ItemType Directory -Force "$root\pads\state" | Out-Null
+    Set-Content "$root\pads\state\storage-keep.txt" ('"' + ("$sp\kept" -replace '\\', '/') + '"')
+    $null = Invoke-Guard pads -FreeD 60 -Extra '-ClaudeScratch', $pads
+    Check 'scratchpad: old finished run loses shots and delta' (-not (Test-Path "$sp\done\shots\p.png") -and -not (Test-Path "$sp\done\delta\d.png"))
+    Check 'scratchpad: report, verdicts and contact sheets stay' ((Test-Path "$sp\done\report.json") -and (Test-Path "$sp\done\verdicts.json") -and (Test-Path "$sp\done\sheets\c.png"))
+    Check 'scratchpad: recent, still-reviewed, kept, report-less and tracked runs stay' (@('fresh', 'reviewing', 'kept', 'bare', 'repo\tracked' | Where-Object { -not (Test-Path "$sp\$_\shots\p.png") }).Count -eq 0)
+
     $s = "$root\slow\scratch"
     New-Run "$s\g" 100
     New-Run "$s\n" 1

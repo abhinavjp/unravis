@@ -16,6 +16,7 @@
 param(
     [string]$StateDir = (Join-Path $env:LOCALAPPDATA 'Unravis\maint'),
     [string]$ScratchRoot = 'D:\Scratch',
+    [string]$ClaudeScratch,   # Claude session scratchpads; defaults to %TEMP%\claude for a real run only
     [string[]]$GoCacheDirs = @('D:\GoCache\build', (Join-Path $env:LOCALAPPDATA 'go-build')),
     [string]$FakeDrives,
     [long]$GoCacheLimit = 8GB,
@@ -115,21 +116,57 @@ function Get-Verdicts {
     try { Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { }
 }
 
+# A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
+function Get-KeepList {
+    $keepFile = Join-Path $StateDir 'storage-keep.txt'
+    if (-not (Test-Path -LiteralPath $keepFile)) { return }
+    foreach ($line in Get-Content -LiteralPath $keepFile -ErrorAction Stop) {
+        $path = $line.Trim().Trim('"', "'")
+        if (-not $path -or $path.StartsWith('#')) { continue }
+        if (-not [IO.Path]::IsPathFullyQualified($path)) { throw "storage-keep.txt: not a full path: $line" }
+        [IO.Path]::GetFullPath($path).TrimEnd('\')
+    }
+}
+
+# Session scratchpads are temporary by definition and filled C: with 100,000 gate pictures (BL-1370). There, the pictures of a
+# finished run (it has a report.json) go once nothing in the run has changed for 24 hours. Reports and contact sheets stay.
+function Remove-ScratchpadShots {
+    param([hashtable]$Tally, [DateTime]$Deadline)
+    if (-not $ClaudeScratch -or -not (Test-Path -LiteralPath $ClaudeScratch)) { return }
+    $root = [IO.Path]::GetFullPath($ClaudeScratch).TrimEnd('\')
+    $keep = @(Get-KeepList)
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 3 }
+    # <project>\<session>\scratchpad, never through a link.
+    $link = [IO.FileAttributes]::ReparsePoint
+    foreach ($pad in Get-ChildItem -Path (Join-Path $root '*\*\scratchpad') -Directory -Force -ErrorAction SilentlyContinue) {
+        if (($pad.Attributes -bor $pad.Parent.Attributes -bor $pad.Parent.Parent.Attributes) -band $link) { continue }
+        foreach ($report in $pad.EnumerateFiles('report.json', $options)) {
+            if ([DateTime]::UtcNow -gt $Deadline) { return }
+            $run = $report.Directory.FullName
+            if ($keep | Where-Object { "$run\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$run\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+            $shots = @(Get-ChildItem -LiteralPath $run -Directory -Force | Where-Object { $_.Name -in 'shots', 'delta' -and -not ($_.Attributes -band $link) })
+            if (-not $shots) { continue }
+            $newest = $report.LastWriteTimeUtc
+            foreach ($f in Get-Files $run $Deadline) { if ($f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+            if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
+            if (($Now - $newest).TotalHours -lt 24) { continue }
+            foreach ($dir in $shots) {
+                if (-not (Test-Disposable $dir.FullName $root)) { continue }
+                foreach ($f in Get-Files $dir.FullName $Deadline) {
+                    if ($f.Extension -ne '.png') { continue }
+                    if ([DateTime]::UtcNow -gt $Deadline) { return }
+                    Remove-One $f $Tally
+                }
+            }
+        }
+    }
+}
+
 function Remove-OldShots {
     param([hashtable]$Tally, [DateTime]$Deadline)
     if (-not (Test-Path -LiteralPath $ScratchRoot)) { return }
     $root = [IO.Path]::GetFullPath($ScratchRoot).TrimEnd('\')
-    $keepFile = Join-Path $StateDir 'storage-keep.txt'
-    $keep = @()
-    # A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
-    if (Test-Path -LiteralPath $keepFile) {
-        $keep = @(foreach ($line in Get-Content -LiteralPath $keepFile) {
-                $path = $line.Trim().Trim('"', "'")
-                if (-not $path -or $path.StartsWith('#')) { continue }
-                if (-not [IO.Path]::IsPathFullyQualified($path)) { throw "storage-keep.txt: not a full path: $line" }
-                [IO.Path]::GetFullPath($path).TrimEnd('\')
-            })
-    }
+    $keep = @(Get-KeepList)
     $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 6 }
     $runs = foreach ($shots in [IO.DirectoryInfo]::new($root).EnumerateDirectories('shots', $options)) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
@@ -209,6 +246,7 @@ function Write-Atomic {
     [IO.File]::Move($temp, $Path, $true)
 }
 
+if (-not $PSBoundParameters.ContainsKey('ClaudeScratch') -and -not $PSBoundParameters.ContainsKey('ScratchRoot')) { $ClaudeScratch = Join-Path ([IO.Path]::GetTempPath()) 'claude' }
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 $stateFile = Join-Path $StateDir 'storage-state.json'
 $historyFile = Join-Path $StateDir 'storage-history.csv'
@@ -267,7 +305,7 @@ try {
         $deadline = $startedAt.AddSeconds($BudgetSeconds)
         $cacheAge = @{ ok = 24; warn = 6; critical = 2 }[$worst]
         $failure = $null
-        foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $tally $deadline }) {
+        foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $tally $deadline }, { Remove-ScratchpadShots $tally $deadline }) {
             try { & $step } catch { $failure = $_.Exception.Message }
         }
         $after = Get-Drives
