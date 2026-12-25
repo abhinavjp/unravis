@@ -1498,7 +1498,11 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 			ans.NotRead = append(ans.NotRead, k)
 		}
 	}
-	services.finish(&ans, &ans.Groups[slices.IndexFunc(ans.Groups, func(c bbSeriesGroupCover) bool { return c.Group == bbServicesGroup })])
+	svcCover := &bbSeriesGroupCover{Group: bbServicesGroup} // a stand-in, should the group ever leave bbSeriesGroups
+	if i := slices.IndexFunc(ans.Groups, func(c bbSeriesGroupCover) bool { return c.Group == bbServicesGroup }); i >= 0 {
+		svcCover = &ans.Groups[i]
+	}
+	services.finish(&ans, svcCover)
 	if len(times) > 0 {
 		f, l := times[0].UTC(), times[len(times)-1].UTC()
 		ans.First, ans.Last = &f, &l

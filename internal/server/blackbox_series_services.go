@@ -46,10 +46,11 @@ type bbServiceChange struct {
 	T        time.Time `json:"t"`
 	Service  string    `json:"service"`
 	State    uint8     `json:"state"`
-	// From is the state before the change, when an earlier reading of the same recorder run is in the window.
+	// From is the state before the change, when an earlier reading of the same recorder run is in the window and shows it.
 	From *uint8 `json:"from,omitempty"`
-	// Restart is true when the recorder counted this change as the service coming up again (REQ-007).
-	Restart bool `json:"restart"`
+	// Restart is true when the recorder counted this change as the service coming up again (REQ-007). It is left out when no
+	// earlier reading of the same recorder run is in the window, since the count before the change is then unknown.
+	Restart *bool `json:"restart,omitempty"`
 	// ExitCode is the number Windows kept for the stop, only for a change to stopped (D-4).
 	ExitCode *uint32 `json:"exitCode,omitempty"`
 }
@@ -78,6 +79,7 @@ type bbServicesSeries struct {
 	spell   map[string]string // lower-case name -> first spelling seen; only charted services
 	cut     map[string]bool   // lower-case names seen after the line cap was full
 	last    map[string]*bbServiceSeen
+	rose    map[string]bool // lower-case names whose restart count rose between two readings of one run in the window
 	changes []bbServiceChange
 	lost    bool // changes older than the newest bbServiceChangesMax were dropped
 	notes   *bbServiceNotes
@@ -91,7 +93,7 @@ func newBBServicesSeries(win bbWindow, width time.Duration, n int, m4 bool) *bbS
 		// The edges are always kept: a state point carries the last state of its bucket.
 		bk:  &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: 2 * bbServicesMaxLines, m4: true, edges: map[string][]casestore.M4Edges{}},
 		win: win, m4: m4,
-		spell: map[string]string{}, cut: map[string]bool{}, last: map[string]*bbServiceSeen{},
+		spell: map[string]string{}, cut: map[string]bool{}, last: map[string]*bbServiceSeen{}, rose: map[string]bool{},
 	}
 }
 
@@ -149,7 +151,7 @@ func (x *bbServicesSeries) add(t time.Time, run string, g *blackbox.ServicesGrou
 			continue
 		}
 		key := strings.ToLower(r.Name)
-		x.change(run, key, r)
+		x.change(t, run, key, r)
 		name, charted := x.spell[key]
 		if !charted {
 			if len(x.spell) >= bbServicesMaxLines {
@@ -165,37 +167,53 @@ func (x *bbServicesSeries) add(t time.Time, run string, g *blackbox.ServicesGrou
 	}
 }
 
-// change adds an entry for a row whose change time is new for its service and inside the window, and remembers the row.
-func (x *bbServicesSeries) change(run, key string, r blackbox.ServiceRow) {
+// change adds an entry for a row whose change time is new for its service and inside the window, and remembers the row. A
+// restart the recorder counts by a new process id (running to running) moves no change time, so when the count rose between
+// two readings of one run with the state running in both and no new change time, the entry is the reading's own time t.
+func (x *bbServicesSeries) change(t time.Time, run, key string, r blackbox.ServiceRow) {
 	prev := x.last[key]
 	if prev != nil && prev.run != run {
 		prev = nil // counts and change times start again at every recorder start
 	}
-	if at := r.ChangedAt; at != nil && !at.Before(x.win.Start) && !at.After(x.win.End) && (prev == nil || !prev.changedAt.Equal(*at)) {
-		c := bbServiceChange{T: at.UTC(), Service: r.Name, State: r.State}
+	rose := prev != nil && r.Restarts > prev.restarts
+	if rose {
+		x.rose[key] = true
+	}
+	newAt := r.ChangedAt != nil && (prev == nil || !prev.changedAt.Equal(*r.ChangedAt))
+	switch {
+	case newAt && !r.ChangedAt.Before(x.win.Start) && !r.ChangedAt.After(x.win.End):
+		c := bbServiceChange{T: r.ChangedAt.UTC(), Service: r.Name, State: r.State}
 		if prev != nil {
 			if prev.state != r.State {
 				from := prev.state
 				c.From = &from
 			}
-			c.Restart = r.Restarts > prev.restarts
+			c.Restart = &rose
 		}
 		if r.State == blackbox.ServiceStopped && r.ExitCode != nil {
 			code := *r.ExitCode
 			c.ExitCode = &code
 		}
-		x.changes = append(x.changes, c)
-		// The samples come oldest first, so the oldest changes are the ones to drop; trimmed in halves to stay cheap.
-		if len(x.changes) >= 2*bbServiceChangesMax {
-			x.changes = slices.Delete(x.changes, 0, len(x.changes)-bbServiceChangesMax)
-			x.lost = true
-		}
+		x.addChange(c)
+	case !newAt && rose && prev.state == blackbox.ServiceRunning && r.State == blackbox.ServiceRunning && !t.Before(x.win.Start) && !t.After(x.win.End):
+		from, restart := prev.state, true
+		x.addChange(bbServiceChange{T: t.UTC(), Service: r.Name, State: r.State, From: &from, Restart: &restart})
 	}
 	seen := &bbServiceSeen{run: run, state: r.State, restarts: r.Restarts}
 	if r.ChangedAt != nil {
 		seen.changedAt = *r.ChangedAt
 	}
 	x.last[key] = seen
+}
+
+// addChange keeps a change. The samples come oldest first, so the oldest changes are the ones to drop; trimmed in halves to
+// stay cheap.
+func (x *bbServicesSeries) addChange(c bbServiceChange) {
+	x.changes = append(x.changes, c)
+	if len(x.changes) >= 2*bbServiceChangesMax {
+		x.changes = slices.Delete(x.changes, 0, len(x.changes)-bbServiceChangesMax)
+		x.lost = true
+	}
 }
 
 // changeList is the change list, oldest first, at most bbServiceChangesMax (the newest), and whether any was left out.
@@ -216,8 +234,9 @@ func (x *bbServicesSeries) changeList() ([]bbServiceChange, bool) {
 	return out, cut
 }
 
-// lines gives every state line, then the restarts lines while the cap allows: those of services that restarted in the window
-// first. dropped counts the lines left out.
+// lines gives every state line, then the restarts lines while the cap allows: those of services whose count rose between two
+// readings of one run in the window first (a count already above 0 when the window began is no restart in it). dropped counts
+// the lines left out.
 func (x *bbServicesSeries) lines() (out []bbSeriesLine, dropped int) {
 	names := make([]string, 0, len(x.spell))
 	for _, n := range x.spell {
@@ -230,17 +249,9 @@ func (x *bbServicesSeries) lines() (out []bbSeriesLine, dropped int) {
 		}
 		return names[i] < names[j]
 	})
-	restarted := map[string]bool{}
-	for _, n := range names {
-		for _, a := range x.bk.byKey[bbJoin(bbJoin(bbServicesGroup, n), "restarts")] {
-			if a.n > 0 && a.hi > 0 {
-				restarted[n] = true
-				break
-			}
-		}
-	}
+	restarted := func(n string) bool { return x.rose[strings.ToLower(n)] }
 	byRestart := slices.Clone(names)
-	sort.SliceStable(byRestart, func(i, j int) bool { return restarted[byRestart[i]] && !restarted[byRestart[j]] })
+	sort.SliceStable(byRestart, func(i, j int) bool { return restarted(byRestart[i]) && !restarted(byRestart[j]) })
 	keep := map[string]bool{}
 	for _, n := range byRestart[:min(len(byRestart), max(0, bbServicesMaxLines-len(names)))] {
 		keep[n] = true

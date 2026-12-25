@@ -73,3 +73,25 @@ window; a change whose time is before the window start is not listed; the safe-n
 `internal/blackbox.safeServiceName` (internal/blackbox was out of scope; exporting it is a one-line follow-up).
 
 Factory: linked without the BL-1008 claim (held by external3/bl-1008-p02).
+
+### P-04 review findings (2026-12-25)
+
+- `restart` is now optional like `from`: left out when no earlier reading of the same recorder run is in the window (the
+  count before the change is unknown), given as true or false otherwise.
+- A restart the recorder counts by a new process id (running to running, P-01 `observe`) moves no `changedAt`. The series walk
+  now sees the count rise between two readings of one run with the state running in both and no new change time, and lists
+  an entry at that reading's own time (`state` 4, `from` 4, `restart` true). Its time is the reading that first showed the
+  rise, so the true restart is within the readings' gap before it. internal/blackbox is unchanged.
+- The restarts lines kept first under the line cap are those whose count rose between two readings of one run in the window
+  (was: any count above 0, also one reached before the window).
+- The group cover lookup is guarded: if `services` ever leaves `bbSeriesGroups`, the lines and changes still come, with a
+  stand-in cover.
+- Follow-up: `bbSafeServiceName` (blackbox_series_services.go) is a copy of the recorder's rule. Branch
+  external3/bl-1008-p02 adds an exported `blackbox.SafeServiceName`; replace the copy with it when that merges.
+
+Changes for existing callers (since #1401 the generic walk charted `services`):
+- the line `services.<name>.exitCode` is gone (the exit code is on the stop's `serviceChanges` entry);
+- a state point is the last state read in its bucket, no longer the average (lo and hi still show movement);
+- the services lines come after the iisLog lines and have their own 32-line cap outside the shared line budget, so the CLI
+  and MCP size limits, which cut from the end, cut them first;
+- the state line's unit is `state` (was `count`); web/src/lib/blackboxSeries.ts seriesUnit maps an unknown unit to count.

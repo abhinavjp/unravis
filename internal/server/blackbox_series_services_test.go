@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -147,11 +148,12 @@ func TestBlackboxSeriesServicesGapIsNotStopped(t *testing.T) {
 }
 
 func TestBlackboxSeriesServicesLineCap(t *testing.T) {
-	var rows []blackbox.ServiceRow
+	var before, rows []blackbox.ServiceRow
 	for i := 0; i < 20; i++ {
-		rows = append(rows, svcRow("Svc"+strconv.Itoa(100+i), 4, uint32(i%2), nil))
+		before = append(before, svcRow("Svc"+strconv.Itoa(100+i), 4, 0, nil))
+		rows = append(rows, svcRow("Svc"+strconv.Itoa(100+i), 4, uint32(i%2), nil)) // the odd ones restart in the window
 	}
-	ans := svcBuild(t, []blackbox.Sample{svcSample(0, &blackbox.ServicesGroup{Items: rows})})
+	ans := svcBuild(t, []blackbox.Sample{svcSample(0, &blackbox.ServicesGroup{Items: before}), svcSample(1, &blackbox.ServicesGroup{Items: rows})})
 	state, restarts := 0, 0
 	for _, l := range ans.Lines {
 		switch {
@@ -232,10 +234,10 @@ func TestBlackboxServiceChanges(t *testing.T) {
 		t.Fatalf("changes = %+v (cut %v)", ch, ans.ServiceChangesTruncated)
 	}
 	stop, start := ch[0], ch[1]
-	if !stop.T.Equal(svcAt(1)) || stop.Service != "W3SVC" || stop.State != 1 || stop.From == nil || *stop.From != 4 || stop.Restart || stop.ExitCode == nil || *stop.ExitCode != 1067 {
+	if !stop.T.Equal(svcAt(1)) || stop.Service != "W3SVC" || stop.State != 1 || stop.From == nil || *stop.From != 4 || stop.Restart == nil || *stop.Restart || stop.ExitCode == nil || *stop.ExitCode != 1067 {
 		t.Errorf("stop = %+v", stop)
 	}
-	if !start.T.Equal(svcAt(2)) || start.State != 4 || start.From == nil || *start.From != 1 || !start.Restart || start.ExitCode != nil {
+	if !start.T.Equal(svcAt(2)) || start.State != 4 || start.From == nil || *start.From != 1 || start.Restart == nil || !*start.Restart || start.ExitCode != nil {
 		t.Errorf("start = %+v", start)
 	}
 	// The record id has the shape of every other Blackbox record id and is the same on a second read.
@@ -296,8 +298,8 @@ func TestBlackboxSeriesServicesPrivacy(t *testing.T) {
 	at := svcAt(1).Format(time.RFC3339)
 	// A tampered recording: extra fields beside every row, and the markers inside names, as a reader would decode them.
 	raw := `{"v":1,"run":"r1","seq":2,"t":"` + at + `","services":{"items":[` +
-		`{"name":"W3SVC","state":1,"restarts":0,"changedAt":"` + at + `","exitCode":5,"binaryPath":"C:\\PLANTED_BINARY_PATH\\w3.exe","commandLine":"PLANTED_CMDLINE -k","account":"PLANTED_ACCOUNT","sid":"S-1-5-PLANTED_SID","displayName":"PLANTED_DISPLAY","description":"PLANTED_DESCRIPTION"},` +
-		`{"name":"C:\\PLANTED_BINARY_PATH\\svc.exe","state":4,"restarts":0},` +
+		`{"name":"W3SVC","state":1,"restarts":0,"changedAt":"` + at + `","exitCode":5,"binaryPath":"C:\\PLANTED_BINARY_PATH\\w3.exe","commandLine":"PLANTED_CMDLINE -k","account":"PLANTED_ACCOUNT","sid":"S-1-5-PLANTED_SID","displayName":"PLANTED_DISPLAY","description":"PLANTED_DESCRIPTION"},` + // winok: JSON string, not a path
+		`{"name":"C:\\PLANTED_BINARY_PATH\\svc.exe","state":4,"restarts":0},` + // winok: JSON string, not a path
 		`{"name":"PLANTED_CMDLINE --run","state":4,"restarts":0,"changedAt":"` + at + `"},` +
 		`{"name":"NT AUTHORITY\\PLANTED_ACCOUNT","state":1,"restarts":0}],` +
 		`"unreadable":["S-1-5 PLANTED_SID"],"notFound":["PLANTED_DISPLAY name"],"leftOut":["PLANTED_DESCRIPTION: a service"],` +
@@ -342,5 +344,121 @@ func TestBL1008ServicesThreeRoundsByHand(t *testing.T) {
 	st, _ := svcLine(ans, "services.W3SVC.state")
 	if len(st.Points) != 3 || st.Points[2][0] != float64(svcAt(5).UnixMilli()) {
 		t.Errorf("state = %v (want a gap between the second and the third round)", st.Points)
+	}
+}
+
+func svcRunSample(run string, i int, g *blackbox.ServicesGroup) blackbox.Sample {
+	return blackbox.Sample{V: 1, Run: run, T: svcAt(i), Services: g}
+}
+
+// TestBL1008ServicesRestartLeftOutWithoutEarlierReading: the first reading of a service in the window cannot say whether its
+// change was a restart, so `restart` (like `from`) is left out of that entry, and given (false too) once an earlier reading of
+// the same run is there.
+func TestBL1008ServicesRestartLeftOutWithoutEarlierReading(t *testing.T) {
+	ans := svcBuild(t, []blackbox.Sample{
+		svcSample(0, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 1, svcTime(svcAt(0)))}}),
+		svcSample(1, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: 1, Restarts: 1, ChangedAt: svcTime(svcAt(1)), ExitCode: svcU32(0)}}}),
+	})
+	if len(ans.ServiceChanges) != 2 {
+		t.Fatalf("changes = %+v", ans.ServiceChanges)
+	}
+	first, second := ans.ServiceChanges[0], ans.ServiceChanges[1]
+	if first.Restart != nil || first.From != nil {
+		t.Errorf("first reading of the window: restart %v from %v, want both left out", first.Restart, first.From)
+	}
+	raw, err := json.Marshal(first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"restart"`) || strings.Contains(string(raw), `"from"`) {
+		t.Errorf("first entry JSON = %s", raw)
+	}
+	if second.Restart == nil || *second.Restart || second.From == nil || *second.From != 4 {
+		t.Errorf("second entry = %+v", second)
+	}
+	if raw, err = json.Marshal(second); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"restart":false`) {
+		t.Errorf("second entry JSON = %s", raw)
+	}
+}
+
+// TestBL1008ServicesRunReset: counts and change times start again at every recorder start, so a reading of a new run is never
+// compared with the last reading of the run before (its first rows can be missing from the window).
+func TestBL1008ServicesRunReset(t *testing.T) {
+	ans := svcBuild(t, []blackbox.Sample{
+		svcRunSample("r1", 0, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 1, 0, svcTime(svcAt(0))), svcRow("WAS", 4, 0, nil)}}),
+		// r2's first rounds are not in the window; by now W3SVC came up once and WAS restarted once by a new process.
+		svcRunSample("r2", 3, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 1, svcTime(svcAt(2))), svcRow("WAS", 4, 1, nil)}}),
+	})
+	if len(ans.ServiceChanges) != 2 {
+		t.Fatalf("changes = %+v (a restart of the new run was read against the old run)", ans.ServiceChanges)
+	}
+	if up := ans.ServiceChanges[1]; up.Service != "W3SVC" || !up.T.Equal(svcAt(2)) || up.From != nil || up.Restart != nil {
+		t.Errorf("first change seen in a new run = %+v, want no from and no restart", up)
+	}
+}
+
+// TestBL1008ServicesRestartedMeansRoseInWindow: with the line cap full, a restarts line is kept first for a service whose count
+// rose inside the window, not for one whose count was above 0 already when the window began.
+func TestBL1008ServicesRestartedMeansRoseInWindow(t *testing.T) {
+	var a, b []blackbox.ServiceRow
+	for i := 0; i < 20; i++ {
+		name := "Svc" + strconv.Itoa(100+i)
+		before, after := uint32(5), uint32(5) // restarted before the window, not in it
+		if i == 19 {
+			before, after = 0, 1
+		}
+		a = append(a, svcRow(name, 4, before, nil))
+		b = append(b, svcRow(name, 4, after, nil))
+	}
+	ans := svcBuild(t, []blackbox.Sample{
+		svcSample(0, &blackbox.ServicesGroup{Items: a}),
+		svcSample(1, &blackbox.ServicesGroup{Items: b}),
+	})
+	if _, ok := svcLine(ans, "services.Svc119.restarts"); !ok {
+		t.Errorf("the restarts line of the only service that restarted in the window was cut; have %v", keysOf(ans.Lines))
+	}
+}
+
+// TestBL1008ServicesPidRestartIsAChange: a restart the recorder counts by a new process id (running to running) moves no change
+// time, so the series gives it its own entry at the reading where the count rose.
+func TestBL1008ServicesPidRestartIsAChange(t *testing.T) {
+	ans := svcBuild(t, []blackbox.Sample{
+		svcSample(0, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 0, svcTime(svcAt(0))), svcRow("WAS", 4, 2, nil)}}),
+		svcSample(1, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 0, svcTime(svcAt(0))), svcRow("WAS", 4, 2, nil)}}),
+		svcSample(3, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 1, svcTime(svcAt(0))), svcRow("WAS", 4, 3, nil)}}),
+		svcSample(4, &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{svcRow("W3SVC", 4, 1, svcTime(svcAt(0))), svcRow("WAS", 4, 3, nil)}}),
+	})
+	var got []string
+	for _, c := range ans.ServiceChanges {
+		from, restart := "-", "-"
+		if c.From != nil {
+			from = strconv.Itoa(int(*c.From))
+		}
+		if c.Restart != nil {
+			restart = strconv.FormatBool(*c.Restart)
+		}
+		got = append(got, c.Service+"@"+strconv.Itoa(int(c.T.Sub(svcStart)/time.Second))+" "+strconv.Itoa(int(c.State))+" from "+from+" restart "+restart)
+	}
+	want := []string{"W3SVC@0 4 from - restart -", "W3SVC@45 4 from 4 restart true", "WAS@45 4 from 4 restart true"}
+	if strings.Join(got, "; ") != strings.Join(want, "; ") {
+		t.Errorf("changes = %q, want %q", got, want)
+	}
+	bbStampServiceChanges("bb-0123456789abcdef01234567", ans.ServiceChanges)
+	if len(ans.ServiceChanges) == 3 && ans.ServiceChanges[0].RecordID == ans.ServiceChanges[1].RecordID {
+		t.Error("the restart shares the record id of the earlier change")
+	}
+}
+
+// TestBL1008ServicesNoCoverNoPanic: if the group ever leaves the group list, the answer still carries the lines and changes.
+func TestBL1008ServicesNoCoverNoPanic(t *testing.T) {
+	saved := bbSeriesGroups
+	t.Cleanup(func() { bbSeriesGroups = saved })
+	bbSeriesGroups = slices.DeleteFunc(slices.Clone(saved), func(g string) bool { return g == "services" })
+	ans := svcBuild(t, svcThreeRounds())
+	if _, ok := svcLine(ans, "services.W3SVC.state"); !ok || len(ans.ServiceChanges) != 2 {
+		t.Errorf("lines %v changes %+v", keysOf(ans.Lines), ans.ServiceChanges)
 	}
 }
