@@ -2,7 +2,7 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits, else 'swap'. $repo must be checked out at $to.
@@ -32,6 +32,16 @@ function Get-AgentHealth($beatFile, [datetime]$startedUtc, [datetime]$nowUtc) {
     return 'hung'
   } catch { return 'ok' }
 }
+# Held while the pass that wrote it still runs and it is under two hours old. A file with no readable pid (an older pass
+# wrote the time) is held by age alone.
+function Test-LockHeld($lockFile) {
+  if (-not (Test-Path -LiteralPath $lockFile)) { return $false }
+  if (((Get-Date) - (Get-Item -LiteralPath $lockFile).LastWriteTime).TotalHours -ge 2) { return $false }
+  $holder = 0
+  if (-not [int]::TryParse(([string](Get-Content -LiteralPath $lockFile -TotalCount 1 -ErrorAction SilentlyContinue)).Trim(), [ref]$holder)) { return $true }
+  return [bool](Get-Process -Id $holder -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(powershell|pwsh)$' })
+}
+if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
 if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
 if ($PlanSrc) { Get-AgentPlan $PlanSrc $PlanFrom $PlanTo; exit 0 }
 if ($Install) { Copy-Item $PSCommandPath 'D:\Projects\unravis-ci-live\auto-redeploy.ps1' -Force; 'installed'; exit 0 }
@@ -46,8 +56,9 @@ function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" | Add-Content 
 $goBin = 'D:\Scratch\go1.27.5\go\bin'
 if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
 $lock = "$dir\redeploy.lock"
-if ((Test-Path $lock) -and ((Get-Date) - (Get-Item $lock).LastWriteTime).TotalHours -lt 2) { exit 0 }
-Set-Content $lock (Get-Date).ToString('o')
+# The lock names its pass. A pass that was killed leaves the file behind: it must not block restarts for two hours.
+if (Test-LockHeld $lock) { exit 0 }
+Set-Content $lock "$PID"
 try {
   # Docker Desktop must stay up (Runner Hub and the Linux leg share it)
   & docker info 2>$null | Out-Null

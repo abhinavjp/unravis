@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./Update-LiveCiAgent.ps1', import.meta.url));
@@ -60,4 +60,24 @@ test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothin
     assert.equal(health(null, 600), 'ok');
     assert.equal(health('{half', 600), 'ok');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('BL-1370: a redeploy lock left by a killed pass blocks nothing', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-lock-'));
+  const file = path.join(dir, 'redeploy.lock');
+  const state = () => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-LockFile', file], { encoding: 'utf8', windowsHide: true }).trim();
+  const holder = spawn(shell, ['-NoProfile', '-Command', 'Start-Sleep -Seconds 60'], { windowsHide: true, stdio: 'ignore' });
+  try {
+    assert.equal(state(), 'free', 'no file');
+    fs.writeFileSync(file, `${holder.pid}\n`);
+    assert.equal(state(), 'held', 'its pass is running');
+    const gone = new Promise((done) => holder.once('exit', done));
+    holder.kill();
+    await gone;
+    assert.equal(state(), 'free', 'its pass was killed');
+    fs.writeFileSync(file, '2026-12-25T20:00:00.0000000+04:00\n');
+    assert.equal(state(), 'held', 'a time from an older pass is held by age');
+    fs.utimesSync(file, new Date(Date.now() - 3 * 3600_000), new Date(Date.now() - 3 * 3600_000));
+    assert.equal(state(), 'free', 'two hours is the limit');
+  } finally { holder.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
