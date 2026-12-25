@@ -204,7 +204,7 @@ test('push check: a cd counts only where it still holds, and a doubtful one refu
     assert.equal(res.code, 2, c); assert.match(res.err, /depends on how that runs|"go" runs first/, c);
   }
   // Bash drops the backslashes of an unquoted Windows path, so that cd fails and the push would run where it started.
-  for (const c of [`test -d nope && cd "${r}"; git push`, `test -d "${r}" || cd "${r}"; git push`, `cd ${repo.replaceAll(' ', '')}; git push`, `test -d nope &&\n\n# next\ncd "${r}"\ngit push`]) {
+  for (const c of [`test -d nope && cd "${r}"; git push`, `test -d "${r}" || cd "${r}"; git push`, `cd ${repo.replaceAll(' ', '').replaceAll('/', '\\')}; git push`, `test -d nope &&\n\n# next\ncd "${r}"\ngit push`]) {
     const res = bash(c, { FAKE_EXIT: '0' }, other);
     assert.equal(res.code, 2, c); assert.match(res.err, /is not known before it runs/, c);
   }
