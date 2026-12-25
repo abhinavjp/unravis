@@ -221,7 +221,8 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
 - **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
   are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). The Factory dashboard is
   restarted through `Unravis-FactoryDashboard` (`Start-Dashboard.ps1 -Install`) and must answer `/api/version`, so an older process left on
-  the port counts as down; the Home Stretch app is reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
+  the port counts as down; the Home Stretch app is reported only. Every packet step that starts a command or AI worker also
+  waits for `storage-capacity`, without using attempts, while a fresh storage state says heavy work is not admitted. A step's `requires` holds it, without using attempts, while a dependency is down.
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 

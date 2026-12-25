@@ -1,6 +1,7 @@
 // Controlled interruption tests for BL-1212 (durable jobs, work packets, dependency probes). Real processes, temp folders, stub
 // commands: no Docker is stopped, no release runs, nothing is registered. Each test names what it proves and why it would fail
 // without the feature.
+import { probeDependencies } from './lib/deps.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -243,6 +244,24 @@ test('dependency down then back: the step waits without using attempts, then run
   assert.equal(progress(s, 'needs-docker').steps.ci.attempts, 0);
   const r = await pass(s, { deps: { docker: { ok: true, reason: 'engine 29' } } });
   assert.deepEqual(r.actions.map((a) => a.result), ['started needs-docker.ci.1']);
+});
+
+test('storage pressure holds a step that names no dependency, and it runs when admitted again', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'no-room', cwd: s.work, steps: [machine(s, 'ci', writeLater(path.join(s.work, 'ci.txt'), 10))] });
+  const local = path.join(s.dir, 'local');
+  const file = path.join(local, 'Unravis', 'maint', 'storage-state.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const capacity = async (admitHeavy, ageMinutes) => {
+    fs.writeFileSync(file, `\uFEFF${JSON.stringify({ schema: 1, ts: new Date(Date.now() - ageMinutes * 60_000).toISOString(), admitHeavy })}`);
+    return (await probeDependencies(['storage-capacity'], { env: { LOCALAPPDATA: local } })).results;
+  };
+  assert.equal((await capacity(false, 21))['storage-capacity'].ok, true, 'an old "no" does not hold work for ever');
+  const held = await pass(s, { deps: await capacity(false, 1) });
+  assert.match(held.rows[0].reason, /waiting for storage-capacity/u);
+  assert.equal(progress(s, 'no-room').steps.ci.attempts, 0);
+  const r = await pass(s, { deps: await capacity(true, 1) });
+  assert.deepEqual(r.actions.map((x) => x.result), ['started no-room.ci.1']);
 });
 
 test('watchdog: Docker and the agent down -> one start of Homestretch-AutoRedeploy per run, verified by the same probe, closed when back', { timeout: 60_000 }, async (t) => {

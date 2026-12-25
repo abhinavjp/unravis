@@ -1,4 +1,5 @@
-// Dependency probes (BL-1212): Docker engine, the Home Stretch CI agent, the Home Stretch app and the Factory dashboard. Each probe
+// Dependency probes (BL-1212): Docker engine, the Home Stretch CI agent, the Home Stretch app and the Factory dashboard
+// (and, for packet steps, whether storage has room). Each probe
 // is cheap, has its own deadline and answers { ok, reason }. A probe that is down becomes a `dependency-down` row; the watchdog's
 // episodes (two observations, then 5/15/45 minute backoff, three tries) start the existing scheduled task that brings it back, and
 // the next run checks it with the same probe. What has no supported start mechanism is reported, never started by hand.
@@ -37,6 +38,17 @@ export function probeAgent({ env = process.env, now = Date.now(), file } = {}) {
   if (age > AGENT_FRESH_MS) return { ok: false, reason: `agent last seen ${Math.round(age / 60_000)} min ago (${record.lastSeen})` };
   if (record.pausedBy) return { ok: true, reason: `agent paused by ${record.pausedBy}` };
   return { ok: true, reason: `agent ${record.state ?? 'up'}, seen ${Math.round(age / 1000)} s ago` };
+}
+
+// May heavy work start now? tools/maint/StorageGuard.ps1 writes the file. As in Home Stretch, only a fresh "no" holds: an old or
+// missing file must not stop work for ever (noticing a stopped guard is lib/storage-watch.mjs's job).
+export function probeStorageCapacity({ env = process.env, now = Date.now(), file } = {}) {
+  file ??= path.join(local(env), 'Unravis', 'maint', 'storage-state.json');
+  let state = null;
+  try { state = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, '')); } catch { /* no state holds nothing */ }
+  const age = now - Date.parse(state?.ts ?? '');
+  return state?.schema === 1 && state.admitHeavy === false && age <= 20 * 60_000 && age >= -AGENT_FRESH_MS
+    ? { ok: false, reason: 'storage is under pressure: heavy work is held' } : { ok: true, reason: 'heavy work admitted' };
 }
 
 // homestretch.exe running and listening on a loopback port (the port changes between starts, so it is found by pid).
@@ -89,6 +101,10 @@ export const DEPENDENCIES = {
   'homestretch-app': {
     probe: () => probeHomestretchApp(), recovery: null,
     exhausted: null, manual: 'Home Stretch app is not running: start it with D:\\Projects\\unravis-ci-live\\open-homestretch.ps1 (no scheduled task starts it).',
+  },
+  'storage-capacity': {
+    probe: (ctx) => probeStorageCapacity(ctx), recovery: null, exhausted: null,
+    manual: 'Storage is under pressure: heavy work waits until the storage guard admits it again.',
   },
   'factory-dashboard': {
     probe: (ctx) => probeDashboard(ctx), recovery: DASHBOARD_TASK,
