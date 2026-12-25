@@ -49,15 +49,86 @@ Readings of the spec that a reviewer should check:
 
 Not proven: nothing here runs on a live server; the Windows reader, the group registration and the footprint are P-02 and P-03.
 
-## P-04 series, change list and notes (workstream 3, branch external3/bl-1008-p04, 2026-12-25)
+## P-02 Windows group and catalogue (workstream 3, branch external3/bl-1008-p02, 2026-12-25)
 
 Base: e0662541fc59291d4b688a05c5843f853e0dcf35 (origin/develop).
 
+Write scope: the owner's 22 Dec assignment reserves this packet to executor external-3 and says each packet names its write
+scope, so `internal/blackbox/catalogue.go` and `internal/blackbox/groups.go` (named in the packet's write scope) were allowed for
+this packet only. groups.go needed no change: its `case "services"` was already on develop. catalogue.go: one line (the title).
+
+What was there: develop already had a first P-02 build from another thread (commits bc3a4fcc6, 888eb2664, 01f1be4d3, 23 Dec):
+`services_group.go` registered the group and listed every service every sample through `osServiceRows`
+(`resolve_map_windows.go:193`), the `case "services"` in `applyGroup`, the catalogue entry, a `services` budget row of
+100,000 B and 600 allocs, the entrypoints line, the matrix and expectation rows. It did not meet the packet: a full listing
+every round (REQ-008a), no kept handle and nothing closed on Close (REQ-008f), no status-only per-service read and so no
+"unreadable" for access denied (REQ-004, REQ-005), no reason line (REQ-006b), a budget row 25 times the 4,000 B ceiling
+(REQ-008d), no `ServicesWatchReport`, a title that was not the spec's, and none of the ten Eval tests.
+
+What was done:
+- `services_group.go` renamed to `services.go` (the packet's name) and rewritten: one service manager handle opened with
+  connect and enumerate, kept between rounds, given up after a manager error and reopened next round, closed on Close (a
+  round after Close opens nothing); the names listed at start, on the round after a "does not exist" answer, and every 30
+  minutes; one status read per watched service per round with `SERVICE_QUERY_STATUS`; denied or failed reads are
+  `unreadable`; not applicable with "none of the watched services is installed on this host" (an owner-added name keeps the
+  group on so it is listed as not found, REQ-022); `ServicesWatchReport` shares the watch rule (`watchServices`).
+- `services_windows.go` (new): the reader. Listing through `mgr.Mgr{Handle}.ListServices` on the kept handle (the same call
+  `facts_windows.go` uses, names only); each service opened with the status right, `QueryServiceStatusEx`, closed. The
+  right constants are checked against x/sys/windows at build time.
+- `services_other.go`: not applicable ("this system has no Windows service manager").
+- `services_model.go` (P-01's file, outside this packet's write scope, changed because REQ-008d could not be met without it):
+  the tracker made one lower-case string and one pointer per row every round (36 allocs over 12 services); it now caches the
+  lower-case key per name and puts a round's change times and exit codes in one slice each. No behaviour change (all P-01
+  tests pass). Measured 928 B and 4 allocs; the row is 2,000 B and 10 allocs.
+- `budget_pergroup_test.go`: the services row and a rig fake (`pgSCM`: 200 installed, 12 watched, one change a round).
+  `docs/blackbox/LOAD-NOT-DURATION.md` row updated (outside the write scope; REQ-008d names that table).
+- Catalogue title "Windows services: running or stopped, and when it changed"; `docs/blackbox/collection-matrix.json`
+  regenerated with `-update` (title only).
+- `docs/ui/entrypoints.json` already had `"host.services"` (a "What happened" UI path: the series builder walks the sample
+  generically, so `services.<name>.state` lines reach the chart and `blackbox series`). Not changed.
+
+Implementation choice (restart counting, kept from P-01, `services_model.go` as merged in #1342): pause and resume are not a
+restart. Spec REQ-007.2 says "Two reads of the same running process never count"; a paused service keeps its process
+(states 6, 7, 5 back to 4, same process id); REQ-021 defines restarts as "times the service came up again". A stop then
+start, or a new process id while running, counts one.
+
+Leftover not removed: `osServiceRows`, `serviceListed` and the name cache in `resolve_map_windows.go` were written for the
+every-sample listing and are now used by nothing; the packet says not to edit that file, so they stay (Windows build only;
+lint runs on Linux). `serviceRow` and `errServicesUnread`, which that file needs, moved to `services_windows.go`.
+
+Scope check (Eval 9) lists files outside the packet's list: `services_group.go` (renamed), `services_model.go`,
+`LOAD-NOT-DURATION.md`, `collection-matrix.json`, `docs/BACKLOG.md`, this file and `state.json` (brief-required), and
+`services_windows_test.go` (review fix: the Windows reader's own test, Windows only).
+
+Not proven: nothing ran on Windows. P-03 measures the Windows round.
+
+### P-02 review findings (2026-12-25)
+
+- A watched service seen earlier in this run and missing from the last listing is now read every round (still one
+  read per watched service). "Does not exist" for it lists nothing more; a status for it means it is back, so it shows
+  the next round with its state and the round after lists the names again. Before, it stayed "not installed" (state 0)
+  until the 30-minute listing. Test: `TestBL1008ServicesGroupReinstalledShowsNextRound`; the read count in
+  `TestServicesGroupOneQueryPerService` now includes the removed service.
+- Only a lost service manager gives the handle up: `ERROR_INVALID_HANDLE` (6), `RPC_S_SERVER_UNAVAILABLE` (1722),
+  `RPC_S_CALL_FAILED` (1726), `RPC_S_CALL_FAILED_DNE` (1727) from `OpenService` or `QueryServiceStatusEx`
+  (`serviceReadErr`, `services_windows.go`; numbers in `services.go`, checked against x/sys/windows at build time). Any
+  other failure makes only that service unreadable. Tests: `TestBL1008ServicesGroupOtherReadErrorKeepsHandle`,
+  `TestBL1008ServiceManagerLostCodes`.
+- A name Windows cannot take (UTF-16 conversion fails) is unreadable, not "does not exist" (which would list every
+  round). Test: `TestBL1008ServicesStatusBadNameIsUnreadable` (Windows only; built with `GOOS=windows go test -c`, not run).
+- `SafeServiceName` exported (`services_model.go`) so `internal/server` can use the rule instead of a copy.
+
+Follow-ups (outside this packet's write scope, need a backlog item):
+- `osServiceRows` in `resolve_map_windows.go` (~192) is dead code: nothing calls it since this packet, and its comment
+  ("the Windows reader of the services group") is wrong. Remove it with `serviceListed` and the name cache, and move
+  `serviceRow`/`errServicesUnread` back if still needed.
+- `TestServicesGroupAskedRightsAreLeast` proves only what the fake receives; that the real reader asks Windows for those
+  rights is proven only once P-03 runs on Windows.
+
+## P-04 series, change list and notes (workstream 3, branch external3/bl-1008-p04, 2026-12-25)
 What was there: P-02 (#bc3a4fcc6) had already put `services` into `bbSeriesGroups` (after `vm`, so after `events`) and the
 generic walk charted `services.<name>.state`, `.restarts` and `.exitCode` with unit `count`, the raw key as label and no
 safe-name check (a hand-edited name with a path or account reached the keys: the new privacy test failed on develop).
-
-What was built:
 - `internal/server/blackbox_series_services.go`: own buckets and cap like the IIS log group; state value = last state read
   in the bucket (a state is never averaged), lo/hi still show movement; friendly labels for the D-1 A defaults from a fixed
   table, owner-added names alone; the state word list comes from `blackbox.ServiceStateWord`; rows failing the safe-name rule
@@ -67,15 +138,11 @@ What was built:
   `serviceNotes` from the newest block. Record ids are stamped in the handler with the Blackbox id; the shape is
   `mcp.bbRecID`'s, written out because unravis-lite links `internal/server` without `internal/mcp` (a test pins equality).
 - `internal/server/blackbox_series.go`: the hook, the answer fields, the cover field.
-
 Readings a reviewer should check: `from` and `restart` are only given when an earlier row of the same recorder run is in the
 window; a change whose time is before the window start is not listed; the safe-name rule is a copy of the unexported
 `internal/blackbox.safeServiceName` (internal/blackbox was out of scope; exporting it is a one-line follow-up).
-
 Factory: linked without the BL-1008 claim (held by external3/bl-1008-p02).
-
 ### P-04 review findings (2026-12-25)
-
 - `restart` is now optional like `from`: left out when no earlier reading of the same recorder run is in the window (the
   count before the change is unknown), given as true or false otherwise.
 - A restart the recorder counts by a new process id (running to running, P-01 `observe`) moves no `changedAt`. The series walk
@@ -86,9 +153,7 @@ Factory: linked without the BL-1008 claim (held by external3/bl-1008-p02).
   (was: any count above 0, also one reached before the window).
 - The group cover lookup is guarded: if `services` ever leaves `bbSeriesGroups`, the lines and changes still come, with a
   stand-in cover.
-- Follow-up: `bbSafeServiceName` (blackbox_series_services.go) is a copy of the recorder's rule. Branch
-  external3/bl-1008-p02 adds an exported `blackbox.SafeServiceName`; replace the copy with it when that merges.
-
+- `bbSafeServiceName` now calls the recorder's exported rule `blackbox.SafeServiceName` (#1444), so there is one rule.
 Changes for existing callers (since #1401 the generic walk charted `services`):
 - the line `services.<name>.exitCode` is gone (the exit code is on the stop's `serviceChanges` entry);
 - a state point is the last state read in its bucket, no longer the average (lo and hi still show movement);

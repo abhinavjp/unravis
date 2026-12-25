@@ -33,8 +33,6 @@ const (
 	bbServiceChangesMax = 100
 	// bbServiceChangeKind is the kind part of a change's record id.
 	bbServiceChangeKind = "servicechange"
-	// bbServiceNameMax is the longest name the safe-name rule allows.
-	bbServiceNameMax = 64
 	// bbServiceStateMax is the highest state number (paused).
 	bbServiceStateMax = 7
 )
@@ -97,23 +95,10 @@ func newBBServicesSeries(win bbWindow, width time.Duration, n int, m4 bool) *bbS
 	}
 }
 
-// bbSafeServiceName is the recorder's safe-name rule (internal/blackbox safeServiceName, REQ-003 and D-5): 1 to 64 characters,
-// each an ASCII letter or digit or one of _ . $ - #. The recorder never writes another name; a recording that holds one was
-// changed by hand, so its row is dropped and counted, and the name never reaches a key, a label or a list.
-func bbSafeServiceName(name string) bool {
-	if name == "" || len(name) > bbServiceNameMax {
-		return false
-	}
-	for i := 0; i < len(name); i++ {
-		switch c := name[i]; {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '_', c == '.', c == '$', c == '-', c == '#':
-		default:
-			return false
-		}
-	}
-	return true
-}
+// bbSafeServiceName is the recorder's safe-name rule (blackbox.SafeServiceName, REQ-003 and D-5). The recorder never writes
+// another name; a recording that holds one was changed by hand, so its row is dropped and counted, and the name never reaches
+// a key, a label or a list.
+func bbSafeServiceName(name string) bool { return blackbox.SafeServiceName(name) }
 
 // bbSafeServiceNames keeps the names that pass the rule and says how many did not.
 func bbSafeServiceNames(in []string) (out []string, bad int) {

@@ -93,6 +93,11 @@ func ServiceStateWord(state uint8) string {
 	return ""
 }
 
+// SafeServiceName reports whether name passes the recorder's safe-name rule for Windows service names (REQ-003, D-5):
+// 1 to 64 characters, each an ASCII letter or digit or one of _ . $ - #. Other packages (the server's settings and
+// read doors) use it so the rule has one home.
+func SafeServiceName(name string) bool { return safeServiceName(name) }
+
 // safeServiceName is the safe-name rule (REQ-003, D-5): 1 to 64 characters, each an ASCII letter or digit or one of
 // _ . $ - #. Only names that pass it are ever written into a sample.
 func safeServiceName(name string) bool {
@@ -225,10 +230,43 @@ type serviceSeen struct {
 // nothing across runs, so counts and change times start again at every start.
 type serviceTracker struct {
 	seen map[string]*serviceSeen // by lower-case name
+	// keys caches each name's lower-case key, so a round makes no new string per service (BL-1008 P-02, REQ-008d).
+	keys map[string]string
 }
 
 func newServiceTracker() *serviceTracker {
-	return &serviceTracker{seen: map[string]*serviceSeen{}}
+	return &serviceTracker{seen: map[string]*serviceSeen{}, keys: map[string]string{}}
+}
+
+// key is the lower-case form of a name, made once per name in a run. Only watched names reach it, so the cache stays
+// small; it is cleared if it ever grows past a few rounds' worth of names.
+func (t *serviceTracker) key(name string) string {
+	if k, ok := t.keys[name]; ok {
+		return k
+	}
+	if len(t.keys) >= 4*(maxServiceRows+maxServiceWatch) {
+		clear(t.keys)
+	}
+	k := strings.ToLower(name)
+	t.keys[name] = k
+	return k
+}
+
+// rowValues holds the change times and exit codes of one round's rows, so a round makes one allocation for each kind
+// instead of one per row. Its slices are made with room for every row and never grow, so the pointers stay valid.
+type rowValues struct {
+	times []time.Time
+	codes []uint32
+}
+
+func (v *rowValues) time(at time.Time) *time.Time {
+	v.times = append(v.times, at)
+	return &v.times[len(v.times)-1]
+}
+
+func (v *rowValues) code(c uint32) *uint32 {
+	v.codes = append(v.codes, c)
+	return &v.codes[len(v.codes)-1]
 }
 
 // round takes this round's readings (one per watched service, in the order capWatched kept them, then one absent reading
@@ -237,17 +275,24 @@ func newServiceTracker() *serviceTracker {
 // cap dropped; a name that fails the safe-name rule is never a candidate, so it is ignored here too.
 func (t *serviceTracker) round(now time.Time, readings []serviceReading, leftOut []string) *ServicesGroup {
 	g := &ServicesGroup{}
+	var vals rowValues
 	for _, r := range readings {
 		if !safeServiceName(r.Name) {
 			continue
 		}
-		key := strings.ToLower(r.Name)
+		key := t.key(r.Name)
 		prev := t.seen[key]
+		row := r.Read == serviceReadOK && r.State >= ServiceStopped && r.State <= ServicePaused
+		if !row && r.Read == serviceReadAbsent && prev != nil {
+			r, row = serviceReading{Name: r.Name, State: ServiceNotInstalled}, true
+		}
+		if row && g.Items == nil {
+			g.Items = make([]ServiceRow, 0, len(readings))
+			vals = rowValues{times: make([]time.Time, 0, len(readings)), codes: make([]uint32, 0, len(readings))}
+		}
 		switch {
-		case r.Read == serviceReadOK && r.State >= ServiceStopped && r.State <= ServicePaused:
-			g.Items = append(g.Items, t.observe(key, prev, r, now))
-		case r.Read == serviceReadAbsent && prev != nil:
-			g.Items = append(g.Items, t.observe(key, prev, serviceReading{Name: r.Name, State: ServiceNotInstalled}, now))
+		case row:
+			g.Items = append(g.Items, t.observe(key, prev, r, now, &vals))
 		case r.Read == serviceReadAbsent:
 			if r.OwnerAdded && len(g.NotFound) < maxServiceWatch {
 				g.NotFound = append(g.NotFound, r.Name)
@@ -279,7 +324,7 @@ func serviceUp(state uint8) bool {
 
 // observe applies one good reading (or a not-installed one for a service seen before) to what the run remembers and
 // returns the row (REQ-007).
-func (t *serviceTracker) observe(key string, prev *serviceSeen, r serviceReading, now time.Time) ServiceRow {
+func (t *serviceTracker) observe(key string, prev *serviceSeen, r serviceReading, now time.Time, vals *rowValues) ServiceRow {
 	if prev == nil {
 		// The first reading of a service in a run never counts and is no change; it only sets what later readings
 		// compare against.
@@ -308,12 +353,10 @@ func (t *serviceTracker) observe(key string, prev *serviceSeen, r serviceReading
 	}
 	row := ServiceRow{Name: r.Name, State: r.State, Restarts: prev.restarts}
 	if !prev.changedAt.IsZero() {
-		at := prev.changedAt
-		row.ChangedAt = &at
+		row.ChangedAt = vals.time(prev.changedAt)
 	}
 	if r.State == ServiceStopped {
-		code := r.ExitCode
-		row.ExitCode = &code
+		row.ExitCode = vals.code(r.ExitCode)
 	}
 	return row
 }

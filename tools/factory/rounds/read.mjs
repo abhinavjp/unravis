@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { validateRound } from '../../decisions/lib/round.mjs';
-import { requireAnswers } from '../../decisions/lib/answers.mjs';
+import { DONE, requireAnswers } from '../../decisions/lib/answers.mjs';
 import { unknown } from '../observe/lib.mjs';
 
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/u, ''));
@@ -56,7 +56,7 @@ export function readRounds({ root = process.cwd() } = {}) {
             }
           }
         }
-        entry.status = archived ? 'superseded' : entry.answers && entry.answers.answers.every((answer) => ['answered', 'custom'].includes(answer.status)) ? 'answered' : 'pending';
+        entry.status = archived ? 'superseded' : entry.answers && entry.answers.answers.every((answer) => DONE.includes(answer.status)) ? 'answered' : 'pending';
         result.push(entry);
       } catch {
         result.push({ item: item.name, roundId, ...(archived ? { revision: Number(match[2]) } : {}), ...unknown('malformed-round') });
