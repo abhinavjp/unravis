@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-doctor-journey",
   "prototypeSha256": "4f902cb2a04642e52ec0dbb4448e843c2b4efe9eeae2d77f5c569d75d6aecc27",
-  "builtTreeHash": "f2b241b7be800c7028c4596f79641359d7323084f3cfe8b67fae9d8a9fa28468",
-  "generatedAt": "2026-12-24T14:14:39.289Z",
+  "builtTreeHash": "8a884697c443f31ed39e99917653aa5102df3bdd973d3583a04ea06efc5c9e74",
+  "generatedAt": "2026-12-25T11:24:45.205Z",
   "gate": {
     "states": 1825,
     "pass": 1825,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 62,
-    "verdictsStructural": 1763,
+    "verdictsMatches": 0,
+    "verdictsStructural": 1825,
     "verdictsTotal": 1825,
     "reviewScopeApproved": true
   },
@@ -63,7 +63,7 @@
       "id": "DEV-5",
       "note": "Contract deviations 2 and 4: the built screen now offers \"Ask Windows, then run it\" for all eight recorder fixes (including update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services). What still differs: (a) the prototype's read-only status step (\"Read the recorder status\", Run it) is not a step in the built screen (it re-checks itself); (b) the steps that stay copy-only by design show the copy command instead of \"Ask Windows, then run it\": the SQL grant (SSMS), sql-fetch-cert, remove-sql, and install of the recorder (done from the This PC page, not the doctor). Where the built screen has a consent button the copy fallback is folded away in both. Awaiting nachi.",
       "approved": true,
-      "states": 209
+      "states": 398
     },
     {
       "id": "DEV-7",
@@ -108,7 +108,7 @@
       "states": 8
     }
   ],
-  "reportDir": "D:/Scratch/gate1396-out/doctor12",
+  "reportDir": "D:/a/_temp/out/blackbox-doctor-journey",
   "packets": {
     "count": 8,
     "withHubJob": 7,
