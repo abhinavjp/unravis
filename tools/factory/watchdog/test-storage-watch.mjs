@@ -24,7 +24,7 @@ function rig(t) {
     // What the storage guard writes (tools/maint/StorageGuard.ps1, schema 1).
     guard: (at, cleanup = {}, level = 'ok', extra = {}) => fs.writeFileSync(r.file, JSON.stringify({
       schema: 1, ts: new Date(at).toISOString(), taskName: STORAGE_TASK, admitHeavy: level !== 'critical',
-      drives: { C: { freeBytes: 3 * GB, level }, D: { freeBytes: 80 * GB, level: 'ok' } }, cleanup: { result: 'ok', ineffectiveRuns: 0, ...cleanup }, ...extra })),
+      drives: { C: { freeBytes: 3 * GB, level }, D: { freeBytes: 80 * GB, level: 'ok' } }, cleanup: { result: 'ok', ineffectiveRuns: 0, endedAt: new Date(at).toISOString(), ...cleanup }, ...extra })),
     look: (min, o) => storageRow(state, T0 + min * MIN, o),
     // One watchdog pass, as the scheduled task runs it.
     pass: async (min, act = true) => {
@@ -61,14 +61,16 @@ test('stale after 20 minutes awake, not at 20 and not because the PC slept', (t)
   assert.equal(r.look(10), null);
   assert.equal(r.look(20), null);
   assert.match(r.look(30).evidence[0], /last ran 30 minutes ago/u);
-  // Eight hours asleep: the guard gets 20 minutes after the first look, then it counts.
-  const wake = 30 + 480;
-  assert.equal(r.look(wake), null);
-  assert.equal(r.look(wake + 10), null);
-  assert.equal(r.look(wake + 20), null);
-  assert.equal(r.look(wake + 30).class, 'cleanup-stopped');
-  r.guard(T0 + (wake + 39) * MIN);
-  assert.equal(r.look(wake + 40), null);
+  r.guard(T0 + 39 * MIN);
+  assert.equal(r.look(40), null);
+  // Eight hours asleep do not count; the time awake before and after does.
+  const wake = 40 + 480;
+  for (const m of [0, 10]) assert.equal(r.look(wake + m), null);
+  assert.equal(r.look(wake + 20).class, 'cleanup-stopped');
+  // Sleep is no recovery: the problem is still there after the next night.
+  assert.equal(r.look(wake + 500).class, 'cleanup-stopped');
+  r.guard(T0 + (wake + 509) * MIN);
+  assert.equal(r.look(wake + 510), null);
 });
 
 test('a watchdog that skips one pass still sees a dead guard', (t) => {
@@ -169,4 +171,91 @@ test('the watchdog may start this one task and nothing like it', async () => {
     await assert.rejects(async () => execute(...action));
   }
   assert.equal(ran.length, 1);
+});
+
+// Runs passes at the given minutes; before(m) writes what the guard would have written.
+async function days(r, minutesAwake, before = () => {}) {
+  let told = 0, withdrawn = 0, shown = new Set();
+  for (const m of minutesAwake) {
+    before(m);
+    const { alerts } = await r.pass(m);
+    const now = new Set(alerts.map((a) => a.id));
+    told += [...now].filter((x) => !shown.has(x)).length;
+    withdrawn += [...shown].filter((x) => !now.has(x)).length;
+    shown = now;
+  }
+  return { told, withdrawn, starts: r.started.length };
+}
+const every10 = (until) => Array.from({ length: until / 10 + 1 }, (_, i) => i * 10);
+
+test('a PC that sleeps often: a dead guard is still told, once, after three starts', async (t) => {
+  for (const [awake, asleep] of [[60, 30], [20, 30], [100, 480]]) {
+    const r = rig(t);
+    r.guard(T0);
+    // Within a day: after that every alert of this watchdog leaves the screen and stays on the dashboard.
+    const at = every10(1400).filter((m) => m % (awake + asleep) <= awake);
+    assert.deepEqual(await days(r, at), { told: 1, withdrawn: 0, starts: 3 }, `${awake}/${asleep}`);
+  }
+});
+
+test('readings go on but every cleanup is cut off: three starts, then the owner is told', async (t) => {
+  const r = rig(t);
+  const endedAt = new Date(T0).toISOString();
+  const cutOff = (m) => r.guard(T0 + m * MIN, { endedAt }, 'critical');
+  assert.deepEqual(await days(r, every10(150), cutOff), { told: 0, withdrawn: 0, starts: 0 });
+  assert.deepEqual(await days(r, every10(480).filter((m) => m > 150), cutOff), { told: 1, withdrawn: 0, starts: 3 });
+  r.guard(T0 + 490 * MIN, { endedAt: new Date(T0 + 490 * MIN).toISOString() });
+  assert.deepEqual((await r.pass(490)).open, []);
+});
+
+test('a drive that moves around its limit is one message, and it ends when the pressure ends', async (t) => {
+  const r = rig(t);
+  const stuck = { result: 'ineffective', ineffectiveRuns: 7 };
+  assert.deepEqual(await days(r, every10(130), (m) => r.guard(T0 + m * MIN, stuck, m % 20 ? 'warn' : 'critical')), { told: 1, withdrawn: 0, starts: 0 });
+  r.guard(T0 + 140 * MIN, stuck, 'ok');
+  assert.deepEqual((await r.pass(140)).open, []);
+});
+
+test('failures with a useless cleanup between them stay one problem', async (t) => {
+  for (const level of ['warn', 'critical']) for (const cycle of [4, 2]) {
+    const r = rig(t);
+    const found = await days(r, every10(600), (m) => {
+      const n = m / 10;
+      const result = n % cycle === cycle - 1 ? 'ineffective' : 'failed';
+      r.guard(T0 + m * MIN, { result, ineffectiveRuns: n + 1, endedAt: new Date(T0 + m * MIN).toISOString() }, level);
+    });
+    assert.equal(found.told <= 2 && found.told >= 1, true, JSON.stringify([level, cycle, found]));
+    assert(found.starts <= 3, JSON.stringify([level, cycle, found]));
+  }
+});
+
+test('one failure, then cleanups that find little: one start, no message, and it ends', async (t) => {
+  const r = rig(t);
+  const found = await days(r, every10(300), (m) => {
+    const run = Math.floor(m / 30);
+    r.guard(T0 + m * MIN, { result: run ? 'ineffective' : 'failed', ineffectiveRuns: run + 1, endedAt: new Date(T0 + run * 30 * MIN).toISOString() }, 'warn');
+  });
+  assert.equal(found.told, 0);
+  assert(found.starts <= 2, String(found.starts));
+  assert.deepEqual((await r.pass(310)).open, []);
+});
+
+test('a memory that cannot be saved or read does not stop the pass or hide a dead guard', async (t) => {
+  const r = rig(t);
+  const file = path.join(r.state, 'storage-watch.json');
+  fs.mkdirSync(path.join(file, 'x'), { recursive: true }); // nothing can be written there
+  r.guard(T0);
+  assert.equal((await r.pass(10)).open.length, 0);
+  assert.equal((await r.pass(30)).open[0].class, 'cleanup-stopped');
+  fs.rmSync(file, { recursive: true });
+  fs.writeFileSync(file, '{"seen":tr');
+  fs.rmSync(r.file);
+  assert.equal(r.look(40).class, 'cleanup-stopped');
+});
+
+test('an enormous state file is refused unread', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  fs.appendFileSync(r.file, ' '.repeat(1024 * 1024));
+  assert.match(r.look(0).evidence[0], /far too large/u);
 });

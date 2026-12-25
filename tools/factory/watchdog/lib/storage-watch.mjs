@@ -1,17 +1,32 @@
 /** Does the disk cleanup really run (BL-1380)? The storage guard (scheduled task Unravis-StorageGuard, every 5 minutes) writes
  * maint/storage-state.json at each run. The watchdog only reads that file, starts the guard again when it stopped, and tells the owner when
  * that did not help. It never deletes anything and never decides what may be deleted: that stays with the guard.
- * Recovery is never assumed: only a newer state file written by a real run of the guard closes the problem. */
+ * Recovery is never assumed: only a newer state file closes a stopped guard, and only a finished cleanup closes a cleanup problem. Sleep closes nothing. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { STORAGE_TASK } from './actions.mjs';
 
 const MIN = 60_000;
 export const STALE = 20 * MIN;
+// The guard cleans at least once an hour. Its readings can go on while every cleanup is cut off, so that is measured on its own.
+export const UNFINISHED = 150 * MIN;
 // The watchdog looks every 10 minutes, or skips one while a pass still runs. A longer gap means the PC slept or was off: the guard could not run either.
 const GAP = 25 * MIN;
+// Synchronous on purpose: a failed write must be seen here, where the ages can still be corrected.
+function writeMemory(file, value) {
+  const temporary = `${file}.${process.pid}.tmp`;
+  try {
+    fs.writeFileSync(temporary, JSON.stringify(value) + '\n');
+    fs.renameSync(temporary, file);
+  } catch (error) {
+    fs.rmSync(temporary, { force: true });
+    throw error;
+  }
+}
 const AHEAD = 5 * MIN;
 const POINTLESS = 6;
+const CALM = 2;
+const MAX_BYTES = 1024 * 1024;
 const RESULTS = ['none', 'ok', 'ineffective', 'failed'];
 const LEVELS = ['ok', 'warn', 'critical'];
 
@@ -21,7 +36,10 @@ const memoryFile = (stateDir) => path.join(stateDir, 'storage-watch.json');
 /** { missing } | { bad: why } | { state }. A state that cannot be understood is never read as "all is well". */
 export function readStorage(file) {
   let text;
-  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { return e.code === 'ENOENT' ? { missing: true } : { bad: 'cannot be read' }; }
+  try {
+    if (fs.statSync(file).size > MAX_BYTES) return { bad: 'is far too large' };
+    text = fs.readFileSync(file, 'utf8');
+  } catch (e) { return e.code === 'ENOENT' ? { missing: true } : { bad: 'cannot be read' }; }
   let s;
   try { s = JSON.parse(text.replace(/^\uFEFF/u, '')); } catch { return { bad: 'is not valid JSON' }; }
   if (s?.schema !== 1) return { bad: 'has a format this watchdog does not know' };
@@ -31,11 +49,14 @@ export function readStorage(file) {
   return { state: s };
 }
 
+const count = (n) => (Number.isFinite(n) && n >= 0 ? n : 0);
+/** idle, unfinished: how long the PC was awake since the guard last wrote, and since a cleanup last finished. hold: a problem that is not solved yet. */
 function readMemory(file) {
-  try {
-    const m = JSON.parse(fs.readFileSync(file, 'utf8'));
-    return { seen: m?.seen === true, lastLook: Number.isFinite(m?.lastLook) ? m.lastLook : null, awakeSince: Number.isFinite(m?.awakeSince) ? m.awakeSince : null };
-  } catch { return { seen: false, lastLook: null, awakeSince: null }; }
+  let m = null;
+  // A damaged memory still proves that the guard was installed.
+  try { m = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { if (e.code === 'ENOENT') return { seen: false, lastLook: null, idle: 0, unfinished: 0, hold: null, calm: 0 }; }
+  return { seen: true, lastLook: Number.isFinite(m?.lastLook) ? m.lastLook : null, ts: m?.ts, ended: m?.ended, idle: count(m?.idle), unfinished: count(m?.unfinished),
+    hold: ['failed', 'full'].includes(m?.hold) ? m.hold : null, calm: count(m?.calm) };
 }
 
 const minutes = (ms) => Math.max(0, Math.round(ms / MIN));
@@ -51,24 +72,49 @@ export function storageRow(stateDir, now, { remember = true } = {}) {
   const read = readStorage(storageFile(stateDir));
   // Not installed yet. Once a state file was there, its absence is a failure like any other.
   if (read.missing && !memory.seen) return null;
-  const slept = memory.lastLook === null || now - memory.lastLook > GAP || now < memory.lastLook;
-  const awakeSince = slept || memory.awakeSince === null ? now : memory.awakeSince;
-  if (remember) fs.writeFileSync(memoryFile(stateDir), JSON.stringify({ seen: true, lastLook: now, awakeSince }) + '\n');
+  const awake = memory.lastLook === null || now - memory.lastLook > GAP || now < memory.lastLook ? 0 : now - memory.lastLook;
+  const next = { ...memory, seen: true, lastLook: now };
+  const at = Date.parse(read.state?.ts);
+  const ended = Date.parse(read.state?.cleanup.endedAt);
+  if (read.state) {
+    const { ts, cleanup } = read.state;
+    const finished = memory.ended !== (cleanup.endedAt ?? null);
+    next.ts = ts;
+    next.ended = cleanup.endedAt ?? null;
+    next.idle = Math.min((memory.ts === ts ? memory.idle : 0) + awake, Math.max(0, now - at));
+    next.unfinished = (finished ? 0 : memory.unfinished) + awake;
+    settle(next, read.state, finished);
+  }
+  if (remember) {
+    // Without a memory the time asleep cannot be told apart: count all of it. A needless start of the guard is harmless, silence is not.
+    try { writeMemory(memoryFile(stateDir), next); } catch {
+      next.idle = now - at;
+      if (Number.isFinite(ended)) next.unfinished = now - ended;
+    }
+  }
 
   if (read.missing) return stopped('Disk cleanup state file is gone', 2);
   if (read.bad) return stopped(`Disk cleanup state file ${read.bad}`, 2);
-  const { ts, drives, cleanup } = read.state;
-  const at = Date.parse(ts);
   if (at - now > AHEAD) return stopped('Disk cleanup state file has a time in the future', 2);
-  // The guard gets the same 20 minutes after the PC woke up.
-  if (now - Math.max(at, awakeSince) > STALE) return stopped(`Disk cleanup last ran ${minutes(now - at)} minutes ago; it runs every 5 minutes`, 1);
-  if (now - at > STALE) return null;
-  if (cleanup.result === 'failed') return stopped('The last disk cleanup failed', 2);
-  const full = Object.entries(drives).filter(([, d]) => d.level === 'critical');
-  if (cleanup.result === 'ineffective' && full.length && cleanup.ineffectiveRuns >= POINTLESS) {
-    const names = full.map(([k, d]) => `drive ${k.replace(/[^A-Za-z]/gu, '').slice(0, 1)}: has ${gb(d.freeBytes)}`);
+  if (next.idle > STALE) return stopped(`Disk cleanup last ran ${minutes(now - at)} minutes ago; it runs every 5 minutes`, 1);
+  if (next.unfinished > UNFINISHED) return stopped('The storage guard runs, but no disk cleanup has finished for hours', 1);
+  if (next.hold === 'full') {
+    const names = Object.entries(read.state.drives).filter(([, d]) => d.level !== 'ok').map(([k, d]) => `drive ${k.replace(/[^A-Za-z]/gu, '').slice(0, 1)}: has ${gb(d.freeBytes)}`);
     return row('cleanup-ineffective', `Cleanup cannot free more: ${names.join(', ')}`, {
       openAfter: 1, suggestedAction: 'Another cleanup cannot help: the rest is protected or unknown data, so a person has to choose what may go.' });
   }
+  // Between two failures a cleanup may free a little. That is no recovery, but it is no reason for another start either.
+  if (next.hold === 'failed') return { ...stopped('Disk cleanup keeps failing', 2), waiting: read.state.cleanup.result !== 'failed' };
   return null;
+}
+
+/** What is still wrong after the last cleanup. A drive that moves around its limit, or a cleanup that fails every other time, stays one problem. */
+function settle(next, { drives, cleanup }, finished) {
+  const levels = Object.values(drives).map((d) => d.level);
+  if (cleanup.result === 'ok' || cleanup.result === 'none') next.hold = null;
+  else if (next.hold === 'full' && levels.some((l) => l !== 'ok')) return;
+  else if (cleanup.result === 'ineffective' && levels.includes('critical') && cleanup.ineffectiveRuns >= POINTLESS) next.hold = 'full';
+  else if (cleanup.result === 'failed') { next.hold = 'failed'; next.calm = 0; }
+  else if (next.hold === 'full') next.hold = null;
+  else if (next.hold === 'failed' && finished && ++next.calm >= CALM) next.hold = null;
 }

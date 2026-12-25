@@ -57,6 +57,6 @@ export function recoveryFor(row) {
   // Installed watchdog files differ from develop (the runtime): reinstall from the runtime; the next run re-hashes them.
   if (row.class === 'hash-drift') return startTask(REFRESH_TASK);
   // Not for 'cleanup-ineffective': there the cleanup ran, and what is left may not be deleted.
-  if (row.class === 'cleanup-stopped') return startTask(STORAGE_TASK);
+  if (row.class === 'cleanup-stopped' && !row.waiting) return startTask(STORAGE_TASK);
   return null;
 }

@@ -253,9 +253,11 @@ watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never dele
 
 - Class `cleanup-stopped`: the file is older than 20 minutes, gone, unreadable, or the last cleanup failed. The watchdog starts the task, at most three
   times (5, 15 and 45 minutes apart). It tells the owner only when the third start did not help either.
-- Only a newer file from a real run closes the problem. A start that "worked" proves nothing.
+- Also when readings go on but no cleanup finished for 150 minutes (each one was cut off).
+- Only a newer file from a real run closes the problem, and a failing cleanup only by a good one or two in a row that did not fail. A start that
+  "worked" proves nothing.
 - Class `cleanup-ineffective`: a drive is critical and six cleanups in a row freed too little. Nothing is started; the owner is told at once, because
-  what is left is protected or unknown.
-- Time the PC slept or was off does not count: the guard gets its 20 minutes again. No file yet means not installed, which is not a problem.
+  what is left is protected or unknown. It stays one problem until a cleanup succeeds or no drive is under pressure.
+- Time the PC slept or was off does not count, and it closes nothing. No file yet means not installed, which is not a problem.
 
 Memory: `storage-watch.json` in the state folder. A dry run does not write it.
