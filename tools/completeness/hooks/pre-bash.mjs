@@ -205,7 +205,7 @@ async function judge({ step, kind, blocker, fetched, saved }) {
   }
   const body = kind === 'pr' ? bodyFile(step.toks, (file) => shellPath(file, dir)) : null;
   if (kind === 'pr' && saved && step.toks.some((t) => /^(?:-F|--body-file(?:=|$))/.test(t))) return refuse('The PR text comes from a file, and this command writes a file first, so the text cannot be read yet. Write the file first, then run the PR command on its own.');
-  if (kind === 'pr' && !body && step.toks[1] !== 'api' && step.toks.some((t) => /^(?:-[bF]|--body(?:-file)?(?:=|$))/.test(t))) return refuse('The PR text cannot be read before the command runs. Write it to a file, then pass it with --body-file <file> in its own command.');
+  if (kind === 'pr' && !body && step.toks[1] !== 'api' && step.toks.some((t) => /^(?:-[dfew]*[bF]|--body(?:-file)?(?:=|$))/.test(t))) return refuse('The PR text cannot be read before the command runs. Write it to a file, then pass it with --body-file <file> in its own command.');
   try {
     for (const head of heads.length ? heads : [undefined]) {
       if (kind === 'push') {

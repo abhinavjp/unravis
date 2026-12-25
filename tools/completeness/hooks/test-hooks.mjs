@@ -300,6 +300,10 @@ test('push check: a very long command is answered quickly, and refused when it n
     const r = bash(piece.repeat(Math.ceil(90000 / piece.length)), { FAKE_EXIT: '1' }, other);
     assert.ok(r.ms < 8000, JSON.stringify(piece) + ' took ' + r.ms + ' ms');
   }
+  for (const start of ['', 'echo hi &&']) {
+    const r = bash(start + '\n'.repeat(190000) + 'git push origin HEAD', { FAKE_EXIT: '1' }, other);
+    assert.equal(r.code, 2); assert.ok(r.ms < 8000, start + ' blank lines took ' + r.ms + ' ms');
+  }
   expectEach(/could not check this command/, ['git push origin work # ' + 'x'.repeat(210000)]);
   expectEach(null, ['git status # ' + 'x'.repeat(210000)]);
 });
@@ -336,7 +340,7 @@ test('push check: a merge or a PR that cannot be read from the command is refuse
     'gh api repos/o/r/merges -f base=develop -f head=x', 'gh api -X PATCH repos/o/r/git/refs/heads/x -f sha=abc', "gh api graphql -f query='mutation{createCommitOnBranch(input:{})}'", 'gh pr create $ARGS', 'gh pr create --draft "$X"',
   ]);
   expectEach(/writes a file first/, ['echo hi > b.md && gh pr create --title x --body-file b.md', 'cat > b.md <<EOF\nhi\nEOF\ngh pr create --title x -F b.md']);
-  expectEach(/text cannot be read before/, ["gh pr create --title x --body-file - <<'EOF'\nhi\nEOF", 'gh pr create --title x -F nope.md', 'gh pr create --title x --body-file=nope.md']);
+  expectEach(/text cannot be read before/, ["gh pr create --title x --body-file - <<'EOF'\nhi\nEOF", 'gh pr create --title x -F nope.md', 'gh pr create -dF nope.md --title x', 'gh pr create --title x --body-file=nope.md']);
   expectEach(/Where is the button/, ['gh pr create --title x -b"text"', 'gh pr create --title "$T" --body "$B"', 'gh pr create --draft --title "$T"']);
 });
 

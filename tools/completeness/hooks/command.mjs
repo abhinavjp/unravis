@@ -211,18 +211,19 @@ const isFolder = (dir) => Boolean(fs.statSync(dir, { throwIfNoEntry: false })?.i
  */
 export function* steps(items, start) {
   let dir = start, structure = false, before = '';
+  let open = false; // && || | with no command after it yet
   let maybe = false; // a cd that ran only if the command before it succeeded
   for (let i = 0; i < items.length; i++) {
     const { op, text: whole, words, subs, inputs } = items[i];
     if (op) {
       if (/[()]/.test(op)) structure = true;
-      let last = i - 1; // blank and comment lines after && || | do not end the line
-      while (items[last]?.op === ';') last--;
-      if (op === ';' && /^(?:&&|\|\|?)$/.test(items[last]?.op ?? '')) continue;
+      if (op === ';' && open) continue; // blank and comment lines there do not end the line
+      open = /^(?:&&|\|\|?)$/.test(op);
       if (op !== '&&' && maybe) { dir = undefined; maybe = false; }
       before = op;
       continue;
     }
+    open = false;
     const { toks, sets, block } = lead(words);
     structure ||= block;
     const piped = before === '|';
