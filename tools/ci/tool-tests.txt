@@ -220,3 +220,4 @@ node tools/requirements/test-reconcile-untagged.mjs
 @2 node --test tools/prototypes/test-screen-check.mjs
 @2 node --test tools/factory/conduct/test-closed-loop.mjs
 node --test tools/ci/test-linux-tool-tests.mjs
+@1 node tools/ci/test-check-actions-frozen.mjs
