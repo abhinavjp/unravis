@@ -92,3 +92,8 @@ test('BL-1363: labels that would print over each other are left out', () => {
   const { spreadLabels } = loadTypeScript('src/lib/blackboxSeries.ts');
   assert.deepEqual(spreadLabels([50, 0, 55, 100], 10), [true, true, false, true]);
 });
+
+test('BL-1376: busiest core and time sync figures have plain names', () => {
+  assert.equal(seriesName('diskCpu.cpu.maxCorePct').name, 'Busiest core: processor time');
+  assert.deepEqual([seriesName('diskCpu.timeSync.offsetUs').name, seriesName('diskCpu.timeSync.offsetUs').where], ['Clock offset from the time source', '']);
+});
