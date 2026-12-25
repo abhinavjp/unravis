@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { itemName, localPath, lstat, parseJson, requireAllowed, requireValid } from '../../factory/lib/cli-util.mjs';
 import { recordDecision, readState } from '../../factory/lib/state.mjs';
 import { requireRound } from './round.mjs';
-import { orderedQuestions, requireAnswers, summarize } from './answers.mjs';
+import { DONE, orderedQuestions, requireAnswers, summarize } from './answers.mjs';
 
 const ROUND_ID = /^R[1-9][0-9]*$/u;
 
@@ -102,7 +102,7 @@ export function roundStatus(root, item, roundId) {
   if (lstat(file)) answers = parseJson(fs.readFileSync(file, 'utf8'), file);
   const stale = answers !== null && answers.revision !== round.revision;
   const done = new Set(answers && !stale
-    ? answers.answers.filter((a) => ['answered', 'custom'].includes(a.status)).map((a) => a.questionId) : []);
+    ? answers.answers.filter((a) => DONE.includes(a.status)).map((a) => a.questionId) : []);
   return { item, roundId, revision: round.revision, total: questions.length, answered: done.size,
     stale: stale ? answers.revision : null, unanswered: questions.filter((q) => !done.has(q.id)).map((q) => q.id) };
 }

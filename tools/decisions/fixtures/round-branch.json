@@ -1,0 +1,136 @@
+{
+  "storageKey": "demo-branch",
+  "title": "Demo: a question that depends on another",
+  "build": "fixture",
+  "minutes": 1,
+  "blockHeader": "DEMO DECISIONS",
+  "idOrder": [
+    "OUT-STORE",
+    "OUT-DAYS",
+    "OUT-NAME"
+  ],
+  "rounds": [
+    {
+      "id": "r1",
+      "title": "Storage",
+      "questionIds": [
+        "q-store",
+        "q-days",
+        "q-name"
+      ]
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-store",
+      "kind": "single",
+      "ids": [
+        "OUT-STORE"
+      ],
+      "title": "Keep old recordings?",
+      "context": "Recordings fill the disk. Keeping them helps when a problem is reported late.",
+      "recommendation": "Keep them: late reports are common.",
+      "basis": {
+        "checked": [
+          "A week of recordings is about 1 GB."
+        ],
+        "unsure": [
+          "How often a problem is reported after a month."
+        ]
+      },
+      "choices": [
+        {
+          "id": "keep",
+          "label": "Keep them",
+          "out": "APPROVE keep old recordings",
+          "recommended": true,
+          "image": {
+            "src": "swatch",
+            "alt": "Folder with old recordings",
+            "kind": "mockup"
+          }
+        },
+        {
+          "id": "drop",
+          "label": "Delete them",
+          "out": "APPROVE delete old recordings",
+          "image": {
+            "src": "swatch",
+            "alt": "Empty folder",
+            "kind": "mockup"
+          }
+        }
+      ]
+    },
+    {
+      "id": "q-days",
+      "kind": "single",
+      "ids": [
+        "OUT-DAYS"
+      ],
+      "title": "For how long?",
+      "example": "A problem on 1 May is reported on 20 May.",
+      "showIf": {
+        "question": "q-store",
+        "choices": [
+          "keep"
+        ]
+      },
+      "later": "They are kept for 30 days, as today.",
+      "recommendation": "30 days.",
+      "basis": {
+        "checked": [
+          "Today's setting is 30 days."
+        ]
+      },
+      "choices": [
+        {
+          "id": "d30",
+          "label": "30 days",
+          "out": "APPROVE 30 days",
+          "recommended": true
+        },
+        {
+          "id": "d90",
+          "label": "90 days",
+          "out": "APPROVE 90 days"
+        }
+      ]
+    },
+    {
+      "id": "q-name",
+      "kind": "single",
+      "ids": [
+        "OUT-NAME"
+      ],
+      "title": "What is the folder called?",
+      "context": "People see this name.",
+      "dependsOn": [
+        "q-store"
+      ],
+      "allowLater": false,
+      "recommendation": "Archive.",
+      "basis": {
+        "checked": [
+          "No other folder has this name."
+        ]
+      },
+      "choices": [
+        {
+          "id": "archive",
+          "label": "Archive",
+          "out": "APPROVE Archive",
+          "recommended": true
+        },
+        {
+          "id": "old",
+          "label": "Old",
+          "out": "APPROVE Old"
+        }
+      ]
+    }
+  ],
+  "images": {
+    "swatch": "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"
+  }
+}
