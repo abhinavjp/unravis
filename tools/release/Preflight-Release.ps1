@@ -4,7 +4,7 @@
 
 .DESCRIPTION
   Runs all release-readiness checks WITHOUT stopping at the first failure, never starts Playwright or a test run,
-  and never writes outside a temp directory. Every check but one only reads and is quick. 'Markers in the programs' builds the two
+  and never writes outside a temp directory and Go's build cache. Every check but one only reads and is quick. 'Markers in the programs' builds the two
   programs of the exact commit in a temp directory (about 15 s, up to 19 minutes with an empty build cache).
   Prints ONE summary table (GATE | OK/FAIL/INFO | what is wrong | exact action).
   Exit 0 when no check is FAIL; exit 1 when any check is FAIL; exit 2 when preflight itself could not run.

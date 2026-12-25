@@ -36,6 +36,9 @@ const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusio
     const what = args.slice(0, 2).join(' '); const ok = (v) => ({ code: 0, out: typeof v === 'string' ? v : JSON.stringify(v), err: '' });
     if (g.down.includes(what)) return { code: 1, out: '', err: 'HTTP 503' };
     if (what === 'pr list') return ok(g.pulls);
+    if (what === 'run list') return ok(g.develop ?? []);
+    if (what === 'repo view') return ok({ visibility: g.visibility ?? 'PUBLIC' });
+    if (args[0] === 'api' && /\/check-runs\/\d+\/annotations$/u.test(args[1])) return ok((g.notes ?? []).map((message) => ({ message })));
     if (args.at(-1) === 'comments') return ok({ comments: [{ body: 'Looks good', createdAt: iso(NOW) }, ...[1, 2].map(() => ({ body: `<!-- factory-follow-up ${A} --> by a stranger`, createdAt: iso(NOW - HOUR), viewerDidAuthor: false })), ...g.comments.map((body, i) => ({ body, createdAt: iso(g.at[i][1]), viewerDidAuthor: true, pr: g.at[i][0] })).filter((c) => c.pr === args[2])] });
     if (what === 'pr view') return ok({ state: states[args[2]] ?? 'OPEN' });
     if (what === 'run view') return ok({ jobs: g.jobs, workflowName: 'Fast gate', attempt: g.attempt, status: g.status });
@@ -250,4 +253,37 @@ test('a conflict is worked out for real: each file with its command, the row a p
   assert.equal(two.comments.length, 2, 'one that cannot be worked out does not stop the next one'); assert.match(two.comments[0], /solve the conflict, and push/u);
   const clean = repository(start, { x: '1' }, { y: '1' });
   assert.equal(await conflictSteps(clean.pull, clean.clone, clean.run), null, 'GitHub was behind: no conflict any more');
+});
+
+// The jobs of run 51841807193 on b7d412f26, 25 Dec 2026: the lint hit its limit, and linux-gates, which only adds up, failed with it.
+const LIMIT = 'The job has exceeded the maximum execution time of 6m0s';
+const stopped = [{ name: 'linux-lint', conclusion: 'cancelled', databaseId: 5 }, { name: 'linux-gates', conclusion: 'failure', databaseId: 6 }, { name: 'build', conclusion: 'failure', databaseId: 7 }];
+const develop = (over = {}) => [{ databaseId: 41, headSha: B, status: 'completed', conclusion: 'failure', attempt: 1, ...over }];
+const full = (over = {}) => Object.assign(github({ jobs: stopped }), { develop: develop(), notes: [LIMIT, 'The operation was canceled.'] }, over);
+test('develop: a run a time limit ended is re-run once, and a second red is reported, never re-run again', async () => {
+  const dir = factory(); const g = full();
+  assert.match((await go(dir, g)).done[0], /re-ran the develop checks of b{9}: linux-lint: cancelled/u);
+  g.develop = develop({ status: 'in_progress', conclusion: '', attempt: 2 }); await go(dir, g, NOW + 10 * MIN);
+  g.develop = develop({ attempt: 2 }); g.attempt = 2;
+  for (const later of [20, 30, 40]) await go(dir, g, NOW + later * MIN);
+  assert.equal(g.reruns.length, 1); assert.deepEqual(g.reruns[0], ['run', 'rerun', '41', '-R', 'abhinavjp/unravis', '--failed']);
+  assert.ok(followLines(dir, NOW + 41 * MIN).some(([, text]) => /develop are red at b{9}.*Re-run once/u.test(text)));
+  g.develop = develop({ attempt: 3, conclusion: 'success' }); await go(dir, g, NOW + HOUR);
+  assert.ok(!followLines(dir, NOW + HOUR).some(([, text]) => /develop are red/u.test(text)));
+});
+test('develop: a real failure, a run somebody cancelled, a private repository, or anything unread is not re-run', async () => {
+  const cases = { 'a real failure next to it': { jobs: [...stopped, { name: 'web', conclusion: 'failure', databaseId: 8 }] }, 'a sum that failed alone': { jobs: [stopped[2]] },
+    'cancelled by a person': { notes: ['The operation was canceled.'] }, private: { visibility: 'PRIVATE' }, 'no reason read': { down: ['api repos/abhinavjp/unravis/check-runs/5/annotations'] },
+    'visibility unread': { down: ['repo view'] }, 'run unread': { down: ['run view'] }, 'already a second attempt': { develop: develop({ attempt: 2 }) }, 'no run': { develop: [] } };
+  for (const [name, over] of Object.entries(cases)) { const g = full(over); await go(factory(), g); assert.equal(g.reruns.length, 0, name); }
+  const dry = full(); await go(factory(), dry, NOW, { act: false }); assert.equal(dry.reruns.length, 0, 'dry run');
+});
+test('develop: a refused re-run is asked for once; a newer commit gets its own', async () => {
+  const dir = factory(); const g = full({ down: ['run rerun'] }); const asked = () => g.calls.filter((c) => c.startsWith('run rerun')).length;
+  await go(dir, g); await go(dir, g, NOW + 10 * MIN); assert.equal(asked(), 1);
+  g.develop = develop({ databaseId: 42, headSha: A }); await go(dir, g, NOW + 20 * MIN); assert.equal(asked(), 2);
+});
+test('a pull request whose only real stop was a time limit counts as a machine failure, although the sums are red', async () => {
+  const g = github({ pulls: [pull(7)], jobs: stopped }); await go(factory(), g);
+  assert.deepEqual([g.reruns.length, g.comments.length], [1, 0]);
 });

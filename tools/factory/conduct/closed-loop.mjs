@@ -2,7 +2,8 @@
 // answered elsewhere, looks at every open pull request that stands still (red checks, a conflict, green and nobody merging) and does one
 // bounded thing about it, and watches free disk space. Bounds, per pull request and commit: one re-run, and only when the machine failed and
 // not the change; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
-// approves, pushes, closes a pull request, or starts a stopped job again. State: followup.json in the factory folder.
+// approves, pushes, closes a pull request, or starts a stopped job again. The newest full CI run on develop, which a release waits for, is
+// re-run once when a time limit or a lost machine ended it (BL-1387); a re-run is never a pass, the release still needs it green. State: followup.json in the factory folder.
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -26,6 +27,9 @@ export const LOW_GB = 20; // Said in the report.
 export const FLOOR_GB = 8; // Below this no heavy run starts: a new screen check here, a pre-push run in tools/ci/heavy-slot.mjs.
 const RED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'CANCELLED']);
 const MACHINE = new Set(['cancelled', 'timed_out', 'startup_failure']);
+const SUMS = new Set(['fast-build', 'linux-gates', 'build']); // These jobs add the others up, so they are red whenever another job is.
+// GitHub's own words on a job it ended. A job somebody cancelled has none of these.
+const ENDED = /exceeded the maximum execution time|lost communication with the server|runner has received a shutdown signal/iu;
 
 const exec = (command, args) => new Promise((resolve) => {
   execFile(command, args, { encoding: 'utf8', timeout: 30_000, windowsHide: true, maxBuffer: 64 * 1024 * 1024 },
@@ -86,9 +90,11 @@ export function stuck(p, { now, registered, seen }) {
 export async function diagnose(id, run = exec) {
   const r = json(await run('gh', ['run', 'view', id, '-R', REPO, '--json', 'jobs,workflowName,attempt,status']));
   if (!r?.jobs || r.status !== 'completed') return null; // Not readable, or already running again.
-  const bad = r.jobs.filter((j) => j.name !== 'fast-build' && (j.conclusion === 'failure' || MACHINE.has(j.conclusion))); // fast-build only adds the others up.
+  const all = r.jobs.filter((j) => j.conclusion === 'failure' || MACHINE.has(j.conclusion));
+  const own = all.filter((j) => !SUMS.has(j.name));
+  const bad = own.length ? own : all.filter((j) => j.name !== 'fast-build'); // A sum that is red alone failed by itself.
   const failed = bad.filter((j) => j.conclusion === 'failure');
-  if (!failed.length) return { machine: bad.length > 0, attempt: r.attempt, causes: bad.map((j) => `${line(j.name, 80)}: ${j.conclusion.replace('_', ' ')}`).slice(0, 3) };
+  if (!failed.length) return { machine: bad.length > 0, attempt: r.attempt, jobs: bad.map((j) => j.databaseId), causes: bad.map((j) => `${line(j.name, 80)}: ${j.conclusion.replace('_', ' ')}`).slice(0, 3) };
   const causes = [];
   for (const j of failed.slice(0, 3)) {
     const log = await run('gh', ['api', `repos/${REPO}/actions/jobs/${j.databaseId}/logs`]);
@@ -208,6 +214,32 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
   return done;
 }
 
+/**
+ * The newest full CI run on develop: a release waits for it to be green, and nobody else follows it up. One re-run per commit, only when GitHub
+ * itself ended every red job, and only while the repository is public, where these runs cost nothing.
+ */
+export async function followDevelop({ state, act, run = exec, now, save = () => {} }) {
+  const newest = json(await run('gh', ['run', 'list', '-R', REPO, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--limit', '1', '--json', 'databaseId,headSha,status,conclusion,attempt']))?.[0];
+  if (!newest) return []; // Unread: what is known stays.
+  const id = String(newest.databaseId); const seen = state.develop?.run === id ? state.develop : null;
+  if (newest.status !== 'completed') return []; // Not answered yet; what was done about this run is kept.
+  if (newest.conclusion === 'success') { state.develop = seen?.rerun ? { ...seen, red: false } : null; return []; }
+  if (seen?.red && seen.attempt === newest.attempt && (seen.rerun || !seen.machine)) return []; // Looked at already.
+  const d = await diagnose(id, run);
+  if (!d) return [];
+  let machine = d.machine;
+  for (const job of machine ? d.jobs : []) {
+    const notes = json(await run('gh', ['api', `repos/${REPO}/check-runs/${job}/annotations`]));
+    if (!Array.isArray(notes)) return []; // Without the reason nothing is started; the next pass asks again.
+    machine &&= notes.some((n) => ENDED.test(String(n.message ?? '')));
+  }
+  const e = state.develop = { run: id, sha: line(newest.headSha, 40), attempt: newest.attempt, red: true, machine, causes: d.causes, rerun: seen?.rerun ?? null, at: new Date(now).toISOString() };
+  if (!act || !machine || e.rerun || newest.attempt !== 1) return [];
+  if (json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility !== 'PUBLIC') return [];
+  e.rerun = e.at; save(); // First written, then done: a pass stopped in between must not do it twice.
+  return (await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code === 0 ? [`re-ran the develop checks of ${e.sha.slice(0, 9)}: ${d.causes[0]}`] : [];
+}
+
 /** Free space of the drives the Factory writes to, in GB. A drive that cannot be read is left out. */
 export function freeSpace(drives = ['C:\\', 'D:\\'], stat = fs.statfsSync) {
   return drives.flatMap((d) => { try { const s = stat(d); return [{ drive: d.slice(0, 2), freeGb: Math.round((Number(s.bavail) * Number(s.bsize)) / 2 ** 30 * 10) / 10 }]; } catch { return []; } });
@@ -232,7 +264,7 @@ export async function pass({ root, dir, now = Date.now(), run = exec, act = true
   state.closed = [...state.closed, ...closed].slice(-50);
   const save = () => { if (act) writeAtomic(stateFile(dir), state); };
   save();
-  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save }) : [];
+  const done = [...await followDevelop({ state, act, run, now, save }), ...(list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save }) : [])];
   state.solved = state.solved.slice(-50);
   save();
   return { closed, done, stuck: Object.keys(state.pulls).length, disk: state.disk, github: Boolean(list) };
@@ -250,6 +282,7 @@ export function followLines(dir, now = Date.now()) {
     const did = e.notices > 1 ? 'raised twice, nobody has moved it' : e.notices ? 'its owner was told once' : e.rerun ? 're-run once' : e.bot ? 'an update robot opened it, so a person has to pick it up' : 'not raised yet';
     lines.push([label, `Pull request ${pr} (${e.title}): ${WHAT[e.kind]}, for ${hours} h; ${did}. ${e.owner ? `Owner: ${e.owner}.` : e.owner === undefined ? 'Its owner could not be read.' : 'Nobody has claimed it.'}${e.causes?.[0] ? ` Cause: ${e.causes[0]}.` : ''}`]);
   }
+  if (s.develop?.red) lines.push([label, `The full checks on develop are red at ${s.develop.sha.slice(0, 9)}, so no release can take it: ${s.develop.causes.join('; ')}. ${s.develop.rerun ? 'Re-run once.' : s.develop.machine ? 'Not re-run.' : 'It needs a fix.'}`]);
   const day = (x) => now - Date.parse(x.at) < 24 * HOUR;
   const solved = s.solved.filter(day); const closed = s.closed.filter(day);
   if (solved.length) lines.push([label, `Moved again after a follow-up in the last 24 h: ${solved.map((x) => x.pr).join(', ')}.`]);
