@@ -57,6 +57,7 @@ var blackboxUIOnly = map[string]string{
 	"GET /api/blackbox/this-pc/doctor/fixes":            "window-only: the full list of fixes; the command and the tools get the fixes that apply in the plan field of blackbox.doctor (BL-1107)",
 	"POST /api/blackbox/this-pc/doctor/fix":             "write (elevated): a person must be at the Windows approval prompt; the command and the tools show the plan in the `plan` field of blackbox.doctor (BL-1107)",
 	"POST /api/blackbox/this-pc/doctor/full-check":      "write (elevated): a person must be at the Windows approval prompt; the command and the tools run the plain doctor, `unravis-blackbox doctor` elevated is the manual fallback",
+	"POST /api/blackbox/this-pc/doctor/bundle":          "write (elevated): a person must be at the Windows approval prompt; the support bundle of the last 2 hours (BL-AUD-086), `unravis-blackbox bundle --since 2h` in an administrator window is the manual fallback",
 	"POST /api/blackbox/this-pc/install":                "write: installs the recorder service (elevated)",
 	"POST /api/blackbox/this-pc/start":                  "write: starts the recorder service",
 	"POST /api/blackbox/this-pc/stop":                   "write: stops the recorder service",
