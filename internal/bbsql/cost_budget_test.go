@@ -82,7 +82,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:memclerks":     {Load: loadDMV},
 	"bb:pendingio":     {Load: loadDMV},
 	"bb:perfctr":       {Load: loadDMV},
-	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; TOP 51 bounds only the reply", RowCap: 50},
+	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; the BL-1004 D-5 split order adds one RANK window (a sort of every group by cumulative CPU) and a per-row CPU-per-minute sum, cost not measured, measured in the UK-01 read-only checks before use; TOP 51 bounds only the reply", RowCap: 50},
 	"bb:qtext":         {Load: loadPlanCache},
 	"bb:querystore":    {Load: "opt-in (sql.queryStore): one database per tick, each at most once in 5 minutes: the last hour of its Query Store grouped by plan, one processor (MAXDOP 1), stopped after 3 s and then backed off; the views hold no index a reader can use, so a very large Query Store costs a scan of its runtime intervals; TOP 21 bounds only the reply (about 6 KB a line)", RowCap: CapQueryStorePlans},
 	"bb:qsdbs":         {Load: "opt-in: once per round (5 minutes or more), one row per user database from sys.databases, TOP 65", RowCap: CapQueryStoreDBs},
