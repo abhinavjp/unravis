@@ -9,7 +9,7 @@ import path from 'node:path';
 import { cacheKey, defaultCacheDir, loadEnumeration, openCache, protoCodeHash, saveEnumeration } from './gate/cache.mjs';
 import { captureBatch } from './gate/capture.mjs';
 import { openJournal } from './gate/journal.mjs';
-import { checkEnvironment } from './gate/health.mjs';
+import { checkEnvironment, demoStillAnswers } from './gate/health.mjs';
 import { retryMissing } from './gate/retry.mjs';
 import { crawlKey, enumerate } from './gate/enumerate.mjs';
 import { summarizeDeviations } from './gate/deviations.mjs';
@@ -401,6 +401,8 @@ export async function run(opt, suppliedGate) {
       return accepted ? 0 : 1;
     }
     const issues = readiness(report, verdicts, gate);
+    const broken = demo ? await demoStillAnswers(demo) : '';
+    if (broken) issues.unshift(broken);
     printSummary(report, directory, issues);
     return issues.length ? 1 : 0;
   } finally {

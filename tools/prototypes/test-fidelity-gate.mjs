@@ -1,7 +1,7 @@
 // No npm invocation needed: node --test tools/prototypes/test-fidelity-gate.mjs
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -10,7 +10,7 @@ import { options, run } from './fidelity-gate.mjs';
 import { planCaptures, validCoverage } from './gate/coverage.mjs';
 import { signature, structuralDiff } from './gate/diff.mjs';
 import { brokenLimit, captureIsolated, captureStateNamed, missingSnapshotFailure, shouldComparePictures } from './gate/capture.mjs';
-import { checkEnvironment } from './gate/health.mjs';
+import { checkEnvironment, demoStillAnswers } from './gate/health.mjs';
 import { entryFailureText, runPath, takeScreenshot, withPageRetry } from './gate/driver.mjs';
 import { crawlKey, depthFor, depthLimit } from './gate/enumerate.mjs';
 import { cacheKey, loadEnumeration, loadProto, openCache, protoCodeHash, saveEnumeration, saveProto } from './gate/cache.mjs';
@@ -1413,6 +1413,28 @@ test('a state that cannot be captured becomes a blocking tooling error, and a br
 test('the environment check stops on a full disk before any page is opened', async () => {
   const browser = { newContext: () => assert.fail('no page is opened') };
   await assert.rejects(checkEnvironment(browser, 'http://127.0.0.1:1/', '.', { freeSpace: async () => ({ bavail: 1, bsize: 4096 }) }), /GB free/);
+});
+
+test('a demo that stopped answering part way is named, and only a working case list is accepted', async () => {
+  const demo = { base: 'http://127.0.0.1:1', token: 'T' };
+  assert.equal(await demoStillAnswers(demo, async (url, { headers }) => ({ status: url.endsWith('/api/cases') && headers['X-Audit-Token'] === 'T' ? 200 : 500 })), '');
+  assert.match(await demoStillAnswers(demo, async () => ({ status: 500 })), /stopped answering.*500/);
+  assert.match(await demoStillAnswers(demo, async () => { throw new Error('connect refused'); }), /connect refused/);
+});
+
+test('the demo data folder stays young while the demo lives, so a temp cleaner leaves it alone', async () => {
+  const { keepFresh } = await import('../e2e/support/launcher.ts');
+  const dir = await mkdtemp(path.join(tmpdir(), 'fidelity-fresh-'));
+  try {
+    const old = new Date(Date.now() - 3 * 3600_000);
+    await utimes(dir, old, old);
+    const stop = keepFresh(dir, 10);
+    await new Promise((done) => setTimeout(done, 100));
+    stop();
+    assert.ok(Date.now() - (await stat(dir)).mtimeMs < 60_000);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 test('a killed run is continued from its journal, and anything changed or damaged is captured again', { skip: browserMissing }, async () => {

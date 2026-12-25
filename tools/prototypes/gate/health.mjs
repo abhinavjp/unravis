@@ -22,3 +22,16 @@ export async function checkEnvironment(browser, builtUrl, directory, { freeSpace
     await context.close();
   }
 }
+
+// Asked again after the capturing: a demo whose case list stopped answering part way makes later screens fail for no fault of their own.
+// Returns why the run cannot be trusted, or '' when the list still answers. It never turns a failure into a pass.
+export async function demoStillAnswers(demo, request = fetch) {
+  let answer;
+  try {
+    answer = (await request(demo.base + '/api/cases', { headers: { 'X-Audit-Token': demo.token }, signal: AbortSignal.timeout(30_000) })).status;
+  } catch (error) {
+    answer = error.message;
+  }
+  return typeof answer === 'number' && answer < 500 ? '' : 'The demo stopped answering during the run (case list: ' + answer +
+    '), so failures may come from the environment, not the screens. Run it again into the same folder.';
+}
