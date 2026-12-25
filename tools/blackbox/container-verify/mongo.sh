@@ -31,7 +31,7 @@ done
 node -e '
 const fs=require("fs"),w=process.argv[1],out={method:"container: MongoDB 7, recorder mongo groups and store run in a test, listener-trust check bypassed, not the Windows service",at:new Date().toISOString(),groups:{}};
 for(const g of ["mongo","mongoOps"]){const s=JSON.parse(fs.readFileSync(`${w}/${g}.json`)).data.samples.summary??[];const f=JSON.parse(fs.readFileSync(`${w}/${g}-samples.json`)).data.samples.first??[];
-out.groups[g]={figures:s.map(x=>x.name),states:[...new Set(f.map(x=>x[g]?.state))],last:f.at(-1)?.[g]}}
+out.groups[g]={figures:s.map(x=>x.name),states:[...new Set(f.map(x=>x[g]?.state))],skipped:[...new Set(f.map(x=>x[g]?.skipped).filter(Boolean))],last:f.at(-1)?.[g]}}
 fs.writeFileSync(process.argv[2],JSON.stringify(out,null,1));
-for(const [g,v] of Object.entries(out.groups)) if(!v.figures.length||v.states.join()!=="ok"){console.error(g+": not ok "+JSON.stringify(v.states));process.exit(1)}' "$work" "$report"
+for(const [g,v] of Object.entries(out.groups)) if(!v.figures.length||v.states.join()!=="ok"||v.skipped.length){console.error(g+": not ok "+JSON.stringify(v.states));process.exit(1)}' "$work" "$report"
 echo "report: $report"

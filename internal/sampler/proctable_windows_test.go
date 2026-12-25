@@ -21,49 +21,10 @@ func newTestWinSource(t testing.TB) *winSource {
 // per-process queries it replaces.
 func TestProcessTableMatchesPerProcessQueries(t *testing.T) {
 	// The two reads are not at the same instant, and this process's own memory moves between them (a collection, a new heap
-	// arena). Real disagreement shows on every attempt.
-	for attempt := 1; attempt < 5 && !processTableAgrees(t); attempt++ {
-		time.Sleep(200 * time.Millisecond)
-	}
-	compareProcessTable(t)
-}
-
-// processTableAgrees says whether the two reads of this process give a working set and private bytes within tolerance.
-func processTableAgrees(t *testing.T) bool {
-	t.Helper()
+	// arena). Read again while they disagree; the assertions below judge the pair that was read, and real disagreement
+	// shows on every attempt.
 	w := newTestWinSource(t)
-	fast, err := w.table.appendTo(nil, time.Now().Add(-time.Hour))
-	if err != nil {
-		return false
-	}
-	slow, err := w.processesToolhelp(nil)
-	if err != nil {
-		return false
-	}
 	me := uint32(os.Getpid())
-	near := func(x, y uint64) bool { return max(x, y)-min(x, y) <= y/2 }
-	for _, a := range fast {
-		for _, b := range slow {
-			if a.PID == me && b.PID == me {
-				return near(a.WorkingSet, b.WorkingSet) && near(a.PrivateBytes, b.PrivateBytes)
-			}
-		}
-	}
-	return false
-}
-
-func compareProcessTable(t *testing.T) {
-	t.Helper()
-	w := newTestWinSource(t)
-	var fast []ProcSample
-	fast, err := w.table.appendTo(fast, time.Now().Add(-time.Hour)) // never reused
-	if err != nil {
-		t.Fatalf("system process read: %v", err)
-	}
-	slow, err := w.processesToolhelp(nil)
-	if err != nil {
-		t.Fatalf("toolhelp: %v", err)
-	}
 	find := func(rows []ProcSample, pid uint32) *ProcSample {
 		for i := range rows {
 			if rows[i].PID == pid {
@@ -72,8 +33,23 @@ func compareProcessTable(t *testing.T) {
 		}
 		return nil
 	}
-	me := uint32(os.Getpid())
-	a, b := find(fast, me), find(slow, me)
+	near := func(x, y uint64) bool { return max(x, y)-min(x, y) <= y/2 }
+	var fast, slow []ProcSample
+	var a, b *ProcSample
+	for attempt := 1; ; attempt++ {
+		var err error
+		if fast, err = w.table.appendTo(nil, time.Now().Add(-time.Hour)); err != nil { // never reused
+			t.Fatalf("system process read: %v", err)
+		}
+		if slow, err = w.processesToolhelp(nil); err != nil {
+			t.Fatalf("toolhelp: %v", err)
+		}
+		a, b = find(fast, me), find(slow, me)
+		if attempt == 5 || (a != nil && b != nil && near(a.WorkingSet, b.WorkingSet) && near(a.PrivateBytes, b.PrivateBytes)) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 	if a == nil || b == nil {
 		t.Fatalf("own pid %d missing: fast=%v slow=%v", me, a != nil, b != nil)
 	}
