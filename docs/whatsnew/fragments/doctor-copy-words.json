@@ -1,10 +1,14 @@
 {
   "schema": 1,
-  "headline": "Check this PC says more about two steps",
+  "headline": "Check this PC says more about each step",
   "highlights": [
     {
       "label": "Blackbox",
       "text": "In Check this PC, the step that tells the recorder the SQL Server port now says it saves this one number and does not touch SQL Server."
+    },
+    {
+      "label": "Blackbox",
+      "text": "If you close Check this PC while a change is still running, the Blackbox panel now tells you when the command ran, so you know to open the check again and confirm it worked."
     }
   ],
   "changes": [

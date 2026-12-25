@@ -82,3 +82,6 @@ Needs nachi: restore the two doors, or approve a NOT EXERCISED limit for them (a
 BL-1177 (7e1a18c2e, b0921d098, 23 Dec) restored both doors, and the doctor-journey attestation on develop passed 1825 of 1825
 states on 24 Dec. The blocker above is gone, so the BL-AUD-086 work is put back on top of develop (a revert of 66d69d61b) and the
 doctor-journey screen is attested again.
+Measured 25 Dec on a fresh GOOS=windows cross-build of this branch: `89%  142/160` (the closed-screen notice added one line).
+minPct 88 -> 89. The 18 left: 9 preview controls, 2 example data, 3 stand-ins under LIM-1/DEV-5, 3 support-bundle lines, 1 other-server
+note confirmation. All 18 go to the owner in one decision list.
