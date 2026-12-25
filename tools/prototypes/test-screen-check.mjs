@@ -275,17 +275,18 @@ test('BL-1340: a retry after develop moved continues the same commit, and a scre
   assert.equal(JSON.parse(fs.readFileSync(resultFile(s.stateDir, id), 'utf8')).head, 'h3');
 });
 
-test('a clean run keeps its reports outside the state folder and drops its pictures', async (t) => {
+test('older clean runs drop their pictures, the newest and the unclean ones keep them', async (t) => {
   const s = setup(t);
-  const id = packetId(screen());
   const outRoot = path.join(s.stateDir, 'elsewhere');
-  const report = path.join(outRoot, id, 'report');
-  const gate = async (args) => {
-    assert.equal(args[args.indexOf('-OutDir') + 1], report);
-    for (const name of ['shots', 'sheets']) fs.mkdirSync(path.join(report, name), { recursive: true });
-    fs.writeFileSync(path.join(report, 'triage.json'), JSON.stringify({ states: 5, notPass: 0 }));
-    return 0;
-  };
-  assert.equal(await run({ ...s.deps, slug: 'status', id, outRoot, fetch: () => {}, out: () => {}, gate }), 0);
-  assert.deepEqual(fs.readdirSync(report), ['triage.json']);
+  const shots = [['a', 0], ['b', 2], ['c', 0]].map(([name, notPass], i) => {
+    const id = `screen-check-${name}`;
+    const dir = path.join(outRoot, id, 'report', 'shots');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.join(s.stateDir, 'screen-check', id), { recursive: true });
+    fs.writeFileSync(path.join(s.stateDir, 'screen-check', id, 'result.json'), JSON.stringify({ notPass }));
+    fs.utimesSync(path.dirname(dir), i + 1, i + 1);
+    return dir;
+  });
+  dropOldRuns(s.stateDir, outRoot);
+  assert.deepEqual(shots.map((d) => fs.existsSync(d)), [false, true, true]);
 });

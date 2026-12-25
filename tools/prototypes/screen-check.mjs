@@ -108,6 +108,10 @@ export function dropOldRuns(stateDir, outRoot = path.join(stateDir, 'screen-chec
     .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(outRoot, e.name, 'report')))
     .map((e) => ({ dir: path.join(outRoot, e.name, 'report'), at: fs.statSync(path.join(outRoot, e.name, 'report')).mtimeMs,
       done: fs.existsSync(path.join(root, e.name, 'result.json')) })).sort((a, b) => b.at - a.at);
+  // Of the older clean runs only the reports stay: their pictures are gigabytes. The newest keeps its own.
+  for (const { dir } of runs.filter((r) => r.done).slice(1)) {
+    if (readJson(path.join(root, path.basename(path.dirname(dir)), 'result.json'))?.notPass === 0) fs.rmSync(path.join(dir, 'shots'), { recursive: true, force: true });
+  }
   for (const done of [true, false]) {
     for (const { dir } of runs.filter((r) => r.done === done).slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -179,8 +183,6 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
   // A screen that could not be captured is not a result. The next try continues from the journal and captures only what is not clean.
   const broken = readJson(path.join(report, 'report.json'))?.summary?.['tooling-error'] ?? 0;
   if (broken > 0) { out(`the screen check could not capture ${broken} states; the next try repeats what is not clean`); return 1; }
-  // A clean run has nothing to look at: its pictures (gigabytes) go, its reports stay.
-  if (triage.notPass === 0) for (const name of ['shots', 'sheets']) fs.rmSync(path.join(report, name), { recursive: true, force: true });
   // Differences are the result of the check, not a failed try.
   writeJson(file, { slug, outcome: 'finished', head: commit, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
     look: triage.look, needsLook: triage.needsLook, report, at: new Date().toISOString() });
