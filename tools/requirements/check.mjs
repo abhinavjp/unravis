@@ -13,7 +13,7 @@
 //   S7 a backlog item ticked done for rc.N must be in the scope with markers, and a scope item's `absent` strings (a wrong default, a removed option) must NOT be in the artifact.
 //   S8 regression ratchet: every marker in docs/requirements/shipped-markers.json (features already delivered and seen in a real build) must still be in the artifact; a delivered feature cannot silently disappear.
 //   S5 prototype coverage may not fall below docs/requirements/screens.json baselines; mustHave strings must be present.
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,7 +22,7 @@ import { coverage, loadHaystack } from './proto-coverage.mjs';
 
 export const normalizeMarker = m => String(m).toLowerCase().replace(/\s+/g, ' ');
 
-export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, blackboxExe, requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
+export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, blackboxExe, appSourceDirs = ['web/src', 'cmd/audit-explorer', 'internal/server'], requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
   const problems = [];
   const on = r => !only || only.includes(r);
   const scopeAll = existsSync(scopePath) ? JSON.parse(readFileSync(scopePath, 'utf8')) : {};
@@ -50,11 +50,18 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
   // are read in unravis-blackbox.exe instead (rc.106). The default is the app alone, so the recorder never vouches for a missing app string.
   const bbHay = blackboxExe && existsSync(blackboxExe) ? loadHaystack(blackboxExe) : null;
   const hayOf = i => i.artifact === undefined ? hay : i.artifact === 'blackbox' ? bbHay : null;
+  // Text the app's own source also holds could be an app feature wearing the recorder flag, whether or not the app still carries it.
+  let appSrc = null;
+  const appText = () => appSrc ??= appSourceDirs.filter(existsSync).flatMap(d => readdirSync(d, { recursive: true }).filter(f => /\.(go|ts|svelte)$/.test(f) && !/(_test\.go|\.test\.ts)$/.test(f)).map(f => normalizeMarker(readFileSync(`${d}/${f}`, 'utf8')))).join('\n');
   const badArtifact = i => {
     if (i.artifact === undefined) return false;
     if (i.artifact !== 'blackbox') problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: unknown artifact "${i.artifact}" (only "blackbox", or none for the app)` });
     else if (requireArtifact && !bbHay) problems.push({ rule: 'S3', id: i.id, msg: `${i.id} is checked in the recorder program, which ${blackboxExe ? `"${blackboxExe}" does not exist or has no readable text` : 'was not given (--blackbox-exe)'}` });
-    else return false;
+    else {
+      const shared = (i.markers ?? []).filter(m => appText().includes(normalizeMarker(m)));
+      for (const m of shared) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: "${m}" is also in the app's source, so it cannot be checked as recorder text` });
+      return shared.length > 0;
+    }
     return true;
   };
   // With --require-artifact a missing or unreadable exe is a problem in itself: otherwise S5, S7 (absent strings) and S8 would pass
@@ -68,7 +75,7 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
     }
     const h = hayOf(i);
     if (['S3', 'S7'].some(on) && badArtifact(i)) continue;
-    if (h && on('S7')) for (const m of i.absent ?? []) if (h.includes(normalizeMarker(m))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
+    if (on('S7')) for (const m of i.absent ?? []) if ([hay, bbHay].some(x => x?.includes(normalizeMarker(m)))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
     if (!on('S3')) continue;
     for (const m of i.markers ?? []) {
       if (!h) { if (requireArtifact) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: marker "${m}" cannot be checked, no --exe given` }); continue; }
