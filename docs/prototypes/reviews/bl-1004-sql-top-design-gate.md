@@ -2,7 +2,7 @@ Approved: not yet (BL-1011 round; decisions.md "Prototype approval" is open)
 
 # Design gate: bl-1004-sql-top prototype (BL-1004 P-05, P-06, P-07)
 
-Prototype: `web/prototype/bl-1004-sql-top-PROTOTYPE.html` (one standalone file, inline CSS and JS, tokens and card styles of the approved charts pop-up, `blackbox-status-charts-PROTOTYPE.html` and `blackbox-charts-sqlchecks-PROTOTYPE.html`). Research: `docs/prototypes/research/sql-top-statements.md`. Plan brief: `.forge/bl-1004-sql-deadlocks-top-statements/plan.md` "Prototype brief for BL-1011". Screens: `docs/prototypes/bl-1004-sql-top/screens/`. Goldfish round 1: `bl-1004-sql-top-r1.md` (0 blockers, 8 majors, 15 minors), triaged there; round 2 not run yet.
+Prototype: `web/prototype/bl-1004-sql-top-PROTOTYPE.html` (one standalone file, inline CSS and JS, tokens and card styles of the approved charts pop-up, `blackbox-status-charts-PROTOTYPE.html` and `blackbox-charts-sqlchecks-PROTOTYPE.html`). Research: `docs/prototypes/research/sql-top-statements.md`. Plan brief: `.forge/bl-1004-sql-deadlocks-top-statements/plan.md` "Prototype brief for BL-1011". Screens: `docs/prototypes/bl-1004-sql-top/screens/`. Goldfish round 1: `bl-1004-sql-top-r1.md` (0 blockers, 8 majors, 15 minors), round 2: `bl-1004-sql-top-r2.md` (0 blockers, 4 majors, 10 minors), both triaged in their files. No round 3 (PIPELINE stop rule).
 
 Step 0 goal: on the Blackbox charts for one host and range, a first-time investigator sees the deadlocks on the time axis (exact or counted) and, in one more card after the five SQL Server cards, the statements that used the most SQL Server CPU in that range, with an honest sentence for every "no data" case.
 
@@ -99,3 +99,23 @@ Spec words to update at approval (REQ-043): "No statement was heavy in this rang
 Impeccable (step 3.2): PENDING, on the owner's PC only; not run or fetched here.
 AI Slop Detector (step 3.3, `audit-ai-design-slop`): PENDING, same reason.
 
+## Run 3: final auto gate (step 8; 25 Dec 2026, cloud container, author, after goldfish round 2)
+
+What changed (triage in `bl-1004-sql-top-r2.md`: 13 fixed, 1 rejected): CPU time and Total time sort the returned rows (header buttons with aria-sort; phone "Sort by" chips; the # column only under the CPU order); an opened row shows the average per run over the range and a "?" beside Copy code (query hash, Query Store, sys.dm_exec_query_stats); the new-plan banner says "Query Store can show whether it got slower" and the Query Store card reads "No slow query changed plan"; all-clear banner without a primary button; "about +2" and "≈4" on the lane; the Over 50 lane hatches the stretch before the oldest drawn deadlock; one time-line format with UTC for every range; "?" on "name not visible"; "It needs SQL Server 2016 or later"; phone status buttons under the text.
+
+Precheck (same browser and command as run 1; output in `bl-1004-sql-top-precheck/precheck-output.txt`, first screens and visible text beside it):
+- First pass after the fixes: exit 0, FAIL 0, WARN 2. Final pass (no edit between): exit 0, FAIL 0, WARN 2. Words on first screen: 118. PASS labels, sentences, overflow 390 and 1440, contrast, 80 clicked and 80 changed, no collisions or far icons, no console errors.
+- WARN empty-gap, first screen 390: the chart plot area between grid lines, as in runs 1 and 2. Accepted.
+- WARN empty-gap Loading (335 px): the existing chart skeleton. Accepted. The run 2 "Totals low" warning is gone.
+- Own Playwright sweep (the precheck stops at 80 clicks): every Statements state times every Deadlocks state times the three ranges times both sorts, at 1440 and 390 (420 states), with the new-plan row, two more rows, the code, name and plan "?" and Show all opened and the first mark clicked: no page error, no sideways overflow, the 1440 table never scrolls sideways. axe-core (WCAG 2 A and AA) on an opened row sorted by Total time with Over 50, dark and light, 1440 and 390: no violation. Screenshots looked at: the Over 50 lane, the Top statements card with an opened row and its "?", the phone banner and sort chips.
+
+Spec words to update at approval (besides those under run 2):
+- REQ-041: the header names the sort ("CPU time in this range", the default) and Total time sorts too; the client reorders the returned rows, the rank and sums stay the server's (REQ-021 holds: nothing recomputes them). REQ-041's "one sentence says object names are not recorded yet" is already overtaken by D-1 B.
+- REQ-042: the "New plan seen" help is now the plan "?" ("A plan is how SQL Server runs a statement. ... Query Store keeps timings per plan."), and the banner says "Often normal. Query Store can show whether it got slower." instead of "worth a look when the statement also got slower"; the opened row adds "Average per run in this range" and the code "?" names the query hash (behind a click, never on the first screen).
+- REQ-043: the too-old reason adds "It needs SQL Server 2016 or later." and drops "Nothing to do here."; when nothing needs attention the summary reads "No deadlock, no heavy statement" with no button.
+- Approved sqlchecks Query Store card: its all-clear status "No query changed plan" reads "No slow query changed plan" here; the owner confirms or keeps the approved words.
+
+Still open: whether the server should also return the statements with the most total time (a statement that mostly waited can miss the 20 by CPU; spec and server, not this prototype).
+
+Impeccable (step 3.2): PENDING, on the owner's PC only; not run or fetched here.
+AI Slop Detector (step 3.3, `audit-ai-design-slop`): PENDING, same reason.

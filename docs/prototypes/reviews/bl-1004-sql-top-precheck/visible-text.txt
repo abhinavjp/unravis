@@ -39,7 +39,7 @@ See top statements
 SQL Server
 Deadlocks
 about 2
-about 2 more
+about +2
 Processor used by SQL Server
 %
 0
@@ -65,17 +65,19 @@ No damaged pages, every database checked
 Agent jobs
 No job failed in the last day
 Slowest query plans (Query Store)
-No query changed plan
+No slow query changed plan
 Top statements
 ?
 New plan seen for Statement 7F00A1C
 
-Seen at 14:31. Often normal. Worth a look if it got slower after that. The Query Store card above looks only at the slowest plans.
+Seen at 14:31. Often normal. Query Store can show whether it got slower.
 
 Show statement
 #	Statement	CPU time
 in this range ▼
-	Total time	Disk reads	Times run	Plans seen
+	Total time
+in this range ▽
+	Disk reads	Times run	Plans seen
 1	
 Statement 1A2B3C
 ▾

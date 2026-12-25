@@ -173,6 +173,12 @@ ul { padding: 0; list-style: none; }
 .tb th { color: var(--text-2); font-weight: 600; font-size: 12px; vertical-align: bottom; }
 .tb th.sorted { color: var(--text); }
 .tb th small { display: block; font-weight: 400; }
+.sortb { min-height: 32px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: right; }
+.sortb:hover { border-color: var(--control-line); }
+.sortb .ar { color: var(--text-2); }
+th.sorted .sortb .ar { color: var(--text); }
+.undrawn { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); border-right: 1px dashed var(--control-line); }
+.key .hatch { width: 12px; height: 12px; display: inline-block; background: repeating-linear-gradient(135deg, var(--control-line) 0 2px, transparent 2px 4px); }
 .tb .rk { width: 28px; text-align: right; color: var(--text-2); }
 .tb .stc { text-align: left; white-space: normal; width: 40%; }
 .rowbtn { display: grid; gap: 0; width: 100%; max-width: 100%; min-height: 36px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--text); }
@@ -212,6 +218,9 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 .win.n .cp-foot .btn { width: 100%; }
 .win.n .wh li { grid-template-columns: var(--tmwn, 64px) 18px minmax(0, 1fr); }
 .win.n .rowbtn .proc { white-space: normal; overflow-wrap: anywhere; }
+.win.n .status { flex-wrap: wrap; }
+.win.n .status > div { flex: 1; min-width: 0; }
+.win.n .status > .btn { flex-basis: 100%; margin-left: 0; }
 .win.n .wh li > :last-child:not(:nth-child(3)) { grid-column: 3; justify-self: start; }
 .win.n .mini { flex-wrap: wrap; gap: 2px var(--space-2); }
 .win.n .mini span { flex-basis: 100%; padding-left: 26px; }
@@ -255,10 +264,11 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
   <p class="exb"><strong>Example data, not read from a server.</strong></p>
   <div class="proto-note" id="pnote" hidden>
     <p><b>What it is.</b> BL-1004: one new card (Top statements) after the five SQL Server cards approved on 24 Dec (shown shortened here, unchanged), and deadlock marks on the SQL Server charts. Numbers are examples in the shape of <code>sql.topStatements</code> and the deadlock markers of origin/develop (golden <code>bl1004-series.golden.json</code>). UK-01 is not on Deep, so no live recording exists yet.</p>
-    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: counted marks say about how many deadlocks they stand for, and are hidden only where exact times account for all of them (here 14:01:12 and 14:14:03 hide their counted marks; 14:31:40 does not, because SQL Server counted about 3, so that ring says "about 2 more" and every count adds up to the summary). D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
+    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: counted marks say about how many deadlocks they stand for, and are hidden only where exact times account for all of them (here 14:01:12 and 14:14:03 hide their counted marks; 14:31:40 does not, because SQL Server counted about 3, so that ring says "about +2" and every count adds up to the summary). D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
     <p><b>Query text (D-4 B) is not shown at all.</b> It is not built, and it waits for an independent review and BL-1211 H10. A placeholder would promise a feature that may change or not pass review, and would add words to every row. The "?" says the statement code is not the text.</p>
     <p><b>Not yet in the server's answer on develop</b> (comes with the packets that build D-1 B and D-2): the procedure id and name per row, and the rough count on a counted mark. The close buttons are the existing screen's and do nothing here.</p>
     <p><b>Times and ranges.</b> Times show in the Unravis time zone (here UTC+4) first and UTC second, as in the approved status screen. The range chips work: over 24 hours or 7 days, and when more than 12 deadlocks would draw a mark each, the lane counts deadlocks per bin and no lines cross the charts.</p>
+    <p><b>Round 2 changes.</b> CPU time and Total time sort the returned rows (the server still picks the 20 by CPU). An opened row shows the average per run over the whole range; the answer has no timings per plan, so "did it get slower" points to Query Store. The Query Store card reads "No slow query changed plan" (a change to the approved card, for the owner to confirm).</p>
     <p><b>Parity.</b> CLI <code>unravis blackbox series --group sqlDmv.qhash</code> and <code>unravis blackbox events</code>; MCP and Code mode <code>blackbox_get_series</code>, <code>blackbox_get_events</code>.</p>
   </div>
 </div>
@@ -274,7 +284,7 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
+const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', sort: 'cpu', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
 
 /* ---------- icons ---------- */
 const IC = {
@@ -311,7 +321,7 @@ const hms = (a, utc) => hm(a, utc) + ':' + two(at(a, utc).s);
 const when = (a, sec, utc) => (ui.range === 'h' ? '' : day(a, utc) + ' ') + (sec ? hms(a, utc) : hm(a, utc));
 function rangeText() {
   if (ui.range === 'h') return hm(START) + ' to ' + hm(END) + ' your time, ' + hm(START, 1) + ' to ' + hm(END, 1) + ' UTC';
-  return day(START) + ' ' + hm(START) + ' to ' + day(END) + ' ' + hm(END) + ' your time (' + ZONE + ')';
+  return day(START) + ' ' + hm(START) + ' to ' + day(END) + ' ' + hm(END) + ' your time, ' + day(START, 1) + ' ' + hm(START, 1) + ' to ' + day(END, 1) + ' ' + hm(END, 1) + ' UTC';
 }
 
 /* ---------- deadlock marks, in the shape of markers[] plus the D-2 rough count ---------- */
@@ -424,11 +434,12 @@ const procLine = (r) => !r.proc ? 'Not part of a procedure' : r.proc.name ? 'In 
 /* ---------- copy (one place) ---------- */
 const T = {
   stmtHelp: "A statement is one kind of query, shown by SQL Server's short code for it (not its text). CPU time: processor time it used. Total time: running plus waiting. Disk reads: pages read. Times run: how often it ran in this range.",
-  planNext: 'Often normal. Worth a look if it got slower after that. The Query Store card above looks only at the slowest plans.',
-  planHelp: 'A plan is how SQL Server runs a statement. SQL Server makes a new one after data or settings change, or after dropping the old one.',
+  planNext: 'Often normal. Query Store can show whether it got slower.',
+  planNextMany: 'Often normal. Query Store can show whether one got slower.',
+  planHelp: 'A plan is how SQL Server runs a statement. SQL Server makes a new one after data or settings change, or after dropping the old one. Query Store keeps timings per plan.',
   none: ['No heavy statement in this range', 'Nothing to do here.'],
   nrHead: 'SQL statements are not recorded for this range',
-  nrWhy: { deep: 'SQL detail is switched off for this computer.', reader: 'The SQL reader is not running.', old: 'This SQL Server is too old for this view.' },
+  nrWhy: { deep: 'SQL detail is switched off for this computer.', reader: 'The SQL reader is not running.', old: 'This SQL Server is too old for this view. It needs SQL Server 2016 or later.' },
   deepHelp: 'SQL detail is the Deep setting under What to record. It reads the busiest statements every 5 minutes.',
   nrAct: { deep: 'Open What to record', reader: 'Open status', old: '' },
   errHead: 'Top statements could not be read',
@@ -438,7 +449,9 @@ const T = {
     split: ['A statement that just became busy can take a few minutes to show.', 'Unravis watches 50 statements: the 25 that used the most CPU since SQL Server cached them, and the 25 busiest per minute since then. A statement that SQL Server cached long ago can take longer to show.'],
     fallback: ['A statement that just became busy shows once its total is among the 50 heaviest.', 'Unravis watches the 50 statements that used the most CPU since SQL Server cached them.']
   },
-  copyTip: 'Copy the statement code, to look it up in SQL Server or send it to whoever runs the database',
+  codeHelp: "This is SQL Server's query hash. Find the query with it in Query Store or sys.dm_exec_query_stats. The plan codes are its query plan hash there.",
+  nameHelp: "SQL Server gives a procedure's name only to a login with rights in that database. The recorder's read-only login has none there. Whoever runs the database can look the id up.",
+  totalOrder: 'The list holds the statements that used the most CPU, ordered by total time.',
   exactTitle: 'A deadlock happened here',
   exactBody: 'SQL Server stopped one of two sessions that were waiting on each other.',
   whoLost: 'The recording does not say which sessions or statements were in it.',
@@ -446,7 +459,8 @@ const T = {
   dlNone: 'No deadlock in this range.',
   dlCounter: 'Counted by SQL Server, exact times are not recorded on this setting.',
   dlNr: 'Deadlocks are not recorded for this range.',
-  cutLine: (n) => 'Showing the newest 50 of ' + n + ' deadlocks'
+  cutLine: (n) => 'Showing the newest 50 of ' + n + ' deadlocks',
+  undrawn: (n) => n + ' older, not drawn'
 };
 
 /* ---------- drawing helpers ---------- */
@@ -500,29 +514,34 @@ function lane() {
     const list = ui.chipOpen ? '<div class="chiplist" id="dl-list">' + marks.map((m, i) => [m, i]).reverse().map(([m, i]) => '<button type="button" data-mark="' + i + '" aria-expanded="' + (ui.note === 'm' + i) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + '<span>' + esc(markLabel(m)) + '</span></button>').join('') + '</div>' : '';
     return '<div class="lane"><button type="button" class="btn small" id="dl-chip" aria-expanded="' + ui.chipOpen + '" aria-controls="dl-list">' + IC.diamond.replace('<svg', '<svg width="12" height="12" style="color:var(--bad)"') + ' ' + word + '</button>' + list + '</div>';
   }
-  const head = '<div class="lane"><span class="lane-l" id="lane-l">Deadlocks</span><div class="lane-t" role="group" aria-labelledby="lane-l">';
+  /* deadlocksCut: the older ones lie somewhere before the oldest drawn one, so that stretch is shaded */
+  const shade = ui.dl === 'cut' ? '<div class="undrawn" aria-hidden="true" style="left:' + X0 + 'px;width:' + Math.max(0, xOf(marks[0].t) - X0 - 4) + 'px"></div>' : '';
+  const head = '<div class="lane"><span class="lane-l" id="lane-l">Deadlocks</span><div class="lane-t" role="group" aria-labelledby="lane-l">' + shade;
   if (binned()) {
     const bs = bins(), mx = Math.max(...bs.map((g) => g.n));
     return head + bs.map((g, i) => {
       const h = Math.round(4 + 12 * g.n / mx);
       const bar = '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="' + (g.approx ? 1.75 : 1) + '" y="' + (16 - h + (g.approx ? 0.75 : 0)) + '" width="' + (g.approx ? 6.5 : 8) + '" height="' + (h - (g.approx ? 1.5 : 0)) + '" ' + (g.approx ? 'fill="none" stroke="currentColor" stroke-width="1.5"' : 'fill="currentColor"') + '/></svg>';
-      return '<button type="button" class="mk bin" style="left:' + xOf((g.from + g.to) / 2) + 'px" data-bin="' + i + '" data-testid="bb-deadlock-mark" data-kind="bin" aria-expanded="' + (ui.note === 'b' + i) + '" aria-label="' + esc(binLabel(g)) + '">' + bar + '<span class="n" aria-hidden="true">' + g.n + '</span></button>';
+      return '<button type="button" class="mk bin" style="left:' + xOf((g.from + g.to) / 2) + 'px" data-bin="' + i + '" data-testid="bb-deadlock-mark" data-kind="bin" aria-expanded="' + (ui.note === 'b' + i) + '" aria-label="' + esc(binLabel(g)) + '">' + bar + '<span class="n" aria-hidden="true">' + (g.approx ? '≈' : '') + g.n + '</span></button>';
     }).join('') + '</div></div>';
   }
-  return head + marks.map((m, i) => '<button type="button" class="mk' + (m.kind === 'deadlock' ? '' : ' seen') + '" style="left:' + xOf(m.t) + 'px" data-mark="' + i + '" data-testid="bb-deadlock-mark" data-kind="' + m.kind + '" aria-expanded="' + (ui.note === 'm' + i) + '" aria-label="' + esc(markLabel(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + (m.kind !== 'deadlock' ? '<span class="n" aria-hidden="true">about ' + more(m) + (m.exactIn.length ? ' more' : '') + '</span>' : '') + '</button>').join('') + '</div></div>';
+  return head + marks.map((m, i) => '<button type="button" class="mk' + (m.kind === 'deadlock' ? '' : ' seen') + '" style="left:' + xOf(m.t) + 'px" data-mark="' + i + '" data-testid="bb-deadlock-mark" data-kind="' + m.kind + '" aria-expanded="' + (ui.note === 'm' + i) + '" aria-label="' + esc(markLabel(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + (m.kind !== 'deadlock' ? '<span class="n" aria-hidden="true">about ' + (m.exactIn.length ? '+' : '') + more(m) + '</span>' : '') + '</button>').join('') + '</div></div>';
 }
 function key() {
   const parts = [];
   if (ui.dl === 'none' || ui.dl === 'nr') { /* no marks */ }
   else if (binned() && !ui.narrow) {
     parts.push('<span>' + IC.bar + 'Deadlocks per ' + R().per + '</span>');
-    if (bins().some((g) => g.approx)) parts.push('<span>' + IC.barH + 'Includes counted ones, number is about</span>');
+    if (bins().some((g) => g.approx)) parts.push('<span>' + IC.barH + '≈ About: includes counted deadlocks</span>');
   } else {
     if (ui.dl === 'rows') parts.push('<span>' + IC.diamond + 'Deadlock, exact time</span>');
     if (ui.dl === 'rows' || ui.dl === 'counter') parts.push('<span>' + IC.ring + 'Counted, time approximate</span>');
   }
   if (ui.dl === 'counter') parts.push('<span>' + T.dlCounter + '</span>');
-  if (ui.dl === 'cut') parts.push('<span class="cut">' + T.cutLine(DL_TOTAL.cut) + '</span>');
+  if (ui.dl === 'cut') {
+    parts.push('<span class="cut">' + T.cutLine(DL_TOTAL.cut) + '</span>');
+    if (!ui.narrow) parts.push('<span><i class="hatch" aria-hidden="true"></i>' + T.undrawn(DL_TOTAL.cut - marksNow().length) + '</span>');
+  }
   parts.push('<span><svg viewBox="0 0 12 12" aria-hidden="true" style="color:var(--warn)"><path d="M6 0v12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/></svg>Recorder restart</span>');
   return '<div class="key">' + parts.join('') + '</div>';
 }
@@ -574,7 +593,7 @@ function happened() {
 /* ---------- the five approved SQL Server cards (shortened; unchanged by BL-1004 except the processor figures) ---------- */
 function minis() {
   const cpu = SER[ui.range][0], avg = Math.round(cpu.reduce((a, b) => a + b, 0) / cpu.length), peak = Math.round(Math.max(...cpu));
-  const C = [['SQL Server processor share', 'Normal: averaged ' + avg + ' %, peak ' + peak + ' %'], ['Backups', 'Every database has a recent backup'], ['Consistency checks and damaged pages', 'No damaged pages, every database checked'], ['Agent jobs', 'No job failed in the last day'], ['Slowest query plans (Query Store)', 'No query changed plan']];
+  const C = [['SQL Server processor share', 'Normal: averaged ' + avg + ' %, peak ' + peak + ' %'], ['Backups', 'Every database has a recent backup'], ['Consistency checks and damaged pages', 'No damaged pages, every database checked'], ['Agent jobs', 'No job failed in the last day'], ['Slowest query plans (Query Store)', 'No slow query changed plan']];
   return '<div class="minis" aria-label="SQL Server cards">' + C.map(([t, s]) => '<div class="mini">' + IC.ok + '<b>' + t + '</b><span>' + s + '</span></div>').join('') + '</div>';
 }
 
@@ -586,12 +605,12 @@ function topCard() {
     (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'deadlock' ? 'the deadlock' : 'What happened') + '</button>' : '') + '</div>' +
     '<p class="note" id="h-stmt"' + (help ? '' : ' hidden') + '>' + T.stmtHelp + '</p>';
   let inner = '';
-  if (ui.top === 'none') inner = st('good', 'ok', T.none[0], T.none[1]);
+  if (ui.top === 'none') inner = st('good', 'ok', T.none[0], dlCount().n ? '' : T.none[1]);
   else if (ui.top === 'nr') {
     const a = T.nrAct[ui.why];
     const why = T.nrWhy[ui.why] + (ui.why === 'deep' ? ' ' + helpBtn('deep', 'What is SQL detail?', true) : '');
     inner = st('idle', 'idle', T.nrHead, why) + (ui.why === 'deep' && ui.help.has('deep') ? '<p class="note">' + T.deepHelp + '</p>' : '') +
-      (a ? '<div class="row-btns"><button type="button" class="btn" data-act="' + ui.why + '">' + a + '</button>' + (ui.act === ui.why ? '<span class="quiet">In the app this opens ' + (ui.why === 'deep' ? 'What to record at SQL Server' : 'the SQL Server card of Open status') + '.</span>' : '') + '</div>' : '<p class="quiet">Nothing to do here.</p>');
+      (a ? '<div class="row-btns"><button type="button" class="btn" data-act="' + ui.why + '">' + a + '</button>' + (ui.act === ui.why ? '<span class="quiet">In the app this opens ' + (ui.why === 'deep' ? 'What to record at SQL Server' : 'the SQL Server card of Open status') + '.</span>' : '') + '</div>' : '');
   } else if (ui.top === 'error') {
     inner = st('bad', 'warn', T.errHead, T.errBody) + '<div class="row-btns"><button type="button" class="btn" data-retry="1">Try again</button><button type="button" class="btn" data-act="status">Open status</button>' +
       (ui.act === 'status' ? '<span class="quiet">In the app this opens the SQL Server card of Open status.</span>' : '') + '</div>';
@@ -604,35 +623,53 @@ function topCard() {
 function planLine(rows, lb) {
   const idx = rows.map((r, i) => r.planSeenAt != null ? i : -1).filter((i) => i >= 0);
   if (!idx.length) return '';
-  if (idx.length > 1) return st('warn', 'warn', 'New plans seen for ' + idx.length + ' statements', T.planNext.replace('if it got slower after that', 'if one got slower after its new plan'));
+  if (idx.length > 1) return st('warn', 'warn', 'New plans seen for ' + idx.length + ' statements', T.planNextMany);
   const i = idx[0];
   return '<div class="status warn">' + IC.warn + '<div><h4>New plan seen for ' + lb[i] + '</h4><p>Seen at ' + when(rows[i].planSeenAt) + '. ' + T.planNext + '</p></div><button type="button" class="btn small" data-open-row="' + i + '">Show statement</button></div>';
 }
+/* The server ranks by CPU time. CPU time and Total time sort the returned rows; the rank and the sums stay the server's. */
+const SORTS = { cpu: 'CPU time', el: 'Total time' };
+function rowOrder(all) {
+  const o = all.map((_, i) => i);
+  if (ui.sort === 'el') o.sort((a, b) => all[b].el - all[a].el || a - b);
+  return o;
+}
+function sortHead(k) {
+  const on = ui.sort === k;
+  return '<th class="' + (on ? 'sorted' : '') + '" scope="col" aria-sort="' + (on ? 'descending' : 'none') + '"><button type="button" class="sortb" data-sort="' + k + '">' + SORTS[k] + '<small>in this range <span class="ar" aria-hidden="true">' + (on ? '▼' : '▽') + '</span></small></button></th>';
+}
 function table() {
   const all = topRows(), lb = labels(all);
-  const many = all.length > 10;
-  const rows = many && !ui.showAll ? all.slice(0, 10) : all;
+  const many = all.length > 10, byCpu = ui.sort === 'cpu';
+  const order = rowOrder(all), shown = many && !ui.showAll ? order.slice(0, 10) : order;
   let h = planLine(all, lb);
   if (ui.top === 'cut') h += '<p class="note warn">' + T.cut + '</p>';
   const planChip = '<span class="chip warn">' + IC.plan + 'New plan seen</span>';
   if (ui.narrow) {
-    h += '<p class="sorted-by">Sorted by CPU time in this range, highest first.</p><ul class="tl">' + rows.map((r, i) => {
-      const o = ui.open.has(i);
-      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (i + 1) + '. ' + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc">' + esc(procLine(r)) + '</span></button>' +
+    h += '<div class="row-btns" role="group" aria-label="Sort, highest first"><span class="quiet">Sort by</span>' + Object.keys(SORTS).map((k) => '<button type="button" class="chipb" data-sort="' + k + '" aria-pressed="' + (ui.sort === k) + '">' + SORTS[k] + '</button>').join('') + '</div>';
+  }
+  if (!byCpu) h += '<p class="sorted-by">' + T.totalOrder + '</p>';
+  if (ui.narrow) {
+    h += '<ul class="tl">' + shown.map((i) => {
+      const r = all[i], o = ui.open.has(i);
+      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (byCpu ? (i + 1) + '. ' : '') + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc">' + esc(procLine(r)) + '</span></button>' +
         '<div class="nums"><span>CPU time <b>' + dur(r.cpu) + '</b></span><span>Total time <b>' + dur(r.el) + '</b></span><span>Disk reads <b>' + nf(r.reads) + '</b></span><span>Times run <b>' + nf(r.execs) + '</b></span><span>Plans seen <b>' + (r.plans.length + (r.plansMore || 0)) + '</b></span></div>' + (o ? detail(r, lb[i], i) : '') + '</li>';
     }).join('') + '</ul>';
   } else {
-    h += '<div class="scroll"><table class="tb"><caption hidden>Top statements, sorted by CPU time in this range</caption><thead><tr><th class="rk" scope="col"><span hidden>Rank</span>#</th><th class="stc" scope="col">Statement</th><th class="sorted" scope="col" aria-sort="descending">CPU time<small>in this range ▼</small></th><th scope="col">Total time</th><th scope="col">Disk reads</th><th scope="col">Times run</th><th scope="col">Plans seen</th></tr></thead><tbody>' +
-      rows.map((r, i) => {
-        const o = ui.open.has(i);
-        return '<tr id="row-' + i + '" class="' + (ui.hl === i ? 'hl' : '') + '"><td class="rk">' + (i + 1) + '</td><td class="stc"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '" aria-controls="det-' + i + '"><span class="lbl">' + lb[i] + (r.planSeenAt != null ? planChip : '') + '<span class="chev" aria-hidden="true">' + (o ? '▴' : '▾') + '</span></span><span class="proc" title="' + esc(procLine(r)) + '">' + esc(procLine(r)) + '</span></button></td>' +
+    const cols = byCpu ? 7 : 6;
+    h += '<div class="scroll"><table class="tb"><caption hidden>Top statements, sorted by ' + SORTS[ui.sort] + ' in this range</caption><thead><tr>' + (byCpu ? '<th class="rk" scope="col"><span hidden>Rank</span>#</th>' : '') + '<th class="stc" scope="col">Statement</th>' + sortHead('cpu') + sortHead('el') + '<th scope="col">Disk reads</th><th scope="col">Times run</th><th scope="col">Plans seen</th></tr></thead><tbody>' +
+      shown.map((i) => {
+        const r = all[i], o = ui.open.has(i);
+        return '<tr id="row-' + i + '" class="' + (ui.hl === i ? 'hl' : '') + '">' + (byCpu ? '<td class="rk">' + (i + 1) + '</td>' : '') + '<td class="stc"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '" aria-controls="det-' + i + '"><span class="lbl">' + lb[i] + (r.planSeenAt != null ? planChip : '') + '<span class="chev" aria-hidden="true">' + (o ? '▴' : '▾') + '</span></span><span class="proc" title="' + esc(procLine(r)) + '">' + esc(procLine(r)) + '</span></button></td>' +
           '<td>' + dur(r.cpu) + '</td><td>' + dur(r.el) + '</td><td>' + nf(r.reads) + '</td><td>' + nf(r.execs) + '</td><td>' + (r.plans.length + (r.plansMore || 0)) + '</td></tr>' +
-          (o ? '<tr class="det" id="det-' + i + '"><td colspan="7">' + detail(r, lb[i], i) + '</td></tr>' : '');
+          (o ? '<tr class="det" id="det-' + i + '"><td colspan="' + cols + '">' + detail(r, lb[i], i) + '</td></tr>' : '');
       }).join('') + '</tbody></table></div>';
   }
-  if (many) h += '<div class="row-btns"><button type="button" class="btn small" data-all="1">' + (ui.showAll ? 'Show the first 10' : 'Show all 20') + '</button><span class="quiet">Showing the ' + (ui.showAll ? '20' : '10') + ' heaviest.</span></div>';
+  if (many) h += '<div class="row-btns"><button type="button" class="btn small" data-all="1">' + (ui.showAll ? 'Show the first 10' : 'Show all 20') + '</button><span class="quiet">' + (ui.showAll ? 'Showing the 20 heaviest.' : byCpu ? 'Showing the 10 heaviest.' : 'Showing the first 10.') + '</span></div>';
   return h;
 }
+/* average per run over the whole range: the answer holds range sums, not timings per plan */
+const perRun = (s) => s >= 1 ? dur(s) : (s * 1000).toFixed(s >= 0.001 ? 1 : 2) + ' ms';
 /* The row's numbers are already in the row; the detail adds only what the row cannot show. */
 function detail(r, label, i) {
   const n = r.plans.length, total = n + (r.plansMore || 0);
@@ -640,15 +677,17 @@ function detail(r, label, i) {
   if (r.planSeenAt != null) {
     const newer = r.plans.filter((p) => p.firstSeen === r.planSeenAt)[0] || r.plans[n - 1];
     const older = r.plans[r.plans.indexOf(newer) - 1] || r.plans[0];
-    plans = '<p><b>A new plan was seen at ' + when(r.planSeenAt) + '.</b> Often normal; a likely cause if this statement got slower after it. ' + helpBtn('plan' + i, 'What is a plan?', true) + '</p>' + (ui.help.has('plan' + i) ? '<p class="note">' + T.planHelp + '</p>' : '') +
+    plans = '<p><b>New plan seen at ' + when(r.planSeenAt) + '</b> ' + helpBtn('plan' + i, 'What is a plan?', true) + '</p>' + (ui.help.has('plan' + i) ? '<p class="note">' + T.planHelp + '</p>' : '') +
       '<p class="quiet">Plan codes: <span class="code">' + newer.qPlanHash + '</span> (new) after <span class="code">' + older.qPlanHash + '</span></p>';
   } else if (n === 1 && !r.plansMore) plans = '<p class="quiet">Plan code <span class="code">' + r.plans[0].qPlanHash + '</span></p>';
   if (total > 2) plans += '<details><summary class="quiet">All plans seen (' + total + ')</summary><ul class="plans">' + r.plans.map((p) => '<li><span class="code">' + p.qPlanHash + '</span><span class="quiet">first seen ' + when(p.firstSeen) + '</span></li>').join('') + (r.plansMore ? '<li class="quiet">and ' + r.plansMore + ' older plans</li>' : '') + '</ul></details>';
   const copied = ui.copied === i;
+  const name = !r.proc ? 'Not part of a procedure.' : r.proc.name ? 'Procedure <b style="color:var(--text);overflow-wrap:anywhere">' + esc(r.proc.name) + '</b>' : 'Procedure id ' + r.proc.id + ', name not visible ' + helpBtn('name' + i, 'Why is the name not visible?', true);
   return '<div class="det-in" id="' + (ui.narrow ? 'det-' + i : '') + '">' +
-    '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '" title="' + T.copyTip + '">' + (copied ? 'Copied' : 'Copy code') + '</button></div>' +
-    '<p class="quiet">' + (!r.proc ? 'Not part of a procedure.' : r.proc.name ? 'Procedure <b style="color:var(--text);overflow-wrap:anywhere">' + esc(r.proc.name) + '</b>' : 'Procedure id ' + r.proc.id + '. Name not visible: SQL Server did not give it to the recorder.') + '</p>' +
-    plans + '</div>';
+    '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '">' + (copied ? 'Copied' : 'Copy code') + '</button>' + helpBtn('code' + i, 'Where do I use this code?', true) + '</div>' +
+    (ui.help.has('code' + i) ? '<p class="note">' + T.codeHelp + '</p>' : '') +
+    '<p class="quiet">' + name + '</p>' + (ui.help.has('name' + i) ? '<p class="note">' + T.nameHelp + '</p>' : '') +
+    plans + '<p class="quiet">Average per run in this range: <b style="color:var(--text)">' + perRun(r.el / r.execs) + '</b> total time, <b style="color:var(--text)">' + perRun(r.cpu / r.execs) + '</b> CPU time</p></div>';
 }
 
 /* ---------- the summary (focal point) ---------- */
@@ -661,7 +700,10 @@ function summary() {
   else if (c.n === 0) txt = 'No deadlock' + (rowsShown() ? (pl ? '; ' + pl + ' seen' : ' and no new plan') : '');
   else txt = (c.about ? 'About ' : '') + dls(c.n) + (pl ? ' and ' + pl : '');
   const tone = c.n > 0 || plans ? 'warn' : ui.dl === 'nr' ? 'idle' : 'good';
-  return '<div class="sum ' + tone + '">' + IC[tone === 'warn' ? 'warn' : tone === 'good' ? 'ok' : 'idle'] + '<h3>' + txt + '</h3><button type="button" class="btn primary" data-primary data-go="top" data-from="">See top statements</button></div>';
+  /* all clear: nothing to go to, so no primary button */
+  const quiet = tone === 'good' && ui.top === 'none';
+  if (quiet) txt = 'No deadlock, no heavy statement';
+  return '<div class="sum ' + tone + '">' + IC[tone === 'warn' ? 'warn' : tone === 'good' ? 'ok' : 'idle'] + '<h3>' + txt + '</h3>' + (quiet ? '' : '<button type="button" class="btn primary" data-primary data-go="top" data-from="">See top statements</button>') + '</div>';
 }
 
 /* ---------- page ---------- */
@@ -722,9 +764,10 @@ document.addEventListener('click', (e) => {
   else if (d.back) { const from = ui.from; ui.from = null; ui.hl = null;
     if (from === 'deadlock' && ui.backMark != null) { ui.note = ui.backMark; draw(); $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary'); }
     else { ui.whOpen = true; draw(); $('#wh').scrollIntoView({ block: 'start' }); focusSel('#wh summary'); } }
-  else if (d.rowGo != null) { const i = +d.rowGo; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (i >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
-  else if (d.openRow != null) { const i = +d.openRow; ui.hl = i; ui.open.add(i); if (i >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
+  else if (d.rowGo != null) { const i = +d.rowGo; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
+  else if (d.openRow != null) { const i = +d.openRow; ui.hl = i; ui.open.add(i); if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
   else if (d.row != null) { const i = +d.row; ui.open.has(i) ? ui.open.delete(i) : ui.open.add(i); draw(); focusSel('[data-row="' + i + '"]'); }
+  else if (d.sort) { ui.sort = d.sort; draw(); focusSel('[data-sort="' + d.sort + '"]'); }
   else if (d.all) { ui.showAll = !ui.showAll; draw(); focusSel('[data-all]'); }
   else if (d.copy != null) { const i = +d.copy; try { navigator.clipboard && navigator.clipboard.writeText(topRows()[i].qHash).catch(() => {}); } catch (_) { /* prototype */ } ui.copied = i; draw(); focusSel('[data-copy="' + i + '"]'); }
   else if (d.act) { ui.act = ui.act === d.act ? '' : d.act; draw(); focusSel('[data-act="' + d.act + '"]'); }
