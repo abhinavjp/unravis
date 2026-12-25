@@ -1,0 +1,144 @@
+# Failure tests for StorageGuard.ps1, on throwaway folders with fake drive sizes. Run: pwsh tools/maint/Test-StorageGuard.ps1
+$ErrorActionPreference = 'Stop'
+$guard = Join-Path $PSScriptRoot 'StorageGuard.ps1'
+$root = Join-Path ([IO.Path]::GetTempPath()) ('sg-test-' + [guid]::NewGuid().ToString('N'))
+$script:failed = 0
+
+function Check([string]$Name, [bool]$Pass) { if ($Pass) { "ok   $Name" } else { "FAIL $Name"; $script:failed++ } }
+function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
+    [IO.File]::WriteAllBytes($Path, [byte[]]::new($Size))
+    (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
+}
+# total 500 GB on both drives; free in GB
+function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
+    New-Item -ItemType Directory -Force -Path "$Run\shots" | Out-Null
+    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`" }"
+    Set-Content "$Run\verdicts.json" "{ `"a|dark`": { `"verdict`": `"$Verdict`" } }"
+    New-File "$Run\shots\p.png" $AgeHours
+    foreach ($n in 'report.json', 'verdicts.json') { (Get-Item "$Run\$n").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours) }
+}
+# Pretend the last cleanup was 40 minutes ago, past the back-off.
+function Skip-Backoff([string]$Case) {
+    $file = "$root\$Case\state\storage-state.json"
+    $j = Get-Content $file -Raw | ConvertFrom-Json
+    $j.cleanup.endedAt = [DateTime]::UtcNow.AddMinutes(-40).ToString('o')
+    $j | ConvertTo-Json -Depth 6 | Set-Content $file
+}
+function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @()) {
+    $drives = @{ C = @{ free = $FreeC * 1GB; total = 500GB }; D = @{ free = $FreeD * 1GB; total = 500GB } } | ConvertTo-Json -Compress
+    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks @Extra | Out-Null
+    Get-Content "$root\$Case\state\storage-state.json" -Raw | ConvertFrom-Json
+}
+
+try {
+    $s = "$root\clean\scratch"
+    New-Run "$s\done" 80
+    New-Run "$s\unreviewed-old" 200 -Verdict ''
+    New-Run "$s\unreviewed" 100 -Verdict ''
+    New-Run "$s\recent" 30
+    New-Run "$s\kept" 200
+    New-Run "$s\latest-of-other-gate" 200 -Gate other
+    New-Run "$s\live" 100
+    New-File "$s\live\journal.jsonl" 1          # still being written, even though the folders look old
+    New-File "$s\notarun\shots\keep.png" 500
+    New-Run "$s\repo\tracked" 80
+    git -C "$s\repo" init -q; git -C "$s\repo" add -A; git -C "$s\repo" -c user.name=t -c user.email=t@t commit -qm t
+    New-Run "$s\repo\uncommitted" 80
+    Set-Content "$s\repo\.gitignore" 'out/'
+    New-Run "$s\repo\out" 80
+    New-Run "$s\newest" 1
+    New-Run "$s\full" 100 -Gate part
+    Set-Content "$s\full\verdicts.json" '{ "a|dark": { "verdict": "matches" }, "b|dark": { "verdict": "matches" } }'
+    (Get-Item "$s\full\verdicts.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-100)
+    New-Run "$s\one-screen-rerun" 1 -Gate part
+    New-Item -ItemType Directory -Force "$root\clean\state" | Out-Null
+    Set-Content "$root\clean\state\storage-keep.txt" "$s\kept"
+    New-File "$root\clean\go\ab\old-a" 48
+    New-File "$root\clean\go\cd\old-b" 48
+    New-File "$root\clean\go\ef\fresh" 0
+    $state = Invoke-Guard clean -FreeD 60         # D critical (floor 50), C fine
+    Check 'D-only pressure is detected' ($state.drives.D.level -eq 'critical' -and $state.drives.C.level -eq 'ok')
+    Check 'heavy work is held' ($state.admitHeavy -eq $false)
+    Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
+    Check 'reports kept' (Test-Path "$s\done\report.json")
+    Check 'unreviewed run (empty verdicts) never removed' ((Test-Path "$s\unreviewed-old\shots\p.png") -and (Test-Path "$s\unreviewed\shots\p.png"))
+    Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
+    Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
+    Check 'run on the keep list untouched' (Test-Path "$s\kept\shots\p.png")
+    Check 'latest run of a gate kept however old' (Test-Path "$s\latest-of-other-gate\shots\p.png")
+    Check 'active run untouched (newest file rule)' (Test-Path "$s\live\shots\p.png")
+    Check 'folder that is not a gate run untouched' (Test-Path "$s\notarun\shots\keep.png")
+    Check 'git-tracked screenshot untouched' (Test-Path "$s\repo\tracked\shots\p.png")
+    Check 'uncommitted screenshot in a checkout untouched' (Test-Path "$s\repo\uncommitted\shots\p.png")
+    Check 'git-ignored screenshot in a checkout removed' (-not (Test-Path "$s\repo\out\shots\p.png"))
+    Check 'old build cache trimmed during builds' (-not (Test-Path "$root\clean\go\ab\old-a") -or -not (Test-Path "$root\clean\go\cd\old-b"))
+    Check 'build cache entry in use kept' (Test-Path "$root\clean\go\ef\fresh")
+    Check 'reclaimed bytes reported' ($state.cleanup.reclaimedBytes -ge 2000 -and $state.cleanup.freedBytes.D -ge 0)
+
+    $state = Invoke-Guard clean -FreeD 68         # just above critical (65): still held by hysteresis
+    Check 'held until 5 GB of margin' ($state.drives.D.level -eq 'warn' -and $state.admitHeavy -eq $false)
+    $state = Invoke-Guard clean -FreeD 200
+    Check 'resumes when space is back' ($state.admitHeavy -eq $true -and $state.drives.D.level -eq 'ok')
+
+    $state = Invoke-Guard empty -FreeD 60
+    Check 'cleanup that frees nothing under pressure is ineffective' ($state.cleanup.result -eq 'ineffective' -and $state.cleanup.ineffectiveRuns -eq 1)
+    $state = Invoke-Guard empty -FreeD 60
+    Check 'no rescan straight after a cleanup that found nothing' ($state.cleanup.ineffectiveRuns -eq 1)
+    Skip-Backoff empty
+    $state = Invoke-Guard empty -FreeD 60
+    Check 'ineffective runs are counted' ($state.cleanup.ineffectiveRuns -eq 2)
+
+    $s = "$root\locked\scratch"
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
+    Rename-Item "$s\g\shots\p.png" locked.png
+    $lock = [IO.File]::Open("$s\g\shots\locked.png", 'Open', 'Read', 'None')
+    try { $state = Invoke-Guard locked } finally { $lock.Dispose() }
+    Check 'locked file is reported as failed, run completes' ($state.cleanup.result -eq 'failed' -and [bool]$state.cleanup.error)
+    $state = Invoke-Guard locked
+    Check 'failed cleanup is retried at once and recovers' ($state.cleanup.result -eq 'ok' -and -not (Test-Path "$s\g\shots\locked.png"))
+
+    $s = "$root\slow\scratch"
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
+    $state = Invoke-Guard slow -FreeD 60 -Extra '-BudgetSeconds', '0'
+    Check 'overrunning cleanup still writes readings and deletes nothing unproven' ($state.drives.D.level -eq 'critical' -and (Test-Path "$s\g\shots\p.png"))
+    $written = (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc
+    $null = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
+    Check 'dry run deletes nothing and writes no state' ((Test-Path "$s\g\shots\p.png") -and (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc -eq $written)
+
+    $s = "$root\keep\scratch"
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
+    New-Item -ItemType Directory -Force "$root\keep\state" | Out-Null
+    Set-Content "$root\keep\state\storage-keep.txt" 'relative\path'
+    $state = Invoke-Guard keep -FreeD 60
+    Check 'unreadable keep list removes no screenshots and says so' ((Test-Path "$s\g\shots\p.png") -and $state.cleanup.result -eq 'failed')
+    Set-Content "$root\keep\state\storage-keep.txt" ('"' + ("$s\g" -replace '\\', '/') + '"')
+    $null = Invoke-Guard keep -FreeD 60
+    Check 'quoted forward-slash keep line protects' (Test-Path "$s\g\shots\p.png")
+
+    Set-Content "$root\locked\state\storage-state.json" '{ broken'
+    $state = Invoke-Guard locked
+    Check 'corrupt state file is replaced' ($state.schema -eq 1)
+
+    $old = [DateTime]::UtcNow.AddHours(-1).ToString('o')
+    Set-Content "$root\locked\state\storage-history.csv" "$old,D,$(100GB)"
+    $state = Invoke-Guard locked -FreeD 80
+    Check 'forecast: 20 GB/h toward the floor is critical' ($state.drives.D.gbPerHour -gt 19 -and $state.drives.D.hoursToFloor -lt 2 -and $state.admitHeavy -eq $false)
+
+    # A run killed midway leaves the named lock abandoned; the next run must still work.
+    $holder = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "`$m=[Threading.Mutex]::new(`$false,'Global\UnravisStorageGuard-test'); [void]`$m.WaitOne(); Set-Content '$root\held' 1; Start-Sleep 60"
+    while (-not (Test-Path "$root\held")) { Start-Sleep -Milliseconds 100 }
+    $stamp = (Get-Item "$root\locked\state\storage-state.json").LastWriteTimeUtc
+    $null = Invoke-Guard locked
+    Check 'second run does not overlap a running one (state goes stale)' ((Get-Item "$root\locked\state\storage-state.json").LastWriteTimeUtc -eq $stamp)
+    Stop-Process -Id $holder.Id -Force; $holder.WaitForExit()
+    $state = Invoke-Guard locked
+    Check 'recovers after a killed run' (([DateTime]$state.ts).ToUniversalTime() -gt $stamp)
+} finally {
+    Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
+}
+if ($script:failed) { "$($script:failed) failed"; exit 1 }
+'all passed'
