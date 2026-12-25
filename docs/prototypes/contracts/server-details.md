@@ -13,3 +13,5 @@ setup and then, below, have a scalable changes section"; BUILD.
 - "What changed", below it: newest first, grouped by day, filtered by kind, 20 at a time with "Show n more".
 - States: loading, read failed with "Try again", no reading in the window, one reading (nothing to compare), no changes.
 - Not on the screen: watched paths, certificate subjects, which scheduled task or firewall rule changed (not recorded).
+
+Prototype file: `docs/prototypes/server-details/approval-round.html`
