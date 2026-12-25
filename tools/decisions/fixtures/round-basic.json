@@ -18,6 +18,7 @@
     {
       "id": "q-color", "kind": "single", "ids": ["OUT-COLOR"], "title": "Which colour should the button be?",
       "example": "Like choosing a paint colour.", "why": "Blue is the most readable.",
+      "basis": { "checked": ["Fixture only: nothing was checked."] },
       "recommendation": "Blue: highest contrast against the white page.",
       "explain": "<p>Colour only changes looks, not behaviour.</p>",
       "choices": [
@@ -31,6 +32,8 @@
     },
     {
       "id": "q-extras", "kind": "multi", "ids": ["OUT-EXTRA-1", "OUT-EXTRA-2"], "title": "Which extras do you want?",
+      "example": "A visitor opens the demo page.",
+      "basis": { "checked": ["Fixture only: nothing was checked."] },
       "recommendation": "Take the tooltip; skip the animation for now because it adds testing work.",
       "choices": [
         { "id": "tip", "label": "Tooltip", "out": "TOOLTIP", "recommended": true },
@@ -43,6 +46,8 @@
     },
     {
       "id": "q-sizes", "kind": "perItem", "title": "Pick a size for each screen",
+      "example": "A visitor opens the demo page.",
+      "basis": { "checked": ["Fixture only: nothing was checked."] },
       "recommendation": "Medium for both: it fits the current layout.",
       "choices": [
         { "id": "s", "label": "Small", "out": "SMALL" },

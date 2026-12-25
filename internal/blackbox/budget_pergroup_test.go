@@ -105,8 +105,8 @@ var pgBudgets = map[string]groupBudget{
 	// 500 new log lines every round, the Windows share-mode open not included
 	"redisLog": {maxBytesPerRound: 320000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
 	"mongoLog": {maxBytesPerRound: 130000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
-	// 16 watched services out of a 200-service listing; the Windows enumeration itself is not in this figure
-	"services": {maxBytesPerRound: 100000, maxAllocsPerRound: 600, fake: "in-memory listing of 200 services, 20 of them watched by default"},
+	// BL-1008 P-02 (REQ-008d): measured 928 B and 4 allocs (12 watched services of 200, one change a round, every row with a change time); the ceiling is 4,000 bytes and 40 allocations
+	"services": {maxBytesPerRound: 2000, maxAllocsPerRound: 10, fake: "in-memory service manager: 200 installed, 12 services watched, one state change a round; the listing is not in a normal round"},
 	// measured about 12.5 kB, 104 allocs (20 operations, listDatabases and a profile count per database, every round)
 	"mongoOps": {maxBytesPerRound: 25000, maxAllocsPerRound: 210, fake: "in-memory Mongo session, 20 running operations, 2 databases with one profile count"},
 	// measured 2897 B, 44 allocs
@@ -436,7 +436,57 @@ type pgEnv struct {
 	httpErrLog string   // the fake HTTPERR log
 	redisLog   string
 	mongoLog   string
+	scm        *pgSCM // the services group's fake service manager
 }
+
+// pgSCM is the services group's fake service manager in the rig: 200 installed services, 12 of them on the default
+// watch list. It records nothing, so the measured round holds only the group's own work.
+type pgSCM struct {
+	names  []string
+	status map[string]serviceStatus
+}
+
+// pgWatchedServices are the 12 watched services of the rig.
+var pgWatchedServices = []string{
+	"W3SVC", "WAS", "MSSQLSERVER", "SQLSERVERAGENT", "MSSQL$SALES", "SQLAgent$SALES",
+	"Redis", "MongoDB", "UnravisBlackbox", "UnravisBlackboxSql", "UnravisKeeper", "Memurai",
+}
+
+func newPGSCM() *pgSCM {
+	f := &pgSCM{status: map[string]serviceStatus{}}
+	for i, n := range pgWatchedServices {
+		f.names = append(f.names, n)
+		f.status[n] = serviceStatus{State: ServiceRunning, PID: uint32(1000 + i)}
+	}
+	for i := len(f.names); i < 200; i++ {
+		n := fmt.Sprintf("Svc%03d", i)
+		f.names = append(f.names, n)
+		f.status[n] = serviceStatus{State: ServiceRunning, PID: uint32(2000 + i)}
+	}
+	return f
+}
+
+// change makes one state change before round call: the watched services take turns going down and coming back.
+func (f *pgSCM) change(call int) {
+	n := pgWatchedServices[call%len(pgWatchedServices)]
+	if st := f.status[n]; st.State == ServiceRunning {
+		f.status[n] = serviceStatus{State: ServiceStopped, ExitCode: 1067}
+	} else {
+		f.status[n] = serviceStatus{State: ServiceRunning, PID: st.PID + 1}
+	}
+}
+
+func (f *pgSCM) Names() ([]string, error) { return f.names, nil }
+
+func (f *pgSCM) Status(name string, _ uint32) (serviceStatus, error) {
+	st, ok := f.status[name]
+	if !ok {
+		return serviceStatus{}, errServiceAbsent
+	}
+	return st, nil
+}
+
+func (f *pgSCM) Close() error { return nil }
 
 // pgIISSites is how many site folders the iisLog fixture has, and pgIISRows the requests it appends to each every round.
 const (
@@ -520,17 +570,11 @@ func newPGEnv(t *testing.T) *pgEnv {
 	mongoLogPaths = func() []string { return []string{env.mongoLog} }
 	t.Cleanup(func() { redisLogPaths, mongoLogPaths = oldRedisLogs, oldMongoLogs })
 
-	// services: the production group over a fixed listing.
-	rows := make([]serviceRow, 200)
-	for i := range rows {
-		rows[i] = serviceRow{Name: fmt.Sprintf("Svc%03d", i), State: 4, PID: uint32(100 + i)}
-		if i < 20 {
-			rows[i].Name = fmt.Sprintf("MSSQL$I%02d", i)
-		}
-	}
-	oldList := listServiceRows
-	listServiceRows = func() ([]serviceRow, error) { return rows, nil }
-	t.Cleanup(func() { listServiceRows = oldList })
+	// services: the production group over an in-memory service manager (pgSCM).
+	env.scm = newPGSCM()
+	oldSCM := openServiceManager
+	openServiceManager = func(uint32) (serviceManager, error) { return env.scm, nil }
+	t.Cleanup(func() { openServiceManager = oldSCM })
 
 	// mongo: the production group over a fake session that answers with the M3 fixtures (2000 connections, 40 members).
 	pgMongoSeams(t)
@@ -833,6 +877,9 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		case "iisLog":
 			// New requests in every site's log before every round.
 			pre = func(int, time.Time) { env.appendIIS(t) }
+		case "services":
+			// One state change before every round.
+			pre = func(call int, _ time.Time) { env.scm.change(call) }
 		}
 		res := measureGroup(t, g, env.rig.clk, pre)
 		t.Logf("%-13s %7d bytes/round %5d allocs/round (limit %7d / %5d); produced %d, quiet %d of %d",
