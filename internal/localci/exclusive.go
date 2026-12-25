@@ -396,7 +396,9 @@ func lockFileOpts(ctx context.Context, name, path string, o ExclusiveOptions, re
 
 const (
 	deniedPause = 20 * time.Millisecond
-	maxDenied   = 50 // about a second in all
+	// removeLockFor is how long removeLock keeps trying.
+	removeLockFor = 10 * time.Second
+	maxDenied     = 50 // about a second in all
 )
 
 // removeJudged removes the lock file that was judged left behind, if it still holds that text. Waiters that judged the same file do this
@@ -412,9 +414,9 @@ func removeJudged(path, judged string) bool {
 }
 
 // removeLock removes a lock file that still holds the given text. Windows refuses while another process reads it, which takes a moment, so
-// it tries for a short while, and looks at the text again every time: a program without the guard may have replaced the file meanwhile.
+// it keeps trying (a busy PC or a virus scanner can hold the file for seconds, and a lock left behind with a live holder stops every waiter), and looks at the text again every time: a program without the guard may have replaced the file meanwhile.
 func removeLock(path, content string) bool {
-	for range 10 {
+	for start := time.Now(); ; {
 		b, err := readLock(path)
 		if errors.Is(err, os.ErrNotExist) {
 			return true
@@ -427,9 +429,11 @@ func removeLock(path, content string) bool {
 				return true
 			}
 		}
+		if time.Since(start) >= removeLockFor {
+			return false
+		}
 		time.Sleep(deniedPause)
 	}
-	return false
 }
 
 // lockIsStale reports whether the lock file content names a process that is gone or a hold older than exclusiveMaxHold.
