@@ -2095,14 +2095,34 @@ func (h *handler) bbBundle(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	out, err := pc.Bundle(ctx)
 	if err != nil {
+		reason := "other"
+		var te *blackbox.ThisPCError
+		if errors.As(err, &te) && bbReasonWord(te.Reason) {
+			reason = te.Reason
+		}
+		h.event(r, "blackbox_doctor_bundle", "outcome", "failed", "reason", reason)
 		bbPCFailure(w, err)
 		return
 	}
+	h.event(r, "blackbox_doctor_bundle", "outcome", "done", "files", strconv.Itoa(out.Files))
 	writeJSON(w, http.StatusOK, struct {
 		Path     string `json:"path"`
 		ZipBytes int64  `json:"zipBytes"`
 		Files    int    `json:"files"`
 	}{out.Path, out.ZipBytes, out.Files}, 4096)
+}
+
+// bbReasonWord is true for a short fixed reason word (lower case letters and dashes), the only kind written to the log.
+func bbReasonWord(s string) bool {
+	if s == "" || len(s) > 40 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 /* -------------------------------------------------------- host reading */

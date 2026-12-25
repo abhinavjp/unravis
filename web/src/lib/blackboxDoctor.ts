@@ -517,6 +517,15 @@ const PLAN_SERVICE = ['not-installed', 'stopped'];
 const PLAN_PORT = ['port-not-set', 'nothing-listening'];
 const PLAN_READER = ['login', 'denied', 'rights', 'turned-off'];
 /** Whether a failing check belongs to the one SQL list. Other reasons (cannot connect, encryption, slow) are listed by themselves. */
+/**
+ * Whether saving the support bundle can work on this PC: the recorder's bundle reads its settings and the recordings folder, so it
+ * cannot when the recorder is not installed, its settings cannot be read, or the recordings folder is missing. The person is then not
+ * asked to approve a Windows box for nothing.
+ */
+export function bundleCanRun(checks: readonly DoctorCheck[]): boolean {
+  return !checks.some((c) => c.state === 'fail' && ((c.id === 'host-service' && c.reason === 'not-installed') || c.id === 'settings' || (c.id === 'recording' && c.reason === 'folder-missing')));
+}
+
 export function inSqlPlan(c: DoctorCheck): boolean {
   if (c.state !== 'fail') return false;
   const r = c.reason ?? '';

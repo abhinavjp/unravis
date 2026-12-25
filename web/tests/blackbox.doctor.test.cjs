@@ -215,6 +215,15 @@ test('the support bundle: one POST with no settings; a zip is its path, a refusa
   assert.equal(said.end.next, 'Press it again.');
 });
 
+test('the support bundle is offered only where it can work: not without the recorder, its settings or its recordings folder', () => {
+  const c = (id, state, reason) => ({ id, state, reason, say: 'x' });
+  assert.equal(D.bundleCanRun([c('host-service', 'fail', 'stopped'), c('recording', 'fail', 'no-samples')]), true, 'a stopped recorder still has its recordings and settings');
+  assert.equal(D.bundleCanRun([c('host-service', 'fail', 'not-installed')]), false);
+  for (const reason of ['unreadable', 'invalid', 'newer-format', 'missing']) assert.equal(D.bundleCanRun([c('settings', 'fail', reason)]), false, reason);
+  assert.equal(D.bundleCanRun([c('recording', 'fail', 'folder-missing')]), false);
+  assert.equal(D.bundleCanRun([c('settings', 'warn', 'x'), c('recording', 'warn', 'late')]), true, 'a warning does not stop the bundle');
+});
+
 /* ---------------------------------------------------------------- what the checks mean */
 
 test('a stopped recorder: one root (the service), the recording follows from it, the headline is plain', () => {

@@ -73,8 +73,11 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 //
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
+//
+// The support bundle (BL-AUD-086) changes no setting but still runs elevated, so it is
+// guarded too: it always runs the program shipped beside Unravis, never an older one.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials || o == OpBundle
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -975,7 +978,8 @@ func (t *ThisPC) Bundle(ctx context.Context) (BundleOutcome, error) {
 	if err != nil {
 		return BundleOutcome{}, err
 	}
-	if a.Path == "" {
+	// The path goes to the screen as plain text. Only a zip in the recordings folder's snapshots folder is taken as saved.
+	if !bundlePathOK(a.Path) {
 		return BundleOutcome{}, &ThisPCError{Reason: string(ReasonOther), Message: GenericFailure}
 	}
 	return BundleOutcome{Path: a.Path, Manifest: a.Manifest, ZipBytes: a.ZipBytes, Files: a.Files, SHA256: a.SHA256}, nil
@@ -1045,4 +1049,16 @@ func (f LocalFound) LocalURL() string {
 		return ""
 	}
 	return "http://" + net.JoinHostPort(ProbeHost(f.Bind), strconv.Itoa(f.Port))
+}
+
+// bundlePathOK says whether the helper's answer names a zip directly inside a folder called snapshots, as the recorder's
+// bundle command writes it (<folder>\snapshots\<name>.zip). Windows and slash forms are both read.
+func bundlePathOK(p string) bool {
+	q := strings.ReplaceAll(p, `\`, "/")
+	abs := strings.HasPrefix(q, "/") || (len(q) > 2 && q[1] == ':' && q[2] == '/')
+	if !abs || strings.Contains(q, "/../") || strings.ContainsAny(p, "\x00\r\n") || !strings.HasSuffix(strings.ToLower(q), ".zip") {
+		return false
+	}
+	parts := strings.Split(q, "/")
+	return len(parts) >= 3 && strings.EqualFold(parts[len(parts)-2], SnapshotsDir) && len(parts[len(parts)-1]) > len(".zip")
 }

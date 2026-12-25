@@ -18,9 +18,9 @@
   <b>{T.bundleTitle}</b><span class="dc-tiny">{T.bundleNote}</span>
   <Consent id="bundle" consent={T.bundleConsent + ' ' + W.does} label={T.bundleButton} cmd="unravis-blackbox bundle --since 2h" where="admin" worked={W.worked}
     canRun={true} end={s.ends.bundle} {waiting} startedAt={waiting ? s.fixing?.startedAt : 0} {now}
-    disabled={!!s.fixing || !!s.verifying} onRun={() => void doctor.saveBundle()} onCancel={() => doctor.cancelWait()} onCheck={() => void doctor.checkNow()} />
+    rechecks={false} stoppedNext={T.bundleStoppedNext} disabled={!!s.fixing || !!s.verifying} onRun={() => void doctor.saveBundle()} onCancel={() => doctor.cancelWait()} onCheck={() => void doctor.checkNow()} />
   {#if s.bundle && !waiting}<div class="dc-ok" role="status" data-doctor-bundle-saved><pre>{T.bundleWrote(s.bundle.path)}
-{T.bundleSend}</pre></div>{/if}
+{T.bundleSend}</pre><p>{T.bundleManifest}</p></div>{/if}
   <span class="dc-tiny">{T.bundleAdmin}</span>
 </section>
 
@@ -29,5 +29,6 @@
   .dc-bundle b { font-weight: 600; font-size: 14px; }
   .dc-tiny { font-size: 12px; color: var(--text-2); }
   .dc-ok { padding: 8px 10px; border-left: 3px solid var(--tone-ok); background: var(--surface); }
+  .dc-ok p { margin: 6px 0 0; font-size: 12px; }
   .dc-ok pre { margin: 0; font: 12px/1.5 var(--mono, ui-monospace, monospace); white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { analyse, headOf, inSqlPlan, isSettled, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
+  import { analyse, bundleCanRun, headOf, inSqlPlan, isSettled, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { visiblePoll } from '../lib/visibility';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
@@ -163,7 +163,8 @@
           <p class="dc-see">{T.nextSub}</p>
           <Steps steps={plan.steps} done={plan.done} {now} {grantScript} {onSignIn} {onGuide} /></div>
       {/if}
-      {#if s.repeats >= 2}
+      <!-- A saved zip, or an answer still on its way, stays on screen even when the result changes. -->
+      {#if (s.repeats >= 2 && bundleCanRun(report?.checks ?? [])) || s.bundle || s.ends.bundle || s.fixing?.key === 'bundle'}
         <Bundle {now} />
       {/if}
     {/if}

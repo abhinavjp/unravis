@@ -181,11 +181,13 @@ export const DOC = {
   /** "Still stuck?" after the same result twice: the support bundle, saved after Windows approval (approved design, 11 Dec). */
   bundleTitle: 'Still stuck? Send the recorder\u2019s own notes to support.',
   bundleNote: 'This saves what the recorder recorded in the last 2 hours into one zip. It changes nothing.',
-  bundleConsent: 'Unravis will ask Windows for your approval, then do this for you and check the result by itself.',
+  bundleConsent: 'Unravis will ask Windows for your approval, then do this for you.',
+  bundleStoppedNext: 'If the Windows box is still open, you can still choose Yes. The zip then shows here.',
   bundleButton: 'Ask Windows, then save the bundle',
   /** The approved result, on two lines: where the zip is, then what to do with it. */
   bundleWrote: (path: string) => `Wrote ${path}`,
   bundleSend: 'Send that file to support.',
+  bundleManifest: 'Send the .manifest.json file beside it too. Support uses it to check that the zip arrived whole.',
   bundleAdmin: 'If a server admin runs this PC, send them the saved zip.',
   fullRunning: 'Running the full check as administrator...',
   fullNotBuilt: 'Unravis cannot run the full check for you in this version yet. Use the command below instead.',

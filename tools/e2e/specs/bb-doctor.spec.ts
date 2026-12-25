@@ -220,6 +220,10 @@ test('BBDOC-9 Check now numbers the check; the repeated result offers the suppor
   expect(f.bodies.slice(-2)).toEqual([{}, {}]);
   await box.locator('summary[data-act="doctor-fallback"]').click();
   await expect(box.locator('code, textarea').first()).toContainText('unravis-blackbox bundle --since 2h');
+  // The bundle changes nothing the check can see, so the screen never says it checks the result by itself.
+  await expect(box).not.toContainText('Unravis checks by itself');
+  await expect(box).not.toContainText('check the result by itself');
+  await expect(box.locator('[data-doctor-bundle-saved]')).toContainText('.manifest.json');
 });
 
 test('BBDOC-10 skipped checks: the full check is asked with Windows approval; a recorder without it shows the copy command', async ({ page, allow }) => {
