@@ -170,7 +170,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server facts (counts)'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 

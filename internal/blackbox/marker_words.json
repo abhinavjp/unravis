@@ -38,6 +38,7 @@
   "sqlHost": "SQL Server",
   "sqlDmv": "SQL Server: deeper checks",
   "facts": "Server details",
+  "volumes": "Drive free space",
   "paths": "Log and settings file locations",
   "sqlLog": "SQL Server error log",
   "proc10": "Watched programs’ processor and memory",

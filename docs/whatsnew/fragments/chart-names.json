@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "Charts now give drive space, server facts and memory figures plain names, and labels no longer print over each other."
+      "text": "Charts now give drive space, Server details counts and memory figures plain names, and labels no longer print over each other."
     }
   ]
 }

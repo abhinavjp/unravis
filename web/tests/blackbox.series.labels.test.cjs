@@ -85,7 +85,7 @@ test('BL-1362: figures seen as raw names on a real recording have plain names', 
   assert.equal(seriesTitle('facts.dns.count'), 'DNS settings (number of entries)');
   for (const k of ['memCommitLimit', 'procExits', 'diskCpu.cpu.perfPct']) assert.notEqual(seriesName(k).name, k.split('.').pop(), k);
   assert.equal(GROUP_TITLES.volumes, 'Drive free space');
-  assert.equal(GROUP_TITLES.facts, 'Server facts (counts)');
+  assert.equal(GROUP_TITLES.facts, 'Server details (counts)');
 });
 
 test('BL-1363: labels that would print over each other are left out', () => {
