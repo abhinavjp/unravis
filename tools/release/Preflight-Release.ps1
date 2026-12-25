@@ -360,6 +360,43 @@ function Test-PreflightMarkersInSources {
     return New-GateResult 'Markers in sources' 'FAIL' $detail "node tools/requirements/markers-sources.mjs --rc $rcN"
 }
 
+# BL-1384: rc.106 failed twice at the release step, 40 minutes after the freeze, because its promised text stood in a source file but not in the program the release reads.
+# This row builds the programs from the exact commit and asks the release's own question before anything is frozen.
+function Test-PreflightMarkersBuilt {
+    param([string]$RepoRoot, [string]$Sha, [string]$TargetVersion, [int]$TimeoutSec, [int]$BuildTimeoutSec = 900)
+    $name = 'Markers in the programs'
+    if ($TargetVersion -notmatch 'rc\.(\d+)$') {
+        return New-GateResult $name 'INFO' "stable version ($TargetVersion); built markers skipped" ''
+    }
+    $rcN = $Matches[1]
+    $script = Join-Path $RepoRoot 'tools/requirements/markers-built.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
+        return New-GateResult $name 'FAIL' 'could not run: tools/requirements/markers-built.mjs missing' 'Restore tools/requirements/markers-built.mjs'
+    }
+    $again = "node tools/requirements/markers-built.mjs --rc $rcN --ref $Sha"
+    # One long limit instead of the short read-only limit with a retry: the first build after a cache cleanup compiles everything.
+    $limit = $BuildTimeoutSec + 2 * $TimeoutSec
+    $r = Invoke-BoundedProcess -Step 'preflight' -FilePath 'node' -Arguments @($script, '--rc', $rcN, '--ref', $Sha, '--root', $RepoRoot, '--build-timeout', "$BuildTimeoutSec", '--json') -WorkingDirectory $RepoRoot -TimeoutSeconds $limit
+    if ($r.TimedOut) {
+        return New-GateResult $name 'FAIL' "could not run: no answer after $limit s on a busy machine" $again
+    }
+    $answer = $null
+    try { $answer = $r.StdOut | ConvertFrom-Json -ErrorAction Stop } catch { $answer = $null }
+    $complete = $answer -and $answer.sha -eq $Sha -and $null -ne $answer.PSObject.Properties['missing'] -and $null -ne $answer.PSObject.Properties['later']
+    if ($complete -and $r.ExitCode -eq 0 -and @($answer.missing).Count -eq 0) {
+        $later = @($answer.later).Count
+        $tail = if ($later) { "; $later screen text(s) wait for the promotion's web build" } else { '' }
+        return New-GateResult $name 'OK' "$($answer.checked) promised text(s) checked in programs built from $($Sha.Substring(0, 9))$tail" ''
+    }
+    if ($complete -and $r.ExitCode -eq 1 -and @($answer.missing).Count -gt 0) {
+        $sample = (@($answer.missing) | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker) (not in the $($_.program) program)" }) -join '; '
+        return New-GateResult $name 'FAIL' "$(@($answer.missing).Count) promised text(s) missing: $sample" "Correct the marker or its artifact in docs/requirements/rc-scope.json, or ship the text; then $again"
+    }
+    $why = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+    if ($why.Length -gt 220) { $why = $why.Substring(0, 220) + '...' }
+    return New-GateResult $name 'FAIL' "could not run (exit $($r.ExitCode)): $why" $again
+}
+
 function Test-PreflightUntaggedCommitments {
     param([string]$RepoRoot, [string]$TargetVersion, [string]$ScopeFile, [string]$BacklogFile, [int]$TimeoutSec)
     if ($TargetVersion -notmatch 'rc\.(\d+)$') {
@@ -743,6 +780,7 @@ try {
         (Invoke-PreflightGate 'Release scope' { Test-PreflightReleaseScope $repoRoot $targetVersion $backlogFile $baseBacklogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Requirements chain' { Test-PreflightRequirementsChain $repoRoot $targetVersion $sha $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Markers in sources' { Test-PreflightMarkersInSources $repoRoot $targetVersion $scopeFile $TimeoutSeconds $judgedRoot } $CheckOverrides),
+        (Invoke-PreflightGate 'Markers in the programs' { Test-PreflightMarkersBuilt $repoRoot $sha $targetVersion $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Untagged commitments' { Test-PreflightUntaggedCommitments $repoRoot $targetVersion $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Feature groups' { Test-PreflightFeatureGroups $repoRoot $sha $backlogFile $allowFile $notesFile $newestTag $fragmentFiles $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness static' { Test-PreflightCompletenessStatic $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
