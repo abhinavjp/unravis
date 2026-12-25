@@ -48,3 +48,28 @@ Readings of the spec that a reviewer should check:
   installed are handed to `round` outside the cap, take no row slot and are listed in `notFound`.
 
 Not proven: nothing here runs on a live server; the Windows reader, the group registration and the footprint are P-02 and P-03.
+
+## P-04 series, change list and notes (workstream 3, branch external3/bl-1008-p04, 2026-12-25)
+
+Base: e0662541fc59291d4b688a05c5843f853e0dcf35 (origin/develop).
+
+What was there: P-02 (#bc3a4fcc6) had already put `services` into `bbSeriesGroups` (after `vm`, so after `events`) and the
+generic walk charted `services.<name>.state`, `.restarts` and `.exitCode` with unit `count`, the raw key as label and no
+safe-name check (a hand-edited name with a path or account reached the keys: the new privacy test failed on develop).
+
+What was built:
+- `internal/server/blackbox_series_services.go`: own buckets and cap like the IIS log group; state value = last state read
+  in the bucket (a state is never averaged), lo/hi still show movement; friendly labels for the D-1 A defaults from a fixed
+  table, owner-added names alone; the state word list comes from `blackbox.ServiceStateWord`; rows failing the safe-name rule
+  (or a state above 7) and unsafe names in `unreadable`, `notFound`, `leftOut` are dropped and counted in the group cover's
+  new `unreadable` count; safe `unreadable` names go to the cover's `unread` list; 32-line cap (restarts lines of services
+  that restarted are kept first); `serviceChanges` (oldest first, the newest 100 kept, `serviceChangesTruncated`);
+  `serviceNotes` from the newest block. Record ids are stamped in the handler with the Blackbox id; the shape is
+  `mcp.bbRecID`'s, written out because unravis-lite links `internal/server` without `internal/mcp` (a test pins equality).
+- `internal/server/blackbox_series.go`: the hook, the answer fields, the cover field.
+
+Readings a reviewer should check: `from` and `restart` are only given when an earlier row of the same recorder run is in the
+window; a change whose time is before the window start is not listed; the safe-name rule is a copy of the unexported
+`internal/blackbox.safeServiceName` (internal/blackbox was out of scope; exporting it is a one-line follow-up).
+
+Factory: linked without the BL-1008 claim (held by external3/bl-1008-p02).
