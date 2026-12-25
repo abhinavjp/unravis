@@ -1,0 +1,416 @@
+{
+ "summary": {
+  "states": 11133,
+  "pass": 11104,
+  "fail": 29,
+  "missing": 0
+ },
+ "protoSha256": "50fb0c5b6699d0af89caaaaff5e178166dc205b838e53f5ce73509686f6563fa",
+ "builtCommit": "f7b5a916b7f91ee3cdfc6cab02ccd1757da1cd16",
+ "generatedAt": "2026-12-25T18:50:29.182Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture + visible text lines",
+   "step": "",
+   "count": 16,
+   "screens": [
+    [
+     "recorder",
+     4
+    ],
+    [
+     "disk-space",
+     4
+    ],
+    [
+     "files",
+     4
+    ],
+    [
+     "gaps",
+     2
+    ],
+    [
+     "time-zone",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "id": "a8bcf9fd4fe11d7d0458bce6",
+     "screenId": "recorder",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Recorder Recording Every 15 s. Last read 3 Dec, 16:14.",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/a8bcf9fd4fe11d7d0458bce6-dark-1440-pair.png"
+    },
+    {
+     "id": "6ef864a71fb4cf1ead0303cd",
+     "screenId": "disk-space",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Disk space All fine 63% free.",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/6ef864a71fb4cf1ead0303cd-dark-1440-pair.png"
+    },
+    {
+     "id": "f322b4f5b4c294951ac0102f",
+     "screenId": "gaps",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Gaps Old gaps 682 gaps, longest 21.6 h.",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/f322b4f5b4c294951ac0102f-dark-1440-pair.png"
+    },
+    {
+     "id": "f1803f811c9a956ca141ea73",
+     "screenId": "files",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "other",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Files All fine 149 files, kept 7 days.",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/f1803f811c9a956ca141ea73-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "+ visible text lines: To find out what is wrong, open PowerShell as administrator on web and run:",
+     16
+    ],
+    [
+     "+ visible text lines: unravis-blackbox doctor",
+     16
+    ],
+    [
+     "+ visible text lines: It only reads and changes nothing. Please send me what it prints.",
+     16
+    ],
+    [
+     "~ picture: null -> null",
+     16
+    ],
+    [
+     "+ visible text lines: Not read",
+     8
+    ],
+    [
+     "- visible text lines: a network service",
+     4
+    ],
+    [
+     "- visible text lines: D:",
+     4
+    ],
+    [
+     "- visible text lines: #% free",
+     4
+    ],
+    [
+     "+ visible text lines: Not named by the recorder",
+     4
+    ],
+    [
+     "- visible text lines: D:\\UnravisBlackbox",
+     4
+    ],
+    [
+     "+ visible text lines: \\\\web-b\\UnravisBlackbox",
+     4
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "visible text lines",
+   "step": "",
+   "count": 13,
+   "screens": [
+    [
+     "sql-server-guide-ask-a-sql-server-admin",
+     9
+    ],
+    [
+     "gaps",
+     2
+    ],
+    [
+     "time-zone",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "id": "f282c5c02bd3a7a6bd6afa5f",
+     "screenId": "sql-server-guide-ask-a-sql-server-admin",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang",
+      "button Give the login access",
+      "button Copy script",
+      "button Next",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/f282c5c02bd3a7a6bd6afa5f-dark-1440-pair.png"
+    },
+    {
+     "id": "73df9f777481a687aa81cb4a",
+     "screenId": "sql-server-guide-ask-a-sql-server-admin",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang",
+      "button Give the login access",
+      "button Copy script",
+      "button Next",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/73df9f777481a687aa81cb4a-dark-1440-pair.png"
+    },
+    {
+     "id": "d542671e5b13b3aa9eb77e1f",
+     "screenId": "sql-server-guide-ask-a-sql-server-admin",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang",
+      "button Give the login access",
+      "button Copy script",
+      "button Next",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/d542671e5b13b3aa9eb77e1f-dark-1440-pair.png"
+    },
+    {
+     "id": "c27cbc6900010599b4ba942c",
+     "screenId": "sql-server-guide-ask-a-sql-server-admin",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "many",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button SQL Server No access The login NT SERVICE\\UnravisBlackboxSql can sign in but cannot read the health numbers. Give it access, or chang",
+      "button Give the login access",
+      "button Copy script",
+      "button Next",
+      "button Copy a note for the server admin"
+     ],
+     "shot": "shots/c27cbc6900010599b4ba942c-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "+ visible text lines: To find out what is wrong, open PowerShell as administrator on web and run:",
+     13
+    ],
+    [
+     "+ visible text lines: unravis-blackbox doctor",
+     13
+    ],
+    [
+     "+ visible text lines: It only reads and changes nothing. Please send me what it prints.",
+     13
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "visible text lines: a network service",
+   4
+  ],
+  [
+   "visible text lines: D:",
+   4
+  ],
+  [
+   "visible text lines: #% free",
+   4
+  ],
+  [
+   "visible text lines: D:\\UnravisBlackbox",
+   4
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "visible text lines: To find out what is wrong, open PowerShell as administrator on web and run:",
+   29
+  ],
+  [
+   "visible text lines: unravis-blackbox doctor",
+   29
+  ],
+  [
+   "visible text lines: It only reads and changes nothing. Please send me what it prints.",
+   29
+  ],
+  [
+   "visible text lines: Not read",
+   8
+  ],
+  [
+   "visible text lines: Not named by the recorder",
+   4
+  ],
+  [
+   "visible text lines: \\\\web-b\\UnravisBlackbox",
+   4
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL sql-server-guide-ask-a-sql-server-admin",
+   9
+  ],
+  [
+   "FAIL recorder",
+   4
+  ],
+  [
+   "FAIL disk-space",
+   4
+  ],
+  [
+   "FAIL gaps",
+   4
+  ],
+  [
+   "FAIL files",
+   4
+  ],
+  [
+   "FAIL time-zone",
+   4
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL drives=real",
+   29
+  ],
+  [
+   "FAIL screen=status",
+   29
+  ],
+  [
+   "FAIL data=real",
+   26
+  ],
+  [
+   "FAIL outcome=pass",
+   25
+  ],
+  [
+   "FAIL prob=none",
+   23
+  ],
+  [
+   "FAIL who=other",
+   20
+  ],
+  [
+   "FAIL who=pc",
+   9
+  ],
+  [
+   "FAIL prob=sqlperm",
+   6
+  ],
+  [
+   "FAIL data=many",
+   3
+  ],
+  [
+   "FAIL outcome=same",
+   2
+  ],
+  [
+   "FAIL outcome=other",
+   2
+  ]
+ ]
+}

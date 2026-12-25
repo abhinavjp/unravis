@@ -1,0 +1,203 @@
+Prototype crawl loaded from cache 5dc4b68a05ae
+Screens {"list-row":["Blackbox host row"],"overview":["Nothing needs you now","Redis","MongoDB","1 thing needs you: SQL Server","1 thing needs you: Redis","1 thing needs you: MongoDB","Recording is stopped","Recording has stopped","1 thing needs you: Disk space"],"recorder":["Recorder"],"sql-server":["SQL Server"],"redis":["Redis"],"mongodb":["MongoDB"],"disk-space":["Disk space"],"gaps":["Gaps"],"files":["Files"],"time-zone":["Time zone"],"sql-server-form-use-a-saved-connection-server-name-authentic-7be07c":["SQL Server"],"redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447":["Redis"],"mongodb-form-use-a-saved-connection-connection-address-off-t-5c855c":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-309078":["Disk space"],"time-zone-form-show-times-in":["Time zone"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-280111":["Recorder"],"sql-server-form-use-a-saved-connection-server-name-authentic-b915cc":["SQL Server"],"sql-server-form-use-a-saved-connection-server-name-authentic-e3e265":["SQL Server"],"sql-server-form-use-a-saved-connection-server-name-authentic-644f15":["SQL Server"],"redis-form-use-a-saved-connection-server-port-off-this-serve-1f3661":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-267dc6":["Redis"],"mongodb-form-use-a-saved-connection-connection-address-off-t-20dfa6":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-2864dd":["Disk space"],"disk-space-form-short-1-gb-cap-3-days-normal-2-gb-cap-7-days-35bd4e":["Disk space"],"files-form-short-3-days-normal-7-days-recommended-long-30-da-eccc7f":["Files"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-f8fcdc":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-787388":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-c86a45":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-fb6a4c":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-fe3de1":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-944139":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-de075f":["Recorder"],"recorder-form-recommended-process-list-iis-log-catalogue-iis-6f0df8":["Recorder"],"sql-server-guide-give-the-login-access":["SQL Server"],"sql-server-guide-ask-a-sql-server-admin":["SQL Server"],"sql-server-form-standard-the-13-windows-counters-and-the-7-a-03beb3":["SQL Server"],"sql-server-guide-create-the-login-first":["SQL Server"],"redis-guide-enter-the-redis-password":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-8e1f39":["Redis"],"redis-form-use-a-saved-connection-server-port-off-this-serve-555040":["Redis"],"mongodb-guide-enter-the-mongodb-sign-in":["MongoDB"],"mongodb-form-use-a-saved-connection-connection-address-off-t-f8eaf1":["MongoDB"],"mongodb-form-use-a-saved-connection-connection-address-off-t-2d6df2":["MongoDB"],"recorder-guide-start-the-blackbox-service":["Recorder"],"recorder-guide-run-it-as-administrator":["Recorder"],"disk-space-form-all-drives-every-drive-in-this-pc-including-a29a37":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-a1176a":["Disk space"],"mongodb-form-connection-address-off-this-server-does-not-use-ea2413":["MongoDB"],"disk-space-form-all-drives-every-drive-in-this-pc-including-eb3047":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-72d25a":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-901881":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-c2c31c":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-f66fbd":["Disk space"],"disk-space-form-all-drives-every-drive-in-this-pc-including-123cbc":["Disk space"],"case":["What do you want to add?","Redis connection"]}
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 6633 in this phase
+Captured 500 of 6633 in this phase
+Captured 750 of 6633 in this phase
+Captured 1000 of 6633 in this phase
+Captured 1250 of 6633 in this phase
+Captured 1500 of 6633 in this phase
+Captured 1750 of 6633 in this phase
+Captured 2000 of 6633 in this phase
+Captured 2250 of 6633 in this phase
+Captured 2500 of 6633 in this phase
+Captured 2750 of 6633 in this phase
+Captured 3000 of 6633 in this phase
+Captured 3250 of 6633 in this phase
+Captured 3500 of 6633 in this phase
+Captured 3750 of 6633 in this phase
+Captured 4000 of 6633 in this phase
+Captured 4250 of 6633 in this phase
+Captured 4500 of 6633 in this phase
+Captured 4750 of 6633 in this phase
+Captured 5000 of 6633 in this phase
+Captured 5250 of 6633 in this phase
+Captured 5500 of 6633 in this phase
+Captured 5750 of 6633 in this phase
+Captured 6000 of 6633 in this phase
+Captured 6250 of 6633 in this phase
+Captured 6500 of 6633 in this phase
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Retried 1 time(s): 18da0ebadb5fe54b518aa95d -> PASS
+Retried 1 time(s): 3b5ef6d80952acbba7f68917 -> PASS
+Retried 1 time(s): a1561c7a36b37e1f1000cece -> PASS
+Retried 1 time(s): bac92d6a5abec702b7f04436 -> PASS
+Retried 1 time(s): fe0f67790064691640362c72 -> PASS
+Retried 1 time(s): 5ac94c2238c3dd7e6d796935 -> PASS
+Retried 1 time(s): 4d37171cd62c1e22194cdc83 -> PASS
+Retried 1 time(s): 48e395fde0c00bba1f69b340 -> PASS
+Retried 1 time(s): 6773a54302d01110ddcd67b7 -> PASS
+Retried 1 time(s): e941d306c32098d6bb21ab03 -> PASS
+Retried 1 time(s): 5c86cd75cedd8380ada6df4f -> PASS
+Retried 1 time(s): 5b522cc9165db6e0a3441126 -> PASS
+Retried 1 time(s): 2030f84574ce5769f2fd8ec1 -> PASS
+Retried 1 time(s): 2e3cf0c41687206930c7e7c5 -> PASS
+Retried 1 time(s): bb8f1a9f7581e5dcdad02bc5 -> PASS
+Retried 1 time(s): af5c62a136e64a7239430108 -> PASS
+Retried 1 time(s): 4ca176e5523e6dafc078daa3 -> PASS
+Retried 1 time(s): a11bd6138de1770fa802e6e1 -> PASS
+Retried 1 time(s): 976d1c624bf8dec6d1056f7c -> PASS
+Retried 1 time(s): b0256a41f10e5b6797280a80 -> PASS
+Retried 1 time(s): 3b9166e0a4b692400b54834f -> PASS
+Retried 1 time(s): 4dd917c80a0c405675a89fa2 -> PASS
+Retried 1 time(s): e7c65e51c1b597b0f68e2cf0 -> PASS
+Retried 1 time(s): 4256abd17488606b47fb9721 -> PASS
+Retried 1 time(s): 03187f88337420aa06225577 -> PASS
+Retried 1 time(s): a72102cc6027d80b8ad56a89 -> PASS
+Retried 1 time(s): 7ac02d6a1b6765ff91d4cacb -> PASS
+Retried 1 time(s): 528f6358a99ec1cf5c0b41c8 -> PASS
+Retried 1 time(s): ab291948835da22cc33d1cb3 -> PASS
+Retried 1 time(s): 3efe6e8a87d75daf7128fe47 -> PASS
+Retried 1 time(s): 9f0c867c9194727b7c8ff886 -> PASS
+Retried 1 time(s): 6493a558011be9bc34a7b662 -> PASS
+Retried 1 time(s): 8f966583039502fc1bd099cf -> PASS
+Retried 1 time(s): 0b904b90770c00b0cc7dafd2 -> PASS
+Retried 1 time(s): b45097404020dd1452b253ee -> PASS
+Retried 1 time(s): e024ff4172df04c26b3c3835 -> PASS
+Retried 1 time(s): 463b717dc7a1bf6f3a845ded -> PASS
+Retried 1 time(s): 155411440b29cc1e135ca5e6 -> PASS
+Retried 1 time(s): e2dc8dc86f19121ddd0abc83 -> PASS
+Retried 1 time(s): 71fd286f99993e69b15a3c7f -> PASS
+Retried 1 time(s): e5796b430ebe8207ebed19c2 -> PASS
+Retried 1 time(s): f8fda377a7ff83e880b5c24f -> PASS
+Retried 1 time(s): 800616012d37b3a927905c03 -> PASS
+Retried 1 time(s): 9b603eb89c02c57a68cfb756 -> PASS
+Retried 1 time(s): 0307622ab17bc5a11d114e54 -> PASS
+Retried 1 time(s): f532084e2864b7960d3bf758 -> PASS
+Retried 1 time(s): d62f01c53fdc11ed65a1ce37 -> PASS
+Retried 1 time(s): d35df6b97d96ab11337d8219 -> PASS
+Retried 1 time(s): 66b92fcfba8b15ac2ee15883 -> PASS
+Retried 1 time(s): ad58aea0509f07bd28d27a6b -> PASS
+Retried 1 time(s): 5e6986389bc65ad9483244d3 -> PASS
+Retried 1 time(s): aa7087c531fd875a719da10e -> PASS
+Retried 1 time(s): 7cd1256631920f3e88ee0a3b -> PASS
+Retried 1 time(s): 8779d9a5ad04b911aa96530b -> PASS
+Retried 1 time(s): 2f9beb69b1dc67dbde1224a6 -> PASS
+Retried 1 time(s): ec37c765fd206bda156a11da -> PASS
+Retried 1 time(s): 4d4bd1fe9f388b7aa4ac1638 -> PASS
+Retried 1 time(s): 91ad9fb7fa88899d30ae9d8a -> PASS
+Retried 1 time(s): 4bc25031a544b95923312ff3 -> PASS
+Retried 1 time(s): bb7064b2488828981bbfa63c -> PASS
+Retried 1 time(s): 82f0177ca065fe18f7d40420 -> PASS
+Retried 1 time(s): 1c17939e239ee8a521187ba5 -> PASS
+Retried 1 time(s): 705c24139d6ad9e25279aae3 -> PASS
+Retried 1 time(s): 99c3e9da7a660a2ed6a2aed1 -> PASS
+Retried 1 time(s): 3efa0e82875cc34cc6b8cba7 -> PASS
+Retried 1 time(s): 1e628c8c3bdfec24d28bbf46 -> PASS
+Retried 1 time(s): 5fac5d9c13be300fff56a5f6 -> PASS
+Retried 1 time(s): a0bf5f5d0dcc39c7c18d3129 -> PASS
+Retried 1 time(s): 45a6d8942f4ec6153937f724 -> PASS
+Retried 1 time(s): c468d13fb08176e098ee5c02 -> PASS
+Retried 1 time(s): 7c86971668414299044bd222 -> PASS
+Retried 1 time(s): 60258458d71bb71d9a30251e -> PASS
+Retried 1 time(s): a551252a46e289170a23a5de -> PASS
+Retried 1 time(s): 05703c56516a775dd675c3e4 -> PASS
+Retried 1 time(s): cea0dd9bc96ba357bd7eff49 -> PASS
+Retried 1 time(s): 0f89060c1965eba0db3f0c78 -> PASS
+Retried 1 time(s): 5ca34ff2d4e8f634006f5251 -> PASS
+Retried 1 time(s): 65994f2a072fe3a8a392cbdb -> PASS
+Retried 1 time(s): 6ca985675d90af29daef4b2d -> PASS
+Retried 1 time(s): b754f434c58ce620e92eef05 -> PASS
+Retried 1 time(s): 00b29765a3ee525812724f48 -> PASS
+Retried 1 time(s): a43d83e11b41a2174b353a6f -> PASS
+Retried 1 time(s): ef4bac2309445f514256067a -> PASS
+Retried 1 time(s): 9235b35c1b65489de635f2eb -> PASS
+Retried 1 time(s): c5eb442ac235e02434d21be3 -> PASS
+Retried 1 time(s): eb8487c745ddde7d5e108936 -> PASS
+Retried 1 time(s): e5ba40a343fa9b10ad0d0795 -> PASS
+Retried 1 time(s): decacbd7c6a78a2e9dc8bdb7 -> PASS
+Retried 1 time(s): 5ec238b7d3d71f3076d3ca27 -> PASS
+Retried 1 time(s): eaa2564061c1845f18978821 -> PASS
+Retried 1 time(s): 1451f2627051206c7084af22 -> PASS
+Retried 1 time(s): 416b1564601707f597b8fcc8 -> PASS
+Retried 1 time(s): 11a131fee86f2421b72ca469 -> PASS
+Retried 1 time(s): 10c63925d84f9aecae9be89a -> PASS
+Retried 1 time(s): e692750c97f15732bb5c9679 -> PASS
+Retried 1 time(s): 0c089faf48a499e6b5827c51 -> PASS
+Retried 1 time(s): 75d79a664e1cbb271b856b2c -> PASS
+Retried 1 time(s): 2703444ff70f88cbdf9e2311 -> PASS
+Retried 1 time(s): ed1a69ed1b6b5931d5419006 -> PASS
+Retried 1 time(s): 5f5ca16fb501603c2ef5ca94 -> PASS
+Retried 1 time(s): 858035dccbbcf8bfb5c79670 -> PASS
+Capture plan: 6633 baseline + 4500 additional comparisons
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:6644) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/bbStatus.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 4500 in this phase
+Captured 500 of 4500 in this phase
+Captured 750 of 4500 in this phase
+Captured 1000 of 4500 in this phase
+Captured 1250 of 4500 in this phase
+Captured 1500 of 4500 in this phase
+Captured 1750 of 4500 in this phase
+Captured 2000 of 4500 in this phase
+Captured 2250 of 4500 in this phase
+Captured 2500 of 4500 in this phase
+Captured 2750 of 4500 in this phase
+Captured 3000 of 4500 in this phase
+Captured 3250 of 4500 in this phase
+Captured 3500 of 4500 in this phase
+Captured 3750 of 4500 in this phase
+Captured 4000 of 4500 in this phase
+Captured 4250 of 4500 in this phase
+Captured 4500 of 4500 in this phase
+Retried states: 101, recovered: 101
+11133 states | PASS 11104 | FAIL 29 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 7090 checked / 16 fail / 4043 skipped | pairs 11133 | sheets 56 | not exercised 15399 | reused 0 | recaptured 11133 | retried 101 | retried recovered 101
+Timing: enumerate 0.748 s | prototype capture 496.723 s | built capture 48379.252 s | diff 6060.494 s | report 0.103 s | total 12786.339 s (capture and diff are summed over lanes)
+Not ready: Structural failures, missing paths or unreproducible fixtures
+Not ready: Missing captures without an identical dark/1440 covering state
+Not ready: 11133 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-status\report.html
