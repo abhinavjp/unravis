@@ -65,7 +65,7 @@ Default: a `claude setup-token` token (`-Credential OAuthToken`). The owner runs
 ## Owner steps
 
 1. Merge this change.
-2. Turn off extra usage in the Claude account. Then run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste a fresh `claude setup-token` token when it asks. Re-running is safe: it sets a new task password, skips deny entries already in place, and Enter at the token prompt keeps the existing `claude.env`. After a run interrupted while applying deny entries, run `-Uninstall` first.
+2. Turn off extra usage in the Claude account. Then run elevated: `pwsh -File tools\factory\isolation\Install-WorkerIsolation.ps1`. Paste a fresh `claude setup-token` token when it asks. Re-running is a clean start: it stops the worker, removes `outbox`, `workspace` and `home` without following links and makes them new (unfinished worker output is lost), sets a new task password, and skips deny entries already in place. The old `claude.env` is not kept, so paste a fresh token. After a run interrupted while applying deny entries, run `-Uninstall` first.
 3. Not elevated: add `"isolation": { "root": "C:\\UnravisWorker", "claude": ["claude", "-p", "--permission-mode", "acceptEdits", "--allowedTools", "..."] }` to `continuity.json`. The command is checked by the same rules as the watchdog's.
 4. Run `node tools/factory/isolation/isolation.mjs probe`, then `status`.
 5. Have the code at HEAD independently security-reviewed. The reviewer commits `docs/factory/isolation-review.json` containing `{ "verdict": "pass", "independent": true, "reviewer": "...", "hashes": { "<path>": "<git rev-parse HEAD:<path>>" } }` for each path in `REVIEW_PATHS` (`tools/factory/isolation/isolation.mjs`). The factory never writes this file.

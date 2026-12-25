@@ -221,3 +221,4 @@ node tools/requirements/test-reconcile-untagged.mjs
 @2 node --test tools/factory/conduct/test-closed-loop.mjs
 node --test tools/ci/test-linux-tool-tests.mjs
 node --test tools/factory/watchdog/test-quiet-watch.mjs
+node --test tools/factory/isolation/test-worker-folders.mjs
