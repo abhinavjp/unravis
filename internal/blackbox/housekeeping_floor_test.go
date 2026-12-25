@@ -1,8 +1,10 @@
 package blackbox
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -239,5 +241,24 @@ func TestRecorderKeepFloorEventOncePerStretch(t *testing.T) {
 	g.tick(61 * time.Second)
 	if n := count(); n != 2 {
 		t.Fatalf("floor events after it let go and held again = %d, want 2", n)
+	}
+}
+
+// History cut short by a full drive must say why (live, 25 Dec 2026: six days of recordings went and the note gave no reason).
+func TestHousekeepSaysWhenSpaceCutTheHistory(t *testing.T) {
+	from := time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC)
+	s, dir, _ := filled(t, 30, from, 1000)
+	disk := &fakeDisk{dir: dir, total: 100000, other: 90000}
+	res, err := s.Housekeep(Limits{KeepDays: 7, MinFreePercent: 90}, disk, from.Add(29*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ForSpace == 0 || res.ForSpace != len(res.Removed) {
+		t.Fatalf("for space %d of %d removed", res.ForSpace, len(res.Removed))
+	}
+	ev := s.Manifest().Events
+	want := fmt.Sprintf(ForSpaceDetail, res.ForSpace, 90.0)
+	if len(ev) == 0 || !strings.Contains(ev[len(ev)-1].Detail, want+", oldest first: ") {
+		t.Fatalf("events %+v, want %q", ev, want)
 	}
 }

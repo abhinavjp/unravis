@@ -39,6 +39,10 @@ const keepNewestFiles = 25
 // keep floor stopped a removal the free-space rule wanted.
 const FloorHeldMessage = "The disk is low, but the newest 24 hours of recordings are kept. Free some space on the recordings drive."
 
+// ForSpaceDetail is the part of the housekeeping note that says files went because the drive was nearly full. The web reads it
+// (web/src/lib/blackboxHappened.ts).
+const ForSpaceDetail = ", %d of them to keep %.0f%% of the drive free"
+
 // Housekeeping is what one housekeeping pass did.
 type Housekeeping struct {
 	Removed     []string // files removed, oldest first
@@ -50,6 +54,8 @@ type Housekeeping struct {
 	// FloorHeld: the free-space rule wanted to remove a file but it is inside the
 	// newest 24 hours (KeepFloor), so it stayed. DiskLow is set with it.
 	FloorHeld bool
+	// ForSpace is how many of Removed went only because the drive was below the free-space limit.
+	ForSpace int
 }
 
 // Incomplete reports that a file could not be removed, so the pass may have
@@ -199,13 +205,20 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 				res.FloorHeld = held
 				break
 			}
+			n := len(res.Removed)
 			remove(f)
+			res.ForSpace += len(res.Removed) - n
 		}
 	}
 	res.Bytes = total
 	if len(res.Removed) > 0 {
 		// One manifest write for the whole pass: the event below writes it.
-		s.Event(EventHousekeeping, fmt.Sprintf("removed %d file(s), oldest first: %s to %s", len(res.Removed), res.Removed[0], res.Removed[len(res.Removed)-1]))
+		// History cut short by a full drive says so (ForSpaceDetail). The "oldest first: A to B" end is what bbhistory reads.
+		why := ""
+		if res.ForSpace > 0 {
+			why = fmt.Sprintf(ForSpaceDetail, res.ForSpace, l.MinFreePercent)
+		}
+		s.Event(EventHousekeeping, fmt.Sprintf("removed %d file(s)%s, oldest first: %s to %s", len(res.Removed), why, res.Removed[0], res.Removed[len(res.Removed)-1]))
 	}
 	return res, nil
 }

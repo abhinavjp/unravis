@@ -88,6 +88,10 @@ export function failureDetail(kind: string, detail: unknown): string {
   if (typeof detail !== 'string') return '';
   if (kind === 'diag-log-stopped') return detail === 'diag-log-stuck' ? 'Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again.' : '';
   if (kind === 'diag-log-resumed') return detail === 'diag-log-ok' ? 'The recorder can write to the file diagnostics.log in the recordings folder again.' : '';
+  if (kind === 'housekeeping') {
+    const m = /^removed \d{1,9} file\(s\), (\d{1,9}) of them to keep (\d{1,2})% of the drive free, /.exec(detail);
+    return m ? 'Some went early because the drive was nearly full (' + Number(m[1]) + ' files, to keep ' + Number(m[2]) + '% free), so the history is shorter than the keep setting. Free some space on the recordings drive.' : '';
+  }
   const slow = kind === 'host-still-slow' || kind === 'host-recovered';
   if (kind === 'collect-still-failing' || kind === 'write-still-failing' || kind === 'host-still-slow') {
     const m = /^code=([a-z-]{1,30}) rounds=(\d{1,9})$/.exec(detail);
