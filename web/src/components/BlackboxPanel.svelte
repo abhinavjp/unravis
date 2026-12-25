@@ -26,6 +26,8 @@
   import { openCase, openTracing } from '../lib/appState.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusDialog from './BlackboxStatusDialog.svelte';
+  import { doctor } from '../lib/blackboxDoctorRun.svelte';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import StatusRow from './BlackboxStatusRow.svelte';
   import RecorderFacts from './BlackboxRecorderFacts.svelte';
   import CardHelp from './BlackboxCardHelp.svelte';
@@ -681,6 +683,7 @@
     </div>
     {#if item.thisPc && applyWhy && item.state.state !== 'not-placed'}<p class="bb-note bb-reason" id="bb-row-apply-why">{applyWhy}</p>{/if}
     {#if feedbackFor === item.id && view.kind === 'list'}{@render feedback()}{/if}
+    {#if item.thisPc && doctor.state.ranClosed}<p class="bb-ok" role="status" data-doctor-ran-closed>{DOC.ranClosed}</p>{/if}
   </div>
 {/snippet}
 

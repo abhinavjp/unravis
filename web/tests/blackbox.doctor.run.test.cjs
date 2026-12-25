@@ -454,3 +454,27 @@ test('after a quiet re-check changed something, the collection list is asked aga
   assert.deepEqual(log.reports[2], {});
   assert.deepEqual(state.report.collections, [back]);
 });
+
+test('BL-AUD-086: a change that ran after the screen closed is said in the panel until the check opens again; one that did not run is not', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { store, state } = make({ report: [rep(stopped()), rep(stopped()), rep(stopped())], fix: [() => gate.then(() => END('done'))] });
+  await store.open();
+  const run = store.runStep(D.stepsFor(state.report.checks[1])[0]);
+  await flush();
+  store.close();
+  assert.equal(state.ranClosed, false, 'nothing is said while the change still runs');
+  release();
+  await run;
+  assert.equal(state.ranClosed, true, 'the panel says the command ran');
+  await store.open();
+  assert.equal(state.ranClosed, false, 'opening the check again ends the notice');
+  for (const outcome of ['cancelled', 'not-permitted', 'failed']) {
+    const m = make({ report: [rep(stopped()), rep(stopped())], fix: [END(outcome)] });
+    await m.store.open();
+    const p = m.store.runStep(D.stepsFor(m.state.report.checks[1])[0]);
+    m.store.close();
+    await p;
+    assert.equal(m.state.ranClosed, false, outcome + ' did not run');
+  }
+});

@@ -49,6 +49,8 @@ export interface DoctorRunState {
   plan: SqlPlan | null;
   /** Which check the person came from (for the label of the Back button after Continue). */
   from: string;
+  /** A change that ran while the screen was closed (BL-AUD-086): the Blackbox panel says so until the check is opened again. */
+  ranClosed: boolean;
 }
 
 export interface DoctorRunDeps {
@@ -64,7 +66,7 @@ export interface DoctorRunDeps {
 const FRESH_MS = 2 * 60 * 1000;
 const initial = (): DoctorRunState => ({
   open: false, phase: 'none', checking: false, startedAt: 0, lastAt: 0, count: 0, repeats: 0, sig: '', everBad: false, fixed: [], note: '', backoff: false, ends: {}, partialWhat: '', fixes: [],
-  port: { phase: 'idle', say: '', value: '', edited: false }, fullCheck: 'unknown', adminKeep: {}, adminAt: 0, sql: newSqlMemory(), plan: null, from: ''
+  port: { phase: 'idle', say: '', value: '', edited: false }, fullCheck: 'unknown', adminKeep: {}, adminAt: 0, sql: newSqlMemory(), plan: null, from: '', ranClosed: false
 });
 
 export function createDoctorRun(deps: DoctorRunDeps) {
@@ -199,6 +201,7 @@ export function createDoctorRun(deps: DoctorRunDeps) {
     async open(from = '') {
       state.open = true;
       state.from = from;
+      state.ranClosed = false;
       void loadFixes();
       // An approved full check is not shown again as it is: the screen opened again runs a normal check (what the approved prototype does, because its answer no longer matches the machine as a normal check sees it).
       const fresh = state.report && state.phase === 'result' && deps.now() - state.lastAt < FRESH_MS && !Object.keys(state.adminKeep).length;
@@ -236,6 +239,8 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       // A change the person stopped waiting for can still finish: its real answer replaces the note, and the result is read either way.
       state.ends[key] = end;
       if (end.outcome === 'partial') state.partialWhat = step.title;
+      // The approved prototype's toast: a change that ran after the screen was closed is said in the Blackbox panel (BL-AUD-086).
+      if (!state.open && ['done', 'partial'].includes(end.outcome)) state.ranClosed = true;
       await afterChange(action, end.verify.map((v) => v.id), !['cancelled', 'not-permitted', 'refused', 'busy', 'session'].includes(end.outcome), end.outcome);
     },
     /** Stop waiting. The change is not undone and its answer is still read when it comes. */

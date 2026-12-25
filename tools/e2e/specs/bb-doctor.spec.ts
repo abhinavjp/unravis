@@ -415,3 +415,23 @@ test('BBDOC-23 the SQL grant note: a blocked clipboard selects the note; the por
   await expect(pop.locator('[data-doctor-grant] [data-grant-said]')).toHaveText('Could not copy. The text is selected. Copy it by hand.');
   await expect(pop.locator('[data-doctor-grant] textarea[aria-label="Copy a note for the SQL administrator"]')).toBeFocused();
 });
+
+test('BBDOC-24 a change still running when the pop-up is closed: the Blackbox panel says it ran, until the check is opened again (BL-AUD-086)', async ({ page }) => {
+  let release: () => void = () => {};
+  const ran = new Promise<void>((r) => { release = r; });
+  await fake(page, { report: () => json(report(STOPPED)), fix: async () => { await ran; return json({ result: { action: 'start-recorder', outcome: 'done', reason: '', say: 'Done.', next: '' }, verify: [] }); } });
+  const pop = await open(page, true);
+  await run(pop).click();
+  await pop.locator('[data-act="close"]').click();
+  await expect(pop).toBeHidden();
+  release();
+  const note = page.locator('[data-doctor-ran-closed]');
+  await expect(note).toHaveText('The command ran. Open the check to confirm.');
+  await expect(note).toHaveAttribute('role', 'status');
+  await shot(page, 'bbdoc-ran-closed');
+  // Opened again from the same page (no reload), the check is shown and the notice ends.
+  const again = await openStatus(page, 'web-a');
+  await again.locator('[data-act="doctor"][data-key="doctor-why"]').click();
+  await expect(again.locator('#dt')).toBeVisible();
+  await expect(note).toHaveCount(0);
+});

@@ -201,6 +201,7 @@ export const DOC = {
   coverHelpText: 'Not covered: other servers, whether SQL Server itself is healthy, and anything that needs administrator rights unless you approve the full check. It reads and never changes.',
 
   /** The doctor on another server. */
+  ranClosed: 'The command ran. Open the check to confirm.',
   remoteTitle: (name: string) => `The check has to run on ${name}`,
   remoteNote: (name: string) => `Unravis can only check the PC it runs on. ${name} is another server, so a person there has to run it. Nothing here changes ${name}.`
 };
@@ -278,6 +279,7 @@ export function doctorLintEntries(): LintEntry[] {
   add('skippedHead', DOC.skippedHead(2, 'SQL install record and Program folder rights'));
   add('coverNote', DOC.coverNote('WEB-A'));
   add('snapshotSaved', DOC.snapshotSaved('C:\\ProgramData\\UnravisBlackbox\\snapshots', '1.2 MB'));
+  add('ranClosed', DOC.ranClosed);
   add('remoteTitle', DOC.remoteTitle('web-b'));
   add('remoteNote', DOC.remoteNote('web-b'));
   for (const [k, v] of Object.entries(CHECK_HEAD)) add('head.' + k, v);
