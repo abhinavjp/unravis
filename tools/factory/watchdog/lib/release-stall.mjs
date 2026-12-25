@@ -178,7 +178,7 @@ export function rcPackets(packetsDir, jobsDir) {
     out.push({
       id, version: String(packet.rcCadence.version ?? ''), sha: packet.rcCadence.sha ?? null, step: at?.name ?? null, status: at?.status ?? 'pending', reason: at?.reason ?? null,
       stopped: fs.existsSync(path.join(dir, 'stop')), completed: Boolean(progress?.completedAt), frozenAt,
-      supersededAt: progress?.supersededAt ? time(progress.supersededAt) : null,
+      supersededAt: progress?.supersededAt && !progress.superseded?.closedAt ? time(progress.supersededAt) : null, // One closed afterwards (closePacket) starts no cooldown.
       lastProgress: Math.max(0, ...times.filter((t) => t !== null)) || null,
     });
   }

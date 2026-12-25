@@ -12,6 +12,10 @@ for (const size of SIZES) {
       const pop = page.getByRole('dialog', { name: 'web-b Another server View only', exact: true });
       const actions = pop.locator('.foot-r').getByRole('button');
 
+      // A card whose state is not known from here is drawn with the dashed off border, as the prototype draws it.
+      await expect(pop.locator('button.card', { hasText: 'Redis' })).toHaveCSS('border-top-style', 'dashed');
+      await expect(pop.locator('button.card', { hasText: 'MongoDB' })).toHaveCSS('border-top-style', 'dashed');
+
       for (const kind of ['redis', 'mongo', 'sql'] as const) {
         await openArea(pop, kind);
         await expect(pop.getByRole('heading', { name: WORDS[kind], exact: true })).toBeVisible();
