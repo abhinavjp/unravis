@@ -197,7 +197,8 @@ test('BBDOC-8 a recorder too old to check itself says so and offers the recorder
   await expect(pop.locator('[data-card="recorder"], #dt').first()).toBeVisible();
 });
 
-test('BBDOC-9 Check now numbers the check; the repeated result offers the support bundle, asked of Windows on each press', async ({ page }) => {
+test('BBDOC-9 Check now numbers the check; the repeated result offers the support bundle, asked of Windows on each press', async ({ page, allow }) => {
+  allow(/status of 422.*doctor\/bundle/, 'the first press is declined in Windows on purpose: the server answers 422 declined');
   let declined = true;
   const f = await fake(page, {
     report: () => json(report(STOPPED)),

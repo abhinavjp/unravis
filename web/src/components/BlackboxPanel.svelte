@@ -685,7 +685,6 @@
     </div>
     {#if item.thisPc && applyWhy && item.state.state !== 'not-placed'}<p class="bb-note bb-reason" id="bb-row-apply-why">{applyWhy}</p>{/if}
     {#if feedbackFor === item.id && view.kind === 'list'}{@render feedback()}{/if}
-    {#if item.thisPc && doctor.state.ranClosed}<p class="bb-ok" role="status" data-doctor-ran-closed>{DOC.ranClosed}</p>{/if}
   </div>
 {/snippet}
 
@@ -745,6 +744,8 @@
             {@const last = shortReading(item.facts?.lastSample)}
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
               <StatusRow {item} {last} {restartNote} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} onCharts={() => { chartsFor = item; }} />
+              <!-- The approved prototype's toast: a change that ran after Check this PC was closed is said on the row itself, not under More. -->
+              {#if item.thisPc && doctor.state.ranClosed}<p class="bb-ok" role="status" data-doctor-ran-closed>{DOC.ranClosed}</p>{/if}
               <details class="bb-more" open={expandedRecorder === item.id} ontoggle={(e) => {
                 if (e.currentTarget.open) expandedRecorder = item.id;
                 else if (expandedRecorder === item.id) expandedRecorder = null;
