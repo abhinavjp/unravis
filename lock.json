@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "d9d3fd0bbb2e46589c0279d1857a3013",
   "host": "9f484c6ac779",
   "pid": 47316,
   "requester": "rc-cadence",
   "started": "2026-12-25T15:30:28.036424Z",
-  "heartbeat": "2026-12-25T15:31:01.7938990Z",
+  "heartbeat": "2026-12-25T15:33:16.8962264Z",
   "channel": "rc",
   "version": "0.1.0-rc.106",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "c293cfb87b0afd462b1d03a4a66ba19c6a825966",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "reason": "",
-    "version": "0.1.0-rc.105",
-    "outcome": "done",
-    "at": "2026-12-25T13:35:22.9338082Z",
+    "reason": "Scope marker check failed for rc.106 (exit 1): S3 BL-1350: \"No SQL Server is installed on this PC\" is not in the built artifact S3 BL-1353: \"deleting old recordings would not free enough\" is not in the built artifact rc.106 scope check FAILED: 2 problem(s) Fix rc-scope.json markers to text the app really shows, or build the item; never remove a marker to hide a missing feature.",
+    "at": "2026-12-25T15:33:16.4533021Z",
+    "outcome": "stopped",
+    "version": "0.1.0-rc.106",
     "requester": "rc-cadence"
   }
 }
