@@ -6,6 +6,14 @@ import (
 )
 
 // The pinned DBCC statement is the only non-SELECT the lint admits: it must be the exact constant under the exact id.
+// Written out by hand on purpose: comparing the constant with itself would pass after anything was appended to it.
+func TestTraceFlagStatementIsUnchanged(t *testing.T) {
+	want := setPrefix + "DBCC TRACESTATUS (-1) WITH NO_INFOMSGS /* unravis:bb:traceflags */"
+	if stmtTraceFlags != want {
+		t.Fatalf("the reviewed statement changed: %q", stmtTraceFlags)
+	}
+}
+
 func TestLintAdmitsOnlyTheReviewedTraceFlagStatement(t *testing.T) {
 	if err := lintStatement(lintTraceFlagsID, stmtTraceFlags); err != nil {
 		t.Fatalf("reviewed statement refused: %v", err)

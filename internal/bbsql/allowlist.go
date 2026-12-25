@@ -1,6 +1,7 @@
 // Package bbsql holds the fixed, allowlisted SQL statements for the Blackbox
 // SQL samplers. Every statement is a compile-time constant: the C3 SET prefix
-// plus exactly one read-only SELECT plus a tag comment. Nothing is built from
+// plus exactly one read-only SELECT plus a tag comment (the one exception is the pinned DBCC TRACESTATUS text,
+// extras_traceflags.go). Nothing is built from
 // input and no statement takes parameters; deltas are computed in Go by the
 // samplers, never in SQL. Statement and IsAllowed are the only send gates.
 //
