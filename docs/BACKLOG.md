@@ -817,6 +817,7 @@ Checked and found sound (no item): the Blackbox self-update (zip name and size c
 - [ ] **BL-1373** [guard] Merge gates hold without GitHub branch protection (private repository on GitHub Free): Home Stretch merges and refuses a red or missing gate.
 - [ ] **BL-1374** [guard] Scheduled and release-branch jobs run in Home Stretch with their own schedule setting, are seen to pass, then lose their GitHub trigger one by one.
 - [ ] **BL-1375** [guard] Home Stretch moves to another host without redesign, at no cost.
+- [ ] **BL-1377** [Must, factory, guard, 2026-12-25] The check before every push no longer lets a push through unchecked (owner, 25 Dec, cmsg_01VVUHoHEyyvssnDwyqE3iAcTVbBk6JSgTmb83Ls14j5f3: at most 60 seconds, remove the slowness, a timeout or missing evidence is never a pass). The checker answers in 3 to 10 s instead of 25 to 56 s with the same findings; a push or PR command is refused when the check times out, fails or has nothing to compare with. Tick when a week of real pushes shows no unchecked push and no wrong refusal.
 
 ## Local pipeline: CI on the owner's PC instead of GitHub (spec `docs/ci/LOCAL-PIPELINE.md`, owner go 2026-11-25; built in slices on develop)
 - [ ] **BL-580** Local pipeline slice 1, runner core: read `.github/workflows/*.yml` (single source), expression subset, job graph and matrix, step runner, outputs, `uses:` shims, "unsupported is loud" test over every moved workflow, `unravis-ci run`. Tick when `fast-gate.yml` of this repository ran end to end on the PC and its result matched GitHub's for the same commit.

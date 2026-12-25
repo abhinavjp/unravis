@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 
 const MAX_OUTPUT = 256 * 1024 * 1024;
 const nul = (buffer) => buffer.toString('utf8').split('\0').filter(Boolean);
@@ -38,48 +38,71 @@ function worktreeStat(path) {
 export function repository(root, ref) {
   const cache = new Map();
   let temporary;
+  let modules;
   const worktree = ref === 'WORKTREE';
+  // One listing answers every "is it there?" question. One git process per
+  // path made the check slower than the time a push hook has.
+  let listing;
+  function tree() {
+    if (!listing) {
+      listing = { blobs: new Map(), folders: new Set() };
+      for (const record of nul(git(root, ['ls-tree', '-r', '-z', '--full-tree', ref]))) {
+        const [, type, id, path] = /^\d+ (\S+) ([0-9a-f]+)\t([\s\S]+)$/.exec(record);
+        if (type === 'blob') listing.blobs.set(path, id);
+        for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
+          const folder = path.slice(0, end);
+          if (listing.folders.has(folder)) break;
+          listing.folders.add(folder);
+        }
+      }
+    }
+    return listing;
+  }
+  // Git itself resolves unusual spellings such as "./a", "a//b" and "a/".
+  const plain = (file) => file !== '' && file.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
   function bytes(file) {
     if (!cache.has(file)) {
-      const data = worktree ? worktreeBytes(root, file) : git(root, ['show', ref + ':' + file], { optional: true });
+      let data;
+      if (worktree) data = worktreeBytes(root, file);
+      else if (!plain(file) || tree().blobs.has(file) || tree().folders.has(file)) {
+        data = git(root, ['show', ref + ':' + file], { optional: true });
+      }
       cache.set(file, data);
     }
     return cache.get(file);
   }
+  function has(file) {
+    if (worktree) return worktreeStat(join(root, file))?.isFile() ?? false;
+    if (!plain(file)) return bytes(file) !== undefined;
+    return tree().blobs.has(file) || tree().folders.has(file);
+  }
   function prefetch(files) {
     const paths = [...new Set(files)].filter((file) => !cache.has(file));
     if (worktree || paths.length < 3) return;
-    const refs = paths.map((file) => ref + ':' + file);
-    const metadata = git(root, ['cat-file', '--batch-check'], { input: refs.join('\n') + '\n' }).toString().trimEnd().split('\n');
-    let batch = [];
-    let argLength = 0;
-    function flush() {
-      if (!batch.length) return;
-      // Git show concatenates raw blobs. Split its output at the sizes just read from the same immutable tree.
-      const output = git(root, ['show', ...batch.map(({ ref }) => ref)]);
-      let offset = 0;
-      for (const { file, size } of batch) {
-        cache.set(file, output.subarray(offset, offset + size));
-        offset += size;
-      }
-      if (offset !== output.length) throw new Error('Git returned unexpected blob sizes');
-      batch = [];
-      argLength = 0;
-    }
+    const ids = paths.map((file) => {
+      const id = tree().blobs.get(file);
+      if (!id) throw new Error('Expected a Git blob for ' + file);
+      return id;
+    });
+    const output = git(root, ['cat-file', '--batch'], { input: ids.join('\n') + '\n' });
+    let offset = 0;
     for (const [index, file] of paths.entries()) {
-      const entry = /^[0-9a-f]+ blob (\d+)$/.exec(metadata[index]);
-      if (!entry) throw new Error('Expected a Git blob for ' + file);
-      if (argLength + refs[index].length > 16_000) flush();
-      batch.push({ file, ref: refs[index], size: Number(entry[1]) });
-      argLength += refs[index].length + 3;
+      const end = output.indexOf(10, offset);
+      const entry = end < 0 ? null : /^([0-9a-f]+) blob (\d+)$/.exec(output.toString('latin1', offset, end));
+      if (!entry || entry[1] !== ids[index]) throw new Error('Expected a Git blob for ' + file);
+      const start = end + 1;
+      const stop = start + Number(entry[2]);
+      if (output[stop] !== 10) throw new Error('Git returned unexpected blob sizes');
+      cache.set(file, output.subarray(start, stop));
+      offset = stop + 1;
     }
-    flush();
+    if (offset !== output.length) throw new Error('Git returned unexpected blob sizes');
   }
   return {
     ref: worktree ? undefined : ref,
     bytes, prefetch,
     read: (file) => bytes(file)?.toString('utf8').replace(/^\uFEFF/, ''),
-    has: (file) => worktree ? (worktreeStat(join(root, file))?.isFile() ?? false) : bytes(file) !== undefined,
+    has,
     list(pathspec) {
       const files = worktree
         ? git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', ...pathspec])
@@ -107,15 +130,39 @@ export function repository(root, ref) {
       }
       return temporary;
     },
+    // The path of one self-contained module on disk, without checking out the
+    // whole tree. Undefined when the module needs its neighbours.
+    moduleFile(file) {
+      if (worktree || temporary) return undefined;
+      const source = bytes(file);
+      if (!source || !standalone(source.toString('utf8'))) return undefined;
+      modules ??= mkdtempSync(join(tmpdir(), 'unravis-completeness-module-'));
+      const path = join(modules, basename(file));
+      writeFileSync(path, source);
+      return path;
+    },
     dispose() {
-      if (!temporary) return;
-      const directory = resolve(temporary);
-      if (resolve(directory, '..') !== realpathSync(tmpdir()) && resolve(directory, '..') !== resolve(tmpdir())) {
-        throw new Error('Refusing to remove a snapshot outside the temporary directory');
-      }
-      rmSync(directory, { recursive: true, force: true });
+      for (const directory of [modules, temporary]) if (directory) remove(directory);
     },
   };
+}
+
+// Only built-in imports, and no other use of its own location than the
+// "was I started directly?" guard. Anything else gets the real tree.
+export function standalone(source) {
+  const specifiers = [...source.matchAll(/\b(?:from|import)\s*\(?\s*(['"`])(.*?)\1/g)].map((match) => match[2]);
+  if (specifiers.some((name) => !name.startsWith('node:'))) return false;
+  if (/\bimport\s*\(\s*[^'"\s]|\brequire\b|\bcreateRequire\b|\bimport\.meta\.(?!url\b)/.test(source)) return false;
+  const guard = source.search(/^if \(process\.argv\[1\] && import\.meta\.url === /m);
+  return !(guard < 0 ? source : source.slice(0, guard)).includes('import.meta');
+}
+
+function remove(path) {
+  const directory = resolve(path);
+  if (resolve(directory, '..') !== realpathSync(tmpdir()) && resolve(directory, '..') !== resolve(tmpdir())) {
+    throw new Error('Refusing to remove a snapshot outside the temporary directory');
+  }
+  rmSync(directory, { recursive: true, force: true });
 }
 
 export function diffNames(root, base, head, localUntracked) {
