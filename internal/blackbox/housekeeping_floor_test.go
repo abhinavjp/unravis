@@ -243,7 +243,7 @@ func floorDisk(t *testing.T, dir string, n int) *fakeDisk {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.other = info.Free - 10000 + uint64(n)*1000
+	d.other = info.Free - 10000 + uint64(n)*1000 //nolint:gosec // n is a small file count set by the test
 	return d
 }
 
