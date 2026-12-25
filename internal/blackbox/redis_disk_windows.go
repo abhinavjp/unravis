@@ -22,8 +22,9 @@ func onLocalDisk(vol string) bool {
 	if err != nil {
 		return false
 	}
-	buf := make([]uint16, 1024)
-	if _, err := windows.QueryDosDevice(name, &buf[0], uint32(len(buf))); err != nil {
+	const size = 1024
+	buf := make([]uint16, size)
+	if _, err := windows.QueryDosDevice(name, &buf[0], size); err != nil {
 		return false
 	}
 	return !strings.HasPrefix(windows.UTF16ToString(buf), `\??\`)
