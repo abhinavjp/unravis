@@ -124,3 +124,39 @@ Follow-ups (outside this packet's write scope, need a backlog item):
   `serviceRow`/`errServicesUnread` back if still needed.
 - `TestServicesGroupAskedRightsAreLeast` proves only what the fake receives; that the real reader asks Windows for those
   rights is proven only once P-03 runs on Windows.
+
+## P-04 series, change list and notes (workstream 3, branch external3/bl-1008-p04, 2026-12-25)
+What was there: P-02 (#bc3a4fcc6) had already put `services` into `bbSeriesGroups` (after `vm`, so after `events`) and the
+generic walk charted `services.<name>.state`, `.restarts` and `.exitCode` with unit `count`, the raw key as label and no
+safe-name check (a hand-edited name with a path or account reached the keys: the new privacy test failed on develop).
+- `internal/server/blackbox_series_services.go`: own buckets and cap like the IIS log group; state value = last state read
+  in the bucket (a state is never averaged), lo/hi still show movement; friendly labels for the D-1 A defaults from a fixed
+  table, owner-added names alone; the state word list comes from `blackbox.ServiceStateWord`; rows failing the safe-name rule
+  (or a state above 7) and unsafe names in `unreadable`, `notFound`, `leftOut` are dropped and counted in the group cover's
+  new `unreadable` count; safe `unreadable` names go to the cover's `unread` list; 32-line cap (restarts lines of services
+  that restarted are kept first); `serviceChanges` (oldest first, the newest 100 kept, `serviceChangesTruncated`);
+  `serviceNotes` from the newest block. Record ids are stamped in the handler with the Blackbox id; the shape is
+  `mcp.bbRecID`'s, written out because unravis-lite links `internal/server` without `internal/mcp` (a test pins equality).
+- `internal/server/blackbox_series.go`: the hook, the answer fields, the cover field.
+Readings a reviewer should check: `from` and `restart` are only given when an earlier row of the same recorder run is in the
+window; a change whose time is before the window start is not listed; the safe-name rule is a copy of the unexported
+`internal/blackbox.safeServiceName` (internal/blackbox was out of scope; exporting it is a one-line follow-up).
+Factory: linked without the BL-1008 claim (held by external3/bl-1008-p02).
+### P-04 review findings (2026-12-25)
+- `restart` is now optional like `from`: left out when no earlier reading of the same recorder run is in the window (the
+  count before the change is unknown), given as true or false otherwise.
+- A restart the recorder counts by a new process id (running to running, P-01 `observe`) moves no `changedAt`. The series walk
+  now sees the count rise between two readings of one run with the state running in both and no new change time, and lists
+  an entry at that reading's own time (`state` 4, `from` 4, `restart` true). Its time is the reading that first showed the
+  rise, so the true restart is within the readings' gap before it. internal/blackbox is unchanged.
+- The restarts lines kept first under the line cap are those whose count rose between two readings of one run in the window
+  (was: any count above 0, also one reached before the window).
+- The group cover lookup is guarded: if `services` ever leaves `bbSeriesGroups`, the lines and changes still come, with a
+  stand-in cover.
+- `bbSafeServiceName` now calls the recorder's exported rule `blackbox.SafeServiceName` (#1444), so there is one rule.
+Changes for existing callers (since #1401 the generic walk charted `services`):
+- the line `services.<name>.exitCode` is gone (the exit code is on the stop's `serviceChanges` entry);
+- a state point is the last state read in its bucket, no longer the average (lo and hi still show movement);
+- the services lines come after the iisLog lines and have their own 32-line cap outside the shared line budget, so the CLI
+  and MCP size limits, which cut from the end, cut them first;
+- the state line's unit is `state` (was `count`); web/src/lib/blackboxSeries.ts seriesUnit maps an unknown unit to count.
