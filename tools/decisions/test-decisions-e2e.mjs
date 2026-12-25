@@ -5,11 +5,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { init } from '../factory/lib/state.mjs';
 import * as store from './lib/store.mjs';
+import { renderRound } from './lib/render.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,7 +43,8 @@ const url = await new Promise((resolve, reject) => {
   server.once('exit', () => reject(new Error('server exited before printing a URL')));
 });
 
-const browser = await playwright.chromium.launch({ headless: true });
+// PW_CHROMIUM: a Chromium to use instead of Playwright's own download.
+const browser = await playwright.chromium.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined, args: process.env.PW_CHROMIUM ? ['--no-sandbox'] : [] });
 try {
   const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
   const id = (testid) => page.getByTestId(testid);
@@ -82,6 +84,43 @@ try {
   assert.deepEqual(byId['q-sizes'].perItem, { 'OUT-SIZE-A': 'm' });
   assert.equal(onDisk.block, fromPage.block);
   console.log('answers file:', file);
+
+  // A question that depends on another: decide later, not needed, check again, one tab stop per group, arrows that pick nothing.
+  const branch = path.join(tmp, 'branch.html');
+  fs.writeFileSync(branch, renderRound({ ...JSON.parse(fs.readFileSync(path.join(here, 'fixtures/round-branch.json'), 'utf8')), item: 'demo-item', roundId: 'R9', revision: 1 }));
+  await page.goto(pathToFileURL(branch).href);
+  await id('start').click();
+  assert.equal(await page.locator('[aria-checked="true"]').count(), 0, 'nothing is picked for the person');
+  assert.equal(await page.locator('[role=radiogroup] [tabindex="0"]').count(), 1, 'one tab stop');
+  await id('choice-keep').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.evaluate(() => document.activeElement.dataset.testid), 'choice-drop');
+  assert.equal(await page.locator('[aria-checked="true"]').count(), 0, 'arrows move, they do not pick');
+  await page.keyboard.press('1');
+  assert.equal(await id('choice-keep').getAttribute('aria-checked'), 'true');
+  await page.keyboard.press('ArrowRight');                // -> q-days
+  assert.match(await page.locator('.counter').textContent(), /Question 2 of 3/u);
+  await id('later-q-days').click();
+  await shot('branch-later');
+  await id('next').click();
+  await id('choice-old').click();                         // q-name rests on q-store
+  await id('back').click();
+  await id('back').click();
+  await id('choice-drop').click();
+  await id('next').click();                               // q-days is not needed any more
+  assert.match(await page.locator('.counter').textContent(), /Question 2 of 2/u);
+  assert.equal(await id('recheck').count(), 1);
+  await shot('branch-recheck');
+  await id('next').click();
+  assert.match(await id('problems').textContent(), /1 to check again/u);
+  assert.equal(await id('review-row-q-days').isDisabled(), true);
+  await shot('branch-review');
+  await id('review-row-q-name').click();
+  await id('keep-answer').click();
+  await id('next').click();
+  await id('to-final').click();
+  assert.equal(await id('block').textContent(),
+    'DEMO DECISIONS\nOUT-STORE: APPROVE delete old recordings\nOUT-DAYS: NOT ASKED (an earlier answer made it irrelevant)\nOUT-NAME: APPROVE Old');
 } finally {
   await browser.close();
   server.kill();

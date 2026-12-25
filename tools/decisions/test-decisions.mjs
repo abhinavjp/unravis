@@ -285,7 +285,7 @@ assert.ok(html.includes('window.__DECISIONS__'));
     assert.ok(text.includes(q.id), q.id);
     assert.ok(text.includes(q.recommendation), q.recommendation);
   }
-  assert.match(text, /Q1=B; Q2=A,C; Q3=custom: free text; Q4=notsure; note Q1: /u);
+  assert.match(text, /Q1=A; Q2=A; Q3=custom: free text; note Q1: /u);
   assert.match(text, /A\) Blue \(recommended\)/u);
 
   let r = parseChat(round, 'q1 = b ; Q2=A,\nb   Q3=OUT-SIZE-A:B, out-size-b:c; NOTE q1: looks fine');
@@ -333,6 +333,129 @@ assert.ok(html.includes('window.__DECISIONS__'));
   assert.equal(JSON.parse(fs.readFileSync(answersPath(root), 'utf8')).answers[2].status, 'unanswered');
   assert.match(cli(root, 'chat', 'demo-item', 'R1').out, /q-sizes/u);
 }
+
+// ---------- conditions, decide later, answers to check again ----------
+const branch = load('round-branch.json');
+const branchRound = withDemoItem({ ...branch, roundId: 'R1', revision: 1 });
+const pickOf = (...selected) => ({ status: 'answered', selected });
+// The answer logic of the page itself, run without a browser on the answers kept in S.ans.
+function pageLogic(round, ans) {
+  const page = renderRound(round);
+  const cut = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
+  const source = cut('function one(s)', '/* ---------- state') + cut('function A(q){', '/* ---------- progress');
+  const context = { W: structuredClone(round), S: { ans }, console };
+  vm.runInNewContext(`${source}\nthis.page = { block: blockText, touch: (id) => touch(qById[id]), status: (id) => status(qById[id]), S };`, context);
+  return context.page;
+}
+
+test('round-branch is valid without a warning', () => {
+  assert.equal(problemsOf(branch), '');
+  assert.deepEqual(validateRound(branch).warnings, []);
+});
+
+test('a condition must name an earlier question and its choices', () => {
+  const broken = (change) => { const r = clone(branch); change(r.questions); return problemsOf(r); };
+  assert.match(broken((q) => { q[1].showIf.question = 'q-name'; }), /showIf\.question must be an earlier question/u);
+  assert.match(broken((q) => { q[1].showIf.choices = ['nope']; }), /unknown choice: nope/u);
+  assert.match(broken((q) => { q[0].showIf = { question: 'q-store', choices: ['keep'] }; }), /earlier question/u);
+  assert.match(broken((q) => { q[0].dependsOn = ['q-name']; }), /dependsOn\[0\] must be an earlier question/u);
+  assert.match(broken((q) => { q[0].choices[0].image.src = 'missing'; }), /image\.src unknown image key/u);
+  assert.match(broken((q) => { q[0].choices[0].image.kind = 'photo'; }), /image\.kind/u);
+  assert.match(broken((q) => { q[0].basis = { checked: [] }; }), /basis\.checked/u);
+});
+
+test('a question with no reason or no evidence is a warning, not an error', () => {
+  const r = clone(branch);
+  delete r.questions[0].context; delete r.questions[2].basis;
+  assert.equal(problemsOf(r), '');
+  assert.deepEqual(validateRound(r).warnings.map((w) => w.path), ['$.questions[0]', '$.questions[2].basis']);
+});
+
+test('a question that no longer applies is not asked and never approved', () => {
+  const kept = makeAnswers(branchRound, { 'q-store': pickOf('keep'), 'q-days': pickOf('d30'), 'q-name': pickOf('old') });
+  assert.equal(kept.answers[1].out['OUT-DAYS'], 'APPROVE 30 days');
+  const dropped = makeAnswers(branchRound, { 'q-store': pickOf('drop'), 'q-days': pickOf('d30'), 'q-name': pickOf('old') });
+  assert.equal(dropped.answers[1].status, 'not-asked');
+  assert.equal(dropped.answers[1].out['OUT-DAYS'], 'NOT ASKED (an earlier answer made it irrelevant)');
+  assert.deepEqual(validateAnswers(kept, branchRound), []);
+  assert.deepEqual(validateAnswers(dropped, branchRound), []);
+  // Neither an approval hidden behind a condition that is not met, nor a needed question passed off as not needed.
+  const hidden = clone(dropped); hidden.answers[1] = clone(kept.answers[1]);
+  assert.match(json(validateAnswers(hidden, branchRound)), /showIf/u);
+  const passedOff = clone(kept); passedOff.answers[1] = clone(dropped.answers[1]);
+  assert.match(json(validateAnswers(passedOff, branchRound)), /showIf/u);
+  // Unanswered, not sure, later and custom do not open the next question either.
+  for (const status of ['unanswered', 'not-sure', 'later', 'custom']) {
+    assert.equal(makeAnswers(branchRound, { 'q-store': { status, custom: status === 'custom' ? 'x' : '' } }).answers[1].status, 'not-asked', status);
+  }
+});
+
+test('decide later and check again are never approvals', () => {
+  const later = makeAnswers(branchRound, { 'q-store': { status: 'later', note: 'after May' } });
+  assert.equal(later.answers[0].out['OUT-STORE'], 'DECIDE LATER (not approved) (note: after May)');
+  assert.deepEqual(validateAnswers(later, branchRound), []);
+  const forged = clone(later); forged.answers[0].out['OUT-STORE'] = 'APPROVE keep old recordings';
+  assert.match(json(validateAnswers(forged, branchRound)), /later must emit/u);
+  const again = makeAnswers(branchRound, { 'q-name': { status: 'check-again' } });
+  assert.deepEqual(validateAnswers(again, branchRound), []);
+  again.answers[2].selected = ['old'];
+  assert.match(json(validateAnswers(again, branchRound)), /must be empty when status is check-again/u);
+  const refused = makeAnswers(branchRound, { 'q-name': { status: 'later' } });
+  assert.match(json(validateAnswers(refused, branchRound)), /later is not allowed/u);
+});
+
+test('a round stays open while something is left for later, and closes when the rest is not needed', async () => {
+  const { readRounds } = await import('../factory/rounds/read.mjs');
+  const root = newRoot();
+  stored(root, 'round-branch.json');
+  const submit = (byQuestion) => store.submitAnswers(root, 'demo-item', makeAnswers(store.readRound(root, 'demo-item', 'R1'), byQuestion));
+  assert.match(submit({ 'q-store': { status: 'later' }, 'q-name': pickOf('old') }).summary, /1 answered, 0 not-sure, 0 unanswered, 1 to decide later, 1 not needed/u);
+  assert.deepEqual(store.roundStatus(root, 'demo-item', 'R1').unanswered, ['q-store']);
+  assert.equal(readRounds({ root })[0].status, 'pending');
+  submit({ 'q-store': pickOf('drop'), 'q-name': pickOf('old') });
+  assert.deepEqual(store.roundStatus(root, 'demo-item', 'R1').unanswered, []);
+  assert.equal(readRounds({ root })[0].status, 'answered');
+});
+
+test('the page writes the same block as the library', () => {
+  const picked = (id) => ({ mode: 'choice', sel: [id] });
+  const page = pageLogic(branchRound, { 'q-store': picked('keep'), 'q-days': picked('d90'), 'q-name': picked('old') });
+  page.touch('q-days'); page.touch('q-name');
+  assert.equal(page.block(), makeAnswers(branchRound, { 'q-store': pickOf('keep'), 'q-days': pickOf('d90'), 'q-name': pickOf('old') }).block);
+  // The first answer changes: the hidden question drops out, and the answer that rested on it needs another look.
+  page.S.ans['q-store'].sel = ['drop'];
+  assert.equal(page.status('q-days'), 'skipped');
+  assert.equal(page.status('q-name'), 'recheck');
+  assert.equal(page.block(), makeAnswers(branchRound, { 'q-store': pickOf('drop'), 'q-name': { status: 'check-again' } }).block);
+  page.touch('q-name'); // "Keep my answer"
+  assert.equal(page.block(), makeAnswers(branchRound, { 'q-store': pickOf('drop'), 'q-name': pickOf('old') }).block);
+  // Changing it back brings the hidden answer back, and the confirmed one needs another look again.
+  page.S.ans['q-store'].sel = ['keep'];
+  assert.equal(page.status('q-days'), 'answered');
+  assert.equal(page.status('q-name'), 'recheck');
+  page.S.ans['q-store'].mode = 'later';
+  assert.match(page.block(), /OUT-STORE: DECIDE LATER \(not approved\)\nOUT-DAYS: NOT ASKED/u);
+  // Older rounds have no condition, so nothing in them can become skipped or need another look.
+  const old = pageLogic(withDemoItem(basic), { 'q-color': picked('green') });
+  assert.equal(old.status('q-color'), 'answered');
+  assert.match(old.block(), /NOT ANSWERED/u);
+});
+
+test('the chat form offers later, says when a question applies, and its own example can be read back', () => {
+  const text = chatText(branchRound);
+  assert.match(text, /Only if you pick A in Q1\./u);
+  assert.match(text, /Q2=later \(They are kept for 30 days, as today\.\)/u);
+  assert.doesNotMatch(text, /Q3=later/u);
+  const r = parseChat(branchRound, 'Q1=B; Q2=A; Q3=later');
+  assert.equal(r.answers.answers[1].status, 'not-asked');
+  assert.match(r.problems.join('\n'), /q-days: not needed after your answer to q-store/u);
+  assert.match(r.problems.join('\n'), /q-name: "later" is not allowed here/u);
+  assert.equal(parseChat(branchRound, 'Q1=decide later').answers.answers[0].status, 'later');
+  for (const round of [branchRound, withDemoItem({ ...basic, roundId: 'R1', revision: 1 }), withDemoItem({ ...bulk, roundId: 'R1', revision: 1 })]) {
+    const example = /for example:\n {2}(.+)\n/u.exec(chatText(round))[1];
+    assert.deepEqual(parseChat(round, example).problems, [], example);
+  }
+});
 
 console.log('test-decisions ok');
 
@@ -518,7 +641,7 @@ test('rendered Claude round displays labels and treats injected markup as text',
     return el;
   }
   const byId = Object.fromEntries(['main', 'foot', 'footrow', 'ttl', 'fill', 'ptxt', 'bar', 'lb', 'lbimg', 'lbx'].map((id) => [id, element('div')]));
-  const document = { createElement: element, createTextNode: (text) => ({ nodeType: 3, textContent: text }),
+  const document = { createElement: element, querySelectorAll: () => [], createTextNode: (text) => ({ nodeType: 3, textContent: text }),
     getElementById: (id) => byId[id], addEventListener() {} };
   const context = vm.createContext({ document, window: { scrollTo() {} }, localStorage: { getItem: () => null, setItem() {} } });
   vm.runInContext(scripts[0], context);

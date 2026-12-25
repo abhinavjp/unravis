@@ -66,7 +66,8 @@ body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var
 .toprow #ttl{color:var(--text);font-weight:600}
 .bar{height:6px;border-radius:8px;background:var(--surface2);margin-top:8px;overflow:hidden}
 .bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:8px}
-main{flex:1;padding-top:28px;padding-bottom:48px;outline:none}
+main{flex:1;outline:none}
+main.wrap{padding-top:24px;padding-bottom:48px}
 main.fade{animation:fadein .12s ease-out}
 @keyframes fadein{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion: reduce){main.fade{animation:none}*{scroll-behavior:auto!important;transition:none!important}}
@@ -113,6 +114,16 @@ p{margin:0 0 12px;max-width:72ch;text-wrap:pretty}
 .opt.gen:hover{background:var(--surface2)}
 .opt.gen.sel{border-style:solid;border-color:var(--accent);background:var(--accent-tint);color:var(--text)}
 .opt.gen .mark{width:18px;height:18px;margin-top:0}
+.choices.pics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:12px;align-items:stretch}
+.choices.pics .opt.gen,.choices.pics .sub-panel{grid-column:1/-1}
+.optcard{display:flex;flex-direction:column;gap:8px;min-width:0;padding:0 0 10px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.optcard>.opt{border:0;background:transparent}
+.optcard.sel{border-color:var(--accent);background:var(--accent-tint)}
+.optcard .wdg{margin:0;padding:0 12px}
+.optcard .wdg img{max-height:none}
+.context{margin:0 0 12px;max-width:72ch}
+.recbox{border:1px solid var(--line);border-left:4px solid var(--accent);background:var(--surface);border-radius:var(--radius);padding:12px 16px;margin:0 0 16px;max-width:none}
+.recbox b{font-weight:700}
 .mark{flex:none;width:22px;height:22px;margin-top:1px;border:1.5px solid var(--line-strong);display:grid;place-items:center;color:transparent}
 .mark.r{border-radius:50%}
 .mark.c{border-radius:6px}
@@ -193,7 +204,8 @@ details.more .rich{margin-top:12px;max-width:72ch}
 .chip2.answered{border-color:var(--accent-ink);color:var(--accent-ink)}
 .chip2.custom{border-color:var(--accent-ink);color:var(--text);background:var(--accent-tint)}
 .chip2.none{border-color:var(--danger);color:var(--danger);background:var(--danger-tint)}
-.chip2.notsure,.chip2.partial{border-color:var(--amber);color:var(--amber);background:var(--amber-tint)}
+.chip2.later,.chip2.skipped{color:var(--muted)}
+.chip2.notsure,.chip2.partial,.chip2.recheck{border-color:var(--amber);color:var(--amber);background:var(--amber-tint)}
 .problems ul{margin:6px 0 0;padding-left:20px}
 .problems .bad{color:var(--danger);font-weight:600}
 .problems .warn{color:var(--amber);font-weight:600}
@@ -350,8 +362,10 @@ function A(q){
 }
 
 /* ---------- answer logic ---------- */
-function status(q){
+/* What was picked, before asking whether the question still applies. */
+function rawStatus(q){
   var a=A(q), its, n;
+  if(a.mode==='later') return 'later';
   if(a.mode==='notsure') return 'notsure';
   if(a.mode==='custom') return a.ctext.trim()?'custom':'none';
   if(a.mode==='choice'){
@@ -363,7 +377,31 @@ function status(q){
   }
   return 'none';
 }
+/* showIf: a question is asked only while the earlier question has one of the listed choices picked. */
+function applies(q){
+  var c=q.showIf, p;
+  if(!c) return true;
+  p=qById[c.question];
+  return !!p && applies(p) && rawStatus(p)==='answered' && A(p).sel.some(function(id){return c.choices.indexOf(id)>=0;});
+}
+/* The earlier answers this one rests on, as one string. It is kept with the answer, so a later change to them shows. */
+function restsOn(q){ return (q.showIf?[q.showIf.question]:[]).concat(q.dependsOn||[]); }
+function basisOf(q){
+  return JSON.stringify(restsOn(q).map(function(id){
+    var p=qById[id], a=p&&A(p);
+    return p&&applies(p)?[a.mode,a.sel,a.per,a.exc,a.mode==='custom'?one(a.ctext):'']:null;
+  }));
+}
+function touch(q){ if(restsOn(q).length) A(q).on=basisOf(q); }
+function status(q){
+  if(!applies(q)) return 'skipped';
+  var st=rawStatus(q), a=A(q);
+  return st!=='none' && typeof a.on==='string' && a.on!==basisOf(q) ? 'recheck' : st;
+}
 function isDone(q){ var s=status(q); return s==='answered'||s==='custom'; }
+function settled(q){ var s=status(q); return isDone(q)||s==='notsure'||s==='later'; }
+function live(){ return order.filter(function(o){return applies(qById[o.id]);}); }
+function num(id){ var l=live(); for(var i=0;i<l.length;i++) if(l[i].id===id) return i+1; return 0; }
 function outFor(c,id){
   if(c.outById && c.outById[id]!=null) return String(c.outById[id]);
   if(c.out!=null) return String(c.out);
@@ -371,11 +409,14 @@ function outFor(c,id){
 }
 function lines(q){
   var a=A(q), st=status(q), res=[];
-  var note=a.note.trim()?' (note: '+one(a.note)+')':'';
+  var note=a.note.trim()&&st!=='skipped'?' (note: '+one(a.note)+')':'';
   var firstId=qIds(q)[0];
   qIds(q).forEach(function(id){
     var t, c;
-    if(st==='notsure') t='NOT SURE (wants more explanation)';
+    if(st==='skipped') t='NOT ASKED (an earlier answer made it irrelevant)';
+    else if(st==='recheck') t='CHECK AGAIN (an earlier answer changed; not approved)';
+    else if(st==='later') t='DECIDE LATER (not approved)';
+    else if(st==='notsure') t='NOT SURE (wants more explanation)';
     else if(st==='custom') t=(id===firstId)?'CUSTOM - '+one(a.ctext):'CUSTOM - same as '+firstId;
     else if(q.kind==='perItem'){
       c=a.mode==='choice'?choiceById(q,a.per[id]):null;
@@ -411,13 +452,16 @@ function blockText(){
 function conflicts(){
   var m={}; idPairs().forEach(function(p){ m[p[0]]=p[1]; });
   return (W.deps||[]).filter(function(r){
-    var k=(r.ids||[]).map(function(id){ return /^APPROVE/.test(m[id]||'')?1:0; });
+    var k=(r.ids||[]).filter(function(id){ return !/^NOT ASKED/.test(m[id]||''); }).map(function(id){ return /^APPROVE/.test(m[id]||'')?1:0; });
     return k.some(function(x){return x;}) && k.some(function(x){return !x;});
   }).map(function(r){ return r.note; });
 }
 function summary(q){
   var a=A(q), st=status(q), its, n;
   if(st==='none') return 'No answer yet';
+  if(st==='skipped') return 'Not needed: an earlier answer made it irrelevant';
+  if(st==='recheck') return 'You changed an earlier answer. Is this one still right?';
+  if(st==='later') return 'Decide later. Nothing is approved';
   if(st==='notsure') return 'Not sure, wants more explanation';
   if(st==='custom') return a.ctext;
   if(q.kind==='perItem'){ its=items(q); return its.map(function(it){var c=choiceById(q,a.per[it.id]); return it.id+': '+(c?c.label:'not answered');}).join(' | '); }
@@ -426,15 +470,15 @@ function summary(q){
   if(q.kind==='bulk' && c && c.bulk==='except'){ n=items(q).filter(function(it){return a.exc[it.id];}).length; s+=' ('+n+' not approved)'; }
   return s;
 }
-var CHIP={answered:'Answered',none:'Not answered',notsure:'Not sure',custom:'Custom',partial:'Partly answered'};
+var CHIP={answered:'Answered',none:'Not answered',notsure:'Not sure',custom:'Custom',partial:'Partly answered',later:'Decide later',skipped:'Not needed',recheck:'Check again'};
 
 /* ---------- progress ---------- */
 var fill=document.getElementById('fill'), ptxt=document.getElementById('ptxt'), bar=document.getElementById('bar');
 function updateProgress(){
-  var total=order.length, done=order.filter(function(o){return isDone(qById[o.id]);}).length;
+  var asked=live(), total=asked.length, done=asked.filter(function(o){return isDone(qById[o.id]);}).length;
   var pct=total?Math.round(done/total*100):0, where;
   fill.style.width=pct+'%'; bar.setAttribute('aria-valuenow',String(pct));
-  if(S.screen==='q') where='Round '+(order[S.qi].ri+1)+' of '+W.rounds.length;
+  if(S.screen==='q') where=W.rounds.length>1?'Round '+(order[S.qi].ri+1)+' of '+W.rounds.length:'';
   else if(S.screen==='break') where='Round '+(S.ri+1)+' of '+W.rounds.length+' done';
   else if(S.screen==='review') where='Review';
   else if(S.screen==='final') where='Final answer';
@@ -500,7 +544,7 @@ function renderWidget(g){
     if(g.kind==='mockup') box.firstChild.classList.add('mock');
     w.append(box);
   }else if(g.type==='table'){
-    w.append(h('div',{class:'tblwrap'}, h('table',{class:'vmx'},
+    w.append(h('div',{class:'tblwrap',tabindex:'0',role:'region','aria-label':'Table'}, h('table',{class:'vmx'},
       h('thead',{}, h('tr',{}, (g.headers||[]).map(function(t){return h('th',{text:t});}))),
       h('tbody',{}, (g.rows||[]).map(function(r){return h('tr',{}, r.map(function(t){return h('td',{text:t});}));})))));
   }else if(g.type==='callout'){
@@ -515,14 +559,17 @@ function go(screen,extra){
   save(); render(true);
 }
 function curQ(){ return qById[order[S.qi].id]; }
+/* The nearest question before or after that still applies; -1 or order.length when there is none. */
+function step(i,by){ do{ i+=by; }while(order[i]&&!applies(qById[order[i].id])); return i; }
 function next(){
   if(S.review) return go('review',{review:false});
-  var o=order[S.qi], n=order[S.qi+1];
-  if(!n) go('review'); else if(n.ri!==o.ri) go('break',{ri:o.ri}); else go('q',{qi:S.qi+1});
+  var o=order[S.qi], i=step(S.qi,1), n=order[i];
+  if(!n) go('review'); else if(n.ri!==o.ri) go('break',{ri:o.ri}); else go('q',{qi:i});
 }
 function back(){
-  if(S.qi===0) return go(S.review?'review':'welcome',{review:false});
-  go('q',{qi:S.qi-1});
+  var i=step(S.qi,-1);
+  if(i<0) return go(S.review?'review':'welcome',{review:false});
+  go('q',{qi:i});
 }
 function rerender(tid){
   var open=[].slice.call(document.querySelectorAll('details[data-k][open]')).map(function(d){return d.dataset.k;});
@@ -540,11 +587,10 @@ function refreshNext(){
   var b=[].slice.call(document.querySelectorAll('[data-testid="next"]'))[0];
   if(b && S.screen==='q'){ b.textContent=nextLabel(curQ()); b.className=nextCls(curQ()); }
 }
-function nextCls(q){ return (S.review||status(q)==='answered'||status(q)==='custom'||status(q)==='notsure')?'btn primary':'btn secondary'; }
+function nextCls(q){ return (S.review||settled(q))?'btn primary':'btn secondary'; }
 function nextLabel(q){
   if(S.review) return 'Back to Review';
-  var st=status(q);
-  return (st==='answered'||st==='custom'||st==='notsure')?'Next':'Skip for now';
+  return settled(q)?'Next':'Skip for now';
 }
 
 /* ---------- answer actions ---------- */
@@ -559,14 +605,14 @@ function pick(q,c){
     a.sel=(q.choices||[]).map(function(x){return x.id;}).filter(function(id){return a.sel.indexOf(id)>=0;});
     if(!a.sel.length) a.mode=null;
   }else{ a.mode='choice'; a.sel=[c.id]; }
-  save();
+  touch(q); save();
 }
 function pickGeneric(q,mode){
   var a=A(q), multi=q.kind==='multi';
   hl=null;
   if(a.mode===mode && multi) a.mode=null; else a.mode=mode;
   a.sel=[];
-  save();
+  touch(q); save();
 }
 
 /* ---------- screens ---------- */
@@ -592,7 +638,7 @@ function genericRows(q,a,role){
   if(a.mode==='custom' && q.allowCustom!==false){
     var ta=h('textarea',{'data-testid':'custom-text-'+q.id,'aria-label':'Custom answer',placeholder:'Type your answer'});
     ta.value=a.ctext;
-    ta.addEventListener('input',function(){ a.ctext=ta.value; save(); refreshNext(); });
+    ta.addEventListener('input',function(){ a.ctext=ta.value; touch(q); save(); refreshNext(); });
     rows.push(h('div',{class:'sub-panel'},ta));
   }
   if(q.allowNotSure!==false) rows.push(optRow({tid:'notsure-'+q.id,role:role,gen:true,checked:a.mode==='notsure',label:'Not sure, explain more',
@@ -603,16 +649,22 @@ function genericRows(q,a,role){
     ex.append(inner);
     rows.push(ex);
   }
+  if(q.allowLater!==false) rows.push(optRow({tid:'later-'+q.id,role:role,gen:true,checked:a.mode==='later',label:'Decide later',means:q.later||'Nothing is approved. It stays open.',
+    onclick:function(){ pickGeneric(q,'later'); rerender('later-'+q.id); }}));
   return rows;
 }
 
 /* "Explain more" fold: why we recommend, pros/cons per choice, extra details */
 function moreBlock(q){
   var rows=(q.choices||[]).filter(function(c){ return c.then; });
-  if(!q.recommendation && !rows.length && !q.details) return null;
+  if(!q.recommendation && !rows.length && !q.details && !q.basis) return null;
   var d=h('details',{class:'more','data-k':'more-'+q.id,'data-testid':'more-detail'});
   d.append(h('summary',{text:'Explain more'}));
   if(q.recommendation) d.append(h('h3',{text:'Why we recommend it'}), h('p',{text:q.recommendation}));
+  [['What I checked','checked'],['What I am not sure about','unsure']].forEach(function(part){
+    var facts=(q.basis||{})[part[1]]||[];
+    if(facts.length) d.append(h('h3',{text:part[0]}), h('ul',{'data-testid':'basis-'+part[1]}, facts.map(function(t){return h('li',{text:t});})));
+  });
   if(rows.length){
     var list=h('div',{class:'pcl','data-testid':'pros'});
     rows.forEach(function(c){
@@ -679,7 +731,7 @@ function bulkStrip(q,a){
 function recLine(q){
   var rc=(q.choices||[]).filter(function(x){return x.recommended;});
   if(!rc.length && !q.why) return null;
-  var p=h('p',{class:'banner','data-testid':'recommendation',style:'font-size:1rem;margin:0 0 16px'});
+  var p=h('p',{class:'recbox','data-testid':'recommendation'});
   if(rc.length) p.append('My pick: ', h('b',{text:rc.map(function(x){return x.label;}).join(' + ')}), '. ');
   if(q.why) p.append(q.why);
   return p;
@@ -688,14 +740,17 @@ function recLine(q){
 function renderQuestion(q){
   var a=A(q), idx=qIndex(q.id), o=order[idx], multi=q.kind==='multi';
   var w=h('div',{class:'q'});
-  w.append(h('p',{class:'counter',text:'Question '+(idx+1)+' of '+order.length+'  \u00b7  '+String(W.rounds[o.ri].title).replace(/^Round \d+ of \d+: /,'')}));
+  w.append(h('p',{class:'counter',text:'Question '+num(q.id)+' of '+live().length+'  \u00b7  '+String(W.rounds[o.ri].title).replace(/^Round \d+ of \d+: /,'')}));
   w.append(h('h1',{text:q.title,tabindex:'-1',id:'qtitle'}));
-  var rl0=recLine(q); if(rl0) w.append(rl0);
+  if(status(q)==='recheck') w.append(h('div',{class:'panel amber',style:'margin:0 0 16px',role:'status','data-testid':'recheck'},
+    h('p',{text:'You changed an earlier answer that this one rests on. Keep this answer, or pick again. Until then it does not count.'}),
+    h('button',{type:'button',class:'btn secondary','data-testid':'keep-answer',onclick:function(){ touch(q); save(); rerender('next'); }},'Keep my answer')));
   if(W.origin==='claude-asks') w.append(h('p',{'data-testid':'question-because',text:q.because}));
+  if(q.context) w.append(h('p',{class:'context','data-testid':'context',text:q.context}));
+  if(q.example) w.append(h('p',{class:'example'}, h('b',{text:'For example:'}), ' ', q.example));
   (q.compare||[]).forEach(function(c){ w.append(renderCompare(c)); });
   if(q.visual){ var vz=h('div',{class:'visual'}); vz.innerHTML=q.visual; w.append(vz); }
   (q.widgets||[]).forEach(function(g){ w.append(renderWidget(g)); });
-  if(q.example) w.append(h('p',{class:'example'}, h('b',{text:'In everyday terms:'}), ' ', q.example));
 
   if(q.kind==='bulk' && items(q).length) w.append(bulkStrip(q,a));
 
@@ -707,7 +762,7 @@ function renderQuestion(q){
       var seg=h('div',{class:'seg',role:'radiogroup','aria-label':'Answer for '+it.id+': '+it.label});
       (q.choices||[]).forEach(function(c){
         seg.append(optRow({tid:'choice-'+it.id+'-'+c.id,role:'radio',checked:a.mode==='choice'&&a.per[it.id]===c.id,label:c.label,badge:false,
-          onclick:function(){ a.mode='choice'; a.per[it.id]=c.id; hl=c.id; save(); rerender('choice-'+it.id+'-'+c.id); }}));
+          onclick:function(){ a.mode='choice'; a.per[it.id]=c.id; hl=c.id; touch(q); save(); rerender('choice-'+it.id+'-'+c.id); }}));
       });
       row.append(seg);
       list.append(row);
@@ -716,17 +771,19 @@ function renderQuestion(q){
     w.append(h('div',{class:'choices',role:'radiogroup','aria-label':'Other answers'}, genericRows(q,a,'radio')));
   }else{
     var role=multi?'checkbox':'radio';
-    var group=h('div',{class:'choices',role:multi?'group':'radiogroup','aria-label':'Your answer'});
+    var pics=(q.choices||[]).some(function(c){return c.image;});
+    var group=h('div',{class:'choices'+(pics?' pics':''),role:multi?'group':'radiogroup','aria-labelledby':'qtitle'});
     (q.choices||[]).forEach(function(c){
-      group.append(optRow({tid:'choice-'+c.id,role:role,checked:a.mode==='choice'&&a.sel.indexOf(c.id)>=0,label:c.label,means:c.means,cost:c.cost,badge:c.recommended,ratings:c.ratings,pros:c.pros,cons:c.cons,
-        onclick:function(){ pick(q,c); rerender('choice-'+c.id); }}));
+      var picked=a.mode==='choice'&&a.sel.indexOf(c.id)>=0;
+      var row=optRow({tid:'choice-'+c.id,role:role,checked:picked,label:c.label,means:c.means,cost:c.cost,badge:c.recommended,ratings:c.ratings,pros:c.pros,cons:c.cons,
+        onclick:function(){ pick(q,c); rerender('choice-'+c.id); }});
+      group.append(pics?h('div',{class:'optcard'+(picked?' sel':'')}, row, c.image?renderWidget({type:'image',src:c.image.src,alt:c.image.alt,kind:c.image.kind,caption:c.image.caption}):null):row);
     });
-    
     genericRows(q,a,role).forEach(function(r){ group.append(r); });
     w.append(group);
   }
 
-  if(a.mode){
+  {
     var nb=h('div',{class:'notebox'});
     nb.append(h('button',{type:'button',class:'btn text','data-testid':'note-toggle','aria-expanded':String(a.noteOpen),
       onclick:function(){ a.noteOpen=!a.noteOpen; save(); rerender(a.noteOpen?'note-'+q.id:'note-toggle'); }},
@@ -740,6 +797,7 @@ function renderQuestion(q){
     w.append(nb);
   }
 
+  var rl=recLine(q); if(rl) w.append(rl);
   var mb=moreBlock(q); if(mb) w.append(mb);
   main.append(w);
 
@@ -750,6 +808,15 @@ function renderQuestion(q){
   foot.hidden=false;
 }
 
+/* One tab stop per radio group: the picked option, or the first one. The arrow keys move inside it (see keyboard). */
+function rove(){
+  [].slice.call(document.querySelectorAll('[role="radiogroup"]')).forEach(function(g){
+    var radios=[].slice.call(g.querySelectorAll('[role="radio"]'));
+    var on=radios.filter(function(b){return b.getAttribute('aria-checked')==='true';})[0]||radios[0];
+    radios.forEach(function(b){ b.tabIndex=b===on?0:-1; });
+  });
+}
+
 function renderWelcome(){
   var total=order.length, R=W.rounds.length;
   var any=Object.keys(S.ans).some(function(k){ var q=qById[k]; return q && status(q)!=='none'; });
@@ -758,7 +825,7 @@ function renderWelcome(){
   if(W.origin==='claude-asks') w.append(h('p',{class:'banner','data-testid':'claude-asks',text:'Claude asks: '+W.because}));
   if(W.subtitle) w.append(h('p',{class:'muted',text:W.subtitle}));
   w.append(h('p',{text:W.purposeLine||''}));
-  w.append(h('p',{class:'muted',text:(W.build||'')+(W.build?'. ':'')+total+' questions in '+R+(R===1?' round':' rounds')+', about '+W.minutes+' minutes.'}));
+  w.append(h('p',{class:'muted',text:(W.build||'')+(W.build?'. ':'')+total+(total===1?' question':' questions')+(R>1?' in '+R+' rounds':'')+', about '+W.minutes+' minutes.'}));
   if(W.steps&&W.steps.length){ w.append(h('h2',{text:'How it works'})); w.append(h('ol',{class:'steps'}, W.steps.map(function(t){return h('li',{text:t});}))); }
   if(W.glossary&&W.glossary.length){ var gd=h('details',{class:'more','data-k':'gloss'}); gd.append(h('summary',{text:'Words used here'})); gd.append(h('dl',{class:'gloss'}, W.glossary.map(function(g){return [h('dt',{text:g[0]}),h('dd',{text:g[1]})];}).reduce(function(a,b){return a.concat(b);},[]))); w.append(gd); }
   w.append(h('p',{class:'muted','data-testid':'ids',text:W.coverLine||''}));
@@ -779,33 +846,34 @@ function renderWelcome(){
 }
 
 function renderBreak(){
-  var r=W.rounds[S.ri], nr=W.rounds[S.ri+1];
-  var qs=(r.questionIds||[]).map(function(id){return qById[id];}).filter(Boolean);
+  var asked=function(x){ return (x.questionIds||[]).map(function(id){return qById[id];}).filter(function(q){return q&&applies(q);}); };
+  var r=W.rounds[S.ri], nr=W.rounds.slice(S.ri+1).filter(function(x){return asked(x).length;})[0];
+  var qs=asked(r);
   var done=qs.filter(isDone).length;
-  var un=qs.filter(function(q){return !isDone(q) && status(q)!=='notsure';});
+  var un=qs.filter(function(q){return !settled(q);});
   var ns=qs.filter(function(q){return status(q)==='notsure';});
   var w=h('div',{});
   w.append(h('h1',{text:'Round '+(S.ri+1)+' done: '+r.title,tabindex:'-1'}));
   w.append(h('p',{text:done+' of '+qs.length+' answered in this round.'}));
   if(un.length||ns.length){
-    var pl=h('div',{class:'panel danger problems'});
+    var pl=h('div',{class:'panel amber problems'});
     if(un.length){
       pl.append(h('p',{class:'bad',text:'Not answered:'}));
       pl.append(h('ul',{}, un.map(function(q){
-        return h('li',{}, h('button',{type:'button',class:'btn text','data-testid':'jump-'+q.id,onclick:function(){go('q',{qi:qIndex(q.id),review:false});}},'Question '+(qIndex(q.id)+1)+': '+q.title));
+        return h('li',{}, h('button',{type:'button',class:'btn text','data-testid':'jump-'+q.id,onclick:function(){go('q',{qi:qIndex(q.id),review:false});}},'Question '+num(q.id)+': '+q.title));
       })));
     }
     if(ns.length){
-      pl.append(h('p',{class:'warn',text:'Marked not sure: '+ns.map(function(q){return 'Question '+(qIndex(q.id)+1);}).join(', ')}));
+      pl.append(h('p',{class:'warn',text:'Marked not sure: '+ns.map(function(q){return 'Question '+num(q.id);}).join(', ')}));
     }
     w.append(pl);
   }
   w.append(h('h2',{text:nr?'Next round: '+nr.title:'That was the last round'}));
   w.append(h('p',{class:'muted',text:nr?(nr.intro||''):'Review all answers next.'}));
   w.append(h('div',{class:'actions'},
-    h('button',{type:'button',class:'btn primary','data-testid':'next',onclick:function(){ nr? go('q',{qi:qIndex(nr.questionIds.filter(function(id){return qById[id];})[0]||order[0].id),review:false}) : go('review',{review:false}); }}, nr?'Continue':'Review answers'),
+    h('button',{type:'button',class:'btn primary','data-testid':'next',onclick:function(){ nr? go('q',{qi:qIndex(asked(nr)[0].id),review:false}) : go('review',{review:false}); }}, nr?'Continue':'Review answers'),
     h('button',{type:'button',class:'btn secondary','data-testid':'back',onclick:function(){
-      var last=qs[qs.length-1]; go('q',{qi:qIndex(last.id),review:false});
+      var last=qs[qs.length-1]; go('q',{qi:last?qIndex(last.id):S.qi,review:false});
     }},'Back'),
     h('button',{type:'button',class:'btn text','data-testid':'review-now',onclick:function(){go('review',{review:false});}},'Review everything now')
   ));
@@ -816,14 +884,17 @@ function renderReview(){
   var w=h('div',{});
   w.append(h('h1',{text:'Review your answers',tabindex:'-1',class:'wide'}));
   var un=order.filter(function(o){var s=status(qById[o.id]); return s==='none'||s==='partial';}).length;
-  var ns=order.filter(function(o){return status(qById[o.id])==='notsure';}).length;
+  var many=function(st){ return order.filter(function(o){return status(qById[o.id])===st;}).length; };
+  var ns=many('notsure'), lt=many('later'), rc=many('recheck');
   var cf=conflicts();
-  var pr=h('div',{class:'panel problems '+((un||cf.length)?'danger':(ns?'amber':'accent')),'data-testid':'problems',role:'status'});
-  if(!un&&!ns&&!cf.length) pr.append(h('p',{text:'No problems found. Every question has an answer.'}));
+  var pr=h('div',{class:'panel problems '+(cf.length?'danger':((rc||un||ns)?'amber':'accent')),'data-testid':'problems',role:'status'});
+  if(!un&&!ns&&!lt&&!rc&&!cf.length) pr.append(h('p',{text:'No problems found. Every question has an answer.'}));
   else{
     var ul=h('ul',{});
-    if(un) ul.append(h('li',{class:'bad',text:un+' not answered'}));
+    if(rc) ul.append(h('li',{class:'warn',text:rc+' to check again, because an earlier answer changed'}));
+    if(un) ul.append(h('li',{class:'warn',text:un+' not answered'}));
     if(ns) ul.append(h('li',{class:'warn',text:ns+' marked not sure'}));
+    if(lt) ul.append(h('li',{text:lt+' to decide later'}));
     cf.forEach(function(n){ ul.append(h('li',{class:'bad',text:'Conflict: '+n})); });
     pr.append(ul);
   }
@@ -831,14 +902,13 @@ function renderReview(){
   W.rounds.forEach(function(r,ri){
     var qs=(r.questionIds||[]).filter(function(id){return qById[id];});
     if(!qs.length) return;
-    w.append(h('h2',{text:'Round '+(ri+1)+': '+r.title}));
+    w.append(h('h2',{text:(W.rounds.length>1?'Round '+(ri+1)+': ':'')+r.title}));
     var rows=h('div',{class:'rows'});
     qs.forEach(function(id){
-      var q=qById[id], i=qIndex(id), st=status(q), a=A(q);
-      rows.append(h('button',{type:'button',class:'row','data-testid':'review-row-'+id,
-        'aria-label':'Question '+(i+1)+': '+q.title+'. '+CHIP[st]+'. Edit.',
+      var q=qById[id], i=qIndex(id), st=status(q), a=A(q), no=num(id);
+      rows.append(h('button',{type:'button',class:'row',disabled:st==='skipped','data-testid':'review-row-'+id,
         onclick:function(){ go('q',{qi:i,review:true}); }},
-        h('span',{class:'n',text:String(i+1)}),
+        h('span',{class:'n',text:no?String(no):''}),
         h('span',{class:'rt'}, h('span',{class:'t',style:'display:block',text:q.title}), h('span',{class:'a',text:summary(q)}), a.note.trim()?h('p',{class:'note',text:a.note.trim()}):null),
         h('span',{class:'chip2 '+st,text:CHIP[st]})));
     });
@@ -853,9 +923,10 @@ function renderReview(){
 
 /* ---------- answers object (saved or downloaded) ---------- */
 function answerFor(q){
-  var a=A(q), st=status(q), sel=[], per={}, exc={}, out={}, c;
+  var a=A(q), st=status(q), sel=[], per={}, exc={}, out={}, c, open=st==='skipped'||st==='recheck';
   lines(q).forEach(function(p){ out[p[0]]=p[1]; });
-  if(a.mode==='choice' && q.kind==='perItem'){
+  if(open){ /* nothing picked counts */ }
+  else if(a.mode==='choice' && q.kind==='perItem'){
     items(q).forEach(function(it){ if(choiceById(q,a.per[it.id])) per[it.id]=a.per[it.id]; });
   }else if(a.mode==='choice'){
     sel=a.sel.filter(function(id){return choiceById(q,id);});
@@ -863,8 +934,8 @@ function answerFor(q){
     if(q.kind==='bulk' && c && c.bulk==='except') items(q).forEach(function(it){ if(a.exc[it.id]) exc[it.id]=true; });
   }
   return {questionId:q.id, ids:qIds(q),
-    status:st==='answered'?'answered':st==='custom'?'custom':st==='notsure'?'not-sure':'unanswered',
-    selected:sel, perItem:per, exceptions:exc, custom:st==='custom'?a.ctext.trim():'', note:a.note.trim(), out:out};
+    status:st==='answered'?'answered':st==='custom'?'custom':({notsure:'not-sure',later:'later',skipped:'not-asked',recheck:'check-again'})[st]||'unanswered',
+    selected:sel, perItem:per, exceptions:exc, custom:st==='custom'?a.ctext.trim():'', note:st==='skipped'?'':a.note.trim(), out:out};
 }
 function getAnswers(){
   return {schema:1, item:W.item||null, roundId:W.roundId||null, revision:W.revision||null,
@@ -914,10 +985,12 @@ function renderFinal(){
   var pairs=idPairs();
   var unIds=pairs.filter(function(p){return /^NOT ANSWERED/.test(p[1]);}).length;
   var cf=conflicts();
-  if(unIds||cf.length){
-    var wp=h('div',{class:'panel danger problems','data-testid':'warning',role:'alert'});
+  var again=pairs.filter(function(p){return /^CHECK AGAIN/.test(p[1]);}).length;
+  if(unIds||again||cf.length){
+    var wp=h('div',{class:'panel '+(cf.length?'danger':'amber')+' problems','data-testid':'warning',role:'alert'});
     var ul=h('ul',{});
-    if(unIds) ul.append(h('li',{class:'bad',text:plural(unIds,'item')+' not answered (printed as not approved).'}));
+    if(again) ul.append(h('li',{class:'warn',text:plural(again,'item')+' to check again, because an earlier answer changed (printed as not approved).'}));
+    if(unIds) ul.append(h('li',{class:'warn',text:plural(unIds,'item')+' not answered (printed as not approved).'}));
     cf.forEach(function(n){ ul.append(h('li',{class:'bad',text:'Conflict: '+n})); });
     wp.append(h('p',{text:'Check before you send. You can still copy.'}), ul);
     w.append(wp);
@@ -933,9 +1006,9 @@ function renderFinal(){
     h('button',{type:'button',class:'btn secondary','data-testid':'save',onclick:function(){ saveAnswers(saved); }},'Save answers'),
     live));
   w.append(saved);
-  var rem=W.rounds.filter(function(r){ return (r.questionIds||[]).some(function(id){return qById[id]&&!isDone(qById[id]);}); });
+  var rem=W.rounds.filter(function(r){ return (r.questionIds||[]).some(function(id){return qById[id]&&applies(qById[id])&&!isDone(qById[id]);}); });
   w.append(h('p',{class:'muted',style:'margin-top:16px','data-testid':'remaining',
-    text:rem.length?('Rounds still with unanswered questions: '+rem.map(function(r){return r.title;}).join(', ')):('Remaining rounds: none. All '+W.rounds.length+' rounds are answered.')}));
+    text:rem.length?('Still open: '+rem.map(function(r){return r.title;}).join(', ')):'Every question has an answer.'}));
   w.append(h('div',{class:'actions'},
     h('button',{type:'button',class:'btn secondary','data-testid':'edit-answers',onclick:function(){go('review',{review:false});}},'Edit answers')));
   main.append(w);
@@ -947,7 +1020,7 @@ function render(fade){
   main.classList.remove('fade'); void main.offsetWidth;
   if(fade) main.classList.add('fade');
   var s=S.screen;
-  if(s==='q' && order.length) renderQuestion(curQ());
+  if(s==='q' && order.length){ renderQuestion(curQ()); rove(); }
   else if(s==='break') renderBreak();
   else if(s==='review') renderReview();
   else if(s==='final') renderFinal();
@@ -968,12 +1041,19 @@ document.addEventListener('keydown',function(e){
   var t=e.target;
   if(t && /^(TEXTAREA|INPUT|SELECT)$/.test(t.tagName)) return;
   if(e.ctrlKey||e.metaKey||e.altKey||S.screen!=='q') return;
+  var group=t&&t.getAttribute&&t.getAttribute('role')==='radio'&&t.closest('[role="radiogroup"]');
+  if(group && /^Arrow/.test(e.key)){ /* inside a radio group the arrows move between options and pick nothing */
+    var radios=[].slice.call(group.querySelectorAll('[role="radio"]')), by=/Down|Right/.test(e.key)?1:-1;
+    var to=radios[(radios.indexOf(t)+by+radios.length)%radios.length];
+    e.preventDefault(); radios.forEach(function(b){ b.tabIndex=b===to?0:-1; }); to.focus();
+    return;
+  }
   var q=curQ();
   if(e.key==='ArrowRight'){ e.preventDefault(); next(); }
   else if(e.key==='ArrowLeft'){ e.preventDefault(); back(); }
   else if(/^[1-9]$/.test(e.key) && q.kind!=='perItem'){
     var c=(q.choices||[])[+e.key-1];
-    if(c){ pick(q,c); rerender('choice-'+c.id); }
+    if(c){ pick(q,c); rerender(); document.getElementById('qtitle').focus({preventScroll:true}); } /* so the right arrow goes on to the next question */
   }
 });
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "answers.schema.json",
   "title": "Decision round answers",
-  "description": "Produced by the page (Save answers) or decisions.mjs from-chat. lib/answers.mjs also checks it against the stored round. Unanswered and not-sure are never approvals.",
+  "description": "Produced by the page (Save answers) or decisions.mjs from-chat. lib/answers.mjs also checks it against the stored round. Only a chosen option can be an approval.",
   "type": "object",
   "required": ["schema", "item", "roundId", "revision", "submittedAt", "buildId", "answers", "block"],
   "additionalProperties": false,
@@ -24,13 +24,13 @@
       "properties": {
         "questionId": { "type": "string" },
         "ids": { "type": "array", "items": { "type": "string" }, "description": "Output ids of the question." },
-        "status": { "enum": ["answered", "custom", "not-sure", "unanswered"] },
+        "status": { "enum": ["answered", "custom", "not-sure", "unanswered", "later", "not-asked", "check-again"] },
         "selected": { "type": "array", "items": { "type": "string" }, "description": "Choice ids (single/multi/bulk)." },
         "perItem": { "type": "object", "additionalProperties": { "type": "string" }, "description": "itemId -> choice id (perItem)." },
         "exceptions": { "type": "object", "additionalProperties": { "const": true }, "description": "bulk 'except': items needing discussion." },
         "custom": { "type": "string", "description": "Required (non-empty) when status is custom." },
         "note": { "type": "string" },
-        "out": { "type": "object", "additionalProperties": { "type": "string" }, "description": "output id -> text emitted; NOT ANSWERED (not approved) / NOT SURE ... for unanswered / not-sure." }
+        "out": { "type": "object", "additionalProperties": { "type": "string" }, "description": "output id -> text emitted; a fixed text that never starts with APPROVE for every status but answered and custom." }
       }
     }
   }
