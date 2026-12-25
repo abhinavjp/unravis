@@ -2,6 +2,61 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.103",
+      "date": "2026-12-24",
+      "headline": "Slow cache commands now show up",
+      "highlights": [
+        {
+          "label": "Recorder",
+          "text": "Slow commands from a Garnet cache server now appear in the recorded events. Memory counters counted in megabytes are no longer labelled as bytes."
+        },
+        {
+          "label": "SQL Server",
+          "text": "Six new checks you can tick: processor split, backup age, last consistency check, damaged pages, and running and failed Agent jobs."
+        },
+        {
+          "label": "Check this PC",
+          "text": "Check this PC now lists what this PC records."
+        },
+        {
+          "label": "SQL Server",
+          "text": "An off-by-default setting records the slowest query plans from Query Store as numbers and fingerprints, never query text."
+        }
+      ],
+      "changes": [
+        "Live check of the parity items; fix Redis slow command times and the unit of MBytes counters",
+        "no-factory: two small defect fixes found during a live check of existing items",
+        "What's new note for the two recorder fixes",
+        "factory: sync gates for bl1067-happened",
+        "docs: live-check the audit parity items on a real source (nothing ticked)",
+        "fix: mark command line audit answers as untrusted text; record the live audit checks",
+        "factory: start parity-live-check-vpn",
+        "docs: keep the live-check notes from reading as tool names",
+        "factory: sync gates for parity-live-check-vpn",
+        "What happened: say the status chips, the undrawn events and the recorded span; ask only for the lines the views read",
+        "Hold the cut answer to the same sentences, cover an unread group, and keep the drawn-more line with the event times",
+        "BL-115, BL-116: Test names one Go file",
+        "Sandbox worker: allow up to 128 tools (the merged tool list has 65)",
+        "factory: start live-tick-batch",
+        "factory: sync gates for live-tick-batch",
+        "pre-push text outline reads PREPUSH_PR_BODY_FILE, so a Matrix: unchanged line answers R3 before the push as it does in CI",
+        "WIN-1223-1: mask every user's profile folder when logs are read",
+        "WIN-1223-1: keep the next path found when a name has no separator after it",
+        "factory: start project-thread-pigvvz",
+        "fix(fidelity): count only visible folds when replaying a control; order the new disk checks as the app does",
+        "fix(picker): say the new multi-reading checks come from one query, as the approved screen does",
+        "factory: sync gates for local-heavy-slot",
+        "Roll rc.103 scope forward: 100 unfinished item(s) to rc.104",
+        "Hourly report: read the CI time limits from the commit when the factory's work tree has no .github folder (BL-1309)",
+        "test: BBMX-2bo's list patch ignores a read still in flight when the test ends",
+        "fix(querystore): rank plans by longest run, keep a slow database list from eating the first read, reconnect cleanly after a list timeout",
+        "docs: What's new note for the Query Store reader",
+        "lint: a service stop during a Query Store read is not an error",
+        "lint: test file reads in temp dirs",
+        "gofmt the live test"
+      ]
+    },
+    {
       "version": "0.1.0-rc.102",
       "date": "2026-12-24",
       "headline": "Plain names for web site and .NET charts",
