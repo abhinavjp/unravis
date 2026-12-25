@@ -60,6 +60,18 @@
    "on": "2026-12-23",
    "where": "owner development PC, recorder rc.99",
    "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5583 samples, 9 figures read back"
+  },
+  {
+   "id": "group:httpErr",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: 4391 rows"
+  },
+  {
+   "id": "group:services",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: 4391 rows"
   }
  ],
  "blocked": [
@@ -528,6 +540,62 @@
    "on": "2026-12-23",
    "where": "container: Redis 7.0.15 binary, recorder group and store in a test, listener check bypassed",
    "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 37 figures read back by blackbox inspect"
+  }
+ ],
+ "charts": [
+  {
+   "id": "group:diskCpu",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:http",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:httpErr",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:services",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:tcp",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:proc10",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:procIO",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:memPressure",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:events",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
   }
  ]
 }
