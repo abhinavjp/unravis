@@ -11,12 +11,14 @@ import (
 // tracker of services_model.go. The rules (REQ-004, REQ-005, REQ-006, REQ-008):
 //
 //   - The service manager is opened with the right to connect and to list names, nothing else, once when the group
-//     starts; the handle is kept between rounds and closed with the group. After a service manager error it is given
-//     up and opened again on the next round.
-//   - The installed names are listed (names only) when the group starts, again on the round after a status read
-//     answered "service does not exist", and about every 30 minutes. A normal round never lists all services.
-//   - One status read per watched service per round, each with the right to read its status only. Nothing else about
-//     a service (its settings, path, account or command line) is ever asked for.
+//     starts; the handle is kept between rounds and closed with the group. When the service manager is lost (the
+//     handle is invalid or the call to it failed) the handle is given up and opened again on the next round.
+//   - The installed names are listed (names only) when the group starts, again on the round after a status read of a
+//     listed service answered "service does not exist" or a status read of a removed one answered again, and about
+//     every 30 minutes. A normal round never lists all services.
+//   - One status read per watched service per round, each with the right to read its status only; a service seen
+//     earlier in this run and now gone is read too, so it shows the round it comes back. Nothing else about a service
+//     (its settings, path, account or command line) is ever asked for.
 //   - A read that is refused or fails names the service in "unreadable" for that round; it is never a stopped row.
 
 func init() { RegisterGroup("services", true, newServicesGroup) }
@@ -55,10 +57,32 @@ var (
 	errServiceAbsent = errors.New("blackbox: the service does not exist")
 	// errServiceDenied: reading the service's status was refused.
 	errServiceDenied = errors.New("blackbox: access to the service was refused")
+	// errServiceManagerLost: the service manager handle no longer answers (serviceManagerLostCode); the handle is given
+	// up and opened again the next round.
+	errServiceManagerLost = errors.New("blackbox: the service manager stopped answering")
 )
 
+// The Windows error numbers (winerror.h) that mean the handle on the service manager is lost, not that one service
+// could not be read. services_windows.go fails to build if they ever differ from golang.org/x/sys/windows.
+const (
+	winErrorInvalidHandle      uintptr = 6    // ERROR_INVALID_HANDLE
+	winRPCServerUnavailable    uintptr = 1722 // RPC_S_SERVER_UNAVAILABLE
+	winRPCCallFailed           uintptr = 1726 // RPC_S_CALL_FAILED
+	winRPCCallFailedNotStarted uintptr = 1727 // RPC_S_CALL_FAILED_DNE
+)
+
+// serviceManagerLostCode reports whether a Windows error number from a status read means the service manager is lost.
+func serviceManagerLostCode(code uintptr) bool {
+	switch code {
+	case winErrorInvalidHandle, winRPCServerUnavailable, winRPCCallFailed, winRPCCallFailedNotStarted:
+		return true
+	}
+	return false
+}
+
 // serviceManager is an open handle on the service manager. Status answers errServiceAbsent or errServiceDenied for
-// those two cases; any other error is a service manager error.
+// those two cases and an error wrapping errServiceManagerLost when the handle is lost; any other error makes only that
+// service unreadable for the round.
 type serviceManager interface {
 	// Names lists the installed service names, names only.
 	Names() ([]string, error)
@@ -256,10 +280,8 @@ func (g *servicesGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	readings := g.readings[:0]
 	for i, name := range g.watch.kept {
-		r := serviceReading{Name: name, OwnerAdded: g.watch.owner[i], Read: serviceReadAbsent}
-		if g.watch.listed[i] {
-			r.Read = g.read(&r, g.watch.keys[i])
-		}
+		r := serviceReading{Name: name, OwnerAdded: g.watch.owner[i]}
+		r.Read = g.read(&r, g.watch.keys[i], g.watch.listed[i])
 		readings = append(readings, r)
 	}
 	for _, n := range g.watch.notFound {
@@ -272,9 +294,11 @@ func (g *servicesGroup) Collect(now time.Time, _ float64) (any, error) {
 	return nil, nil
 }
 
-// read asks for one service's status and fills r. After a service manager error the handle is given up, and every
-// service still to read this round is unreadable.
-func (g *servicesGroup) read(r *serviceReading, key string) serviceReadKind {
+// read asks for one service's status and fills r. listed is false for a service seen earlier in this run that the
+// last listing no longer named: "does not exist" is then the answer already known and lists nothing, and a status
+// means it is back, so the next round lists again. After the service manager is lost the handle is given up, and
+// every service still to read this round is unreadable; any other failed read makes only this service unreadable.
+func (g *servicesGroup) read(r *serviceReading, key string, listed bool) serviceReadKind {
 	if g.mgr == nil {
 		return serviceReadUnreadable
 	}
@@ -285,14 +309,19 @@ func (g *servicesGroup) read(r *serviceReading, key string) serviceReadKind {
 		if _, ok := g.known[key]; !ok {
 			g.known[key] = r.Name
 		}
+		if !listed {
+			g.relist = true
+		}
 		return serviceReadOK
 	case errors.Is(err, errServiceAbsent):
-		g.relist = true
+		if listed {
+			g.relist = true
+		}
 		return serviceReadAbsent
-	case errors.Is(err, errServiceDenied):
-		return serviceReadUnreadable
-	default:
+	case errors.Is(err, errServiceManagerLost):
 		g.drop()
+		return serviceReadUnreadable
+	default: // refused, or failed for this service only
 		return serviceReadUnreadable
 	}
 }

@@ -97,6 +97,30 @@ every-sample listing and are now used by nothing; the packet says not to edit th
 lint runs on Linux). `serviceRow` and `errServicesUnread`, which that file needs, moved to `services_windows.go`.
 
 Scope check (Eval 9) lists files outside the packet's list: `services_group.go` (renamed), `services_model.go`,
-`LOAD-NOT-DURATION.md`, `collection-matrix.json`, `docs/BACKLOG.md`, this file and `state.json` (brief-required).
+`LOAD-NOT-DURATION.md`, `collection-matrix.json`, `docs/BACKLOG.md`, this file and `state.json` (brief-required), and
+`services_windows_test.go` (review fix: the Windows reader's own test, Windows only).
 
 Not proven: nothing ran on Windows. P-03 measures the Windows round.
+
+### P-02 review findings (2026-12-25)
+
+- A watched service seen earlier in this run and missing from the last listing is now read every round (still one
+  read per watched service). "Does not exist" for it lists nothing more; a status for it means it is back, so it shows
+  the next round with its state and the round after lists the names again. Before, it stayed "not installed" (state 0)
+  until the 30-minute listing. Test: `TestBL1008ServicesGroupReinstalledShowsNextRound`; the read count in
+  `TestServicesGroupOneQueryPerService` now includes the removed service.
+- Only a lost service manager gives the handle up: `ERROR_INVALID_HANDLE` (6), `RPC_S_SERVER_UNAVAILABLE` (1722),
+  `RPC_S_CALL_FAILED` (1726), `RPC_S_CALL_FAILED_DNE` (1727) from `OpenService` or `QueryServiceStatusEx`
+  (`serviceReadErr`, `services_windows.go`; numbers in `services.go`, checked against x/sys/windows at build time). Any
+  other failure makes only that service unreadable. Tests: `TestBL1008ServicesGroupOtherReadErrorKeepsHandle`,
+  `TestBL1008ServiceManagerLostCodes`.
+- A name Windows cannot take (UTF-16 conversion fails) is unreadable, not "does not exist" (which would list every
+  round). Test: `TestBL1008ServicesStatusBadNameIsUnreadable` (Windows only; built with `GOOS=windows go test -c`, not run).
+- `SafeServiceName` exported (`services_model.go`) so `internal/server` can use the rule instead of a copy.
+
+Follow-ups (outside this packet's write scope, need a backlog item):
+- `osServiceRows` in `resolve_map_windows.go` (~192) is dead code: nothing calls it since this packet, and its comment
+  ("the Windows reader of the services group") is wrong. Remove it with `serviceListed` and the name cache, and move
+  `serviceRow`/`errServicesUnread` back if still needed.
+- `TestServicesGroupAskedRightsAreLeast` proves only what the fake receives; that the real reader asks Windows for those
+  rights is proven only once P-03 runs on Windows.

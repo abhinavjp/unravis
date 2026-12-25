@@ -93,6 +93,11 @@ func ServiceStateWord(state uint8) string {
 	return ""
 }
 
+// SafeServiceName reports whether name passes the recorder's safe-name rule for Windows service names (REQ-003, D-5):
+// 1 to 64 characters, each an ASCII letter or digit or one of _ . $ - #. Other packages (the server's settings and
+// read doors) use it so the rule has one home.
+func SafeServiceName(name string) bool { return safeServiceName(name) }
+
 // safeServiceName is the safe-name rule (REQ-003, D-5): 1 to 64 characters, each an ASCII letter or digit or one of
 // _ . $ - #. Only names that pass it are ever written into a sample.
 func safeServiceName(name string) bool {

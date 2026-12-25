@@ -3,6 +3,7 @@ package blackbox
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"sync"
@@ -334,8 +335,8 @@ func TestServicesGroupOneQueryPerService(t *testing.T) {
 	if lists != 3 {
 		t.Fatalf("after a service was removed: %d listings, want 3", lists)
 	}
-	// Round 3 read three services; rounds 4 and 5 read the two still installed (WAS is a state-0 row with no read).
-	if want := 3*rounds + 3 + 3 + 3 + 2 + 2; queries != want {
+	// Rounds 3 to 5 read all three: WAS, removed, is still read each round (a state-0 row), and lists nothing more.
+	if want := 3*rounds + 3 + 3 + 3 + 3 + 3; queries != want {
 		t.Fatalf("%d status reads, want %d", queries, want)
 	}
 	if r := serviceRowOf(collectBlock(t, g, svcRound(6).Add(later)), "WAS"); r == nil || r.State != ServiceNotInstalled {
@@ -352,7 +353,7 @@ func TestServicesGroupReopensAfterSCMError(t *testing.T) {
 	collectBlock(t, g, svcRound(1))
 
 	// A service manager error on one read: that service is unreadable this round, and the handle is given up.
-	f.setErr("W3SVC", errors.New("fake: the handle is invalid"))
+	f.setErr("W3SVC", fmt.Errorf("fake: the handle is invalid: %w", errServiceManagerLost))
 	b := collectBlock(t, g, svcRound(2))
 	if !slices.Equal(b.Unreadable, []string{"W3SVC"}) || serviceRowOf(b, "W3SVC") != nil {
 		t.Fatalf("after a manager error: %+v", b)
@@ -369,7 +370,7 @@ func TestServicesGroupReopensAfterSCMError(t *testing.T) {
 	}
 
 	// The manager cannot be opened at all: the whole group is a missing reading, and the next round tries again.
-	f.setErr("W3SVC", errors.New("fake: the handle is invalid"))
+	f.setErr("W3SVC", fmt.Errorf("fake: the handle is invalid: %w", errServiceManagerLost))
 	collectBlock(t, g, svcRound(4)) // gives the handle up
 	f.setErr("W3SVC", nil)
 	f.setOpenErr(errors.New("fake: the service manager is not answering"))
@@ -564,5 +565,115 @@ func TestServicesWatchReportMatchesCollect(t *testing.T) {
 	openServiceManager = func(uint32) (serviceManager, error) { return nil, errServicesNotHere }
 	if _, _, _, ok := ServicesWatchReport(cfg); ok {
 		t.Fatal("report ok on a system with no service manager")
+	}
+}
+
+// BL-1008 review: a watched service that was removed and comes back is read again the next round, not left at
+// "not installed" until the 30-minute listing. A removed service that stays gone is read each round and lists nothing
+// more.
+func TestBL1008ServicesGroupReinstalledShowsNextRound(t *testing.T) {
+	f := newFakeSCM()
+	f.install("W3SVC", running(10))
+	f.install("MSSQLSERVER", running(20))
+	useFakeSCM(t, f)
+	g := newTestServicesGroup(t, Config{})
+	collectBlock(t, g, svcRound(1))
+
+	f.remove("W3SVC")
+	for i := 2; i <= 5; i++ { // round 2 answers "does not exist", round 3 lists again, rounds 4 and 5 are normal
+		if r := serviceRowOf(collectBlock(t, g, svcRound(i)), "W3SVC"); r == nil || r.State != ServiceNotInstalled {
+			t.Fatalf("round %d, removed: %+v", i, r)
+		}
+	}
+	lists, queries, _, _ := f.counts()
+	if lists != 2 {
+		t.Fatalf("%d listings while the service stays removed, want 2 (the start and one after \"does not exist\")", lists)
+	}
+	if want := 2 * 5; queries != want {
+		t.Fatalf("%d status reads, want %d (each watched service once a round, the removed one too)", queries, want)
+	}
+
+	f.install("W3SVC", running(77))
+	r := serviceRowOf(collectBlock(t, g, svcRound(6)), "W3SVC")
+	if r == nil || r.State != ServiceRunning || r.ChangedAt == nil || !r.ChangedAt.Equal(svcRound(6)) {
+		t.Fatalf("the round after it came back: %+v; want running, changed this round", r)
+	}
+	// The read that found it again makes the next round list once, and then it is a listed service as before.
+	collectBlock(t, g, svcRound(7))
+	collectBlock(t, g, svcRound(8))
+	if lists, _, _, _ := f.counts(); lists != 3 {
+		t.Fatalf("%d listings after it came back, want 3", lists)
+	}
+	if r := serviceRowOf(collectBlock(t, g, svcRound(9)), "W3SVC"); r == nil || r.State != ServiceRunning {
+		t.Fatalf("later round: %+v", r)
+	}
+}
+
+// BL-1008 review: a status read that fails for any reason other than a lost service manager makes only that service
+// unreadable; the handle is kept and the other services are read.
+func TestBL1008ServicesGroupOtherReadErrorKeepsHandle(t *testing.T) {
+	f := newFakeSCM()
+	f.install("W3SVC", running(10))
+	f.install("WAS", running(10))
+	f.install("MSSQLSERVER", running(20))
+	useFakeSCM(t, f)
+	g := newTestServicesGroup(t, Config{})
+	collectBlock(t, g, svcRound(1))
+
+	f.setErr("MSSQLSERVER", errors.New("fake: the service did not answer in time"))
+	b := collectBlock(t, g, svcRound(2))
+	if !slices.Equal(b.Unreadable, []string{"MSSQLSERVER"}) || !slices.Equal(rowNames(b), []string{"W3SVC", "WAS"}) {
+		t.Fatalf("one failed read: %+v; want only that service unreadable", b)
+	}
+	if _, _, open, closed := f.counts(); open != 1 || closed != 0 {
+		t.Fatalf("handle after a failed read: %d open, %d closed; want it kept", open, closed)
+	}
+	f.setErr("MSSQLSERVER", nil)
+	collectBlock(t, g, svcRound(3))
+	if opens, _ := f.rights(); len(opens) != 1 {
+		t.Fatalf("%d opens, want 1: a failed read of one service does not reopen the manager", len(opens))
+	}
+
+	// A lost service manager (Windows' invalid-handle or RPC failure) gives the handle up.
+	f.setErr("MSSQLSERVER", fmt.Errorf("fake: %w", errServiceManagerLost))
+	b = collectBlock(t, g, svcRound(4))
+	if !slices.Equal(b.Unreadable, []string{"MSSQLSERVER", "W3SVC", "WAS"}) {
+		t.Fatalf("after a lost manager: %+v; want every service still to read unreadable", b)
+	}
+	if _, _, open, closed := f.counts(); open != 0 || closed != 1 {
+		t.Fatalf("handle after a lost manager: %d open, %d closed; want it given up", open, closed)
+	}
+}
+
+// BL-1008 review: only the invalid-handle and RPC failure numbers mean the service manager is lost.
+func TestBL1008ServiceManagerLostCodes(t *testing.T) {
+	for _, c := range []struct {
+		code uintptr
+		lost bool
+	}{
+		{6, true},     // ERROR_INVALID_HANDLE
+		{1722, true},  // RPC_S_SERVER_UNAVAILABLE
+		{1726, true},  // RPC_S_CALL_FAILED
+		{1727, true},  // RPC_S_CALL_FAILED_DNE
+		{5, false},    // ERROR_ACCESS_DENIED
+		{1060, false}, // ERROR_SERVICE_DOES_NOT_EXIST
+		{1053, false}, // ERROR_SERVICE_REQUEST_TIMEOUT
+		{0, false},
+	} {
+		if got := serviceManagerLostCode(c.code); got != c.lost {
+			t.Errorf("serviceManagerLostCode(%d) = %v, want %v", c.code, got, c.lost)
+		}
+	}
+}
+
+// BL-1008 review: the exported safe-name rule is the one the recorder applies.
+func TestBL1008SafeServiceNameExported(t *testing.T) {
+	for _, name := range []string{"W3SVC", "MSSQL$PROD", "my-api_1.svc#2", "", strings.Repeat("a", 65), "bad name", "a/b"} {
+		if SafeServiceName(name) != safeServiceName(name) {
+			t.Errorf("SafeServiceName(%q) differs from the recorder's rule", name)
+		}
+	}
+	if !SafeServiceName("MSSQL$PROD") || SafeServiceName("bad name") {
+		t.Fatal("SafeServiceName answers the wrong way round")
 	}
 }
