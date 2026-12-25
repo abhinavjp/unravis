@@ -790,6 +790,14 @@ func (p *simPC) Remove(ctx context.Context, name string, deleteRecordings bool, 
 	return out, nil
 }
 
+// Bundle pretends to save the support bundle: the demo never runs the recorder, so the zip it names does not exist.
+func (p *simPC) Bundle(ctx context.Context) (blackbox.BundleOutcome, error) {
+	if err := p.enter(ctx, "bundle"); err != nil {
+		return blackbox.BundleOutcome{}, err
+	}
+	return blackbox.BundleOutcome{Path: `D:\UnravisBlackbox\snapshots\bundle-2h-0900.zip`, ZipBytes: 1_204_567, Files: 6}, nil
+}
+
 func (p *simPC) Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error) {
 	if err := p.enter(ctx, "snapshot"); err != nil {
 		return blackbox.SnapshotOutcome{}, err
