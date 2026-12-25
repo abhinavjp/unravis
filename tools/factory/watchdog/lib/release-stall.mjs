@@ -185,6 +185,17 @@ export function rcPackets(packetsDir, jobsDir) {
   return out;
 }
 
+// BL-1388: is automation working on `version` in an attempt that began after it stopped? Two proofs, both newer than the stop:
+//   the rc slot is running now on a chosen develop commit (its status.json says so AND its task or lock proves it is alive), or
+//   an open rc packet for this version, frozen later, that no step has given up on.
+// Anything unreadable or undated is no proof, so the alert stays.
+export function rcRetriedSince({ rcslotDir, packetsDir, jobsDir, version, stoppedAt, slotRunning, now }) {
+  const newer = (value) => value !== null && value > stoppedAt && value <= now;
+  const status = rcslotDir ? readSlot(rcslotDir).status : null;
+  if (slotRunning && status?.outcome === 'running' && status.gSha && newer(time(status.at))) return true;
+  return openOf(rcPackets(packetsDir, jobsDir)).some((p) => p.version === version && p.status !== 'escalated' && newer(p.frozenAt));
+}
+
 const openOf = (packets) => packets.filter((p) => !p.completed && p.supersededAt === null && !p.stopped);
 
 export function readSlot(rcslotDir) {

@@ -57,10 +57,10 @@ function rig(t) {
     fs.writeFileSync(file, JSON.stringify({ pid, started: new Date(world.now - minutes * MIN).toISOString(), version: VERSION }));
     age(file, minutes);
   };
-  world.watch = async ({ act = true, at = world.now, env = {}, extra = {} } = {}) => {
+  world.watch = async ({ act = true, at = world.now, env = {}, extra = {}, rcslot = null } = {}) => {
     world.now = at;
     const paths = buildPaths(['--state-dir', dirs.state, '--claude-home', dirs.home, '--desktop-root', dirs.home, '--temp-root', dirs.home,
-      '--release-repo', dirs.repo, '--release-data', dirs.data, ...(act ? ['--act'] : [])], env, () => world.now);
+      '--release-repo', dirs.repo, '--release-data', dirs.data, ...(rcslot ? ['--rcslot-dir', rcslot] : []), ...(act ? ['--act'] : [])], env, () => world.now);
     return runWatchdog(paths, {
       lookupWindows: async () => ({ starts: world.starts, tasks: [] }),
       checkHub: async () => ({ status: 'ok', jobs: [], total: 0 }),
@@ -197,6 +197,64 @@ test('(d) done and withdrawn states do nothing; a stopped release is reported, n
   }
   assert.equal(world.executed.length, 1);
   assert.equal(fs.existsSync(path.join(world.data, 'no-auto-resume')), false);
+});
+
+// BL-1388: on 26 Dec the report said rc.106 waited for a person for an hour while the rc slot was already retrying it.
+test('(d2) a stopped rc is not raised while a newer attempt works on it, and is raised again when that attempt ends', async (t) => {
+  const world = rig(t);
+  const slot = path.join(world.state, 'rcslot');
+  fs.mkdirSync(slot, { recursive: true });
+  const iso = (minutes) => new Date(world.now - minutes * MIN).toISOString();
+  const slotSays = (fields) => fs.writeFileSync(path.join(slot, 'status.json'), JSON.stringify({ outcome: 'running', gSha: 'b'.repeat(40), at: iso(5), ...fields }));
+  const packet = (id, { frozen, version = VERSION, step = 'running', progress = {}, stop = false }) => {
+    const dir = path.join(world.state, 'packets', id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'packet.json'), JSON.stringify({ schema: 1, id, steps: [{ name: 'gates' }], rcCadence: { version, sha: 'b'.repeat(40), frozenAt: iso(frozen) } }));
+    fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify({ steps: { gates: { status: step } }, history: [], ...progress }));
+    if (stop) fs.writeFileSync(path.join(dir, 'stop'), '');
+  };
+  const clear = () => fs.rmSync(path.join(world.state, 'packets'), { recursive: true, force: true });
+  const raised = async (alive) => {
+    const result = await world.watch({ act: false, extra: { slotLockHeld: () => alive }, rcslot: slot });
+    return result.classifications.some((row) => row.class === 'release-needs-person' && row.id === `release:${VERSION}`);
+  };
+  world.writeState({ status: 'stopped', stage: '', reason: 'Scope marker check failed' }, 60);
+
+  assert.equal(await raised(false), true, 'nothing retries it');
+  slotSays({});
+  assert.equal(await raised(true), false, 'the slot is on a newer attempt');
+  assert.equal(await raised(false), true, 'status.json says running but the slot is dead');
+  slotSays({ at: iso(90) });
+  assert.equal(await raised(true), true, 'the slot run began before the stop: it is the attempt that failed');
+  slotSays({ gSha: '' });
+  assert.equal(await raised(true), true, 'the slot has not chosen a commit');
+  slotSays({ at: 'garbage' });
+  assert.equal(await raised(true), true, 'no usable time is no proof');
+  slotSays({ outcome: 'failed' });
+  assert.equal(await raised(true), true, 'the slot run ended without the release');
+
+  packet('rc-new', { frozen: 5 });
+  assert.equal(await raised(false), false, 'a newer packet works on it');
+  for (const [why, fields] of Object.entries({
+    'the packet gave up': { frozen: 5, step: 'escalated' },
+    'the packet is older than the stop': { frozen: 90 },
+    'the packet is for another version': { frozen: 5, version: '0.1.0-rc.97' },
+    'the packet was stopped': { frozen: 5, stop: true },
+    'the packet was superseded': { frozen: 5, progress: { supersededAt: iso(1) } },
+    'the packet is finished': { frozen: 5, progress: { completedAt: iso(1) } },
+    'the packet is dated in the future': { frozen: -60 },
+  })) {
+    clear();
+    packet('rc-new', fields);
+    assert.equal(await raised(false), true, why);
+  }
+  // An unfinished withdraw is never hidden, and neither is a stable release.
+  clear();
+  packet('rc-new', { frozen: 5 });
+  world.writeState({ status: 'withdraw-pending', stage: 'Feed' }, 100 * 60);
+  assert.equal(await raised(false), true, 'a withdraw that is not finished');
+  world.writeState({ version: '0.2.0', status: 'stopped' }, 60);
+  assert.equal(detectRelease({ dataDir: world.data, now: world.now, probes: { retried: () => true } }).rows.length, 1, 'a stable release');
 });
 
 test('(e) three failed resumes escalate, and there is no fourth attempt', async (t) => {
