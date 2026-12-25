@@ -4464,6 +4464,16 @@
     "markers": [
      "No SQL Server is installed on this PC"
     ]
+   },
+   {
+    "id": "BL-1353",
+    "title": "A nearly full drive keeps the recording history when deleting it cannot help",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc2fMfUg8ixA56TbYXE9RSdK",
+    "approvedWords": "Keep them, just pause",
+    "markers": [
+     "deleting old recordings would not free enough"
+    ]
    }
   ],
   "deferrals": [
