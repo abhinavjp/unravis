@@ -180,8 +180,9 @@ export function detectRelease({ dataDir, now, probes = {}, testScript = null }) 
   // Stopped by itself with a reason (Fail in Release.ps1): that is a decision for a person, not an interruption.
   if (status !== 'running' && !withdrawing) {
     if (Number.isFinite(at) && now - at > REPORT_STOPPED_FOR) return { rows: [], inProgress: false };
-    // A plain stop that a newer attempt already took over needs nobody now. When that attempt ends without this release, the row comes back.
-    if (status === 'stopped' && RC_VERSION.test(version) && Number.isFinite(at) && probes.retried?.({ version, stoppedAt: at })) return { rows: [], inProgress: false };
+    // A plain stop that a newer attempt already took over needs nobody now. `inProgress` keeps the episode (its age and counts), so the row
+    // comes back as the same problem, not as a new notification, when that attempt ends without this release.
+    if (status === 'stopped' && RC_VERSION.test(version) && Number.isFinite(at) && probes.retried?.({ version, stoppedAt: at })) return { rows: [], inProgress: true };
     const why = safe(state.reason, 200);
     return {
       rows: [person(version, `release ${version} stopped at stage ${safe(stage, 20) || 'start'} (${safe(status, 30) || 'no status'})${why ? `: ${why}` : ''}; it is not resumed by itself`, {

@@ -185,14 +185,22 @@ export function rcPackets(packetsDir, jobsDir) {
   return out;
 }
 
+// The rc the slot releases after `tag`: the same rule as Get-NextRcVersion in tools/release/Invoke-RcSlot.ps1. No usable tag: ''.
+export function nextRc(tag) {
+  const [, x, y, z, rc] = /^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$/u.exec(String(tag ?? '')) ?? [];
+  if (x === undefined) return '';
+  return rc === undefined ? `${x}.${y}.${Number(z) + 1}-rc.1` : `${x}.${y}.${z}-rc.${Number(rc) + 1}`;
+}
+
 // BL-1388: is automation working on `version` in an attempt that began after it stopped? Two proofs, both newer than the stop:
-//   the rc slot is running now on a chosen develop commit (its status.json says so AND its task or lock proves it is alive), or
+//   the rc slot is running now on a chosen develop commit (its status.json says so AND its task or lock proves it is alive), and the rc
+//   after its newest tag is this one: a version that is already tagged is never retried by the slot, it moves on to the next number; or
 //   an open rc packet for this version, frozen later, that no step has given up on.
 // Anything unreadable or undated is no proof, so the alert stays.
 export function rcRetriedSince({ rcslotDir, packetsDir, jobsDir, version, stoppedAt, slotRunning, now }) {
   const newer = (value) => value !== null && value > stoppedAt && value <= now;
   const status = rcslotDir ? readSlot(rcslotDir).status : null;
-  if (slotRunning && status?.outcome === 'running' && status.gSha && newer(time(status.at))) return true;
+  if (slotRunning && status?.outcome === 'running' && status.gSha && nextRc(status.previous) === version && newer(time(status.at))) return true;
   return openOf(rcPackets(packetsDir, jobsDir)).some((p) => p.version === version && p.status !== 'escalated' && newer(p.frozenAt));
 }
 

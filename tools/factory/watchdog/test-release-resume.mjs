@@ -10,6 +10,8 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { RESUME_TASK, STAGES, detectRelease, findMasterWorktree, lockHeld, runResume } from './lib/release-resume.mjs';
 import { BlockedAction, executeAction, recoveryFor } from './lib/actions.mjs';
+import { updateEpisodes } from './lib/episodes.mjs';
+import { nextRc } from './lib/release-stall.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { lookupWindows } from './lib/signals.mjs';
 import { main, runWatchdog } from './watchdog.mjs';
@@ -199,13 +201,28 @@ test('(d) done and withdrawn states do nothing; a stopped release is reported, n
   assert.equal(fs.existsSync(path.join(world.data, 'no-auto-resume')), false);
 });
 
+test('(d3) hiding a stopped rc during a retry keeps its episode: it comes back with the same age', () => {
+  const row = { id: `release:${VERSION}`, class: 'release-needs-person', reason: 'stopped' };
+  const start = Date.parse('2026-12-26T00:00:00Z');
+  let { state } = updateEpisodes({ subjects: {}, history: [] }, [row], start);
+  const first = state.subjects[row.id].firstSeen;
+  const hidden = updateEpisodes(state, [], start + 10 * MIN, new Set(['release']));
+  assert.deepEqual(hidden.open, [], 'not in the open rows, so not in the report');
+  const back = updateEpisodes(hidden.state, [row], start + 20 * MIN);
+  assert.equal(back.state.subjects[row.id].firstSeen, first);
+});
+
+test('nextRc follows the slot: the rc after the newest tag', () => {
+  assert.deepEqual(['v0.1.0-rc.105', 'v1.2.3', 'junk', undefined].map(nextRc), ['0.1.0-rc.106', '1.2.4-rc.1', '', '']);
+});
+
 // BL-1388: on 26 Dec the report said rc.106 waited for a person for an hour while the rc slot was already retrying it.
 test('(d2) a stopped rc is not raised while a newer attempt works on it, and is raised again when that attempt ends', async (t) => {
   const world = rig(t);
   const slot = path.join(world.state, 'rcslot');
   fs.mkdirSync(slot, { recursive: true });
   const iso = (minutes) => new Date(world.now - minutes * MIN).toISOString();
-  const slotSays = (fields) => fs.writeFileSync(path.join(slot, 'status.json'), JSON.stringify({ outcome: 'running', gSha: 'b'.repeat(40), at: iso(5), ...fields }));
+  const slotSays = (fields) => fs.writeFileSync(path.join(slot, 'status.json'), JSON.stringify({ outcome: 'running', previous: PREVIOUS, gSha: 'b'.repeat(40), at: iso(5), ...fields }));
   const packet = (id, { frozen, version = VERSION, step = 'running', progress = {}, stop = false }) => {
     const dir = path.join(world.state, 'packets', id);
     fs.mkdirSync(dir, { recursive: true });
@@ -213,6 +230,8 @@ test('(d2) a stopped rc is not raised while a newer attempt works on it, and is 
     fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify({ steps: { gates: { status: step } }, history: [], ...progress }));
     if (stop) fs.writeFileSync(path.join(dir, 'stop'), '');
   };
+  const [, base, rc] = /^(.*-rc\.)(\d+)$/u.exec(VERSION);
+  const PREVIOUS = `v${base}${Number(rc) - 1}`;
   const clear = () => fs.rmSync(path.join(world.state, 'packets'), { recursive: true, force: true });
   const raised = async (alive) => {
     const result = await world.watch({ act: false, extra: { slotLockHeld: () => alive }, rcslot: slot });
@@ -221,9 +240,14 @@ test('(d2) a stopped rc is not raised while a newer attempt works on it, and is 
   world.writeState({ status: 'stopped', stage: '', reason: 'Scope marker check failed' }, 60);
 
   assert.equal(await raised(false), true, 'nothing retries it');
+  assert.deepEqual(detectRelease({ dataDir: world.data, now: world.now, probes: { retried: () => true } }), { rows: [], inProgress: true });
   slotSays({});
   assert.equal(await raised(true), false, 'the slot is on a newer attempt');
   assert.equal(await raised(false), true, 'status.json says running but the slot is dead');
+  for (const previous of [`v${VERSION}`, '', undefined, 'garbage']) {
+    slotSays({ previous });
+    assert.equal(await raised(true), true, `newest tag ${previous}: the slot is not working on this version`);
+  }
   slotSays({ at: iso(90) });
   assert.equal(await raised(true), true, 'the slot run began before the stop: it is the attempt that failed');
   slotSays({ gSha: '' });
