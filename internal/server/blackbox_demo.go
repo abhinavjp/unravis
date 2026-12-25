@@ -795,7 +795,7 @@ func (p *simPC) Bundle(ctx context.Context) (blackbox.BundleOutcome, error) {
 	if err := p.enter(ctx, "bundle"); err != nil {
 		return blackbox.BundleOutcome{}, err
 	}
-	return blackbox.BundleOutcome{Path: `D:\UnravisBlackbox\snapshots\bundle-2h-0900.zip`, ZipBytes: 1_204_567, Files: 6}, nil
+	return blackbox.BundleOutcome{Path: `D:\UnravisBlackbox\snapshots\WEB-A-bundle-2026-10-20-0900.zip`, ZipBytes: 1_204_567, Files: 6}, nil
 }
 
 func (p *simPC) Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error) {

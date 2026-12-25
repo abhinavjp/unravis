@@ -13,12 +13,15 @@
 //   S7 a backlog item ticked done for rc.N must be in the scope with markers, and a scope item's `absent` strings (a wrong default, a removed option) must NOT be in the artifact.
 //   S8 regression ratchet: every marker in docs/requirements/shipped-markers.json (features already delivered and seen in a real build) must still be in the artifact; a delivered feature cannot silently disappear.
 //   S5 prototype coverage may not fall below docs/requirements/screens.json baselines; mustHave strings must be present.
+//      A screen's `deviations` list names approved text the artifact leaves out on purpose, each with `why` and `cite` (an owner
+//      message id or the prototype's own "not part of the product" marker). It changes no percentage; each entry must be text the
+//      prototype shows and still be missing from the artifact, so a stale or invented entry fails.
 import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { blCommits, parseBacklog, git } from './lib/sources.mjs';
-import { coverage, loadHaystack } from './proto-coverage.mjs';
+import { coverage, extractStrings, loadHaystack, norm } from './proto-coverage.mjs';
 
 export const normalizeMarker = m => String(m).toLowerCase().replace(/\s+/g, ' ');
 
@@ -73,6 +76,14 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
     const r = coverage(s.prototype, hay);
     if (r.pct < s.minPct) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: only ${r.pct}% of the approved prototype's text is in the artifact (baseline ${s.minPct}%)` });
     for (const m of s.mustHave ?? []) if (!hay.includes(m.toLowerCase())) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: approved text "${m}" is not in the artifact` });
+    const shown = extractStrings(readFileSync(s.prototype, 'utf8'));
+    const left = new Set(r.missingStrings.map((m) => norm(m.replace(/<[^>]+>/g, ' '))));
+    for (const d of s.deviations ?? []) {
+      const n = norm(String(d.text ?? '').replace(/<[^>]+>/g, ' '));
+      if (!String(d.why ?? '').trim() || !String(d.cite ?? '').trim()) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: deviation "${d.text}" needs a why and a cite` });
+      if (!shown.has(n)) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: deviation "${d.text}" is not text the prototype shows` });
+      else if (!left.has(n)) problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: deviation "${d.text}" is in the artifact now; take it off the list` });
+    }
   }
   return problems;
 }

@@ -178,13 +178,15 @@ export const DOC = {
   fullConsent: 'Unravis will ask Windows for administrator approval, then run the full health check with administrator rights, so the two checks that were skipped can run. The check only reads; nothing is changed.',
   fullButton: 'Run the full check with approval',
   failedFull: 'Let Unravis run the full check with Windows approval.',
-  snapshotTitle: 'Still stuck? Save the recorder\u2019s own notes for support.',
-  snapshotNote: 'This saves a copy of what the recorder recorded and its log into one folder. It changes nothing.',
-  snapshotButton: 'Save a snapshot for support',
-  snapshotBusy: 'Saving the snapshot...',
-  snapshotSaved: (dir: string, size: string) => `Saved ${size} to ${dir}. Send that folder to support.`,
-  snapshotFailed: 'The snapshot could not be saved. Nothing was changed.',
-  snapshotFailedNext: 'Try again in a minute.',
+  /** "Still stuck?" after the same result twice: the support bundle, saved after Windows approval (approved design, 11 Dec). */
+  bundleTitle: 'Still stuck? Send the recorder\u2019s own notes to support.',
+  bundleNote: 'This saves what the recorder recorded in the last 2 hours into one zip. It changes nothing.',
+  bundleConsent: 'Unravis will ask Windows for your approval, then do this for you and check the result by itself.',
+  bundleButton: 'Ask Windows, then save the bundle',
+  /** The approved result, on two lines: where the zip is, then what to do with it. */
+  bundleWrote: (path: string) => `Wrote ${path}`,
+  bundleSend: 'Send that file to support.',
+  bundleAdmin: 'If a server admin runs this PC, send them the saved zip.',
   fullRunning: 'Running the full check as administrator...',
   fullNotBuilt: 'Unravis cannot run the full check for you in this version yet. Use the command below instead.',
   fullDone: 'The full check finished. The skipped checks now have results.',
@@ -234,6 +236,7 @@ export const CHECK_HEAD: Record<string, string> = {
 
 /** What a step is, in plain words, by the recorder command it runs. Used when the step has no consent text from the recorder. */
 export const STEP_WORDS: Record<string, { title: string; does: string; worked: string }> = {
+  'bundle': { title: 'Save a bundle for support', does: 'It saves the last 2 hours of the recorder\u2019s own notes into one zip. It changes no settings.', worked: 'It writes one zip into the recordings folder, under snapshots.' },
   'start': { title: 'Start the recorder', does: 'It only starts the recorder service.', worked: 'The command finishes without an error. Recording resumes within about 15 seconds.' },
   'install': { title: 'Install the recorder on this PC', does: 'It adds the recorder service and starts it. It prints a read key once.', worked: 'It prints a read key once. Keep it. Then the service is running.' },
   'install-sql': { title: 'Add the SQL recording service', does: 'It only adds the recorder’s own SQL service. It changes nothing in SQL Server.', worked: 'It says the SQL service is installed and prints the grant script for the next step.' },
@@ -278,7 +281,7 @@ export function doctorLintEntries(): LintEntry[] {
   add('portUseFound', DOC.portUseFound(1433));
   add('skippedHead', DOC.skippedHead(2, 'SQL install record and Program folder rights'));
   add('coverNote', DOC.coverNote('WEB-A'));
-  add('snapshotSaved', DOC.snapshotSaved('C:\\ProgramData\\UnravisBlackbox\\snapshots', '1.2 MB'));
+  add('bundleWrote', DOC.bundleWrote('C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip'));
   add('ranClosed', DOC.ranClosed);
   add('remoteTitle', DOC.remoteTitle('web-b'));
   add('remoteNote', DOC.remoteNote('web-b'));

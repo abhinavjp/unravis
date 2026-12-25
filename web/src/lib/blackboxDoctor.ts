@@ -25,6 +25,8 @@ export interface VerifyRow { id: string; state: string }
 export type EndKind = FixOutcome | 'busy' | 'network' | 'session' | 'unexpected' | 'stopped';
 export interface FixEnd { outcome: EndKind; reason: string; say: string; next: string; manual: string[]; verify: VerifyRow[] }
 export interface PortCandidate { instance: string; port: number; source: string; listening: boolean; dynamic: boolean }
+/** What saving the support bundle came to: the zip, or how it ended without one. */
+export type BundleAnswer = { kind: 'saved'; path: string; zipBytes: number; files: number } | { kind: 'end'; end: FixEnd };
 export interface PortAnswer { candidates: PortCandidate[]; found: boolean; say: string }
 
 export const CHECK_STATES: readonly string[] = ['ok', 'warn', 'fail', 'unknown', 'skipped'];
@@ -244,6 +246,30 @@ export function createDoctorApi(deps: DoctorDeps = {}) {
         return { ...end, next: next || end.next };
       }
       return parseFixAnswer(json);
+    },
+    /**
+     * "Still stuck?": the recorder's own notes from the last 2 hours in one zip, after Windows approval (the recordings folder and the
+     * recorder's settings are for administrators only). The page sends nothing: the server always asks for 2 hours. It never throws for a
+     * refusal: every ending is a FixEnd, and a saved zip is its path and size.
+     */
+    async bundle(signal?: AbortSignal): Promise<BundleAnswer> {
+      let response: Response;
+      try {
+        response = await send('POST', '/bundle', {}, signal);
+      } catch (cause) {
+        if (cause instanceof DoctorFailure) return { kind: 'end', end: endOf(cause.kind === 'session' ? 'session' : 'network', cause.reason) };
+        throw cause;
+      }
+      const { json } = await readBody(response);
+      if (response.status === 409) return { kind: 'end', end: endOf('busy', isRecord(json) && typeof json.reason === 'string' ? json.reason : 'busy-here') };
+      if (!response.ok) {
+        const reason = isRecord(json) && typeof json.reason === 'string' ? json.reason : '';
+        const end = endOfRefusal(response.status, reason, isRecord(json) ? String(json.what ?? json.error ?? '') : '');
+        const next = isRecord(json) && typeof json.next === 'string' ? json.next : '';
+        return { kind: 'end', end: { ...end, next: next || end.next } };
+      }
+      if (!isRecord(json) || typeof json.path !== 'string' || !json.path) return { kind: 'end', end: endOf('unexpected') };
+      return { kind: 'saved', path: json.path, zipBytes: typeof json.zipBytes === 'number' ? json.zipBytes : 0, files: typeof json.files === 'number' ? json.files : 0 };
     },
     /**
      * The full check with Windows approval (the skipped, administrator-only checks). The route is not in every build: a 404, a 405 or an

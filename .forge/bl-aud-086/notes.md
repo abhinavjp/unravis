@@ -85,3 +85,10 @@ doctor-journey screen is attested again.
 Measured 25 Dec on a fresh GOOS=windows cross-build of this branch: `89%  142/160` (the closed-screen notice added one line).
 minPct 88 -> 89. The 18 left: 9 preview controls, 2 example data, 3 stand-ins under LIM-1/DEV-5, 3 support-bundle lines, 1 other-server
 note confirmation. All 18 go to the owner in one decision list.
+
+## 25 Dec 2026: support bundle, admin note, cited lines
+
+- Support bundle built as the prototype draws it. Helper op `bundle` always runs `--since 2h`, refuses any extra setting, needs administrator approval. Route `POST /api/blackbox/this-pc/doctor/bundle` answers path, zip size and file count only.
+- Note for another server's admin now asks for `unravis-blackbox doctor` (owner's answer "Add the check command", cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).
+- Coverage 145/160 (91%) on a GOOS=windows build. The 15 lines left are cited in docs/requirements/screens.json `deviations`; S5 checks each one.
+- "Take a snapshot" fault recorded as BL-1342 (read in code, not seen on Windows).

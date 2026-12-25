@@ -29,7 +29,7 @@ const FIXES = { fixes: [
 const json = (body: unknown, status = 200) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const fixAnswer = (outcome: string, say = '') => json({ result: { action: 'start-recorder', outcome, reason: outcome, say, next: '', manual: START }, verify: outcome === 'done' ? [{ id: 'host-service', state: 'ok' }] : [] });
 
-interface Fake { report: () => ReturnType<typeof json>; fix?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; full?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; calls: string[]; bodies: unknown[] }
+interface Fake { report: () => ReturnType<typeof json>; fix?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; full?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; bundle?: () => ReturnType<typeof json> | Promise<ReturnType<typeof json>>; calls: string[]; bodies: unknown[] }
 async function fake(page: Page, handlers: Partial<Fake> & { report: Fake['report'] }): Promise<Fake> {
   const f: Fake = { fix: () => fixAnswer('done'), ...handlers, calls: [], bodies: [] };
   await page.route('**/api/blackbox/this-pc/doctor**', async (route) => {
@@ -41,9 +41,9 @@ async function fake(page: Page, handlers: Partial<Fake> & { report: Fake['report
     if (p === '/fix') { f.bodies.push(route.request().postDataJSON()); return route.fulfill(await f.fix!()); }
     if (p === '/sql-port') return route.fulfill(json({ candidates: [{ instance: 'MSSQLSERVER', port: 1433, source: 'registry', listening: true, dynamic: false }], found: true, say: 'Found SQL Server on port 1433.' }));
     if (p === '/full-check' && f.full) return route.fulfill(await f.full());
+    if (p === '/bundle') { f.bodies.push(route.request().postDataJSON()); return route.fulfill(f.bundle ? await f.bundle() : json({ path: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip', zipBytes: 1204567, files: 6 })); }
     return route.fulfill({ status: 404, contentType: 'text/plain', body: 'not found' });
   });
-  await page.route('**/api/blackbox/this-pc/snapshot', (route) => route.fulfill(json({ dir: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\x', bytes: 1258291, recordings: 3, logs: 2 })));
   return f;
 }
 /** This PC with or without trouble, on top of the demo's own list. */
@@ -197,12 +197,29 @@ test('BBDOC-8 a recorder too old to check itself says so and offers the recorder
   await expect(pop.locator('[data-card="recorder"], #dt').first()).toBeVisible();
 });
 
-test('BBDOC-9 Check now numbers the check; the repeated result offers a snapshot for support', async ({ page }) => {
-  await fake(page, { report: () => json(report(STOPPED)) });
+test('BBDOC-9 Check now numbers the check; the repeated result offers the support bundle, asked of Windows on each press', async ({ page }) => {
+  let declined = true;
+  const f = await fake(page, {
+    report: () => json(report(STOPPED)),
+    bundle: () => declined ? json({ error: 'declined', reason: 'declined', what: 'You did not approve it, so nothing ran and nothing changed.' }, 422) : json({ path: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip', zipBytes: 1204567, files: 6 })
+  });
   const pop = await open(page, true);
   for (let i = 0; i < 2; i++) { await pop.locator('[data-act="doctor-check"]').first().click(); await page.waitForTimeout(600); }
-  await pop.locator('[data-act="doctor-snapshot"]').click();
-  await expect(pop.locator('[data-doctor-snapshot] [role="status"]')).toContainText('Saved');
+  const box = pop.locator('[data-doctor-bundle]');
+  await expect(box).toContainText('Still stuck? Send the recorder\u2019s own notes to support.');
+  await expect(box).toContainText('It saves the last 2 hours of the recorder\u2019s own notes into one zip. It changes no settings.');
+  await expect(box).toContainText('If a server admin runs this PC, send them the saved zip.');
+  await box.locator('[data-act="doctor-run"]').click();
+  await expect(box.locator('[data-state="cancelled"]')).toContainText('You did not approve it');
+  await expect(box.locator('[data-doctor-bundle-saved]')).toHaveCount(0);
+  declined = false;
+  await box.locator('[data-act="doctor-run"]').click();
+  await expect(box.locator('[data-doctor-bundle-saved]')).toContainText('Wrote C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip');
+  await expect(box.locator('[data-doctor-bundle-saved]')).toContainText('Send that file to support.');
+  expect(f.calls.filter((c) => c === 'POST /bundle')).toHaveLength(2);
+  expect(f.bodies.slice(-2)).toEqual([{}, {}]);
+  await box.locator('summary[data-act="doctor-fallback"]').click();
+  await expect(box.locator('code, textarea').first()).toContainText('unravis-blackbox bundle --since 2h');
 });
 
 test('BBDOC-10 skipped checks: the full check is asked with Windows approval; a recorder without it shows the copy command', async ({ page, allow }) => {

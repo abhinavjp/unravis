@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { blackboxApi, shownBytes } from '../lib/blackbox';
   import { analyse, headOf, inSqlPlan, isSettled, stepsFor, titleOf, verdictOf } from '../lib/blackboxDoctor';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { visiblePoll } from '../lib/visibility';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
   import Collections from './BlackboxDoctorCollections.svelte';
   import Folds from './BlackboxDoctorFolds.svelte';
+  import Bundle from './BlackboxDoctorBundle.svelte';
   import Full from './BlackboxDoctorFull.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import Steps from './BlackboxDoctorSteps.svelte';
@@ -25,7 +25,6 @@
   let now = $state(Date.now());
   let helpOpen = $state(false);
   let live = $state('');
-  let snap = $state<{ phase: 'idle' | 'busy' | 'ok' | 'bad'; text: string }>({ phase: 'idle', text: '' });
   let root = $state<HTMLElement>();
 
   onMount(() => {
@@ -85,16 +84,6 @@
     root?.querySelector<HTMLElement>('#dt')?.focus({ preventScroll: true });
   }
   async function retry() { await checkNow(); }
-  async function saveSnapshot() {
-    if (snap.phase === 'busy') return;
-    snap = { phase: 'busy', text: T.snapshotBusy };
-    try {
-      const a = await blackboxApi.snapshot();
-      snap = { phase: 'ok', text: T.snapshotSaved(a.dir, shownBytes(a.bytes)) };
-    } catch {
-      snap = { phase: 'bad', text: T.snapshotFailed + ' ' + T.snapshotFailedNext };
-    }
-  }
   /** The time of day only, as the approved prototype shows it; a result from another day keeps its date. */
   const clock = (iso?: string) => { const w = when(iso); return age < 12 * 3600 * 1000 ? (/\d{1,2}:\d{2}$/.exec(w)?.[0] ?? w) : w; };
   const tone = (t: string) => (t === 'good' ? 'good' : t === 'warn' ? 'warn' : 'bad');
@@ -175,11 +164,7 @@
           <Steps steps={plan.steps} done={plan.done} {now} {grantScript} {onSignIn} {onGuide} /></div>
       {/if}
       {#if s.repeats >= 2}
-        <div class="dc-bundle" data-doctor-snapshot>
-          <b>{T.snapshotTitle}</b><span class="dc-tiny">{T.snapshotNote}</span>
-          <div class="dc-row"><button type="button" class="btn" data-act="doctor-snapshot" data-key="dc-snapshot" disabled={snap.phase === 'busy'} onclick={saveSnapshot}>{T.snapshotButton}</button></div>
-          {#if snap.text}<p class={snap.phase === 'bad' ? 'dc-err' : 'dc-say'} role="status">{snap.text}</p>{/if}
-        </div>
+        <Bundle {now} />
       {/if}
     {/if}
     {#each an.warn as w (w.id)}
@@ -259,8 +244,6 @@
   .dc-then[open] > summary::before { transform: rotate(45deg); }
   .dc-ct { margin-left: auto; color: var(--text-2); font-weight: 400; font-size: 13px; }
   .dc-then-in { padding: 0 14px 14px; }
-  .dc-bundle { border-left: 3px solid var(--pending); padding: 10px 14px; background: var(--surface-2); display: grid; gap: 8px; font-size: 13px; }
-  .dc-bundle b { font-size: 14px; font-weight: 600; }
   .dc-say { margin: 0; font-size: 13px; font-weight: 600; }
   .dc-err { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
   .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: flex-start; }

@@ -37,6 +37,10 @@ for (const size of SIZES) {
       const note = pop.locator('#note');
       await expect(note).toContainText('Unravis Blackbox on the server "web-b" needs help with:');
       await expect(note).toContainText('- SQL Server:');
+      // The owner's choice, 25 Dec 2026 (BL-AUD-086): the note also says how the admin finds out what is wrong on that server.
+      await expect(note).toContainText('To find out what is wrong, open PowerShell as administrator on web-b and run:');
+      await expect(note).toContainText('unravis-blackbox doctor');
+      await expect(note).toContainText('It only reads and changes nothing. Please send me what it prints.');
       await expect(note).not.toContainText(/localhost/i);
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       expect(copied.replace(/\r\n/g, '\n')).toBe(await note.textContent());

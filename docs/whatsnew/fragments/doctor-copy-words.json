@@ -9,9 +9,18 @@
     {
       "label": "Blackbox",
       "text": "If you close Check this PC while a change is still running, the Blackbox panel now tells you when the command ran, so you know to open the check again and confirm it worked."
+    },
+    {
+      "label": "Blackbox",
+      "text": "When Check this PC finds the same problem twice, it now offers to save a bundle for support: after you approve it in Windows, the recorder puts the last 2 hours of its own notes into one zip, and the screen says where it is."
+    },
+    {
+      "label": "Blackbox",
+      "text": "The note you can copy for the admin of another server now also asks them to run the recorder's own check there and send you what it prints, so they can find out what is wrong."
     }
   ],
   "changes": [
-    "When the browser blocks copying, a screen reader now hears that the text could not be copied and is selected, so you can copy it by hand. This works for the commands and for the note to the SQL administrator."
+    "When the browser blocks copying, a screen reader now hears that the text could not be copied and is selected, so you can copy it by hand. This works for the commands and for the note to the SQL administrator.",
+    "Check this PC no longer offers a snapshot for support, which could not save anything without administrator rights. It offers the support bundle instead."
   ]
 }

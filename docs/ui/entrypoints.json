@@ -32,7 +32,7 @@
     "GET /api/blackbox/this-pc/doctor/sql-port": {"cli":"blackbox doctor"},
     "POST /api/blackbox/this-pc/doctor/fix": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
     "POST /api/blackbox/this-pc/doctor/full-check": {"ui":"Home > More > Blackbox > This computer > Check this PC"},
-    "POST /api/blackbox/this-pc/bundle": {"ui":"Home > More > Blackbox > This computer > Check this PC > Still stuck? Save a bundle for support"},
+    "POST /api/blackbox/this-pc/doctor/bundle": {"ui":"Home > More > Blackbox > This computer > Check this PC > Still stuck? Save a bundle for support"},
     "GET /api/blackbox/this-pc/folders": {"ui":"Home > More > Blackbox > This computer"},
     "GET /api/blackbox/this-pc/record": {"cli":"blackbox record get"},
     "GET /api/blackbox/this-pc/disks": {"cli":"blackbox disks get"},

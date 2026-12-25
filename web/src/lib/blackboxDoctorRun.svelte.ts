@@ -10,7 +10,7 @@ import { DOC } from './copy/blackboxDoctorCopy';
  */
 
 export type DoctorPhase = 'none' | 'running' | 'result' | 'failed';
-export interface DoctorFixing { id: number; key: string; action: FixAction | 'full-check'; startedAt: number }
+export interface DoctorFixing { id: number; key: string; action: FixAction | 'full-check' | 'bundle'; startedAt: number }
 export interface DoctorRunState {
   open: boolean;
   phase: DoctorPhase;
@@ -51,6 +51,8 @@ export interface DoctorRunState {
   from: string;
   /** A change that ran while the screen was closed (BL-AUD-086): the Blackbox panel says so until the check is opened again. */
   ranClosed: boolean;
+  /** The support bundle this screen saved last ("Still stuck?"): where the zip is. Kept until the screen is opened again. */
+  bundle?: { path: string; files: number; zipBytes: number };
 }
 
 export interface DoctorRunDeps {
@@ -202,6 +204,8 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       state.open = true;
       state.from = from;
       state.ranClosed = false;
+      state.bundle = undefined;
+      delete state.ends.bundle;
       void loadFixes();
       // An approved full check is not shown again as it is: the screen opened again runs a normal check (what the approved prototype does, because its answer no longer matches the machine as a normal check sees it).
       const fresh = state.report && state.phase === 'result' && deps.now() - state.lastAt < FRESH_MS && !Object.keys(state.adminKeep).length;
@@ -266,6 +270,20 @@ export function createDoctorRun(deps: DoctorRunDeps) {
       const result = ingest(answer.report, 'elevated');
       state.phase = 'result';
       if (state.open) { if (result === 'settled') loop.stop(); else loop.start(); }
+    },
+    /** "Still stuck?": save the support bundle after Windows approval. Asked again on every press; it changes nothing, so nothing is re-checked. */
+    async saveBundle() {
+      if (state.fixing) return;
+      const id = ++fixSeq;
+      state.fixing = { id, key: 'bundle', action: 'bundle', startedAt: deps.now() };
+      delete state.ends.bundle;
+      state.bundle = undefined;
+      loop.stop();
+      const answer = await deps.api.bundle().catch(() => ({ kind: 'end' as const, end: endOf('network') }));
+      if (state.fixing?.id === id) state.fixing = undefined;
+      if (answer.kind === 'saved') { state.bundle = { path: answer.path, files: answer.files, zipBytes: answer.zipBytes }; delete state.ends.bundle; }
+      else state.ends.bundle = answer.end;
+      restartLoop(answer.kind === 'end' ? answer.end.outcome : undefined);
     },
     /** The port box is first shown: read the port from this PC once. */
     async readPort() {
