@@ -39,7 +39,7 @@
     "deps": {
       "type": "array",
       "items": { "type": "object", "required": ["ids", "note"], "properties": { "ids": { "type": "array", "items": { "type": "string" } }, "note": { "type": "string" } } },
-      "description": "If some but not all of these output ids are approved, the review screen shows the note as a conflict."
+      "description": "If some but not all of these output ids are approved, the review screen shows the note as a conflict. Ids that were not asked are left out."
     },
     "images": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^data:image/" }, "description": "key -> data URI." }
   },

@@ -4,7 +4,7 @@ import { applies } from './round.mjs';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-const pointLine = (label, list, mark) => (list ?? []).slice(0, 1).map((text) => `${mark} ${label}: ${text}`);
+const pointLine = (label, list, mark) => (list ?? []).map((text) => `${mark} ${label}: ${text}`);
 
 function choiceLines(q) {
   return q.choices.flatMap((c, i) => {
@@ -53,11 +53,11 @@ export function chatText(round) {
   const numbers = new Map(questions.map((q, i) => [q.id, { n: i + 1, letter: (id) => LETTERS[q.choices.findIndex((c) => c.id === id)] }]));
   questions.forEach((q, i) => out.push(questionText(q, i + 1, numbers), ''));
   // The example is made from this round's own unconditional questions, so every part of it can be read back.
+  const readable = (reply) => !parseChat(round, reply).problems.length;
   const sample = questions.map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => !q.showIf).slice(0, 4).map(({ q, n }, i) => {
-    if (i === 2 && q.allowCustom !== false) return `Q${n}=custom: free text`;
-    if (i === 3 && q.allowNotSure !== false) return `Q${n}=notsure`;
-    return sampleReply(q, n);
-  });
+    const plain = [sampleReply(q, n), `Q${n}=notsure`, `Q${n}=later`];
+    return [...(i === 2 ? [`Q${n}=custom: free text`] : i === 3 ? [`Q${n}=notsure`] : []), ...plain].find(readable);
+  }).filter(Boolean);
   out.push('Reply in one message, for example:', `  ${[...sample, 'note Q1: why'].join('; ')}`,
     'Anything I cannot read stays NOT ANSWERED (not approved). Unanswered questions are never treated as yes.');
   return out.join('\n');

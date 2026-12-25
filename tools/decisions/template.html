@@ -347,6 +347,9 @@ try{
   }
 }catch(e){}
 if(!order.length) S.screen='welcome';
+/* An answer kept by an older version of this page did not note what it rests on: it rests on the answers beside it. */
+order.forEach(function(o){ var q=qById[o.id]; if(restsOn(q).length && A(q).mode && typeof A(q).on!=='string') touch(q); });
+if(S.screen==='q' && !applies(curQ())){ S.qi=step(S.qi,1)<order.length?step(S.qi,1):Math.max(0,step(S.qi,-1)); }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
 function A(q){
   var a=S.ans[q.id];
@@ -382,21 +385,21 @@ function applies(q){
   var c=q.showIf, p;
   if(!c) return true;
   p=qById[c.question];
-  return !!p && applies(p) && rawStatus(p)==='answered' && A(p).sel.some(function(id){return c.choices.indexOf(id)>=0;});
+  return !!p && status(p)==='answered' && A(p).sel.some(function(id){return c.choices.indexOf(id)>=0;});
 }
 /* The earlier answers this one rests on, as one string. It is kept with the answer, so a later change to them shows. */
 function restsOn(q){ return (q.showIf?[q.showIf.question]:[]).concat(q.dependsOn||[]); }
 function basisOf(q){
   return JSON.stringify(restsOn(q).map(function(id){
     var p=qById[id], a=p&&A(p);
-    return p&&applies(p)?[a.mode,a.sel,a.per,a.exc,a.mode==='custom'?one(a.ctext):'']:null;
+    return p&&applies(p)?[a.mode,a.sel,a.per,a.exc,a.mode==='custom'?one(a.ctext):'',status(p)==='recheck']:null;
   }));
 }
-function touch(q){ if(restsOn(q).length) A(q).on=basisOf(q); }
+function touch(q){ if(restsOn(q).length) A(q).on=basisOf(q); else delete A(q).on; }
 function status(q){
   if(!applies(q)) return 'skipped';
   var st=rawStatus(q), a=A(q);
-  return st!=='none' && typeof a.on==='string' && a.on!==basisOf(q) ? 'recheck' : st;
+  return st!=='none' && restsOn(q).length && typeof a.on==='string' && a.on!==basisOf(q) ? 'recheck' : st;
 }
 function isDone(q){ var s=status(q); return s==='answered'||s==='custom'; }
 function settled(q){ var s=status(q); return isDone(q)||s==='notsure'||s==='later'; }
@@ -413,7 +416,7 @@ function lines(q){
   var firstId=qIds(q)[0];
   qIds(q).forEach(function(id){
     var t, c;
-    if(st==='skipped') t='NOT ASKED (an earlier answer made it irrelevant)';
+    if(st==='skipped') t='NOT ASKED (it depends on an earlier answer)';
     else if(st==='recheck') t='CHECK AGAIN (an earlier answer changed; not approved)';
     else if(st==='later') t='DECIDE LATER (not approved)';
     else if(st==='notsure') t='NOT SURE (wants more explanation)';
@@ -459,7 +462,10 @@ function conflicts(){
 function summary(q){
   var a=A(q), st=status(q), its, n;
   if(st==='none') return 'No answer yet';
-  if(st==='skipped') return 'Not needed: an earlier answer made it irrelevant';
+  if(st==='skipped'){
+    n=qById[q.showIf.question];
+    return 'Only asked after this answer to \u201c'+n.title+'\u201d: '+q.showIf.choices.map(function(id){return (choiceById(n,id)||{}).label;}).join(' or ');
+  }
   if(st==='recheck') return 'You changed an earlier answer. Is this one still right?';
   if(st==='later') return 'Decide later. Nothing is approved';
   if(st==='notsure') return 'Not sure, wants more explanation';
@@ -470,7 +476,7 @@ function summary(q){
   if(q.kind==='bulk' && c && c.bulk==='except'){ n=items(q).filter(function(it){return a.exc[it.id];}).length; s+=' ('+n+' not approved)'; }
   return s;
 }
-var CHIP={answered:'Answered',none:'Not answered',notsure:'Not sure',custom:'Custom',partial:'Partly answered',later:'Decide later',skipped:'Not needed',recheck:'Check again'};
+var CHIP={answered:'Answered',none:'Not answered',notsure:'Not sure',custom:'Custom',partial:'Partly answered',later:'Decide later',skipped:'Not asked',recheck:'Check again'};
 
 /* ---------- progress ---------- */
 var fill=document.getElementById('fill'), ptxt=document.getElementById('ptxt'), bar=document.getElementById('bar');
@@ -714,7 +720,7 @@ function bulkStrip(q,a){
       var m=h('span',{class:'mark c','aria-hidden':'true'}); m.append(icon(CHECK));
       tg.append(m,h('span',{text:'Needs discussion'}));
       tg.addEventListener('click',function(){
-        a.exc[it.id]=!a.exc[it.id]; var v=!!a.exc[it.id];
+        var v=!a.exc[it.id]; if(v) a.exc[it.id]=true; else delete a.exc[it.id];
         tg.classList.toggle('sel',v); cell.classList.toggle('flag',v); tg.setAttribute('aria-checked',String(v)); save();
       });
       cell.append(tg);
@@ -762,7 +768,7 @@ function renderQuestion(q){
       var seg=h('div',{class:'seg',role:'radiogroup','aria-label':'Answer for '+it.id+': '+it.label});
       (q.choices||[]).forEach(function(c){
         seg.append(optRow({tid:'choice-'+it.id+'-'+c.id,role:'radio',checked:a.mode==='choice'&&a.per[it.id]===c.id,label:c.label,badge:false,
-          onclick:function(){ a.mode='choice'; a.per[it.id]=c.id; hl=c.id; touch(q); save(); rerender('choice-'+it.id+'-'+c.id); }}));
+          onclick:function(){ a.mode='choice'; var again=status(q)==='recheck'; a.per[it.id]=c.id; hl=c.id; if(!again) touch(q); save(); /* while it needs another look, only Keep confirms the other items */ rerender('choice-'+it.id+'-'+c.id); }}));
       });
       row.append(seg);
       list.append(row);
@@ -858,7 +864,7 @@ function renderBreak(){
   if(un.length||ns.length){
     var pl=h('div',{class:'panel amber problems'});
     if(un.length){
-      pl.append(h('p',{class:'bad',text:'Not answered:'}));
+      pl.append(h('p',{class:'bad',text:'Still open:'}));
       pl.append(h('ul',{}, un.map(function(q){
         return h('li',{}, h('button',{type:'button',class:'btn text','data-testid':'jump-'+q.id,onclick:function(){go('q',{qi:qIndex(q.id),review:false});}},'Question '+num(q.id)+': '+q.title));
       })));

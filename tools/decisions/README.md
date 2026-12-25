@@ -42,8 +42,9 @@ The person's attention is the scarce part. Do the hard thinking first.
 7. The agent reads the answers, then, only if they are good enough, runs
    `node tools/factory/factory.mjs gate <item> decisions-recorded pass --evidence <answers path>`.
    Nothing is gated automatically. Unanswered, not-sure, later and check-again answers are never approvals
-   (`NOT ANSWERED (not approved)`, `NOT SURE ...`, `DECIDE LATER ...`, `CHECK AGAIN ...`). `NOT ASKED` means an
-   earlier answer made the question irrelevant. A round with a decide-later answer stays open.
+   (`NOT ANSWERED (not approved)`, `NOT SURE ...`, `DECIDE LATER ...`, `CHECK AGAIN ...`). `NOT ASKED` means the
+   question depends on an earlier answer that was not given. A round with a decide-later answer stays open. When the
+   earlier answer is custom, read it and ask the follow-up yourself if it is still needed.
 
 `status [item]` lists rounds, revision, answered/total and the unanswered questions.
 Stale answers (older revision) are refused with exit 1; the person must answer the new page.

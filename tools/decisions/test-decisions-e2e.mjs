@@ -120,7 +120,7 @@ try {
   await id('next').click();
   await id('to-final').click();
   assert.equal(await id('block').textContent(),
-    'DEMO DECISIONS\nOUT-STORE: APPROVE delete old recordings\nOUT-DAYS: NOT ASKED (an earlier answer made it irrelevant)\nOUT-NAME: APPROVE Old');
+    'DEMO DECISIONS\nOUT-STORE: APPROVE delete old recordings\nOUT-DAYS: NOT ASKED (it depends on an earlier answer)\nOUT-NAME: APPROVE Old');
 } finally {
   await browser.close();
   server.kill();

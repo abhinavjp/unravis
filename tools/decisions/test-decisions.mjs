@@ -376,7 +376,7 @@ test('a question that no longer applies is not asked and never approved', () => 
   assert.equal(kept.answers[1].out['OUT-DAYS'], 'APPROVE 30 days');
   const dropped = makeAnswers(branchRound, { 'q-store': pickOf('drop'), 'q-days': pickOf('d30'), 'q-name': pickOf('old') });
   assert.equal(dropped.answers[1].status, 'not-asked');
-  assert.equal(dropped.answers[1].out['OUT-DAYS'], 'NOT ASKED (an earlier answer made it irrelevant)');
+  assert.equal(dropped.answers[1].out['OUT-DAYS'], 'NOT ASKED (it depends on an earlier answer)');
   assert.deepEqual(validateAnswers(kept, branchRound), []);
   assert.deepEqual(validateAnswers(dropped, branchRound), []);
   // Neither an approval hidden behind a condition that is not met, nor a needed question passed off as not needed.
@@ -439,6 +439,50 @@ test('the page writes the same block as the library', () => {
   const old = pageLogic(withDemoItem(basic), { 'q-color': picked('green') });
   assert.equal(old.status('q-color'), 'answered');
   assert.match(old.block(), /NOT ANSWERED/u);
+});
+
+test('a chain of questions: nothing that rests on an answer to check again counts', () => {
+  const chain = clone(branchRound);
+  chain.questions[2].showIf = { question: 'q-days', choices: ['d30'] };
+  chain.questions[2].dependsOn = ['q-days'];
+  chain.questions[1].showIf.choices = ['keep', 'drop'];
+  assert.equal(problemsOf(chain), '');
+  const picked = (id) => ({ mode: 'choice', sel: [id] });
+  const page = pageLogic(chain, { 'q-store': picked('keep'), 'q-days': picked('d30'), 'q-name': picked('old') });
+  page.touch('q-days'); page.touch('q-name');
+  assert.match(page.block(), /OUT-NAME: APPROVE Old/u);
+  page.S.ans['q-store'].sel = ['drop'];
+  assert.match(page.block(), /OUT-DAYS: CHECK AGAIN[^\n]*\nOUT-NAME: NOT ASKED/u);
+  assert.equal(page.block(), makeAnswers(chain, { 'q-store': pickOf('drop'), 'q-days': { status: 'check-again' }, 'q-name': pickOf('old') }).block);
+  page.touch('q-days');
+  assert.match(page.block(), /OUT-DAYS: APPROVE 30 days\nOUT-NAME: APPROVE Old/u);
+  // The same chain through dependsOn alone: both links need another look, and the second clears with the first.
+  delete chain.questions[1].showIf; chain.questions[1].dependsOn = ['q-store']; delete chain.questions[2].showIf;
+  const flat = pageLogic(chain, { 'q-store': picked('keep'), 'q-days': picked('d30'), 'q-name': picked('old') });
+  flat.touch('q-days'); flat.touch('q-name');
+  flat.S.ans['q-store'].sel = ['drop'];
+  assert.deepEqual([flat.status('q-days'), flat.status('q-name')], ['recheck', 'recheck']);
+  flat.touch('q-days');
+  assert.deepEqual([flat.status('q-days'), flat.status('q-name')], ['answered', 'answered']);
+  // A condition that a later revision removed leaves nothing to check.
+  const freed = pageLogic(withDemoItem(basic), { 'q-color': { ...picked('green'), on: 'left over' } });
+  assert.equal(freed.status('q-color'), 'answered');
+});
+
+test('the printed text must match what was picked', () => {
+  const good = makeAnswers(branchRound, { 'q-store': pickOf('drop'), 'q-name': pickOf('old') });
+  assert.deepEqual(validateAnswers(good, branchRound), []);
+  const block = clone(good); block.block = block.block.replace(/OUT-DAYS: .*/u, 'OUT-DAYS: APPROVE 30 days');
+  assert.match(json(validateAnswers(block, branchRound)), /block.*does not match the answers/u);
+  const out = clone(good); out.answers[0].out['OUT-STORE'] = 'APPROVE everything'; out.block = out.block.replace(/OUT-STORE: .*/u, 'OUT-STORE: APPROVE everything');
+  assert.match(json(validateAnswers(out, branchRound)), /does not match what was picked/u);
+});
+
+test('the chat example is readable for item ids a reply cannot carry', () => {
+  const odd = withDemoItem({ ...clone(bulk), roundId: 'R1', revision: 1 });
+  odd.questions[0].items[0].id = 'Item 1';
+  const example = /for example:\n {2}(.+)\n/u.exec(chatText(odd))[1];
+  assert.deepEqual(parseChat(odd, example).problems, [], example);
 });
 
 test('the chat form offers later, says when a question applies, and its own example can be read back', () => {

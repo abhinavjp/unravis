@@ -5,7 +5,7 @@ export const ANSWERS_LIMIT = 1024 * 1024;
 export const NOT_ANSWERED = 'NOT ANSWERED (not approved)';
 export const NOT_SURE = 'NOT SURE (wants more explanation)';
 export const LATER = 'DECIDE LATER (not approved)';
-export const NOT_ASKED = 'NOT ASKED (an earlier answer made it irrelevant)';
+export const NOT_ASKED = 'NOT ASKED (it depends on an earlier answer)';
 export const CHECK_AGAIN = 'CHECK AGAIN (an earlier answer changed; not approved)';
 export const STATUSES = ['answered', 'custom', 'not-sure', 'unanswered', 'later', 'not-asked', 'check-again'];
 // Nothing more to ask the person. 'later' stays open, and none of these but 'answered' can hold an approval.
@@ -193,6 +193,13 @@ export function validateAnswers(answers, round) {
     const q = questions.get(a?.questionId);
     if (q && (a.status === 'not-asked') === applies(round, q, picked)) add(`$.answers[${i}].status`, 'does not match the condition of the question (showIf)');
   });
+  // The printed text is worked out again from what was picked, so an approval cannot be written in by hand.
+  if (!problems.length) {
+    answers.answers.forEach((a, i) => {
+      if (JSON.stringify(buildAnswer(questions.get(a.questionId), a).out) !== JSON.stringify(a.out)) add(`$.answers[${i}].out`, 'does not match what was picked');
+    });
+    if (answers.block !== blockText(round, answers.answers)) add('$.block', 'does not match the answers');
+  }
   for (const id of questions.keys()) if (!seen.has(id)) add('$.answers', `question ${id} is missing`);
   return problems;
 }
