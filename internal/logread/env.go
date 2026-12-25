@@ -91,6 +91,11 @@ func (e Env) folderOf(s spec, route Route) (string, error) {
 			return "", ErrNotFound
 		}
 		dir = filepath.Join(e.LocalAppData, "Unravis", "setup-logs")
+	case KindFactory:
+		if e.LocalAppData == "" {
+			return "", ErrNotFound
+		}
+		dir = filepath.Join(e.LocalAppData, "Unravis", "factory", "logs") // where tools/factory/tasklog writes
 	case KindBlackbox:
 		d, err := e.recorderFolder()
 		if err != nil {

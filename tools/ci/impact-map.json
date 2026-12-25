@@ -30,6 +30,34 @@
  "reads": [
   {
    "paths": [
+    "docs/blackbox/BL-816-footprint.md"
+   ],
+   "dirs": [
+    "internal/bbsql"
+   ],
+   "why": "internal/bbsql/extras_qhash_test.go keeps the two plan-cache statement texts in the footprint doc equal to the statements the recorder sends (BL-1004 P-04)"
+  },
+  {
+   "paths": [
+    "tools/factory/isolation/policy.mjs"
+   ],
+   "dirs": [
+    "internal/cicli"
+   ],
+   "why": "internal/cicli/factory_packages_test.go checks the packages the unattended worker may change"
+  },
+  {
+   "paths": [
+    "tools/factory/conduct/replenish.mjs",
+    "tools/factory/isolation/launcher.mjs"
+   ],
+   "dirs": [
+    "internal/localci"
+   ],
+   "why": "internal/localci/factory_branch_test.go keeps the refused branch names equal to the names the Factory makes"
+  },
+  {
+   "paths": [
     "web/src/lib/blackboxHappened.ts",
     "web/src/lib/blackboxSeries.ts"
    ],
@@ -975,6 +1003,7 @@
    }
   },
   "specs": {
+   "bl1330-sql-check-cards.spec.ts": ["blackbox-charts"],
    "factory-board.spec.ts": ["no-e2e"],
    "a11y.spec.ts": [
     "blackbox",
@@ -1115,6 +1144,8 @@
    ],
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
+    "bb-server-details.spec.ts": ["blackbox"],
+    "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
    "bb-open-charts.spec.ts": [

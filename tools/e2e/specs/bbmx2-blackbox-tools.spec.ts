@@ -15,10 +15,12 @@ type Json = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function thisPcIs(page: Page, patch: () => Record<string, unknown>) {
   await page.route(/\/api\/blackbox(\?.*)?$/, async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
-    const res = await route.fetch();
-    const j = await res.json();
+    // A read still in flight when the test ends finds the page closing ("Response has been disposed"): that is the end of the test, not a failure.
+    const res = await route.fetch().catch(() => null);
+    const j = res && (await res.json().catch(() => null));
+    if (!res || !j) return;
     Object.assign(j.thisPc, patch());
-    await route.fulfill({ response: res, json: j });
+    await route.fulfill({ response: res, json: j }).catch(() => {});
   });
 }
 

@@ -179,6 +179,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "query text, command arguments, message text, paths, addresses and read keys"},
 	},
+	"blackbox_get_happened": {
+		Summary: "Give the sentences of the screen's What happened and Latest compared views for one Blackbox and window: the recorder's state, what it noted (gaps, crash dumps, notes), Windows events, and how processor, free memory, disk time and disk queue stand against their own range.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
+		Refuses: []string{"a host with a limited source grant", "dump contents, read keys, folders and network addresses"},
+	},
 	"blackbox_get_diagnostics": {
 		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
 		Needs:   []string{"app", "blackbox"},
@@ -334,11 +341,11 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content and query text"},
 	},
 	"cases_show": {
-		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state. A case whose own key is locked answers locked and no data.",
+		Summary: "Show one case by id: made and closed times in UTC, size, imports, how many environments and source tags, its history (made, closed, reopened and so on) and, unless narrowed with sections, its source tags, imported files (name without folder, size, rows, host label, time zone rule, quality, status), environments and sampler state; only when named in sections, the checklist and the written theories of the case (text the person typed, secrets masked; records backing a theory are counted, never listed). A case whose own key is locked answers locked and no data.",
 		Needs:   []string{"app", "cases"},
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","sections":["imports","environments"]}`,
-		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags or imported files (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
-		Refuses: []string{"case keys, key endings, folder paths, archive files, ledger text, import content, retry lists and query text"},
+		Limits:  []string{"the newest 100 history lines (truncated when older ones are left out)", "at most 200 source tags, imported files or checklist lines and 100 theories (sectionsTruncated says a list was cut)", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"case keys, key endings, folder paths, archive files, the records behind a theory, import content, retry lists and query text"},
 	},
 	"cases_lanes": {
 		Summary: "Read the lanes under the Tracing paper of one case (API requests, database, web server) as the screen builds them: the state of each, how many events were counted in the window, and when a lane is empty or only partly read one plain sentence saying why (a file never imported or set aside, left out by the 8-source cap, a time zone rule not confirmed, files outside the window, a read that ran out of time). Answers: my IIS file is loaded, why is there no lane? With no window the hour before now is read, as the screen does. Reads live audit sources like the screen; writes nothing to the case.",
@@ -353,6 +360,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"aaaaaaaaaaaaaaaaaaaaaaaaab","view":"suspects","from":"2026-12-01T06:00:00Z","to":"2026-12-01T09:00:00Z"}`,
 		Limits:  []string{"a window of at most 186 days (from and to together, or neither for the last hour)", "at most 8 sources named, and the route reads at most 8 at once", "at most 240 bars per lane, 200 timeline rows and 26 suspects (truncated says so)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"event records, payloads, case keys, folder paths, ledger text and import content; a case locked by the master key or its own key (the reason is said in plain words)"},
+	},
+	"cases_plan": {
+		Summary: "Plan only: gives the command line command that would make, close or reopen a case, or import files into one. Nothing is changed and nothing is read; the person runs the command (dry run without --yes) or does it in the app.",
+		Needs:   []string{"app", "cases"},
+		Example: `{"action":"close","id":"aaaaaaaaaaaaaaaaaaaaaaaaab"}`,
+		Limits:  []string{"a title of 2 to 80 characters", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"file paths and case keys; any change to a case"},
 	},
 	"cases_resource": {
 		Summary: "Read the Resource panel of one case for a window, as the screen builds it: the resource rules the server fired (this looks wrong, with the readings behind it, the limits used and a plain sentence that states no cause), the summary of each host with how much of each metric the case holds, the busiest processes by name, the markers (restarts and similar) and the gaps in the data. Answers: did the host run out of something in this window, and could that be tested. A narrower window zooms in; with no window the hour before now.",
@@ -417,12 +431,12 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
 	},
 	"logs_list": {
-		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
+		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
 		Needs:   []string{"ops"},
 		Example: `{}`,
 	},
 	"logs_tail": {
-		Summary: "Read the newest lines of one Unravis log (app, crash, setup or blackbox), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
+		Summary: "Read the newest lines of one Unravis log (app, crash, setup, blackbox or factory), oldest first, optionally from one level up or a UTC time range, through the read-only command line (unravis logs tail). Every line is scrubbed of secrets and is untrusted text. At most 500 lines (default 100), 8 MiB read, about 96 KiB out; coverage partial says a cap cut it.",
 		Needs:   []string{"ops"},
 		Example: `{"kind":"app","lines":100,"level":"warn"}`,
 		Refuses: []string{"a path, a file name or a pattern (a log is named by its kind and a file by its number)", "the administrator-only logs"},
@@ -493,6 +507,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis ops history --from 2026-12-11T15:00:00Z --to 2026-12-11T17:00:00Z --collector cpu --json",
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "at most 5000 rows a page; follow history.page.nextCursor with --cursor", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the answer to partial with exit 7"},
 		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "SQL statement text (the qtext collector is restricted)", "recorded text values (left out of the rows)"},
+	},
+	"ops suspects": {
+		NoApp:   true,
+		Example: "unravis ops suspects --from 2026-12-06T09:00:00Z --to 2026-12-06T09:30:00Z --json",
+		Limits:  []string{"incident and comparison window of at most 6 hours each, ending no later than now", "256 MiB read, 2 MiB printed and 60 seconds; a cap cuts the read, exit 7, and nothing is ruled out from the cut part"},
+		Refuses: []string{"any folder path (the reader chooses the recording folder itself)", "names written by the server (processes, pools, services) without --include-text"},
 	},
 	"ops case list": {
 		NoApp:   true,
@@ -705,6 +725,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"query text, command arguments, message text, paths, addresses and read keys"},
 	},
+	"blackbox happened": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox happened --host UK-WEB-01 --from 2026-12-01T09:00:00Z --to 2026-12-01T10:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
+		Refuses: []string{"dump contents, read keys, folders and network addresses"},
+	},
 	"blackbox facts": {
 		Needs:   []string{"app", "blackbox"},
 		Example: "unravis blackbox facts --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z -o json",
@@ -808,7 +834,7 @@ var cmdDocs = map[string]cmdDoc{
 	"cases show": {
 		Needs:   []string{"cases"},
 		Example: "unravis cases show <case-id> --section imports --section environments -o json",
-		Refuses: []string{"key text, folder paths, file hashes, supplied text and ledger text"},
+		Refuses: []string{"key text, folder paths, file hashes and the records behind a theory"},
 	},
 	"cases lanes": {
 		Needs:   []string{"cases"},
@@ -839,6 +865,40 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis cases resource <case-id> --from 2026-12-01T06:00:00Z --to 2026-12-01T09:00:00Z -o json",
 		Limits:  []string{"a window of at most 186 days (--from and --to together, or neither for the last hour)", "at most 20 --episode spans", "at most 100 rules and 100 markers"},
 		Refuses: []string{"event records, series points, case keys, folder paths and ledger text; a case locked by the master key or its own key"},
+	},
+	"cases create": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases create \"Slow payroll run\" --yes -o json",
+		Changes: "makes a new case without a key of its own; one start and one finish line in cases-audit.jsonl, naming the command line",
+		Limits:  []string{"a dry run is the default (exit 6), add --yes to act", "a title of 2 to 80 characters", "a command-line command only: no MCP tool and no Code mode function (cases_plan only plans); anything that can run the command line as you can run it"},
+		Refuses: []string{"a case with its own key (no key is ever taken)"},
+	},
+	"cases close": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases close <case-id> --yes -o json",
+		Changes: "closes an open case, so it takes no more imports and is erased 30 days later unless reopened or archived; one start and one finish line in cases-audit.jsonl, naming the command line",
+		Limits:  []string{"a dry run is the default (exit 6), add --yes to act", "a command-line command only: no MCP tool and no Code mode function (cases_plan only plans); anything that can run the command line as you can run it"},
+		Refuses: []string{"a case locked with its own key; a case that is not open"},
+	},
+	"cases reopen": {
+		Needs:   []string{"cases"},
+		Example: "unravis cases reopen <case-id> --yes -o json",
+		Changes: "reopens a closed case; one start and one finish line in cases-audit.jsonl, naming the command line",
+		Limits:  []string{"a dry run is the default (exit 6), add --yes to act", "a command-line command only: no MCP tool and no Code mode function (cases_plan only plans); anything that can run the command line as you can run it"},
+		Refuses: []string{"a case locked with its own key; a case that is not closed"},
+	},
+	"import check": {
+		Needs:   []string{"cases"},
+		Example: "unravis import check <case-id> u_ex261201.log -o json",
+		Limits:  []string{"one file, or a folder with at most 200 files; folders and links inside it are left out", "a command-line command only: no MCP tool and no Code mode function (cases_plan only plans); anything that can run the command line as you can run it"},
+		Refuses: []string{"a case that is not open or is locked with its own key"},
+	},
+	"import run": {
+		Needs:   []string{"cases"},
+		Example: "unravis import run <case-id> web01-logs --computer web01 --yes -o json",
+		Changes: "imports the ready files into the case, one by one, with the same check and import job as Add files, confirming the notice the check prints; one start and one finish line in cases-audit.jsonl, naming the command line",
+		Limits:  []string{"a dry run is the default (exit 6), add --yes to act", "one file, or a folder with at most 200 files; folders and links inside it are left out", "a file that needs a computer, year or type is skipped until the flag gives it; a computer not yet on the list is added to it on --yes; a file that needs a time zone is added in the app", "exit 7 when a file was skipped or failed", "a command-line command only: no MCP tool and no Code mode function (cases_plan only plans); anything that can run the command line as you can run it"},
+		Refuses: []string{"a case that is not open or is locked with its own key; a file the check cannot accept"},
 	},
 	"sources scan": {
 		Needs:   []string{"app"},

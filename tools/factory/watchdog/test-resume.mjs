@@ -146,6 +146,17 @@ test('one AI worker slot: the product packet claims it before an engineering-ena
     [['a-factory', 'enablement', 'ai-worker', 'pending'], ['z-unravis', 'product', 'ai-worker', 'running']]);
 });
 
+test('BL-1269: a release packet is advanced before product work, and product work before factory work', async (t) => {
+  const s = repoSandbox(t);
+  const step = [{ name: 'edit', needs: 'ai', prompt: 'x' }];
+  addPacket(s.packetsDir, { schema: 1, id: 'a-factory', lane: 'enablement', cwd: s.work, steps: step });
+  addPacket(s.packetsDir, { schema: 1, id: 'b-product', lane: 'product', cwd: s.work, steps: step });
+  addPacket(s.packetsDir, { schema: 1, id: 'z-release', cwd: s.work, rcCadence: { version: '0.1.0-rc.1' }, steps: step });
+  const r = await pass(s, { ai: s.ai({ maxConcurrent: 1 }), launch: noLaunch, transcriptExists: () => false });
+  assert.deepEqual(r.actions.map((a) => a.packet), ['z-release', 'b-product', 'a-factory']);
+  assert.equal(r.actions[0].result, 'started z-release.edit.1');
+});
+
 test('stream-json rate-limit status on a normal run is not a usage limit; a real limit in the result line still is', () => {
   const now = Date.parse('2026-12-20T00:00:00Z');
   const normal = [

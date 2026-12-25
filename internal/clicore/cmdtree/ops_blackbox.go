@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -389,11 +390,13 @@ type opsBlackboxData struct {
 	Rows            []opsBBRow     `json:"rows"`
 	Events          []opsBBEvent   `json:"events"`
 	Summary         []opsBBSummary `json:"summary"`
-	Gaps            []opsGap       `json:"gaps"`
-	GapCount        int            `json:"gapCount"`
-	Warnings        []string       `json:"warnings"`
-	Truncated       bool           `json:"truncated"`
-	Caps            []string       `json:"caps"`
+	// Checks are the SQL Server cards of the asked groups (BL-1330): the latest reading and what it means, or why there is none.
+	Checks    []blackbox.SQLCheckDoor `json:"checks,omitempty"`
+	Gaps      []opsGap                `json:"gaps"`
+	GapCount  int                     `json:"gapCount"`
+	Warnings  []string                `json:"warnings"`
+	Truncated bool                    `json:"truncated"`
+	Caps      []string                `json:"caps"`
 }
 
 var opsKindWord = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -489,7 +492,7 @@ The window is at most 24 hours (7 days with --summary) and must end no later tha
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json")
 	fl = f
 	flg := c.Flags()
-	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions; repeat it, at most 4 (an unknown name lists the valid ones)")
+	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore; repeat it, at most 4 (an unknown name lists the valid ones)")
 	flg.BoolVar(&events, "events", false, "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text")
 	flg.BoolVar(&summary, "summary", false, "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows")
 	flg.BoolVar(&includeText, "include-text", false, "also print text fields (process names, event details), scrubbed and marked untrusted; off by default")
@@ -552,9 +555,25 @@ func opsRunSQLRows(ctx context.Context, rec *opsRecording, req opsReq, sqlGroups
 		}
 		return true
 	}
-	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool { return emit(bld.Add(samples)) })
+	wantCards := slices.ContainsFunc(sqlGroups, blackbox.IsSQLCardSelector)
+	var cards []blackbox.SQLSample
+	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool {
+		if wantCards {
+			for _, s := range samples {
+				if slices.Contains(blackbox.SQLCardKinds(), s.Kind) {
+					cards = append(cards, s)
+				}
+			}
+		}
+		return emit(bld.Add(samples))
+	})
 	if e != nil {
 		return rd, 0, 0, e
+	}
+	// The files are read oldest first: a read that was cut has not seen the latest readings, so it says nothing about them.
+	if wantCards && !full && rd.Complete() && rd.Report.Files > 0 {
+		in := blackbox.SQLCardInput{Samples: cards, States: blackbox.ReadSQLCheckStates(ctx, rec.src, w.From, w.To)}
+		data.Checks = blackbox.SQLCheckDoors(blackbox.SQLCheckCards(in), sqlGroups)
 	}
 	if !full {
 		emit(bld.Health())
@@ -713,7 +732,12 @@ func opsReadEvents(ctx context.Context, rec *opsRecording, opt clioffline.Window
 			full = true
 			break
 		}
-		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, "recorder/"+ev.Kind), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
+		// Two notes of one kind at one instant differ by their detail only (BL-1119). It goes into the hash, never into the id as text.
+		disc := "recorder/" + ev.Kind
+		if ev.Detail != "" {
+			disc += ":" + ev.Detail
+		}
+		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, disc), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
 		if includeText && ev.Detail != "" {
 			d := ops.UntrustedMasked(ev.Detail)
 			row.Detail = &d

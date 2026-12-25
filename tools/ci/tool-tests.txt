@@ -144,6 +144,7 @@ node tools/blackbox/build-reliability-explorer.mjs --check
 node --test tools/blackbox/test-build-reliability-explorer.mjs
 node tools/blackbox/build-collections-status.mjs --check
 node --test tools/blackbox/test-build-collections-status.mjs
+node --test tools/blackbox/test-coverage-status.mjs
 node tools/instant/test-bench.mjs
 @8 node tools/instant/nodetests/test-memo.mjs
 @1 node tools/instant/test-instant.mjs
@@ -163,6 +164,8 @@ node tools/prototypes/check-contract-paths.mjs
 node tools/requirements/test-check-adversarial.mjs
 node --test tools/ci/test-check-pr-backlog-id.mjs
 node --test tools/ci/test-pr-text.mjs
+node --test tools/ci/test-develop-health.mjs
+node --test tools/factory/learn/test-ci-lessons.mjs
 node tools/requirements/test-sources.mjs
 node tools/factory/test-token-guard.mjs
 node tools/e2e/fixtures/make-fixtures.mjs --check
@@ -171,6 +174,9 @@ node --test tools/ci/test-check-blackbox-expectations.mjs
 node tools/factory/test-reservations.mjs
 @60 node --test tools/factory/test-claims.mjs
 node tools/factory/conduct/test-hourly-report.mjs
+node --test tools/factory/conduct/test-delivery.mjs
+node --test tools/factory/conduct/test-pr-urgency.mjs
+node tools/factory/conduct/test-headline.mjs
 node tools/ci/test-instruction-pointers.mjs
 node tools/ci/test-real-build-journeys.mjs
 @30 node tools/factory/watchdog/test-release-resume.mjs
@@ -185,3 +191,34 @@ node tools/ci/test-real-build-journeys.mjs
 node tools/factory/isolation/test-isolation.mjs
 @3 node tools/completeness/test-build-tags.mjs
 @55 node --test tools/ci/test-heavy-slot.mjs
+@10 node --test tools/ci/test-update-live-ci-agent.mjs
+node --test tools/factory/test-priority.mjs
+node --test tools/ci/test-check-scope-own.mjs
+node --test tools/release/test-promote-state.mjs
+@30 node --test tools/factory/watchdog/test-promote-recovery.mjs
+node --test tools/ci/test-near-limits.mjs
+node --test tools/ci/test-check-new-ids.mjs
+@20 node --test tools/release/test-rc-roll.mjs
+@1 node --test tools/ci/test-tests-are-listed.mjs
+node tools/ci/test-glossary-sync.mjs
+@3 node tools/ci/test-prepush-steps.mjs
+node tools/factory/conduct/test-cli-usage.mjs
+node tools/factory/isolation/test-safe-read.mjs
+@24 node tools/factory/watchdog/test-refusal.mjs
+node tools/live-verify/test-lib.mjs
+node tools/prototypes/test-consistency.mjs
+node tools/prototypes/test-deviations.mjs
+node tools/prototypes/test-doctor-gate-catalogue.mjs
+node tools/prototypes/test-triage.mjs
+node tools/release/test-check-feature-groups-owner-live.mjs
+@6 node tools/release/test-preflight-adversarial.mjs
+node tools/release/test-prepare-whatsnew-staging.mjs
+node tools/release/test-rc-status.mjs
+@1 node tools/requirements/test-markers-sources.mjs
+node tools/requirements/test-reconcile-untagged.mjs
+@3 node --test tools/ci/test-check-whatsnew-note.mjs
+@2 node --test tools/prototypes/test-screen-check.mjs
+@2 node --test tools/factory/conduct/test-closed-loop.mjs
+node --test tools/ci/test-linux-tool-tests.mjs
+@1 node tools/ci/test-check-actions-frozen.mjs
+node --test tools/factory/watchdog/test-quiet-watch.mjs

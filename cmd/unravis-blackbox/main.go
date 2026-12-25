@@ -1212,12 +1212,12 @@ func loadSQLSettings(path string, d deps, logf func(string, ...any)) (cfg blackb
 	return withoutQueryText(lkg), true, nil
 }
 
-// withoutQueryText switches query text off. The last-known-good copy can be older than the moment a person turned query text off, so a fallback
-// never keeps text, whatever the copy says.
+// withoutQueryText switches query text and the Query Store reader off. The last-known-good copy can be older than the moment a person turned
+// them off, so a fallback never keeps text or opens the user databases, whatever the copy says.
 func withoutQueryText(cfg blackbox.Config) blackbox.Config {
 	if cfg.SQL != nil {
 		sql := *cfg.SQL
-		sql.QueryText = false
+		sql.QueryText, sql.QueryStore = false, false
 		cfg.SQL = &sql
 	}
 	return cfg

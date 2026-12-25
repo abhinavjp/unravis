@@ -216,7 +216,8 @@ func ReadCompare(stateDir string) (*CompareReport, error) {
 	return &rep, nil
 }
 
-// SortClaimOrder puts requests in the order agents claim them: lower priority first, then the older request.
+// SortClaimOrder puts requests in the order agents claim them: lower priority first, then the more urgent work,
+// then the older request.
 // The queue lists and the screens use it, so they show the order the agents take.
 func SortClaimOrder(rs []Request) { sortClaimOrder(rs) }
 

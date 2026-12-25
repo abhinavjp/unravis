@@ -42,6 +42,16 @@ func extraPayloads() map[string]any {
 			PhysKb: 64 << 20, TargetKb: 60 << 20, VMType: 0, UptimeSec: 86400},
 		"factsdb":  []bbsql.FactsDB{{DatabaseID: 5, Compat: 160, Recovery: 1, State: 0, Access: 0, PageVerify: 2, Snapshot: 0, RCSI: 1, QueryStore: 1}},
 		"factscfg": []bbsql.FactsCfg{{ID: 1544, Value: 1000}, {ID: 1538, Value: 0}},
+		"cpusplit": bbsql.CPUSplit{SQLPct: 35, IdlePct: u8(20), OtherPct: u8(45)},
+		"backups": []bbsql.Backup{
+			{DatabaseID: 1, Model: 3},
+			{DatabaseID: 5, Model: 1, FullMin: i64(3000), DiffMin: i64(600), LogMin: i64(15)},
+			{DatabaseID: 6, Model: 1}},
+		"checkdb":     []bbsql.CheckDB{{DatabaseID: 5, AgeHours: i64(48)}, {DatabaseID: 6, Never: 1}},
+		"suspect":     []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
+		"jobfails":    []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
+		"jobsrunning": []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
+		"querystore":  queryStorePayload(),
 	}
 }
 
@@ -58,7 +68,8 @@ func writerLine(t *testing.T, kind string, rows any, truncated bool) string {
 func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 	field := map[string]string{"pendingio": "PendingIO", "grants": "Grants", "workers": "Workers", "trans": "Trans", "conns": "Conns", "mem": "Mem",
 		"memclerks": "MemClerks", "latches": "Latches", "rg": "RG", "agdetail": "AGDetail", "perfctr": "Perf", "facts": "Facts",
-		"factsdb": "FactsDB", "factscfg": "FactsCfg"}
+		"factsdb": "FactsDB", "factscfg": "FactsCfg", "cpusplit": "CPU", "backups": "Backups", "checkdb": "CheckDB", "suspect": "Suspect",
+		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore"}
 	for kind, payload := range extraPayloads() {
 		s, res := decodeSQLLine([]byte(writerLine(t, kind, payload, false)))
 		if res != sqlLineOK || s.Kind != kind {
@@ -235,3 +246,5 @@ func TestDecodeSQLLinePerfctrAcceptsEveryWriterKey(t *testing.T) {
 		}
 	}
 }
+
+func i64(n int64) *int64 { return &n }

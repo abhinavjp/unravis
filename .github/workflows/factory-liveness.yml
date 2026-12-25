@@ -2,7 +2,11 @@ name: Factory liveness
 
 on:
   schedule:
-    - cron: '17,47 * * * *'
+    - cron: '3,13,23,33,43,53 * * * *'
+  # GitHub starts only part of a schedule: of 48 a day it started 3 to 5 (23 and 24 December, up to 8 hours apart). So this asks more often, and every merge into develop checks too.
+  push:
+    branches:
+      - develop
 
 permissions:
   contents: read

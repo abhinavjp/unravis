@@ -194,7 +194,7 @@ func (r *genRows) Next(dest []driver.Value) error {
 // pool settings production uses.
 func newGenDB(t *testing.T, gc *genConnector) *sql.DB {
 	t.Helper()
-	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(d mssql.Dialer) driver.Connector {
+	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(_ msdsn.Config, d mssql.Dialer) driver.Connector {
 		if ld, ok := d.(loopbackDialer); !ok || ld.deadline.IsZero() || ld.released == nil {
 			t.Errorf("connect dialer = %T; want a clamped loopbackDialer", d)
 		}
@@ -386,7 +386,7 @@ func TestCancelClosesPhysicalConnection(t *testing.T) {
 // budget and close the orphan when it finally answers (W8-01).
 func TestConnectWatchdogBoundsContextIgnorantConnect(t *testing.T) {
 	gc := &genConnector{connectDelay: 300 * time.Millisecond}
-	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(mssql.Dialer) driver.Connector { return gc }}
+	cc := ceilingConnector{cfg: msdsn.Config{}, inner: func(msdsn.Config, mssql.Dialer) driver.Connector { return gc }}
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	start := time.Now()

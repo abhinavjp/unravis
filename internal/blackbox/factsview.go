@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -28,6 +29,9 @@ var (
 	factsServiceShape  = regexp.MustCompile(`^[A-Za-z0-9_$.\-]{1,64}$`)
 	factsThumbShape    = regexp.MustCompile(`^[0-9A-Fa-f]{40}$`)
 	factsUnreadShape   = regexp.MustCompile(`^[a-z0-9 :_.\-]{1,64}$`)
+	factsKBShape       = regexp.MustCompile(`^KB[0-9]{6,8}$`)
+	factsWin10Shape    = regexp.MustCompile(`^Windows 10( .*)? (\d+)\.\d+$`)
+	factsHashShape     = regexp.MustCompile(`^[0-9a-f]{16}$`)
 )
 
 // FactsService is one service of the stack, in closed words.
@@ -63,11 +67,20 @@ type FactsLatest struct {
 	SQL           []FactsSQLInstance `json:"sql"`
 	Services      []FactsService     `json:"services"`
 	Certificates  []FactsCert        `json:"certificates"`
-	Unread        []string           `json:"unread"`
+	// Hotfixes, ScheduledTasks, Firewall and DNS are absent when the recorder did not read them.
+	Hotfixes       []string `json:"hotfixes,omitempty"`
+	ScheduledTasks *SetFact `json:"scheduledTasks,omitempty"`
+	Firewall       *SetFact `json:"firewall,omitempty"`
+	DNS            *SetFact `json:"dns,omitempty"`
+	IISBindings    *SetFact `json:"iisBindings,omitempty"`
+	IISPools       *SetFact `json:"iisPools,omitempty"`
+	Unread         []string `json:"unread"`
 }
 
 // FactsChange is one difference between two readings, in fixed words. What is one of: boot-time, pending-reboot, os, iis, time-zone,
-// dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed.
+// dotnet, sql-version, service-state, service-start, service-added, service-removed, certificate-added, certificate-removed,
+// hotfix-added, hotfix-removed, scheduled-tasks, firewall-rules, dns-settings,
+// iis-bindings, iis-pools.
 type FactsChange struct {
 	T    time.Time `json:"t"`
 	What string    `json:"what"`
@@ -111,10 +124,27 @@ type factsNorm struct {
 	services      map[string]FactsService
 	certs         map[string]FactsCert
 	unread        []string
+	hotfixes      map[string]bool // nil when not read
+	tasks, fw     *SetFact
+	dns           *SetFact
+	binds, pools  *SetFact
+}
+
+// factsOSName corrects a Windows quirk: a Windows 11 client still says "Windows 10" as its product name. Builds from 22000 are Windows 11.
+// Applied when reading, so recordings already written read right too.
+func factsOSName(os string) string {
+	m := factsWin10Shape.FindStringSubmatch(os)
+	if m == nil {
+		return os
+	}
+	if build, err := strconv.Atoi(m[2]); err != nil || build < 22000 {
+		return os
+	}
+	return "Windows 11" + strings.TrimPrefix(os, "Windows 10")
 }
 
 func normFacts(t time.Time, f *FactsGroup) factsNorm {
-	n := factsNorm{t: t.UTC(), os: factsText(f.OS), iis: factsText(f.IIS), zone: factsText(f.TimeZone), pending: f.PendingReboot,
+	n := factsNorm{t: t.UTC(), os: factsOSName(factsText(f.OS)), iis: factsText(f.IIS), zone: factsText(f.TimeZone), pending: f.PendingReboot,
 		sql: map[string]string{}, services: map[string]FactsService{}, certs: map[string]FactsCert{}}
 	if f.DotNetRelease > 0 && f.DotNetRelease < 10_000_000 {
 		n.dotnet = f.DotNetRelease
@@ -157,12 +187,29 @@ func normFacts(t time.Time, f *FactsGroup) factsNorm {
 		id := strings.ToLower(c.Thumbprint[:8])
 		n.certs[id] = FactsCert{ID: id, NotAfter: na.UTC().Format(time.RFC3339), DaysLeft: days, State: state}
 	}
+	if f.Hotfixes != nil {
+		n.hotfixes = map[string]bool{}
+		for _, kb := range f.Hotfixes {
+			if factsKBShape.MatchString(kb) && len(n.hotfixes) < maxFactHotfixes {
+				n.hotfixes[kb] = true
+			}
+		}
+	}
+	n.tasks, n.fw, n.dns = normSet(f.ScheduledTasks), normSet(f.Firewall), normSet(f.DNS)
+	n.binds, n.pools = normSet(f.IISBindings), normSet(f.IISPools)
 	for _, u := range f.Unread {
 		if factsUnreadShape.MatchString(u) && len(n.unread) < 16 {
 			n.unread = append(n.unread, u)
 		}
 	}
 	return n
+}
+
+func normSet(s *SetFact) *SetFact {
+	if s == nil || s.Count < 0 || !factsHashShape.MatchString(s.Hash) {
+		return nil
+	}
+	return &SetFact{Count: s.Count, Hash: s.Hash}
 }
 
 // BuildFactsView reads the facts out of samples (in time order) of one window.
@@ -216,6 +263,11 @@ func BuildFactsView(samples []Sample) FactsView {
 		}
 		return l.Certificates[i].ID < l.Certificates[j].ID
 	})
+	if prev.hotfixes != nil {
+		l.Hotfixes = boundHotfixes(factsSortedKeys(prev.hotfixes))
+	}
+	l.ScheduledTasks, l.Firewall, l.DNS = prev.tasks, prev.fw, prev.dns
+	l.IISBindings, l.IISPools = prev.binds, prev.pools
 	l.Unread = append(l.Unread, prev.unread...)
 	out.Latest = l
 	out.ChangesMore = more
@@ -296,8 +348,34 @@ func diffFacts(a, b *factsNorm) []FactsChange {
 			add("certificate-removed", k, a.certs[k].NotAfter, "")
 		}
 	}
+	// A reading that did not read a value (or an older recorder that never did) is not a change.
+	if a.hotfixes != nil && b.hotfixes != nil {
+		for _, kb := range factsSortedKeys(b.hotfixes) {
+			if !a.hotfixes[kb] {
+				add("hotfix-added", kb, "", "installed")
+			}
+		}
+		// A list cut at the cap drops its lowest numbers, so a missing one is not a removal.
+		for _, kb := range factsSortedKeys(a.hotfixes) {
+			if !b.hotfixes[kb] && !slices.Contains(b.unread, "hotfixes: truncated") {
+				add("hotfix-removed", kb, "installed", "")
+			}
+		}
+	}
+	set := func(what string, x, y *SetFact) {
+		if x != nil && y != nil && *x != *y {
+			add(what, "", factsSetText(x), factsSetText(y))
+		}
+	}
+	set("scheduled-tasks", a.tasks, b.tasks)
+	set("firewall-rules", a.fw, b.fw)
+	set("dns-settings", a.dns, b.dns)
+	set("iis-bindings", a.binds, b.binds)
+	set("iis-pools", a.pools, b.pools)
 	return out
 }
+
+func factsSetText(s *SetFact) string { return strconv.Itoa(s.Count) + " (" + s.Hash + ")" }
 
 func factsUnionKeys(a, b map[string]string) map[string]bool {
 	out := map[string]bool{}

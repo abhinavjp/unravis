@@ -19,6 +19,7 @@ import { stateDir } from './job.mjs';
 import { readJson } from './lib/jobs.mjs';
 import readline from 'node:readline/promises';
 import { addPacket, advanceNow, listPackets, markOwnerStop, resumePacket, settleStep, workerState } from './lib/packets.mjs';
+import { quietWatch } from './lib/quiet-watch.mjs';
 
 // The owner's confirmation: the packet id typed on an interactive console. stdin and stdout must be a TTY: a scheduled task, a pipe
 // and an AI tool's default shell are not, so they are refused. Residual, plainly: this is a speed bump against unattended and
@@ -30,7 +31,7 @@ export async function ownerConfirms(question, expected, { input = process.stdin,
   try { return (await rl.question(`${question}\nType ${expected} to confirm: `)).trim() === expected; } finally { rl.close(); }
 }
 
-export async function main(args, { print = console.log, env = process.env } = {}) {
+export async function main(args, { print = console.log, env = process.env, quiet = quietWatch } = {}) {
   const values = {};
   const positional = [];
   for (let i = 0; i < args.length; i++) {
@@ -62,7 +63,7 @@ export async function main(args, { print = console.log, env = process.env } = {}
     if (slotNote) for (const p of out) p.reinstallNeeded = slotNote;
     if (slotNote && !values.json) print(slotNote);
     if (values.json) print(JSON.stringify(out));
-    else for (const p of out) print(`${p.id}${p.completedAt && !p.supersededAt ? ` (complete ${p.completedAt})` : ''}${p.supersededAt ? ` (SUPERSEDED ${p.supersededAt} by ${p.superseded?.by ?? '?'}: ${p.superseded?.step ?? 'step'} refused with exit ${p.superseded?.exitCode ?? '?'}, old sha ${String(p.superseded?.sha ?? '?').slice(0, 7)}; nothing was changed in the repository)` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
+    else for (const p of out) print(`${p.id}${p.completedAt && !p.supersededAt ? ` (complete ${p.completedAt})` : ''}${p.supersededAt ? ` (SUPERSEDED ${p.supersededAt} by ${p.superseded?.by ?? '?'}: ${p.superseded?.exitCode === undefined && p.superseded?.reason ? p.superseded.reason : `${p.superseded?.step ?? 'step'} refused with exit ${p.superseded?.exitCode ?? '?'}, old sha ${String(p.superseded?.sha ?? '?').slice(0, 7)}`}; nothing was changed in the repository)` : ''}\n${p.steps.map((s) => `  ${s.name} [${s.needs}] ${s.status}${s.jobId ? ` ${s.jobId}` : ''}${s.reason ? ` - ${s.reason}` : ''}`).join('\n')}`);
     return 0;
   }
   if ((verb === 'complete' || verb === 'retry') && a && b) {
@@ -114,9 +115,15 @@ export async function main(args, { print = console.log, env = process.env } = {}
   }
   if (verb === 'advance') {
     const started = performance.now();
+    // The scheduled pulse also looks whether the ten-minute watchdog still runs (BL-1342). First, because a pass over packets can take minutes.
+    let watch = null;
+    if (!values.packet) {
+      try { watch = await quiet(stateDir(values, env)); } catch (error) { watch = `failed (${error.message})`; }
+      if (!values.json && !['ok', 'grace', 'off'].includes(watch)) print(`quiet watch: ${watch}`);
+    }
     const result = await advanceNow({ stateDir: stateDir(values, env), only: values.packet ?? null, env });
     const usage = process.resourceUsage();
-    const summary = { ...result, elapsedMs: Math.round(performance.now() - started), cpuMs: Math.round((usage.userCPUTime + usage.systemCPUTime) / 1000), peakRssBytes: usage.maxRSS * 1024 };
+    const summary = { ...result, ...(watch ? { quietWatch: watch } : {}), elapsedMs: Math.round(performance.now() - started), cpuMs: Math.round((usage.userCPUTime + usage.systemCPUTime) / 1000), peakRssBytes: usage.maxRSS * 1024 };
     if (values.json) print(JSON.stringify(summary));
     else {
       for (const action of result.actions) print(`${action.packet}${action.step ? ' ' + action.step : ''}: ${action.result}`);

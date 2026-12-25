@@ -33,7 +33,7 @@ const (
 	maxTicks        = 1<<31 - 1
 	maxCallBytes    = 1 << 20
 	maxLogBytes     = 1 << 20
-	maxToolCount    = 64
+	maxToolCount    = 128 // above the MCP tool count (65 passed the old bound of 64)
 	// Engine time: the worker stops the engine after this long in total (waits for host calls do not count). Built-ins such as
 	// Array.prototype.join on a huge array-like poll no tick, so only a deadline stops them.
 	defaultEngineMs = 125_000

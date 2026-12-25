@@ -98,22 +98,26 @@ try {
   evidence.firstSampleRedis = { state: firstRedis.state, flavour: firstRedis.flavour, redis_version: firstRedis.words?.redis_version };
 
   const all = inspect();
+  evidence.figures = Object.keys(figs(all)).sort();
   check('inspect whole recording', all.status === 0 && ops(all), all.raw);
   evidence.windows = [];
   const rec1 = (label, from, to, r) => { const f = ops(r); evidence.windows.push({ label, from, to, count: f?.count, max: f?.max }); return f; };
   const fAll = rec1('whole', null, null, all);
   check('whole recording has every round', fAll.count === N, fAll);
-  check('spike is the maximum', fAll.max === 9000, fAll);
+  // The planted spike exists only in the stand-in's dataset. A real server answers its own figures, so there the windows are
+  // checked by their sample counts and by the group's words, never by a value this script invented.
+  const planted = provider === 'emulated';
+  if (planted) check('spike is the maximum', fAll.max === 9000, fAll);
 
   // Half open [from, to): from = round 0, to = round 20 (the first spike round) excludes the spike and has 20 rounds.
   const before = inspect(at(0), at(20)); const fB = rec1('[r0, r20)', at(0), at(20), before);
-  check('window ending at the first spike round excludes it', before.status === 0 && fB.count === 20 && fB.max < 9000, fB);
+  check('window ending at the first spike round excludes it', before.status === 0 && fB.count === 20 && (!planted || fB.max < 9000), fB);
   // [r20, r25) is exactly the spike.
   const during = inspect(at(20), at(25)); const fD = rec1('[r20, r25)', at(20), at(25), during);
-  check('window of the spike rounds holds only the spike', fD.count === 5 && fD.min === 9000 && fD.max === 9000, fD);
+  check('window of the spike rounds holds only the spike', fD.count === 5 && (!planted || (fD.min === 9000 && fD.max === 9000)), fD);
   // [r25, end) after the spike, start inclusive: round 25 counted.
   const after = inspect(at(25), at(N)); const fA = rec1('[r25, r40)', at(25), at(N), after);
-  check('window after the spike counts its first round and not the spike', fA.count === 15 && fA.max < 9000, fA);
+  check('window after the spike counts its first round and not the spike', fA.count === 15 && (!planted || fA.max < 9000), fA);
   // Empty-by-order window is refused or empty, never the whole recording.
   const bad = inspect(at(30), at(10));
   check('reversed window is not silently the whole recording', bad.status !== 0 || (ops(bad)?.count ?? 0) === 0, bad.raw);

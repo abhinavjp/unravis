@@ -214,3 +214,15 @@ test('a slot command that cannot be started means NOT run, not a failed check', 
   assert.equal(r.status, NO_SLOT)
   assert.match(r.stderr, /the test was NOT run: the slot command could not be started/)
 })
+
+test('a nearly full drive: the command is not run, and the message says which drive', () => {
+  const marker = path.join(dir, 'ran-on-a-full-drive')
+  const run = (free) => spawnSync(process.execPath, [helper, '--hs', path.join(dir, 'no-such-program.exe'), '--what', 'the test', '--', process.execPath, '-e', `require('fs').writeFileSync(${JSON.stringify(marker)}, '')`],
+    { env: { ...base, PREPUSH_LOCK_STATE_DIR: newState(), PREPUSH_HEAVY_SLOTS: '0', PREPUSH_MIN_FREE_GB: free }, encoding: 'utf8' })
+  const full = run('100000000')
+  assert.equal(full.status, NO_SLOT)
+  assert.match(full.stderr, /the test was NOT run: .+ GB free and 100000000 GB is needed/)
+  assert.equal(existsSync(marker), false)
+  assert.equal(run('0').status, 0)
+  assert.equal(existsSync(marker), true)
+})

@@ -40,13 +40,23 @@ the whole feature is off.
 
 ## Owner alerts (BL-1254, `lib/alerts.mjs`)
 
-At the end of an `--act` pass the watchdog shows a Windows notification for what needs a person: the last slot run failed (one per commit and reason);
-a packet escalated or a `release-stalled` episode opened (one per episode); a non-draft pull request to `develop` whose newest `fast-build` has been
-red for 30 minutes to 24 hours with no run going on (one per head commit; the thread comes from the claims store). Events older than a day are not told.
+At the end of an `--act` pass the watchdog shows a Windows notification for what needs a person: the last slot run failed (one per reason, whatever the commit);
+a packet escalated or a `release-stalled` or `release-needs-person` episode opened (one per episode); a non-draft pull request to `develop` whose newest `fast-build` has been
+red for 30 minutes to 24 hours with no run going on (one per head commit; the thread comes from the claims store). Events older than a day are not told, except a release that stands still.
+A standing-still episode behind a known cause, or behind another one that was told, stays quiet; three hours after that cause went away it is told.
 More than three at once become one notification.
 
 `alerts.json` in the state folder remembers what was told for 30 days. It is written before the notification, so a crash loses one instead of repeating
-it. An alert Windows did not show waits there and is tried again at the next two passes, even when its cause is gone by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+it. An alert Windows did not show waits there and is tried again at the next two passes, unless its problem is over by then. Without that file the first pass only remembers what is already open. Each alert and its result (`shown` or why not) is an action in `watchdog.log`.
+A notification is taken off the screen once its problem is over (BL-1322): the slot got through, was skipped or switched off, or failed for another reason, the episode closed, the
+pull request was merged, closed, got a newer commit or a green check, or a newer release is out than the one whose packet stopped (such a packet is
+not told at all). Only a fact that was read ends it: with GitHub, the slot status or a source of episodes unreadable, a packet held by another pass, or a run
+still going on, it stays. An ended problem is forgotten, so the same one coming back is told again; when the reason that was told ends and the release still
+stands still for another, that one is told. `latest` in `alerts.json` keeps the last published release for a slot that names none. New alerts go out before
+old ones are withdrawn. `shown` in `alerts.json` remembers for three days (as long as Windows keeps them) what is on screen; a withdrawal that failed is tried at every pass. The text says what stopped,
+never a command to run. The hourly report shows one of its own, when develop breaks, and withdraws it in the first hour develop is green;
+one that Windows did not show is tried again the next hour. Every
+other bottleneck (a queue, a busy PC) is only in the report.
 Alerts only tell: they never start, retry, merge or fix anything. They appear on this PC while the owner is signed in; there is no phone alert.
 
 ## Dashboard

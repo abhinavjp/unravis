@@ -5,6 +5,7 @@
  * A value that was not read is absent in the answer and stays absent here: a line breaks, it never drops to 0.
  */
 import { SERIES_BODY_CAP } from './binaryBody';
+import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
 
 export type SeriesUnit = 'pct' | 'bytes' | 'bytesPerSec' | 'ms' | 'sec' | 'perSec' | 'count';
@@ -13,7 +14,9 @@ export type SeriesPoint = [number, number, number, number, number?, number?]
 
 export interface SeriesLine { key: string; group: string; label: string; unit: string; points: SeriesPoint[] }
 /** partial: samples whose reading covered only part of what it sums (some network adapters, for example). Absent from an older server. */
-export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number }
+export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; unread?: string[] }
+/** A selected app pool or service with no figures in part of the window: the recorder's fixed word and in how many samples. */
+export interface SeriesTargetState { kind: string; name: string; state: string; samples: number }
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
 export interface SeriesMarker { t: string; kind: string; detail?: string }
@@ -21,6 +24,7 @@ export interface SeriesEventId { channel: number; eventId: number; level: number
 export interface SeriesDump { name: string; size: number; mtime: string; target?: string }
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
+  targetStates?: SeriesTargetState[];
   /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
   coveredFrom?: string; oldestSaved?: string; keepDays?: number;
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
@@ -32,7 +36,7 @@ export interface SeriesAnswer {
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
 }
-export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4' }
+export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean }
 
 /** An own property of a plain lookup table, never one inherited from Object (recorded text can say "constructor"). */
 export const own = <T>(rec: Record<string, T>, key: unknown): T | undefined => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);
@@ -45,9 +49,11 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 /** The SQL part of an answer when it is an object (every count read as a number, never a guess), else undefined. */
 function readSql(v: unknown): SeriesSql | undefined {
   if (!isObj(v)) return undefined;
+  const checks = readSqlCards(v.checks), cpuPoints = readCpuPoints(v.cpuPoints);
   return {
     files: num(v.files), samples: num(v.samples), missing: num(v.missing), dropped: num(v.dropped), corrupt: num(v.corrupt), torn: num(v.torn), truncated: num(v.truncated),
-    locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true
+    locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true,
+    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {})
   };
 }
 
@@ -71,6 +77,7 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
     coveredFrom: typeof v.coveredFrom === 'string' ? v.coveredFrom : undefined, oldestSaved: typeof v.oldestSaved === 'string' ? v.oldestSaved : undefined,
     keepDays: typeof v.keepDays === 'number' && v.keepDays > 0 ? v.keepDays : undefined,
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
+    targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),
     dumps: (isArr(v.dumps) ? v.dumps : []).filter((d): d is SeriesDump => isObj(d) && typeof d.name === 'string' && typeof d.mtime === 'string' && typeof d.size === 'number'),
     state: isObj(v.state) && typeof v.state.label === 'string' ? { state: typeof v.state.state === 'string' ? v.state.state : '', label: v.state.label, detail: typeof v.state.detail === 'string' ? v.state.detail : '', tone: typeof v.state.tone === 'string' ? v.state.tone : '' } : undefined,
@@ -163,7 +170,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -206,9 +213,25 @@ const FIELD_NAMES: Record<string, string> = {
   poolNonPagedBytes: 'Kernel non-paged pool (Pool Nonpaged Bytes)', pageFileUsagePct: 'Page file used (% Usage)', pagesPerSec: 'Paging (Pages/sec)',
   pageFaultsPerSec: 'Page faults (Page Faults/sec)', standbyBytes: 'Standby memory (Standby Cache Bytes)', modifiedBytes: 'Modified memory (Modified Page List Bytes)',
   freeBytes: 'Free memory (Free & Zero Page List Bytes)', stealPct: 'Time taken by the host (steal)', balloonBytes: 'Memory taken back by the host (balloon)',
-  lost: 'Events not read in time', unreadable: 'Events that could not be read'
+  requestsPerSec: 'Requests', currentConnections: 'Connections open', receivedBytesPerSec: 'Data received', sentBytesPerSec: 'Data sent',
+  notFoundPerSec: 'Not found errors', siteUptimeSec: 'Site running time', gcHeapBytes: 'Managed heap size', threadQueueLength: 'Thread pool queue', requestsFailedTotal: 'Failed requests',
+  lost: 'Events not read in time', unreadable: 'Events that could not be read',
+  maxCorePct: 'Busiest core: processor time', maxCoreDpcPct: 'Busiest core: deferred calls time', maxCoreInterruptPct: 'Busiest core: interrupt time',
+  offsetUs: 'Clock offset from the time source', roundtripUs: 'Time source round trip', freqAdjustPpb: 'Clock speed correction',
+  memCommitLimit: 'Memory commit limit', memCommitPct: 'Memory committed, share of the limit', sysHandles: 'Open handles (all programs)',
+  sysProcesses: 'Processes running', sysThreads: 'Threads (all programs)', procsMore: 'Programs not listed', procStarts: 'Programs started',
+  procExits: 'Programs stopped', procStartNamesMore: 'Started programs not named', perfPct: 'Processor speed (% Processor Performance)',
+  handles: 'Open handles', pageFileUsagePeakPct: 'Page file used, highest (% Usage Peak)', mbps: 'Network link speed (megabits per second)',
+  dotNetRelease: '.NET Framework release number', pendingReboot: 'Restart waiting (1 yes, 0 no)', lazyWritesPerSec: 'Lazy writes (Lazy writes/sec)',
+  attentionsPerSec: 'Cancelled requests (Attention rate)', loginsPerSec: 'Logins (Logins/sec)', logoutsPerSec: 'Logouts (Logouts/sec)',
+  planCachePages: 'Plan cache pages', logUsedBytes: 'Transaction log used', logSizeBytes: 'Transaction log size', versionStoreBytes: 'Version store size',
+  tempdbFreeBytes: 'Free space in tempdb', targetServerMemoryBytes: 'SQL Server memory target', totalServerMemoryBytes: 'SQL Server memory in use'
 };
 const EVENT_LEVELS: Record<string, string> = { '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Information' };
+/** The recorded sets of a server: each line is how many entries the set holds. */
+const FACT_SETS: Record<string, string> = {
+  dns: 'DNS settings', scheduledTasks: 'Scheduled tasks', firewall: 'Firewall rules', iisBindings: 'IIS addresses', iisPools: 'IIS app pools'
+};
 /** Plain names for the Redis and MongoDB groups only, so a field like "state" or "ops" is not renamed in other groups. */
 const SERVICE_FIELD_NAMES: Record<string, string> = {
   // MongoDB (mongo.status, mongo.cache, mongo.repl, mongoOps)
@@ -235,7 +258,13 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   latest_fork_usec: 'Redis last fork time', rdb_changes_since_last_save: 'Redis changes not yet saved', rdb_bgsave_in_progress: 'Redis save running',
   aof_enabled: 'Redis write log on', aof_rewrite_in_progress: 'Redis log rewrite running', loading: 'Redis loading data',
   connected_slaves: 'Redis copies connected', master_link_down_since_seconds: 'Redis link down for', master_repl_offset: 'Redis copy position',
-  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)'
+  used_cpu_sys: 'Redis processor (system)', used_cpu_user: 'Redis processor (user)',
+  total_system_memory: 'Redis machine memory', used_memory_lua: 'Redis script memory', used_memory_dataset: 'Redis data memory',
+  mem_not_counted_for_evict: 'Redis memory outside the limit', rdb_saves: 'Redis saves made', rdb_last_save_age_sec: 'Redis time since last save',
+  rdb_last_bgsave_time_sec: 'Redis last save took', rdb_last_cow_size: 'Redis memory copied by last save',
+  aof_current_size: 'Redis write log size', aof_base_size: 'Redis write log size after rewrite', aof_last_rewrite_time_sec: 'Redis last log rewrite took',
+  aof_delayed_fsync: 'Redis delayed disk writes', total_error_replies: 'Redis errors returned', total_forks: 'Redis process copies made',
+  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on'
 
 };
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];
@@ -259,11 +288,37 @@ export function seriesName(key: string): { name: string; where: string; group: s
     const l = sqlDmvLine(key);
     if (l) return { name: l.name, where: l.where, group };
   }
+  if (group === 'httpErr') {
+    if (where === 'reasons') return { name: 'Requests refused or dropped by HTTP.sys', where: field, group };
+    if (where === 'pools') return { name: 'HTTP.sys errors for an app pool', where: field, group };
+    return { name: field === 'status503' ? 'HTTP.sys 503 answers' : field === 'lines' ? 'HTTP.sys errors logged' : field, where, group };
+  }
+  if (group === 'redisLog' || group === 'mongoLog') {
+    const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'fatal errors', restarts: 'server starts', saveFailed: 'failed saves', outOfMemory: 'out of memory lines', slowDisk: 'slow disk lines', slowOperations: 'slow operations', elections: 'elections' };
+    return { name: (group === 'redisLog' ? 'Redis ' : 'MongoDB ') + (own(words, field) ?? field), where, group };
+  }
+  if (group === 'services') {
+    const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;
+    return { name, where, group };
+  }
+  if (group === 'volumes') return { name: field === 'p' ? 'Free space (percent)' : field === 'f' ? 'Free space' : field, where: where ? 'drive ' + where : '', group };
+  if (group === 'facts' && field === 'count') return { name: (own(FACT_SETS, where) ?? where) + ' (number of entries)', where: '', group };
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
+  if (where === 'timeSync') return { name: fieldName(group, field) ?? field, where: '', group };
   if (group === 'diskCpu' && where === 'cpu') return { name: fieldName(group, field) ?? field, where: '', group };
   return { name: fieldName(group, field) ?? field, where, group };
 }
+/** Which of the labels at these places to print: left to right, one only when it is at least minGap from the last one printed. */
+export function spreadLabels(places: number[], minGap: number): boolean[] {
+  const show = places.map(() => false);
+  let last = -Infinity;
+  for (const i of places.map((_, k) => k).sort((a, b) => places[a] - places[b])) {
+    if (places[i] - last >= minGap) { show[i] = true; last = places[i]; }
+  }
+  return show;
+}
+
 export const seriesTitle = (key: string): string => {
   const n = seriesName(key);
   return n.where ? n.name + ': ' + n.where : n.name;
@@ -445,6 +500,7 @@ export function coverNote(c: SeriesGroupCover): string | null {
   // The SQL service's part has its own notes (sqlNote): its "partial" is a cut at the row limit, not adapters.
   if (c.group === SQL_DMV_GROUP) return null;
   if (c.read > 0) {
+    if (c.unread?.length) return 'could not read ' + c.unread.join(', ') + ' in some readings';
     const p = c.partial ?? 0;
     if (p <= 0) return null;
     return p === c.read ? 'every reading covered only part of what it adds up (for example some network adapters), so totals are low'
@@ -454,6 +510,13 @@ export function coverNote(c: SeriesGroupCover): string | null {
   if (c.busy > 0) return 'skipped: the last reading was still running';
   if (c.missing > 0) return 'could not be read on this server';
   return null;
+}
+
+const TARGET_STATE_WORDS: Record<string, string> = { 'not-running': 'not running', unavailable: 'could not be read', ambiguous: 'more than one process, so only the IIS figures were recorded' };
+/** Why a selected target has no figures for part of the window, in plain words. Never drawn as 0. */
+export function targetNote(t: SeriesTargetState, samples: number): string {
+  return (t.kind === 'appPool' ? 'App pool ' : 'Service ') + t.name + ': ' + (own(TARGET_STATE_WORDS, t.state) ?? 'not read')
+    + (t.samples >= samples ? ' in every reading' : ' in ' + t.samples + ' of ' + samples + ' readings');
 }
 
 /* ------------------------------------------------------------- windows */

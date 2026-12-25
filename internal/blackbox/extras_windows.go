@@ -53,6 +53,7 @@ type pdhFmtCounterValue struct {
 }
 
 type winExtras struct {
+	net            netTotals
 	query, counter uintptr
 	latency        uintptr
 	latencyOK      bool
@@ -128,9 +129,9 @@ func (w *winExtras) DiskLatencyMs() (float64, error) {
 	return v.Double * 1000, nil
 }
 
-// Network sums the byte counters of the physical interfaces that are up. When
+// Network returns running byte totals of the physical interfaces that are up. When
 // the machine reports none as physical, every interface that is up and not the
-// loopback counts.
+// loopback counts. netTotals keeps an interface that comes and goes from showing as traffic.
 func (w *winExtras) Network() (uint64, uint64, error) {
 	var tbl *windows.MibIfTable2
 	if err := windows.GetIfTable2Ex(windows.MibIfTableNormal, &tbl); err != nil {
@@ -141,25 +142,16 @@ func (w *winExtras) Network() (uint64, uint64, error) {
 	}
 	defer windows.FreeMibTable(unsafe.Pointer(tbl))
 	rows := unsafe.Slice(&tbl.Table[0], tbl.NumEntries)
-	var hwIn, hwOut, allIn, allOut uint64
-	hw := false
+	up := make([]netRow, 0, len(rows))
 	for i := range rows {
 		r := &rows[i]
 		if r.OperStatus != ifOperStatusUp || r.Type == ifTypeLoopback {
 			continue
 		}
-		allIn += r.InOctets
-		allOut += r.OutOctets
-		if r.InterfaceAndOperStatusFlags&ifFlagHardwareBit != 0 {
-			hw = true
-			hwIn += r.InOctets
-			hwOut += r.OutOctets
-		}
+		up = append(up, netRow{id: r.InterfaceLuid, in: r.InOctets, out: r.OutOctets, hardware: r.InterfaceAndOperStatusFlags&ifFlagHardwareBit != 0})
 	}
-	if hw {
-		return hwIn, hwOut, nil
-	}
-	return allIn, allOut, nil
+	in, out := w.net.add(up)
+	return in, out, nil
 }
 
 func (w *winExtras) Close() error {

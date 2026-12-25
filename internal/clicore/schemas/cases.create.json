@@ -1,0 +1,68 @@
+{
+  "operation": "cases.create",
+  "description": "Make a new case with a title, without a key of its own (apply false is a dry run). Each change writes audit lines naming the command line.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "title": {
+        "type": "string",
+        "description": "2 to 80 characters"
+      },
+      "apply": {
+        "type": "boolean",
+        "description": "true does it; false or missing is a dry run that changes nothing"
+      }
+    },
+    "required": [
+      "title"
+    ]
+  },
+  "output": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "action": {
+        "type": "string",
+        "enum": [
+          "create",
+          "close",
+          "reopen"
+        ]
+      },
+      "applied": {
+        "type": "boolean"
+      },
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "state": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "OWNER_BUSY",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "INTERNAL",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis cases create \"Slow payroll run\" --yes -o json"
+    }
+  ]
+}

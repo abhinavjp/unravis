@@ -576,3 +576,6 @@ func readAt(f *os.File, dst []byte, offset int64, stats *Stats) (int, error) {
 	}
 	return n, err
 }
+
+// OpenShared opens a log file for reading without blocking the writer from renaming or deleting it; links are refused.
+func OpenShared(path string) (*os.File, error) { return openShared(path) }

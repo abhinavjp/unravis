@@ -1,0 +1,78 @@
+{
+ "blackbox-reliability.yml": [
+  "pull_request",
+  "workflow_dispatch"
+ ],
+ "ci.yml": [
+  "pull_request",
+  "push",
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "code-sandbox.yml": [
+  "pull_request",
+  "workflow_dispatch"
+ ],
+ "compat-upgrade.yml": [
+  "pull_request"
+ ],
+ "desktop-windows.yml": [
+  "pull_request",
+  "push",
+  "workflow_dispatch"
+ ],
+ "factory-liveness.yml": [
+  "push",
+  "schedule"
+ ],
+ "fast-gate.yml": [
+  "pull_request",
+  "push",
+  "workflow_dispatch"
+ ],
+ "instant-covmap.yml": [
+  "pull_request",
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "mirror-feed.yml": [
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "mutants.yml": [
+  "pull_request",
+  "workflow_dispatch"
+ ],
+ "nightly-e2e.yml": [
+  "pull_request",
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "nightly-fuzz.yml": [
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "release-scope.yml": [
+  "pull_request",
+  "push",
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "release.yml": [
+  "push",
+  "workflow_dispatch"
+ ],
+ "supply-chain.yml": [
+  "pull_request",
+  "push",
+  "workflow_dispatch"
+ ],
+ "ui-audit.yml": [
+  "pull_request",
+  "schedule",
+  "workflow_dispatch"
+ ],
+ "verify-release.yml": [
+  "workflow_dispatch"
+ ]
+}

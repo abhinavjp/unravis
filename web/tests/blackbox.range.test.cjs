@@ -85,6 +85,17 @@ test('parts join in any order, and a part not loaded is never turned into a gap'
   assert.equal(r.mergeAnswers([newest, { ...oldest, answer: { ...oldest.answer, bucketSeconds: 1 } }]), null);
 });
 
+test('two parts: target states add up by kind, name and state, and unread parts are joined', () => {
+  const [newest, , oldest] = loaded();
+  const state = (name, samples, word = 'ambiguous') => ({ kind: 'appPool', name, state: word, samples });
+  const cover = (unread) => [{ group: 'iis', read: 2, missing: 0, slow: 0, busy: 0, ...(unread ? { unread } : {}) }];
+  const part = (p, targetStates, unread) => ({ ...p, answer: { ...p.answer, targetStates, groups: cover(unread) } });
+  const got = r.mergeAnswers([part(oldest, [state('A', 3), state('B', 1, 'not-running')], ['cpu']), part(newest, [state('A', 2)], ['cpu', 'queue'])]);
+  assert.deepEqual(got.targetStates, [state('A', 5), state('B', 1, 'not-running')]);
+  assert.deepEqual(got.groups[0].unread.slice().sort(), ['cpu', 'queue']);
+  assert.equal(got.groups[0].read, 4);
+});
+
 test('the coverage strip names what is recorded, what is not and what is not loaded', () => {
   const { coverageSegments } = r;
   const got = coverageSegments(0, 100, 60, 20, [{ from: new Date(70).toISOString(), to: new Date(80).toISOString() }]);

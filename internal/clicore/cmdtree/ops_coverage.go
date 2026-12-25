@@ -2,6 +2,7 @@ package cmdtree
 
 import (
 	"context"
+	"maps"
 	"os"
 	"sort"
 	"time"
@@ -174,6 +175,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		}
 		a.touch(t)
 	}
+	failedKinds := map[string]bool{}
 	opt := clioffline.WindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}
 	hostSamples := 0
 	opt.Each = func(samples []blackbox.Sample) bool {
@@ -196,6 +198,11 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				if k != mcp.BlackboxTypeHost {
 					kinds[k] = true
 				}
+			}
+			// A Redis or MongoDB block that only says the server could not be read is no record of it.
+			for _, k := range coverage.FailedKinds(s) {
+				delete(kinds, k)
+				failedKinds[k] = true
 			}
 			for _, k := range opsCoverageTypes {
 				if kinds[k] {
@@ -224,7 +231,6 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		sqlRead, serr = clioffline.ReadSQLWindow(ctx, rec.src, clioffline.SQLWindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}, func(samples []blackbox.SQLSample) bool {
 			for i := range samples {
 				sqlRowCount++
-				sqlRowsByKind[samples[i].Kind]++
 				sqlSvc.touch(samples[i].T.UTC())
 			}
 			return true
@@ -232,6 +238,8 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		if serr != nil {
 			return opsResult{}, serr
 		}
+		// Counted by the reader over every good line, so an optional check whose samples are not handed back still counts.
+		maps.Copy(sqlRowsByKind, sqlRead.Report.Kinds)
 		if !sqlSvc.seen {
 			sqlSvc = nil
 		}
@@ -345,6 +353,9 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		}
 		if !ct.Recorded {
 			ct.Reason = mcp.BlackboxTypeReason(kind, nil, truncated)
+			if failedKinds[kind] {
+				ct.Reason = mcp.BlackboxServerNotRead
+			}
 		}
 		sqlWord := sqlVerdictOf(kind, sqlServiceState)
 		if kind == mcp.BlackboxTypeSQL && sqlWord == "" && sqlRead.Report.Locked && ct.State == string(bbstate.StateInsufficientPermissions) {
@@ -406,7 +417,7 @@ func opsReadSQLProfile() (profile string, extras []string, known, checksExplicit
 	if err != nil {
 		return coverage.ProfileUnknown, nil, false, false
 	}
-	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLEffectiveExtras(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
+	return coverage.NormalizeProfile(cfg.SQLProfileName()), cfg.SQLRecordedOptionalKinds(), true, cfg.SQL != nil && cfg.SQL.Checks != nil
 }
 
 // opsReadSQLServiceStatus derives the closed serviceState from the SQL status files

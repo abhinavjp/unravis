@@ -780,7 +780,7 @@ func reconnectWhy(err error) reconnectFail {
 		return reconnectFail{reason: "the key keeper has too many sources open", action: actionFreeSource}
 	case errors.Is(err, history.ErrNotFound):
 		return reconnectFail{reason: "the saved connection was removed", action: actionConnect}
-	case errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrUnavailable):
+	case errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrNewer), errors.Is(err, history.ErrUnavailable):
 		return reconnectFail{reason: "the saved connections could not be read", action: actionConnect}
 	case errors.Is(err, errNoStoredPassword):
 		return reconnectFail{reason: "no password is saved for it", action: actionConnect}

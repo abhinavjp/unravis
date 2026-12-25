@@ -65,23 +65,22 @@ async function world(page: Page, trouble: boolean): Promise<void> {
   });
 }
 /**
- * Opens the pop-up and the check. The healthy overview has no footer button any more (commit e823d276c; blackbox-status-charts-PROTOTYPE.html has none),
- * so a healthy-doctor test opens it the way a person does, from "Find out why": the status world has something that needs the person (`trouble`),
- * and `trouble` is what the doctor's routes answer (stubbed by `fake`), `statusTrouble` (default `trouble`) is the status world. The doctor screen under test is unchanged.
+ * Opens the pop-up and the check the way a person does: "Find out why" when something needs them, the footer "Check this PC" when all is well
+ * (owner, 23 Dec 2026). `trouble` is what the doctor's routes answer (stubbed by `fake`), `statusTrouble` (default `trouble`) is the status world.
  */
 async function open(page: Page, trouble: boolean, statusTrouble = trouble): Promise<Locator> {
   await world(page, statusTrouble);
   const pop = await openStatus(page, 'web-a');
-  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
+  await pop.locator(statusTrouble ? '[data-act="doctor"][data-key="doctor-why"]' : '[data-key="doctor-foot"]').click();
   await expect(pop.locator('#dt')).toBeVisible();
   return pop;
 }
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const run = (pop: Locator) => pop.locator('[data-doctor-run] [data-act="doctor-run"]').first();
 
-test('BBDOC-1 healthy: the check, opened from Find out why, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
+test('BBDOC-1 healthy: the check, opened from the footer button, nothing wrong, the fine fold lists what was fine (BL-1108)', async ({ page }) => {
   await fake(page, { report: () => json(report()) });
-  const pop = await open(page, false, true);
+  const pop = await open(page, false);
   await expect(pop.locator('.dc-head.good')).toBeVisible();
   await expect(pop.locator('#dt')).toBeFocused();
   await shot(page, 'bbdoc-healthy');
@@ -264,18 +263,15 @@ test('BBDOC-14 the cover help opens and closes; Back returns to the cards and th
   await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
 });
 
-test('BBDOC-15 the recorder card has no Check this PC link (prototype has none on any recorder card); the check opens from the overview and Back lands on its entry', async ({ page }) => {
+test('BBDOC-15 the stopped recorder card links to the check and Back returns to that card (BL-1177)', async ({ page }) => {
   await fake(page, { report: () => json(report(STOPPED)) });
   await world(page, true);
   const pop = await openStatus(page, 'web-a');
-  // blackbox-status-charts-PROTOTYPE.html: the recorder card's button row (Take a snapshot etc.) has no "Not sure why it stopped?" button.
   await pop.locator('[data-card="recorder"]').getByRole('button').click();
-  await expect(pop.locator('[data-key="doctor-recorder"]')).toHaveCount(0);
-  await pop.getByRole('button', { name: 'Back', exact: true }).click();
-  await pop.locator('[data-act="doctor"][data-key="doctor-why"]').click();
+  await pop.locator('[data-key="doctor-recorder"]').click();
   await expect(pop.locator('.dc-head.bad')).toBeVisible();
   await pop.getByRole('button', { name: 'Back', exact: true }).click();
-  await expect(pop.locator('[data-key="doctor-why"]')).toBeFocused();
+  await expect(pop.locator('[data-key="doctor-recorder"]')).toBeFocused();
 });
 
 test('BBDOC-16 from the overview with SQL Server in trouble: Done continues with Collect SQL data', async ({ page }) => {
@@ -364,3 +360,22 @@ for (const [name, state, full] of FULL_ENDS) {
 }
 
 // covers: data-act=doctor-grant-guide
+
+test('BBDOC-21 the collection list sits under the verdict: a card per fault, a tile per area, and Redis opens its settings (BL-1177)', async ({ page }) => {
+  const c = (cls: string, group: string, state: string, reason: string, fix: string[] = []) => ({ class: cls, group, state, reason, say: `${group} ${reason}`, fix });
+  const collections = [
+    c('redis', 'redis', 'stale_or_failed', 'source-failed', ['unravis-blackbox redis-status']),
+    c('iis-web', 'iisLog', 'observed', 'partial', ['In IIS Manager, open each site, then Logging.']),
+    c('mongo', 'mongo', 'unsupported', 'absent')
+  ];
+  await fake(page, { report: () => json(report(STOPPED, { collections })) });
+  const pop = await open(page, true);
+  const list = pop.locator('[data-doctor-collections]');
+  await expect(list.locator('[data-collect-card]')).toHaveCount(2);
+  await expect(list.locator('[data-act="doctor-tile"]')).toHaveCount(3);
+  await list.locator('[data-act="doctor-tile"][data-area="redis"]').click();
+  await expect(list.locator('[data-collect-panel]')).toBeVisible();
+  await shot(page, 'bbdoc-collections');
+  await list.getByRole('button', { name: 'Open Redis settings' }).first().click();
+  await expect(pop.locator('[data-doctor-collections]')).toHaveCount(0);
+});

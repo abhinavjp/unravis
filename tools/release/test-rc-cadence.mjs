@@ -1,4 +1,4 @@
-// Offline tests for tools/release/rc-cadence.mjs (BL-1214): packet shape, the allow-list, every refusal of the steps, freeze and duplicates.
+// Offline tests for tools/release/rc-cadence.mjs (BL-1214, BL-1314): packet shape, the allow-list, every refusal of the steps, freeze and duplicates.
 // Run: node --test tools/release/test-rc-cadence.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   activeRcPackets, buildPacket, freeze as freezeReal, gatePassFile, gatePassProblem, reconcileFreeze, nextRcVersion, packetIdFor, parseArgs, stepGates, stepPromote, stepRelease, stepSnapshot, stepVerify, tagNewer, Usage,
-  GATE_PASS_MAX_AGE_MS,
+  buildVerifyAheadPacket, queueVerifyAhead, stepVerifyAhead, verifyAheadId, VERIFY_AHEAD_SCRIPT_MS, VERIFY_AHEAD_WAIT_MS, GATE_PASS_MAX_AGE_MS, realDeps, releaseDataDir, transientPreflightStop, jobWasCut,
 } from './rc-cadence.mjs';
 import { commandProblem, validatePacket } from '../factory/watchdog/lib/packets.mjs';
 
@@ -15,13 +15,14 @@ const G = 'a'.repeat(40);
 const NEXT = 'b'.repeat(40);
 const TAGC = 'c'.repeat(40);
 const WT = path.resolve(os.tmpdir(), 'rc-cadence-wt');
+const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'rc-cadence-test-'));
 
 /** A world of git and gh answers. Unknown calls throw, so a step that calls something new fails the test. */
 function world(over = {}) {
   const w = {
     head: G, dirty: '', release: { tagName: 'v0.1.0-rc.97', isDraft: false, publishedAt: '2026-12-19T12:00:00Z', url: 'https://x/r' }, releaseCode: 0,
-    gatePass: 'ok', contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
+    gatePass: 'ok', compare: 'diverged', contains: true, later: NEXT, laterInTag: false, state: null, pwshCode: 0, fetchCode: 0, onMaster: true, scriptsDiffer: false, laterOnMaster: false, tagged: false, ...over,
   };
   const calls = []; const logs = [];
   const deps = {
@@ -35,6 +36,7 @@ function world(over = {}) {
       if (j === `merge-base --is-ancestor ${G} origin/master`) return { code: w.onMaster ? 0 : 1, out: '' };
       if (j.startsWith(`diff --quiet ${G} origin/master -- `)) return { code: w.scriptsDiffer ? 1 : 0, out: '' };
       if (j === `rev-list -n 1 v0.1.0-rc.97`) return { code: 0, out: TAGC };
+      if (j === `merge-base --is-ancestor ${G} ${TAGC}`) return { code: w.otherRun ? 1 : 0, out: '' };
       if (j === `merge-base --is-ancestor ${G} v0.1.0-rc.97`) return { code: w.contains ? 0 : 1, out: '' };
       if (j === `rev-list --first-parent --reverse ${G}..origin/develop`) return { code: 0, out: w.later ? `${w.later}\n${'d'.repeat(40)}` : '' };
       if (j === `merge-base --is-ancestor ${NEXT} v0.1.0-rc.97`) return { code: w.laterInTag ? 0 : 1, out: '' };
@@ -45,14 +47,22 @@ function world(over = {}) {
     gh: (args) => {
       calls.push(['gh', ...args]);
       if (args[0] === 'release' && args[1] === 'view') return { code: w.releaseCode, out: w.releaseCode === 0 ? JSON.stringify(w.release) : '' };
+      if (args[0] === 'api' && args.at(-1) === `repos/o/r/compare/${G}...master`) return w.compare ? { code: 0, out: JSON.stringify({ status: w.compare }) } : { code: 1, out: '', err: 'HTTP 502' };
+      if (args[0] === 'run' && args[1] === 'view' && args[2] === '51425043871') { const r = w.runs?.length > 1 ? w.runs.shift() : w.runs?.[0]; return r ? { code: 0, out: typeof r === 'string' ? r : JSON.stringify(r) } : { code: 1, out: '' }; }
+      if (args[0] === 'run' && args[1] === 'rerun') return { code: w.rerunCode ?? 0, out: '' };
+      if (args[0] === 'api' && /^repos\/o\/r\/check-runs\/\d+\/annotations$/u.test(args[1])) return w.notes ? { code: 0, out: JSON.stringify(w.notes) } : { code: 1, out: '' };
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
     pwsh: (script, args, from = 'tree') => { calls.push(['pwsh', script, ...args]); (w.froms ??= []).push(from); return { code: w.pwshCode, out: '' }; },
+    pwshWithin: async (script, args, limitMs, workTree) => { calls.push(['pwsh', script, ...args]); w.within = { limitMs, workTree }; return { code: w.pwshCode, timedOut: Boolean(w.timedOut), stopped: true }; },
+    verifyAheadTree: 'VA-TREE',
     cwd: WT, toolingRoot: path.resolve(os.tmpdir(), 'rc-tooling'), now: () => Date.parse('2026-12-22T10:00:00Z'), toolingRevision: () => 'e'.repeat(40),
     readGatePass: (sha) => (w.gatePass === 'ok' ? { schema: 1, sha, tree: 'f'.repeat(40), repo: 'o/r', passedAt: '2026-12-22T09:00:00Z' } : w.gatePass),
     writeGatePass: (rec) => { (w.written ??= []).push(rec); },
     readState: () => w.state,
-    log: (line) => logs.push(line),
+    readAudit: () => w.audit ?? null,
+    recordPreflightRerun: (rec) => { if (w.recordFails) throw new Error('disk full'); if (w.rerun) return false; w.rerun = rec; return true; },
+    log: (line) => logs.push(line), sleep: () => { w.slept = (w.slept ?? 0) + 1; },
   };
   return { w, deps, calls, logs };
 }
@@ -145,21 +155,33 @@ test('promote: only Promote-Develop.ps1 -UpTo G with fixed arguments, from the f
   assert.deepEqual(t.w.froms, ['tree'], 'the mutating promotion runs the frozen tree\'s own script');
 });
 
-test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', () => {
+test('promote: a commit master already contains is done, also with a stale gate pass; an unreadable answer changes nothing (BL-1302)', () => {
+  const o = { '--sha': G, repo: 'o/r' };
+  const done = world({ compare: 'ahead', gatePass: null });
+  assert.equal(stepPromote(o, done.deps), 0);
+  assert.ok(!done.calls.some((c) => c[0] === 'pwsh'), 'nothing is promoted a second time');
+  assert.equal(stepPromote(o, world({ compare: null, gatePass: null }).deps), 7, 'the gate pass is still demanded');
+  assert.equal(stepPromote(o, world({ compare: null }).deps), 0);
+  assert.equal(stepPromote(o, world({ compare: 'ahead', head: NEXT }).deps), 1, 'a moved tree is still refused first');
+  assert.throws(() => parseArgs(['promote-state', '--sha', G]), Usage);
+  assert.throws(() => parseArgs(['promote-state', '--sha', G, '--tag', 'x;y']), Usage);
+});
+
+test('gates: the same gate set as a promotion, non-mutating, current tooling on the frozen tree; a pass is recorded only on exit 0', async () => {
   let t = world({ head: NEXT });
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
   assert.ok(!t.calls.some((c) => c[0] === 'pwsh'), 'no gates against a moved tree');
   t = world({ dirty: ' M a.go' });
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 1);
   t = world();
-  assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
   assert.deepEqual(t.calls.find((c) => c[0] === 'pwsh'), ['pwsh', 'tools/release/Promote-Develop.ps1', '-UpTo', G, '-GatesOnly', '-CiWaitMinutes', '60', '-Repo', 'o/r', '-TreeRoot', WT]);
   assert.deepEqual(t.w.froms, ['tooling'], 'the gate runner is the current tooling, the tree is only the content');
   assert.equal(t.w.written.length, 1);
   assert.deepEqual({ ...t.w.written[0], passedAt: undefined }, { schema: 1, sha: G, tree: 'f'.repeat(40), repo: 'o/r', passedAt: undefined, tooling: 'e'.repeat(40) });
   for (const code of [7, 1, 2]) {
     t = world({ pwshCode: code });
-    assert.equal(stepGates({ '--sha': G, repo: 'o/r' }, t.deps), code, `exit ${code} is passed through`);
+    assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), code, `exit ${code} is passed through`);
     assert.equal(t.w.written, undefined, `exit ${code}: no pass recorded`);
   }
   assert.ok(!/-NoUserVisibleChange|-DryRun|-SkipNotesCheck|-NoMerge/u.test(JSON.stringify(t.calls)), 'no way to loosen a gate');
@@ -200,9 +222,109 @@ test('release: a Preflight stop older than the frozen commit belongs to an earli
     return [stepRelease(o, t.deps), t.calls.some((c) => c[0] === 'pwsh')];
   };
   assert.deepEqual(run({}), [0, true], 'stopped before the commit existed (05:00Z): the fixed candidate runs');
-  for (const over of [{ updated: '2026-12-22T06:00:00Z' }, { updated: undefined }, { stage: 'Build' }, { status: 'withdrawn' }, { status: 'withdraw-pending' }]) {
+  for (const over of [{ stage: 'Build' }, { status: 'withdrawn' }, { status: 'withdraw-pending' }]) {
     assert.deepEqual(run(over), [9, false], JSON.stringify(over));
   }
+});
+
+// The text Release.ps1 recorded for rc.99 on 2026-12-23.
+const TIMEOUT_STOP = 'Completeness check: 1 open question(s). A feature is done only when a person reaches it. Answer each one or fix it, then run this again: 1. Which passing test proves BBST-1? [R4:BBST-1] Why: tools/e2e/specs/blackbox-status-flows.spec.ts timed out after 90 seconds To close: Name an existing spec that contains the item ID and make its targeted run pass.';
+
+test('release: only a plainly transient Preflight stop counts as one; every other reason is a person\'s', () => {
+  const second = ' 2. Which passing test proves BL-7? [R4:BL-7] Why: tools/e2e/specs/a.spec.ts ';
+  const two = TIMEOUT_STOP.replace('1 open', '2 open');
+  for (const yes of [TIMEOUT_STOP, `${two}${second}timed out after 90 seconds To close: x`,
+    'git fetch of origin/master failed (network?), so it cannot be checked that the pinned commit is still part of it.',
+    'git could not ask GitHub whether the tag v0.1.0-rc.97 exists (network?). Nothing was done; run the same command again.']) assert.equal(transientPreflightStop(yes), true, yes);
+  for (const no of ['', undefined, 'spec timed out after 90 seconds', two, `${two}${second}failed: Error: expected 1 To close: x`,
+    `${two}${second}failed: it timed out after 90 seconds To close: x`,
+    'Preflight-Release.ps1 failed (exit 1). See table above.',
+    'A local tag v0.1.0-rc.97 points at another commit (network?).',
+    "These commits on master since v0.1.0-rc.96 did not come through a merged pull request: abc. Find out who pushed them before releasing.",
+    'This PC could log the passphrase: timed out after 90 seconds', 'Someone else\'s key; do not release.']) assert.equal(transientPreflightStop(no), false, String(no));
+});
+
+test('release: a transient Preflight stop of this candidate runs once more with every check, recorded first; the second is a person\'s', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: '', updated: '2026-12-22T06:00:00Z', reason: TIMEOUT_STOP };
+  const start = { event: 'run-start', version: stop.version, head: TAGC }; const stopped = { event: 'stopped', version: stop.version, reason: stop.reason };
+  const audit = [{ event: 'stopped', version: '0.1.0-rc.96', reason: 'x' }, start, stopped];
+  const ran = (t) => t.calls.filter((c) => c[0] === 'pwsh').length;
+  const t = world({ state: stop, audit });
+  assert.equal(stepRelease(o, t.deps), 0);
+  assert.equal(ran(t), 1);
+  assert.equal(t.calls.find((c) => c[0] === 'pwsh').includes('-From'), false, 'nothing is skipped');
+  assert.deepEqual([t.w.rerun.sha, t.w.rerun.reason], [G, stop.reason.slice(0, 500)]);
+  assert.equal(stepRelease(o, t.deps), 9, 'stopped again: a person');
+  assert.equal(ran(t), 1);
+  for (const over of [{ recordFails: true }, { state: { ...stop, stage: 'Preflight' } }, { state: { ...stop, updated: undefined } },
+    { state: { ...stop, reason: 'Preflight-Release.ps1 failed (exit 1). See table above.' } },
+    { audit: null }, { audit: [] }, { audit: [stopped] }, { audit: [start, { ...stopped, reason: 'another stop' }] }, { audit: [start, stopped, start] },
+    { audit: [{ ...start, head: '' }, stopped] }, { otherRun: true }]) {
+    const n = world({ state: stop, audit, ...over });
+    assert.equal(stepRelease(o, n.deps), 9, JSON.stringify(over));
+    assert.equal(ran(n), 0);
+  }
+});
+
+const EXIT_NOTE = { annotation_level: 'failure', message: 'Process completed with exit code 1.' };
+const LIMIT_NOTE = { annotation_level: 'failure', message: 'The job running on runner GitHub Actions 7 has exceeded the maximum execution time of 30 minutes.' };
+const CUT_NOTE = { annotation_level: 'failure', message: 'The hosted runner lost communication with the server. Anything in your workflow' };
+
+test('release: a job counts as cut off only in GitHub\'s own words and never beside a failed step', () => {
+  assert.equal(jobWasCut([CUT_NOTE]), true);
+  for (const no of [null, [], [EXIT_NOTE], [LIMIT_NOTE], [LIMIT_NOTE, CUT_NOTE], [CUT_NOTE, EXIT_NOTE], [{ ...CUT_NOTE, annotation_level: 'warning' }], [{ annotation_level: 'failure', message: `test said: ${CUT_NOTE.message}` }]]) assert.equal(jobWasCut(no), false, JSON.stringify(no));
+});
+
+test('release: a stop while GitHub builds goes on when that very run turned green; a failed check stays a person\'s', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  // The text Release.ps1 recorded for rc.100 on 2026-12-23, with this test's repository.
+  const stop = { version: '0.1.0-rc.97', status: 'stopped', stage: 'Tag', updated: '2026-12-22T06:00:00Z', reason: 'release.yml run 51425043871 failed (failure): https://github.com/o/r/actions/runs/51425043871' };
+  const audit = [{ event: 'run-start', version: stop.version, head: TAGC }, { event: 'stopped', version: stop.version, reason: stop.reason }];
+  const job = (name, conclusion, databaseId) => ({ name, conclusion, databaseId, steps: [{ name: 'Set up job', conclusion: 'success' }] });
+  const green = { status: 'completed', conclusion: 'success', attempt: 2, headSha: TAGC, workflowName: 'Release', event: 'push', jobs: [] };
+  const red = { ...green, conclusion: 'failure', attempt: 1, jobs: [job('build', 'success', 1), job('smoke (windows-2022)', 'success', 2), job('smoke (windows-2025)', 'failure', 3), job('draft', 'skipped', 4)] };
+  const base = { state: stop, audit, tagged: true };
+  const count = (t, what) => t.calls.filter((c) => c[0] === what[0] && what.slice(1).every((x, i) => c[i + 1] === x)).length;
+  for (const run of [green, { ...green, status: 'in_progress', conclusion: '' }]) {
+    const t = world({ ...base, runs: [run] });
+    assert.equal(stepRelease(o, t.deps), 0);
+    assert.deepEqual([count(t, ['pwsh']), count(t, ['gh', 'run', 'rerun'])], [1, 0]);
+    assert.equal(t.calls.find((c) => c[0] === 'pwsh').includes('-From'), false, 'Release.ps1 finds its own place');
+  }
+  const again = world({ ...base, runs: [red, red, { ...red, status: 'queued', attempt: 2 }], notes: [CUT_NOTE] });
+  assert.equal(stepRelease(o, again.deps), 0);
+  assert.deepEqual([count(again, ['gh', 'run', 'rerun']), again.w.slept, count(again, ['pwsh'])], [1, 2, 1], 'the old attempt is not read as the answer');
+  for (const [over, reruns] of [[{ runs: [red], notes: [EXIT_NOTE] }, 0], [{ runs: [red], notes: [LIMIT_NOTE] }, 0], [{ runs: [red] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: [{ name: 'Smoke', conclusion: 'failure' }] }] }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [{ ...red, jobs: [{ ...job('smoke (windows-2025)', 'failure', 3), steps: undefined }] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, attempt: 2 }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [{ ...red, jobs: [job('build', 'failure', 1), job('smoke (windows-2025)', 'skipped', 3)] }], notes: [CUT_NOTE] }, 0], [{ runs: [{ ...red, jobs: [] }], notes: [CUT_NOTE] }, 0],
+    [{ runs: [red], notes: [CUT_NOTE], rerunCode: 1 }, 1], [{ runs: [red], notes: [CUT_NOTE] }, 1],
+    [{ runs: [] }, 0], [{ runs: ['not json'] }, 0], [{ runs: [{ ...green, headSha: G }] }, 0], [{ runs: [{ ...green, workflowName: 'CI' }] }, 0], [{ runs: [{ ...green, event: 'workflow_dispatch' }] }, 0],
+    [{ runs: [green], state: { ...stop, stage: 'Wait' } }, 0], [{ runs: [green], state: { ...stop, status: 'withdrawn' } }, 0], [{ runs: [green], audit: null }, 0], [{ runs: [green], otherRun: true }, 0],
+    [{ runs: [green], state: { ...stop, reason: `${stop.reason} and more` } }, 0], [{ runs: [green], state: { ...stop, reason: stop.reason.replace('/o/r/', '/x/r/') } }, 0]]) {
+    const t = world({ ...base, ...over });
+    assert.equal(stepRelease(o, t.deps), 9, JSON.stringify(over));
+    assert.deepEqual([count(t, ['pwsh']), count(t, ['gh', 'run', 'rerun'])], [0, reruns], JSON.stringify(over));
+  }
+});
+
+test('release: the real rerun record is written once per version and commit, and a broken audit file reads as nothing known', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'rc-rerun-'));
+  try {
+    const env = { ...process.env, LOCALAPPDATA: dir, UNRAVIS_RELEASE_DATA: '' };
+    const deps = realDeps({ cwd: dir, env });
+    const file = path.join(releaseDataDir(env), 'audit.jsonl');
+    assert.ok(file.startsWith(dir), 'never the real release folder');
+    assert.equal(deps.readAudit(), null);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, '{"event":"run-start"}\r\n{"event":"stopped"}\n');
+    assert.deepEqual(deps.readAudit().map((e) => e.event), ['run-start', 'stopped']);
+    fs.appendFileSync(file, '{"event":');
+    assert.equal(deps.readAudit(), null);
+    const rec = { version: '0.1.0-rc.97', sha: G };
+    assert.deepEqual([deps.recordPreflightRerun(rec), deps.recordPreflightRerun(rec), deps.recordPreflightRerun({ ...rec, sha: NEXT })], [true, false, true]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('release: only Release.ps1\'s done state skips it; stopped/withdrawn is a person\'s; a later promotion on master is refused', () => {
@@ -404,7 +526,6 @@ test('plan: the promote step declares exit 7 as its refusal and the packet may s
 });
 
 const sh = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8', windowsHide: true }).trim();
-const hasPwsh = spawnSync('pwsh', ['-NoProfile', '-Command', '1'], { windowsHide: true }).status === 0;
 
 // The factory runtime (the current tooling): a real copy of rc-cadence.mjs and a stand-in Promote-Develop.ps1 whose -GatesOnly exit codes the test scripts
 // (one code per run from gates.txt, the last repeats). A frozen work tree: a real git commit with the OLD tooling (rc-cadence.mjs that fails loudly,
@@ -418,6 +539,12 @@ function runtimeRoot(root, gatesFile) {
   const hook = 'export function releaseDataDir(env = process.env) {';
   assert.ok(src.includes(hook));
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'rc-cadence.mjs'), src.replace(hook, `${hook} return ${JSON.stringify(path.join(root, 'release-data'))};`));
+  // GitHub's answer comes from github.json in the test folder ({ contains, verdict, reason }); without it nothing can be read. No test asks the real GitHub.
+  fs.writeFileSync(path.join(dir, 'tools', 'release', 'promote-state.mjs'), [
+    "import fs from 'node:fs';",
+    `const read = () => { try { return JSON.parse(fs.readFileSync(${JSON.stringify(path.join(root, 'github.json'))}, 'utf8')); } catch { return {}; } };`,
+    'export const masterContains = () => read().contains ?? null;',
+    "export const promoteState = () => ({ verdict: read().verdict ?? 'unreadable', reason: read().reason ?? 'no answer' });", ''].join('\n'));
   const g = gatesFile.replace(/\\/gu, '/');
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [
     'param([string]$UpTo, [switch]$GatesOnly, [string]$TreeRoot, [int]$CiWaitMinutes, [string]$Repo)',
@@ -697,4 +824,120 @@ test('an old installed slot cannot read a superseded packet as open: it is also 
       completedAt: '2026-12-22T00:00:00Z', supersededAt: '2026-12-22T00:00:00Z', superseded: { step: 'promote', exitCode: 7 } }));
     assert.deepEqual(activeRcPackets(dir), []);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead packet: valid for the factory, one try, not an rc packet (BL-1314)', () => {
+  const packet = buildVerifyAheadPacket({ sha: G, repo: 'o/r', workTree: WT });
+  assert.deepEqual(validatePacket(packet), []);
+  assert.equal(packet.tooling, 'runtime', 'the current tooling runs it, as it does the gates');
+  assert.equal(packet.steps[0].maxAttempts, 1);
+  assert.equal(parseArgs(packet.steps[0].command.slice(2)).verb, 'verify-ahead');
+  const dir = tmp();
+  try {
+    fs.mkdirSync(path.join(dir, packet.id));
+    fs.writeFileSync(path.join(dir, packet.id, 'packet.json'), JSON.stringify(packet));
+    assert.deepEqual(activeRcPackets(dir), [], 'an open pass never counts as an open release');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead: queued only after the gates pass is recorded, and no failure of it fails the gates', async () => {
+  const t = world(); const seen = [];
+  t.deps.queueVerifyAhead = async (o) => { seen.push([o, t.w.written?.length]); return 'started'; };
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.deepEqual(seen, [[{ sha: G, repo: 'o/r' }, 1]]);
+  t.deps.queueVerifyAhead = async () => { throw new Error('disk full'); };
+  assert.equal(await stepGates({ '--sha': G, repo: 'o/r' }, t.deps), 0);
+  assert.match(t.logs.at(-1), /not queued \(disk full\)/u);
+  for (const over of [{ pwshCode: 7 }, { dirty: ' M a.go' }]) {
+    const f = world(over); let n = 0;
+    f.deps.queueVerifyAhead = async () => { n++; };
+    assert.notEqual(await stepGates({ '--sha': G, repo: 'o/r' }, f.deps), 0);
+    assert.equal(n, 0, 'no pass, no head start');
+  }
+});
+
+test('verify-ahead: the packet is added once per commit; a start that fails is left to the pulse', async () => {
+  const stateDir = tmp();
+  try {
+    const added = [];
+    const lib = (start) => async () => ({ addPacket: (dir, p) => { added.push(p.id); fs.mkdirSync(path.join(dir, p.id), { recursive: true }); }, advanceNow: start });
+    const o = { sha: G, repo: 'o/r', workTree: WT, stateDir };
+    assert.match(await queueVerifyAhead(o, lib(async () => { throw new Error('lock'); })), /not started yet \(lock\)/u);
+    assert.match(await queueVerifyAhead(o, lib(async () => ({}))), /already there/u);
+    assert.deepEqual(added, [verifyAheadId(G)]);
+  } finally { fs.rmSync(stateDir, { recursive: true, force: true }); }
+});
+
+test('verify-ahead step: only the record of this commit with both checks ok is a pass; exit 0 of the script is not', async () => {
+  const ok = { g: G, finalTree: 'f'.repeat(40), completeness: { ok: true }, click: { ok: true }, totalSeconds: 1500 };
+  const run = async (record, pwshCode = 0, timedOut = false) => {
+    const t = world({ pwshCode, timedOut }); t.deps.readVerifyAhead = () => record;
+    assert.equal(await stepVerifyAhead({ '--sha': G, repo: 'o/r' }, t.deps), 0, 'never a failed step');
+    return { said: JSON.parse(t.logs.at(-1)), t };
+  };
+  const good = await run(ok);
+  assert.equal(good.said.verifyAhead, 'ran-pass');
+  assert.deepEqual(good.t.calls[0], ['pwsh', 'tools/release/Invoke-VerifyAhead.ps1', '-Repo', 'o/r', '-RepoFolder', good.t.deps.toolingRoot, '-Commit', G, '-WorkTree', 'VA-TREE']);
+  assert.deepEqual(good.t.w.within, { limitMs: VERIFY_AHEAD_SCRIPT_MS, workTree: 'VA-TREE' }, 'the folder removed at the limit is the one the script uses');
+  assert.equal((await run(null)).said.verifyAhead, 'not-run');
+  assert.equal((await run({ ...ok, g: NEXT })).said.verifyAhead, 'not-run', 'another commit\'s pass says nothing about this one');
+  const bad = (await run({ ...ok, click: { ok: false, message: 'button X' } }, 1)).said;
+  assert.deepEqual([bad.verifyAhead, bad.message], ['ran-fail', 'button X']);
+  const late = await run(null, 1, true);
+  assert.match(late.t.logs.at(-2), /stopped at its limit of 105 minutes/u);
+  assert.equal(late.said.verifyAhead, 'not-run');
+});
+
+test('verify-ahead limit: everything the script started ends with it, and its work tree is removed', { skip: !hasPwsh && 'pwsh is not available', timeout: 120_000 }, async () => {
+  const script = `tools/release/.test-within-${process.pid}.ps1`;
+  const dir = tmp(); let pid = 0;
+  const deps = realDeps({ cwd: dir });
+  const file = path.join(deps.toolingRoot, script);
+  const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+  try {
+    const wt = path.join(dir, 'wt'); const pidFile = path.join(dir, 'pid');
+    fs.writeFileSync(path.join(dir, 'child.mjs'), 'import fs from "node:fs"; fs.mkdirSync(process.argv[2]); fs.writeFileSync(process.argv[2] + "/x", ""); fs.writeFileSync(process.argv[3], String(process.pid)); setInterval(() => {}, 1000);');
+    // The grandchild is started as npm and the checks are: a console program pwsh waits for.
+    fs.writeFileSync(file, 'param([string]$Js, [string]$Wt, [string]$PidFile)\n& node $Js $Wt $PidFile\n');
+    const r = await deps.pwshWithin(script, ['-Js', path.join(dir, 'child.mjs'), '-Wt', wt, '-PidFile', pidFile], 15_000, wt);
+    pid = Number(fs.readFileSync(pidFile, 'utf8'));
+    assert.deepEqual([r.timedOut, r.stopped], [true, true]);
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((done) => { setTimeout(done, 100); });
+    assert.equal(alive(pid), false, 'the grandchild ended too');
+    assert.equal(fs.existsSync(wt), false);
+    fs.writeFileSync(file, 'exit 3\n');
+    assert.deepEqual(await deps.pwshWithin(script, [], 60_000, dir), { code: 3, timedOut: false, stopped: true });
+    assert.equal(fs.existsSync(dir), true, 'a script that ends by itself cleans up itself');
+  } finally {
+    if (pid && alive(pid)) process.kill(pid, 'SIGKILL');
+    fs.rmSync(file, { force: true }); fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('release: waits for a running verify-ahead of its commit, within a limit, and for nothing else', () => {
+  const o = { '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' };
+  const run = (step) => {
+    const t = world(); let clock = 0; let slept = 0;
+    t.deps.now = () => clock;
+    t.deps.sleep = (ms) => { clock += ms; slept++; };
+    t.deps.verifyAheadStep = (sha) => { assert.equal(sha, G); return step(slept); };
+    assert.equal(stepRelease(o, t.deps), 0);
+    assert.ok(t.calls.some((c) => c[0] === 'pwsh' && c[1] === 'tools/release/Release.ps1'), 'the release always runs');
+    return { slept, clock };
+  };
+  assert.equal(run(() => null).slept, 0);
+  for (const status of ['pending', 'done', 'escalated']) assert.equal(run(() => ({ status })).slept, 0, status);
+  assert.equal(run((n) => ({ status: n < 3 ? 'running' : 'done' })).slept, 3);
+  assert.equal(run(() => ({ status: 'running' })).clock, VERIFY_AHEAD_WAIT_MS);
+});
+
+test('release: master is read after the wait, so a promotion that lands during it is still seen', () => {
+  const t = world(); let waiting = true; let callsAtWait = null;
+  t.deps.now = () => 0;
+  t.deps.sleep = () => { callsAtWait = t.calls.map((c) => c.join(' ')); waiting = false; };
+  t.deps.verifyAheadStep = () => ({ status: waiting ? 'running' : 'done' });
+  assert.equal(stepRelease({ '--sha': G, '--version': '0.1.0-rc.97', repo: 'o/r' }, t.deps), 0);
+  assert.ok(callsAtWait, 'it waited');
+  assert.ok(!callsAtWait.some((c) => /fetch|ls-remote|merge-base/u.test(c)), callsAtWait.join('\n'));
+  assert.ok(t.calls.some((c) => c.includes('fetch')), 'and fetched afterwards');
 });

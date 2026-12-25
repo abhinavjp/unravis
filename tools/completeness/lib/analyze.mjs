@@ -1,6 +1,6 @@
 import { activeAllowances, BACKLOG, groupsOf, linesOf, mentions, NOTES, parseBacklog, proofGaps, validPath } from './backlog.mjs';
 import { mentionsCapability, missingEntries, namesCapability, registrations } from './capabilities.mjs';
-import { specEvidence } from './specs.mjs';
+import { specEvidence, wrongPlatform } from './specs.mjs';
 
 export const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const emptyAnalysis = { findings: [], questions: [], items: [] };
@@ -13,9 +13,18 @@ export function changedLine(changed, file, from, to = from) {
 export function itemContext({ read, changed, mode, files = [] }) {
   const items = parseBacklog(read(BACKLOG) ?? '');
   const scope = (item) => mode === 'release' || changedLine(changed, BACKLOG, item.number);
-  const specScope = (item) => !item.nonShipped && (scope(item) || changed.has(item.fields.Test));
+  // A Go item can be proved by another test file of the same package, so a change to any of them is a change to its proof.
+  const folder = (file) => file.slice(0, file.lastIndexOf('/') + 1);
+  const goFolders = new Set([...changed.keys()].filter((file) => file.endsWith('_test.go')).map(folder));
+  const touches = (test) => changed.has(test) || (test?.endsWith('_test.go') && goFolders.has(folder(test)));
+  const specScope = (item) => !item.nonShipped && (scope(item) || touches(item.fields.Test));
   const specs = new Map(items.filter((item) => !item.nonShipped && (item.ticked || item.fields.Test))
-    .map((item) => [item.id, specEvidence(item, read, files)]));
+    .map((item) => {
+      const plan = specEvidence(item, read, files);
+      // Said on the pull request: until 23 Dec such an item stopped the release slot, five times for SWP-1213-5 (BL-1312).
+      const problem = plan.problem ?? wrongPlatform(plan, read);
+      return [item.id, problem ? { ...plan, problem } : plan];
+    }));
   return { items, scope, specScope, specs };
 }
 

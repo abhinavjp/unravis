@@ -34,6 +34,7 @@
     <div class="help-simple" id={blockId} role="group" aria-labelledby={labelId} hidden={!shown}>
       <p class="help-simple-label" id={labelId}>In simple words</p>
       <p class="help-simple-text">{entry.simple}</p>
+      {#if entry.twin}<p class="help-simple-text">{entry.twin}</p>{/if}
     </div>
   </div>
 {/if}

@@ -35,9 +35,9 @@ func (f *probeFake) probe(_ context.Context, t dotnetdiag.Target, o dotnetdiag.O
 func goodResult() dotnetdiag.Result {
 	m := true
 	return dotnetdiag.Result{
-		OS: "windows", Transport: "pipe", RunAs: "user", PID: 4242, PipeOpened: true,
-		ServerPID: 4242, ServerStart: 133800000000000000, StartMatch: &m, SessionID: "7",
-		PreambleOK: true, TraceVersion: 4, TracePID: 4242, PointerSize: 8, TracePIDMatch: true,
+		OS: "windows", Transport: "pipe", RunAs: "user", PID: 4194305, PipeOpened: true,
+		ServerPID: 4194305, ServerStart: 133800000000000000, StartMatch: &m, SessionID: "7",
+		PreambleOK: true, TraceVersion: 4, TracePID: 4194305, PointerSize: 8, TracePIDMatch: true,
 		BytesBefore: 12345, BytesAfter: 100, StopAck: true, StopSession: true, ElapsedMs: 20100,
 	}
 }
@@ -59,15 +59,15 @@ func TestDiagProbeUsage(t *testing.T) {
 		{"--pid", "-5"},
 		{"--pid", "4294967296"},
 		{"--pid", own},
-		{"--pid", "4242", "--seconds", "4"},
-		{"--pid", "4242", "--seconds", "61"},
-		{"--pid", "4242", "--seconds", "x"},
-		{"--pid", "4242", "--start-ticks", "-1"},
-		{"--pid", "4242", "stray"},
-		{"--pid", "4242", "--provider", "x"},
-		{"--pid", "4242", "--keywords", "1"},
-		{"--pid", "4242", "--command", "x"},
-		{"--pid", "4242", "--config", "x.json"},
+		{"--pid", "4194305", "--seconds", "4"},
+		{"--pid", "4194305", "--seconds", "61"},
+		{"--pid", "4194305", "--seconds", "x"},
+		{"--pid", "4194305", "--start-ticks", "-1"},
+		{"--pid", "4194305", "stray"},
+		{"--pid", "4194305", "--provider", "x"},
+		{"--pid", "4194305", "--keywords", "1"},
+		{"--pid", "4194305", "--command", "x"},
+		{"--pid", "4194305", "--config", "x.json"},
 	}
 	for _, c := range cases {
 		r, f := newProbeRig(t)
@@ -86,15 +86,15 @@ func TestDiagProbeUsage(t *testing.T) {
 
 func TestDiagProbePassesTargetAndSeconds(t *testing.T) {
 	r, f := newProbeRig(t)
-	code, _, _ := r.do("diag-probe", "--pid", "4242", "--seconds", "7", "--start-ticks", "99")
+	code, _, _ := r.do("diag-probe", "--pid", "4194305", "--seconds", "7", "--start-ticks", "99")
 	if code != 0 || f.calls != 1 {
 		t.Fatalf("exit %d calls %d", code, f.calls)
 	}
-	if f.target.PID != 4242 || f.target.StartTicks != 99 || f.opts.Duration != 7*time.Second {
+	if f.target.PID != 4194305 || f.target.StartTicks != 99 || f.opts.Duration != 7*time.Second {
 		t.Fatalf("%+v %+v", f.target, f.opts)
 	}
 	r, f = newProbeRig(t)
-	r.do("diag-probe", "--pid", "4242")
+	r.do("diag-probe", "--pid", "4194305")
 	if f.opts.Duration != 20*time.Second || f.target.StartTicks != 0 {
 		t.Fatalf("defaults: %+v %+v", f.target, f.opts)
 	}
@@ -114,7 +114,7 @@ func TestDiagProbeJSONKeys(t *testing.T) {
 	} {
 		r, f := newProbeRig(t)
 		mut(&f.res)
-		code, out, _ := r.do("diag-probe", "--pid", "4242", "--json")
+		code, out, _ := r.do("diag-probe", "--pid", "4194305", "--json")
 		if strings.Count(strings.TrimRight(out, "\n"), "\n") != 0 {
 			t.Fatalf("%s: not one line: %q", name, out)
 		}
@@ -161,7 +161,7 @@ func TestDiagProbeTextHasNoOSText(t *testing.T) {
 			if reason != "" {
 				f.err = errors.New(`C:\Windows\secret path: access is denied 0x1234567890abcdef`)
 			}
-			_, out, errs := r.do(append([]string{"diag-probe", "--pid", "4242"}, mode...)...)
+			_, out, errs := r.do(append([]string{"diag-probe", "--pid", "4194305"}, mode...)...)
 			for _, s := range []string{out, errs} {
 				if strings.Contains(s, `\`) || longHex.MatchString(s) ||
 					strings.Contains(s, "secret") || strings.Contains(s, "access is denied") {
@@ -190,7 +190,7 @@ func TestDiagProbeExitCodes(t *testing.T) {
 		for _, json := range []bool{false, true} {
 			r, f := newProbeRig(t)
 			f.res.Reason = reason
-			args := []string{"diag-probe", "--pid", "4242"}
+			args := []string{"diag-probe", "--pid", "4194305"}
 			if json {
 				args = append(args, "--json")
 			}
@@ -202,19 +202,19 @@ func TestDiagProbeExitCodes(t *testing.T) {
 	// The probe refusing the target at its own door is a usage error.
 	r, f := newProbeRig(t)
 	f.res, f.err = dotnetdiag.Result{}, dotnetdiag.ErrBadTarget
-	if got, _, _ := r.do("diag-probe", "--pid", "4242"); got != exitUsage {
+	if got, _, _ := r.do("diag-probe", "--pid", "4194305"); got != exitUsage {
 		t.Errorf("ErrBadTarget: exit %d", got)
 	}
 	// An error with no Result is exit 1 (other).
 	r, f = newProbeRig(t)
 	f.res, f.err = dotnetdiag.Result{}, errors.New("boom")
-	if got, out, _ := r.do("diag-probe", "--pid", "4242"); got != 1 || strings.Contains(out, "boom") {
+	if got, out, _ := r.do("diag-probe", "--pid", "4194305"); got != 1 || strings.Contains(out, "boom") {
 		t.Errorf("bare error: exit %d %q", got, out)
 	}
 	// An *Error with no Result keeps its reason and code.
 	r, f = newProbeRig(t)
 	f.res, f.err = dotnetdiag.Result{}, fmt.Errorf("wrapped: %w", &dotnetdiag.Error{Reason: dotnetdiag.ReasonDenied, Code: 5})
-	if got, _, _ := r.do("diag-probe", "--pid", "4242"); got != 10 {
+	if got, _, _ := r.do("diag-probe", "--pid", "4194305"); got != 10 {
 		t.Errorf("wrapped denied: exit %d", got)
 	}
 }
@@ -222,7 +222,7 @@ func TestDiagProbeExitCodes(t *testing.T) {
 func TestDiagProbeFillsRunAs(t *testing.T) {
 	r, f := newProbeRig(t)
 	f.res.RunAs = ""
-	_, out, _ := r.do("diag-probe", "--pid", "4242", "--json")
+	_, out, _ := r.do("diag-probe", "--pid", "4194305", "--json")
 	var m map[string]any
 	if err := json.Unmarshal([]byte(out), &m); err != nil {
 		t.Fatal(err)
@@ -240,7 +240,7 @@ func TestDiagProbeDoesNotTouchConfig(t *testing.T) {
 	hostRan := false
 	r.d.hostRun = func(context.Context, blackbox.HostOptions) error { hostRan = true; return nil }
 	before, _ := os.ReadDir(r.dir)
-	if code, _, _ := r.do("diag-probe", "--pid", "4242", "--json"); code != 0 {
+	if code, _, _ := r.do("diag-probe", "--pid", "4194305", "--json"); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	if f.calls != 1 {

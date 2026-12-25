@@ -23,8 +23,10 @@ import (
 
 // Fixed budgets (C4): tickBudget caps a whole tick, the item limits are 3 s for
 // 15 s samples and 5 s for 60 s samples.
+// tickBudget is a variable so that a test that counts statements is not cut short on a busy PC.
+var tickBudget = 5 * time.Second
+
 const (
-	tickBudget = 5 * time.Second
 	quickLimit = 3 * time.Second
 	longLimit  = 5 * time.Second
 )
@@ -285,6 +287,11 @@ type Runner struct {
 	// default, keeps the text statement unbuilt and refused at every send gate.
 	QueryTextMaxChars int
 
+	// QueryStore turns on the Query Store reader (querystore.go), from the owner's sql.queryStore. ConnectDatabase is its connect
+	// seam; nil means DefaultConnectDatabase.
+	QueryStore      bool
+	ConnectDatabase ConnectDatabaseFunc
+
 	// KeepHours bounds the sample files; 0 means defaultKeepHours.
 	KeepHours int
 	// MinFreePercent is the owner's free-space floor for the drive holding Dir.
@@ -370,6 +377,9 @@ type Runner struct {
 	extras      []Sampler
 	extraRuns   map[string]*extraRun
 	extrasReady bool
+
+	queryStore queryStoreRun
+	checkState checkStateRun
 }
 
 // NewRunner loads the persisted back-off state. A corrupt or unreadable state
@@ -599,7 +609,12 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		r.state.OnSuccess()
 		r.lastReason, r.lastCode, r.lastFailedAt = "", "", nil
 	}
-	return r.persist()
+	err := r.persist()
+	if err == nil && !partial { // a tick that ran out of time adds no more work for the server
+		err = r.tickQueryStore(parent, now)
+	}
+	r.writeCheckStates(now, r.checkStates()) // last, so it says what this tick found
+	return err
 }
 
 // due reports whether a sampler's own interval has elapsed under the current
@@ -741,6 +756,13 @@ func (r *Runner) failPhase(err error, connect bool) error {
 	ceiling := e.Code == CodeTooManyRights || IsCeilingFailure(err)
 	perm := e.Code == CodePermission || e.Code == CodeLoginFailed || ceiling
 	r.state.OnFailure(perm, ceiling)
+	if perm {
+		state := CheckRefused
+		if e.Code == CodePermission && !ceiling {
+			state = CheckNoPermission
+		}
+		r.writeDenied(state)
+	}
 	// A failed tick breaks continuity: the next successful observation must
 	// rebaseline, never delta across the failure gap (W11-05).
 	r.breakContinuity()
@@ -852,6 +874,7 @@ func (r *Runner) rotate(now time.Time) error {
 	}
 	currentName := filepath.Base(SamplePath(r.Dir, now))
 	currentText := filepath.Base(TextSamplePath(r.Dir, now))
+	currentState := filepath.Base(StateSamplePath(r.Dir, now))
 	cutoff := now.Add(-time.Duration(r.keepHours()) * time.Hour).Format(hourLayout)
 	// A wall/monotonic discontinuity makes every file look old (forward jump) or
 	// hides expiry (backward jump): defer the age rule for this pass. The byte
@@ -877,7 +900,7 @@ func (r *Runner) rotate(now time.Time) error {
 		}
 		// Age purge: never the current writing hour, bounded per pass, deferred
 		// on a clock jump. Future-dated files (hh > now) are not age-expired.
-		if !skipAge && hh < cutoff && name != currentName && name != currentText && ageRemoved < maxAgeRemovalsPerPass {
+		if !skipAge && hh < cutoff && name != currentName && name != currentText && name != currentState && ageRemoved < maxAgeRemovalsPerPass {
 			if err := os.Remove(filepath.Join(r.Dir, name)); err != nil && !os.IsNotExist(err) {
 				return err
 			}
@@ -899,7 +922,7 @@ func (r *Runner) rotate(now time.Time) error {
 	for r.MaxBytes > 0 && total > r.MaxBytes && byteRemoved < maxByteRemovalsPerPass {
 		idx := -1
 		for i, f := range kept {
-			if f.name == currentName || f.name == currentText {
+			if f.name == currentName || f.name == currentText || f.name == currentState {
 				continue
 			}
 			if idx == -1 || f.hour < kept[idx].hour {
@@ -1252,9 +1275,9 @@ func TextSamplePath(dir string, t time.Time) string {
 	return filepath.Join(dir, TextSamplePrefix+t.UTC().Format(hourLayout)+SampleSuffix)
 }
 
-// sampleFileHour splits a file name of the folder into its hour when it is one of the two sample families.
+// sampleFileHour splits a file name of the folder into its hour when it is one of the three sample families.
 func sampleFileHour(name string) (string, bool) {
-	for _, p := range []string{SamplePrefix, TextSamplePrefix} {
+	for _, p := range []string{SamplePrefix, TextSamplePrefix, StateSamplePrefix} {
 		if strings.HasPrefix(name, p) && strings.HasSuffix(name, SampleSuffix) {
 			hh := strings.TrimSuffix(strings.TrimPrefix(name, p), SampleSuffix)
 			return hh, validHour(hh)

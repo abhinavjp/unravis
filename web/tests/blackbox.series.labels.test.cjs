@@ -79,3 +79,21 @@ test('the new labels and titles pass the copy lint', () => {
   assert.ok(mine.length > 40);
   assert.deepEqual(lintScreenStrings(mine.map((text, i) => ({ id: 'series.' + i, text })), []), []);
 });
+
+test('BL-1362: figures seen as raw names on a real recording have plain names', () => {
+  assert.equal(seriesTitle('volumes.C.f'), 'Free space: drive C');
+  assert.equal(seriesTitle('facts.dns.count'), 'DNS settings (number of entries)');
+  for (const k of ['memCommitLimit', 'procExits', 'diskCpu.cpu.perfPct']) assert.notEqual(seriesName(k).name, k.split('.').pop(), k);
+  assert.equal(GROUP_TITLES.volumes, 'Drive free space');
+  assert.equal(GROUP_TITLES.facts, 'Server details (counts)');
+});
+
+test('BL-1363: labels that would print over each other are left out', () => {
+  const { spreadLabels } = loadTypeScript('src/lib/blackboxSeries.ts');
+  assert.deepEqual(spreadLabels([50, 0, 55, 100], 10), [true, true, false, true]);
+});
+
+test('BL-1376: busiest core and time sync figures have plain names', () => {
+  assert.equal(seriesName('diskCpu.cpu.maxCorePct').name, 'Busiest core: processor time');
+  assert.deepEqual([seriesName('diskCpu.timeSync.offsetUs').name, seriesName('diskCpu.timeSync.offsetUs').where], ['Clock offset from the time source', '']);
+});

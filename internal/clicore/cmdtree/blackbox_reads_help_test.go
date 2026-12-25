@@ -35,10 +35,11 @@ func TestBlackboxReadsHelpIsSelfDocumenting(t *testing.T) {
 func TestBlackboxReadsHelpNamesEveryColumn(t *testing.T) {
 	headers := map[string][][]string{
 		"blackbox.status":      {bbStatusHeader, bbCardHeader},
-		"blackbox.series":      {bbLineHeader, bbStretchHeader, bbGapHeader, bbCoverageHeader, bbProcessHeader},
+		"blackbox.series":      {bbLineHeader, bbStretchHeader, bbGapHeader, bbCoverageHeader, bbTargetStateHeader, bbProcessHeader},
 		"blackbox.facts":       {bbFactHeader, bbServiceHeader, bbCertHeader, bbChangeHeader},
 		"blackbox.events":      {bbEventIDHeader, bbDumpHeader, bbGapHeader, bbMarkerHeader, bbBreakHeader, bbSlowHeader, bbSpikeHeader, bbMongoOpHeader},
 		"blackbox.suspects":    {bbSuspectHeader, bbEvidenceHeader},
+		"blackbox.happened":    {bbHappenedHeader, bbHappenedEventHeader, bbHappenedCounterHeader},
 		"blackbox.history":     {bbHistorySpanHeader, bbHistoryRowHeader},
 		"blackbox.coverage":    {bbTypeHeader},
 		"blackbox.diagnostics": {bbDiagHeader},

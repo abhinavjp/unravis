@@ -17,8 +17,8 @@
   import { BBC_TEXT as T } from '../lib/copy/blackboxChartsCopy';
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
-    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
+    presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -30,6 +30,7 @@
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
   import IisLogCards from './BlackboxIisLogCards.svelte';
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
+  import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
   import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
@@ -141,7 +142,7 @@
     const entry: Load = {
       key, plan, onState: null, keyed: false,
       load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
-        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4'
+        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4', sqlChecks: true
       }, signal, true).then((raw) => readSeriesAnswer(raw)), (st) => entry.onState?.(st))
     };
     loads.set(w, entry);
@@ -467,6 +468,11 @@
     const drawnNow = untrack(() => happened).drawn;
     const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
     const focus = untrack(() => focusKey);
+    // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
+    const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
+    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
+    const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
+    const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
     let hiddenNow = 0;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: TOP + i * (STRIP_H + GAP), height: STRIP_H }));
     const xAxes = strips.map((_, i) => ({
@@ -495,8 +501,8 @@
         series.push({
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
-          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: gapAreas } : undefined,
-          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: markerLines } : undefined
+          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: i === 0 ? areas : gapAreas } : undefined,
+          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: i === 0 ? lines : markerLines } : undefined
         });
       });
     });
@@ -703,10 +709,10 @@
           {#if iisShown && !iis.present && answer}
             <div class="bbc-notread" data-testid="bb-iislog-notread"><strong>{IT.notReadTitle}</strong><ul><li>{IT.notReadNone(answer.samples)}</li></ul></div>
           {/if}
-          {#if notRead.length || sqlNoteText}
+          {#if notRead.length || sqlNoteText || answer?.targetStates?.length}
             <div class="bbc-notread">
               <strong>{T.notReadGroups}</strong>
-              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
+              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#each answer?.targetStates ?? [] as t (t.kind + '/' + t.name + '/' + t.state)}<li>{targetNote(t, answer?.samples ?? 0)}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
             </div>
           {/if}
         {:else}
@@ -791,6 +797,9 @@
           {/if}
           {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
             <HttpPoolCards {answer} zone={timeZone.zone} {log} range={(preset === 'detail' || preset === 'custom' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()) + (partial ? T.loadedPartOnly : '')} />
+          {/if}
+          {#if answer && !problem && answer.sql?.checks?.length}
+            <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
           {/if}
 
         {:else if view === 'happened'}

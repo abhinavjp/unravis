@@ -81,6 +81,9 @@ func RunRef(ctx context.Context, o RefOptions) (res *PRResult, err error) {
 	if strings.TrimSpace(o.Ref) == "" || strings.HasPrefix(o.Ref, "-") {
 		return nil, fmt.Errorf("run-ref: %q is not a branch", o.Ref)
 	}
+	if FactoryBranch(o.Ref) {
+		return nil, fmt.Errorf("run-ref: %s", factoryBranchReason)
+	}
 	if !shaRe.MatchString(o.SHA) {
 		return nil, fmt.Errorf("run-ref: %q is not a commit id", o.SHA)
 	}

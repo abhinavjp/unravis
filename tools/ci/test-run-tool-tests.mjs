@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { parseList, root, runTests } from './run-tool-tests.mjs'
+import { failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
 import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
@@ -80,7 +80,15 @@ for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').inclu
 
 // prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
 assert.equal(buildList(['tools/a.mjs', 'tools/b.mjs', 'tools/a.mjs'], ['node --test t.mjs', 'node tools/b.mjs'], '@12 serial node tools/a.mjs\n# c\n@7 node tools/c.mjs\n'),
-  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n')
+  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n@7 node tools/c.mjs\n')
+// "node X" and "node --test X" are the same tests; a command with more words is its own.
+assert.equal(buildList(['tools/a.mjs'], [], '@4 serial node --test tools/a.mjs\nnode tools/a.mjs --check\n'), '@4 serial node tools/a.mjs\nnode tools/a.mjs --check\n')
+{ // The gate's list leaves out nothing that GitHub's list has (BL-1319).
+  const manifest = fs.readFileSync('tools/ci/tool-tests.txt', 'utf8')
+  const plain = text => parseList(text).map(e => e.command.replace('node --test ', 'node '))
+  const built = new Set(plain(buildList(['tools/ci/test-impact.mjs'], [], manifest)))
+  assert.deepEqual(plain(manifest).filter(c => !built.has(c)), [])
+}
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
 try {
@@ -158,6 +166,14 @@ process.exitCode = Number(code);
   assert.match(quiet.stdout, /begin-loud\r?\nend-loud/)
   assert.match(quiet.stdout, /tool tests: 1 ok, 1 failed/)
   assert.match(quiet.stdout, /slowest: /)
+  // --quiet also says why each command failed, after the list: its last run, not the first output that happens to be there
+  const why = quiet.stdout.slice(quiet.stdout.indexOf('Failed commands:'))
+  assert.match(why, /Why .*loud.* failed \(its last run\):\r?\n {2}begin-loud\r?\n {2}end-loud/)
+  const tap = ['TAP version 13', '# Subtest: outer', '    # Subtest: fine', '    ok 1 - fine', '      ---', '      duration_ms: 1', '      ...',
+    '    # Subtest: broken', '    not ok 2 - broken', '      ---', "      error: 'took too long'", '      ...', '    ok 3 - later', '    1..3',
+    'not ok 1 - outer', '  ---', "  error: '1 subtest failed'", '  ...', '# fail 1']
+  assert.deepEqual(failureLines(tap.join('\r\n')), ['    not ok 2 - broken', '      ---', "      error: 'took too long'"])
+  assert.deepEqual(failureLines('a\nb\nc\n', 2), ['b', 'c'])
   // --retry-failed is the flag form of LOCAL_CI_RUNNER, so prepush need not put that variable into every child's environment
   fs.writeFileSync(list, `node ${quote(flaky.replaceAll('\\', '/'))} ${quote(marker.replaceAll('\\', '/'))}\n`)
   fs.rmSync(marker, { force: true })

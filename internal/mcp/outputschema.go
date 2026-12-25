@@ -115,9 +115,10 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
-		"processStarts": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
+		"processStarts": jsonType("array"), "targetStates": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
-		"sql": jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
+		"sql":    jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
+		"checks": jsonType("array"),  // BL-1330: only with the groups that have a SQL Server card
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),
@@ -143,6 +144,9 @@ var stableTypes = map[string]map[string]any{
 		"contract": jsonType("string"), "range": jsonType("object"), "servers": jsonType("array"), "timeline": jsonType("array"), "page": jsonType("object"),
 		"complete": jsonType("boolean"), "timeZone": jsonType("string"), "note": jsonType("string"),
 		"untrustedStatementText": jsonType("object"),
+	},
+	"blackbox_get_happened": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "screen": jsonType("object"), "note": jsonType("string"),
 	},
 	"blackbox_get_suspects": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
@@ -179,6 +183,7 @@ var stableTypes = map[string]map[string]any{
 		"suspects": jsonType("array"), "ranking": jsonType("object", "null"), "counts": jsonType("object", "null"), "timeline": jsonType("object", "null"), "rows": jsonType("array"), "sources": jsonType("array"),
 		"sourceNotes": jsonType("array"), "warnings": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"cases_plan": {"action": jsonType("string"), "applied": jsonType("boolean"), "command": jsonType("string"), "note": jsonType("string")},
 	"cases_resource": {
 		"id": jsonType("string"), "window": jsonType("object"), "partial": jsonType("boolean"), "hosts": jsonType("array"), "rules": jsonType("array"), "markers": jsonType("array"),
 		"episodes": jsonType("array"), "gaps": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
@@ -194,6 +199,7 @@ var stableTypes = map[string]map[string]any{
 		"bytes": jsonType("integer"), "imports": jsonType("integer"), "ownKey": jsonType("boolean"), "keyLocked": jsonType("boolean"), "archived": jsonType("boolean"),
 		"missing": jsonType("boolean"), "untrustedFolder": jsonType("boolean"), "envs": jsonType("integer"), "sources": jsonType("integer"), "history": jsonType("array"),
 		"truncated": jsonType("boolean"), "sourceTags": jsonType("array"), "importList": jsonType("array"), "environmentNames": jsonType("array"), "sampler": jsonType("object"),
+		"checklistItems": jsonType("array"), "theories": jsonType("array"),
 		"sections": jsonType("array"), "sectionErrors": jsonType("array"), "sectionsTruncated": jsonType("boolean"), "note": jsonType("string"),
 	},
 	"audit_get_source_coverage": {

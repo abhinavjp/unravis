@@ -23,6 +23,7 @@ export const WEB_READS = [
   /^internal\/importer\/bbsource\//,                // blackbox.lanes.test.cjs: the lane counter names and event kinds equal what the importer writes
   /^internal\/importer\/redis\/commands\.go$/,       // blackbox.lanes tests: the Redis figure names and units
   /^internal\/bbredis\/parse\.go$/,                  // blackbox.lanes.test.cjs: the Redis figure names
+  /^docs\/blackbox\/collection-expectations\.json$/, // blackbox.doctor.collections.test.cjs: the class each collection is doctored under
   /^internal\/tracingview\/testdata\/suspects-golden\.json$/, // timelineE.suspectsParity.test.cjs: the Go and TypeScript suspect rules must give the same verdicts
   /^internal\/bbmongo\/parse\.go$/,                  // blackbox.series.labels.test.cjs: the Mongo figure names
   /^internal\/importer\/sqlserver\/(xe|errorlog)\.go$/, // blackbox.lanes.test.cjs: the SQL event kinds
@@ -32,6 +33,7 @@ export const WEB_READS = [
   /^internal\/codemode\/bindings\/testdata\//,       // tools/codemode/check-dts.mjs compiles the committed unravis.d.ts and its sample scripts with the pinned TypeScript (BL-364)
   /^tools\/codemode\//,                                // check-dts.mjs itself (BL-364)
   /^tools\/uiaudit\/csp\//,                            // cspGate.test.cjs: the strict-CSP Playwright harness reads that policy
+  /^internal\/blackboxwords\/testdata\/happened_golden\.json$/, // blackbox.happened.words.test.cjs: the screen's words equal the Go package's (BL-1067)
   /^docs\/prototypes\/mongo-version-offer\//,          // mongo.version.offer.test.cjs: the offer's words are the approved prototype's (BL-AUD-061)
 ];
 

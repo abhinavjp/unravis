@@ -172,7 +172,7 @@ export const screenAffected = (plan, screenId) => plan.full || plan.prefixes.som
 
 const stateDigest = (state) => digest([state.screenId, state.kind, state.fixture, state.path]);
 export const diffShape = (state) => (state.diffs ?? []).map(({ kind, severity, deviation, deviations }) =>
-  [kind, severity, ...(deviations ?? (deviation ? [deviation] : [])).sort()].join('|')).sort();
+  [kind, severity, ...[...(deviations ?? (deviation ? [deviation] : []))].sort()].join('|')).sort();
 const sameShape = (a, b) => JSON.stringify(diffShape(a)) === JSON.stringify(diffShape(b));
 
 // Maps each wanted job to its baseline state if (and only if) the screen is untouched and the same state exists there.

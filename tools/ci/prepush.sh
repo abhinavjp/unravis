@@ -83,7 +83,8 @@ finish() {
   for w in "${warns[@]+"${warns[@]}"}"; do printf 'WARN  %s\n' "$w"; done
   if [ "${#fails[@]}" -gt 0 ]; then
     for f in "${fails[@]}"; do printf 'FAIL  %s\n' "$f"; done
-    printf 'prepush: NOT ready to push (%d problem(s)).\n' "${#fails[@]}"; exit 1
+    # Never the words of the passing line here: a script that looked for "ready to push" read "NOT ready to push" as a pass (PR 1313, 23 Dec 2026).
+    printf 'prepush: BLOCKED, do not push (%d problem(s)).\n' "${#fails[@]}"; exit 1
   fi
   [ -z "${1:-}" ] || printf '%s\n' "$1"
   exit 0
@@ -259,8 +260,9 @@ else
   node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
   # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
-  node tools/ci/pr-text.mjs --base "$base" --outline >"$tmp/c.out" 2>&1; rc=$?
+  node tools/ci/pr-text.mjs --base "$base" --outline ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; echo "ok: pull request text outline"
+  elif [ "$rc" = 1 ]; then fail "blackbox matrix: the change needs its matrix row or rule (see below; docs/blackbox/COLLECTION-MATRIX-CHECK.md)"; cat "$tmp/c.out"
   else fail "pull request text checks could not run (exit $rc)"; head -20 "$tmp/c.out"; fi
   # Factory routing (tools/factory/check-routing.mjs): a branch that changes product code needs a work item at stage implement or later,
   # or a "no-factory: <reason>" line in a commit message or the PR body. It warns until the date in tools/factory/routing.json, then fails.
@@ -270,6 +272,21 @@ else
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"
   elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "$line"; done <"$tmp/c.out"
   else fail "routing check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # The release list problem that release-scope.yml would report on this branch's own backlog items (BL-1301).
+  node tools/ci/check-scope-own.mjs --base "$base" >"$tmp/c.out" 2>&1; rc=$?
+  if [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "release list: $line"; done <"$tmp/c.out"
+  elif [ "$rc" != 0 ]; then fail "release list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
+  # A new backlog number that another pushed branch or another branch's claim already uses for a different item (BL-1308).
+  only_local="--no-fetch"; [ "$fetch" = 0 ] || only_local=""
+  node tools/ci/check-new-ids.mjs --base "$base" $only_local >"$tmp/c.out" 2>"$tmp/c.err"; rc=$?
+  cat "$tmp/c.err"
+  if [ "$rc" = 0 ]; then cat "$tmp/c.out"
+  elif [ "$rc" = 1 ]; then while IFS= read -r line; do [ -z "$line" ] || fail "backlog number: $line"; done <"$tmp/c.out"
+  else fail "backlog number check could not run (exit $rc)"; fi
+  # Seconds each, and they used to fail inside step 4 after the wait for a slot (BL-1260).
+  for cheap in tools/ci/check-hidden-windows.mjs tools/factory/matrix/check-matrix.mjs; do
+    node "$cheap" >"$tmp/c.out" 2>&1 || { fail "$cheap"; head -20 "$tmp/c.out"; }
+  done
 fi
 pp_end
 
@@ -291,31 +308,16 @@ else
   pp_skip 6 "no Go file changed"
 fi
 
-if [ "${#fails[@]}" -gt 0 ] && [ "${PREPUSH_FAILFAST:-1}" != 0 ]; then
-  echo; echo "prepush: a cheap check failed, so the slow steps (tool tests, vet, Go tests, lint, web) are not run yet. Fix the failures above and run again. (PREPUSH_FAILFAST=0 runs them anyway.)"
-  pp_skip_rest "a cheap check failed: fix it first"
-  finish
-fi
-
-if [ "$PP_SCOPE" = scoped ] && [ "$(getv widen)" != true ]; then
-  pp_skip 4 "CI tools not selected by impact"
-else
-pp_begin 4
-bad_t=0
-# One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
-# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
-node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/watchdog/test-alerts.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
-  "node tools/factory/factory.mjs validate" "node tools/factory/matrix/check-matrix.mjs" "node tools/factory/factory.mjs ledger validate" \
-  "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-spec-check.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
-  "node tools/security/check-action-pins.mjs" "node tools/ci/check-hidden-windows.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
-memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
-if [ "$bad_t" = 0 ]; then
-  : >"$tmp/t.out"
-  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; sed -n '/^Failed commands:/,$p' "$tmp/t.out"; head -60 "$tmp/t.out"; }
-fi
-[ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
-pp_end
-fi
+# Everything that waits for no lock and no slot runs before the first step that does (BL-1260): a lint finding used to show after the Go
+# tests, 16 minutes in on a normal day. The stop below is asked twice: before vet and lint, and again after them.
+cheap_stop() {
+  if [ "${#fails[@]}" -gt 0 ] && [ "${PREPUSH_FAILFAST:-1}" != 0 ]; then
+    echo; echo "prepush: a cheap check failed, so the slow steps ($1) are not run yet. Fix the failures above and run again. (PREPUSH_FAILFAST=0 runs them anyway.)"
+    pp_skip_rest "a cheap check failed: fix it first"
+    finish
+  fi
+}
+cheap_stop "tool tests, vet, Go tests, lint, web"
 
 if [ "$go_on" = "true" ]; then
   pp_begin 7
@@ -327,6 +329,52 @@ if [ "$go_on" = "true" ]; then
   GOOS=linux low go vet $packages || fail "go vet GOOS=linux"
   pp_end
 
+  gl="$(command -v golangci-lint || ls "$HOME/go/bin/golangci-lint"* 2>/dev/null | head -1 || true)"
+  if [ "$PP_SCOPE" = scoped ] && [ "$(getv lint)" != true ]; then
+    pp_skip 11 "lint not selected by impact"
+  elif [ -n "$gl" ]; then
+    pp_begin 11
+    echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
+    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    pp_end
+  else
+    warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
+    pp_skip 11 "golangci-lint is not installed" skipped
+  fi
+else
+  echo; echo "(Go not affected: Go steps skipped)"
+  for n in 7 8 9 10 11; do pp_skip "$n" "Go is not affected by this change"; done
+fi
+cheap_stop "tool tests, Go tests, web"
+
+if [ "$PP_SCOPE" = scoped ] && [ "$(getv widen)" != true ]; then
+  pp_skip 4 "CI tools not selected by impact"
+else
+pp_begin 4
+bad_t=0
+# One pool instead of a serial loop (measured in docs/ci/INSTANT-BASELINE.md: 268 s serial on a tools-only change). Each command keeps its
+# weight and `serial` marker from tools/ci/tool-tests.txt, so slow ones start first. The memo is on (PREPUSH_MEMO=0 turns it off): it skips a command that passed before with byte-identical inputs (tools/instant/nodetests/memo.mjs; local only, CI always runs everything). PREPUSH_TOOL_JOBS is the pool size (default 6, at below-normal priority: measured 264 s serial, 113 s at 6). --retry-failed gives a failed command one more go, alone, because a timing test can fail only because the PC was busy.
+node tools/ci/prepush-tool-list.mjs tools/ci/test-*.mjs tools/factory/test-*.mjs tools/factory/watchdog/test-watchdog.mjs tools/factory/watchdog/test-release-resume.mjs tools/factory/watchdog/test-release-stall.mjs tools/factory/watchdog/test-alerts.mjs tools/factory/dashboard/test-dashboard.mjs tools/factory/dashboard/test-home.mjs tools/factory/dashboard/test-truth.mjs tools/factory/dashboard/test-trace.mjs tools/factory/matrix/test-matrix.mjs tools/decisions/test-decisions.mjs tools/factory/evidence/test-evidence.mjs tools/factory/test-routing.mjs tools/factory/test-ledger-hub.mjs tools/factory/sweep/test-sweep.mjs -- \
+  "node tools/factory/factory.mjs validate" "node tools/factory/factory.mjs ledger validate" \
+  "node --test tools/prototypes/test-attest.mjs" "node --test tools/prototypes/test-spec-check.mjs" "node --test tools/prototypes/test-check-screen-data.mjs" "node tools/prototypes/check-screen-data.mjs" "node --test tools/release/test-drift-gate.mjs" "node tools/release/test-check-blackbox-reliability.mjs" "node tools/ci/no-real-dialogs.mjs" \
+  "node tools/security/check-action-pins.mjs" >"$tmp/tool-list.txt" || { bad_t=1; fail "could not build the tool test list"; }
+memo_flag=--memo; [ "${PREPUSH_MEMO:-1}" = 0 ] && memo_flag=""
+if [ "$bad_t" = 0 ]; then
+  : >"$tmp/t.out"
+  heavy "tool tests" "$tmp/t.out" node tools/ci/run-tool-tests.mjs --retry-failed --nice $memo_flag --list "$tmp/tool-list.txt" --jobs "${PREPUSH_TOOL_JOBS:-6}" --quiet || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests (the failed commands first, then their output)"; if grep -q '^Failed commands:' "$tmp/t.out"; then sed -n '/^Failed commands:/,$p' "$tmp/t.out"; else tail -40 "$tmp/t.out"; fi; }
+fi
+# The changed tools once more on Linux, where GitHub runs them: a path rule of Windows passes here and fails there. Needs Docker and the node:22 image already on this PC; without them it says so and GitHub is the first to know. PREPUSH_LINUX_TOOLS=0 turns it off.
+if [ "$bad_t" = 0 ] && [ "$PP_SCOPE" = scoped ]; then
+  echo "tool tests on Linux: not run in a scoped run (it ends after 295 s); the full run has them"
+elif [ "$bad_t" = 0 ] && [ "${PREPUSH_LINUX_TOOLS:-1}" != 0 ]; then
+  heavy "tool tests on Linux" "$tmp/tl.out" node tools/ci/linux-tool-tests.mjs --base "$base" || { rc=$?; bad_t=1; heavy_failed "$rc" "tool tests on Linux"; }
+  tail -40 "$tmp/tl.out" 2>/dev/null
+fi
+[ "$bad_t" = 0 ] && { grep -E '^\[flaky\]' "$tmp/t.out" | while IFS= read -r l; do warn "$l"; done; tail -2 "$tmp/t.out" | grep -v '^\[flaky\]'; echo ok; }
+pp_end
+fi
+
+if [ "$go_on" = "true" ]; then
   if [ "$PP_SCOPE" = scoped ] && [ "$(getv sidecar)" != true ]; then pp_skip 8 "sidecar not selected by impact"; else
   pp_begin 8
   CGO_ENABLED=0 low go build -tags tauri_sidecar ./... || fail "go build -tags tauri_sidecar"
@@ -348,8 +396,14 @@ if [ "$go_on" = "true" ]; then
     # almost 7 minutes on a PC that other sessions use, and a package that reaches the limit fails with no failing test.
     if desktop_test_command; then
       printf '%s\n' $packages >"$tmp/test-packages.txt"
-      CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" heavy "the Go tests" - node tools/ci/go-test-run.mjs --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >"$tmp/go-test.json"
+      # Two calls (BL-1257): the ordinary packages under a heavy slot, then the few desktop packages under the desktop lock only. A run
+      # that waits for the desktop lock must not keep a slot that another run could use. Both results go into one file.
+      CGO_ENABLED=0 heavy "the Go tests" - node tools/ci/go-test-run.mjs --only ordinary --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >"$tmp/go-test.json"
       code=$?
+      if [ "$code" -le 1 ]; then
+        CGO_ENABLED=0 UNRAVIS_CI_EXCLUSIVE_CMD="$UNRAVIS_CI_EXCLUSIVE_CMD" low node tools/ci/go-test-run.mjs --only desktop --packages-file "$tmp/test-packages.txt" --desktop-packages tools/ci/desktop-packages.json -- -count=1 -timeout 30m -json >>"$tmp/go-test.json"
+        rc=$?; [ "$rc" -gt "$code" ] && code=$rc
+      fi
     else code=2; fi
     watch_stop_and_judge
     if [ "$code" = "$PP_LOCK_BUSY" ]; then lock_failed "$code" "go test of the affected packages"
@@ -368,21 +422,6 @@ if [ "$go_on" = "true" ]; then
     pp_end
   else pp_skip 10 "go.mod and go.sum did not change"; fi
 
-  gl="$(command -v golangci-lint || ls "$HOME/go/bin/golangci-lint"* 2>/dev/null | head -1 || true)"
-  if [ "$PP_SCOPE" = scoped ] && [ "$(getv lint)" != true ]; then
-    pp_skip 11 "lint not selected by impact"
-  elif [ -n "$gl" ]; then
-    pp_begin 11
-    echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
-    pp_end
-  else
-    warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
-    pp_skip 11 "golangci-lint is not installed" skipped
-  fi
-else
-  echo; echo "(Go not affected: Go steps skipped)"
-  for n in 7 8 9 10 11; do pp_skip "$n" "Go is not affected by this change"; done
 fi
 
 if [ "$web" != 1 ]; then pp_skip 12 "--skip-web" skipped

@@ -125,13 +125,14 @@ assert.deepEqual(problems(real), [], 'fast-gate.yml')
 const mutants = [
   ['mine tests file size', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', '[ -s "$RUNNER_TEMP/mine.txt" ]'), /mine must test package content/],
   ['mine accepts a blank line', (t) => t.replace('grep -q . "$RUNNER_TEMP/mine.txt"', 'grep -q "^" "$RUNNER_TEMP/mine.txt"'), /mine must test package content/],
-  ['go-tests left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf\]/, () => 'needs: [go, ci-tools, go-tests-windows, web, web-crlf]'), /does not need go-tests/],
-  ['web-crlf left out of needs (BL-1209)', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf\]/, () => 'needs: [go, ci-tools, go-tests, go-tests-windows, web]'), /does not need web-crlf/],
-  ['web-crlf result not read (BL-1209)', (t) => t.replace(' "web-crlf=$WEB_CRLF"; do', () => '; do').replace('WEB_CRLF: ${{ needs.web-crlf.result }}', () => 'WEB_CRLF: x'), /does not read the result of web-crlf/],
-  ['ci-tools left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf\]/, () => 'needs: [go, go-tests, go-tests-windows, web, web-crlf]'), /does not need ci-tools/],
+  ['go-tests left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf, release-scripts\]/, () => 'needs: [go, ci-tools, go-tests-windows, web, web-crlf, release-scripts]'), /does not need go-tests/],
+  ['web-crlf left out of needs (BL-1209)', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf, release-scripts\]/, () => 'needs: [go, ci-tools, go-tests, go-tests-windows, web]'), /does not need web-crlf/],
+  ['web-crlf result not read (BL-1209)', (t) => t.replace(' "web-crlf=$WEB_CRLF"', () => '').replace('WEB_CRLF: ${{ needs.web-crlf.result }}', () => 'WEB_CRLF: x'), /does not read the result of web-crlf/],
+  ['release-scripts left out of needs (BL-REV-03)', (t) => t.replace('web, web-crlf, release-scripts]', () => 'web, web-crlf]'), /does not need release-scripts/],
+  ['ci-tools left out of needs', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf, release-scripts\]/, () => 'needs: [go, go-tests, go-tests-windows, web, web-crlf, release-scripts]'), /does not need ci-tools/],
   ['result of ci-tools not read', (t) => t.replaceAll('needs.ci-tools.result', 'needs.go.result'), /does not read the result of ci-tools/],
   ['always() dropped', (t) => t.replace(/(  fast-build:[\s\S]*?)if: \$\{\{ always\(\) \}\}/, '$1if: ${{ success() }}'), /always\(\)/],
-  ['go-cover made a gate', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf\]/, () => 'needs: [go, ci-tools, go-tests, go-tests-windows, go-cover, web, web-crlf]'), /advisory/],
+  ['go-cover made a gate', (t) => t.replace(/needs: \[go, ci-tools, go-tests, go-tests-windows, web, web-crlf, release-scripts\]/, () => 'needs: [go, ci-tools, go-tests, go-tests-windows, go-cover, web, web-crlf, release-scripts]'), /advisory/],
   ['matrix grows but --of does not', (t) => t.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 3, 4, 5]'), /--of/],
   ['--of changes in one place', (t) => t.replace('--shard ${{ matrix.shard }} --of 4', '--shard ${{ matrix.shard }} --of 3'), /--of/],
   ['coverage loop loses shard 4', (t) => t.replace('seq 1 4', 'seq 1 3'), /every shard profile/],
@@ -153,7 +154,7 @@ const mutants = [
 const editWindows = (text, edit) => text.replace(jobText(text, 'go-tests-windows'), block => edit(block))
 mutants.push(
   ['Windows job removed', t => t.replace('  go-tests-windows:\n' + jobText(t, 'go-tests-windows'), () => ''), /go-tests-windows is missing/],
-  ['Windows left out of needs', t => t.replace('go-tests, go-tests-windows, web, web-crlf]', () => 'go-tests, web, web-crlf]'), /does not need go-tests-windows/],
+  ['Windows left out of needs', t => t.replace('go-tests, go-tests-windows, web, web-crlf, release-scripts]', () => 'go-tests, web, web-crlf, release-scripts]'), /does not need go-tests-windows/],
   ['Windows result ignored', t => t.replace('needs.go-tests-windows.result', () => 'needs.go-tests.result'), /does not read the result of go-tests-windows/],
   ['Windows skip rule weakened', t => t.replace('[ "$GO_TESTS_WINDOWS" != "skipped" ]', () => 'false'), /must judge go-tests-windows/],
   ['Windows baseline compare restored', t => editWindows(t, b => b.replace(WINDOWS_TEST_COMMAND, () => WINDOWS_TEST_COMMAND + '\n          node tools/ci/compare-go-failures.mjs --json go-test.json --baseline docs/desktop/baseline-go-tests.windows.txt')), /Windows must not compare a baseline/],
@@ -205,7 +206,7 @@ console.log('Windows test runner exit propagation (0, 1, 2, 75): ok')
 const gateScript = stepsOf(real, 'fast-build')[0].text.split('        run: |\n')[1].replace(/^          /gm, '')
 for (const event of ['pull_request', 'workflow_dispatch', 'push']) {
   for (const variable of ['GO_TESTS', 'GO_TESTS_WINDOWS']) for (const status of ['success', 'failure', 'cancelled', 'skipped', '']) {
-    const env = { ...process.env, GO: 'success', CI_TOOLS: 'success', WEB: 'success', WEB_CRLF: 'success', GO_TESTS: 'success', GO_TESTS_WINDOWS: 'success', GITHUB_EVENT_NAME: event, [variable]: status }
+    const env = { ...process.env, GO: 'success', CI_TOOLS: 'success', WEB: 'success', WEB_CRLF: 'success', RELEASE_SCRIPTS: 'success', GO_TESTS: 'success', GO_TESTS_WINDOWS: 'success', GITHUB_EVENT_NAME: event, [variable]: status }
     const result = spawnSync(bash, ['-c', 'set -euo pipefail\n' + gateScript], { encoding: 'utf8', env })
     assert.equal(result.status, status === 'success' || (status === 'skipped' && event === 'push') ? 0 : 1, `${event}/${variable}/${status}: ${result.stderr}`)
   }
@@ -214,15 +215,16 @@ console.log('both Go test gate result rules: ok')
 // BL-1209: the CRLF web run gates like `web`: anything but success fails the gate, on every event.
 for (const event of ['pull_request', 'workflow_dispatch', 'push']) {
   for (const status of ['success', 'failure', 'cancelled', 'skipped', '']) {
-    const env = { ...process.env, GO: 'success', CI_TOOLS: 'success', WEB: 'success', WEB_CRLF: status, GO_TESTS: 'success', GO_TESTS_WINDOWS: 'success', GITHUB_EVENT_NAME: event }
+    const env = { ...process.env, GO: 'success', CI_TOOLS: 'success', WEB: 'success', WEB_CRLF: status, RELEASE_SCRIPTS: 'success', GO_TESTS: 'success', GO_TESTS_WINDOWS: 'success', GITHUB_EVENT_NAME: event }
     const result = spawnSync(bash, ['-c', 'set -euo pipefail\n' + gateScript], { encoding: 'utf8', env })
     assert.equal(result.status, status === 'success' ? 0 : 1, `${event}/WEB_CRLF/${status}: ${result.stderr}`)
   }
 }
 {
   const crlf = stepsOf(real, 'web-crlf').find((s) => /CRLF line endings/.test(s.name))
-  assert.ok(crlf && crlf.text.includes('git -c core.autocrlf=true reset -q --hard') && crlf.text.includes("grep -qU $'\\r' web/package.json"),
+  assert.ok(crlf && crlf.text.includes('git -c core.autocrlf=true checkout-index -a -f') && crlf.text.includes("grep -qU $'\\r' web/package.json"),
     'web-crlf must convert the checkout to CRLF and fail when the conversion did not happen')
+  assert.ok(!/^\s*git .*\b(reset|checkout -|restore)\b/m.test(crlf.text), 'web-crlf must not restore from HEAD: on Home Stretch that undoes the base branch tooling (BL-1180)')
   assert.ok(!/^\s*git config\b/m.test(crlf.text), 'web-crlf must not store the setting: on Home Stretch all jobs share that config file')
   // Run the check itself: without -U, Git Bash's grep never sees the carriage return, so the job was red on every Home Stretch run.
   const check = /if ! (grep -qU \S+) web\/package\.json/.exec(crlf.text)[1]

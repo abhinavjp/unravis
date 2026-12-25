@@ -1,0 +1,17 @@
+{
+ "slug": "blackbox-charts-sqlchecks",
+ "packets": [
+  {
+   "id": "P-1330-sql-cards",
+   "what": "BL-1330 SQL Server cards in Charts: built in a cloud thread session, not by a hub job; the screen diff then reviewed by a hub job",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111000
+  },
+  {
+   "id": "P-1330-signoff-fixes",
+   "what": "Sign-off fixes: card spacing on narrow screens matches the prototype; Copy selects the script when there is no clipboard. Written on the owner's PC during sign-off",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111000
+  }
+ ]
+}

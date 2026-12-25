@@ -24,6 +24,9 @@ func everyScript() []script {
 	var all []script
 	add := func(name, kind, text string) { all = append(all, script{name, kind, text}) }
 	add("blackbox.SQLGrantScript", "sql", blackbox.SQLGrantScript)
+	for id, text := range blackbox.SQLCardFixScripts() {
+		add("blackbox.SQLCardFixScripts "+id, "sql", text)
+	}
 	add("blackbox.MongoAclScript", "mongo", blackbox.MongoAclScript())
 	add("blackbox.RedisAclScript", "redis", blackbox.RedisAclScript())
 	for _, login := range []string{"unravis_ro", "", "a'b", "a]b", "x]; DROP LOGIN sa; --"} {
@@ -140,6 +143,7 @@ func TestNoScriptBuilderIsMissingFromTheList(t *testing.T) {
 		"cmd/unravis-blackbox/grant.go":          true,
 		"internal/blackbox/mongostatus_words.go": true,
 		"internal/blackbox/redisstatus_words.go": true,
+		"internal/blackbox/sqlcheckcards.go":     true,
 		"internal/blackbox/sqlgrant_text.go":     true,
 		"internal/dbhealth/grants.go":            true,
 		"internal/sqlaccess/access.go":           true,

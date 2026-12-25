@@ -35,6 +35,7 @@ const (
 	KindCrash       Kind = "crash"
 	KindSetup       Kind = "setup"
 	KindBlackbox    Kind = "blackbox"
+	KindFactory     Kind = "factory"
 	KindOpsAudit    Kind = "ops-audit"
 	KindKeeperAudit Kind = "keeper-audit"
 )
@@ -122,6 +123,7 @@ var specs = []spec{
 	{kind: KindCrash, perUser: true, desc: "Finished crash reports (the stack of a crash of the app). Raw files still being written are never read.", format: fmtText},
 	{kind: KindSetup, perUser: true, desc: "The installer's logs: one file per install, update or repair.", format: fmtText},
 	{kind: KindBlackbox, desc: "The recorder's diagnostics log: timings, counts and fixed codes of each round, and why it slowed down.", format: fmtDiag, span: true, hasTime: true},
+	{kind: KindFactory, perUser: true, desc: "The unattended factory tasks' logs: one file per task (the file name is the task), with each run's steps and exit code.", format: fmtText},
 	{kind: KindOpsAudit, admin: true, desc: "The audit of every ops-reader call (administrators only; some fields are left out).", format: fmtOpsAudit, span: true, hasTime: true},
 	{kind: KindKeeperAudit, admin: true, desc: "The key keeper's audit of who asked it for what (administrators only; some fields are left out).", format: fmtKeeperAudit, span: true, hasTime: true},
 }
@@ -260,6 +262,8 @@ func matchName(k Kind, name string) (int, bool) {
 		return 0, ok
 	case KindCrash:
 		return 0, strings.HasPrefix(name, "crash-") && strings.HasSuffix(name, ".txt") // never .pending (raw) or .dmp
+	case KindFactory:
+		return 0, strings.HasSuffix(name, ".log") && len(name) > len(".log") // not index.json, the lock folder or the rotated .log.1
 	case KindSetup:
 		return 0, strings.HasPrefix(name, "setup-") && strings.HasSuffix(name, ".log")
 	}

@@ -31,7 +31,7 @@ function github(over = {}) {
     const url = args.at(-1);
     const body = url.includes('/reviews') ? state.reviews : url.includes('/check-runs') ? { check_runs: state.runs }
       : { merged: state.merged, state: state.open && !state.merged ? 'open' : 'closed', draft: state.draft, mergeable: state.mergeable, merge_commit_sha: 'c'.repeat(40),
-        head: { sha: state.head, repo: { full_name: state.repo } }, base: { ref: state.base } };
+        head: { sha: state.head, ref: state.ref ?? 'claude/some-work', repo: { full_name: state.repo } }, base: { ref: state.base } };
     return { code: 0, stdout: JSON.stringify(body), stderr: '' };
   };
   state.merges = () => state.calls.filter((c) => c[0] === 'pr');
@@ -56,6 +56,8 @@ const cases = [
   ['draft', { draft: true }, STOP],
   ['targets master', { base: 'master' }, STOP],
   ['from a fork', { repo: 'someone/unravis' }, STOP],
+  ['made by the unattended worker', { ref: 'claude/bl-11-factory' }, STOP],
+  ['made by the unattended worker, other letter case', { ref: 'claude/BL-11-Factory' }, STOP],
   ['conflict', { mergeable: false }, STOP],
   ['conflict, so GitHub started no check', { mergeable: false, runs: [] }, STOP],
   ['more reviews than one page', { reviews: Array.from({ length: 100 }, () => ({ user: { login: 'x' }, state: 'COMMENTED' })) }, STOP],
@@ -202,4 +204,44 @@ test('runner: a red check escalates and never merges', async (t) => {
   assert.equal(progress.steps.green.status, 'escalated');
   assert.match(progress.steps.green.reason, /fast-build ended failure/u);
   assert.equal(launched.length, 0);
+});
+
+test('runner: a newer reviewed commit replaces the older registration, unless its merge was ever started', async (t) => {
+  const state = sandbox(t);
+  const packets = path.join(state, 'packets');
+  const add = async (pr, head) => {
+    await register({ ...mine, pr, head, state, gh: github({ head, runs: [] }).gh, print() {} });
+    return path.join(packets, `merge-pr-${pr}-${head.slice(0, 9)}`);
+  };
+  const age = (dir, minutes) => { const at = new Date(Date.now() - minutes * 60_000); fs.utimesSync(path.join(dir, 'packet.json'), at, at); };
+  const [old, started, otherPr] = [await add(7, HEAD), await add(8, HEAD), await add(9, HEAD)];
+  for (const dir of [old, started, otherPr]) age(dir, 60);
+  const step = (over) => ({ status: 'pending', attempts: 0, runs: 0, externalWaits: 0, jobId: null, nextAttemptAt: 0, reason: null, evidence: null, ...over });
+  const stuck = (dir, merge) => fs.writeFileSync(path.join(dir, 'progress.json'), JSON.stringify({ schema: 1, id: path.basename(dir), history: [],
+    steps: { green: step({ status: 'escalated', reason: 'moved' }), merge: step(merge) } }));
+  stuck(old, {});
+  stuck(started, { status: 'escalated', runs: 1, reason: 'gave up' });
+  const pass = () => advancePackets({ packetsDir: packets, jobsDir: path.join(state, 'jobs'), now: Date.now(), act: true, starts: new Map(),
+    poll: () => ({ code: PENDING, output: 'x' }), launch: () => assert.fail('nothing starts') });
+  assert.ok((await pass()).rows.some((r) => r.subject.id === path.basename(old)), 'alone, it waits for a person');
+  const newer = await add(7, OTHER);
+  await add(8, OTHER);
+  fs.writeFileSync(path.join(newer, 'stop'), '');
+  assert.ok((await pass()).rows.some((r) => r.subject.id === path.basename(old)), 'a stopped registration replaces nothing');
+  fs.rmSync(path.join(newer, 'stop'));
+  const record = fs.readFileSync(path.join(old, 'progress.json'));
+  fs.writeFileSync(path.join(old, 'progress.json'), '{');
+  await pass();
+  assert.notEqual(readJson(path.join(old, 'progress.json'))?.superseded?.step, 'green', 'an unreadable record may hide a started merge');
+  fs.writeFileSync(path.join(old, 'progress.json'), record);
+  const out = await pass();
+  const ended = (dir) => readJson(path.join(dir, 'progress.json')).superseded?.reason;
+  assert.match(ended(old), /^replaced by merge-pr-7-bbbbbbbbb:/u);
+  assert.deepEqual([ended(newer), ended(started), ended(otherPr)], [undefined, undefined, undefined]);
+  assert.deepEqual([...new Set(out.rows.map((r) => r.subject.id))], [path.basename(started)]);
+  assert.match((await pass()).actions.find((a) => a.packet === path.basename(old)).result, /^superseded \(replaced by/u);
+  age(old, -60);
+  await pass();
+  assert.equal(ended(newer), undefined, 'a replaced packet with a later file time replaces nothing');
+  assert.equal(await register({ ...mine, state, gh: github().gh, print() {} }), STOP, 'a replaced packet is not reported as registered');
 });

@@ -38,9 +38,11 @@ type ResolvedTarget struct {
 // (W3-03). A caller that supplies only ProcessSetChanged keeps the shared
 // edge-triggered behaviour.
 type GroupDeps struct {
-	Source            CounterSource
-	Engine            *Engine
-	Targets           func() []ResolvedTarget
+	Source  CounterSource
+	Engine  *Engine
+	Targets func() []ResolvedTarget
+	// AmbiguousPools names the selected app pools with several workers this tick (read by the iis group only). Optional.
+	AmbiguousPools    func() []string
 	Config            Config
 	Cores             int
 	ProcessSetChanged func() bool
@@ -119,6 +121,7 @@ func BuildGroups(d GroupDeps) []Group {
 		tracker = &changeTracker{current: d.Generation, acked: make(map[string]uint64)}
 	}
 	var groups []Group
+	dormantSlots := 0 // the first keeps the plain interval, each next one is one spacing later
 	for _, name := range names {
 		// "collectors" can switch a source off. A source that must run (the recorder's own health picture) never does:
 		// Validate refuses to switch it off, and a Config that skipped Validate is still held to that here.
@@ -146,6 +149,8 @@ func BuildGroups(d GroupDeps) []Group {
 			}
 			lg.dormant.Store(true)
 			lg.setWhy(err)
+			lg.stagger = time.Duration(dormantSlots) * notApplicableSpacing % notApplicableRecheck
+			dormantSlots++
 			built = lg
 		case err != nil:
 			built = &lazyGroup{
@@ -228,16 +233,24 @@ func (t *trackedGroup) Close() error {
 // picked up without a restart).
 const notApplicableRecheck = 30 * time.Minute
 
+// notApplicableSpacing keeps the rechecks of different groups apart (BL-1184). Asked together, their factories (each
+// opens performance counters) landed in one budget window every 30 minutes and put the recorder over its own limit.
+// The spacing is longer than a budget window at the 15 s base interval, so there no window pays for two of them.
+const notApplicableSpacing = 90 * time.Second
+
 // dormantGroup is implemented by a group that is "not applicable" on this host
 // right now (silent, re-checking on a long interval). The tick uses it so that a
 // still-running recheck of such a group remains silent.
 type dormantGroup interface{ Dormant() bool }
 
 var (
-	errNoTargets        = errors.New("no selected targets")
-	errNotApplicable    = errors.New("not applicable on this host")
-	errGroupUnavailable = errors.New("counter group unavailable")
-	errFactoryWaiting   = fmt.Errorf("factory waiting: %w", errGroupUnavailable)
+	errNoTargets     = errors.New("no selected targets")
+	errNotApplicable = errors.New("not applicable on this host")
+	// errNotDue is a paced group between its periods. It is errNotApplicable to every rule that only asks "did it fail", and is
+	// told apart where the sample names what this PC does not have.
+	errNotDue           error = &notApplicableWhy{why: "not due yet"}
+	errGroupUnavailable       = errors.New("counter group unavailable")
+	errFactoryWaiting         = fmt.Errorf("factory waiting: %w", errGroupUnavailable)
 )
 
 // dormantNow reports whether g is a not-applicable group at this moment.
@@ -281,6 +294,8 @@ type lazyGroup struct {
 	// It is atomic because the tick goroutine reads it (dormantNow) while a worker
 	// that is still inside a slow recheck may write it.
 	dormant atomic.Bool
+	// stagger delays this group's first recheck only, so later ones stay apart from the other groups' (BL-1184).
+	stagger time.Duration
 	// why is the plain reason of the last not-applicable answer ("" when it gave
 	// none or the group is built). Atomic for the same reason as dormant.
 	why atomic.Pointer[string]
@@ -329,6 +344,11 @@ func NotApplicableLines(groups []Group) [][2]string {
 	return out
 }
 
+// dormantAnswer is "this PC has nothing for the group". A quiet or not-yet-due answer is not that.
+func dormantAnswer(err error) bool {
+	return errors.Is(err, errNotApplicable) && err != errNotDue //nolint:errorlint // the sentinel itself, never a wrapped reason
+}
+
 func (g *lazyGroup) Name() string   { return g.name }
 func (g *lazyGroup) Optional() bool { return g.optional }
 
@@ -338,13 +358,13 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 		// The built group may itself go not applicable (VMware Tools removed). The
 		// tick asks this wrapper, so mirror the answer: a slow re-check of the real
 		// group must stay as quiet as one of an unbuilt group.
-		g.dormant.Store(errors.Is(err, errNotApplicable))
+		g.dormant.Store(dormantAnswer(err))
 		return v, err
 	}
 	if g.dormant.Load() && g.next.IsZero() {
 		// BuildGroups already asked the factory and got errNotApplicable: that
 		// answer counts as the first check, so wait a full interval.
-		g.next = now.Add(notApplicableRecheck)
+		g.next = now.Add(notApplicableRecheck + g.stagger)
 		return nil, errNotApplicable
 	}
 	if now.Before(g.next) {
@@ -372,7 +392,7 @@ func (g *lazyGroup) Collect(now time.Time, dt float64) (any, error) {
 	g.dormant.Store(false) // before g.real: the tick reads dormant without a lock
 	g.real, g.failures = real, 0
 	v, cerr := real.Collect(now, dt)
-	g.dormant.Store(errors.Is(cerr, errNotApplicable))
+	g.dormant.Store(dormantAnswer(cerr))
 	return v, cerr
 }
 
@@ -427,6 +447,28 @@ func assignIf[T any](dst **T, v any) {
 // applyGroup writes a group result to its Sample field. Unknown names and
 // wrong types are ignored, never a panic.
 func applyGroup(s *Sample, name string, v any) {
+	// Groups whose block has a type of its own are placed by that type, so the list of names below does not grow.
+	switch block := v.(type) {
+	case *ServicesGroup:
+		s.Services = block
+		return
+	case *NetCoreGroup:
+		s.NetCore = block
+		return
+	case *IISSitesGroup:
+		s.IISSites = block
+		return
+	case *HTTPErrGroup:
+		s.HTTPErr = block
+		return
+	case *DBLogGroup:
+		if block.source == RedisLogName {
+			s.RedisLog = block
+		} else {
+			s.MongoLog = block
+		}
+		return
+	}
 	switch name {
 	case "http":
 		assignIf(&s.HTTP, v)

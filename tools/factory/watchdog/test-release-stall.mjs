@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { buildPaths } from './lib/paths.mjs';
 import { addPacket } from './lib/packets.mjs';
 import { buildPacket, REFUSAL_COOLDOWN_MS } from '../../release/rc-cadence.mjs';
-import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld, SUPERSEDE_COOLDOWN } from './lib/release-stall.mjs';
+import { gitFacts, isProductPath, lastReleaseTag, RC_SLOT_TASK, run, slotLockHeld, SUPERSEDE_COOLDOWN, toolFailed } from './lib/release-stall.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
 const MIN = 60_000; const HOUR = 60 * MIN;
@@ -226,6 +226,49 @@ test('age: an open episode stays while the slot runs, so its since does not rese
   assert.ok(during, 'kept while the slot runs'); assert.equal(during.since, first.since);
 });
 
+test('a slot verdict about a packet that went on afterwards is out of date: no repeat, no person', async (t) => {
+  const w = world(t, { tagAgeH: 30, commits: ['product'], commitAgeH: 26 });
+  w.auto(); w.taskState = 'Disabled';
+  const dir = openPacket(w, 'a', T0 - 2 * HOUR);
+  const said = (at) => w.status({ at: iso(at), outcome: 'failed', repeats: 4, reason: `rc packet ${w.packetId} (0.1.0-rc.98) needs a person at step promote: x` });
+  said(T0 - HOUR);
+  const before = w.stalls(await w.pass({ act: false }));
+  assert.ok(before.some((e) => e.id === 'rcstall:repeat'), 'still escalated: told');
+  const file = path.join(dir, 'progress.json');
+  const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const write = (at, more) => w.json(file, { ...p, ...more, history: [...p.history, { at: iso(at), step: 'snapshot', text: 'continued' }] });
+  write(T0 - 30 * MIN, { steps: { snapshot: { ...p.steps.snapshot, status: 'waiting-retry', nextAttemptAt: T0 + HOUR, reason: 'continued' } } });
+  const after = w.stalls(await w.pass({ act: false }));
+  assert.ok(!after.some((e) => e.id === 'rcstall:repeat'));
+  const age = after.find((e) => e.id === 'rcstall:age');
+  if (age) { assert.match(age.evidence[0], /transient/u); assert.match(age.evidence.join(' '), /went on after that/u); assert.doesNotMatch(age.suggestedAction, /A person reads/u); }
+  said(T0 - MIN);
+  assert.ok(w.stalls(await w.pass({ act: false })).some((e) => e.id === 'rcstall:repeat'), 'said after the progress: still counts');
+});
+
+test('a release that really stands still is never told "No action", however the packet the slot named ended (BL-1305)', async (t) => {
+  const w = world(t, { tagAgeH: 60, commits: ['product'], commitAgeH: 40 });
+  w.auto(); w.taskState = 'Disabled';
+  const dir = openPacket(w, 'a', T0 - 6 * HOUR);
+  const file = path.join(dir, 'progress.json');
+  const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const check = async (slotAt, change, repeats = 4) => {
+    w.status({ at: iso(slotAt), outcome: 'failed', repeats, reason: `rc packet ${w.packetId} (0.1.0-rc.98) needs a person at step promote: x` });
+    w.json(file, { ...p, ...change });
+    const rows = w.stalls(await w.pass({ act: false }));
+    const age = rows.find((e) => e.id === 'rcstall:age');
+    assert.ok(age);
+    for (const row of rows) { assert.doesNotMatch(row.suggestedAction, /No action/u, row.id); assert.doesNotMatch(row.evidence[0], /transient/u, row.id); }
+    assert.match(age.suggestedAction, /has not run since/u);
+    assert.ok(rows.some((e) => e.id === 'rcstall:repeat'), 'the repeat is told too');
+  };
+  await check(T0 - 5 * HOUR - 10 * MIN, { supersededAt: iso(T0 - 5 * HOUR), superseded: { step: 'promote', fingerprint: 'f' } });
+  await check(T0 - 40 * HOUR, { completedAt: iso(T0 - 39 * HOUR) });
+  // Still open and working, but the slot is overdue.
+  const step = { ...p.steps.snapshot, status: 'waiting-retry', nextAttemptAt: T0 + HOUR };
+  await check(T0 - 4 * HOUR, { steps: { snapshot: step }, history: [...p.history, { at: iso(T0 - 20 * MIN), step: 'snapshot', text: 'continued' }] });
+});
+
 test('run(): real git against a silent socket is killed with its whole tree (Git\\cmd wrapper first on PATH)', { skip: process.platform !== 'win32' || !fs.existsSync('C:\\Program Files\\Git\\cmd\\git.exe') }, async (t) => {
   const net = await import('node:net');
   const server = net.createServer((socket) => { socket.on('error', () => {}); }); // accepts, never answers
@@ -288,6 +331,18 @@ test('trigger: starts the existing task once per new green commit, within cooldo
   w.now += 24 * HOUR; await w.pass(); assert.equal(w.executed.length, 3, 'the window rolls');
 });
 
+test('trigger: a promote check that only ran out of time counts as a broken tool; one real refusal in the table does not', () => {
+  // the reason rcslot/status.json really had on 23 Dec 2026, 11:11 UTC
+  const real = 'promote check: Completeness static | FAIL | timed out after 120 s on a busy machine; rerun: node D:\\Scratch\\rc-ca... | node tools/completeness/check.mjs --mode release --static --head d286f3a9';
+  assert.equal(toolFailed(real), true);
+  assert.equal(toolFailed(`${real}; Drift gate | FAIL | timed out after 120 s on a busy machine; rerun`), true);
+  assert.equal(toolFailed(`${real}; Release scope | FAIL | 3 blockers are open`), false);
+  assert.equal(toolFailed('promote check: Release scope | FAIL | 3 blockers are open'), false);
+  assert.equal(toolFailed(undefined), false);
+  const ps = fs.readFileSync(new URL('../../release/Preflight-Release.ps1', import.meta.url), 'utf8');
+  assert.ok(ps.includes('timed out after $TimeoutSec s on a busy machine'), 'the wording is the preflight script\'s own');
+});
+
 test('trigger: a slot whose own tool broke gets one more try per commit; a refusal does not', async (t) => {
   const w = world(t, { tagAgeH: 3, commits: ['product'] });
   w.auto(); w.ghGreen = git(w.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0];
@@ -323,6 +378,13 @@ test('trigger: a superseded packet waits out the refusal cooldown (60 min, as rc
   w2.now += 40 * MIN; await w2.pass(); assert.equal(w2.executed.length, 0, '45 min is not 60');
   w2.now += 20 * MIN; const r2 = await w2.pass(); assert.equal(w2.executed.length, 1); assert.match(r2.actions.at(-1).result, /superseded-cooldown/u);
   w2.now += 25 * MIN; await w2.pass(); assert.equal(w2.executed.length, 1, 'once per superseded packet');
+  // One the follow-up closed afterwards is bookkeeping: it starts nothing.
+  const w3 = world(t, { tagAgeH: 3, commits: ['product'] });
+  w3.auto(); w3.ghGreen = git(w3.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0]; w3.status({ outcome: 'failed', reason: 'x', repeats: 1, gSha: w3.ghGreen, at: iso(w3.now - 2 * HOUR) });
+  superseded(w3, 'a', w3.now - 5 * MIN);
+  const file = path.join(w3.p('state', 'packets'), w3.packetId, 'progress.json'); const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  w3.json(file, { ...p, superseded: { ...p.superseded, closedAt: p.supersededAt } });
+  w3.now += 70 * MIN; await w3.pass(); assert.equal(w3.executed.length, 0, 'closed: no start');
 });
 
 test('a stopped rc packet is closed, not a global owner stop: the trigger still works (live state of rc-0-1-0-rc-98-f746141)', async (t) => {

@@ -2,7 +2,7 @@
 // session token, and stops it again. No fixed port (--port 0), no real time: the
 // demo clock is pinned by UNRAVIS_DEMO_NOW.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -62,6 +62,16 @@ process.on('exit', () => {
   for (const c of live) killTree(c);
 });
 
+// A temp cleaner that goes by a folder's age would delete the demo's cases under a long run: files written deeper down do not make the
+// top folder any younger, so it is stamped on a timer for as long as the demo lives.
+export function keepFresh(dir: string, everyMs = 60_000): () => void {
+  const timer = setInterval(() => {
+    try { const now = new Date(); utimesSync(dir, now, now); } catch { /* The folder is being removed. */ }
+  }, everyMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}
+
 function removeFolder(dir: string): void {
   // Windows can hold a file for a moment after the process ends: a few tries, no sleep needed
   // because rmSync retries on its own.
@@ -75,6 +85,7 @@ export async function startDemo(opts: StartOptions = {}): Promise<Demo> {
   const scratch = join(dataDir, 'scratch');
   mkdirSync(configDir, { recursive: true });
   mkdirSync(scratch, { recursive: true });
+  const stopKeepingFresh = keepFresh(dataDir);
 
   // UNRAVIS_DEMO_MCP gives the demo its own grant store with four made-up hosts (AI access screen, BL-347); the store is the real one.
   const env: NodeJS.ProcessEnv = { ...process.env, AUDIT_CONFIG_DIR: configDir, UNRAVIS_DEMO_NOW: DEMO_NOW, UNRAVIS_DEMO_MCP: '1' };
@@ -105,6 +116,7 @@ export async function startDemo(opts: StartOptions = {}): Promise<Demo> {
         if (ended(child)) done();
       });
     }
+    stopKeepingFresh();
     removeFolder(dataDir);
   };
 

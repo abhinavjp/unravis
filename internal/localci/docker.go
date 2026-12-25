@@ -85,20 +85,32 @@ func containerEnv(items []string, workdir, tmpDir string) []string {
 	return out
 }
 
+// cacheMounts are the Go caches of a step's container. An owner run keeps them in two named volumes between runs. An untrusted run
+// (someone else's code) gets fresh unnamed volumes, which --rm deletes with the container: the Go build cache does not re-check an entry
+// it finds, so anything written into a shared volume would be linked into the owner's next run (SWP-1206-1). It also gets limits, so a
+// runaway step cannot starve this PC: no capabilities, no new privileges, a process and memory cap and half the usual processor share.
+func cacheMounts(untrusted bool) []string {
+	goCache, goMod := dockerHome+"/.cache/go-build", "/go/pkg/mod"
+	if !untrusted {
+		return []string{"-v", "localci-gocache:" + goCache, "-v", "localci-gomod:" + goMod}
+	}
+	return []string{"-v", goCache, "-v", goMod,
+		"--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "4096", "--memory", "8g", "--cpu-shares", "512"}
+}
+
 // dockerArgs builds the `docker run` command line for one step.
-func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string, env []string) []string {
+func dockerArgs(ds DockerStep, name, workdir, tmpDir, relDir, scriptName string, env []string, untrusted bool) []string {
 	gitArgs := gitMountArgs(workdir, tmpDir)
 	args := []string{
 		"run", "--rm", "--name", name, "--init", "--user", dockerUser,
 		"-v", workdir + ":" + dockerWork,
 		"-v", tmpDir + ":" + dockerTmp,
-		"-v", "localci-gocache:" + dockerHome + "/.cache/go-build",
-		"-v", "localci-gomod:/go/pkg/mod",
 		"-w", dockerWork + relDir,
 		"-e", "HOME=" + dockerHome,
 		"-e", "GOCACHE=" + dockerHome + "/.cache/go-build",
 		"-e", "GOMODCACHE=/go/pkg/mod",
 	}
+	args = append(args, cacheMounts(untrusted)...)
 	args = append(args, gitArgs...)
 	for _, kv := range env {
 		args = append(args, "-e", kv)
@@ -201,7 +213,7 @@ func (in *instance) runScriptInDocker(ctx context.Context, ds DockerStep, script
 	// RUNNER_TEMP is a folder under the job's temp; make sure it exists on the mounted side
 	_ = os.MkdirAll(filepath.Join(in.tmpDir, "temp"), 0o750)
 	name := fmt.Sprintf("localci-%s-%02d-%d", slug(in.key), n, time.Now().UnixNano()%1_000_000)
-	args := dockerArgs(ds, name, in.workdir, in.tmpDir, relDir, scriptName, containerEnv(env.items, in.workdir, in.tmpDir))
+	args := dockerArgs(ds, name, in.workdir, in.tmpDir, relDir, scriptName, containerEnv(env.items, in.workdir, in.tmpDir), in.r.o.Untrusted)
 	cmd := exec.Command("docker", args...) //nolint:gosec // running the workflow command is the point of the runner
 	winhide.Hide(cmd)
 	cmd.Stdout, cmd.Stderr = lw, lw

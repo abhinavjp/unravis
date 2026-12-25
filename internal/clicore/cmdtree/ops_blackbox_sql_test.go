@@ -530,3 +530,80 @@ func TestOpsBlackboxSQLExtraGroupsReadTheRecorderLines(t *testing.T) {
 		t.Fatalf("summary: %+v", r)
 	}
 }
+
+// BL-1172: the Query Store sub-group reads lines a real SQL Server 2022 gave the recorder (copied from a test container run, only the last-run
+// times moved to the fixture's hour).
+// Plain sqlDmv carries none of them, and a database that was left out says why.
+func TestOpsBlackboxSQLQueryStoreGroupReadsTheRecorderLines(t *testing.T) {
+	const readOnly = `{"databaseId":13,"qsOutcome":"read","qsState":1,"qsReadOnlyReason":0,"qsUsedMb":0,"qsMaxMb":1000,"qsPlans":[{"qHash":"0xB911793D8C1EF128","qsPlanId":1,"qsForced":0,"qsForceFail":0,"qsPlanCount":1,"qsExecs":1,"qsAvgUs":13446,"qsMaxUs":13446,"qsCpuAvgUs":13445,"qsCpuMaxUs":13445,"qsLastExec":1796119190},{"qHash":"0xB65B73F7BEFB0384","qsPlanId":2,"qsForced":0,"qsForceFail":0,"qsPlanCount":2,"qsExecs":5,"qsAvgUs":610,"qsMaxUs":650,"qsCpuAvgUs":610,"qsCpuMaxUs":650,"qsLastExec":1796119190},{"qHash":"0xB65B73F7BEFB0384","qsPlanId":4,"qsForced":0,"qsForceFail":0,"qsPlanCount":2,"qsExecs":3,"qsAvgUs":61,"qsMaxUs":81,"qsCpuAvgUs":60,"qsCpuMaxUs":81,"qsLastExec":1796119190}]}`
+	const refused = `{"databaseId":14,"qsOutcome":"too-many-rights"}`
+	fx := opsRecord3h(t)
+	writeSQLHour(t, fx.dir, opsFixT0,
+		sqlLine(opsFixT0.Add(15*time.Second), "querystore", readOnly),
+		sqlLine(opsFixT0.Add(30*time.Second), "querystore", refused),
+	)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	r := e.blackbox("--group", "sqlDmv.queryStore", "--group", "sqlDmv")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	d := bbData(t, r)
+	rows := sqlRowsOf(t, d, "sqlDmv.queryStore")
+	if len(rows) != 2 {
+		t.Fatalf("%d Query Store rows: %v", len(rows), rows)
+	}
+	f := figuresOf(rows[0], "sqlDmv.queryStore")
+	for k, want := range map[string]float64{
+		"queryStore.db13.read": 1, "queryStore.db13.readOnly": 1,
+		"queryStore.db13_p2_0xB65B73F7BEFB0384.executions": 5, "queryStore.db13_p2_0xB65B73F7BEFB0384.maxMs": 0.65,
+		"queryStore.db13_p2_0xB65B73F7BEFB0384.plansOfQuery": 2,
+	} {
+		if f[k] != want {
+			t.Errorf("%s = %v, want %v (row %v)", k, f[k], want, f)
+		}
+	}
+	if g := figuresOf(rows[1], "sqlDmv.queryStore"); g["queryStore.db14.tooManyRights"] != float64(1) {
+		t.Errorf("the refused database does not say why: %v", g)
+	}
+	if plain := sqlRowsOf(t, d, "sqlDmv"); len(plain) != 0 {
+		t.Errorf("plain sqlDmv carries Query Store rows: %v", plain)
+	}
+	for _, w := range d["warnings"].([]any) {
+		if s := strings.ToLower(w.(string)); strings.Contains(s, "damaged") || strings.Contains(s, "corrupt") {
+			t.Errorf("the recorder's own lines were called damaged: %v", w)
+		}
+	}
+}
+
+// BL-1330: the SQL Server cards come with their sub-group, and say why a check has no reading.
+func TestOpsBlackboxSQLCheckCards(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	at := h10.Add(15 * time.Second)
+	writeSQLHour(t, fx.dir, h10, sqlLine(at, "requests", sqlRequestsRows),
+		sqlLine(at, "backups", `[{"databaseId":5,"bakModel":3,"bakFullMin":90},{"databaseId":6,"bakModel":3}]`))
+	state := sqlLine(at, bbsql.CheckStateKind, `[{"check":"backups","state":"on"},{"check":"jobfails","state":"no-permission"},{"check":"jobsrunning","state":"no-permission"}]`)
+	if err := os.WriteFile(filepath.Join(fx.dir, blackbox.SQLDataSubdir, blackbox.SQLStateFileNameFor(h10)), []byte(state+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	window := []string{"--from", h10.Format(time.RFC3339), "--to", h10.Add(30 * time.Minute).Format(time.RFC3339)}
+	d := bbData(t, e.blackbox(append(window, "--group", "sqlDmv.upkeep", "--group", "sqlDmv.jobs")...))
+	want := map[string]string{"backups": "reading/bad", "checks": "notTicked/idle", "jobs": "noPermission/warn"}
+	got, _ := d["checks"].([]any)
+	if len(got) != len(want) {
+		t.Fatalf("checks = %v", got)
+	}
+	for _, x := range got {
+		c := x.(map[string]any)
+		id := c["id"].(string)
+		if s := c["state"].(string) + "/" + c["tone"].(string); s != want[id] || c["say"] == "" {
+			t.Errorf("%s = %s %q, want %s", id, s, c["say"], want[id])
+		}
+	}
+	if d := bbData(t, e.blackbox(append(window, "--group", "sqlDmv")...)); d["checks"] != nil {
+		t.Errorf("plain sqlDmv carries the cards: %v", d["checks"])
+	}
+}

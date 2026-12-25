@@ -1,15 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { analyze } from './check.mjs';
 import { itemContext } from './lib/analyze.mjs';
 import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
-import { git } from './lib/repository.mjs';
+import { git, repository, standalone } from './lib/repository.mjs';
 import { GO_TIMEOUT_SECONDS, SPEC_TIMEOUT_SECONDS, TIMED_OUT, specEnv, specEvidence, tailOf, testVerdicts } from './lib/specs.mjs';
 
 const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
@@ -155,6 +155,47 @@ assert(new RegExp(pwPlan.args[3]).test('D:\\folder\\tools\\e2e\\specs\\flow.spec
 assert(new RegExp(pwPlan.args[3]).test('/home/runner/specs/flow.spec.ts'));
 assert(!new RegExp(pwPlan.args[3]).test('/home/runner/specs/sibling.spec.ts'));
 assert(!new RegExp(pwPlan.args[5]).test('BL-20: another test'));
+// The run picks tests by title. BL-1240 had its ID only in a comment: it passed as a pull request, then stopped a release slot.
+const titled = (content) => specEvidence(parseBacklog(valid)[0], () => content).problem;
+for (const comment of ['// BL-2: opens', '/* BL-2 */', 'const url = "http://x"; // BL-2']) {
+  assert.match(titled(comment + '\ntest("opens from home", () => {});') ?? '', /names BL-2 only in a comment/);
+}
+assert.equal(titled('// BL-2\nconst title = `BL-2: ${size}`;\ntest(title, () => {});'), undefined);
+assert.equal(titled('test("opens", { tag: "@BL-2" }, () => {});'), undefined);
+assert.equal(titled("page.route('**/api/*', stop);\ntest('BL-2: opens', () => {});\npage.route('**/x', stop);"), undefined);
+assert.match(titled("// don't stop\n// BL-2\ntest('opens', () => {});") ?? '', /only in a comment/);
+
+// The fast reader (one listing, one batch) must answer exactly what one git call per path answered.
+const reading = mkdtempSync(join(tmpdir(), 'unravis-completeness-read-'));
+try {
+  const put = (file, text) => { mkdirSync(dirname(join(reading, file)), { recursive: true }); writeFileSync(join(reading, file), text); };
+  git(reading, ['init', '--quiet']);
+  put('a/b/one.mjs', "import { statSync } from 'node:fs';\nexport const one = 1;\n");
+  put('a/b/two words é.txt', 'two\n\n');
+  put('a/empty.txt', '');
+  put('needs.mjs', "import './a/b/one.mjs';\nexport const two = 2;\n");
+  git(reading, ['add', '-A']);
+  git(reading, ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', 'commit', '--quiet', '-m', 'one']);
+  const all = ['a/b/one.mjs', 'a/b/two words é.txt', 'a/empty.txt', 'needs.mjs'];
+  const batched = repository(reading, 'HEAD');
+  batched.prefetch(all);
+  const single = repository(reading, 'HEAD');
+  for (const file of all) assert.deepEqual(batched.bytes(file), git(reading, ['show', 'HEAD:' + file]), file);
+  for (const file of [...all, 'a', 'a/b', 'a/b/', './needs.mjs', 'a//empty.txt', 'nope', 'a/nope', 'a/b/one', '']) {
+    const known = git(reading, ['show', 'HEAD:' + file], { optional: true });
+    assert.equal(single.has(file), known !== undefined, 'has ' + JSON.stringify(file));
+    assert.deepEqual(single.bytes(file), known, 'bytes ' + JSON.stringify(file));
+  }
+  assert.throws(() => repository(reading, 'HEAD').prefetch(['a/empty.txt', 'needs.mjs', 'nope']), /Expected a Git blob for nope/);
+  const alone = single.moduleFile('a/b/one.mjs');
+  assert.equal((await import(pathToFileURL(alone).href)).one, 1);
+  assert.equal(single.moduleFile('needs.mjs'), undefined, 'a module with neighbours gets the real tree');
+  single.dispose();
+  assert.equal(existsSync(alone), false);
+} finally { rmSync(reading, { recursive: true, force: true }); }
+assert.equal(standalone("import fs from 'node:fs';\nexport const a = 1;\nif (process.argv[1] && import.meta.url === x) run();\n"), true);
+for (const source of ["import x from './x.mjs';", "import x from 'yaml';", 'await import(name);', "await import('./x.mjs');", 'const r = createRequire(y);',
+  'const here = import.meta.url;', 'import.meta.dirname', "export { x } from '../x.mjs';"]) assert.equal(standalone(source), false, source);
 
 const root = mkdtempSync(join(tmpdir(), 'unravis-completeness-test-'));
 const put = (path, data) => {

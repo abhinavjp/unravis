@@ -13,6 +13,7 @@
 package querytext
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -30,6 +31,13 @@ const (
 
 	maxInput = 64 << 10
 	mask     = "***"
+)
+
+// A mail address or a network path can sit outside quotes and names a person or a machine.
+var (
+	reMail = regexp.MustCompile(`[\p{L}\p{N}._%+\-]*[\p{L}\p{N}_]@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+`)
+	// As broad as privacy.reUNC, spaces included: a narrower mask here would take the leading \\ that rule needs.
+	reNetPath = regexp.MustCompile(`\\\\[^\s\\/:*?"<>|]+(?:\\[^:;\r\n"'<>|*?]*)?`)
 )
 
 // withholdWords are kept in lower case. A statement holding one of them (as a word or a part of a name) is withheld whole.
@@ -76,6 +84,7 @@ func Scrub(text string, maxChars int) string {
 		return Withheld
 	}
 	shaped = strings.Join(strings.Fields(secretscrub.Mask(shaped, mask)), " ")
+	shaped = reMail.ReplaceAllString(reNetPath.ReplaceAllString(shaped, mask), mask)
 	return cut(shaped, limit)
 }
 
@@ -373,11 +382,70 @@ func anyBadCall(toks []string) bool {
 	return false
 }
 
-// badCall judges one statement. A statement can also start after BEGIN, ELSE, THEN, TRY or CATCH, so each such place is judged as a start
-// of its own, always to the end of stmt. From a start there are up to two calls to judge: the one after the first EXEC, and the words
-// before that EXEC (all the words when there is none), which are a call without EXEC when they start with a name. One pass from right to
-// left does it, so the time grows with the number of tokens and not with the number of branches.
-func badCall(stmt []string) bool {
+// badCall judges one statement. It withholds when either of two readings does, so neither can be looser than it is alone: the pieces a
+// statement can start from (badPiece), and the words before and after each EXEC (badAroundExec, BL-1211). Both take time that grows with
+// the number of tokens and not with the number of branches.
+func badCall(stmt []string) bool { return badPiece(stmt) || badAroundExec(stmt) }
+
+func badPiece(stmt []string) bool {
+	if callWithBareWord(stmt) {
+		return true
+	}
+	// A statement can start after BEGIN, ELSE, THEN, TRY or CATCH: judge each such piece as a statement of its own. Each piece is judged
+	// once, in one pass. It must not recurse: every piece holds all the later ones, so recursion doubles the work at each such word and a
+	// statement with a few dozen CASE arms would never finish.
+	for k := 0; k+1 < len(stmt); k++ {
+		switch strings.ToLower(stmt[k]) {
+		case "begin", "else", "then", "try", "catch":
+			if callWithBareWord(stmt[k+1:]) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// callWithBareWord judges one piece as it stands: a call, with EXEC or as a leading name, that passes a bare word.
+func callWithBareWord(stmt []string) bool {
+	if len(stmt) == 0 {
+		return false
+	}
+	var rest []string
+	for k, t := range stmt {
+		if l := strings.ToLower(t); l == "exec" || l == "execute" {
+			rest = stmt[k+1:]
+			break
+		}
+	}
+	if rest == nil {
+		first := strings.ToLower(stmt[0])
+		if callKeywords[first] || strings.HasPrefix(first, "(") || strings.HasPrefix(first, "@") || strings.HasPrefix(first, "?") || strings.HasPrefix(first, "#") || strings.HasPrefix(first, "-") {
+			return false
+		}
+		rest = stmt // a statement that starts with a name: a call without EXEC
+	}
+	// EXEC @rc = proc ...: a leading variable that is followed by = takes the return value. Without =, it holds the procedure name.
+	if len(rest) >= 2 && strings.HasPrefix(rest[0], "@") && rest[1] == "=" {
+		rest = rest[2:]
+	}
+	if len(rest) <= 1 {
+		return false
+	}
+	for _, t := range rest[1:] { // rest[0] is the procedure name
+		l := strings.ToLower(t)
+		if t == "?" || t == "=" || strings.HasPrefix(t, "@") || onlyParens(t) ||
+			l == "default" || l == "null" || l == "output" || l == "out" || l == "readonly" || l == "with" {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// badAroundExec judges a statement that can also start after BEGIN, ELSE, THEN, TRY or CATCH, so each such place is judged as a start of
+// its own, always to the end of stmt. From a start there are up to two calls to judge: the one after the first EXEC, and the words before
+// that EXEC (all the words when there is none), which are a call without EXEC when they start with a name. One pass from right to left.
+func badAroundExec(stmt []string) bool {
 	n := len(stmt)
 	exec := n     // the first EXEC at or after k
 	lastBad := -1 // the last token that is no allowed argument

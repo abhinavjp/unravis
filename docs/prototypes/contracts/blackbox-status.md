@@ -65,3 +65,10 @@ Approved from `docs/prototypes/proposals/blackbox-status-15-checks.html`, scope 
 Not taken from the proposal (outside the approved scope; the approved behaviour stays): the BL-1085 "Next: check What to record, below." words, Escape on the save warning, and the Escape handler on the case form's "Leave this form?" question.
 
 Deviations: none approved. The paragraph that stood here (inline cards, Time zone before Files, Connections and recorder controls kept around the cards, a built-only sites card) was written by the builder, never approved by the owner, and caused strike D-2026-12-04-1 in docs/prototypes/drift/. The approved screen is the prototype: overview of eight cards in prototype order, one detail screen per card, sub-screens, nothing else inside the modal. Features the prototype does not show live outside the modal until the prototype is updated and approved.
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF
+
+### 23 Dec 2026 (owner approval on the decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF)
+
+- SQL "What to record" gains six Light checks: "Processor split", "Running Agent jobs" and "Failed Agent jobs" under Sessions and work; "Backup age", "Last consistency check" and "Damaged pages" under Disk and availability.
+- Everything reads "Adds 21 extra checks, all read only."

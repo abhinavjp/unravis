@@ -2,6 +2,7 @@ package matrix
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -369,7 +370,8 @@ func sqlKindGroups(kind string) []string {
 		}
 	}
 	switch kind {
-	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb":
+	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb",
+		"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "querystore":
 		return out // extras only: the base sqlDmv group does not carry them
 	}
 	return append([]string{"sqlDmv"}, out...)
@@ -388,8 +390,13 @@ func computeSQLKindDoors(kind string, doors doorLists, hasGroup func(string) boo
 		return DoorState{State: "no", Reason: "no group that carries this kind is listed (" + strings.Join(groups, ", ") + ")"}
 	}
 	mcpState, ops := via(doors.mcp), via(doors.ops)
+	// The kinds of the SQL Server cards (BL-1330) reach the charts screen whatever counters are picked.
+	chart := DoorState{State: "not_applicable", Reason: "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"}
+	if slices.Contains(blackbox.SQLCardKinds(), kind) {
+		chart = DoorState{State: "yes", Reason: "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"}
+	}
 	return Doors{
-		Chart:     DoorState{State: "not_applicable", Reason: "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"},
+		Chart:     chart,
 		MCP:       mcpState,
 		CodeMode:  codeModeState(mcpState),
 		CLI:       ops,

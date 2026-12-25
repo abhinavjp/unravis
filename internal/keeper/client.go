@@ -282,6 +282,8 @@ func native(err error, kind storeKind) error {
 		n = bbsaved.ErrDuplicate
 	case CodeCorrupt:
 		n = pick(sqlconn.ErrCorrupt, history.ErrCorrupt, bbsaved.ErrCorrupt)
+	case CodeNewer:
+		n = history.ErrNewer
 	case CodeNotDamaged:
 		n = history.ErrNotDamaged
 	case CodeSetAsideFull:

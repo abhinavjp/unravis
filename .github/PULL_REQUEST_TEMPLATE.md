@@ -10,7 +10,7 @@
 - [ ] Goroutines, locks, channels or timers added: `go test -race` run on these packages: <!-- list, or "none added" -->
 - [ ] A test fails without this change (name it):
 - [ ] Nothing added to a baseline or known-failure file (or: backlog id and reason)
-- [ ] If people can see this change in the app: a What's new note is in `docs/whatsnew/fragments/` (see `docs/whatsnew/README.md`). Otherwise: "no visible change"
+- [ ] If people can see this change in the app: a What's new note is in `docs/whatsnew/fragments/` (see `docs/whatsnew/README.md`). Otherwise: "no visible change", with the reason: `No visible change: <reason>`
 - [ ] UI change: Playwright flows (`UIT-...`, 1440 and 390, dark and light, empty/loading/error/long/many, keyboard), screenshot report read by a fresh reviewer (`docs/prototypes/reviews/<slug>-ui-r1.md`), findings fixed, flows re-run (docs/prototypes/PIPELINE.md step 10). Otherwise: "no UI change"
 - [ ] UI change: matches the approved prototype, or deviations are listed and approved (list them under "Deviations" below; docs/prototypes/PIPELINE.md step 9). Otherwise: "no UI change"
 - [ ] Reachable: a person gets to what this builds by clicks from the home screen, and a Playwright test that starts at the home screen follows that path (CLI or MCP only: the test that makes the call). Or this is `backend only`: not ticked, not in What's new (fill the field below)

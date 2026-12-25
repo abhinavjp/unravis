@@ -26,6 +26,13 @@ function goPlan(file, id, content, annotated = false) {
     '-run', '^(' + names.map(escapeRegExp).join('|') + ')$', '-timeout', GO_TIMEOUT_SECONDS + 's'] };
 }
 
+// onlyInComments: a title may be built in a variable, so this looks at all code instead of parsing titles.
+// Strings are matched first and kept: a route such as '**/api/*' does not open a comment.
+const STRING_OR_COMMENT = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\/|(?<=^|\s)\/\/.*$/gm;
+function onlyInComments(content, id) {
+  return !mentions(content.replaceAll('\r\n', '\n').replace(STRING_OR_COMMENT, (_, string) => string ?? ''), id);
+}
+
 export function specEvidence(item, read, files = []) {
   const file = item.fields.Test;
   const kind = specKind(file);
@@ -33,6 +40,10 @@ export function specEvidence(item, read, files = []) {
   if (content === undefined) return { problem: 'name an existing Playwright spec or Go test file' };
   if (!mentions(content, item.id)) return { problem: file + ' must contain ' + item.id };
   if (kind === 'e2e') {
+    // The run below picks tests by title, so an ID that is only in a comment finds no test. Say so on the pull request,
+    // not in the middle of a release (BL-1240 stopped the slot of 23 Dec). A caller with its own title pattern sets ownTitles.
+    if (!item.ownTitles && onlyInComments(content, item.id)) return { problem: file + ' names ' + item.id
+      + ' only in a comment; put it in the title of the test that proves it' };
     const grep = '(?<![\\w-])' + escapeRegExp(item.id) + '(?![\\w-])';
     return { file, kind, args: ['test', '--config', 'playwright.config.ts', '(?:^|[/\\\\])'
       + escapeRegExp(file.slice('tools/e2e/'.length)).replaceAll('/', '[/\\\\]') + '$', '--grep', grep] };
@@ -144,6 +155,44 @@ const spawnOptions = (cwd) => ({
   cwd, timeout: SPEC_TIMEOUT_SECONDS * 1000, stdio: ['ignore', 'pipe', 'pipe'],
   encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, windowsHide: true, env: specEnv(process.env),
 });
+
+const GO_OS = new Set(['aix', 'android', 'darwin', 'dragonfly', 'freebsd', 'illumos', 'ios', 'js', 'linux', 'netbsd', 'openbsd', 'plan9', 'solaris', 'wasip1', 'windows']);
+const GO_ARCH = new Set(['386', 'amd64', 'arm', 'arm64', 'loong64', 'mips', 'mips64', 'mips64le', 'mipsle', 'ppc64', 'ppc64le', 'riscv64', 's390x', 'wasm']);
+const releaseTag = (tag) => tag === 'windows' || tag === 'amd64' || tag === 'gc' || tag === 'cgo' || /^go1\.\d+$/.test(tag);
+
+/**
+ * Whether a Go test file is built where a release proves its items: Windows, amd64, no extra tags. Read from the file name and its
+ * //go:build line, so it needs no toolchain and works on the Linux gate too. A line it cannot read counts as built: the release run decides.
+ */
+export function builtForRelease(file, text) {
+  const parts = posix.basename(file).replace(/_test\.go$/, '').split('_').slice(1);
+  const last = parts.at(-1);
+  if (GO_ARCH.has(last) && (last !== 'amd64' || (GO_OS.has(parts.at(-2)) && parts.at(-2) !== 'windows'))) return false;
+  if (GO_OS.has(last) && last !== 'windows') return false;
+  const line = /^\/\/go:build[ \t]+(.+)$/m.exec(String(text ?? '').replaceAll('\r\n', '\n').split(/^package\s/m)[0])?.[1];
+  if (!line) return true;
+  const tokens = line.match(/&&|\|\||[!()]|[\w.]+/g) ?? [];
+  let at = 0;
+  const not = () => {
+    const token = tokens[at++];
+    if (token === '!') return !not();
+    if (token === '(') { const value = or(); if (tokens[at++] !== ')') throw new Error('unbalanced'); return value; }
+    if (!/^[\w.]+$/.test(token ?? '')) throw new Error('unexpected ' + token);
+    return releaseTag(token);
+  };
+  const and = () => { let value = not(); while (tokens[at] === '&&') { at++; value = not() && value; } return value; };
+  const or = () => { let value = and(); while (tokens[at] === '||') { at++; value = and() || value; } return value; };
+  try { const value = or(); return at === tokens.length ? value : true; } catch { return true; }
+}
+
+/** The problem of an item whose every Go test file is left out of the Windows build a release tests with, or undefined. */
+export function wrongPlatform(plan, read) {
+  if (plan?.kind !== 'go') return undefined;
+  const all = [plan.file, ...(plan.siblings ?? []).map((spec) => spec.file)];
+  if (all.some((file) => builtForRelease(file, read(file)))) return undefined;
+  return 'no test that names this ID is built on Windows, where a release proves it (' + all.join(', ')
+    + '); add one that is, in the same folder, or name one in the Test field';
+}
 
 /** Test files of the folder's package that the Go toolchain compiles on this GOOS/GOARCH (build constraints applied). */
 function applicableFiles(folderArg, root) {

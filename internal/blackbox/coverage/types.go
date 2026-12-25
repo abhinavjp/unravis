@@ -41,7 +41,8 @@ func MissingKind(word string) (string, bool) {
 // AbsentKind says which window kind a sample's Absent word (the recorder said that group does not apply on this PC) names. Unlike MissingKind it
 // covers every mapped group, since a PC without IIS has no IIS log kind either.
 func AbsentKind(word string) (string, bool) {
-	if !HasGroup(word) {
+	// httpErr counts as host data (below), so its absence says nothing about the host's figures as a whole.
+	if word == "httpErr" || !HasGroup(word) {
 		return "", false
 	}
 	return TypeOfGroup(word), true
@@ -51,13 +52,14 @@ func AbsentKind(word string) (string, bool) {
 // redis, mongo/mongoOps, facts, paths and extraCounters have their own types
 // (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics
 // and are not judged by the host heartbeat.
+// httpErr is the HTTP.sys error log of Windows. It is read with or without IIS, so it is host data: it must not say IIS logs are recorded.
 var groups = map[string]string{
 	"cpu": TypeHost, "memory": TypeHost, "disk": TypeHost, "network": TypeHost, "volumes": TypeHost, "procs": TypeHost, "logs": TypeHost, "host": TypeHost, "iis": TypeHost, "diskCpu": TypeHost, "clr": TypeHost, "tcp": TypeHost, "aspnet": TypeHost, "memPressure": TypeHost, "vm": TypeHost,
 	"extraCounters": TypeExtraCounters, "paths": TypePaths, "facts": TypeHostConfig,
 	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo,
 	"proc10": TypeProcesses, "procIO": TypeProcesses, "processes": TypeProcesses, "events": TypeEvents, "dumps": TypeEvents, "sqlHost": TypeSQL, "sqlDmv": TypeSQL,
 	// sqlLog is SQL data, although the old mapping defaulted it to host.
-	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "http": TypeQueue, "services": TypeServices,
+	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "httpErr": TypeHost, "iisSites": TypeQueue, "netCore": TypeProcesses, "redisLog": TypeRedis, "mongoLog": TypeMongo, "http": TypeQueue, "services": TypeServices,
 }
 
 // HasGroup reports whether group has an explicit entry in the coverage type map, as opposed to falling back to

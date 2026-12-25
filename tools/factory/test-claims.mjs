@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { autoStart } from './auto-start.mjs';
-import { claim, claimedByOthers, claimsDir, readClaims, releaseClaims, withClaims } from './lib/claims.mjs';
+import { claim, claimedByOthers, claimsDir, readClaims, releaseAbandoned, releaseClaims, withClaims } from './lib/claims.mjs';
 
 const FACTORY = fileURLToPath(new URL('./factory.mjs', import.meta.url));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1' };
@@ -122,15 +122,17 @@ test('without a branch the folder owns the claim, and the branch made in it late
   assert.deepEqual(states(b), ['BL-1 feat/later active']);
 });
 
-test('claiming again on the same branch changes only the token, so undoing the first command keeps the claim', (t) => {
+test('claiming again on the same branch changes only the token and the renewal time, so undoing the first command keeps the claim', (t) => {
   const { a } = repo(t);
   const first = claim(a, ['BL-1'], { branch: 'feat/a', item: 'one', thread: 'T1', pr: 7 });
   const read = () => JSON.parse(fs.readFileSync(path.join(claimsDir(a), 'BL-1.json'), 'utf8'));
-  const { token, ...before } = read();
+  const { token, renewedAt, ...before } = read();
   assert.deepEqual(claim(a, ['BL-1'], { branch: 'feat/a' }).claimed, ['BL-1']);
-  const { token: later, ...after } = read();
+  const { token: later, renewedAt: renewed, ...after } = read();
   assert.deepEqual(after, before);
   assert.notEqual(later, token);
+  assert.equal(renewedAt, null);
+  assert.ok(Date.parse(renewed));
   first.undo();
   assert.deepEqual(states(a), ['BL-1 feat/a active'], 'the second command relies on it');
 });
@@ -542,4 +544,191 @@ test('link does not advise claiming an id that is already ticked on develop', (t
   const out = factory(a, 'link', 'one', '--branch', 'feat/new').out;
   assert.match(out, /BL-2 is not claimed\. To claim/u);
   assert.doesNotMatch(out, /BL-1[^\]]*not claimed/u);
+});
+
+test('BL-1269: everyday work is not claimed while urgent work is free, unless the reason is given and kept', (t) => {
+  const { a, b } = repo(t);
+  const text = '## Planned now\n- [ ] **BL-1** one\n- [ ] **BL-2** [Must, urgent] two\n- [ ] **BL-3** three\n';
+  for (const dir of [a, b]) fs.writeFileSync(path.join(dir, 'docs', 'BACKLOG.md'), text);
+  const refused = factory(a, 'claim', 'add', '--bl', 'BL-1');
+  assert.equal(refused.status, 1, refused.out);
+  assert.match(refused.out, /BL-1 is priority 3 .*Next: BL-2, priority 1/);
+  assert.equal(factory(a, 'start', 'x', '--bl', 'BL-1').status, 1, 'factory start asks the same question');
+  assert.deepEqual(readClaims(a), []);
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--reason', 'the owner asked for it').status, 0);
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it');
+  assert.equal(factory(a, 'claim', 'add', '--bl', 'BL-1', '--pr', '7').status, 0, 'a claim this branch holds is renewed without a question');
+  assert.equal(readClaims(a).find((c) => c.id === 'BL-1').priorityReason, 'the owner asked for it', 'and keeps its reason');
+  assert.equal(factory(b, 'start', 'y', '--title', 'Y', '--branch', 'feat/y').status, 0);
+  assert.match(factory(b, 'link', 'y', '--bl', 'BL-3').out, /BL-3 is priority 3/, 'factory link asks the same question');
+  assert.deepEqual(readClaims(b).filter((c) => c.id === 'BL-3'), []);
+  assert.equal(factory(b, 'link', 'y', '--bl', 'BL-3', '--branch', 'feat/y', '--reason', 'small').status, 0);
+  assert.equal(readClaims(b).find((c) => c.id === 'BL-3').priorityReason, 'small');
+  const moved = factory(b, 'link', 'y', '--bl', 'BL-3', '--branch', 'feat/z');
+  assert.equal(moved.status, 0, `a claim that moves with its item is not a new one: ${moved.out}`);
+  assert.equal(factory(b, 'start', 'w', '--title', 'W', '--bl', 'BL-1', '--reason', 'r').status, 1, 'BL-1 belongs to a');
+  assert.equal(factory(a, 'start', 'v', '--title', 'V', '--bl', 'BL-1').status, 0, 'an item started without a branch');
+  const first = factory(a, 'link', 'v', '--bl', 'BL-1', '--branch', 'feat/v');
+  assert.equal(first.status, 0, `and naming its branch later is a move too: ${first.out}`);
+  assert.equal(factory(b, 'claim', 'add', '--bl', 'BL-2').status, 0, 'urgent work needs no reason');
+});
+
+// BL-1316. A bare origin, because the check asks it which branches exist.
+function withOrigin(t) {
+  const r = repo(t);
+  const origin = path.join(r.base, 'origin.git');
+  git(r.base, 'init', '--bare', origin);
+  git(r.main, 'remote', 'add', 'origin', origin);
+  return r;
+}
+const later = (days) => Date.now() + days * 86_400_000;
+const none = new Set();
+
+test('a reservation nobody worked on for five days ends when its branch holds nothing develop lacks', (t) => {
+  const { main, a } = withOrigin(t);
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  commit(a, 'a.txt');
+  merge(main, 'feat/a', 1);
+  assert.deepEqual(releaseAbandoned(main, { openBranches: none, now: later(4.5) }), { released: [], kept: [] }, 'too early');
+  assert.deepEqual(releaseAbandoned(main, { openBranches: null, now: later(6) }), { released: [], kept: [] }, 'open pull requests unknown');
+  assert.equal(readClaims(main).length, 1);
+  assert.deepEqual(releaseAbandoned(main, { openBranches: none, now: later(6) }), { released: [{ id: 'BL-1', branch: 'feat/a' }], kept: [] });
+  assert.equal(readClaims(main).length, 0);
+  const ended = path.join(claimsDir(main), 'ended');
+  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /abandoned: 6 days/u);
+});
+
+test('a quiet reservation stays while anything could be lost, and the reason is told', (t) => {
+  const { main, a } = withOrigin(t);
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  const why = (openBranches = none) => {
+    const r = releaseAbandoned(main, { openBranches, now: later(6) });
+    assert.deepEqual(r.released, []);
+    assert.equal(readClaims(main).length, 1);
+    return r.kept[0].why;
+  };
+  assert.match(why(new Set(['feat/a'])), /pull request is still open/u);
+  fs.writeFileSync(path.join(a, 'new.txt'), 'x');
+  assert.match(why(), /changes that are not committed/u);
+  commit(a, 'new.txt');
+  assert.match(why(), /commits that develop lacks/u);
+  // Only on GitHub, pushed by another machine: this clone does not even have the commit.
+  git(main, 'push', 'origin', 'feat/a');
+  git(a, 'reset', '--hard', 'develop');
+  assert.match(why(), /commits that develop lacks/u);
+  git(main, 'push', 'origin', '--delete', 'feat/a');
+  git(main, 'worktree', 'remove', '--force', a);
+  git(main, 'branch', '-D', 'feat/a');
+  assert.match(why(), /branch is gone/u);
+  git(main, 'remote', 'set-url', 'origin', path.join(main, 'nowhere'));
+  assert.match(why(), /GitHub could not be asked/u);
+});
+
+// A quiet reservation whose branch is merged: only what the test does next can keep it.
+function quietClaim(t) {
+  const r = withOrigin(t);
+  claim(r.a, ['BL-1'], { branch: 'feat/a' });
+  commit(r.a, 'a.txt');
+  merge(r.main, 'feat/a', 1);
+  const check = (days = 6) => releaseAbandoned(r.main, { openBranches: none, now: later(days) });
+  const kept = (pattern) => {
+    const { released, kept: [first] } = check();
+    assert.deepEqual(released, []);
+    assert.match(first.why, pattern);
+  };
+  return { ...r, check, kept };
+}
+
+test('BL-1316: work in a folder without its branch keeps the reservation', (t) => {
+  const { main, a, kept } = quietClaim(t);
+  git(a, 'checkout', '--detach');
+  commit(a, 'detached.txt');
+  kept(/commits that develop lacks/u);
+  git(a, 'reset', '--hard', 'develop');
+  git(a, 'config', 'status.showUntrackedFiles', 'no');
+  fs.writeFileSync(path.join(a, 'new.txt'), 'x');
+  kept(/not committed/u);
+  git(a, 'add', '-A');
+  git(a, 'checkout', 'feat/a');
+  git(a, 'stash');
+  kept(/stashed changes/u);
+  git(a, 'stash', 'drop');
+  assert.equal(readClaims(main).length, 1);
+});
+
+test('BL-1316: a folder that cannot be reached or read keeps the reservation', (t) => {
+  const { a, kept, check } = quietClaim(t);
+  fs.renameSync(a, `${a}-away`);
+  kept(/cannot be reached/u);
+  fs.renameSync(`${a}-away`, a);
+  fs.renameSync(path.join(a, '.git'), path.join(a, '.git-away'));
+  kept(/could not read its folder/u);
+  fs.renameSync(path.join(a, '.git-away'), path.join(a, '.git'));
+  assert.deepEqual(check().released, [{ id: 'BL-1', branch: 'feat/a' }], 'and once it is back, nothing keeps it');
+});
+
+test('BL-1316: claiming again counts as work, also before the first commit', (t) => {
+  const { main, a, check } = quietClaim(t);
+  t.mock.timers.enable({ apis: ['Date'], now: later(4) });
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  t.mock.timers.reset();
+  assert.deepEqual(check(6), { released: [], kept: [] });
+  assert.equal(readClaims(main)[0].folders.length, 1, 'the same folder is kept once');
+  assert.equal(check(10).released.length, 1);
+});
+
+test('BL-1316: unknown branch dates end nothing, a reservation without a folder stays, and no time left keeps all', (t) => {
+  const { main, check, kept } = quietClaim(t);
+  const broken = path.join(main, '.git', 'refs', 'heads', 'broken');
+  fs.writeFileSync(broken, `${'1'.repeat(40)}\n`);
+  assert.throws(() => check(), /git failed/u);
+  fs.rmSync(broken);
+  assert.match(releaseAbandoned(main, { openBranches: none, now: later(6), limitMs: 0 }).kept[0].why, /no time left/u);
+  const file = path.join(claimsDir(main), 'BL-1.json');
+  const { folders, ...old } = JSON.parse(fs.readFileSync(file, 'utf8'));
+  assert.equal(folders.length, 1);
+  fs.writeFileSync(file, JSON.stringify(old));
+  kept(/work folder was not recorded/u);
+  for (const bad of [[], [5], [''], 'x']) {
+    fs.writeFileSync(file, JSON.stringify({ ...old, folders: bad }));
+    kept(/work folder was not recorded/u);
+  }
+  assert.equal(readClaims(main).length, 1);
+});
+
+test('BL-1316: a claim made or renewed from another folder never says where the work is, so it stays', (t) => {
+  const { main, a, kept } = quietClaim(t);
+  claim(main, ['BL-1'], { branch: 'feat/a' });
+  assert.equal(readClaims(main)[0].folders, null, 'renewed from the main checkout');
+  claim(a, ['BL-1'], { branch: 'feat/a' });
+  assert.equal(readClaims(main)[0].folders, null, 'the unknown folder is not forgotten');
+  git(a, 'checkout', '--detach');
+  commit(a, 'detached.txt');
+  kept(/work folder was not recorded/u);
+});
+
+test('BL-1316: a moved folder and a stash made without a branch keep the reservation', (t) => {
+  const { main, a, kept } = quietClaim(t);
+  git(a, 'checkout', '--detach');
+  fs.writeFileSync(path.join(a, 'a.txt'), 'changed');
+  git(a, 'stash');
+  kept(/stashed without a branch/u);
+  git(a, 'stash', 'drop');
+  commit(a, 'detached.txt');
+  git(main, 'worktree', 'move', a, `${a}-moved`);
+  kept(/cannot be reached/u);
+});
+
+test('BL-1316: a reservation that cannot be ended does not hide the ones that were', (t) => {
+  const { main, a, check } = quietClaim(t);
+  claim(a, ['BL-2'], { branch: 'feat/a' });
+  const write = fs.writeFileSync;
+  t.mock.method(fs, 'writeFileSync', (file, ...rest) => {
+    if (/ended.BL-2-/u.test(String(file))) throw new Error('disk full');
+    return write(file, ...rest);
+  });
+  const r = check();
+  assert.deepEqual(r.released.map((x) => x.id), ['BL-1']);
+  assert.match(r.kept[0].why, /could not be ended: disk full/u);
+  assert.deepEqual(readClaims(main).map((c) => c.id), ['BL-2']);
 });

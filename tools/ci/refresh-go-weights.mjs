@@ -1,8 +1,43 @@
-// Merge saved go test text logs: node tools/ci/refresh-go-weights.mjs --weights file.json log1.txt log2.txt
-// Repeated samples use their median. Cached/build-only lines are ignored; unobserved packages survive.
-// JSON timing artifacts are also accepted: supply every shard from a single run together (their seconds add).
+// Refresh the shard weights from saved go test logs:
+//   node tools/ci/refresh-go-weights.mjs --weights file.json [--serial 2] --run shard1.txt shard2.txt ... [--run ...]
+// Every --run lists the logs of all shards of ONE run: the parts of a split package add up there, and the median is taken over the runs.
+// Without --run each log counts as its own sample; that is refused for a package that runs in parts, whose weight must be the whole.
+// A run without all its shards, or with a log that was cut off (time limit, cancelled), is refused: the parts it lacks would look cheap.
+// --serial N multiplies packages that run alone (the desktop packages and those in parts): the others run N at a time (go test -p N).
+// Cached/build-only lines are ignored; unobserved packages keep their weight.
+// JSON timing artifacts are also accepted without --run: supply every shard from a single run together (their seconds add).
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { readDesktopPackages } from './desktop-packages.mjs'
+
+const CUT_OFF = /##\[error\]\s*(?:The operation was canceled|The job (?:running on runner .* )?has exceeded the maximum execution time)/
+
+const seconds3 = seconds => Math.max(0.001, Math.round(seconds * 1000) / 1000)
+const median = values => {
+  const v = [...values].sort((a, b) => a - b), i = Math.floor(v.length / 2)
+  return v.length % 2 ? v[i] : (v[i - 1] + v[i]) / 2
+}
+
+// The timed results of one text log, in order: [package, seconds].
+function timed(log) {
+  const out = []
+  for (const line of log.split(/\r?\n/)) {
+    if (CUT_OFF.test(line)) throw new Error('a log was cut off before its tests finished: use a complete run')
+    const m = /^(?:\d{4}-\d\d-\d\dT\S+Z\s+)?(?:ok|FAIL)\s+(\S+)\s+(\d+(?:\.\d+)?)s(?:\s|$)/.exec(line)
+    if (m) out.push([m[1], Number(m[2])])
+  }
+  return out
+}
+
+// Every log says which shard it is (shard-go-packages.mjs prints `shard 2/4: ...`); one run needs each of them exactly once.
+function checkWholeRun(logs) {
+  const seen = logs.map(log => /(?:^|\s)shard (\d+)\/(\d+): \d+ packages/m.exec(log)?.slice(1).map(Number))
+  if (seen.some(s => !s)) throw new Error('a log does not say which shard it is (no "shard k/n:" line)')
+  const of = seen[0][1], have = seen.map(([k]) => k).sort((a, b) => a - b)
+  if (seen.some(s => s[1] !== of) || have.length !== of || have.some((k, i) => k !== i + 1)) throw new Error(`a run needs the logs of all ${of} shards, once each; got ${have.join(', ')}`)
+}
+
+const sorted = (config, weights) => ({ ...config, weights: Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))) })
 
 export function refresh(config, logs) {
   const samples = new Map()
@@ -16,30 +51,52 @@ export function refresh(config, logs) {
       }
       continue
     }
-    for (const line of log.split(/\r?\n/)) {
-      const m = /^(?:\d{4}-\d\d-\d\dT\S+Z\s+)?(?:ok|FAIL)\s+(\S+)\s+(\d+(?:\.\d+)?)s(?:\s|$)/.exec(line)
-      if (!m) continue
-      const seconds = Number(m[2])
-      if (!Number.isFinite(seconds)) continue
-      samples.set(m[1], [...(samples.get(m[1]) ?? []), Math.max(0.001, seconds)])
+    for (const [pkg, seconds] of timed(log)) {
+      if ((config.parts?.[pkg] ?? 1) > 1) throw new Error(`${pkg} runs in ${config.parts[pkg]} parts: give all logs of one run after --run, so the parts add up`)
+      samples.set(pkg, [...(samples.get(pkg) ?? []), seconds])
     }
   }
   if (!samples.size && !measured.size) throw new Error('no timed go test package results found')
   const weights = { ...config.weights }
-  for (const [pkg, values] of samples) {
-    values.sort((a, b) => a - b)
-    const i = Math.floor(values.length / 2)
-    weights[pkg] = Math.round((values.length % 2 ? values[i] : (values[i - 1] + values[i]) / 2) * 1000) / 1000
+  for (const [pkg, values] of samples) weights[pkg] = seconds3(median(values))
+  for (const [pkg, seconds] of measured) weights[pkg] = seconds3(seconds)
+  return sorted(config, weights)
+}
+
+// runs: one array of log texts per run.
+export function refreshRuns(config, runs, { serial = 1, desktop = new Set() } = {}) {
+  if (!(serial >= 1)) throw new Error('--serial takes a number of 1 or more')
+  const samples = new Map()
+  for (const logs of runs) {
+    if (!logs.length) throw new Error('--run without logs')
+    checkWholeRun(logs)
+    const total = new Map()
+    for (const log of logs) for (const [pkg, seconds] of timed(log)) total.set(pkg, (total.get(pkg) ?? 0) + seconds)
+    if (!total.size) throw new Error('no timed go test package results found in a run')
+    for (const [pkg, seconds] of total) samples.set(pkg, [...(samples.get(pkg) ?? []), seconds])
   }
-  for (const [pkg, seconds] of measured) weights[pkg] = Math.max(0.001, Math.round(seconds * 1000) / 1000)
-  return { ...config, weights: Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))) }
+  if (!samples.size) throw new Error('no timed go test package results found')
+  const weights = { ...config.weights }
+  for (const [pkg, values] of samples) {
+    const alone = desktop.has(pkg) || (config.parts?.[pkg] ?? 1) > 1
+    weights[pkg] = seconds3(median(values) * (alone ? serial : 1))
+  }
+  return sorted(config, weights)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [flag, file, ...logs] = process.argv.slice(2)
-  if (flag !== '--weights' || !file || !logs.length) throw new Error('usage: refresh-go-weights.mjs --weights file.json log1.txt [log2.txt ...]')
-  const config = JSON.parse(fs.readFileSync(file, 'utf8'))
-  const updated = refresh(config, logs.map(p => fs.readFileSync(p, 'utf8')))
-  fs.writeFileSync(file, JSON.stringify(updated, null, 2) + '\n')
-  console.log(`${file}: ${Object.keys(updated.weights).length} packages (existing packages retained)`)
+  const [flag, file, ...rest] = process.argv.slice(2)
+  const serial = rest[0] === '--serial' ? Number(rest.splice(0, 2)[1]) : undefined
+  const byRun = rest[0] === '--run'
+  if (flag !== '--weights' || !file || !rest.length || (serial !== undefined && !byRun)) throw new Error('usage: refresh-go-weights.mjs --weights file.json [--serial N] --run log1.txt log2.txt ... [--run ...]')
+  const read = p => fs.readFileSync(p, 'utf8')
+  const config = JSON.parse(read(file))
+  let next
+  if (byRun) {
+    const runs = []
+    for (const a of rest) a === '--run' ? runs.push([]) : runs.at(-1).push(read(a))
+    next = refreshRuns(config, runs, { serial, desktop: readDesktopPackages() })
+  } else next = refresh(config, rest.map(read))
+  fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`)
+  console.log(`${file}: ${Object.keys(next.weights).length} packages (existing packages retained)`)
 }
