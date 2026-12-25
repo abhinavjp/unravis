@@ -22,7 +22,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | IIS, ASP.NET and CLR | group:iis, group:iisLog, group:iisSites, group:aspnet, group:clr | Factory queue, BL-1382 | Read a recording from a Windows server that runs IIS | A Windows server with IIS and the current recorder | Status `LIVE-CHECK` documents say what each check needs |
 | Redis | group:redis, group:redisLog | Factory queue, BL-1382 | Read a recording from a real Redis or Memurai | A real Redis | `dblogs.sh` and `tools/live-verify` |
 | MongoDB | group:mongo, group:mongoOps, group:mongoLog, catalogue:mongo.slow | Factory queue, BL-1382 | Read a recording from a real MongoDB | A real MongoDB | `tools/blackbox/container-verify/mongo.sh` and `dblogs.sh` |
-| Counters for any Windows PC | group:netCore, group:extraCounters | Factory queue, BL-1382 | Run a source-built recorder into a temporary folder on a Windows PC with those two switched on (no installed settings change) | A Windows session | Delete the temporary folder; repeat |
+| .NET Core figures | group:netCore | Factory queue, BL-1382 | Run a temporary recorder elevated, or with a watched .NET program it can read (25 Dec unelevated run recorded none) | A Windows PC with a .NET service | Delete the temporary folder; repeat |
 | Virtual machine counters | group:vm | Factory queue, BL-1382 | Read a recording from a virtual machine | A virtual machine with the recorder | None needed |
 | Chart shown on a real recording (39 charts) | chart follows each collection above | Factory queue, BL-1382 | Look at the chart when the collection is read | The collection's own dependency | Same as the collection |
 
