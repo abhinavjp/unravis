@@ -274,3 +274,18 @@ test('BL-1340: a retry after develop moved continues the same commit, and a scre
   assert.deepEqual(commits, ['h1', 'h1', 'h3']);
   assert.equal(JSON.parse(fs.readFileSync(resultFile(s.stateDir, id), 'utf8')).head, 'h3');
 });
+
+test('a clean run keeps its reports outside the state folder and drops its pictures', async (t) => {
+  const s = setup(t);
+  const id = packetId(screen());
+  const outRoot = path.join(s.stateDir, 'elsewhere');
+  const report = path.join(outRoot, id, 'report');
+  const gate = async (args) => {
+    assert.equal(args[args.indexOf('-OutDir') + 1], report);
+    for (const name of ['shots', 'sheets']) fs.mkdirSync(path.join(report, name), { recursive: true });
+    fs.writeFileSync(path.join(report, 'triage.json'), JSON.stringify({ states: 5, notPass: 0 }));
+    return 0;
+  };
+  assert.equal(await run({ ...s.deps, slug: 'status', id, outRoot, fetch: () => {}, out: () => {}, gate }), 0);
+  assert.deepEqual(fs.readdirSync(report), ['triage.json']);
+});

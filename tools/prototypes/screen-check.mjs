@@ -101,12 +101,12 @@ function pwsh(args) {
 
 // The pictures of a run are large: only the newest runs keep theirs, and every run a release still waits for. The result line of every run stays.
 // Finished and broken-off runs are counted apart, so finished ones never push out a run that can still be continued.
-export function dropOldRuns(stateDir) {
+export function dropOldRuns(stateDir, outRoot = path.join(stateDir, 'screen-check')) {
   const root = path.join(stateDir, 'screen-check');
   const waiting = new Set((readJson(stateFile(stateDir))?.screens ?? []).map((s) => s.id));
   const runs = fs.readdirSync(root, { withFileTypes: true })
-    .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(root, e.name, 'report')))
-    .map((e) => ({ dir: path.join(root, e.name, 'report'), at: fs.statSync(path.join(root, e.name, 'report')).mtimeMs,
+    .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(outRoot, e.name, 'report')))
+    .map((e) => ({ dir: path.join(outRoot, e.name, 'report'), at: fs.statSync(path.join(outRoot, e.name, 'report')).mtimeMs,
       done: fs.existsSync(path.join(root, e.name, 'result.json')) })).sort((a, b) => b.at - a.at);
   for (const done of [true, false]) {
     for (const { dir } of runs.filter((r) => r.done === done).slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
@@ -144,7 +144,7 @@ export function whenFree({ dataDir, command, held = releaseHeld }) {
 // of the check's own code gives the pin up: the journal would be refused then anyway, and a fixed check has to be the one that runs.
 const sameCheck = (from, to) => { try { git('diff', '--quiet', from, to, '--', 'tools/prototypes', 'tools/release'); return true; } catch { return false; } };
 
-export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh,
+export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRange, stale = staleScreens, held = releaseHeld, gate = pwsh, outRoot = path.join(stateDir, 'screen-check'),
   fetch = () => git('fetch', '--quiet', 'origin', 'develop'), unchanged = sameCheck, waitMs = RELEASE_WAIT_MS, pollMs = 60_000, out = console.log }) {
   const file = resultFile(stateDir, id);
   // The factory refuses a result when develop moved while the step ran, and starts the step again. The check is of one state of the
@@ -163,20 +163,24 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
     out(screen ? `${slug} changed again; the next pass checks the newer version` : `${slug} no longer needs a check`);
     return 0;
   }
-  const report = path.join(path.dirname(file), 'report');
+  const report = path.join(outRoot, id, 'report');
   keepFinished(report); // A try that broke off.
   const attempt = path.join(path.dirname(file), 'attempt.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   const pinned = fs.existsSync(path.join(report, 'journal.jsonl')) ? readJson(attempt)?.head : null;
   const commit = pinned && unchanged(pinned, head) ? pinned : head;
   writeJson(attempt, { head: commit });
   fs.mkdirSync(report, { recursive: true });
-  dropOldRuns(stateDir);
+  dropOldRuns(stateDir, outRoot);
+  dropOldRuns(stateDir); // Runs made before the pictures moved.
   const code = await gate(['-RepoFolder', cwd, '-Commit', commit, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);
   const triage = readJson(path.join(report, 'triage.json'));
   if (code !== 0 || !(triage?.states > 0)) { out(`the screen check did not finish (exit ${code})`); return 1; }
   // A screen that could not be captured is not a result. The next try continues from the journal and captures only what is not clean.
   const broken = readJson(path.join(report, 'report.json'))?.summary?.['tooling-error'] ?? 0;
   if (broken > 0) { out(`the screen check could not capture ${broken} states; the next try repeats what is not clean`); return 1; }
+  // A clean run has nothing to look at: its pictures (gigabytes) go, its reports stay.
+  if (triage.notPass === 0) for (const name of ['shots', 'sheets']) fs.rmSync(path.join(report, name), { recursive: true, force: true });
   // Differences are the result of the check, not a failed try.
   writeJson(file, { slug, outcome: 'finished', head: commit, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
     look: triage.look, needsLook: triage.needsLook, report, at: new Date().toISOString() });
@@ -215,7 +219,9 @@ export async function main([verb, ...args], env = process.env) {
   if (verb === 'wait-release') return await waitForRelease(common) ? 0 : 1;
   if (verb === 'when-free' && args[0] === '--' && args.length > 1) return whenFree({ ...common, command: args.slice(1) });
   if (verb === 'run' && /^[a-z0-9][a-z0-9-]*$/u.test(at('--slug')) && at('--id').startsWith(PREFIX) && /^[a-z0-9-]+$/u.test(at('--id'))) {
-    return run({ ...common, slug: at('--slug'), id: at('--id') });
+    // The pictures of a run are gigabytes: they go to the data drive where the PC has one.
+    const outRoot = env.UNRAVIS_CHECK_OUT || (process.platform === 'win32' && fs.existsSync('D:\\Scratch') ? 'D:\\Scratch\\screen-check' : undefined);
+    return run({ ...common, outRoot, slug: at('--slug'), id: at('--id') });
   }
   console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id> | wait-release | when-free -- <node arguments>');
   return 2;
