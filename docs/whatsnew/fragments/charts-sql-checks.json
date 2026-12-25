@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Charts shows SQL Server backups, checks and jobs",
+  "highlights": [
+    {
+      "label": "Blackbox charts",
+      "text": "Five new cards show SQL Server processor share, backups, consistency checks, Agent jobs and the slowest query plans, and say why a reading is missing."
+    }
+  ]
+}

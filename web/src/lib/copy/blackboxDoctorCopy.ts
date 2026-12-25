@@ -235,7 +235,7 @@ export const STEP_WORDS: Record<string, { title: string; does: string; worked: s
   'enable-sql': { title: 'Turn SQL recording on', does: 'It starts the SQL reader with the recorder’s own Windows login.', worked: 'It says SQL collection is on. The first samples show in a minute.' },
   'apply': { title: 'Rewrite the settings file', does: 'It writes the recorder’s settings file again and restarts the recorder. Your recordings are not touched.', worked: 'It says the settings were saved and the recorder restarted.' },
   'update': { title: 'Update the recorder', does: 'It replaces the recorder program with the newer one that came with Unravis.', worked: 'It says the recorder was updated and is running.' },
-  'sc.exe': { title: 'Let Windows start the service', does: 'It switches the service from disabled to automatic start. It changes nothing else.', worked: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
+  'sc.exe': { title: 'Let Windows start the recorder', does: 'It switches the recorder service from disabled to automatic start. It changes nothing else.', worked: 'It prints [SC] ChangeServiceConfig SUCCESS.' },
   'config': { title: 'Change one recorder setting', does: 'It saves one setting in the recorder’s settings file. It does not touch SQL Server.', worked: 'It says the setting was saved.' },
   'sql-fetch-cert': { title: 'Trust the SQL Server certificate', does: 'It reads the certificate SQL Server shows and saves its fingerprint for the recorder.', worked: 'It says the certificate was saved.' },
   'remove-sql': { title: 'Remove the old SQL service record', does: 'It removes the recorder’s own SQL service. It changes nothing in SQL Server.', worked: 'It says the SQL service was removed.' },
@@ -281,3 +281,45 @@ export function doctorLintEntries(): LintEntry[] {
   for (const [k, v] of Object.entries(STEP_WORDS)) { add('step.' + k + '.title', v.title); add('step.' + k + '.does', v.does); add('step.' + k + '.worked', v.worked); }
   return out;
 }
+
+/** "What this PC records" under the doctor's verdict (BL-1177). Prototype: docs/prototypes/blackbox-doctor-collections. */
+export const COLLECT = {
+  heading: 'What this PC records',
+  counts: (on: number, off: number, broken: number) => `${on} on · ${off} off · ${broken} broken`,
+  byArea: 'By area',
+  markWord: { ok: 'Recording', part: 'Partly recorded', bad: 'Not recording', quiet: 'Not in use' } as Record<string, string>,
+  reasonWord: { off: 'Off', absent: 'Not on this PC', 'not-set-up': 'Not set up', 'no-data': 'Nothing seen', partial: 'Partly recorded' } as Record<string, string>,
+  /** Shorter sentences than the recorder's own, only where the screen's card needs one. */
+  say: {
+    'source-failed': 'No answer, or the sign-in is refused.',
+    partial: 'Part of it could not be read.',
+    'iisLog:partial': 'A log folder is unreadable or lacks time-taken.',
+    'recorder-down': 'The recorder is not writing.'
+  } as Record<string, string>,
+  areas: [
+    ['host-counters', 'Processor and memory'], ['process', 'Watched programs'], ['windows-events', 'Windows events'],
+    ['host-files-config', 'Facts and files'], ['iis-web', 'IIS'], ['sql-host', 'SQL in Windows'], ['sql-service', 'SQL checks'],
+    ['redis', 'Redis'], ['mongo', 'MongoDB']
+  ] as [string, string][],
+  names: {
+    extraCounters: 'Extra counters', diskCpu: 'Processor, disk, network', dumps: 'Crash dumps', events: 'Windows events', facts: 'Server facts',
+    memPressure: 'Memory pressure', tcp: 'TCP connections', vm: 'Virtual machine', mongoOps: 'MongoDB operations', mongo: 'MongoDB figures',
+    paths: 'Log and settings files', procIO: 'Program disk and memory', proc10: 'Program processor and memory', redis: 'Redis figures',
+    sqlLog: 'SQL Server error log', sqlHost: 'SQL Server counters', aspnet: 'ASP.NET requests', clr: '.NET memory and threads',
+    http: 'Request queues', iis: 'IIS sites and pools', iisLog: 'IIS request logs'
+  } as Record<string, string>,
+  sqlCheck: (kind: string) => `SQL check: ${kind}`,
+  stopped: (n: number) => `Recorder is not writing: ${n} collections stopped`,
+  stoppedSay: 'Nothing new is recorded until the recorder runs again.',
+  openRedis: 'Open Redis settings',
+  openMongo: 'Open MongoDB settings',
+  howTo: (n: number) => `How to fix (${n} step${n === 1 ? '' : 's'})`,
+  byHand: (n: number) => `To check by hand (${n} step${n === 1 ? '' : 's'})`,
+  checkFor: 'Check for it',
+  turnOn: 'Turn it on (optional)',
+  where: 'Run each line in Terminal, opened as administrator.',
+  replace: 'Replace the part in < > with your counter name.',
+  copy: 'Copy',
+  copied: 'Copied',
+  seeFix: 'See fix'
+};

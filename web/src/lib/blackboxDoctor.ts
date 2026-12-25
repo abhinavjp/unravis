@@ -1,4 +1,5 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
+import { parseCollections, type Collection } from './blackboxDoctorCollections';
 import { CHECK_HEAD, CHECK_TITLE, DOC, STEP_WORDS } from './copy/blackboxDoctorCopy';
 
 /**
@@ -13,6 +14,8 @@ export type CheckState = 'ok' | 'warn' | 'fail' | 'unknown' | 'skipped';
 export interface DoctorCheck { id: string; state: CheckState; reason?: string; say: string; fix?: string[] }
 export interface DoctorReport {
   supported: boolean; version?: string; at?: string; verdict?: string; partial?: boolean; only?: string[]; truncated?: boolean; checks?: DoctorCheck[]; say?: string;
+  /** What this PC records, one entry per recorder group (a full run only). */
+  collections?: Collection[];
 }
 export type FixAction = 'start-recorder' | 'install-sql' | 'set-sql-port' | 'update-recorder' | 'apply-settings' | 'enable-sql' | 'repair-service' | 'repair-sql-service';
 export type FixOutcome = 'done' | 'cancelled' | 'not-permitted' | 'failed' | 'timed-out' | 'refused' | 'partial';
@@ -82,7 +85,7 @@ export function parseReport(body: unknown): DoctorReport {
   return {
     supported: true, version: typeof body.version === 'string' ? body.version : undefined, at: typeof body.at === 'string' ? body.at : undefined,
     verdict: typeof body.verdict === 'string' ? body.verdict : undefined, partial: body.partial === true, only: Array.isArray(body.only) ? body.only.filter((o): o is string => typeof o === 'string') : undefined,
-    truncated: body.truncated === true, checks
+    truncated: body.truncated === true, checks, collections: parseCollections(body.collections)
   };
 }
 

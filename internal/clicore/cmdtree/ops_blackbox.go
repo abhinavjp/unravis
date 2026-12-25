@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -389,11 +390,13 @@ type opsBlackboxData struct {
 	Rows            []opsBBRow     `json:"rows"`
 	Events          []opsBBEvent   `json:"events"`
 	Summary         []opsBBSummary `json:"summary"`
-	Gaps            []opsGap       `json:"gaps"`
-	GapCount        int            `json:"gapCount"`
-	Warnings        []string       `json:"warnings"`
-	Truncated       bool           `json:"truncated"`
-	Caps            []string       `json:"caps"`
+	// Checks are the SQL Server cards of the asked groups (BL-1330): the latest reading and what it means, or why there is none.
+	Checks    []blackbox.SQLCheckDoor `json:"checks,omitempty"`
+	Gaps      []opsGap                `json:"gaps"`
+	GapCount  int                     `json:"gapCount"`
+	Warnings  []string                `json:"warnings"`
+	Truncated bool                    `json:"truncated"`
+	Caps      []string                `json:"caps"`
 }
 
 var opsKindWord = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -552,9 +555,25 @@ func opsRunSQLRows(ctx context.Context, rec *opsRecording, req opsReq, sqlGroups
 		}
 		return true
 	}
-	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool { return emit(bld.Add(samples)) })
+	wantCards := slices.ContainsFunc(sqlGroups, blackbox.IsSQLCardSelector)
+	var cards []blackbox.SQLSample
+	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool {
+		if wantCards {
+			for _, s := range samples {
+				if slices.Contains(blackbox.SQLCardKinds(), s.Kind) {
+					cards = append(cards, s)
+				}
+			}
+		}
+		return emit(bld.Add(samples))
+	})
 	if e != nil {
 		return rd, 0, 0, e
+	}
+	// The files are read oldest first: a read that was cut has not seen the latest readings, so it says nothing about them.
+	if wantCards && !full && rd.Complete() && rd.Report.Files > 0 {
+		in := blackbox.SQLCardInput{Samples: cards, States: blackbox.ReadSQLCheckStates(ctx, rec.src, w.From, w.To)}
+		data.Checks = blackbox.SQLCheckDoors(blackbox.SQLCheckCards(in), sqlGroups)
 	}
 	if !full {
 		emit(bld.Health())

@@ -575,3 +575,35 @@ func TestOpsBlackboxSQLQueryStoreGroupReadsTheRecorderLines(t *testing.T) {
 		}
 	}
 }
+
+// BL-1330: the SQL Server cards come with their sub-group, and say why a check has no reading.
+func TestOpsBlackboxSQLCheckCards(t *testing.T) {
+	fx := opsRecord3h(t)
+	h10 := opsFixT0
+	at := h10.Add(15 * time.Second)
+	writeSQLHour(t, fx.dir, h10, sqlLine(at, "requests", sqlRequestsRows),
+		sqlLine(at, "backups", `[{"databaseId":5,"bakModel":3,"bakFullMin":90},{"databaseId":6,"bakModel":3}]`))
+	state := sqlLine(at, bbsql.CheckStateKind, `[{"check":"backups","state":"on"},{"check":"jobfails","state":"no-permission"},{"check":"jobsrunning","state":"no-permission"}]`)
+	if err := os.WriteFile(filepath.Join(fx.dir, blackbox.SQLDataSubdir, blackbox.SQLStateFileNameFor(h10)), []byte(state+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	window := []string{"--from", h10.Format(time.RFC3339), "--to", h10.Add(30 * time.Minute).Format(time.RFC3339)}
+	d := bbData(t, e.blackbox(append(window, "--group", "sqlDmv.upkeep", "--group", "sqlDmv.jobs")...))
+	want := map[string]string{"backups": "reading/bad", "checks": "notTicked/idle", "jobs": "noPermission/warn"}
+	got, _ := d["checks"].([]any)
+	if len(got) != len(want) {
+		t.Fatalf("checks = %v", got)
+	}
+	for _, x := range got {
+		c := x.(map[string]any)
+		id := c["id"].(string)
+		if s := c["state"].(string) + "/" + c["tone"].(string); s != want[id] || c["say"] == "" {
+			t.Errorf("%s = %s %q, want %s", id, s, c["say"], want[id])
+		}
+	}
+	if d := bbData(t, e.blackbox(append(window, "--group", "sqlDmv")...)); d["checks"] != nil {
+		t.Errorf("plain sqlDmv carries the cards: %v", d["checks"])
+	}
+}

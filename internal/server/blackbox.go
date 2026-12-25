@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"mime"
 	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -2236,7 +2238,10 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 //
 // extras names the sub-selectors of the SQL extras that were asked for (sqlDmv.memory and so on, already checked); only the samples of
 // those families are kept, the rest are read, checked and dropped.
-func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string) *bbSQLRead {
+//
+// cards also reads the kinds of the five SQL Server cards. Their samples go into Cards and, unless a sub-selector asked for the same kind,
+// not into Samples, so the lines and counts of the answer stay as they were.
+func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string, cards bool) *bbSQLRead {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
@@ -2252,10 +2257,31 @@ func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win b
 			families[f] = true
 		}
 	}
-	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, kinds)
+	read := kinds
+	if cards {
+		read = maps.Clone(kinds)
+		for _, k := range blackbox.SQLCardKinds() {
+			read[k] = true
+		}
+	}
+	ss, rep, err := blackbox.ReadSQLSamplesFor(ctx, src, win.Start, win.End, read)
 	// A read that stopped early (timeout, cancel, key refused, throttled) keeps what was read and says so: the view then
 	// tells the person some points are missing instead of acting as if the server were older.
-	return &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
+	out := &bbSQLRead{Samples: ss, Report: rep, Failed: err != nil, Families: families}
+	if cards {
+		out.Samples = nil
+		for _, s := range ss {
+			card := slices.Contains(blackbox.SQLCardKinds(), s.Kind)
+			if card {
+				out.Cards = append(out.Cards, s)
+			}
+			if !card || kinds[s.Kind] {
+				out.Samples = append(out.Samples, s)
+			}
+		}
+		out.States = blackbox.ReadSQLCheckStates(ctx, src, win.Start, win.End)
+	}
+	return out
 }
 
 func summarize(r blackbox.ReadReport) bbReadSummary {

@@ -1,0 +1,74 @@
+{
+  "slug": "blackbox-charts-sqlchecks",
+  "prototypeSha256": "973337dd8a464d4351a96a42fb6c9b1091cc0a13d84e5a6c01e9e2fbf4e4f70b",
+  "builtTreeHash": "d93281400e4f0499052700026fc898fa573dc2301b694950cbd01c8c17d60d35",
+  "generatedAt": "2026-12-24T22:52:31.560Z",
+  "gate": {
+    "states": 193,
+    "pass": 193,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "uncoveredControls": 0,
+    "capsHit": 0,
+    "verdictsMatches": 193,
+    "verdictsStructural": 0,
+    "verdictsTotal": 193
+  },
+  "deviations": [
+    {
+      "id": "DEV-1",
+      "note": "\"Open What to record\" is hidden on another server: that server's settings cannot be opened from here. The four cards are shorter by the button.",
+      "approved": true,
+      "states": 24
+    },
+    {
+      "id": "DEV-2",
+      "note": "\"Show how to fix it\" opens a script box in the card with Copy, and the button then reads \"Hide how to fix it\". The prototype button does nothing, so it also does not say that it opens something.",
+      "approved": true,
+      "states": 55
+    },
+    {
+      "id": "DEV-2-OPEN",
+      "note": "\"Show how to fix it\" opens a script box in the card with Copy, and the button then reads \"Hide how to fix it\". The prototype button does nothing, so it also does not say that it opens something.",
+      "approved": true,
+      "states": 25
+    },
+    {
+      "id": "DEV-3",
+      "note": "States the prototype does not have: SQL Server refused the sign-in; stopped after 10 failures; failing and trying again; not available on this SQL Server; Query Store on in no database; nothing known (an older recorder); no user database.",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "DEV-4",
+      "note": "A range shorter than the hour between two readings says \"No reading in this range\" instead of \"No reading yet\". The prototype shows the last hour, so its own state \"No reading yet\" reads this way for the two cards that are read once an hour.",
+      "approved": true,
+      "states": 30
+    },
+    {
+      "id": "DEV-5",
+      "note": "The recorder keeps the 20 longest plans of a database. When the faster plan is not among them the card says \"at least N times longer\", or says that the two were not compared.",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "DEV-6",
+      "note": "A job that runs for 2 hours or more is amber. The prototype shows 2 h 10 m in amber; the limit itself was not one of the decisions.",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "DEV-7",
+      "note": "On Linux SQL Server does not report the shares of other programs and idle, so those lines are absent.",
+      "approved": true,
+      "states": 0
+    }
+  ],
+  "reportDir": "C:/Users/Abhinav/AppData/Local/Temp/claude/s/444596190582/scratchpad/fid-sql2",
+  "packets": {
+    "count": 2,
+    "withHubJob": 0,
+    "withLapse": 2
+  }
+}

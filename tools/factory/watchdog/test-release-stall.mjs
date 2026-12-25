@@ -378,6 +378,13 @@ test('trigger: a superseded packet waits out the refusal cooldown (60 min, as rc
   w2.now += 40 * MIN; await w2.pass(); assert.equal(w2.executed.length, 0, '45 min is not 60');
   w2.now += 20 * MIN; const r2 = await w2.pass(); assert.equal(w2.executed.length, 1); assert.match(r2.actions.at(-1).result, /superseded-cooldown/u);
   w2.now += 25 * MIN; await w2.pass(); assert.equal(w2.executed.length, 1, 'once per superseded packet');
+  // One the follow-up closed afterwards is bookkeeping: it starts nothing.
+  const w3 = world(t, { tagAgeH: 3, commits: ['product'] });
+  w3.auto(); w3.ghGreen = git(w3.repo, ['ls-remote', 'origin', 'develop']).split(/\s/u)[0]; w3.status({ outcome: 'failed', reason: 'x', repeats: 1, gSha: w3.ghGreen, at: iso(w3.now - 2 * HOUR) });
+  superseded(w3, 'a', w3.now - 5 * MIN);
+  const file = path.join(w3.p('state', 'packets'), w3.packetId, 'progress.json'); const p = JSON.parse(fs.readFileSync(file, 'utf8'));
+  w3.json(file, { ...p, superseded: { ...p.superseded, closedAt: p.supersededAt } });
+  w3.now += 70 * MIN; await w3.pass(); assert.equal(w3.executed.length, 0, 'closed: no start');
 });
 
 test('a stopped rc packet is closed, not a global owner stop: the trigger still works (live state of rc-0-1-0-rc-98-f746141)', async (t) => {

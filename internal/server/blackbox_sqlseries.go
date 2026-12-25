@@ -38,6 +38,9 @@ type bbSQLRead struct {
 	Failed bool
 	// Families are the key families of the SQL extras that were asked for (memClerks, perfBuffer and so on); none means the plain answer.
 	Families map[string]bool
+	// Cards are the samples the five SQL Server cards read, and States the newest state line of the window; only when they were asked for.
+	Cards  []blackbox.SQLSample
+	States *blackbox.SQLCheckStates
 }
 
 // bbSeriesSQL says what the SQL part of the answer rests on, so the view can say why a
@@ -68,6 +71,10 @@ type bbSeriesSQL struct {
 	DeadlocksTotal     int              `json:"deadlocksTotal"`
 	// RowsByKind counts the good samples of the window per kind (BL-1173): the coverage doors say from it which kinds hold data.
 	RowsByKind map[string]int `json:"rowsByKind,omitempty"`
+	// Checks are the five SQL Server cards (BL-1330): only when sqlChecks was asked for, and only where SQL Server is or was recorded.
+	Checks []blackbox.SQLCheckCard `json:"checks,omitempty"`
+	// CPUPoints is the drawing of the processor card, in the answer's own buckets.
+	CPUPoints []blackbox.SQLCPUPoint `json:"cpuPoints,omitempty"`
 }
 
 func bbSQLSummary(in *bbSQLRead) *bbSeriesSQL {

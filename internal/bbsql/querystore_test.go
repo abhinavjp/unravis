@@ -109,7 +109,9 @@ func (g *qsRig) lines(t *testing.T) []QueryStore {
 	return out
 }
 
-func dbRow(id int64, name string) Row { return Row{"database_id": id, "name": name} }
+func dbRow(id int64, name string) Row {
+	return Row{"database_id": id, "name": name, "qs_access": int64(1)}
+}
 
 func TestQueryStoreIsOffByDefault(t *testing.T) {
 	g := newQSRig(t, dbRow(5, "a"))
@@ -386,7 +388,7 @@ func TestQueryStoreConnectAsksTheDriverForExactlyThatDatabase(t *testing.T) {
 func TestQueryStoreStatementsReadNoText(t *testing.T) {
 	want := map[string]string{
 		"bb:querystore": "database_id,qhash,qs_plan_id,qs_forced,qs_force_fail,qs_plans,qs_execs,qs_avg_us,qs_max_us,qs_cpu_avg_us,qs_cpu_max_us,qs_last_exec",
-		"bb:qsdbs":      "database_id,name",
+		"bb:qsdbs":      "database_id,name,qs_access",
 		"bb:qsceiling":  "qs_db,qs_owner,qs_perm_empty,qs_perm_outside",
 		"bb:qsstate":    "database_id,actual_state,readonly_reason,current_storage_size_mb,max_storage_size_mb",
 	}

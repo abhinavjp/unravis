@@ -41,10 +41,8 @@ test('G1-4: the clean Save bar status is span.cap-status.good, without the msg a
   assert.match(detail, /\.bb-status-pop \.cap-status\.good\) \{ color: var\(--tone-ok\); font-weight: 600; \}/);
 });
 
-test('G1-5: the overview footer offers no Check this PC button (the prototype overview has Close and, for another server, the admin note only)', () => {
-  assert.doesNotMatch(dialog, /button\('doctor-foot'/);
-  assert.match(dialog, /: !card \|\| !screen \? !item\.thisPc && cards\.some\(needsYou\) \? \[adminButton\] : \[\]/);
-  assert.match(proto, /right: !pc && need\.length \? NOTEBTN\('admin'\) : ''/);
+test('G1-5: the overview footer offers Check this PC on a healthy PC only (owner, 23 Dec 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAc8PbZjZ1bYmVbLQVZemE7UR)', () => {
+  assert.match(dialog, /canDoctor && !trouble \? \[button\('doctor-foot'/);
 });
 
 test('N1: phone rules match the prototype (summary touch targets :412,:417-418; select not forced to 100% :223,:387; card chip not squeezed :111,:182)', () => {

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { AreaCard, Headline, StatusArea } from '../lib/blackboxAreas';
   import { BBA_TEXT as T } from '../lib/copy/blackboxAreasCopy';
+  import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import { RESTART } from '../lib/copy/blackboxRestartCopy';
@@ -36,7 +37,7 @@
 <ul class="grid" aria-label={T.areas}>
   {#each cards as card (card.id)}
     <li data-card={card.id}>
-      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off} class:stale={card.stale}
+      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off || card.word === Y.notKnown} class:stale={card.stale}
         data-act="goto" data-to="detail" data-id={card.id} data-key={'card:' + card.id} onclick={() => onOpen(card.id)}>
         <span class="card-top"><span>{card.title}</span>{#if card.mark}<span class="mark">{card.mark}</span>{/if}<span class="chev"><Icon kind="chev" /></span></span>
         {#if card.unknown}<Chip tone="idle" word={card.word} card />
