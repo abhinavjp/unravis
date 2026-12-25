@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "More in the Blackbox recordings",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The recorder now keeps Redis settings, data file sizes, error counts and cluster figures."
+    }
+  ]
+}

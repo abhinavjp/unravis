@@ -59,11 +59,11 @@ Local only (`127.0.0.1`, port from settings, default 6379). Own RESP client with
 | LATENCY LATEST | recorded (opt-in) | event, latest and max ms | `bbredis/parse.go:220` |
 | CLIENT LIST | recorded (opt-in) | counts only | `bbredis/parse.go:244` |
 | Sealed password and sign-in | recorded | `set-redis-password`, machine-scope sealed file; states ok, password-needed, password-refused, down, not-trusted, denied | `bbredis/password.go`, `blackbox/redis.go:93` |
-| CONFIG GET (maxmemory, eviction policy, persistence) | missing | not in the allowlist | `bbredis/allow.go:35` |
+| CONFIG GET (maxmemory, eviction policy, persistence) | recorded | fixed names only, hourly; needs a user that may run CONFIG GET; not seen on a real server | `blackbox/redis_settings.go` |
 | Redis log content | partly | path catalogued, content not read | `blackbox/paths.go:81` |
-| RDB and AOF file size and age | missing | none | none |
+| RDB and AOF file size and age | recorded | Redis on this machine only; not seen on a real server | `blackbox/redis_settings.go` |
 | Keyspace per database | partly | totals of keys and expires only (keys never read, by design) | `bbredis/parse.go` |
-| Cluster, Sentinel, error stats | missing | INFO sections allowed stop at server, clients, memory, stats, replication, persistence, commandstats, keyspace, cpu | `bbredis/allow.go:35` |
+| Cluster, Sentinel, error stats | recorded | totals and fixed error kinds only; not seen on a real server | `bbredis/settings.go` |
 | Redis on another host | missing | local only | `bbredis/resp.go:92` |
 | Server flavour and absent fields (Garnet, research C25/F5) | built, NOT live-verified (BL-1162) | `flavour` word (redis, garnet, valkey, unknown) from the INFO server section (garnet_version, valkey_version or server_name, redis_version); `garnet_version`/`valkey_version` kept as words. An INFO field that is absent is missing, never 0 (already true of `Numbers`); on Garnet the figures it has no data for (fork time, evictions, expirations, CPU, blocked clients, allocator memory, RDB changes, replica down time; Netdata's Garnet collector limits) are also dropped when sent as 0. Read back: raw sample, importer gap note for Garnet. Garnet's field names are unverified against a live Garnet | `bbredis/parse.go`, `blackbox/redis.go`, `importer/bbsource/redis.go` |
 
