@@ -60,8 +60,9 @@ The installer refuses Node older than 22.1.
 `escalation.json` lists open problems, including local and cloud thread IDs
 when available. `watchdog.log` keeps the last 300 lines within 32 KiB.
 Each file is replaced atomically. A contending run skips while the state lock
-is held. A lock older than 10 minutes can be reclaimed, and one whose process
-is gone (a pass that ran out of time and ended itself) at once.
+is held. A lock older than 9 minutes can be reclaimed, and one whose process
+is gone (a pass that ran out of time and ended itself) at once, by one process
+at a time (`<lock>.takeover`).
 
 ## Windows task
 
