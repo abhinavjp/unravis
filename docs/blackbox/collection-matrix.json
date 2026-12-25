@@ -1023,7 +1023,7 @@
       "group": "services",
       "id": "group:services",
       "kind": "group",
-      "title": "State of the IIS, SQL Server, Redis, MongoDB and Unravis services",
+      "title": "Windows services: running or stopped, and when it changed",
       "implemented": true,
       "registry": "blackbox.RegisterGroup",
       "enabledBy": "host.services",
