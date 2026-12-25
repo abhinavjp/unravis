@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -88,6 +89,7 @@ type query struct {
 	wantSQL       map[string]bool
 	hasMainWanted bool
 	hasSQLWanted  bool
+	text          bool // statement text was asked for and every door of this answer is open
 }
 
 func bad(msg string) *Error { return &Error{Code: CodeBadRequest, Message: msg} }
@@ -151,7 +153,9 @@ func plan(key string, req Request, opt Options, now time.Time) (*query, *Error) 
 			q.restricted[c] = why
 		}
 	}
-	if seen[qtextCollector] && !statementTextServed() {
+	// Only a request that names the collector gets text: "all collectors" never does.
+	q.text = slices.Contains(req.Collectors, qtextCollector) && textServed(opt) && q.restricted[qtextCollector] == ""
+	if seen[qtextCollector] && !q.text && q.restricted[qtextCollector] == "" {
 		q.restricted[qtextCollector] = "statement-text-not-served"
 	}
 	q.wantMain, q.wantSQL, q.sqlExtras = map[string]bool{}, map[string]bool{}, map[string]bool{}

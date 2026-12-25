@@ -3,6 +3,7 @@ package mcp
 
 import (
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/sessionproof"
 	"bufio"
 	"bytes"
@@ -76,6 +77,8 @@ type Bridge struct {
 	// proven is set by New: the client's transport runs the session proof on
 	// each connection, with the token passed through the request context.
 	proven bool
+	// textDoor is the interface named to the statement text gate (see WithTextDoor).
+	textDoor bbtextgate.Door
 }
 
 // Option configures a Bridge.
@@ -85,6 +88,20 @@ type Option func(*Bridge)
 // accept filters on them and on URLs and audit record ids.
 func WithIdentifiers(allowed bool) Option {
 	return func(b *Bridge) { b.allowIdentifiers = allowed }
+}
+
+// WithTextDoor names the interface this bridge serves for the protected statement text (BL-1211 H10): without it the bridge is the MCP
+// server. The command line and Code Mode name theirs.
+func WithTextDoor(door bbtextgate.Door) Option {
+	return func(b *Bridge) { b.textDoor = door }
+}
+
+// statementTextDoor is the door this bridge stands for.
+func (b *Bridge) statementTextDoor() bbtextgate.Door {
+	if b.textDoor == "" {
+		return bbtextgate.MCP
+	}
+	return b.textDoor
 }
 
 // WithSources limits the bridge to the given source ids: the source scope of a host's grant. Every request that names sources is

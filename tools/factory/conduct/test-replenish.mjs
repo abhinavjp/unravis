@@ -306,6 +306,9 @@ test('isolated publish refuses denied paths and secrets in any pushed commit, be
     fs.mkdirSync(dir);
     sh(tmp, 'init', '-b', 'develop', repo);
     for (const [k, v] of [['user.email', 't@example.invalid'], ['user.name', 'test'], ['commit.gpgsign', 'false']]) sh(repo, 'config', k, v);
+    // Every case below clones this repo. A background repack (git's own, after a commit or a push) deletes the pack a clone is
+    // copying, and the clone then fails with "failed to copy file" (seen on CI, 25 Dec 2026).
+    for (const [k, v] of [['gc.auto', '0'], ['maintenance.auto', 'false'], ['receive.autogc', 'false']]) sh(repo, 'config', k, v);
     fs.mkdirSync(path.join(repo, 'internal', 'importer', 'nlog'), { recursive: true });
     fs.writeFileSync(path.join(repo, 'internal', 'importer', 'nlog', 'nlog.go'), 'package nlog\n');
     fs.writeFileSync(path.join(repo, 'a.txt'), 'a\n'); sh(repo, 'add', '.'); sh(repo, 'commit', '-q', '-m', 'init');
