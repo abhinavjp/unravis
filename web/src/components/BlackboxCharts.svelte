@@ -18,7 +18,7 @@
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
     PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -468,6 +468,11 @@
     const drawnNow = untrack(() => happened).drawn;
     const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
     const focus = untrack(() => focusKey);
+    // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
+    const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
+    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * 0.1);
+    const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
+    const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
     let hiddenNow = 0;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: TOP + i * (STRIP_H + GAP), height: STRIP_H }));
     const xAxes = strips.map((_, i) => ({
@@ -496,8 +501,8 @@
         series.push({
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
-          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: gapAreas } : undefined,
-          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: markerLines } : undefined
+          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: i === 0 ? areas : gapAreas } : undefined,
+          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: i === 0 ? lines : markerLines } : undefined
         });
       });
     });
