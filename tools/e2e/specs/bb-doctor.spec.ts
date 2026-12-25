@@ -448,6 +448,8 @@ test('BBDOC-24 a change still running when the pop-up is closed: the Blackbox pa
   await expect(pop).toBeHidden();
   release();
   const note = page.locator('[data-doctor-ran-closed]');
+  // Said once, on the row of this PC, even where the list has more than one entry for this PC.
+  await expect(note).toHaveCount(1);
   await expect(note).toHaveText('The command ran. Open the check to confirm.');
   await expect(note).toHaveAttribute('role', 'status');
   await shot(page, 'bbdoc-ran-closed');

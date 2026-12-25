@@ -269,6 +269,8 @@
     return () => abort.abort();
   });
   const items = $derived(withDriveFacts(list?.items ?? [], driveRead, folderOf));
+  /** The row that says a change ran after Check this PC was closed: the first Blackbox of this PC, so the notice shows once. */
+  const ranClosedRow = $derived(items.find((i) => i.thisPc)?.id);
   // BL-1049: while Unravis restarts the recorder of this PC the status is read every 2 s until the server stops reporting the restart.
   // A failed read keeps the last answer: the page never turns a restart into "Unreachable" or "Stopped" by itself.
   const restarting = $derived(items.some((i) => i.thisPc && !!i.restarting));
@@ -745,7 +747,7 @@
             <li class="bb-row" data-tour={item.id === tourPick.item?.id ? 'server-card' : undefined}>
               <StatusRow {item} {last} {restartNote} cards={cardsFor(item)} onOpen={() => show({ kind: 'status', id: item.id })} onCharts={() => { chartsFor = item; }} />
               <!-- The approved prototype's toast: a change that ran after Check this PC was closed is said on the row itself, not under More. -->
-              {#if item.thisPc && doctor.state.ranClosed}<p class="bb-ok" role="status" data-doctor-ran-closed>{DOC.ranClosed}</p>{/if}
+              {#if item.id === ranClosedRow && doctor.state.ranClosed}<p class="bb-ok" role="status" data-doctor-ran-closed>{DOC.ranClosed}</p>{/if}
               <details class="bb-more" open={expandedRecorder === item.id} ontoggle={(e) => {
                 if (e.currentTarget.open) expandedRecorder = item.id;
                 else if (expandedRecorder === item.id) expandedRecorder = null;
