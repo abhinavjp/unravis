@@ -11,6 +11,20 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
     (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
 }
 # total 500 GB on both drives; free in GB
+function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
+    New-Item -ItemType Directory -Force -Path "$Run\shots" | Out-Null
+    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`" }"
+    Set-Content "$Run\verdicts.json" "{ `"a|dark`": { `"verdict`": `"$Verdict`" } }"
+    New-File "$Run\shots\p.png" $AgeHours
+    foreach ($n in 'report.json', 'verdicts.json') { (Get-Item "$Run\$n").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours) }
+}
+# Pretend the last cleanup was 40 minutes ago, past the back-off.
+function Skip-Backoff([string]$Case) {
+    $file = "$root\$Case\state\storage-state.json"
+    $j = Get-Content $file -Raw | ConvertFrom-Json
+    $j.cleanup.endedAt = [DateTime]::UtcNow.AddMinutes(-40).ToString('o')
+    $j | ConvertTo-Json -Depth 6 | Set-Content $file
+}
 function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @()) {
     $drives = @{ C = @{ free = $FreeC * 1GB; total = 500GB }; D = @{ free = $FreeD * 1GB; total = 500GB } } | ConvertTo-Json -Compress
     & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks @Extra | Out-Null
@@ -19,39 +33,41 @@ function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [stri
 
 try {
     $s = "$root\clean\scratch"
-    New-File "$s\gate1396-out\r1\report.json" 30
-    New-File "$s\gate1396-out\r1\verdicts.json" 30
-    New-File "$s\gate1396-out\r1\shots\a.png" 30
-    New-File "$s\unreviewed\report.json" 30
-    New-File "$s\unreviewed\shots\wait.png" 30
-    New-File "$s\live\run\report.json" 30
-    New-File "$s\live\run\shots\old.png" 30
-    New-File "$s\live\run\journal.jsonl" 1          # still being written, even though the folders look old
+    New-Run "$s\done" 80
+    New-Run "$s\unreviewed-old" 200 -Verdict ''
+    New-Run "$s\unreviewed" 100 -Verdict ''
+    New-Run "$s\recent" 30
+    New-Run "$s\kept" 200
+    New-Run "$s\latest-of-other-gate" 200 -Gate other
+    New-Run "$s\live" 100
+    New-File "$s\live\journal.jsonl" 1          # still being written, even though the folders look old
     New-File "$s\notarun\shots\keep.png" 500
-    New-File "$s\repo\gate\report.json" 30
-    New-File "$s\repo\gate\shots\tracked.png" 30
+    New-Run "$s\repo\tracked" 80
     git -C "$s\repo" init -q; git -C "$s\repo" add -A; git -C "$s\repo" -c user.name=t -c user.email=t@t commit -qm t
-    New-File "$s\repo\uncommitted\report.json" 30
-    New-File "$s\repo\uncommitted\verdicts.json" 30
-    New-File "$s\repo\uncommitted\shots\mine.png" 30
+    New-Run "$s\repo\uncommitted" 80
     Set-Content "$s\repo\.gitignore" 'out/'
-    New-File "$s\repo\out\report.json" 30
-    New-File "$s\repo\out\verdicts.json" 30
-    New-File "$s\repo\out\shots\ignored.png" 30
+    New-Run "$s\repo\out" 80
+    New-Run "$s\newest" 1
+    New-Item -ItemType Directory -Force "$root\clean\state" | Out-Null
+    Set-Content "$root\clean\state\storage-keep.txt" "$s\kept"
     New-File "$root\clean\go\ab\old-a" 48
     New-File "$root\clean\go\cd\old-b" 48
     New-File "$root\clean\go\ef\fresh" 0
     $state = Invoke-Guard clean -FreeD 60         # D critical (floor 50), C fine
     Check 'D-only pressure is detected' ($state.drives.D.level -eq 'critical' -and $state.drives.C.level -eq 'ok')
     Check 'heavy work is held' ($state.admitHeavy -eq $false)
-    Check 'idle gate screenshots removed' (-not (Test-Path "$s\gate1396-out\r1\shots\a.png"))
-    Check 'reports kept' (Test-Path "$s\gate1396-out\r1\report.json")
-    Check 'active run untouched (newest file rule)' (Test-Path "$s\live\run\shots\old.png")
+    Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
+    Check 'reports kept' (Test-Path "$s\done\report.json")
+    Check 'replaced unreviewed run goes after 7 days' (-not (Test-Path "$s\unreviewed-old\shots\p.png"))
+    Check 'unreviewed run (empty verdicts) kept before 7 days' (Test-Path "$s\unreviewed\shots\p.png")
+    Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
+    Check 'run on the keep list untouched' (Test-Path "$s\kept\shots\p.png")
+    Check 'latest run of a gate kept however old' (Test-Path "$s\latest-of-other-gate\shots\p.png")
+    Check 'active run untouched (newest file rule)' (Test-Path "$s\live\shots\p.png")
     Check 'folder that is not a gate run untouched' (Test-Path "$s\notarun\shots\keep.png")
-    Check 'git-tracked screenshot untouched' (Test-Path "$s\repo\gate\shots\tracked.png")
-    Check 'uncommitted screenshot in a checkout untouched' (Test-Path "$s\repo\uncommitted\shots\mine.png")
-    Check 'git-ignored screenshot in a checkout removed' (-not (Test-Path "$s\repo\out\shots\ignored.png"))
-    Check 'run waiting for review kept' (Test-Path "$s\unreviewed\shots\wait.png")
+    Check 'git-tracked screenshot untouched' (Test-Path "$s\repo\tracked\shots\p.png")
+    Check 'uncommitted screenshot in a checkout untouched' (Test-Path "$s\repo\uncommitted\shots\p.png")
+    Check 'git-ignored screenshot in a checkout removed' (-not (Test-Path "$s\repo\out\shots\p.png"))
     Check 'old build cache trimmed during builds' (-not (Test-Path "$root\clean\go\ab\old-a") -or -not (Test-Path "$root\clean\go\cd\old-b"))
     Check 'build cache entry in use kept' (Test-Path "$root\clean\go\ef\fresh")
     Check 'reclaimed bytes reported' ($state.cleanup.reclaimedBytes -ge 2000 -and $state.cleanup.freedBytes.D -ge 0)
@@ -64,12 +80,15 @@ try {
     $state = Invoke-Guard empty -FreeD 60
     Check 'cleanup that frees nothing under pressure is ineffective' ($state.cleanup.result -eq 'ineffective' -and $state.cleanup.ineffectiveRuns -eq 1)
     $state = Invoke-Guard empty -FreeD 60
+    Check 'no rescan straight after a cleanup that found nothing' ($state.cleanup.ineffectiveRuns -eq 1)
+    Skip-Backoff empty
+    $state = Invoke-Guard empty -FreeD 60
     Check 'ineffective runs are counted' ($state.cleanup.ineffectiveRuns -eq 2)
 
     $s = "$root\locked\scratch"
-    New-File "$s\g\report.json" 100
-    New-File "$s\g\verdicts.json" 100
-    New-File "$s\g\shots\locked.png" 100
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
+    Rename-Item "$s\g\shots\p.png" locked.png
     $lock = [IO.File]::Open("$s\g\shots\locked.png", 'Open', 'Read', 'None')
     try { $state = Invoke-Guard locked } finally { $lock.Dispose() }
     Check 'locked file is reported as failed, run completes' ($state.cleanup.result -eq 'failed' -and [bool]$state.cleanup.error)
@@ -77,12 +96,13 @@ try {
     Check 'failed cleanup is retried at once and recovers' ($state.cleanup.result -eq 'ok' -and -not (Test-Path "$s\g\shots\locked.png"))
 
     $s = "$root\slow\scratch"
-    New-File "$s\g\report.json" 100
-    New-File "$s\g\shots\a.png" 100
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
     $state = Invoke-Guard slow -FreeD 60 -Extra '-BudgetSeconds', '0'
-    Check 'overrunning cleanup still writes readings and deletes nothing unproven' ($state.drives.D.level -eq 'critical' -and (Test-Path "$s\g\shots\a.png"))
-    $state = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
-    Check 'dry run deletes nothing' (Test-Path "$s\g\shots\a.png")
+    Check 'overrunning cleanup still writes readings and deletes nothing unproven' ($state.drives.D.level -eq 'critical' -and (Test-Path "$s\g\shots\p.png"))
+    $written = (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc
+    $null = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
+    Check 'dry run deletes nothing and writes no state' ((Test-Path "$s\g\shots\p.png") -and (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc -eq $written)
 
     Set-Content "$root\locked\state\storage-state.json" '{ broken'
     $state = Invoke-Guard locked
