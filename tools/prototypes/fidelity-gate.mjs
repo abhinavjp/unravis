@@ -374,7 +374,14 @@ export async function run(opt, suppliedGate) {
     Object.assign(timing, { captureProtoS: seconds(stats.protoMs), captureBuiltS: seconds(stats.builtMs + reuseMs), diffS: seconds(stats.diffMs + reportStart - diffStart),
       reportS: seconds(performance.now() - reportStart), totalS: seconds(performance.now() - started) });
     report.timing = timing;
+    // A run whose demo died is broken off, not a result: exit 2 makes the runner try again, and the journal keeps only the clean states.
+    const broken = demo ? await demoStillAnswers(demo) : '';
+    if (broken) report.environment = broken;
     await writeReports(directory, report, verdicts);
+    if (broken) {
+      printSummary(report, directory, [broken]);
+      return 2;
+    }
     if (opt.sheet) {
       if (report.gate !== gate.slug || report.mode !== 'compare' || report.protoSha256 !== protoSha256) {
         console.log('Sheet approval requires a comparison of the current prototype');
@@ -401,8 +408,6 @@ export async function run(opt, suppliedGate) {
       return accepted ? 0 : 1;
     }
     const issues = readiness(report, verdicts, gate);
-    const broken = demo ? await demoStillAnswers(demo) : '';
-    if (broken) issues.unshift(broken);
     printSummary(report, directory, issues);
     return issues.length ? 1 : 0;
   } finally {
