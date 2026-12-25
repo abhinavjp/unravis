@@ -1,5 +1,6 @@
 // Self-test of tools/ci/check-backlog-ids.mjs, and the real file. Run: node tools/ci/test-backlog-ids.mjs
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { findDuplicateIds } from './check-backlog-ids.mjs';
 
@@ -21,4 +22,6 @@ assert.deepEqual(ids('- [ ] **BL-001** a\r\n- [ ] **BL-001** b\r\n'), ['BL-001@1
 // The real file.
 const real = findDuplicateIds(fs.readFileSync(new URL('../../docs/BACKLOG.md', import.meta.url), 'utf8'));
 assert.deepEqual(real, [], 'docs/BACKLOG.md defines an id twice');
+// A program without a script path (node -e) can import the check; the Factory board does.
+execFileSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(new URL('./check-backlog-ids.mjs', import.meta.url).href)})`], { windowsHide: true });
 console.log('test-backlog-ids ok');
