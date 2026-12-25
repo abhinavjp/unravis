@@ -177,6 +177,20 @@ export const deviations = [
     pattern: /^$/
   },
   {
+    id: 'DEV-28', approved: true,
+    note: 'The size knock-on of the approved "Server details" button (BL-1325) in the overview headline of this PC. At 1440 px the button row is wider, so the headline text wraps (headline 84 to 100 px tall); at 390 px the button stacks, so the headline is 52 px taller. Approved by the owner on decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcH7t9wa9eUHt3gw75STbFea, whose message said it covers the small size changes. Exact measured sizes only.',
+    scope: (state) => state.fixture?.who === 'pc' && state.screenId === 'overview' && String(state.viewport) === '1440',
+    kinds: ['element styles'],
+    pattern: /^"(div\.headline\.warn\[0\] size: 938x(84|100)|div\.hl-txt\[0\] size: (478x47|356x66)|h3#hl\[0\] size: (478|356)x25|p\.ok-line\[0\] size: (478x20|356x39)|div\.hl-act\[0\] size: (349|471)x40)"$/
+  },
+  {
+    id: 'DEV-28b', approved: true,
+    note: 'DEV-28 on a phone (390 px).',
+    scope: (state) => state.fixture?.who === 'pc' && state.screenId === 'overview' && String(state.viewport) === '390',
+    kinds: ['element styles'],
+    pattern: /^"(div\.headline\.warn\[0\] size: 358x(271|323|290|342)|div\.hl-act\[0\] size: 311x(176|228))"$/
+  },
+  {
     id: 'LIM-2', approved: true, limit: true,
     note: 'NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay "Not known from here"). Decided by Opus under nachi’s "Opus decides" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).',
     applies: (fixture) => fixture.who === 'other' && (fixture.data !== 'real' || ['redis', 'mongo'].includes(fixture.prob))

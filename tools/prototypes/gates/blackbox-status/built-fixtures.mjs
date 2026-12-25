@@ -99,6 +99,12 @@ export async function configureBuilt(page, fixture, url) {
     if (route.request().method() !== 'POST') return route.fallback();
     return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'Unravis could not read the recording from that computer.', reason: 'unreadable' } });
   });
+  // The Server details window (DEV-27) asks for the recorded server facts. The demo behind this gate records none, so the window gets the same
+  // staged refusal as Coverage, not a failed request. Its content is covered by the window's own tests, not by this comparison.
+  await page.route('**/api/blackbox/*/facts', async (route) => {
+    if (route.request().method() !== 'POST') return route.fallback();
+    return route.fulfill({ status: 502, headers: { 'x-fidelity-expected': '1' }, json: { error: 'Unravis could not read the recording from that computer.', reason: 'unreadable' } });
+  });
   let stopped = false, started = false, diskFreed = false;
   // Keep the last recorder restart active through the capture.
   let restartReason = '';
