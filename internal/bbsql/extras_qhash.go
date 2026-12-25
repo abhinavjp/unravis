@@ -21,14 +21,19 @@
 // Known limits, stated on purpose (live proof owed, BACKLOG BL-575):
 //   - The hash is SQL Server's own query_hash, not salted: it holds no literal value, but it is the same on every server and in every case, so
 //     two recordings can be matched by it, and anyone with a SQL Server can confirm a guessed query shape. A per-install salt is a later choice.
-//   - It keeps the TOP 50 pairs by CUMULATIVE CPU, not by CPU this interval. A
-//     hash that has only just become busy is not seen until it climbs into the
-//     top 50, and it needs one more cycle to get a baseline. Rows also carry
-//     the cumulative totals (BL-816).
+//   - Which 50 pairs it keeps (BL-816, owner decision BL-1004 D-5 of 2026-12-23, the split list): the first 25
+//     places go to the pairs with the most CUMULATIVE CPU, the rest to the pairs with the most CPU per minute
+//     since their plan was cached (each cached row's total_worker_time over its minutes since creation_time, at
+//     least 5 minutes so a brand-new plan is not overrated, summed over the pair). Pairs that tie exactly on
+//     cumulative CPU at place 25 all stay in the first part (RANK). A plan cached long ago that only now
+//     becomes busy is diluted by its age and can still be missed for a while; a new pair needs one more cycle
+//     to get a baseline. Rows also carry the cumulative totals (BL-816). The cost of the extra sort that the
+//     split needs is not measured; it is measured in the UK-01 read-only checks before use (decision D-3 A),
+//     and if it shows a real cost the statement falls back to stmtQHashTotalCPU (see stmtQHash).
 //   - A plan that leaves the cache takes its counters with it, so a hash total
 //     can go DOWN. That hash is re-baselined, never reported as a negative.
-//   - Plan changes (BL-1172 item 11) are read from the same top-50 rows, so
-//     only pairs inside the TOP 50 by cumulative CPU are seen: a flip to a new
+//   - Plan changes (BL-1172 item 11) are read from the same 50 rows, so
+//     only pairs inside those 50 are seen: a flip to a new
 //     plan is seen only once the new plan climbs into the top 50, and the
 //     interval in which a plan appears is the first sample that holds it. A
 //     flip needs the new plan's creation_time to be later than the previous
@@ -51,7 +56,9 @@ const CapQHash = 50 // bb:qhash fetches TOP 51, keeps 50
 const qPlanProjection = "CONVERT(varchar(18), query_plan_hash, 1) AS qplanhash,"
 const qPlanGroup = "GROUP BY query_hash, query_plan_hash\n"
 
-const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1) AS qhash,
+// qhashSelect is everything of bb:qhash but its order: one SELECT, TOP 51, the nine columns, the one view, the grouping. The split list
+// and the fallback share it, so they can differ only in ORDER BY.
+const qhashSelect = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1) AS qhash,
   ` + qPlanProjection + `
   SUM(execution_count) AS q_execs,
   SUM(total_worker_time) AS q_cpu_us,
@@ -62,7 +69,28 @@ const stmtQHash = setPrefix + `SELECT TOP 51 CONVERT(varchar(18), query_hash, 1)
   DATEDIFF_BIG(SECOND, N'19700101', DATEADD(MINUTE, DATEDIFF(MINUTE, SYSDATETIME(), SYSUTCDATETIME()), MAX(creation_time))) AS q_plan_created
 FROM sys.dm_exec_query_stats
 WHERE query_hash IS NOT NULL
-` + qPlanGroup + `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`
+` + qPlanGroup
+
+// qhashOrderSplit is the D-5 split list (owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp): the pairs ranked 1 to 25
+// by cumulative CPU first, then the rest by CPU per minute since cached with a 300-second floor, ties by the hashes. One SELECT: the
+// rank is a window function in ORDER BY (no derived table, no UNION, no projected column), and query_plan_hash is named only through
+// its reviewed fragments, so the plan tie-break uses the alias qplanhash.
+const qhashOrderSplit = `ORDER BY CASE WHEN RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25 THEN 0 ELSE 1 END,
+  CASE WHEN RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25 THEN SUM(total_worker_time) ELSE 0 END DESC,
+  SUM(CAST(total_worker_time AS float) * 60 / CASE WHEN DATEDIFF(SECOND, creation_time, SYSDATETIME()) < 300 THEN 300 ELSE DATEDIFF(SECOND, creation_time, SYSDATETIME()) END) DESC,
+  query_hash, qplanhash /* unravis:bb:qhash */`
+
+// stmtQHash is the statement sent for bb:qhash: the split list. Fallback (D-5): if the UK-01 read-only measurement shows a real cost
+// (the rule is in docs/blackbox/BL-810-822-footprint.md), this one line becomes qhashSelect + qhashOrderTotalCPU, the pinned order in
+// TestXQCandidateOrderIsPinnedBL1004 follows, and the panel sentence of spec REQ-025 is reworded. No new owner question is needed.
+const stmtQHash = qhashSelect + qhashOrderSplit
+
+// qhashOrderTotalCPU is the order before D-5: the 50 pairs with the most cumulative CPU. stmtQHashTotalCPU is that statement, kept
+// ready (linted by TestXQSplitFallbackIsTodaysListBL1004) but not in the send policy while stmtQHash is the split list.
+const (
+	qhashOrderTotalCPU = `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`
+	stmtQHashTotalCPU  = qhashSelect + qhashOrderTotalCPU
+)
 
 // qHashRe is the accepted shape of a query hash: 0x and 16 hex digits.
 var qHashRe = regexp.MustCompile(`^0x[0-9A-Fa-f]{16}$`)

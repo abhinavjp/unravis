@@ -939,3 +939,76 @@ func TestXQPlanFieldsJSONKeys(t *testing.T) {
 		}
 	}
 }
+
+// xqSplitOrder is the candidate order of decision BL-1004 D-5 (owner, 2026-12-23, cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp):
+// the first 25 places go to the most total CPU, the rest by CPU per minute since the plan was cached, with a 5-minute floor.
+const xqSplitOrder = `ORDER BY CASE WHEN RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25 THEN 0 ELSE 1 END,
+  CASE WHEN RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25 THEN SUM(total_worker_time) ELSE 0 END DESC,
+  SUM(CAST(total_worker_time AS float) * 60 / CASE WHEN DATEDIFF(SECOND, creation_time, SYSDATETIME()) < 300 THEN 300 ELSE DATEDIFF(SECOND, creation_time, SYSDATETIME()) END) DESC,
+  query_hash, qplanhash /* unravis:bb:qhash */`
+
+// xqTotalOrder is the order before D-5, the fallback: the 50 with the most total CPU.
+const xqTotalOrder = `ORDER BY SUM(total_worker_time) DESC, query_hash, qplanhash /* unravis:bb:qhash */`
+
+// xqColumns is the projection of bb:qhash; D-5 changes the order only, never a column.
+var xqColumns = []string{"qhash", "qplanhash", "q_execs", "q_cpu_us", "q_elapsed_us", "q_reads", "q_max_elapsed_us", "q_max_cpu_us", "q_plan_created"}
+
+// TestXQCandidateOrderIsPinnedBL1004 pins the D-5 split list: the statement sent for bb:qhash is one SELECT with TOP 51 (CapQHash = 50
+// kept), the same view and the same columns, and only its ORDER BY differs from the statement before D-5.
+func TestXQCandidateOrderIsPinnedBL1004(t *testing.T) {
+	text, ok := Statement("bb:qhash")
+	if !ok {
+		t.Fatal("Statement(bb:qhash) does not exist")
+	}
+	head, order, found := strings.Cut(text, qPlanGroup)
+	if !found {
+		t.Fatal("bb:qhash lacks its GROUP BY fragment")
+	}
+	if order != xqSplitOrder {
+		t.Errorf("bb:qhash does not choose its candidates by the D-5 split list; ORDER BY is:\n%s", order)
+	}
+	if strings.Contains(text, "ORDER BY SUM(total_worker_time) DESC, query_hash") {
+		t.Error("bb:qhash still orders by total CPU only")
+	}
+	if CapQHash != 50 || strings.Count(text, "TOP 51") != 1 || statementCap(text) != CapQHash {
+		t.Errorf("cap changed: CapQHash %d, TOP 51 count %d", CapQHash, strings.Count(text, "TOP 51"))
+	}
+	if n := strings.Count(strings.ToUpper(text), "SELECT"); n != 1 {
+		t.Errorf("want one SELECT, got %d", n)
+	}
+	if !strings.Contains(head, "FROM sys.dm_exec_query_stats\nWHERE query_hash IS NOT NULL\n") {
+		t.Error("bb:qhash no longer reads only sys.dm_exec_query_stats with its one filter")
+	}
+	if got := outputColumns(t, text); !reflect.DeepEqual(got, xqColumns) {
+		t.Errorf("projection changed: %v, want %v", got, xqColumns)
+	}
+	if err := lintStatement("bb:qhash", text); err != nil || !IsAllowed(text) {
+		t.Errorf("split statement refused by the send policy: %v", err)
+	}
+}
+
+// TestXQSplitFallbackIsTodaysListBL1004 checks the D-5 fallback is ready: the statement before D-5 (the 50 pairs with the most total
+// CPU) is kept on the same SELECT part as the split list, passes the same lint with the same two plan-hash fragments, and is not in
+// the send policy while the split list is sent, so bb:qhash still has exactly one allowlisted text.
+func TestXQSplitFallbackIsTodaysListBL1004(t *testing.T) {
+	if stmtQHashTotalCPU != qhashSelect+xqTotalOrder || stmtQHash != qhashSelect+xqSplitOrder {
+		t.Fatal("the split list and the fallback do not share one SELECT part with their pinned orders")
+	}
+	if err := lintStatementFrags("bb:qhash", stmtQHashTotalCPU, []string{qPlanProjection, qPlanGroup}); err != nil {
+		t.Errorf("fallback refused by the lint: %v", err)
+	}
+	if got := outputColumns(t, stmtQHashTotalCPU); !reflect.DeepEqual(got, xqColumns) {
+		t.Errorf("fallback projection %v, want %v", got, xqColumns)
+	}
+	if strings.Count(stmtQHashTotalCPU, "TOP 51") != 1 {
+		t.Error("fallback lost TOP 51")
+	}
+	if IsAllowed(stmtQHashTotalCPU) {
+		t.Error("the fallback is in the send policy while the split list is sent: bb:qhash would have two texts")
+	}
+	for _, frag := range []string{"RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25", "< 300 THEN 300", "AS float) * 60 /"} {
+		if strings.Count(stmtQHash, frag) < 1 {
+			t.Errorf("split list lacks %q (25 places by total CPU, 5-minute floor, per minute)", frag)
+		}
+	}
+}

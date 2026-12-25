@@ -160,6 +160,18 @@ Recorded by the grooming replan, not by the reviewer. The owner (nachi) answered
 
 This reverses the 2026-11-13 rejection of query-statistics deltas for this one read only. It does not turn Deep on anywhere: the live measurement (conditions 1, 2 and 4), decision D-3 A and the owner's own typed switch on UK-01 still come first. F-02 is now `accepted by owner`; the other eleven findings stay as listed. The verdict line is unchanged.
 
+## Addendum: BL-816 order (BL-1004 D-5, 2026-12-25)
+
+Written by the builder of packet P-04 (workstream 3), not by an independent reviewer. Independent review: pending; the reviewer adds their name, the date, the revision read and any finding here before the merge. This addendum does not change the verdict line of this record.
+
+What changed. The owner answered BL-1004 D-5 on 2026-12-23 (owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp) with a split list for the plan-cache read `bb:qhash` accepted under F-02. Only the `ORDER BY` of `stmtQHash` (`internal/bbsql/extras_qhash.go`) changed: the first 25 places go to the query and plan pairs with the most cumulative CPU (`RANK() OVER (ORDER BY SUM(total_worker_time) DESC) <= 25`), the rest to the pairs with the most CPU per minute since cached (`total_worker_time` over the seconds since `creation_time`, at least 300, summed per pair), ties by `query_hash` and the alias `qplanhash`. Same source (`sys.dm_exec_query_stats`, `lintApprovedFrom` untouched), same nine columns, `TOP 51` (keeps `CapQHash` = 50), same 5-minute cadence, same two lint fragments, no new right inside C8. No statement text, plan or handle is read or recorded; `creation_time` was already read (`q_plan_created`, BL-1172) and is not a new column.
+
+Lint. The new text passes `lintStatement` with no rule change: one SELECT (the rank is a window function in `ORDER BY`, not a derived table; `UNION` stays banned), the tag as the only comment, no semicolon, only N'...' literals (none added). `query_plan_hash` is still named only inside its two reviewed fragments (`TestPlanHashLintException` unchanged and passing). The fallback `stmtQHashTotalCPU` (byte-identical to the statement before D-5) passes the same lint and is not in the send policy while the split list is sent (`TestXQSplitFallbackIsTodaysListBL1004`), so `bb:qhash` keeps exactly one allowlisted text.
+
+Data. What a row holds is unchanged (Q9 stands): only which 50 pairs are chosen changes. The per-minute part can choose a pair with little total CPU, which is still a hash pair and numbers.
+
+Cost (F-02). The aggregate over every cached statement row is the same as before. The split adds one sort of every group by cumulative CPU for the rank (the old order needed only a top-51 sort) and a per-row division; on a server with a large plan cache that sort can need more memory and CPU. Cost: not measured; measured in the UK-01 read-only checks before use (decision D-3 A). The fallback rule is written in `docs/blackbox/BL-810-822-footprint.md` (measure list item 2) before the numbers; if it shows a real cost, `stmtQHash` returns to the fallback without a new owner question. Guard rail 4 (no change of cadence or cap without a new footprint record) is kept: cadence and cap are unchanged and the change has its footprint note (`docs/blackbox/BL-816-footprint.md`).
+
 ## For the PR body
 
 - Security review record: docs/blackbox/BL-810-822-security-review-record.md, pass with conditions

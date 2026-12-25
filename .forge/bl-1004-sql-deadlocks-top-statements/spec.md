@@ -1,6 +1,6 @@
 # BL-1004 spec: SQL deadlocks, plan changes and top statements in the charts
 
-Assumes the recommended options of `decisions.md` (D-1 A, D-2 A, D-3 A, D-4 A, D-5 A, D-6 A). Each requirement says which decision it depends on. Evidence locators are in `context.md`. UI placement, columns and visuals wait for the prototype (BL-1011).
+Assumes the recommended options of `decisions.md` (D-1 A, D-2 A, D-3 A, D-4 A, D-6 A), except D-5: the owner answered D-5 on 2026-12-23 with a new option, the split list (REQ-025, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp). Each requirement says which decision it depends on. Evidence locators are in `context.md`. UI placement, columns and visuals wait for the prototype (BL-1011).
 
 ## Terms (used the same way in every packet)
 
@@ -18,7 +18,7 @@ Assumes the recommended options of `decisions.md` (D-1 A, D-2 A, D-3 A, D-4 A, D
 
 **REQ-002** (R1 "Query text optional and off by default"; D-4 A). No new field, line key, marker or panel row carries statement text, a plan, a handle, a login, a host or a database name. Keys and fields hold only hashes (`0x` plus 16 hex digits), numbers and fixed words. A test fails if a new answer field contains a string that is not one of those shapes.
 
-**REQ-003** (`CLAUDE.md`, LOAD-NOT-DURATION). No new SQL statement and no new recorder collector is added by BL-1004 in the recommended path. All new work is read-time, over samples already recorded. If the owner picks D-1 B or C or D-5 B, that is a separate packet with its own footprint record (budget, measurement command, evidence) and its own security addendum.
+**REQ-003** (`CLAUDE.md`, LOAD-NOT-DURATION). No new SQL statement and no new recorder collector is added by BL-1004 in the recommended path. All new work is read-time, over samples already recorded. If the owner picks D-1 B or C, that is a separate packet with its own footprint record (budget, measurement command, evidence) and its own security addendum. The owner's D-5 answer (the split list, REQ-025) changes the order of the one `bb:qhash` statement and nothing else: packet P-04, with its own footprint note (`docs/blackbox/BL-816-footprint.md`) and security addendum (amended 2026-12-25).
 
 ### Shared series code (one place, every door)
 
@@ -39,6 +39,8 @@ Assumes the recommended options of `decisions.md` (D-1 A, D-2 A, D-3 A, D-4 A, D
 **REQ-024** (amended 2026-12-22, see notes.md). The recorder's first qhash cycle after a restart (or after its connection's epoch changed) gives no rows (it emits no deltas), so no made-up row can appear in `topStatements`. A window that holds one later sample shows that sample's real deltas. Test: `internal/bbsql/extras_qhash_bl1004_test.go` (TestBL1004FirstQHashCycleAfterARestartGivesNoRows).
 
 ### The three doors and Code mode
+
+**REQ-025** (D-5, owner answer 2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp; packet P-04). The watched list. `bb:qhash` keeps one statement, its cap of 50 statements (`CapQHash = 50`, `TOP 51`), its view (`sys.dm_exec_query_stats`), its nine columns and its 5-minute cadence. The 50 places are split: the first 25 go to the query and plan pairs with the most total CPU since cached; the rest go to the pairs with the most CPU per minute since their plan was cached, counting a plan younger than 5 minutes as 5 minutes old so a brand-new plan is not overrated. Pairs that tie exactly on total CPU at place 25 stay in the first part. The split statement is measured in the UK-01 read-only checks before use (D-3 A; the list and the rule are in `docs/blackbox/BL-810-822-footprint.md`). If the measurement shows a real cost, the recorder goes back to today's list (the 50 pairs with the most total CPU) without a new owner question: the statement is chosen by one constant in `internal/bbsql/extras_qhash.go`, and today's text stays there, linted and tested. The panel's one sentence about the watched list follows the statement in use (words wait for the prototype round, like REQ-043): with the split list, "Unravis watches 50 statements: the 25 that used the most CPU since SQL Server cached them and the 25 busiest per minute since then. A statement that only just became busy can take longer to show if SQL Server cached it long ago."; after a fallback, "Unravis watches the 50 statements that used the most CPU since SQL Server cached them, so a statement that has only just become busy shows only once its total is among those 50." No statement text is read, recorded or shown. Checks: `TestXQCandidateOrderIsPinnedBL1004`, `TestXQSplitFallbackIsTodaysListBL1004` (`internal/bbsql/extras_qhash_test.go`).
 
 **REQ-030** (Goal 2; parity rule 2026-12-03). MCP `blackbox_get_series` returns a `sql` object (today the tool output has no `sql` key: `bbSeriesIn` at `internal/mcp/blackbox.go:357-376` does not decode it and the output map at `:660-665` does not write it) holding `topStatements`, `topStatementsState`, `deadlocksState`, `deadlocksCut` and `deadlocksTotal`, unchanged from the server. The CLI `unravis blackbox series` prints a "TOP STATEMENTS" table (RANK, STATEMENT, CPU TIME, TOTAL TIME, DISK READS, TIMES RUN, PLANS SEEN, NEW PLAN: the same words as the panel, REQ-042) and a "DEADLOCKS" line under the group rows when `--group sqlDmv`, `sqlDmv.health` or `sqlDmv.qhash` is asked; `-o json` prints the same as the MCP tool. Code mode gets the same through the tool. Help text on each says the kinds and fields exist and what "new plan seen" means.
 
@@ -78,6 +80,7 @@ Query plans, victim and resource ids, query text (D-4 A), object names (D-1 A), 
 | 002, 003 | 3 | D-4, D-1, D-5 | `internal/bbsql/allowlist.go:317-355`; `CLAUDE.md` |
 | 010-012, 045 | 1 | D-2 | `blackbox_sqlseries.go:389-455`; `blackbox_series.go:718-724`; `internal/mcp/blackbox.go:736` |
 | 020-024 | 2 | D-5, D-6 | `blackbox_sqlseries.go:111-137`; `extras_qhash.go:106-157` |
+| 025 | 2 | D-5 (answered: split list) | `internal/bbsql/extras_qhash.go` (stmtQHash, the fallback constant); `docs/blackbox/BL-816-footprint.md` |
 | 030, 031 | 1, 2 | none | `internal/mcp/blackbox.go:357-376`, `internal/clicore/cmdtree/blackbox_reads.go:55-71` |
 | 040-045 | 1, 2 | waits for prototype (`decisions.md`, Prototype approval) | `BlackboxCharts.svelte:370`, `blackboxHappened.ts:203` |
 | 050 | 2 | none | `docs/blackbox/BL-810-822-footprint.md` budget pattern |
