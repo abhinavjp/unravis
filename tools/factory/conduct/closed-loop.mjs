@@ -222,25 +222,29 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
  * words say it ended every red job and no step in them failed, and only while the repository is public, where these runs cost nothing.
  */
 export async function followDevelop({ state, act, run = exec, now, save = () => {} }) {
-  const newest = json(await run('gh', ['run', 'list', '-R', REPO, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--limit', '1', '--json', 'databaseId,headSha,status,conclusion,attempt']))?.[0];
-  if (!newest) return []; // Unread: what is known stays.
+  const list = json(await run('gh', ['run', 'list', '-R', REPO, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--limit', '1', '--json', 'databaseId,headSha,status,conclusion,attempt']));
+  const unread = () => { state.developOdd = true; return []; }; // What is known stays, nothing is started, the report says so and the next pass asks again.
+  if (!Array.isArray(list)) return unread();
+  const newest = list[0];
+  if (!newest) return [];
   const id = String(newest.databaseId); const seen = state.develop?.run === id ? state.develop : null;
   if (!seen) state.develop = null; // A newer commit has its own answer.
+  if (seen) seen.now = newest.status !== 'completed' ? 'running' : newest.attempt > seen.attempt ? 'unread' : ''; // Until the new answer replaces this one below.
   if (newest.status !== 'completed') return []; // Not answered yet; what was done about this run is kept.
   if (newest.conclusion === 'success') { state.develop = null; return []; }
   if (seen && seen.attempt === newest.attempt && (seen.why !== 'machine' || seen.attempt > 1 || seen.asked >= RERUNS)) return []; // Looked at already.
   const d = await diagnose(id, run);
-  if (!d) return [];
+  if (!d) return unread();
   const ended = [];
   if (d.jobs.length && !d.jobs.some((j) => j.broke)) for (const j of d.jobs) {
     const notes = json(await run('gh', ['api', `repos/${REPO}/check-runs/${j.id}/annotations`]));
-    if (!Array.isArray(notes)) return []; // Without the reason nothing is started; the next pass asks again.
+    if (!Array.isArray(notes)) return unread();
     const note = notes.map((n) => String(n?.message ?? '')).find((m) => ENDED.test(m));
     if (!note) break; // One job GitHub did not end is enough to leave the run alone.
     ended.push(`${j.name}: ${line(note, 120)}`);
   }
   const machine = d.jobs.length > 0 && ended.length === d.jobs.length;
-  const why = machine ? 'machine' : d.jobs.every((j) => j.cancelled && !j.broke) ? 'stopped' : 'fix';
+  const why = machine ? 'machine' : (d.jobs.length || newest.conclusion === 'cancelled') && d.jobs.every((j) => j.cancelled && !j.broke) ? 'stopped' : 'fix';
   const e = state.develop = { run: id, sha: line(newest.headSha, 40), attempt: newest.attempt, why, causes: machine ? ended.slice(0, 3) : d.causes, asked: seen?.asked ?? 0, at: new Date(now).toISOString() };
   if (!act || !machine || newest.attempt !== 1 || e.asked >= RERUNS) return []; // The attempt number is GitHub's own proof that a re-run started.
   if (json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility !== 'PUBLIC') return [];
@@ -248,9 +252,9 @@ export async function followDevelop({ state, act, run = exec, now, save = () => 
   return (await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code === 0 ? [`re-ran the develop checks of ${e.sha.slice(0, 9)}: ${e.causes[0]}`] : [];
 }
 const developLine = (e) => {
-  const next = e.why === 'fix' ? 'It needs a fix.' : e.why === 'stopped' ? 'Somebody or something stopped it, so it is not re-run by itself.'
+  const next = e.now === 'running' ? 'It is running again now.' : e.now === 'unread' ? 'It ran again, and that result could not be read yet.' : e.why === 'fix' ? 'It needs a fix.' : e.why === 'stopped' ? 'Somebody or something stopped it, so it is not re-run by itself.'
     : e.attempt > 1 ? 'It was already re-run, and is not re-run again.' : e.asked ? `A re-run was asked ${e.asked} of ${RERUNS} times and has not started yet.` : 'Not re-run.';
-  return `The full checks on develop are red at ${e.sha.slice(0, 9)}, so no release can take it: ${e.causes.join('; ') || 'stopped before any job ended'}. ${next}`;
+  return `The full checks on develop are red at ${e.sha.slice(0, 9)}, so no release can take it: ${e.causes.join('; ') || (e.why === 'stopped' ? 'stopped before any job ended' : 'the run failed before any job ended')}. ${next}`;
 };
 
 /** Free space of the drives the Factory writes to, in GB. A drive that cannot be read is left out. */

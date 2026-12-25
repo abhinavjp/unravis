@@ -262,11 +262,12 @@ const failing = [{ name: 'Test', conclusion: 'failure' }];
 const stopped = [{ name: 'linux-lint', conclusion: 'cancelled', databaseId: 5 }, { name: 'linux-gates', conclusion: 'failure', databaseId: 6, steps: failing }, { name: 'build', conclusion: 'failure', databaseId: 7, steps: failing }];
 const develop = (over = {}) => [{ databaseId: 41, headSha: B, status: 'completed', conclusion: 'failure', attempt: 1, ...over }];
 const full = (over = {}) => Object.assign(github({ jobs: stopped }), { develop: develop(), notes: { 5: ['The operation was canceled.', LIMIT] } }, over);
-const redLine = (dir, now) => followLines(dir, now).map(([, text]) => text).find((text) => text.includes('develop are red')) ?? '';
+const redLine = (dir, now) => followLines(dir, now).map(([, text]) => text).find((text) => /develop (are red|could not be followed)/u.test(text)) ?? '';
 test('develop: a run a time limit ended is re-run once, and a second red is reported, never re-run again', async () => {
   const dir = factory(); const g = full();
   assert.match((await go(dir, g)).done[0], /re-ran the develop checks of b{9}: linux-lint: The job has exceeded/u);
   g.develop = develop({ status: 'in_progress', conclusion: '', attempt: 2 }); await go(dir, g, NOW + 10 * MIN);
+  assert.match(redLine(dir, NOW + 11 * MIN), /running again now\.$/u); assert.doesNotMatch(redLine(dir, NOW + 11 * MIN), /not started/u);
   g.develop = develop({ attempt: 2 }); g.attempt = 2;
   for (const later of [20, 30, 40]) await go(dir, g, NOW + later * MIN);
   assert.equal(g.reruns.length, 1); assert.deepEqual(g.reruns[0], ['run', 'rerun', '41', '-R', 'abhinavjp/unravis', '--failed']);
@@ -284,7 +285,8 @@ test('develop: a real failure, a run somebody cancelled, a private repository, o
     'a failed step inside the job that hit its limit': [{ jobs: [{ ...stopped[0], steps: failing }, stopped[1]] }, /needs a fix/u],
     'a sum that failed alone': [{ jobs: [stopped[2]] }, /needs a fix/u], 'cancelled by a person': [{ notes: { 5: ['The operation was canceled.'] } }, /linux-lint: cancelled\. Somebody/u],
     'cancelled before a job ran': [{ jobs: [], develop: develop({ conclusion: 'cancelled' }) }, /stopped before any job ended\. Somebody/u], private: [{ visibility: 'PRIVATE' }, /Not re-run/u],
-    'no reason read': [{ down: ['api repos/abhinavjp/unravis/check-runs/5/annotations'] }, /^$/u], 'visibility unread': [{ down: ['repo view'] }, /Not re-run/u], 'run unread': [{ down: ['run view'] }, /^$/u],
+    'no reason read': [{ down: ['api repos/abhinavjp/unravis/check-runs/5/annotations'] }, /could not be followed up/u], 'visibility unread': [{ down: ['repo view'] }, /Not re-run/u], 'run unread': [{ down: ['run view'] }, /could not be followed up/u], 'list unread': [{ down: ['run list'] }, /could not be followed up/u],
+    'a broken workflow file': [{ jobs: [] }, /the run failed before any job ended\. It needs a fix/u],
     'already a second attempt': [{ develop: develop({ attempt: 2 }) }, /already re-run/u], 'no run': [{ develop: [] }, /^$/u], 'an empty note': [{ notes: { 5: [null] } }, /Somebody/u] };
   for (const [name, [over, says]] of Object.entries(cases)) { const g = full(over); const dir = factory(); await go(dir, g); assert.equal(g.reruns.length, 0, name); assert.match(redLine(dir, NOW + MIN), says, name); }
   const dry = full(); await go(factory(), dry, NOW, { act: false }); assert.equal(dry.reruns.length, 0, 'dry run');
