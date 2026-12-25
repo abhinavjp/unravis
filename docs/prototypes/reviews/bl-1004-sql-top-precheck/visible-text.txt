@@ -1,0 +1,113 @@
+PROTOTYPE
+Statements
+Rows
+20 rows
+Long numbers
+Totals low
+Nothing heavy
+Not recorded
+Loading
+Error
+Why
+Deep off
+Reader stopped
+SQL too old
+Deadlocks
+Exact and counted
+Counted only
+None
+Not recorded
+Over 50
+Watched list
+Split
+Fallback
+Light theme
+Phone width
+About this prototype
+
+Example data, not read from a server.
+
+Charts: BG-SRV-UK-01
+×
+Time
+Last hour
+Last 24 hours
+Last 7 days
+10:00 to 11:00 UTC
+About 7 deadlocks and 1 new plan
+See top statements
+SQL Server
+Deadlocks
+about 2
+about 3
+Processor used by SQL Server
+%
+0
+50
+100
+Lock waits per second
+0
+50
+100
+10:00
+10:15
+10:30
+10:45
+11:00
+Deadlock, exact time (dotted line)
+Deadlocks counted, time approximate
+Recorder restart
+What happened
+7
+SQL Server processor share
+Processor use was normal
+Backups
+Every database has a recent backup
+Consistency checks and damaged pages
+No damaged pages, every database checked
+Agent jobs
+No job failed in the last day
+Slowest query plans (Query Store)
+No query changed plan
+Top statements
+?
+
+The statements that used the most SQL Server time in this range.
+
+A new plan was seen for 1 statement
+
+Statement 1A2B3C used the most CPU: 41.2 s.
+
+#	Statement	CPU time
+in this range ▼
+	Total time	Disk reads	Times run	Plans seen
+1	
+Statement 1A2B3C
+▾
+In dbo.usp_GetOrderLines
+	41.2 s	58.9 s	12,400	1,203	1
+2	
+Statement 7F00A1C
+New plan seen
+▾
+In dbo.usp_SaveBasket
+	18.4 s	22.1 s	3,100	9,870	2
+3	
+Statement 7F00A1D
+▾
+Not part of a procedure
+	9.2 s	31.0 s	88,000	14	1
+4	
+Statement B8124E
+▾
+Procedure 1977058079, name not visible
+	4.1 s	4.6 s	210	52,300	1
+5	
+Statement 3E5591
+▾
+In dbo.usp_PostInvoice
+	2.7 s	6.0 s	1,950	640	1
+
+A statement that just became busy can take a few minutes to show. ?
+
+Close

@@ -1,0 +1,84 @@
+Approved: not yet (BL-1011 round; decisions.md "Prototype approval" is open)
+
+# Design gate: bl-1004-sql-top prototype (BL-1004 P-05, P-06, P-07)
+
+Prototype: `web/prototype/bl-1004-sql-top-PROTOTYPE.html` (one standalone file, inline CSS and JS, tokens and card styles of the approved charts pop-up, `blackbox-status-charts-PROTOTYPE.html` and `blackbox-charts-sqlchecks-PROTOTYPE.html`). Research: `docs/prototypes/research/sql-top-statements.md`. Plan brief: `.forge/bl-1004-sql-deadlocks-top-statements/plan.md` "Prototype brief for BL-1011". Screens: `docs/prototypes/bl-1004-sql-top/screens/`. Goldfish rounds (steps 5 to 7) are not run yet.
+
+Step 0 goal: on the Blackbox charts for one host and range, a first-time investigator sees the deadlocks on the time axis (exact or counted) and, in one more card after the five SQL Server cards, the statements that used the most SQL Server CPU in that range, with an honest sentence for every "no data" case.
+
+## Real data status (read this first)
+Example data only, in the shape of the server's answer on origin/develop 66a818baa (`internal/server/blackbox_sqltop.go`, `blackbox_sqldeadlocks.go`, golden `internal/server/testdata/bl1004-series.golden.json`): rows with rank, hash, CPU, total time, reads, runs, plans with first seen, new plan seen and its time; states rows, none, not-recorded, cut; deadlock states rows, none, counter-only, not-recorded; deadlocksCut and deadlocksTotal. No live Deep recording exists (UK-01 is not on Deep, D-3 A). The first row's hash `0x1A2B3C4D5E6F7081` is the golden's; every number is made up. Two fields are drawn that the answer on develop does not carry yet, both from owner decisions: the procedure name or id per row (D-1 B) and the rough count on a counted mark (D-2 as answered). The packets that build them add the fields first.
+
+## Run 1 (25 Dec 2026, cloud container, author)
+
+Browser: `@sparticuz/chromium` at /tmp/chromium with playwright and axe-core from `/home/claude/work/pw` (README "A real browser in the cloud container"). Command: `PRECHECK_NODE_MODULES=/home/claude/work/pw/node_modules PW_CHROMIUM=/tmp/chromium node tools/prototypes/precheck.mjs web/prototype/bl-1004-sql-top-PROTOTYPE.html --out <dir>`.
+
+First pass: FAIL 4, WARN 4. Fixed:
+- FAIL first-screen words 129 (budget 120): the toolbar's second sentence removed, "Not recorded because" shortened to "Why", "in this hour" dropped from the summary (the range is in the tools row).
+- FAIL label length: summary heading 10 words, now at most 7 ("About 7 deadlocks and 1 new plan").
+- FAIL icon-far on the phone deadlock chip: the chip spanned the lane and its arrow sat far from the words. Chip now starts at the left and has no arrow (aria-expanded carries the state).
+- FAIL icon-far "Phone width": the 390 view only switched when the toolbar button was pressed, not when the window was narrow. The view now follows the window width too.
+
+Final pass (same command; output in `bl-1004-sql-top-precheck/precheck-output.txt`): exit 0, FAIL 0, WARN 4. Words on first screen: 119.
+- PASS labels, sentences, overflow 390 and 1440, contrast (axe-core installed), 80 clicked and 80 changed, no text collisions or far icons, no console errors.
+- WARN empty-gap in the SQL Server card (390 first screen, Totals low): the band is the chart's plot area between grid lines. Accepted, it is the drawing (the sqlchecks prototype has the same warning).
+- WARN empty-gap Loading (335 px) and Error (503 px): the existing chart skeleton and the existing series error, which this item does not change. Accepted.
+- The precheck stops at 80 clicks in DOM order. My own Playwright sweeps covered the rest: every Statements state times every Deadlocks state at 390 and 1440 with three rows opened and the phone chip open (no sideways overflow, nothing outside the panel, no page error); keyboard (Tab to a mark, Enter opens its note with focus on "See top statements", Esc closes and focus returns to the mark, the jump focuses the card heading and "Back to the deadlock" reopens the note, Enter on a row opens its detail, Esc closes it and focus returns to the row).
+
+Impeccable (step 3.2): PENDING. The skill is on the owner's PC only; not run or fetched here.
+AI Slop Detector (step 3.3, `audit-ai-design-slop`): PENDING, same reason. Both run on the PC before the goldfish round; the goldfish does not start while they are open.
+
+## Self-check (step 4, UX-CHECKLIST boxes not marked auto)
+
+KNOWN-CONFUSIONS walk: text budget and one in, one out (119 words, help behind "?"); no monotone wall (summary line, chart card, short cards, one table); every state of the state set has its own toolbar button and was looked at; no jargon on the first screen (no hash, qhash, delta, DMV, plan handle, fingerprint); a panel a button opens closes on Esc and has a visible Close (the deadlock note), focus returns; nothing the old screen did is dropped (below).
+
+Fixed during the self-check: counted marks read "~2", which renders like "-2" (now "about 2"); the mark note covered the marks (moved below the lane); the restart's dotted line had no key entry (added "Recorder restart"); the not-recorded deadlock line said SQL Server's counters were not read while the SQL charts drew SQL counters (now "The deadlock counter was not in these readings."); the "Who lost?" help was a bare "?" (now labelled); Esc did not close an open row detail (it does now); the collapsed What happened card had a large empty band (details no longer a grid card).
+
+Next step
+- [x] Every state has one next action: rows: "See top statements" and the row detail; none: "SQL Server was read" (nothing to do); not recorded: "Open What to record" (Deep off), "Open status" (reader stopped), "Nothing to do here" (too old); cut: the sentence says totals are low; error: "Try again".
+- [x] Flow continuity: nothing is saved or connected here. Not applicable.
+- [x] Nothing the old screen did is lost: the charts pop-up's picker, the other groups, range chips and Close are unchanged and out of frame (the range chips and Close are inert stand-ins); the five SQL Server cards of 24 Dec are shown shortened and unchanged; What happened keeps the recorder notes (the restart row is shown).
+- [x] No dead ends: every mark has a note with "See top statements" and Close; every jump has a Back.
+
+State shown in place
+- [x] Exact deadlock: filled diamond plus dotted line through each chart; counted: hollow ring, no line, with "about N". Shape plus colour, never colour alone.
+- [x] "Is everything fine?" from the top: the summary line with tone bar and icon.
+- [x] A state change shows where it happened (the mark's note opens under the lane; a row opens in place).
+
+Plain words
+- [x] "Statement 1A2B3C" (lengthened when two share 6 digits: 7F00A1C and 7F00A1D); the code and "it is not the text" behind "?". Column names as REQ-042; the sort is named in the header ("CPU time in this range", arrow down).
+- [x] Procedure line per row (D-1 B): "In dbo.usp_SaveBasket", "Procedure 1977058079, name not visible", or "Not part of a procedure".
+- [x] D-6 A: "A new plan was seen at 10:31: plan 0x5D02... after plan 0x9A11..." with both codes; never "plan changed".
+- [x] Numbers carry units (s, m, h); counts are counts.
+
+Everything connects
+- [x] Same names in summary, lane, note, What happened and table ("deadlock", "counted", "New plan seen").
+- [x] Story order: summary, SQL Server charts with marks, What happened, the five cards, Top statements.
+
+Real data and look
+- [ ] Real snapshot: NOT ticked. Example data in the server's shape (see the top of this file); a real Deep read waits for D-3.
+- [ ] Impeccable and AI Slop Detector: NOT ticked, pending on the owner's PC.
+- [x] Light and dark both readable (screen 06 is light).
+- [x] The yellow bar says "Example data, not read from a server." and nothing in the app frame pretends otherwise.
+
+Layout and states
+- [x] Every action clicked and its result looked at, at 390 and 1440 (sweeps above).
+- [x] Keyboard: Esc closes the note, the phone chip list, a row detail and the last help; focus returns. The note is not modal, so Tab is not trapped (it is a popover, like the chart help).
+- [x] State labels come from the cause: "counted" only from the counter, "exact" only from the log; a counted mark is shown only when exact times do not account for all it counted (10:30 to 10:35: about 3 counted, 1 exact).
+
+Section review
+- [x] Top statements: relevant only on the SQL Server charts; always shown there, with a no-data sentence when empty; one more card after the five (the ledger's placement note).
+- [x] What happened: collapsed with a count.
+- [x] Query text (D-4 B): not shown at all. It is not built and waits for an independent review and BL-1211 H10; a placeholder would promise a feature that may change or fail review and would add words to every row. The "?" says the code is not the text.
+
+Text budget and visual style
+- [x] 119 words on the first screen; one focal point (the summary line and its one primary button); at most three things compete (summary, marks, charts).
+- [x] Detail collapsed: row detail, all plans seen, the watched-list "?" (the D-5 sentence in full behind it), "Which session lost?".
+- [x] Squint test: the summary bar, the red marks and the table stand out.
+
+## Open, for the goldfish and the owner
+1. Two "plan" ideas on one screen: the Query Store card says "No query changed plan" (Query Store, BL-1330) while Top statements says "A new plan was seen" (plan cache, D-6 A). Different sources, different words; a first-time reader may not tell them apart. Possible answer: one line in the "?" of each. Not decided here.
+2. Top statements sits after the five SQL Server cards (ledger "BL-1004.top-place"), about 1,200 px down at 1440. The summary's "See top statements" is the way there. The goldfish should judge whether that is enough.
+3. A new plan is listed in What happened and on its row, not drawn on the time axis, to keep the axis to deadlocks only. REQ-041's "open the New plan seen marker's statement and back" is met by What happened, "Show statement" and "Back to What happened".
+4. Registry: the slug `bl-1004-sql-top` is not in `docs/prototypes/registry.json`; P-06 Changes 7 leaves joining the `blackbox-status` gate or a gate of its own to the BL-1011 round.
+5. In "Long numbers" the CPU time (1 h 12 m) is longer than the hour: possible on a many-core server, but it may surprise.

@@ -1,0 +1,15 @@
+PASS first-screen-words - 119 words at 1440x900 (budget 120); densest block: "Example data, not read from a server."
+PASS label-length - all labels within 8 words
+PASS sentence-length - no sentence over 20 words
+PASS overflow-390 - scrollWidth 390 vs innerWidth 390
+WARN empty-gap - [first screen 390] 120px band with nothing in it inside <section class="card">
+PASS overflow-1440 - scrollWidth 1440 vs innerWidth 1440
+PASS contrast - no color-contrast violations
+WARN empty-gap - [button "Totals low"] 131px band with nothing in it inside <section class="card">
+WARN empty-gap - [button "Loading"] 335px band with nothing in it inside <div class="card">
+WARN empty-gap - [button "Error"] 503px band with nothing in it inside <div class="cp">
+PASS click-dead - 80 clicked, 80 changed, 0 inert (data-proto-inert)
+PASS layout-collisions - no text collisions or far icons
+PASS state-shots - 40 screenshots of changed states in /home/claude/work/proto1004/pcF/states
+PASS console-errors - none during load and clicks
+SUMMARY first-screen words: 119 (budget 120) | clicked 80 | FAIL 0 | WARN 4 | out: /home/claude/work/proto1004/pcF
