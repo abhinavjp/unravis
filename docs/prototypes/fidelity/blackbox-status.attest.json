@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "e1c514db2c997b018d3b092ac8d21f08b9b3aec39cf6741e81264f8098c4a05f",
-  "builtTreeHash": "5d3416252baf7ab87c199da000d9ed1af9285257480d26b471d864295f0fce7b",
-  "generatedAt": "2026-12-25T02:44:32.885Z",
+  "prototypeSha256": "305bd8cbe21e4cde62175645d554455915d7855364b2b638733beccc27a960bd",
+  "builtTreeHash": "2b9f78e46cd49bdbaf9690e26a11bb6aaf99053915136e908e35e5df1db52b91",
+  "generatedAt": "2026-12-25T07:08:07.789Z",
   "gate": {
-    "states": 11029,
-    "pass": 11029,
+    "states": 11133,
+    "pass": 11133,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 1018,
-    "verdictsStructural": 10011,
-    "verdictsTotal": 11029,
+    "verdictsMatches": 1044,
+    "verdictsStructural": 10089,
+    "verdictsTotal": 11133,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -27,31 +27,31 @@
       "id": "DEV-7",
       "note": "Another server: a Blackbox on another server reports its SQL state and disk, but not Redis or MongoDB. The prototype says \"Not found on this server\", \"Refused\" or \"No answer\" for them. The built card says \"Not known from here\", because saying more would be untrue. SQL \"off\" is shown as \"Off\" with \"This Blackbox reports SQL as off.\" A Blackbox on another server also does not report its \"stop below N% free\" floor, so the disk note says only \"63% free.\" The same holds for the account the recorder runs as, the drive letter on the disk screen (it says \"Not named by the recorder\", because the recorder does not send it) and the free percentage (\"Not read\"), and the folder, which the built screen shows as the shared path this PC reaches it by. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved.",
       "approved": true,
-      "states": 283
+      "states": 299
     },
     {
       "id": "DEV-13",
       "note": "Box sizes on another server that follow DEV-7’s shorter or longer words (\"Not known from here\" is wider than \"Not found on this server\", and the Redis and MongoDB lines wrap differently). It covers only the sizes of the chip, the card line, the card top, the headline, the detail box, the help box and the pop-up body, only on another server. Colours, fonts and order are never covered. Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2); narrowed from the earlier catch-all now that DEV-2, 3, 5, 6, 9, 10, 14, 15 and 16 are fixed.",
       "approved": true,
-      "states": 68
+      "states": 84
     },
     {
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 1629
+      "states": 1705
     },
     {
       "id": "DEV-21",
       "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 1519
+      "states": 1585
     },
     {
       "id": "DEV-21b",
       "note": "The 390 px height knock-on of the DEV-20 doctor button in the overview headline: with the approved Coverage button the built headline has one more stacked button than the prototype (\"Find out why\"), so the warning headline is 52 px taller (219 to 271, and 238 to 290 where its text wraps once more). Only those heights of the warning headline, only at 390 px, only on the overview and only after DEV-20 was used in that state; the button row itself is covered by DEV-21. Approved by the owner on 17 Dec 2026 13:54 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCgXbGBgMLsfmANZPTMVupT, \"Yes go ahead\"), answering whether to accept this 52 px at 390 px (BL-1200) and run the sign-off. Re-baseline under BL-1110 due 19 Dec 2026.",
       "approved": true,
-      "states": 52
+      "states": 56
     },
     {
       "id": "DEV-22",
@@ -75,7 +75,7 @@
       "id": "DEV-19",
       "note": "The charts window itself. The prototype draws a stand-in (a yellow \"PROTOTYPE: sample curves. The real charts open here.\" banner over two sample curves); the app opens the existing real charts window, which this change does not touch. In the gate fixture the recorder has no readings to send, so the real window shows its own \"Something went wrong\" notice and the test stub answers its readings request with 501. What is compared is the door: the Open charts buttons in the row and in the status headline (names, order, sizes, the disabled state with its reason) and the status screen behind the window. The charts window is not compared; its own behaviour is covered by the bb-charts and bb-open-charts specs. Approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX): \"approve both\". The same message approves adding the row-btns box to DEV-1 (the 433 px against 526 px container width).",
       "approved": true,
-      "states": 24
+      "states": 204
     },
     {
       "id": "DEV-23",
@@ -111,19 +111,37 @@
       "id": "DEV-25",
       "note": "The Coverage window itself. The prototype draws a stand-in (a yellow \"PROTOTYPE: the Coverage screen opens here.\" banner); the app opens the real Coverage screen (PR 1167, its own prototype approved on 8 Dec 2026, #814). What is compared is the door: the Coverage button in the status headline and in the head of the charts window (name, order, size) and the screen behind the window. The Coverage window is not compared; its own behaviour is covered by the bb-coverage and bb-coverage-case specs. Approved by the owner on 17 Dec 2026 08:14 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the approval covers \"The Coverage button in the status banner and in the charts head\" and excludes \"The Coverage screen itself (approved 8 Dec, #814)\" and \"The Coverage and chart contents in this file (stand-ins)\".",
       "approved": true,
-      "states": 12
+      "states": 104
+    },
+    {
+      "id": "DEV-27",
+      "note": "The Server details window itself (BL-1325). The prototype draws a stand-in; the app opens the real screen, which the owner approved on its own (cmsg_01VVUHoHEyyvssnDwyqE3iAc3xjCVwh7NCryzRNNTRjsNx) and which has its own tests (tools/e2e/specs/bb-server-details.spec.ts). The owner chose \"Check it separately, like Coverage\" on 24 Dec 2026 17:00 UTC (decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcH7t9wa9eUHt3gw75STbFea). What is compared is the door: the \"Server details\" button in the status headline and the screen behind the window.",
+      "approved": true,
+      "states": 104
+    },
+    {
+      "id": "DEV-28",
+      "note": "The size knock-on of the approved \"Server details\" button (BL-1325) in the overview headline of this PC. At 1440 px the button row is wider, so the headline text wraps (headline 84 to 100 px tall); at 390 px the button stacks, so the headline is 52 px taller. Approved by the owner on decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcH7t9wa9eUHt3gw75STbFea, whose message said it covers the small size changes. Exact measured sizes only.",
+      "approved": true,
+      "states": 8
+    },
+    {
+      "id": "DEV-28b",
+      "note": "DEV-28 on a phone (390 px).",
+      "approved": true,
+      "states": 44
     },
     {
       "id": "LIM-2",
       "note": "NOT EXERCISED: another server whose Blackbox reports a Redis/MongoDB problem, or a made-up data set. A remote Blackbox sends no Redis or MongoDB facts, so the test cannot make the built app show them. Covered instead by fast checks that run in seconds: the Go test TestStatusDocHasNoRedisOrMongo (fails the day a recorder starts sending those facts, which turns this limit into a normal comparison) and the web test in blackbox.status.areas.test.cjs (this PC’s SQL, Redis or MongoDB trouble never paints another server’s card, and Redis and MongoDB stay \"Not known from here\"). Decided by Opus under nachi’s \"Opus decides\" of 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2).",
       "approved": true,
-      "states": 427
+      "states": 439
     },
     {
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 861
+      "states": 869
     },
     {
       "id": "LIM-4",
@@ -132,7 +150,7 @@
       "states": 12
     }
   ],
-  "reportDir": "../fid-status2",
+  "reportDir": "D:\\Scratch\\gate1431\\out",
   "packets": {
     "count": 16,
     "withHubJob": 5,
