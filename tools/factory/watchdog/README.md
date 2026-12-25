@@ -133,6 +133,24 @@ Tests: `node tools/factory/watchdog/test-release-resume.mjs` (offline cases plus
 `fixtures/stub-release.ps1`, a stand-in that holds the same locks and writes the same state files; the stub is chosen only with
 `WATCHDOG_TEST_MODE=1` and `WATCHDOG_TEST_RELEASE_SCRIPT`).
 
+## When the watchdog itself goes quiet (BL-1342)
+
+The one-minute task `Unravis-FactoryPulse` looks at the last finished pass in `watchdog.log` before it advances packets
+(`lib/quiet-watch.mjs`). It costs a small file read; the task scheduler is asked only when something is wrong.
+
+- After 30 minutes without a finished pass it starts `Unravis-FactoryWatchdog`, once per quiet spell and once more after each sleep. If that task is missing it starts
+  `Unravis-WatchdogRefresh`, which registers it again. A pass that still runs is not started a second time.
+- After 15 more minutes without a pass it shows one Windows notification, and withdraws it after the next finished pass.
+- A task someone switched off stays off; that is said once.
+- Time this PC slept or was off does not count: after a hole of more than ten minutes the watchdog gets its 30 minutes again.
+  Sleep does not end a quiet spell, so the notification is not repeated after it.
+- The other direction: a watchdog pass reports a pulse that has not looked for 30 minutes (class `pulse-quiet`).
+
+State and the last 20 quiet spells: `quiet-watch.json` in the state folder. Off switch, both directions: a file `quiet-watch.off` there.
+
+Limits, plainly: nothing on this PC can tell anyone that the PC is off, asleep or logged out, or that both tasks are dead. Both use the
+same node and the same installed folder, so damage there stops both. Only something outside this PC can close that gap.
+
 ## Durable jobs, work packets and dependencies (BL-1212)
 
 No AI keeps work moving. A long command runs as a durable job; the steps after it live in a work packet; the factory advances the

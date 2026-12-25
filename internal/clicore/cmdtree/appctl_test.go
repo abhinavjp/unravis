@@ -340,6 +340,8 @@ func runWithGone(t *testing.T, a clicore.Attacher, gone func(int, time.Time) boo
 // A child that exits 12 found another owner: that owner is the answer when it comes, and OWNER_BUSY only when it never does (review M2).
 func TestAppStartExit12AttachesToTheOtherOwner(t *testing.T) {
 	fastApp(t)
+	// the owner that comes is waited for generously: a success returns as soon as it answers, and a loaded CI runner took more than 400ms
+	startWait = 10 * time.Second
 	o := newOwner(t, nil)
 	o.down()
 	s := &starter{pid: 9999, exit: make(chan int, 1)}
@@ -349,6 +351,7 @@ func TestAppStartExit12AttachesToTheOtherOwner(t *testing.T) {
 	if d["started"] != false || d["alreadyRunning"] != true || d["pid"] != float64(4242) {
 		t.Errorf("%v", d)
 	}
+	startWait = 400 * time.Millisecond // the owner that never answers reaches the deadline
 	o = newOwner(t, nil)
 	o.down()
 	s = &starter{pid: 9999, exit: make(chan int, 1)}
