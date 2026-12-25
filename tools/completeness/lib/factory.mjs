@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { activeAllowances, BACKLOG, escapeRegExp, groupsOf, mentions, parseBacklog, proofGaps } from './backlog.mjs';
 
@@ -39,8 +39,9 @@ export function checkFeatureGroups({ backlog, allow, today, readFile = (file) =>
 
 async function load(repository, path, name, stub) {
   if (!repository.has(path)) return { check: stub, source: STUB, real: false };
-  const root = repository.diskRoot();
-  const module = await import(pathToFileURL(join(root, path)).href);
+  const single = repository.moduleFile?.(path);
+  const root = single ? dirname(single) : repository.diskRoot();
+  const module = await import(pathToFileURL(single ?? join(root, path)).href);
   if (typeof module[name] !== 'function') throw new Error(path + ' must export ' + name);
   return { check: module[name], source: 'factory: module ' + path, real: true, root, module };
 }
