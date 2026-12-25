@@ -71,7 +71,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 		win  investigate.Window
 		into *[]blackbox.SQLSample
 	}{{reference, &in.SQL}, {incident, &in.SQL}, {tail, &in.SQLAfter}} {
-		sql := b.readSQLSamples(r.Context(), e, bbWindow{Start: part.win.Start, End: part.win.End}, nil)
+		sql := b.readSQLSamples(r.Context(), e, bbWindow{Start: part.win.Start, End: part.win.End}, nil, false)
 		if sql == nil || sql.Failed || sql.Report.Dropped > 0 || sql.Report.Corrupt > 0 || sql.Report.Torn > 0 || sql.Report.Newer || sql.Report.Locked || sql.Report.Limited {
 			in.PartialSQL = true
 		}

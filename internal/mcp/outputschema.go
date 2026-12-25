@@ -117,7 +117,8 @@ var stableTypes = map[string]map[string]any{
 		"first": jsonType("string", "null"), "last": jsonType("string", "null"), "lines": jsonType("array"), "groups": jsonType("array"), "processes": jsonType("array"),
 		"processStarts": jsonType("array"), "targetStates": jsonType("array"), "state": jsonType("object"), "truncated": jsonType("boolean"), "read": jsonType("object"), "note": jsonType("string"),
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
-		"sql": jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
+		"sql":    jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
+		"checks": jsonType("array"),  // BL-1330: only with the groups that have a SQL Server card
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),

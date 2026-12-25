@@ -4,6 +4,7 @@
  * long range is many ordinary reads; a part that was not read stays "not loaded", never "not recorded".
  */
 import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc, type SeriesTargetState } from './blackboxSeries';
+import { joinSqlCards } from './blackboxSqlChecks';
 import type { SeriesSql } from './blackboxSqlNames';
 import { parseStamp } from './tracing/pickerModel';
 import { wallToUtc } from './zoneStamp';
@@ -116,7 +117,8 @@ function joinSql(parts: SeriesSql[]): SeriesSql | undefined {
   return parts.reduce((a, b) => ({
     files: a.files + b.files, samples: a.samples + b.samples, missing: a.missing + b.missing, dropped: a.dropped + b.dropped, corrupt: a.corrupt + b.corrupt,
     torn: a.torn + b.torn, truncated: a.truncated + b.truncated, locked: a.locked || b.locked, unsupported: a.unsupported || b.unsupported,
-    limited: a.limited || b.limited, newer: a.newer || b.newer, failed: a.failed || b.failed
+    limited: a.limited || b.limited, newer: a.newer || b.newer, failed: a.failed || b.failed,
+    checks: joinSqlCards([a.checks, b.checks]), cpuPoints: a.cpuPoints || b.cpuPoints ? [...(a.cpuPoints ?? []), ...(b.cpuPoints ?? [])] : undefined
   }));
 }
 

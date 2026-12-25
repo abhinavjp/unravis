@@ -456,6 +456,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		Warning   string                        `json:"warning"`
 		Next      *struct{ Start, End string }  `json:"next"`
 		SQL       *bbSeriesSQL                  `json:"sql"`
+		Checks    []blackbox.SQLCheckDoor       `json:"checks"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -565,6 +566,18 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 	}
 	if d.SQL != nil {
 		if err := bbSQLTopAndDeadlocks(w, d.SQL); err != nil {
+			return err
+		}
+	}
+	if len(d.Checks) > 0 {
+		if err := writeLine(w, "\nSQL Server checks (the latest reading in the window; the figures and any fix script are in -o json):"); err != nil {
+			return err
+		}
+		rows := make([][]string, len(d.Checks))
+		for i, c := range d.Checks {
+			rows[i] = []string{c.Title, c.Tone, c.Say}
+		}
+		if err := clicore.WriteTable(w, []string{"CHECK", "TONE", "WHAT IT SAYS"}, rows); err != nil {
 			return err
 		}
 	}

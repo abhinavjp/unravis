@@ -60,9 +60,17 @@ func SQLHourOfName(name string) (time.Time, bool) {
 	return h.UTC(), true
 }
 
-// ValidSQLFileName says whether name is one of the SQL sample files, for downloads.
+// ValidSQLFileName says whether name is one of the SQL sample files, for downloads: the numbers, or the states of the checks
+// (SQLStateFileNameFor). The kept query text (bb-sqlq-...) is neither.
 func ValidSQLFileName(name string) bool {
-	_, ok := SQLHourOfName(name)
+	if _, ok := SQLHourOfName(name); ok {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, bbsql.StateSamplePrefix)
+	if !ok {
+		return false
+	}
+	_, ok = SQLHourOfName(bbsql.SamplePrefix + rest)
 	return ok
 }
 

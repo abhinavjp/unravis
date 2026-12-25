@@ -93,6 +93,9 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64, extras bool)
 	out := map[string][]byte{}
 	for h, b := range byHour {
 		out[blackbox.SQLFileNameFor(h)] = b.Bytes()
+		if extras {
+			out[blackbox.SQLStateFileNameFor(h)] = simSQLCheckStates(h)
+		}
 	}
 	return out
 }
@@ -134,6 +137,7 @@ func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy
 		return
 	}
 	faults := uint64(100)
+	simSQLChecks(put, t, c)
 	put(t, "mem", bbsql.Mem{ProcKb: 8 << 20, UtilPct: 97, CommitAvail: 1 << 20, PageFaults: &faults, SysTotalKb: 16 << 20, SysAvailKb: 1 << 20,
 		PfTotalKb: 20 << 20, PfAvailKb: 9 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
 	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000}})
@@ -146,4 +150,35 @@ func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy
 	sendQ, rate := uint64(5000), uint64(200)
 	health := uint8(2)
 	put(t, "agdetail", []bbsql.AGDetail{{DatabaseID: 5, Local: 1, Health: &health}, {DatabaseID: 5, SendQKb: &sendQ, SendRate: &rate, RedoQKb: &zero, RedoRate: &zero}})
+}
+
+// simSQLChecks writes what the five SQL Server cards read (BL-1330), at the recorder's own pace: the processor share every minute, the
+// jobs and damaged pages every 5 minutes, backups and consistency checks every hour. Query Store stays off here, as it is by default.
+func simSQLChecks(put func(time.Time, string, any), t time.Time, c float64) {
+	sqlPct, other := uint8(min(c*0.8, 95)), uint8(3)
+	idle := 100 - sqlPct - other
+	put(t, "cpusplit", bbsql.CPUSplit{SQLPct: sqlPct, OtherPct: &other, IdlePct: &idle})
+	if t.Minute()%5 == 0 {
+		put(t, "suspect", []bbsql.SuspectPages{})
+		put(t, "jobsrunning", []bbsql.JobRunning{{Job: "4d5e6f70", Seconds: 300}})
+		put(t, "jobfails", []bbsql.JobFailure{{Job: "0a1b2c3d", Status: 0, StartAgo: 7200, Duration: 40}})
+	}
+	if t.Minute() == 0 {
+		full, logOld, logNew, check := int64(9*60), int64(31*60), int64(12), int64(40)
+		put(t, "backups", []bbsql.Backup{{DatabaseID: 5, Model: 1, FullMin: &full, LogMin: &logNew}, {DatabaseID: 6, Model: 1, FullMin: &full, LogMin: &logOld}})
+		put(t, "checkdb", []bbsql.CheckDB{{DatabaseID: 5, AgeHours: &check}, {DatabaseID: 6, Never: 1}})
+	}
+}
+
+// simSQLCheckStates is the state file of one hour: every optional check runs.
+func simSQLCheckStates(hour time.Time) []byte {
+	rows := []bbsql.CheckState{}
+	for _, k := range bbsql.ExtraKinds() {
+		rows = append(rows, bbsql.CheckState{Check: k, State: bbsql.CheckOn})
+	}
+	doc, err := json.Marshal(bbsql.SampleDoc{V: 1, T: hour, Kind: bbsql.CheckStateKind, Rows: rows})
+	if err != nil {
+		return nil
+	}
+	return append(doc, '\n')
 }
