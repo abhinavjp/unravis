@@ -44,6 +44,13 @@ no `--post-required`, so it shadows GitHub and nothing requires its result. Cuto
 3. BL-1371, BL-1372, BL-1373: the private-repository blockers.
 4. BL-1375: move Home Stretch to another host (`docs/ci/SECOND-MACHINE.md` is the start). No paid host.
 
+## Disk pressure
+
+The agent reads the cleanup job's state file (`unravis-ci serve --storage-state`, by default
+`%LOCALAPPDATA%\Unravis\maint\storage-state.json`). A fresh file with `admitHeavy: false` holds new runs; a failed or
+ineffective cleanup is logged. A missing file or one older than 20 minutes is logged as stale and holds nothing, so only the
+agent's own 10 GB floor applies then.
+
 ## Monitoring gap
 
 Independent liveness belongs to the Factory work. The merged `factory-liveness.yml` is a GitHub workflow: free while the
