@@ -1688,7 +1688,7 @@ type fakeDoctorEnvWithInstances struct {
 func (f fakeDoctorEnvWithInstances) SQLInstances() ([]SQLInstance, error) { return f.instances, f.err }
 
 // BL-1350: a PC with the SQL recorder service installed but no SQL Server was reported "failing" (live, 25 Dec 2026).
-func TestDoctorSQLPortNeedsASQLServer(t *testing.T) {
+func TestBL1350DoctorSQLPortNeedsASQLServer(t *testing.T) {
 	now := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
 		name      string
