@@ -219,7 +219,8 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   job ended (`packet.mjs retry`). Residual: machine steps keep their bounded retry after an unexplained stop, and a worker killed by
   hand without a packet stop, while its supervisor lives on, is recorded as an ordinary failure (retried only up to `maxAttempts`, 1 for AI).
 - **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
-  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). The Factory dashboard is
+  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). When that task is disabled or
+  missing, the watchdog runs the installed `auto-redeploy.ps1` itself and leaves the task's setting alone. The Factory dashboard is
   restarted through `Unravis-FactoryDashboard` (`Start-Dashboard.ps1 -Install`) and must answer `/api/version`, so an older process left on
   the port counts as down; the Home Stretch app is reported only. Every packet step that starts a command or AI worker also
   waits for `storage-capacity`, without using attempts, while a fresh storage state says heavy work is not admitted. A step's `requires` holds it, without using attempts, while a dependency is down.

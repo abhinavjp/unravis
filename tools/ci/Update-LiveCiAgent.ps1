@@ -2,7 +2,7 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits, else 'swap'. $repo must be checked out at $to.
@@ -41,6 +41,17 @@ function Test-LockHeld($lockFile) {
   if (-not [int]::TryParse(([string](Get-Content -LiteralPath $lockFile -TotalCount 1 -ErrorAction SilentlyContinue)).Trim(), [ref]$holder)) { return $true }
   return [bool](Get-Process -Id $holder -ErrorAction SilentlyContinue | Where-Object { $_.ProcessName -match '^(powershell|pwsh)$' })
 }
+# Whether a command exits 0 within the limit. 'docker info' on a stuck engine never returns, and the agent check comes after it.
+function Test-Answers($exe, $arguments, [int]$seconds) {
+  try {
+    $info = New-Object System.Diagnostics.ProcessStartInfo -Property @{ FileName = $exe; Arguments = $arguments; UseShellExecute = $false; CreateNoWindow = $true; RedirectStandardOutput = $true; RedirectStandardError = $true }
+    $p = [System.Diagnostics.Process]::Start($info)
+    $null = $p.StandardOutput.ReadToEndAsync(); $null = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($seconds * 1000)) { $p.Kill(); return $false }
+    return $p.ExitCode -eq 0
+  } catch { return $false }
+}
+if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
 if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
 if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
 if ($PlanSrc) { Get-AgentPlan $PlanSrc $PlanFrom $PlanTo; exit 0 }
@@ -61,8 +72,7 @@ if (Test-LockHeld $lock) { exit 0 }
 Set-Content $lock "$PID"
 try {
   # Docker Desktop must stay up (Runner Hub and the Linux leg share it)
-  & docker info 2>$null | Out-Null
-  if ($LASTEXITCODE -ne 0 -and -not (Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue)) {
+  if (-not (Test-Answers 'docker' 'info' $ProbeSeconds) -and -not (Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue)) {
     Log 'Docker Desktop not running: starting it'
     # hidden-windows: allow Docker Desktop is a windowed app, not a console
     Start-Process 'C:\Program Files\Docker\Docker\Docker Desktop.exe'
