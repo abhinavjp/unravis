@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "e1c514db2c997b018d3b092ac8d21f08b9b3aec39cf6741e81264f8098c4a05f",
-  "builtTreeHash": "546c0de89e88389c44941187443272c939860230d7793875bfb502bcb39b076d",
-  "generatedAt": "2026-12-24T22:35:10.917Z",
+  "builtTreeHash": "5d3416252baf7ab87c199da000d9ed1af9285257480d26b471d864295f0fce7b",
+  "generatedAt": "2026-12-25T02:44:32.885Z",
   "gate": {
     "states": 11029,
     "pass": 11029,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 120,
-    "verdictsStructural": 10909,
+    "verdictsMatches": 1018,
+    "verdictsStructural": 10011,
     "verdictsTotal": 11029,
     "reviewScopeApproved": true
   },
@@ -132,10 +132,10 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/gate1396-out/status13",
+  "reportDir": "../fid-status2",
   "packets": {
-    "count": 15,
+    "count": 16,
     "withHubJob": 5,
-    "withLapse": 10
+    "withLapse": 11
   }
 }
