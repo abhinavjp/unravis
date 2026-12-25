@@ -152,6 +152,13 @@ desktop_test_command() {
 }
 
 # low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
+# golangci-lint waits for another run of itself, and that wait has no end of its own: one hung run would hold every later push check for ever.
+lint_capped() {
+  if [ "$(type -t "$1")" = function ]; then "$@"; return; fi
+  local rc=0; low timeout -k 10s "${PREPUSH_LINT_LIMIT:-45m}" "$@" || rc=$?
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "golangci-lint did not finish within ${PREPUSH_LINT_LIMIT:-45m}: it may have waited for another golangci-lint that hangs. This is a failure, not a pass." >&2; fi
+  return "$rc"
+}
 low() { if [ "$(type -t "$1")" = function ]; then "$@"; else nice -n 5 "$@"; fi; }
 
 # heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1250), so several pre-push runs on
@@ -335,7 +342,7 @@ if [ "$go_on" = "true" ]; then
   elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux low "$gl" run --allow-serial-runners --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    GOOS=linux lint_capped "$gl" run --allow-serial-runners --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"

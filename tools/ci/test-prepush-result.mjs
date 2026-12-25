@@ -424,3 +424,13 @@ describe('Prepush results', { concurrency: 6 }, () => {
     }
   });
 });
+
+test('a lint run that hangs, for example behind another one, ends as a failure; a finding and a pass keep their own result', () => {
+  const script = fs.readFileSync(path.join(source, 'tools/ci/prepush.sh'), 'utf8').replace(/\r\n/gu, '\n');
+  assert.match(script, /^ {4}GOOS=linux lint_capped "\$gl" run --allow-serial-runners /mu);
+  const functions = [/^lint_capped\(\) \{\n[\s\S]*?\n\}$/mu, /^low\(\) .*$/mu].map((re) => re.exec(script)[0]).join('\n');
+  const r = spawnSync(bash, ['-c', `${functions}\nlint_capped sleep 60; echo "hung $?"; lint_capped false; echo "finding $?"; lint_capped true; echo "ok $?"`],
+    { env: { ...process.env, PREPUSH_LINT_LIMIT: '2s' }, encoding: 'utf8', timeout: HANG_LIMIT_MS, windowsHide: true });
+  assert.equal(r.stdout.replace(/\r/gu, ''), 'hung 124\nfinding 1\nok 0\n');
+  assert.match(r.stderr, /This is a failure, not a pass/u);
+});
