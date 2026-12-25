@@ -182,8 +182,8 @@ func (g *redisGroup) dataFiles(c *bbredis.Client, now time.Time, out *RedisGroup
 	}
 	hasAofDir := false
 	err := listNoFollow(dir, func(e fs.DirEntry) {
-		switch name := e.Name(); {
-		case name == rdb || name == aofFile:
+		switch name := e.Name(); name {
+		case rdb, aofFile: // a name from the listing is never empty, so an unset one matches nothing
 			if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
 				kind := "rdb"
 				if name == aofFile {
@@ -191,7 +191,7 @@ func (g *redisGroup) dataFiles(c *bbredis.Client, now time.Time, out *RedisGroup
 				}
 				add(kind, info.Size(), info.ModTime())
 			}
-		case name == aofDir:
+		case aofDir:
 			hasAofDir = e.Type() == fs.ModeDir
 		}
 	})
