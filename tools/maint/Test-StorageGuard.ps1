@@ -123,6 +123,8 @@ try {
     New-Run "$s\n" 1
     $state = Invoke-Guard slow -FreeD 60 -Extra '-BudgetSeconds', '0'
     Check 'overrunning cleanup still writes readings and deletes nothing unproven' ($state.drives.D.level -eq 'critical' -and (Test-Path "$s\g\shots\p.png"))
+    $state = Invoke-Guard slow -FreeD 60 -Extra '-BudgetSeconds', '0', '-ClaudeScratch', "$root\pads\claude"
+    Check 'a step cut off by the time budget is recorded' ($state.cleanup.cutOff -like 'scratchpads*')
     $written = (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc
     $null = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
     Check 'dry run deletes nothing and writes no state' ((Test-Path "$s\g\shots\p.png") -and (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc -eq $written)

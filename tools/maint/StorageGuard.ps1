@@ -305,9 +305,14 @@ try {
         $deadline = $startedAt.AddSeconds($BudgetSeconds)
         $cacheAge = @{ ok = 24; warn = 6; critical = 2 }[$worst]
         $failure = $null
-        foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $tally $deadline }, { Remove-ScratchpadShots $tally $deadline }) {
+        # Scratchpads go first with their own slice, so the other two steps can never use up their time (they once took it all).
+        $slice = $startedAt.AddSeconds([Math]::Min(60, $BudgetSeconds))
+        try { Remove-ScratchpadShots $tally $slice } catch { $failure = $_.Exception.Message }
+        $cutOff = @(if ($ClaudeScratch -and [DateTime]::UtcNow -gt $slice) { 'scratchpads' })
+        foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $tally $deadline }) {
             try { & $step } catch { $failure = $_.Exception.Message }
         }
+        if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
         $after = Get-Drives
         $freed = [long]($tally.freed.Values | Measure-Object -Sum).Sum
         $still = @($after.Keys | Where-Object { (Get-DriveState $_ $after[$_] $history).level -ne 'ok' })
@@ -321,7 +326,7 @@ try {
         $cleanup = [ordered]@{
             startedAt = $startedAt.ToString('o'); endedAt = [DateTime]::UtcNow.ToString('o'); ok = $result -ne 'failed'
             reclaimedBytes = $freed; error = $(if ($failure) { $failure } else { $tally.lastError }); ineffectiveRuns = $streak
-            result = $result; level = $worst; freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
+            result = $result; level = $worst; cutOff = ($cutOff -join ', '); freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
         }
         foreach ($name in $after.Keys) { $states[$name] = Get-DriveState $name $after[$name] $history }
         # Worktrees, temp folders and caches belong to the two existing cleaners: ask them early, at most hourly.
