@@ -249,7 +249,9 @@ export async function followDevelop({ state, act, run = exec, now, save = () => 
   if (!act || !machine || newest.attempt !== 1 || e.asked >= RERUNS) return []; // The attempt number is GitHub's own proof that a re-run started.
   if (json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility !== 'PUBLIC') return [];
   e.asked += 1; save(); // Counted first, so a pass stopped in between cannot ask without end.
-  return (await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code === 0 ? [`re-ran the develop checks of ${e.sha.slice(0, 9)}: ${e.causes[0]}`] : [];
+  if ((await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code !== 0) return [];
+  e.now = 'running'; // GitHub took it, and the hourly report is written in this same pass; the next pass looks again.
+  return [`re-ran the develop checks of ${e.sha.slice(0, 9)}: ${e.causes[0]}`];
 }
 const developLine = (e) => {
   const next = e.now === 'running' ? 'It is running again now.' : e.now === 'unread' ? 'It ran again, and that result could not be read yet.' : e.why === 'fix' ? 'It needs a fix.' : e.why === 'stopped' ? 'Somebody or something stopped it, so it is not re-run by itself.'

@@ -266,6 +266,7 @@ const redLine = (dir, now) => followLines(dir, now).map(([, text]) => text).find
 test('develop: a run a time limit ended is re-run once, and a second red is reported, never re-run again', async () => {
   const dir = factory(); const g = full();
   assert.match((await go(dir, g)).done[0], /re-ran the develop checks of b{9}: linux-lint: The job has exceeded/u);
+  assert.match(redLine(dir, NOW + MIN), /running again now\.$/u, 'the report written in the same pass');
   g.develop = develop({ status: 'in_progress', conclusion: '', attempt: 2 }); await go(dir, g, NOW + 10 * MIN);
   assert.match(redLine(dir, NOW + 11 * MIN), /running again now\.$/u); assert.doesNotMatch(redLine(dir, NOW + 11 * MIN), /not started/u);
   g.develop = develop({ attempt: 2 }); g.attempt = 2;
