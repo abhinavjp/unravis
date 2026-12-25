@@ -198,6 +198,9 @@ process.exitCode = Number(code);
   const childAlive = () => { try { process.kill(childPid, 0); return true } catch { return false } }
   for (let i = 0; i < 50 && childAlive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
   assert.equal(childAlive(), false, 'the child of a stopped command is stopped too')
+  const stuck = run(['--jobs', '1', '--limit', '2', '--retry-failed'], { ...process.env, LOCAL_CI_RUNNER: 'true' })
+  assert.equal(stuck.status, 1, stuck.stdout)
+  assert.doesNotMatch(stuck.stdout, /\[retry\]/, 'a command stopped at the limit is not run again')
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--limit', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)

@@ -78,7 +78,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       child.on('close', (code, signal) => {
         clearTimeout(timer)
         if (timedOut) chunks.push(Buffer.from(`\nrun-tool-tests: stopped after ${limitSecs} s, the limit for one command: it hung, or it is too slow for this job.\n`))
-        resolve({ ...entry, code: timedOut ? 1 : code, signal, seconds: (performance.now() - start) / 1000 })
+        resolve({ ...entry, timedOut, code: timedOut ? 1 : code, signal, seconds: (performance.now() - start) / 1000 })
       })
     })
     results.push(result)
@@ -103,7 +103,8 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   // up to two more goes, alone and after the pool is idle; a real failure fails every time. GitHub's runner is not shared: no second chance.
   const flaky = []
   if (retry) {
-    for (const first of results.filter(result => result.code !== 0)) {
+    // A command stopped at the limit is not a busy-PC flake: two more waits of that length would use up the job.
+    for (const first of results.filter(result => result.code !== 0 && !result.timedOut)) {
       results.splice(results.indexOf(first), 1)
       for (let attempt = 1; attempt <= 2; attempt++) {
         print(`[retry] ${first.command} failed (exit ${results.at(-1)?.command === first.command ? results.at(-1).code : first.code}); running it once more, alone (retry ${attempt} of 2)\n`)
@@ -131,8 +132,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     let list = path.join(root, 'tools/ci/tool-tests.txt')
     let quiet = false
     let nice = false
-    // On GitHub the slowest command takes about 70 s and the job ends at 300 s. On the local runner a busy PC makes tests slow: no limit.
-    let limitSecs = process.env.GITHUB_ACTIONS === 'true' && process.env.LOCAL_CI_RUNNER !== 'true' ? 150 : 0
+    // On GitHub the slowest command takes about 70 s and the job ends at 300 s. On the local runner a busy PC makes tests slow
+    // (slowest measured: 294 s), but with no limit one hang used up the whole 45 minute job and the log never named it.
+    let limitSecs = process.env.GITHUB_ACTIONS === 'true' && process.env.LOCAL_CI_RUNNER !== 'true' ? 150 : 900
     let memoFile = null
     let retry = process.env.LOCAL_CI_RUNNER === 'true'
     for (let i = 2; i < process.argv.length; i++) {
