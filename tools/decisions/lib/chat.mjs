@@ -1,9 +1,10 @@
 import { nonempty } from '../../factory/lib/cli-util.mjs';
-import { makeAnswers, orderedQuestions } from './answers.mjs';
+import { makeAnswers, orderedQuestions, pickedIn } from './answers.mjs';
+import { applies } from './round.mjs';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
-const pointLine = (label, list, mark) => (list ?? []).slice(0, 1).map((text) => `${mark} ${label}: ${text}`);
+const pointLine = (label, list, mark) => (list ?? []).map((text) => `${mark} ${label}: ${text}`);
 
 function choiceLines(q) {
   return q.choices.flatMap((c, i) => {
@@ -12,28 +13,52 @@ function choiceLines(q) {
   });
 }
 
+// The letters of a bulk question's "all" and "except" options.
+const bulkLetter = (q, kind) => LETTERS[q.choices.findIndex((c) => c.bulk === kind)];
+
 function replyHint(q, n) {
   const first = q.items?.[0]?.id ?? 'item';
   if (q.kind === 'multi') return `Q${n}=A,C (one or more letters)`;
   if (q.kind === 'perItem') return `Q${n}=${first}:A, ${q.items[1]?.id ?? 'item2'}:B (a letter for every item)`;
-  if (q.kind === 'bulk') return `Q${n}=A, or Q${n}=A except ${first} (items listed below need discussion)`;
+  if (q.kind === 'bulk') {
+    const all = `Q${n}=${bulkLetter(q, 'all') ?? 'A'}`, except = bulkLetter(q, 'except');
+    return except ? `${all}, or Q${n}=${except} except ${first} (each item named after "except" is not approved)` : all;
+  }
   return `Q${n}=A`;
 }
 
-function questionText(q, n) {
-  const lines = [`Q${n} [${q.id}] ${q.title}`, ...(q.example ? [`   ${q.example}`] : [])];
+// "Q2=A": a real answer to this question, for the example at the end.
+function sampleReply(q, n) {
+  const except = q.kind === 'bulk' && bulkLetter(q, 'except');
+  if (except) return `Q${n}=${except} except ${q.items[0].id}`;
+  if (q.kind === 'perItem') return `Q${n}=${q.items.map((it) => `${it.id}:A`).join(', ')}`;
+  return `Q${n}=A`;
+}
+
+function questionText(q, n, numbers) {
+  const lines = [`Q${n} [${q.id}] ${q.title}`, ...[q.context, q.example].filter(Boolean).map((text) => `   ${text}`)];
+  if (q.showIf) lines.push(`   Only if you pick ${q.showIf.choices.map((id) => numbers.get(q.showIf.question).letter(id)).join(' or ')} in Q${numbers.get(q.showIf.question).n}.`);
   lines.push(...choiceLines(q));
   if (q.items && q.kind !== 'single') lines.push('   Items: ' + q.items.map((it) => `${it.id} (${it.label})`).join('; '));
   lines.push(`   Recommendation: ${q.recommendation}`, `   Reply: ${replyHint(q, n)}`);
   if (q.allowCustom !== false) lines.push(`   Or: Q${n}=custom: your own answer`);
   if (q.allowNotSure !== false) lines.push(`   Or: Q${n}=notsure (I want more explanation)`);
+  if (q.allowLater !== false) lines.push(`   Or: Q${n}=later (${q.later ?? 'nothing is approved; it stays open'})`);
   return lines.join('\n');
 }
 
 export function chatText(round) {
   const out = [`${round.title} (${round.item ?? 'no item'} ${round.roundId ?? ''} revision ${round.revision ?? '?'})`, ''];
-  orderedQuestions(round).forEach((q, i) => out.push(questionText(q, i + 1), ''));
-  out.push('Reply in one message, for example:', '  Q1=B; Q2=A,C; Q3=custom: free text; Q4=notsure; note Q1: why',
+  const questions = orderedQuestions(round);
+  const numbers = new Map(questions.map((q, i) => [q.id, { n: i + 1, letter: (id) => LETTERS[q.choices.findIndex((c) => c.id === id)] }]));
+  questions.forEach((q, i) => out.push(questionText(q, i + 1, numbers), ''));
+  // The example is made from this round's own unconditional questions, so every part of it can be read back.
+  const readable = (reply) => !parseChat(round, reply).problems.length;
+  const sample = questions.map((q, i) => ({ q, n: i + 1 })).filter(({ q }) => !q.showIf).slice(0, 4).map(({ q, n }, i) => {
+    const plain = [sampleReply(q, n), `Q${n}=notsure`, `Q${n}=later`];
+    return [...(i === 2 ? [`Q${n}=custom: free text`] : i === 3 ? [`Q${n}=notsure`] : []), ...plain].find(readable);
+  }).filter(Boolean);
+  out.push('Reply in one message, for example:', `  ${[...sample, 'note Q1: why'].join('; ')}`,
     'Anything I cannot read stays NOT ANSWERED (not approved). Unanswered questions are never treated as yes.');
   return out.join('\n');
 }
@@ -105,6 +130,10 @@ function parseValue(q, value) {
     if (q.allowNotSure === false) throw new Error('"not sure" is not allowed here');
     return { status: 'not-sure' };
   }
+  if (/^(decide\s+)?later$/iu.test(value)) {
+    if (q.allowLater === false) throw new Error('"later" is not allowed here');
+    return { status: 'later' };
+  }
   return q.kind === 'perItem' ? parsePerItem(q, value) : parseChoice(q, value);
 }
 
@@ -135,6 +164,9 @@ export function parseChat(round, text) {
     } catch (error) {
       problems.push(`${q.id}: ${error.message}; left unanswered`);
     }
+  }
+  for (const q of questions) {
+    if (given.has(q.id) && !applies(round, q, pickedIn(fields))) problems.push(`${q.id}: not needed after your answer to ${q.showIf.question}; ignored`);
   }
   return { answers: makeAnswers(round, fields), problems };
 }

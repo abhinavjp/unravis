@@ -17,6 +17,17 @@ const unsafeHtml = /<\s*(?:iframe|object|embed|base|meta|link)\b|\bon[a-z]+\s*=|
 export const questionIds = (q) => q.kind === 'bulk' || q.kind === 'perItem'
   ? q.items.map((it) => it.id) : q.ids;
 
+// The earlier questions a question rests on: its condition (showIf) and the answers it was worked out from (dependsOn).
+export const restsOn = (q) => [...(q.showIf ? [q.showIf.question] : []), ...(q.dependsOn ?? [])];
+
+// Is the question asked at all? showIf wants the earlier question answered with one of the listed choices.
+// picked(questionId) returns the chosen ids of an answered question, and [] for anything else.
+export function applies(round, q, picked) {
+  if (!q.showIf) return true;
+  const parent = round.questions.find((p) => p.id === q.showIf.question);
+  return Boolean(parent) && applies(round, parent, picked) && picked(parent.id).some((id) => q.showIf.choices.includes(id));
+}
+
 export function validateRound(round) {
   const problems = [], warnings = [];
   const add = (path, message) => problems.push({ path, message });
@@ -81,6 +92,7 @@ export function validateRound(round) {
       title: nonempty, recommendation: nonempty, choices: (v) => Array.isArray(v) && v.length > 0 }, {
       ids, visual: isString, example: isString, why: isString, explain: isString, details: isString, because: nonempty,
       compare: Array.isArray, items: Array.isArray, widgets: Array.isArray, allowCustom: isBoolean, allowNotSure: isBoolean,
+      allowLater: isBoolean, later: isString, context: isString, basis: isObject, showIf: isObject, dependsOn: ids,
     })) return;
     if (round.origin === 'claude-asks') {
       check(nonempty(q.because), `${path}.because`, 'is required for claude-asks');
@@ -98,14 +110,17 @@ export function validateRound(round) {
     list(q.choices, `${path}.choices`, (c, cPath) => fields(c, cPath, { id: nonempty, label: nonempty }, {
       means: isString, out: isOutput, outById: (v) => isObject(v) && Object.values(v).every(isOutput),
       recommended: isBoolean, exclusive: isBoolean, cost: isString, ratings: (v) => isList(v, (r) => tuple(r, isNumber)),
-      pros: strings, cons: strings, then: isString, bulk: (v) => ['all', 'except', 'none'].includes(v),
+      pros: strings, cons: strings, then: isString, bulk: (v) => ['all', 'except', 'none'].includes(v), image: isObject,
     }));
+    list(q.choices, `${path}.choices`, (c, cPath) => { if (isObject(c?.image)) widget({ type: 'image', ...c.image }, `${cPath}.image`); });
     unique(q.items, `${path}.items`, 'item');
     list(q.items, `${path}.items`, (it, itPath) => {
       if (!fields(it, itPath, { id: nonempty, label: nonempty }, { text: isString, thumb: isString, compare: Array.isArray })) return;
       image(it.thumb, `${itPath}.thumb`);
       list(it.compare, `${itPath}.compare`, compare);
     });
+    if (isObject(q.basis)) fields(q.basis, `${path}.basis`, { checked: (v) => strings(v) && v.length > 0 }, { unsure: strings });
+    if (isObject(q.showIf)) fields(q.showIf, `${path}.showIf`, { question: nonempty, choices: (v) => ids(v) && v.length > 0 });
     list(q.compare, `${path}.compare`, compare);
     list(q.widgets, `${path}.widgets`, widget);
   }
@@ -168,6 +183,21 @@ export function validateRound(round) {
   });
   list(round.questions, '$.questions', (q, path) => {
     if (nonempty(q?.id)) check(assigned.has(q.id), `${path}.id`, `question ${q.id} is in no round`);
+  });
+  // An answer can only rest on a question that comes before it, so no chain can loop.
+  const order = (Array.isArray(round.rounds) ? round.rounds : []).flatMap((r) => (Array.isArray(r?.questionIds) ? r.questionIds : []));
+  list(round.questions, '$.questions', (q, path) => {
+    if (!isObject(q)) return;
+    const before = (id) => order.includes(id) && order.indexOf(id) < order.indexOf(q.id);
+    list(q.dependsOn, `${path}.dependsOn`, (id, idPath) => check(before(id), idPath, `must be an earlier question: ${String(id)}`));
+    if (isObject(q.showIf)) {
+      const parent = round.questions.find((p) => p?.id === q.showIf.question);
+      check(before(q.showIf.question), `${path}.showIf.question`, `must be an earlier question: ${String(q.showIf.question)}`);
+      check(parent?.kind !== 'perItem', `${path}.showIf.question`, 'cannot be a perItem question');
+      list(q.showIf.choices, `${path}.showIf.choices`, (id, idPath) => check(parent?.choices?.some?.((c) => c?.id === id), idPath, `unknown choice: ${String(id)}`));
+    }
+    if (!nonempty(q.context) && !nonempty(q.example)) warnings.push({ path, message: 'say why it matters here (context) or give an example' });
+    if (!isObject(q.basis)) warnings.push({ path: `${path}.basis`, message: 'say what was checked, so the person can see how the pick was made' });
   });
   list(round.deps, '$.deps', (d, path) => {
     if (!fields(d, path, { ids, note: isString })) return;
