@@ -5742,7 +5742,7 @@
     ]
    },
    {
-    "id": "BL-1383",
+    "id": "BL-1386",
     "title": "Count MongoDB slow operations",
     "owner": "Blackbox collectors",
     "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSEWKEbydeEvgaxBXB9JD9G",
