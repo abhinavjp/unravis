@@ -1,1 +1,1 @@
-{"workers":6,"capture":["blackbox-status","blackbox-doctor-journey"]}
+{"workers":6,"capture":["blackbox-status"]}
