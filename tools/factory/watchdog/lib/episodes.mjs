@@ -92,6 +92,7 @@ async function removeAbandoned(lock) {
   } catch (error) {
     if (error.code !== 'EEXIST') throw error;
     // Left by a process that died in these few milliseconds: cleared for the next try, not used by this one.
+    // Clearing it can itself race, but only when a takeover was cut off and several processes then arrive in the same instant.
     const info = fs.lstatSync(guard, { throwIfNoEntry: false });
     if (info?.isFile() && Date.now() - info.mtimeMs > STALE_TAKEOVER) fs.rmSync(guard, { force: true });
     return false;
