@@ -192,6 +192,16 @@ func TestContainerSQLRecording(t *testing.T) {
 		`IF SUSER_ID('` + login.User + `') IS NOT NULL DROP LOGIN ` + login.User,
 		`CREATE LOGIN ` + login.User + ` WITH PASSWORD='` + login.Password + `'`,
 		grant,
+		// The SQL Agent checks need the jobs grant, written for the service account: run it for the verify login.
+		strings.ReplaceAll(blackbox.SQLJobsGrant, `NT SERVICE\UnravisBlackboxSql`, login.User) + "\nUSE master;",
+		// One job that fails and one still running, so both checks have something to say.
+		`USE msdb; EXEC sp_add_job @job_name=N'verify_fails'; EXEC sp_add_jobstep @job_name=N'verify_fails', @step_name=N's', @command=N'RAISERROR(''x'',16,1)';
+		EXEC sp_add_jobserver @job_name=N'verify_fails'; EXEC sp_add_job @job_name=N'verify_long';
+		EXEC sp_add_jobstep @job_name=N'verify_long', @step_name=N's', @command=N'WAITFOR DELAY ''00:20:00''';
+		EXEC sp_add_jobserver @job_name=N'verify_long'; EXEC sp_start_job N'verify_fails'; EXEC sp_start_job N'verify_long'; USE master;`,
+		// Query Store is off unless switched on: the database keeps one and the recorder has a user in it (the product's grant).
+		"ALTER DATABASE verifydb SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL)",
+		strings.ReplaceAll(strings.ReplaceAll(blackbox.SQLQueryStoreGrant, `NT SERVICE\UnravisBlackboxSql`, login.User), "[your database]", "verifydb") + "\nUSE master;",
 	} {
 		if _, err := admin.ExecContext(ctx, s); err != nil {
 			t.Fatalf("setup: %v", err)
@@ -209,6 +219,7 @@ func TestContainerSQLRecording(t *testing.T) {
 	}
 	run := bbsql.NewRunner(sqlDir, bbsql.ConnConfig{Server: "localhost", Port: portN, Login: login, TrustServerCertificate: true})
 	run.EnabledExtras = bbsql.ExtraKinds()
+	run.QueryStore = true
 	run.QueryTextMaxChars = 200
 	var mu sync.Mutex
 	seen := map[string]bool{}
@@ -271,7 +282,7 @@ func TestContainerSQLRecording(t *testing.T) {
 		}
 		_ = f.Close()
 	}
-	for _, kind := range append([]string{"requests", "waits", "schedulers", "semaphores", "tempdb", "filestats", "ag", "qtext"}, bbsql.ExtraKinds()...) {
+	for _, kind := range append([]string{"requests", "waits", "schedulers", "semaphores", "tempdb", "filestats", "ag", "qtext", "querystore"}, bbsql.ExtraKinds()...) {
 		if k := rep.Kinds[kind]; k == nil {
 			rep.Missing = append(rep.Missing, kind)
 		} else if k.Rows == 0 {
