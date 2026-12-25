@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "445b4e67eb994d74b21dd8dd3a00f3d6",
   "host": "9f484c6ac779",
   "pid": 93804,
   "requester": "rc-cadence",
   "started": "2026-12-25T19:42:39.7244939Z",
-  "heartbeat": "2026-12-25T19:43:11.0360533Z",
+  "heartbeat": "2026-12-25T19:45:53.8557002Z",
   "channel": "rc",
   "version": "0.1.0-rc.106",
-  "stage": "Preflight",
+  "stage": "idle",
   "commit": "60a68217e5157758a384cdecbbb87f580e62a493",
-  "holdMerges": true,
+  "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "reason": "Scope marker check failed for rc.106 (exit 1): S3 BL-1350: \"No SQL Server is installed on this PC\" is not in the built artifact S3 BL-1353: \"deleting old recordings would not free enough\" is not in the built artifact rc.106 scope check FAILED: 2 problem(s) Fix rc-scope.json markers to text the app really shows, or build the item; never remove a marker to hide a missing feature.",
-    "at": "2026-12-25T15:33:16.4533021Z",
-    "outcome": "stopped",
+    "requester": "rc-cadence",
     "version": "0.1.0-rc.106",
-    "requester": "rc-cadence"
+    "at": "2026-12-25T19:45:53.3815314Z",
+    "outcome": "stopped",
+    "reason": "Scope marker check failed for rc.106 (exit 1): S3 BL-1350: \"No SQL Server is installed on this PC\" is not in the built artifact S3 BL-1353: \"deleting old recordings would not free enough\" is not in the built artifact rc.106 scope check FAILED: 2 problem(s) Fix rc-scope.json markers to text the app really shows, or build the item; never remove a marker to hide a missing feature."
   }
 }
