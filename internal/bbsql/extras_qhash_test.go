@@ -3,7 +3,10 @@ package bbsql
 import (
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -1010,5 +1013,52 @@ func TestXQSplitFallbackIsTodaysListBL1004(t *testing.T) {
 		if strings.Count(stmtQHash, frag) < 1 {
 			t.Errorf("split list lacks %q (25 places by total CPU, 5-minute floor, per minute)", frag)
 		}
+	}
+}
+
+// xqUpdateDoc rewrites the statement block of docs/blackbox/BL-816-footprint.md from the constants (go test -run
+// TestXQStatementsInFootprintDocBL1004 -update); without it the test only compares.
+var xqUpdateDoc = flag.Bool("update", false, "rewrite the bb:qhash statement block of docs/blackbox/BL-816-footprint.md")
+
+const (
+	xqDocPath  = "../../docs/blackbox/BL-816-footprint.md"
+	xqDocBegin = "<!-- bb:qhash statements: begin -->\n"
+	xqDocEnd   = "<!-- bb:qhash statements: end -->"
+)
+
+// xqDocBlock is what the footprint note must hold between its two markers: both full statement texts, so the owner can run exactly
+// them in the UK-01 read-only checks without assembling them from constants.
+func xqDocBlock() string {
+	return "\n#### Split list, sent now (`stmtQHash`)\n\n```sql\n" + stmtQHash + "\n```\n\n" +
+		"#### Fallback, today's list (`stmtQHashTotalCPU`)\n\n```sql\n" + stmtQHashTotalCPU + "\n```\n\n"
+}
+
+// TestXQStatementsInFootprintDocBL1004 pins the two bb:qhash statement texts written in docs/blackbox/BL-816-footprint.md to the
+// constants of extras_qhash.go (review finding of P-04: the owner must be able to copy the exact text the recorder sends).
+func TestXQStatementsInFootprintDocBL1004(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Clean(xqDocPath))
+	if err != nil {
+		t.Fatalf("read the footprint note: %v", err)
+	}
+	doc := strings.ReplaceAll(string(raw), "\r\n", "\n") // a Windows checkout may hold CRLF
+	head, rest, ok := strings.Cut(doc, xqDocBegin)
+	if !ok {
+		t.Fatalf("%s lacks the marker %q", xqDocPath, xqDocBegin)
+	}
+	block, tail, ok := strings.Cut(rest, xqDocEnd)
+	if !ok {
+		t.Fatalf("%s lacks the marker %q", xqDocPath, xqDocEnd)
+	}
+	want := xqDocBlock()
+	if *xqUpdateDoc {
+		if block != want {
+			if err := os.WriteFile(filepath.Clean(xqDocPath), []byte(head+xqDocBegin+want+xqDocEnd+tail), 0o600); err != nil { //nolint:gosec // G703: a fixed repository path, written only under -update
+				t.Fatalf("write the footprint note: %v", err)
+			}
+		}
+		return
+	}
+	if block != want {
+		t.Errorf("the statement block of %s differs from stmtQHash and stmtQHashTotalCPU; run go test ./internal/bbsql -run TestXQStatementsInFootprintDocBL1004 -update and read the diff", xqDocPath)
 	}
 }

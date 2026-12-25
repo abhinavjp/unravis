@@ -97,3 +97,11 @@ Fallback mechanism chosen: one constant. `stmtQHash = qhashSelect + qhashOrderSp
 Built: extras_qhash.go (shared SELECT part, split order, fallback constant, Known-limits comment), two new tests in extras_qhash_test.go, the bb:qhash load note in cost_budget_test.go, BL-816-footprint.md section, BL-810-822-footprint.md measure item 2, security record "Addendum: BL-816 order" (written by the builder; independent review pending; verdict line unchanged), BACKLOG BL-1004 line.
 
 Not measured: the statement has not run on a real SQL Server (cost and parse): not measured; measured in the UK-01 read-only checks before use (decision D-3 A).
+
+## P-04 review findings (2026-12-25)
+
+- The fallback is a code change, not a runtime switch: the exact sentence ("If the UK-01 measurement shows a real cost, the statement is switched back to today's list (a one-line change and a new release candidate), without asking the owner again; Deep is not turned on with the split list until the measurement passes.") is now in spec REQ-025, plan D-5 note, the packet, the security addendum's Cost paragraph, `BL-810-822-footprint.md` item 2, `BL-816-footprint.md` and the `extras_qhash.go` header and `stmtQHash` comments. No runtime switch was built.
+- The real-cost thresholds in `BL-810-822-footprint.md` item 2 are labelled as set by the builder (the owner may change them); the 1 s elapsed limit applies only while the fallback's median stays under 1 s.
+- The 5-minute floor is attributed to the round 4 decision page details, not to the approved page line (spec, plan, packet).
+- Both full statement texts are in `docs/blackbox/BL-816-footprint.md` between two markers, written by `go test ./internal/bbsql -run TestXQStatementsInFootprintDocBL1004 -update` and pinned by the same test (it failed before the block was written).
+- Addendum wording: a window sort plus the top-N sort, not "one sort". Stale "top 50 by cumulative CPU" comments in `extras_qhash.go` reworded to the split list.

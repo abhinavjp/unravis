@@ -27,17 +27,20 @@
 //     least 5 minutes so a brand-new plan is not overrated, summed over the pair). Pairs that tie exactly on
 //     cumulative CPU at place 25 all stay in the first part (RANK). A plan cached long ago that only now
 //     becomes busy is diluted by its age and can still be missed for a while; a new pair needs one more cycle
-//     to get a baseline. Rows also carry the cumulative totals (BL-816). The cost of the extra sort that the
-//     split needs is not measured; it is measured in the UK-01 read-only checks before use (decision D-3 A),
-//     and if it shows a real cost the statement falls back to stmtQHashTotalCPU (see stmtQHash).
+//     to get a baseline. Rows also carry the cumulative totals (BL-816). The cost of the extra window sort that
+//     the split needs is not measured; it is measured in the UK-01 read-only checks before use (decision D-3 A).
+//     The fallback is a code change, not a runtime switch: if the UK-01 measurement shows a real cost, the
+//     statement is switched back to today's list (a one-line change and a new release candidate), without
+//     asking the owner again; Deep is not turned on with the split list until the measurement passes (see
+//     stmtQHash and stmtQHashTotalCPU).
 //   - A plan that leaves the cache takes its counters with it, so a hash total
 //     can go DOWN. That hash is re-baselined, never reported as a negative.
 //   - Plan changes (BL-1172 item 11) are read from the same 50 rows, so
 //     only pairs inside those 50 are seen: a flip to a new
-//     plan is seen only once the new plan climbs into the top 50, and the
+//     plan is seen only once the new plan climbs into those 50, and the
 //     interval in which a plan appears is the first sample that holds it. A
 //     flip needs the new plan's creation_time to be later than the previous
-//     cycle (a plan only now entering the top 50 is not a plan change); a plan
+//     cycle (a plan only now entering those 50 is not a plan change); a plan
 //     evicted from the cache and recompiled looks like a flip.
 package bbsql
 
@@ -80,9 +83,11 @@ const qhashOrderSplit = `ORDER BY CASE WHEN RANK() OVER (ORDER BY SUM(total_work
   SUM(CAST(total_worker_time AS float) * 60 / CASE WHEN DATEDIFF(SECOND, creation_time, SYSDATETIME()) < 300 THEN 300 ELSE DATEDIFF(SECOND, creation_time, SYSDATETIME()) END) DESC,
   query_hash, qplanhash /* unravis:bb:qhash */`
 
-// stmtQHash is the statement sent for bb:qhash: the split list. Fallback (D-5): if the UK-01 read-only measurement shows a real cost
-// (the rule is in docs/blackbox/BL-810-822-footprint.md), this one line becomes qhashSelect + qhashOrderTotalCPU, the pinned order in
-// TestXQCandidateOrderIsPinnedBL1004 follows, and the panel sentence of spec REQ-025 is reworded. No new owner question is needed.
+// stmtQHash is the statement sent for bb:qhash: the split list. Fallback (D-5), a code change and not a runtime switch: if the UK-01
+// measurement shows a real cost (the rule is in docs/blackbox/BL-810-822-footprint.md), the statement is switched back to today's list
+// (a one-line change and a new release candidate), without asking the owner again; Deep is not turned on with the split list until
+// the measurement passes. The one line becomes qhashSelect + qhashOrderTotalCPU, the pinned order in
+// TestXQCandidateOrderIsPinnedBL1004 follows, and the panel sentence of spec REQ-025 is reworded.
 const stmtQHash = qhashSelect + qhashOrderSplit
 
 // qhashOrderTotalCPU is the order before D-5: the 50 pairs with the most cumulative CPU. stmtQHashTotalCPU is that statement, kept
@@ -140,8 +145,9 @@ type qhashRaw struct {
 // never set on the first cycle, after an epoch change, or on a pair that has a
 // baseline. Plans is how many distinct plan hashes the query hash has in this
 // sample, set on every emitted row of that hash and only when it is 2 or more.
-// Both are seen only for pairs inside the top 50 by cumulative CPU, so a flip
-// shows once the new plan is in that set; a plan evicted and recompiled looks
+// Both are seen only for pairs inside the 50 the statement keeps (the split
+// list: 25 by cumulative CPU, the rest by CPU per minute since cached), so a
+// flip shows once the new plan is in that set; a plan evicted and recompiled looks
 // like a flip. Older recordings carry neither, which decode as false/zero.
 type QHash struct {
 	Hash         string `json:"qHash"`
@@ -241,7 +247,7 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 			continue
 		}
 		p, ok := s.prev[key]
-		// A plan that is only now climbing into the top 50 was not "changed to": it must have been created since the previous cycle
+		// A plan that is only now climbing into those 50 was not "changed to": it must have been created since the previous cycle
 		// (creation_time within planFreshWindow of the previous cycle), else the query did not change plan, the row is only new to this list.
 		if !ok && plan != "" && hadPlan[r.Hash] && FreshPlan(r.PlanCreated, s.prevTime) {
 			// A flip: the query hash ran a different plan last sample. No baseline, so no interval figures.
@@ -286,9 +292,10 @@ func (s *qhashSampler) Decode(rows []Row) (any, bool, error) {
 }
 
 // planFreshWindow is how long before the previous cycle a plan may have been created and still count as a change. The sampler only
-// sees the top 50 pairs by cumulative CPU, and a new plan starts at zero, so it can take several cycles to appear; 30 minutes covers
-// that climb and also absorbs a clock difference between this host and the SQL Server. The answer's row time is when the sampler first
-// saw the plan, never earlier than the real change; the plan's creation time is carried in the row.
+// sees the 50 pairs of its split list (25 by cumulative CPU, the rest by CPU per minute since cached), and a new plan can take several
+// cycles to enter it (a new plan's total starts at zero); 30 minutes covers that climb and also absorbs a clock difference between this
+// host and the SQL Server. The answer's row time is when the sampler first saw the plan, never earlier than the real change; the plan's
+// creation time is carried in the row.
 const planFreshWindow = 30 * time.Minute
 
 // FreshPlan reports whether a plan created at planCreated (unix seconds) was created within planFreshWindow of prev, the previous
