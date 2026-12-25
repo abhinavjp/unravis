@@ -1,0 +1,352 @@
+<#
+.SYNOPSIS
+    Watches free space on C: and D:, forecasts when it runs out, frees regenerable data and writes one state file.
+.DESCRIPTION
+    Runs every 5 minutes as the user task Unravis-StorageGuard (registered by Housekeeping.ps1 -Install).
+    Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
+    Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
+    of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
+    never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours).
+    Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
+.PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
+.PARAMETER NoTasks     Do not start other scheduled tasks.
+.PARAMETER DryRun      Delete nothing, start nothing, write no state; print every file that would go.
+#>
+[CmdletBinding()]
+param(
+    [string]$StateDir = (Join-Path $env:LOCALAPPDATA 'Unravis\maint'),
+    [string]$ScratchRoot = 'D:\Scratch',
+    [string]$ClaudeScratch,   # Claude session scratchpads; defaults to %TEMP%\claude for a real run only
+    [string[]]$GoCacheDirs = @('D:\GoCache\build', (Join-Path $env:LOCALAPPDATA 'go-build')),
+    [string]$FakeDrives,
+    [long]$GoCacheLimit = 8GB,
+    [switch]$NoTasks,
+    [switch]$DryRun,
+    [int]$BudgetSeconds = 180
+)
+$ErrorActionPreference = 'Stop'
+
+$TaskName = 'Unravis-StorageGuard'
+$EveryMinutes = 5
+$Floors = @{ C = 10GB; D = $null }   # D: recording pauses below 10% free
+$Now = [DateTime]::UtcNow
+
+function Get-Drives {
+    $out = [ordered]@{}
+    if ($FakeDrives) {
+        $fake = $FakeDrives | ConvertFrom-Json
+        foreach ($p in $fake.PSObject.Properties) { $out[$p.Name] = @{ free = [long]$p.Value.free; total = [long]$p.Value.total } }
+        return $out
+    }
+    foreach ($name in 'C', 'D') {
+        $d = [IO.DriveInfo]::new("${name}:\")
+        if ($d.IsReady) { $out[$name] = @{ free = $d.AvailableFreeSpace; total = $d.TotalSize } }
+    }
+    $out
+}
+
+# GB consumed per hour over the last 2 hours of history; needs 30 minutes of samples.
+function Get-GbPerHour {
+    param([object[]]$History, [string]$Drive, [long]$Free)
+    $old = $History | Where-Object { $_.drive -eq $Drive -and ($Now - $_.at).TotalMinutes -le 125 } | Sort-Object at | Select-Object -First 1
+    if (-not $old) { return $null }
+    $hours = ($Now - $old.at).TotalHours
+    if ($hours -lt 0.5) { return $null }
+    [Math]::Round(($old.free - $Free) / 1GB / $hours, 2)
+}
+
+function Get-DriveState {
+    param([string]$Name, [hashtable]$Drive, [object[]]$History)
+    $floor = if ($Floors[$Name]) { [long]$Floors[$Name] } else { [long]($Drive.total * 0.10) }
+    $rate = Get-GbPerHour $History $Name $Drive.free
+    $hours = if ($null -ne $rate -and $rate -gt 0.1) { [Math]::Round([Math]::Max([double]0, [double]($Drive.free - $floor)) / 1GB / $rate, 1) } else { $null }
+    $level = 'ok'
+    if ($Drive.free -lt $floor * 1.8 -or ($null -ne $hours -and $hours -lt 24)) { $level = 'warn' }
+    if ($Drive.free -lt $floor * 1.3 -or ($null -ne $hours -and $hours -lt 3)) { $level = 'critical' }
+    [ordered]@{
+        freeBytes = $Drive.free; totalBytes = $Drive.total; freePct = [Math]::Round(100.0 * $Drive.free / $Drive.total, 1)
+        gbPerHour = $rate; hoursToFloor = $hours; floorBytes = $floor; level = $level
+    }
+}
+
+# Recursive files without following junctions or symlinks; stops at the deadline so the state file is always written in time.
+function Get-Files {
+    param([string]$Dir, [DateTime]$Deadline)
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
+    foreach ($f in [IO.DirectoryInfo]::new($Dir).EnumerateFiles('*', $options)) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        $f
+    }
+}
+
+# Outside a git checkout: yes. Inside one: only a folder git ignores and tracks nothing in (never uncommitted work).
+function Test-Disposable {
+    param([string]$Dir, [string]$Root)
+    $walk = $Dir
+    while ($walk -and $walk.Length -ge $Root.Length) {
+        if (Test-Path -LiteralPath (Join-Path $walk '.git')) {
+            & git -C $walk check-ignore -q -- $Dir 2>$null
+            if ($LASTEXITCODE -ne 0) { return $false }
+            $files = & git -C $walk ls-files -- $Dir 2>$null
+            return $LASTEXITCODE -eq 0 -and -not $files
+        }
+        $walk = Split-Path $walk -Parent
+    }
+    $true
+}
+
+# The gate a run belongs to, from its report or journal; $null when neither says (then the run is kept).
+function Get-Gate {
+    param([string]$Run)
+    foreach ($name in 'report.json', 'journal.jsonl') {
+        $file = Join-Path $Run $name
+        if (-not (Test-Path -LiteralPath $file)) { continue }
+        # A running gate appends to its journal: never open it in a way that blocks the writer.
+        try {
+            $reader = [IO.StreamReader]::new([IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete'))
+            try { $head = [char[]]::new(2000); $n = $reader.Read($head, 0, 2000) } finally { $reader.Dispose() }
+        } catch { return }
+        if ([string]::new($head, 0, $n) -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
+    }
+}
+
+# States of a run, from verdicts.json; $null when unreadable.
+function Get-Verdicts {
+    param([string]$Run)
+    try { Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { }
+}
+
+# A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
+function Get-KeepList {
+    $keepFile = Join-Path $StateDir 'storage-keep.txt'
+    if (-not (Test-Path -LiteralPath $keepFile)) { return }
+    foreach ($line in Get-Content -LiteralPath $keepFile -ErrorAction Stop) {
+        $path = $line.Trim().Trim('"', "'")
+        if (-not $path -or $path.StartsWith('#')) { continue }
+        if (-not [IO.Path]::IsPathFullyQualified($path)) { throw "storage-keep.txt: not a full path: $line" }
+        [IO.Path]::GetFullPath($path).TrimEnd('\')
+    }
+}
+
+# Session scratchpads are temporary by definition and filled C: with 100,000 gate pictures (BL-1370). There, the pictures of a
+# finished run (it has a report.json) go once nothing in the run has changed for 24 hours. Reports and contact sheets stay.
+function Remove-ScratchpadShots {
+    param([hashtable]$Tally, [DateTime]$Deadline)
+    if (-not $ClaudeScratch -or -not (Test-Path -LiteralPath $ClaudeScratch)) { return }
+    $root = [IO.Path]::GetFullPath($ClaudeScratch).TrimEnd('\')
+    $keep = @(Get-KeepList)
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 3 }
+    # <project>\<session>\scratchpad, never through a link.
+    $link = [IO.FileAttributes]::ReparsePoint
+    foreach ($pad in Get-ChildItem -Path (Join-Path $root '*\*\scratchpad') -Directory -Force -ErrorAction SilentlyContinue) {
+        if (($pad.Attributes -bor $pad.Parent.Attributes -bor $pad.Parent.Parent.Attributes) -band $link) { continue }
+        foreach ($report in $pad.EnumerateFiles('report.json', $options)) {
+            if ([DateTime]::UtcNow -gt $Deadline) { return }
+            $run = $report.Directory.FullName
+            if ($keep | Where-Object { "$run\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$run\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+            $shots = @(Get-ChildItem -LiteralPath $run -Directory -Force | Where-Object { $_.Name -in 'shots', 'delta' -and -not ($_.Attributes -band $link) })
+            if (-not $shots) { continue }
+            $newest = $report.LastWriteTimeUtc
+            foreach ($f in Get-Files $run $Deadline) { if ($f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+            if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
+            if (($Now - $newest).TotalHours -lt 24) { continue }
+            foreach ($dir in $shots) {
+                if (-not (Test-Disposable $dir.FullName $root)) { continue }
+                foreach ($f in Get-Files $dir.FullName $Deadline) {
+                    if ($f.Extension -ne '.png') { continue }
+                    if ([DateTime]::UtcNow -gt $Deadline) { return }
+                    Remove-One $f $Tally
+                }
+            }
+        }
+    }
+}
+
+function Remove-OldShots {
+    param([hashtable]$Tally, [DateTime]$Deadline)
+    if (-not (Test-Path -LiteralPath $ScratchRoot)) { return }
+    $root = [IO.Path]::GetFullPath($ScratchRoot).TrimEnd('\')
+    $keep = @(Get-KeepList)
+    $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 6 }
+    $runs = foreach ($shots in [IO.DirectoryInfo]::new($root).EnumerateDirectories('shots', $options)) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        $run = $shots.Parent.FullName
+        $gate = Get-Gate $run
+        if (-not $gate) { continue }
+        $report = Join-Path $run 'report.json'
+        [pscustomobject]@{
+            run = $run; shots = $shots.FullName; gate = $gate
+            finished = $(if (Test-Path -LiteralPath $report) { (Get-Item -LiteralPath $report).LastWriteTimeUtc })
+        }
+    }
+    foreach ($r in $runs) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        $newest = $null
+        foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+        if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
+        if (-not $newest) { continue }
+        # Only finished-with pictures: every state reviewed, and all of them covered again by a newer finished run.
+        # The gate writes verdicts.json itself with empty verdicts, so the file alone proves nothing.
+        if (($Now - $newest).TotalHours -lt 72) { continue }
+        $mine = Get-Verdicts $r.run
+        if (-not $mine -or -not $mine.Count -or @($mine.Values | Where-Object { -not $_.verdict }).Count) { continue }
+        $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
+            $theirs = Get-Verdicts $_.run
+            $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
+            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
+        }
+        if (-not $covered) { continue }
+        if (-not (Test-Disposable $r.shots $root)) { continue }
+        foreach ($f in Get-Files $r.shots $Deadline) {
+            if ($f.Extension -ne '.png') { continue }
+            if ([DateTime]::UtcNow -gt $Deadline) { return }
+            Remove-One $f $Tally
+        }
+    }
+}
+
+function Remove-One {
+    param([IO.FileInfo]$File, [hashtable]$Tally)
+    $size = $File.Length
+    if ($DryRun) {
+        Write-Host "would delete $size $($File.FullName)"
+        $drive = $File.FullName.Substring(0, 1).ToUpperInvariant()
+        $Tally.freed[$drive] = [long]$Tally.freed[$drive] + $size
+        return
+    }
+    try {
+        $File.Delete()
+        $drive = $File.FullName.Substring(0, 1).ToUpperInvariant()
+        $Tally.freed[$drive] = [long]$Tally.freed[$drive] + $size
+    } catch { $Tally.errors++; $Tally.lastError = $_.Exception.Message }
+}
+
+# Oldest entries first until under the limit, never one used in the last 2 hours (Go refreshes the time on use).
+function Remove-OldGoCache {
+    param([double]$MinAgeHours, [hashtable]$Tally, [DateTime]$Deadline)
+    $age = [Math]::Max(2, $MinAgeHours)
+    foreach ($dir in $GoCacheDirs) {
+        if (-not (Test-Path -LiteralPath $dir)) { continue }
+        $entries = @(Get-Files $dir $Deadline | Where-Object { $_.Directory.Name -match '^[0-9a-f]{2}$' })
+        $total = [long]($entries | Measure-Object -Property Length -Sum).Sum
+        foreach ($f in $entries | Sort-Object LastWriteTimeUtc) {
+            if ($total -le $GoCacheLimit -or ($Now - $f.LastWriteTimeUtc).TotalHours -lt $age -or [DateTime]::UtcNow -gt $Deadline) { break }
+            $size = $f.Length
+            Remove-One $f $Tally
+            $total -= $size
+        }
+    }
+}
+
+function Write-Atomic {
+    param([string]$Path, [string]$Text)
+    $temp = "$Path.tmp"
+    [IO.File]::WriteAllText($temp, $Text)
+    [IO.File]::Move($temp, $Path, $true)
+}
+
+if (-not $PSBoundParameters.ContainsKey('ClaudeScratch') -and -not $PSBoundParameters.ContainsKey('ScratchRoot')) { $ClaudeScratch = Join-Path ([IO.Path]::GetTempPath()) 'claude' }
+New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
+$stateFile = Join-Path $StateDir 'storage-state.json'
+$historyFile = Join-Path $StateDir 'storage-history.csv'
+$lockName = 'Global\UnravisStorageGuard' + $(if ($FakeDrives) { '-test' } else { '' })
+$mutex = [Threading.Mutex]::new($false, $lockName)
+try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+if (-not $owned) { exit 0 }
+
+try {
+    $previous = $null
+    try { $previous = Get-Content -LiteralPath $stateFile -Raw | ConvertFrom-Json } catch { }
+    $history = @()
+    if (Test-Path -LiteralPath $historyFile) {
+        $history = @(Get-Content -LiteralPath $historyFile | ForEach-Object {
+            $p = $_ -split ','
+            if ($p.Count -eq 3) { try { [pscustomobject]@{ at = [DateTime]::Parse($p[0], $null, 'RoundtripKind'); drive = $p[1]; free = [long]$p[2] } } catch { } }
+        })
+    }
+
+    $before = Get-Drives
+    $states = [ordered]@{}
+    foreach ($name in $before.Keys) { $states[$name] = Get-DriveState $name $before[$name] $history }
+    $levels = @($states.Values | ForEach-Object level)
+    $worst = if ($levels -contains 'critical') { 'critical' } elseif ($levels -contains 'warn') { 'warn' } else { 'ok' }
+
+    $cleanup = $previous.cleanup
+    $tasksStartedAt = $previous.tasksStartedAt
+    function Save-State([bool]$Admit) {
+        if ($DryRun) { return }
+        Write-Atomic $stateFile ([ordered]@{
+            schema = 1; ts = [DateTime]::UtcNow.ToString('o'); taskName = $TaskName; nextDueAt = $Now.AddMinutes($EveryMinutes).ToString('o')
+            drives = $states; admitHeavy = $Admit; cleanup = $cleanup; tasksStartedAt = $tasksStartedAt
+        } | ConvertTo-Json -Depth 6)
+    }
+    # Hold heavy work at critical; once held, release only when nothing is critical and each drive has 5 GB of margin.
+    function Test-Admit {
+        foreach ($s in $states.Values) {
+            if ($s.level -eq 'critical') { return $false }
+            if ($previous -and $previous.admitHeavy -eq $false -and $s.freeBytes -lt $s.floorBytes * 1.3 + 5GB) { return $false }
+        }
+        $true
+    }
+    # Written before the cleanup too: a slow or killed cleanup must not stop the readings.
+    Save-State (Test-Admit)
+    $lastEnded = $null
+    if ($cleanup.endedAt) { $lastEnded = ([DateTime]$cleanup.endedAt).ToUniversalTime() }
+    # Under pressure on every run; otherwise routine retention once an hour (and after a failed cleanup).
+    # A scan that found nothing enough waits half an hour unless a drive got worse; the readings still run every time.
+    $minutes = if ($lastEnded) { ($Now - $lastEnded).TotalMinutes } else { 1e9 }
+    $rank = @{ ok = 0; warn = 1; critical = 2 }
+    $worse = -not $cleanup.level -or $rank[$worst] -gt $rank[[string]$cleanup.level]
+    $pressed = $worst -ne 'ok' -and ($worse -or $cleanup.result -notin 'none', 'ineffective' -or $minutes -ge 30)
+    if ($DryRun -or $pressed -or $minutes -ge 55 -or $cleanup.result -eq 'failed') {
+        $startedAt = [DateTime]::UtcNow
+        $tally = @{ freed = @{}; errors = 0; lastError = $null }
+        $deadline = $startedAt.AddSeconds($BudgetSeconds)
+        $cacheAge = @{ ok = 24; warn = 6; critical = 2 }[$worst]
+        $failure = $null
+        # Scratchpads go first with their own slice, so the other two steps can never use up their time (they once took it all).
+        $slice = $startedAt.AddSeconds([Math]::Min(60, $BudgetSeconds))
+        try { Remove-ScratchpadShots $tally $slice } catch { $failure = $_.Exception.Message }
+        $cutOff = @(if ($ClaudeScratch -and [DateTime]::UtcNow -gt $slice) { 'scratchpads' })
+        foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $tally $deadline }) {
+            try { & $step } catch { $failure = $_.Exception.Message }
+        }
+        if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
+        $after = Get-Drives
+        $freed = [long]($tally.freed.Values | Measure-Object -Sum).Sum
+        $still = @($after.Keys | Where-Object { (Get-DriveState $_ $after[$_] $history).level -ne 'ok' })
+        $result = if ($failure -or ($tally.errors -gt 0 -and $freed -eq 0)) { 'failed' }
+                  elseif ($still.Count -gt 0 -and $freed -lt 1GB) { 'ineffective' }
+                  elseif ($freed -eq 0) { 'none' } else { 'ok' }
+        $streak = if ($result -in 'ineffective', 'failed') { [int]$cleanup.ineffectiveRuns + 1 } else { 0 }
+        $perDrive = { param($source) $h = [ordered]@{}; foreach ($n in $before.Keys) { $h[$n] = [long]$source[$n] }; $h }
+        $beforeFree = @{}; $afterFree = @{}
+        foreach ($n in $before.Keys) { $beforeFree[$n] = $before[$n].free; $afterFree[$n] = $after[$n].free }
+        $cleanup = [ordered]@{
+            startedAt = $startedAt.ToString('o'); endedAt = [DateTime]::UtcNow.ToString('o'); ok = $result -ne 'failed'
+            reclaimedBytes = $freed; error = $(if ($failure) { $failure } else { $tally.lastError }); ineffectiveRuns = $streak
+            result = $result; level = $worst; cutOff = ($cutOff -join ', '); freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
+        }
+        foreach ($name in $after.Keys) { $states[$name] = Get-DriveState $name $after[$name] $history }
+        # Worktrees, temp folders and caches belong to the two existing cleaners: ask them early, at most hourly.
+        # The disk sweep only reacts to C:, so D: pressure alone does not start it.
+        $due = -not $tasksStartedAt -or ($Now - ([DateTime]$tasksStartedAt).ToUniversalTime()).TotalMinutes -ge 60
+        if (-not $NoTasks -and -not $DryRun -and $worst -ne 'ok' -and $due) {
+            $tasks = @('Unravis-Housekeeping')
+            if ($states.C -and $states.C.level -ne 'ok') { $tasks += 'Unravis-DiskSweep' }
+            foreach ($task in $tasks) { try { Start-ScheduledTask -TaskName $task } catch { } }
+            $tasksStartedAt = $Now.ToString('o')
+        }
+    }
+
+    Save-State (Test-Admit)
+
+    $lines = @($history | Where-Object { ($Now - $_.at).TotalHours -le 6 } | ForEach-Object { '{0},{1},{2}' -f $_.at.ToString('o'), $_.drive, $_.free })
+    foreach ($name in $states.Keys) { $lines += '{0},{1},{2}' -f $Now.ToString('o'), $name, $states[$name].freeBytes }
+    if (-not $DryRun) { Write-Atomic $historyFile (($lines -join "`n") + "`n") }
+} finally {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+}
+exit 0

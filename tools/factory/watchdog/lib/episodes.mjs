@@ -12,6 +12,15 @@ const LOG_BYTES = 32 * 1024;
 const validTime = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15;
 const counter = (value) => Number.isSafeInteger(value) && value >= 0;
 
+const BUSY = ['EPERM', 'EBUSY', 'EACCES'];
+// Windows refuses a file for a moment while its delete is not finished, or while a virus scanner reads it. A refusal that lasts is thrown.
+async function patient(action, tries = 40) {
+  for (let left = tries; ; left--) {
+    try { return action(); } catch (error) { if (!left || !BUSY.includes(error.code)) throw error; }
+    await setTimeout(25);
+  }
+}
+
 export async function atomicWrite(file, text) {
   const temp = `${file}.${randomUUID()}.tmp`;
   const fd = fs.openSync(temp, 'wx');
@@ -22,7 +31,7 @@ export async function atomicWrite(file, text) {
         fs.renameSync(temp, file);
         return;
       } catch (error) {
-        if (!wait || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+        if (!wait || !BUSY.includes(error.code)) throw error;
         await setTimeout(wait);
       }
     }
@@ -36,11 +45,11 @@ export async function withWatchdogLock(file, run) {
   const owner = JSON.stringify({ pid: process.pid, time: Date.now() });
   for (let attempt = 0; ; attempt++) {
     try {
-      const fd = fs.openSync(lock, 'wx');
+      const fd = await patient(() => fs.openSync(lock, 'wx'));
       try {
         try { fs.writeFileSync(fd, owner); } finally { fs.closeSync(fd); }
       } catch (error) {
-        fs.unlinkSync(lock);
+        await patient(() => fs.unlinkSync(lock));
         throw error;
       }
       break;
@@ -50,10 +59,10 @@ export async function withWatchdogLock(file, run) {
       if (attempt === 1 || (info && !info.isFile())) return null;
       if (info) {
         try {
-          const existing = fs.readFileSync(lock, 'utf8');
+          const existing = await patient(() => fs.readFileSync(lock, 'utf8'));
           const created = lockTime(existing) ?? info.mtimeMs;
           if (Date.now() - created <= STALE_LOCK) return null;
-          if (fs.lstatSync(lock).mtimeMs === info.mtimeMs && fs.readFileSync(lock, 'utf8') === existing) fs.unlinkSync(lock);
+          await patient(() => { if (fs.lstatSync(lock).mtimeMs === info.mtimeMs && fs.readFileSync(lock, 'utf8') === existing) fs.unlinkSync(lock); });
         } catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
     }
@@ -62,7 +71,7 @@ export async function withWatchdogLock(file, run) {
     return await run();
   } finally {
     try {
-      if (fs.readFileSync(lock, 'utf8') === owner) fs.unlinkSync(lock);
+      await patient(() => { if (fs.readFileSync(lock, 'utf8') === owner) fs.unlinkSync(lock); });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }

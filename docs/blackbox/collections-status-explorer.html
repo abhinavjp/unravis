@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 24, PENDING 16.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 27, PENDING 13.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">24</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">16</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">27</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">13</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 24, PENDING 16 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:22.02%"><span aria-hidden="true">◐</span> 24</span><span class="seg pend" style="width:14.68%"><span aria-hidden="true">○</span> 16</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 27, PENDING 13 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:24.77%"><span aria-hidden="true">◐</span> 27</span><span class="seg pend" style="width:11.93%"><span aria-hidden="true">○</span> 13</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">24</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">16</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">27</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">13</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1070,20 +1070,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Redis" data-hay="60 redis settings (config get) redis would record redis memory limit, eviction policy and saving settings. pending deferred: needs a new collector or agent (owner has not given the go); bl-796; needs an allowlist change in internal/bbredis/allow.go planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="60 redis settings (config get) redis records the memory limit, eviction policy and saving settings, once an hour. needs a redis account that may run config get. in progress open pr. not checked on a live server. open pr bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container">
 <td class="num">60</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r59"><span class="chev" aria-hidden="true">▸</span> Redis settings (CONFIG GET)</button></td>
 <td>Redis</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-796</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r59" data-for-status="PENDING" data-for-source="Redis" hidden>
+<tr class="detail" id="r59" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record Redis memory limit, eviction policy and saving settings.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796; needs an allowlist change in internal/bbredis/allow.go</dd>
-<dt>Release</dt><dd>planned: BL-796</dd>
-<dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records the memory limit, eviction policy and saving settings, once an hour. Needs a Redis account that may run CONFIG GET.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="61 redis log events `redis.log` redis counts redis log lines by kind (warnings, failed saves, out of memory, slow disk, starts). no line text. in progress built, not merged and never read from a real server log. planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
@@ -1102,36 +1102,36 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Redis" data-hay="62 redis data file size and age redis would record the size and age of the redis rdb and aof files. pending deferred: needs a new collector or agent (owner has not given the go); bl-796 planned: bl-796 bl-796; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="62 redis data file size and age redis records the size and age of the snapshot and write log files of a redis on this machine. in progress open pr. not checked on a live server. open pr bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container, not on windows">
 <td class="num">62</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r61"><span class="chev" aria-hidden="true">▸</span> Redis data file size and age</button></td>
 <td>Redis</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-796</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r61" data-for-status="PENDING" data-for-source="Redis" hidden>
+<tr class="detail" id="r61" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the size and age of the Redis RDB and AOF files.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-796</dd>
-<dt>Release</dt><dd>planned: BL-796</dd>
-<dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Records the size and age of the snapshot and write log files of a Redis on this machine.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container, not on Windows</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Redis" data-hay="63 redis cluster, sentinel and error counts redis would record redis cluster, sentinel and error statistics. the recorder allows none of these sections today. pending waiting on owner decision (no backlog item; coverage-matrix.md section 2 marks it missing) not planned docs/blackbox/coverage-matrix.md section 2; internal/bbredis/allow.go">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="63 redis cluster, sentinel and error counts redis records error counts by kind, cluster state and slots, and sentinel totals. no names or addresses. in progress open pr. not checked on a live server. open pr bl-1381; internal/bbredis/settings.go; run against a redis 7 cluster node and sentinel in containers">
 <td class="num">63</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r62"><span class="chev" aria-hidden="true">▸</span> Redis cluster, Sentinel and error counts</button></td>
 <td>Redis</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>not planned</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>Open PR</td>
 </tr>
-<tr class="detail" id="r62" data-for-status="PENDING" data-for-source="Redis" hidden>
+<tr class="detail" id="r62" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record Redis cluster, Sentinel and error statistics. The recorder allows none of these sections today.</dd>
-<dt>Why pending</dt><dd>waiting on owner decision (no backlog item; COVERAGE-MATRIX.md section 2 marks it missing)</dd>
-<dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 2; internal/bbredis/allow.go</dd>
+<dt>What it is</dt><dd>Records error counts by kind, cluster state and slots, and Sentinel totals. No names or addresses.</dd>
+<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
+<dt>Release</dt><dd>Open PR</dd>
+<dt>Evidence</dt><dd>BL-1381; internal/bbredis/settings.go; run against a Redis 7 cluster node and Sentinel in containers</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="Redis" data-hay="64 redis on another machine redis would record a redis that runs on a different server. the recorder reads the local redis only. pending waiting on owner decision (local only by design, bl-693) not planned docs/blackbox/coverage-matrix.md section 2; internal/bbredis/resp.go">

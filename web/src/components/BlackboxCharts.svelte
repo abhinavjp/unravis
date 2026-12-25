@@ -470,7 +470,7 @@
     const focus = untrack(() => focusKey);
     // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
     const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
-    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * 0.1);
+    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
     const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
     const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
     let hiddenNow = 0;

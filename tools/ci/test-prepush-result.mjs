@@ -424,3 +424,30 @@ describe('Prepush results', { concurrency: 6 }, () => {
     }
   });
 });
+
+test('a lint run that hangs, for example behind another one, ends as a failure; a finding and a pass keep their own result', () => {
+  const script = fs.readFileSync(path.join(source, 'tools/ci/prepush.sh'), 'utf8').replace(/\r\n/gu, '\n');
+  assert.match(script, /^ {4}GOOS=linux lint_capped "\$gl" run --allow-serial-runners /mu);
+  const functions = [/^lint_capped\(\) \{\n[\s\S]*?\n\}$/mu, /^low\(\) .*$/mu].map((re) => re.exec(script)[0]).join('\n');
+  const r = spawnSync(bash, ['-c', `${functions}\nlint_capped sleep 60; echo "hung $?"; lint_capped false; echo "finding $?"; lint_capped true; echo "ok $?"`],
+    { env: { ...process.env, PREPUSH_LINT_LIMIT: '2s' }, encoding: 'utf8', timeout: HANG_LIMIT_MS, windowsHide: true });
+  assert.equal(r.stdout.replace(/\r/gu, ''), 'hung 124\nfinding 1\nok 0\n');
+  assert.match(r.stderr, /This is a failure, not a pass/u);
+
+  // The whole-run limit of a scoped run must still stop the lint, and must let the script write its result.
+  const wrapper = /exec timeout (-k 3s) "\$\{scoped_limit\}s" bash/u.exec(script)[1];
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-cap-'));
+  try {
+    const at = (name) => path.join(dir, name).replaceAll('\\', '/');
+    fs.writeFileSync(at('run.sh'), `trap 'echo cleaned' EXIT\ntrap 'exit 143' TERM\n${functions}\nlint_capped "$1" "$2" "$3"\n`);
+    // A real program, as golangci-lint is one: it shows that it lives by writing the time.
+    fs.writeFileSync(at('lint.mjs'), "import fs from 'node:fs'; setInterval(() => fs.writeFileSync(process.argv[2], String(Date.now())), 100); setTimeout(() => process.exit(), 60000);");
+    const cut = spawnSync(bash, ['-c', `timeout ${wrapper} 3s bash "$@"`, 'bash', at('run.sh'), process.execPath.replaceAll('\\', '/'), at('lint.mjs'), at('alive')],
+      { encoding: 'utf8', timeout: HANG_LIMIT_MS, windowsHide: true });
+    assert.equal(cut.status, 124, cut.stderr);
+    assert.match(cut.stdout, /cleaned/u);
+    const last = fs.readFileSync(at('alive'), 'utf8');
+    spawnSync(process.execPath, ['-e', 'setTimeout(() => {}, 1500)'], { windowsHide: true });
+    assert.equal(fs.readFileSync(at('alive'), 'utf8'), last, 'the lint is still running');
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
+});

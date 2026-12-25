@@ -17,6 +17,7 @@ import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import { quietPulse } from './lib/quiet-watch.mjs';
+import { storageRow } from './lib/storage-watch.mjs';
 import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
@@ -92,7 +93,9 @@ async function observe(paths, now, probes, known = {}) {
   try {
     let ai = null;
     try { ai = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
-    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: deps.results, ai, ...probes.packets });
+    // Heavy-work capacity holds packet steps but is not a dependency row: a hold is normal, not a fault to recover.
+    const capacity = paths.deps?.length ? (await probeDependencies(['storage-capacity'], { now, probes: probes.deps, stateDir: paths.stateDir })).results : {};
+    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: { ...deps.results, ...capacity }, ai, ...probes.packets });
     // A packet another pass was working on was not read: its episode is kept, not closed.
     if (packets.skipped) unknownKinds.add('packet');
   } catch {
@@ -253,6 +256,8 @@ export async function runWatchdog(paths, options = {}) {
       exhaustedAction: `Installed watchdog files still differ after 3 starts of ${REFRESH_TASK}: run tools/factory/watchdog/Install-Watchdog.ps1 -Status, then -Install from the runtime, and read its task log (watchdog-refresh).` });
     const pulse = quietPulse(paths.stateDir, now);
     if (pulse) rows.push(pulse);
+    const storage = storageRow(paths.stateDir, now, { remember: paths.act });
+    if (storage) rows.push(storage);
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);

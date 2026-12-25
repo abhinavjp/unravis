@@ -28,7 +28,7 @@ $files = @(
     'lib\release-resume.mjs', 'lib\paths.mjs', 'lib\signals.mjs', 'lib\classify.mjs', 'lib\episodes.mjs',
     'lib\actions.mjs', 'lib\transcript-tail.mjs',
     'job.mjs', 'packet.mjs', 'lib\jobs.mjs', 'lib\packets.mjs', 'lib\deps.mjs', 'lib\release-stall.mjs', 'lib\alerts.mjs', 'lib\promote-recovery.mjs',
-    'lib\quiet-watch.mjs'
+    'lib\quiet-watch.mjs', 'lib\storage-watch.mjs'
 )
 $factoryLib = Join-Path $destination 'lib'
 $utility = Join-Path $factoryLib 'cli-util.mjs'

@@ -18,6 +18,7 @@ var ErrNotAllowed = errors.New("bbredis: that command is not allowed")
 var infoSections = map[string]bool{
 	"server": true, "clients": true, "memory": true, "stats": true, "replication": true,
 	"persistence": true, "commandstats": true, "keyspace": true, "cpu": true,
+	"errorstats": true, "cluster": true, "sentinel": true,
 }
 
 // MaxSlowlogGet bounds SLOWLOG GET so one answer stays small.
@@ -31,6 +32,8 @@ const MaxSlowlogGet = 128
 //	SLOWLOG GET [count]                   count 1..128 (never RESET, never LEN)
 //	LATENCY LATEST                        (never RESET, never HISTORY)
 //	CLIENT LIST                           (never KILL, never SETNAME)
+//	CONFIG GET name                       one name from ConfigNames, never a pattern (never SET, REWRITE or RESETSTAT)
+//	CLUSTER INFO                          (never any other CLUSTER word)
 //
 // AUTH is not allowed here at all: the password goes through Client.Auth only.
 func Allowed(args []string) error {
@@ -70,6 +73,14 @@ func Allowed(args []string) error {
 		}
 	case "LATENCY":
 		if len(args) == 2 && strings.EqualFold(args[1], "LATEST") {
+			return nil
+		}
+	case "CONFIG":
+		if len(args) == 3 && strings.EqualFold(args[1], "GET") && configNames[args[2]] {
+			return nil
+		}
+	case "CLUSTER":
+		if len(args) == 2 && strings.EqualFold(args[1], "INFO") {
 			return nil
 		}
 	case "CLIENT":

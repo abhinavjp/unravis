@@ -140,7 +140,13 @@ if ($Previous) {
         Expect ($LASTEXITCODE -eq 0 -and $raw) "could not read docs/requirements/rc-scope.json at $Tag"
         Set-Content -LiteralPath $scopeFile -Value $raw -Encoding utf8
         $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-        $out = (& node (Join-Path $root 'tools/requirements/check.mjs') --rc $rcN --exe $appExe --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens (Join-Path $root 'docs/requirements/screens.json') --backlog (Join-Path $root 'docs/BACKLOG.md') 2>&1 | Out-String).Trim()
+        # The recorder program this release ships, for items whose text is its own ("artifact": "blackbox").
+        $bbZip = Get-ChildItem $newDir -Filter 'unravis-blackbox-*.zip' | Select-Object -First 1
+        Expect ([bool]$bbZip) 'the release has no recorder zip'
+        $bbNew = Join-Path $work 'bb-new'; Expand-Archive -LiteralPath $bbZip.FullName -DestinationPath $bbNew -Force
+        $bbNewExe = (Get-ChildItem $bbNew -Recurse -Filter 'unravis-blackbox.exe' | Select-Object -First 1).FullName
+        Expect ([bool]$bbNewExe) 'the recorder zip has no program'
+        $out = (& node (Join-Path $root 'tools/requirements/check.mjs') --rc $rcN --exe $appExe --blackbox-exe $bbNewExe --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens (Join-Path $root 'docs/requirements/screens.json') --backlog (Join-Path $root 'docs/BACKLOG.md') 2>&1 | Out-String).Trim()
         $code = $LASTEXITCODE
         Write-Host $out
         Expect ($code -eq 0) "the installed app is missing approved work (exit $code)"

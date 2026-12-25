@@ -104,7 +104,7 @@ func DescribeRedis(st RedisStatus, now time.Time) RedisWords {
 
 // redisAclShapes are the recorder's commands, in the order the script lists them. Each is tested against the
 // allowlist before it is printed, so the script can never name a command the recorder may not send.
-var redisAclShapes = [][]string{{"PING"}, {"INFO"}, {"SLOWLOG", "GET"}, {"LATENCY", "LATEST"}, {"CLIENT", "LIST"}}
+var redisAclShapes = [][]string{{"PING"}, {"INFO"}, {"SLOWLOG", "GET"}, {"LATENCY", "LATEST"}, {"CLIENT", "LIST"}, {"CLUSTER", "INFO"}}
 
 // redisAclRules is the "+command" list of the script, built from what bbredis.Allowed permits.
 func redisAclRules() []string {

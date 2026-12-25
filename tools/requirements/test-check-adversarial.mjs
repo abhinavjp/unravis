@@ -2,7 +2,7 @@
 // Each case builds a tiny world (backlog, scope, prototype, "binary") that is wrong in exactly one way and asserts the matching rule fires;
 // the control world, right in every way, must pass. No AI, no network, no real binary.
 import assert from 'node:assert/strict';
-import { writeFileSync, mkdtempSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { check } from './check.mjs';
@@ -53,6 +53,26 @@ const shipped = W('shipped.json', JSON.stringify({ items: [{ id: 'BL-7001', mark
 const sw = (exe) => check({ rc: 5, exe: W('s.exe', exe), scopePath: W('ss.json', JSON.stringify({ 'rc.5': { items: [], deferrals: [] } })), backlogPath: W('Bs.md', ''), screensPath: '/nonexistent', commits: new Map(), shippedPath: shipped });
 assert.deepEqual(sw('xx Auto update is on xx'), [], 'a delivered marker still present passes');
 assert.ok(rules(sw('xx nothing xx')).includes('S8:BL-7001'), 'a delivered marker that vanished fails S8');
+
+// 6. recorder text is read in the recorder program, and only for items that say so (rc.106)
+const bb = ({ app = 'nothing', rec, items = [item({ artifact: 'blackbox' })], require = true, appSourceDirs = [] } = {}) => check({
+  appSourceDirs,
+  rc: 5, exe: W('b-app.exe', app), blackboxExe: rec === undefined ? undefined : W('b-rec.exe', rec), requireArtifact: require,
+  scopePath: W('bs.json', JSON.stringify({ 'rc.5': { items, deferrals: [] } })), backlogPath: W('Bb.md', ''), screensPath: '/nonexistent', shippedPath: '/nonexistent',
+  commits: new Map([['BL-8001', [{ code: 4, inSubject: true }]]]),
+});
+const BOTH = 'xx Save this connection xx Use my own login xx';
+assert.deepEqual(bb({ rec: BOTH }), [], 'a recorder marker in the recorder program passes');
+assert.ok(rules(bb({ app: BOTH, rec: 'nothing' })).includes('S3:BL-8001'), 'the app never vouches for a recorder item');
+assert.ok(rules(bb({ app: BOTH })).includes('S3:BL-8001'), 'no recorder program given fails closed');
+assert.ok(rules(bb({ rec: BOTH, items: [item()] })).includes('S3:BL-8001'), 'the recorder never vouches for an app item');
+assert.ok(rules(bb({ app: BOTH, rec: BOTH, items: [item({ artifact: 'blackbx' })] })).includes('S3:BL-8001'), 'an unknown artifact fails');
+
+const srcDir = mkdtempSync(join(tmpdir(), 'bbsrc-'));
+writeFileSync(join(srcDir, 'tray.go'), 'x := "Use my own login"');
+assert.ok(rules(bb({ rec: BOTH, appSourceDirs: [srcDir] })).includes('S3:BL-8001'), 'text the app source also holds cannot be marked as recorder');
+assert.ok(rules(bb({ app: 'Old Option', rec: BOTH, items: [item({ artifact: 'blackbox', absent: ['Old Option'] })] })).includes('S7:BL-8001'), 'a forbidden string in the app is still found for a recorder item');
+rmSync(srcDir, { recursive: true, force: true });
 
 // the BL-1089 regression: the real rc.91 scope against a binary that has none of its markers (rc.90) fails, naming the item
 import { readFileSync } from 'node:fs';

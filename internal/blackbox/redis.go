@@ -178,6 +178,7 @@ type redisGroup struct {
 
 	lastExtra   map[string]time.Time
 	unsupported map[string]bool
+	config      redisConfig // the settings of BL-1381, read once an hour
 	denied      map[string]bool
 	slowAfter   int64 // newest slow-log id seen; -1 = none (Redis numbers its entries from 0)
 	slowRead    bool  // the slow log has been read once since this group started
@@ -240,6 +241,7 @@ func (g *redisGroup) drop() {
 	g.cmu.Lock()
 	c := g.c
 	g.c = nil
+	g.config = redisConfig{} // another server may answer next
 	g.cmu.Unlock()
 	if c != nil {
 		_ = c.Close()
@@ -450,6 +452,10 @@ func (g *redisGroup) collect(now time.Time) *RedisGroup {
 	out.Keys, out.Expires = bbredis.Keyspace(info)
 	if c.Remaining() >= redisExtraMin {
 		g.extra(c, now, out)
+	}
+	// A read above may have dropped the connection; the slower reads of BL-1381 then wait for the next one.
+	if g.client() == c && c.Remaining() >= redisExtraMin {
+		g.settings(c, now, info, out)
 	}
 	for name := range g.unsupported {
 		out.Unsupported = append(out.Unsupported, name)
