@@ -1,0 +1,297 @@
+name: External2 fidelity run (Windows)
+
+# Not for develop. A CI vehicle for the external workstream 2 Blackbox stack, like external2-fidelity.yml, but on a hosted Windows runner.
+# Develop's own status attestation was captured on Windows; on a Linux runner fonts and anti-aliasing differ, so rows wrap and a few
+# 8x8 blocks differ beyond the per-screen limits that were measured on Windows. This runs the same gate the same way on Windows.
+# A push captures the gates that external2/fidelity-ci-win.json lists under "capture". A dispatch at the same commit (so the commit of
+# the capture stays the HEAD that attest.mjs checks) can capture again with an earlier capture as --baseline, which recaptures only the
+# states that did not pass, and can review a capture: record the reviewed verdicts, check readiness and, when ready, write the
+# attestation with the repository's own attest.mjs. Evidence is committed to the external2/evidence branch under runs/<run>/.
+# A dispatch with hold=true keeps the whole run on the runner instead: it captures again, on the same runner, the states that did not
+# pass, commits the evidence, then waits for the review JSON at reviews/<run>.json on external2/evidence and reviews this run in the
+# same job. The Actions cache evicts a 6 GB run within minutes, so a later review run could not load it back.
+# Nothing else is written.
+on:
+  push:
+    branches: ['external2/fidelity-ci-win']
+  workflow_dispatch:
+    inputs:
+      capture:
+        description: 'true to capture'
+        required: false
+        default: ''
+      baseline:
+        description: 'run id of an earlier Windows capture whose passing states are reused'
+        required: false
+        default: ''
+      review:
+        description: 'review JSON for external2/ci/review-win.mjs (empty: no review)'
+        required: false
+        default: ''
+      hold:
+        description: 'true: capture again what did not pass, then wait for reviews/<run>.json on external2/evidence and review in this job'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    name: fidelity ${{ matrix.gate }} (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 358
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [blackbox-status, blackbox-doctor-journey]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Check out with LF endings, so the prototype hash that attest.mjs writes
+      # matches the git blob that check-fidelity-attest.mjs reads.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read whether to capture this gate
+        env:
+          EVENT: ${{ github.event_name }}
+          WANT: ${{ inputs.capture }}
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then run=$([ "$WANT" = true ] && echo true || echo false)
+          else run="$(node -p "(require('./external2/fidelity-ci-win.json').capture || []).includes('${{ matrix.gate }}')")"; fi
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: ${{ steps.want.outputs.run == 'true' }}
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: ${{ steps.want.outputs.run == 'true' }}
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: |
+            tools/uiaudit/package-lock.json
+            web/package-lock.json
+      - name: Build the web files
+        if: ${{ steps.want.outputs.run == 'true' }}
+        working-directory: web
+        run: |
+          npm ci
+          npm run build
+      - name: Build the demo app
+        if: ${{ steps.want.outputs.run == 'true' }}
+        env:
+          CGO_ENABLED: "0"
+        run: go build -o "$(cygpath -m "$RUNNER_TEMP")/unravis-demo.exe" ./cmd/audit-explorer
+      - name: Install Playwright and Chromium
+        if: ${{ steps.want.outputs.run == 'true' }}
+        working-directory: tools/uiaudit
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
+        run: |
+          npm ci
+          npx playwright install chromium
+      - name: Share the gate's packages with tools/e2e
+        if: ${{ steps.want.outputs.run == 'true' }}
+        shell: pwsh
+        run: New-Item -ItemType Junction -Path tools/e2e/node_modules -Target (Resolve-Path tools/uiaudit/node_modules)
+      - name: Restore the prototype side of an earlier Windows capture
+        if: ${{ steps.want.outputs.run == 'true' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fidelity-cache
+          key: fidelity-proto-win-${{ matrix.gate }}-${{ github.run_id }}
+          restore-keys: fidelity-proto-win-${{ matrix.gate }}-
+      - name: Restore the earlier capture to reuse
+        if: ${{ steps.want.outputs.run == 'true' && inputs.baseline != '' }}
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\out\${{ matrix.gate }}
+          key: fidelity-out-win-${{ matrix.gate }}-${{ inputs.baseline }}
+          fail-on-cache-miss: true
+      - name: Run the fidelity gate
+        if: ${{ steps.want.outputs.run == 'true' }}
+        timeout-minutes: 240
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
+          BASELINE: ${{ inputs.baseline }}
+        run: |
+          export GATE_WORKERS="$(node -p "require('./external2/fidelity-ci-win.json').workers || 4")"
+          echo "GATE_WORKERS=$GATE_WORKERS"
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          mkdir -p "$t/out"
+          nproc
+          git rev-parse HEAD
+          # The demo app above embeds web/dist as the web build made it from this commit's sources. That build rewrites the committed
+          # web/dist and cmd/*/ui (generated files this branch does not change), so put the committed copies back: the app keeps
+          # what it embedded, and the working tree is the commit again. The new asset files, the installed packages and the junction
+          # are untracked outputs, not sources: list them and keep them out of the gate's dirty check. Any other change stops the run
+          # here, because a capture from a tree that is not its commit can be neither reused nor attested.
+          git checkout -- web/dist cmd/unravis-setup/ui cmd/unravis-lite/ui
+          git ls-files --others --exclude-standard --directory | tee "$t/untracked.txt"
+          sed 's#^#/#' "$t/untracked.txt" >> .git/info/exclude
+          echo "git status after the exclude:"; git status --porcelain | tee "$t/dirty.txt"
+          if [ -s "$t/dirty.txt" ]; then echo "the working tree is not the commit"; exit 1; fi
+          base=()
+          if [ -n "$BASELINE" ]; then mv "$t/out/${{ matrix.gate }}" "$t/base-${{ matrix.gate }}"; base=(--baseline "$t/base-${{ matrix.gate }}"); fi
+          set +e
+          node tools/prototypes/fidelity-gate.mjs --gate "${{ matrix.gate }}" --built-exe "$t/unravis-demo.exe" --out "$t/out/${{ matrix.gate }}" "${base[@]}" 2>&1 | tee "$t/${{ matrix.gate }}.log"
+          echo "gate exit ${PIPESTATUS[0]}"
+          exit 0
+      - name: Capture again, on this runner, the states that did not pass
+        if: ${{ steps.want.outputs.run == 'true' && inputs.hold == 'true' }}
+        timeout-minutes: 80
+        env:
+          PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}\playwright-browsers
+        run: |
+          export GATE_WORKERS="$(node -p "require('./external2/fidelity-ci-win.json').workers || 4")"
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          o="$t/out/${{ matrix.gate }}"
+          left() { node -e "const s=JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).summary; console.log((s.fail||0)+(s.missing||0))" "$o/report.json"; }
+          n="$(left)"; echo "not passing after the full capture: $n"
+          if [ "$n" != 0 ]; then
+            mv "$o" "$t/before-again"
+            set +e
+            node tools/prototypes/fidelity-gate.mjs --gate "${{ matrix.gate }}" --built-exe "$t/unravis-demo.exe" --out "$o" --baseline "$t/before-again" 2>&1 | tee "$t/${{ matrix.gate }}-again.log"
+            echo "gate exit ${PIPESTATUS[0]}"
+            set -e
+            echo "not passing after capturing again: $(left)"
+          fi
+      - name: Keep the whole run
+        if: ${{ always() && steps.want.outputs.run == 'true' && inputs.hold != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\out\${{ matrix.gate }}
+          key: fidelity-out-win-${{ matrix.gate }}-${{ github.run_id }}
+      - name: Keep the prototype side for a later capture
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .fidelity-cache
+          key: fidelity-proto-win-${{ matrix.gate }}-${{ github.run_id }}
+      - name: Commit the evidence to external2/evidence
+        if: ${{ always() && steps.want.outputs.run == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          export RUNNER_TEMP="$t"
+          mkdir -p "$t/ev/${{ matrix.gate }}"
+          node external2/ci/collect.mjs gate "$t/out/${{ matrix.gate }}" "$t/ev/${{ matrix.gate }}" || echo "collect found no complete report"
+          node external2/ci/summarize.mjs "$t/out/${{ matrix.gate }}" "$t/ev/${{ matrix.gate }}/summary" || echo "no summary"
+          cp "$t/${{ matrix.gate }}.log" "$t/ev/${{ matrix.gate }}/gate.log" || true
+          cp "$t/${{ matrix.gate }}-again.log" "$t/ev/${{ matrix.gate }}/gate-again.log" 2>/dev/null || true
+          cp "$t/untracked.txt" "$t/ev/${{ matrix.gate }}/untracked.txt" || true
+          bash external2/ci/push-evidence.sh "$t/ev/${{ matrix.gate }}" "${{ matrix.gate }}-windows"
+
+      - name: Wait for the review of this run
+        if: ${{ steps.want.outputs.run == 'true' && inputs.hold == 'true' }}
+        timeout-minutes: 40
+        run: |
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          for i in $(seq 1 38); do
+            if git fetch -q --depth 1 origin external2/evidence && git cat-file -e "FETCH_HEAD:reviews/${{ github.run_id }}.json" 2>/dev/null; then
+              git show "FETCH_HEAD:reviews/${{ github.run_id }}.json" > "$t/review.json"; echo "review found"; exit 0
+            fi
+            sleep 60
+          done
+          echo "no review arrived"; exit 1
+      - name: Record the reviewed verdicts of this run, check readiness and attest
+        if: ${{ steps.want.outputs.run == 'true' && inputs.hold == 'true' }}
+        timeout-minutes: 20
+        run: |
+          git rev-parse HEAD
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          node external2/ci/review-win.mjs "${{ matrix.gate }}" "$t/out/${{ matrix.gate }}" "$t/review.json" 2>&1 | tee "$t/review.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Commit the verdicts and the attestation of this run to external2/evidence
+        if: ${{ always() && steps.want.outputs.run == 'true' && inputs.hold == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          export RUNNER_TEMP="$t"
+          d="$t/ev/review-${{ matrix.gate }}"
+          mkdir -p "$d"
+          node external2/ci/collect.mjs verdicts "$t/out/${{ matrix.gate }}" "$d" || echo "no verdicts collected"
+          cp "$t/review.json" "$d/review-input.json" || true
+          cp "$t/review.log" "$d/review.log" || true
+          if ! git diff --quiet -- docs/prototypes/fidelity/${{ matrix.gate }}.attest.json; then cp docs/prototypes/fidelity/${{ matrix.gate }}.attest.json "$d/"; fi
+          bash external2/ci/push-evidence.sh "$d" "review-${{ matrix.gate }}-windows-of-${{ github.run_id }}"
+
+  review:
+    # Records the reviewed verdicts of one Windows capture on Windows, where its images are kept (the gate checks every image's hash
+    # before it records a verdict), checks readiness and, when ready, writes the attestation. Only on a dispatch, at the commit of the
+    # capture. The capture is this run's own when it captured, or else the run named in the review JSON as "source".
+    name: review ${{ matrix.gate }} (Windows)
+    needs: gate
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.review != '' }}
+    runs-on: windows-2025
+    timeout-minutes: 120
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        gate: [blackbox-status, blackbox-doctor-journey]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Check out with LF endings, so the prototype hash that attest.mjs writes
+      # matches the git blob that check-fidelity-attest.mjs reads.
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: want
+        name: Read which capture this review is for
+        env:
+          REVIEW: ${{ inputs.review }}
+          CAPTURED: ${{ inputs.capture }}
+        run: |
+          printf '%s' "$REVIEW" > "$RUNNER_TEMP/review.json"
+          if [ "$CAPTURED" = true ]; then source="${{ github.run_id }}"
+          else source="$(node -p "JSON.parse(require('fs').readFileSync(process.argv[1], 'utf8')).source" "$RUNNER_TEMP/review.json")"; fi
+          echo "source=$source" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22.23.5'
+          cache: npm
+          cache-dependency-path: tools/uiaudit/package-lock.json
+      - name: Install the gate's packages
+        working-directory: tools/uiaudit
+        run: npm ci
+      - name: Share the gate's packages with tools/e2e
+        shell: pwsh
+        run: New-Item -ItemType Junction -Path tools/e2e/node_modules -Target (Resolve-Path tools/uiaudit/node_modules)
+      - name: Restore the captured run
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\out\${{ matrix.gate }}
+          key: fidelity-out-win-${{ matrix.gate }}-${{ steps.want.outputs.source }}
+          fail-on-cache-miss: true
+      - name: Record the reviewed verdicts, check readiness and attest
+        run: |
+          git rev-parse HEAD
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          git ls-files --others --exclude-standard --directory | sed 's#^#/#' >> .git/info/exclude
+          node external2/ci/review-win.mjs "${{ matrix.gate }}" "$t/out/${{ matrix.gate }}" "$t/review.json" 2>&1 | tee "$t/review.log"
+          exit "${PIPESTATUS[0]}"
+      - name: Commit the verdicts and the attestation to external2/evidence
+        if: ${{ always() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          t="$(cygpath -m "$RUNNER_TEMP")"
+          export RUNNER_TEMP="$t"
+          d="$t/ev/review-${{ matrix.gate }}"
+          mkdir -p "$d"
+          node external2/ci/collect.mjs verdicts "$t/out/${{ matrix.gate }}" "$d" || echo "no verdicts collected"
+          cp "$t/review.json" "$d/review-input.json"
+          cp "$t/review.log" "$d/review.log" || true
+          git status --porcelain
+          if ! git diff --quiet -- docs/prototypes/fidelity/${{ matrix.gate }}.attest.json; then cp docs/prototypes/fidelity/${{ matrix.gate }}.attest.json "$d/"; fi
+          bash external2/ci/push-evidence.sh "$d" "review-${{ matrix.gate }}-windows-of-${{ steps.want.outputs.source }}"
