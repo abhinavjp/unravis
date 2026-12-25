@@ -63,6 +63,7 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 			lost[k] = true
 		}
 	}
+	var texts textRead
 	for _, srv := range servers {
 		if srv.Err == nil && srv.Source != nil && (rctx.Err() != nil || bytesLeft <= 0) {
 			reason := "request-budget"
@@ -93,10 +94,14 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 		qq := *q
 		so := opt
 		so.MaxReadBytes = min(opt.MaxReadBytes, bytesLeft)
+		text := texts.source(&qq, srv)
 		e := &engine{ctx: sctx, srv: srv, key: serverKey(srv), q: &qq, opt: so}
 		err := e.run()
-		cancel()
 		bytesLeft -= e.bytesRead
+		if err == nil && text != nil {
+			bytesLeft -= texts.read(sctx, text, srv, &qq, opt, bytesLeft)
+		}
+		cancel()
 		if err != nil {
 			if strict {
 				return nil, err
@@ -168,6 +173,7 @@ func runMany(ctx context.Context, servers []Server, req Request, opt Options, st
 		// which reads little) starts the timeline from the beginning; no row comes before it, so no server has lost rows yet.
 		out.Page.NextCursor = encodeCursor(cursor{Q: q.hash, T: q.from})
 	}
+	out.UntrustedStatementText = texts.release(ctx, opt)
 	return out, nil
 }
 

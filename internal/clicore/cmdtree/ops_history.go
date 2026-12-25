@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"api-audit-explorer/internal/bbhistory"
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/ops"
 )
@@ -121,8 +122,16 @@ func opsHistoryRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error) 
 		limit = 1
 	}
 	hreq := bbhistory.Request{Contract: bbhistory.Contract, Range: bbhistory.Range{From: w.From, To: w.To}, Collectors: collectors, Page: bbhistory.PageReq{Limit: limit, Cursor: req.Args["cursor"]}}
+	audit := ""
 	resp, herr := bbhistory.Run(ctx, bbhistory.Server{Host: rec.host, Source: rec.src, Manifest: rec.m}, hreq, bbhistory.Options{
 		Now: opsNow, OnRead: b.AddRead, WallCap: min(b.Wall(), bbhistory.DefaultWallCap),
+		// Statement text only through the ops door (off as shipped, BL-1211 H10). Its audit record is the runner's one line, which is written
+		// before anything is printed and withholds the whole answer when it cannot be: the counts below go into that line.
+		TextDoors: []bbtextgate.Door{bbtextgate.Ops},
+		TextAudit: func(_ context.Context, a bbhistory.TextAudit) error {
+			audit = " statementText=" + strconv.Itoa(a.Items) + " truncated=" + strconv.FormatBool(a.Truncated)
+			return nil
+		},
 	})
 	if herr != nil {
 		return opsResult{}, clicore.NewError(ops.CodeFor(ops.BadArgument), herr.Message, "Check the window, the collectors and the cursor.")
@@ -153,5 +162,5 @@ func opsHistoryRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error) 
 			break
 		}
 	}
-	return opsResult{Data: data, Rows: rows, BytesRead: b.Read()}, nil
+	return opsResult{Data: data, Rows: rows, BytesRead: b.Read(), UntrustedText: resp.UntrustedStatementText != nil, AuditNote: audit}, nil
 }

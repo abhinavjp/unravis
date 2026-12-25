@@ -1,4 +1,4 @@
-// schema_sha256: 46c8c9969a1374ccbd351becfb7e3cbde71c259b3f454fb91a3a3028bbed6834
+// schema_sha256: 0815c147f8eb3a6f52088bce3fbfd6dbfeb3f6bf0b81c6a01304be6716d336a0
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3051,6 +3051,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    untrustedStatementText?: StatementText;
     [key: string]: unknown;
   };
   /**
@@ -7401,6 +7402,24 @@ declare namespace unravis {
     stallsInFlight: number;
     started: number;
   };
+  type StatementText = {
+    badLines: number;
+    items: StatementTextItem[] | null;
+    note: string;
+    truncated: boolean;
+    unreadable: number;
+    untrustedData: boolean;
+    withheld?: string;
+  };
+  type StatementTextItem = {
+    qHash?: string;
+    /**
+     * [format date-time]
+     */
+    seenAt: string;
+    server: string;
+    text: string;
+  };
   type Stats = {
     clientErrorRate?: number;
     clientErrors?: number;
@@ -8079,7 +8098,9 @@ declare namespace unravis {
    * not_found (that Blackbox is not saved).
    * Untrusted audit text at: servers[].host, servers[].reason, servers[].coverage[].spans[].reason,
    * servers[].read.torn[], servers[].read.dropped[], servers[].read.missing[], servers[].read.corrupt[],
-   * timeline[].server, timeline[].run, timeline[].recordId, timeline[].values.
+   * timeline[].server, timeline[].run, timeline[].recordId, timeline[].values,
+   * untrustedStatementText.items[].server, untrustedStatementText.items[].qHash,
+   * untrustedStatementText.items[].text.
    */
   function blackbox_get_history(input: BlackboxGetHistoryInput): Promise<BlackboxGetHistoryOutput>;
   /**
