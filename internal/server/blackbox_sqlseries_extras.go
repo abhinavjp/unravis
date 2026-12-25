@@ -38,7 +38,13 @@ func addSQLExtraSeries(bk *bbBuckets, in *bbSQLRead) {
 				if weights[f.Dim] == nil {
 					weights[f.Dim] = map[string]float64{}
 				}
-				weights[f.Dim][f.Item] += f.Weight
+				// Query Store readings are overlapping windows of the same hour: adding them up would rank a plan by how often it was
+				// read, not by how long it ran.
+				if f.Dim == "storeplan" || f.Dim == "storedb" {
+					weights[f.Dim][f.Item] = max(weights[f.Dim][f.Item], f.Weight)
+				} else {
+					weights[f.Dim][f.Item] += f.Weight
+				}
 			}
 		}
 	}

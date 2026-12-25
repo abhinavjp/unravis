@@ -16,6 +16,15 @@ const REAL = JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { statu
   five_hour: { utilization: 0.23, resetsAt: 1766336400 }, seven_day: { utilization: 0.01, resetsAt: 1766800000 } } } });
 const event = (five, seven) => JSON.stringify({ type: 'rate_limit_event', rate_limit_info: { unifiedWindows: { five_hour: { utilization: five }, seven_day: { utilization: seven } } } });
 
+test('a reading that allows paid extra usage is never used', () => {
+  const withExtra = (extra) => { const e = JSON.parse(REAL); Object.assign(e.rate_limit_info, extra); return JSON.stringify(e); };
+  const read = (...lines) => envelopeOf(parseCliRateLimit(lines, { observedAt: AT }));
+  assert.ok(read(withExtra({ overageStatus: 'rejected', isUsingOverage: false })));
+  assert.equal(read(withExtra({ overageStatus: 'allowed', isUsingOverage: false })), null);
+  assert.equal(read(withExtra({ overageStatus: 'rejected', isUsingOverage: true })), null);
+  assert.equal(read(withExtra({ overageStatus: 'allowed_warning' }), REAL), null, 'a later event does not clear it');
+});
+
 test('parser: fractions become percent; newest event wins; corrupt lines ignored; anything else is unverified', () => {
   const r = parseCliRateLimit(['{"type":"system"}', '{broken', REAL, 'plain text'], { observedAt: AT });
   assert.deepEqual([r.pct5h, r.pct7d, r.observedAt, r.resetsAt.pct5h], [23, 1, AT, 1766336400]);
@@ -131,7 +140,7 @@ test('launcher usage kind: fixed command, request carries only a port and a nonc
   assert.ok(noisy.lines.join('\n').length <= 64 * 1024, 'wire cap');
   // runRequest: sends what was captured, writes nothing for the owner to read, and fails when nothing was captured
   const sent = [];
-  const req = usageRequest(40000, 'a'.repeat(32), 1);
+  const req = usageRequest(40000, 'a'.repeat(32), Date.now());
   const ok = await runRequest(req, cfg, { capture: async () => ({ code: 0, lines: [REAL] }), send: async (p, n, l) => { sent.push([p, n, l]); return true; }, from: {} });
   assert.equal(ok.status, 'passed');
   assert.deepEqual(sent[0], [40000, 'a'.repeat(32), [REAL]]);

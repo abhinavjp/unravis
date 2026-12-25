@@ -125,7 +125,10 @@ export function createDoctorRun(deps: DoctorRunDeps) {
     try {
       const report = await deps.api.report(kind === 'quiet' ? { quiet: true, only: ids } : {}, own.signal);
       if (own.signal.aborted) return 'again';
-      return ingest(report, kind);
+      const sig = state.sig;
+      const result = ingest(report, kind);
+      if (kind === 'quiet' && state.sig !== sig && state.report?.collections?.length) await refreshCollections(own.signal);
+      return result;
     } catch (cause) {
       if (own.signal.aborted) return 'again';
       const f = failure(cause);
@@ -140,6 +143,15 @@ export function createDoctorRun(deps: DoctorRunDeps) {
     } finally {
       if (controller === own) controller = undefined;
     }
+  }
+
+  /** A partial answer has no collections, so after a change the old list is wrong. It is asked again whole, and left out if that fails. */
+  async function refreshCollections(signal: AbortSignal) {
+    if (state.report) state.report = { ...state.report, collections: undefined };
+    try {
+      const { collections } = await deps.api.report({}, signal);
+      if (!signal.aborted && state.report) state.report = { ...state.report, collections };
+    } catch { /* Check now asks again */ }
   }
 
   async function loadFixes() {

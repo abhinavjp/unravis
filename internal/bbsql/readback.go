@@ -33,7 +33,16 @@ var SampleKinds = map[string]int{
 	"pendingio": CapPendingIO, "grants": CapGrants, "workers": CapWorkers, "trans": CapTrans, "conns": CapConns, "mem": CapMem,
 	"memclerks": CapMemClerks, "latches": CapLatches, "rg": CapRG, "agdetail": CapAGDetail, "perfctr": CapPerfctr,
 	"facts": CapFacts, "factsdb": CapFactsDB, "factscfg": CapFactsCfg,
+	// BL-793 and BL-795: the processor split, database upkeep and Agent jobs.
+	cpuSplitKind: CapCPUSplit, backupsKind: CapBackups, checkdbKind: CapCheckDB, suspectKind: CapSuspect,
+	jobFailsKind: CapJobFails, jobsRunningKind: CapJobsRunning,
+	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
+	queryStoreKind: CapQueryStorePlans,
 }
+
+// FlagKinds are the served kinds that no profile and no check list turns on, each with the one setting that does. They are neither
+// Standard nor selectable (ExtraKinds), so a door that explains why a kind was not recorded names the setting instead of the profile.
+var FlagKinds = map[string]string{queryStoreKind: "sql.queryStore"}
 
 // EventKinds are the served kinds whose rows are occurrences (system_health events) rather than readings: a line may rightly hold none.
 var EventKinds = map[string]bool{"health": true, deadlocksKind: true}
@@ -47,9 +56,12 @@ var NotServedKinds = map[string]string{
 }
 
 // WrittenKinds lists every kind the writer can put on a sample line, sorted: the Standard samplers and every registered extra, the text
-// sampler included. The reader's guard test walks it, so a new kind is either read back (SampleKinds) or named in NotServedKinds.
+// sampler and the flag kinds included. The reader's guard test walks it, so a new kind is either read back (SampleKinds) or named in NotServedKinds.
 func WrittenKinds() []string {
 	seen := map[string]bool{}
+	for k := range FlagKinds {
+		seen[k] = true
+	}
 	registryMu.Lock()
 	for _, e := range registry {
 		seen[e.kind] = true

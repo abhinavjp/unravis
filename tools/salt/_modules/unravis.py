@@ -35,11 +35,10 @@ _PATTERNS = {
 _MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
     "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts",
-    "http", "httpErr", "iis", "iisLog", "iisSites", "logs", "memPressure", "memory", "mongo", "mongoLog", "mongoOps", "netCore", "network",
-    "paths", "proc10", "procIO", "procs", "redis", "redisLog", "services",
-    "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.dbOptions", "sqlDmv.health",
+    "http", "httpErr", "iis", "iisLog", "iisSites", "logs", "memPressure", "memory", "mongo", "mongoLog", "mongoOps", "netCore", "network", "paths", "proc10", "procIO", "procs", "redis", "redisLog", "services", "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking", "sqlDmv.cpu", "sqlDmv.dbOptions", "sqlDmv.health", "sqlDmv.jobs",
     "sqlDmv.memory", "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases",
     "sqlDmv.perfLocking", "sqlDmv.perfMemory", "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash",
+    "sqlDmv.queryStore", "sqlDmv.upkeep",
     "sqlHost", "sqlLog", "tcp", "vm", "volumes",
 )
 _MAX_GROUPS = 4

@@ -62,6 +62,10 @@ type Heartbeat struct {
 	Status *StatusHealth `json:"status,omitempty"`
 	// FleetID is the opaque id this agent has on the other PCs' screens; empty when claims are off.
 	FleetID string `json:"fleetId,omitempty"`
+	// RefusesFactoryBranches is this running program's own answer to "would you run a factory branch?". The
+	// worker isolation (tools/factory/isolation/isolation.mjs) stays closed until the live agent says no here,
+	// so an agent built before the rule cannot be handed the worker's code.
+	RefusesFactoryBranches bool `json:"refusesFactoryBranches"`
 }
 
 // AgentsDir is where heartbeats and drain marks live.
@@ -841,7 +845,7 @@ func (a *Agent) Snapshot() Heartbeat {
 	pause, holding := ReadPause(a.Dir, a.Name)
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	hb := Heartbeat{Name: a.Name, PID: os.Getpid(), Slots: a.slots(), Labels: a.Labels, State: st, Started: a.started, LastSeen: a.now(), Jobs: []AgentJob{}, Status: a.Status.Health()}
+	hb := Heartbeat{Name: a.Name, PID: os.Getpid(), Slots: a.slots(), Labels: a.Labels, State: st, Started: a.started, LastSeen: a.now(), Jobs: []AgentJob{}, Status: a.Status.Health(), RefusesFactoryBranches: FactoryBranch("claude/probe-factory")}
 	if a.lastSpecsDisk.IsZero() || a.now().Sub(a.lastSpecsDisk) >= time.Minute {
 		free := a.FreeBytes
 		if free == nil {

@@ -5,6 +5,7 @@
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
   import { visiblePoll } from '../lib/visibility';
   import { DOC as T, CHECK_TITLE } from '../lib/copy/blackboxDoctorCopy';
+  import Collections from './BlackboxDoctorCollections.svelte';
   import Folds from './BlackboxDoctorFolds.svelte';
   import Full from './BlackboxDoctorFull.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
@@ -14,9 +15,10 @@
    * "Check this PC": one screen inside the Blackbox status pop-up. It asks the recorder on this PC (read only), says what is wrong in order, does
    * each step for the person after Windows approves it, and checks the result by itself. Prototype: docs/prototypes/blackbox-doctor-journey.
    */
-  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onSignIn, onGuide }: {
+  let { host, when, grantScript = '', from = '', onDone, onContinue, onRecorder, onSignIn, onGuide, onArea }: {
     host: string; when: (iso?: string) => string; grantScript?: string; from?: string;
     onDone: () => void; onContinue?: () => void; onRecorder: () => void; onSignIn?: () => void; onGuide?: () => void;
+    onArea: (id: 'redis' | 'mongo') => void;
   } = $props();
 
   const s = doctor.state;
@@ -150,7 +152,7 @@
       {:else if !stale && !settled}<span class="dc-tiny">{T.autoNote}</span>{/if}
     </div>
     {#if s.partialWhat && hasProblems}
-      <div class="dc-stale" role="status" data-partial><Icon kind="warn" size={16} /><span>{T.partialBanner(s.partialWhat)}</span></div>
+      <div class="dc-stale" role="status" data-partial><Icon kind="warn" size={16} /><span><b>{s.partialWhat}</b>{T.partialBanner('')}</span></div>
     {/if}
     {#if stale}
       <div class="dc-stale" role="status" data-stale><Icon kind="warn" size={16} /><span>{T.stale(mins)}</span><button type="button" class="btn" data-act="doctor-check" data-key="dc-recheck2" onclick={checkNow}>{T.checkNow}</button></div>
@@ -186,6 +188,7 @@
     {/each}
     {#if !hasProblems && an.admin.length}<Full skipped={an.admin} {now} />{/if}
     <Folds {an} {kept} {hasProblems} {now} />
+    {#if report.collections?.length}<Collections list={report.collections} {onArea} />{/if}
     <div class="dc-foot-note"><button type="button" class="dc-help" data-act="doctor-help" aria-expanded={helpOpen} aria-controls="dc-cover" aria-label={T.coverHelp} onclick={() => { helpOpen = !helpOpen; }}>?</button><span>{T.coverNote(host)}</span></div>
     {#if helpOpen}<p class="dc-helpnote" id="dc-cover">{T.coverHelpText}</p>{/if}
   {/if}
@@ -199,6 +202,13 @@
   :global(dialog.bb-status-pop:has([data-doctor]) .pop-foot .btn) { min-height: 35px; }
   :global(dialog.bb-status-pop:has([data-doctor]) .pop-head) { min-height: 57px; box-sizing: border-box; align-items: center; }
   :global(dialog.bb-status-pop:has([data-doctor])) { height: min(616px, calc(100vh - 48px)); max-height: none; }
+  /* The prototype keeps this screen a pop-up on a phone too, with its own sized Back button. */
+  @media (max-width: 640px) {
+    :global(dialog.bb-status-pop.pop.pop:has([data-doctor])) { width: calc(100% - 32px); max-width: calc(100% - 32px); height: min(616px, calc(100dvh - 48px)); border: 1px solid var(--hairline); border-radius: var(--radius-md); box-shadow: 0 24px 64px var(--scrim); }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .foot-l .btn) { flex: 0 0 auto; font-weight: 500; }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .pop-body) { padding: 20px; }
+    :global(dialog.bb-status-pop.pop:has([data-doctor]) .pop-foot) { padding: 12px 20px; }
+  }
   .dc-doc { max-width: 860px; margin: 0 auto; width: 100%; display: grid; gap: 16px; min-width: 0; }
   .dc-doc > .dc-head:first-child { position: sticky; top: calc(-1 * var(--space-5)); z-index: 3; }
   .dc-head { display: flex; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); border: 1px solid var(--line); border-left: 6px solid var(--pending); border-radius: var(--radius-sm); background: var(--surface-2); }
@@ -208,7 +218,6 @@
   .dc-txt h3:focus { outline: none; }
   .dc-txt h3:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   .dc-txt p { margin: 2px 0 0; color: var(--text-2); font-size: 13px; }
-  .dc-warn { padding: 12px 16px; }
   .dc-warn h3 { font-size: 16px; }
   .dc-warn .dc-sayline { font-size: 14px; color: var(--text); }
   .dc-ico { flex: none; width: 32px; height: 32px; color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
@@ -217,10 +226,12 @@
   .dc-act { flex: none; margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .btn.strong { font-weight: 600; border-color: var(--text-2); }
   .dc-act .btn.primary { padding: 6px 12px; font-size: 14px; font-weight: 600; }
+  [data-doctor-failed] .dc-row .btn { padding: 6px 12px; font-size: 13px; font-weight: 600; }
+  @media (min-width: 601px) { [data-doctor-failed] .dc-row .btn { min-height: 0; } }
   .dc-meta { display: flex; align-items: center; gap: 10px; color: var(--text-2); font-size: 13px; flex-wrap: wrap; }
   .dc-meta b { color: var(--text); font-weight: 600; }
   .dc-fixed { display: inline; }
-  .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; margin-right: 2px; }
+  .dc-fixed :global(svg) { display: inline-block; vertical-align: -2px; }
   .dc-chk { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-2); }
   .dc-spin { width: 12px; height: 12px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: dc-spn .9s linear infinite; }
   @keyframes dc-spn { to { transform: rotate(360deg); } }
@@ -232,9 +243,10 @@
   @keyframes dc-ind { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
   @media (prefers-reduced-motion: reduce) { .dc-bar i { animation: none; width: 100%; opacity: .4; } }
   .dc-stale { border-left: 3px solid var(--warn); padding: 8px 12px; background: color-mix(in srgb, var(--warn) 10%, var(--surface)); display: flex; gap: 12px; align-items: center; font-size: 13px; }
-  .dc-stale :global(svg) { flex: none; color: var(--warn); }
+  .dc-stale :global(svg) { flex: none; }
   .dc-stale .btn { margin-left: auto; min-height: 32px; }
-  .dc-next { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+  .dc-next { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+  .dc-next + .dc-see { margin: 0 0 4px; }
   .dc-next h4, .dc-h4 { margin: 0; font-size: 15px; }
   .dc-step { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); padding: 14px 16px; display: grid; gap: 8px; }
   .dc-st { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -243,16 +255,16 @@
   .dc-then { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface); }
   :global(dialog.pop.pop) .dc-then > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
   .dc-then > summary::-webkit-details-marker { display: none; }
-  .dc-then > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 6px; flex: none; }
+  .dc-then > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 4px; flex: none; }
   .dc-then[open] > summary::before { transform: rotate(45deg); }
   .dc-ct { margin-left: auto; color: var(--text-2); font-weight: 400; font-size: 13px; }
   .dc-then-in { padding: 0 14px 14px; }
   .dc-bundle { border-left: 3px solid var(--pending); padding: 10px 14px; background: var(--surface-2); display: grid; gap: 8px; font-size: 13px; }
   .dc-bundle b { font-size: 14px; font-weight: 600; }
   .dc-say { margin: 0; font-size: 13px; font-weight: 600; }
-  .dc-err { margin: 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
-  .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: center; }
-  .dc-help { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
+  .dc-err { margin: 0; padding: 8px 12px; border-left: 3px solid var(--bad); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); font-size: 13px; }
+  .dc-foot-note { font-size: 13px; color: var(--text-2); display: flex; gap: 8px; align-items: flex-start; }
+  .dc-help { width: 20px; height: 20px; min-width: 20px; min-height: 0; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; font-weight: 600; padding: 0; line-height: 1; color: var(--text-2); flex: none; }
   .dc-helpnote { margin: 0; font-size: 13px; padding: 8px 12px; background: var(--surface-2); border-radius: var(--radius-sm); color: var(--text); }
   @media (max-width: 600px) {
     .dc-head { flex-wrap: wrap; }

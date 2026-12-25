@@ -45,7 +45,8 @@ function byName(scope, step) {
     // native disclosure as DisclosureTriangle.
     // A count or an icon beside the words (a fold named "Fine 4") may or may not have a space in the markup, so a space in the name may be no space in the text.
     const escaped = step.name.replace(/[.*+?^$\{\}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s*');
-    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$')));
+    // An occurrence number counts the folds a person can see (readScreen lists visible controls only), so a fold hidden inside a closed one is not counted.
+    return scope.locator('summary').and(scope.getByText(new RegExp('^\\s*' + escaped + '\\s*$'))).filter({ visible: true });
   }
   return scope.getByRole(step.role, exact);
 }

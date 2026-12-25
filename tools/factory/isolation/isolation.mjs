@@ -9,10 +9,13 @@
 //    account with password logon and limited run level, running this runtime's launcher; every protected path has a deny entry for its SID;
 // 3. the runtime copy of launcher.mjs and probe.mjs is byte for byte the reviewed code at HEAD;
 // 4. a probe that ran as the worker within maxProbeAgeHours passed every check (worker-written: needed, not sufficient);
-// 5. docs/factory/isolation-review.json, committed at HEAD, records an independent pass for exactly this tools/factory/isolation tree.
+// 5. the CI agent running on this PC says it refuses factory branches (ci-agent.mjs): it would otherwise test the worker's code as the owner;
+// 6. docs/factory/isolation-review.json, committed at HEAD, records an independent pass for exactly this tools/factory/isolation tree.
 // Work crosses the boundary only as files: a bundle of origin/develop into the inbox, a bundle of the worker's commits out of the
 // outbox. The owner's runner never runs git inside a worker-writable folder and never starts a worker command itself.
+import crypto from 'node:crypto';
 import fs from 'node:fs';
+import { ciAgentProblem } from './ci-agent.mjs';
 import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,9 +26,12 @@ export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
 export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 // The review covers the boundary and its enforcement points: the isolation code, replenishment, the conductor's wiring,
-// the secret pattern (dispatch) and the packet store.
+// the secret pattern (dispatch), the switches, jobs and packet store, the checks run as the worker, the merge tools that refuse factory
+// branches, and the CI agent's rule that does the same, with the three places that ask it.
 export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs',
-  'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs'];
+  'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs', 'tools/factory/watchdog/lib/jobs.mjs', 'tools/factory/lib/control.mjs',
+  'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
+  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -69,7 +75,7 @@ $deny = foreach ($p in $w.denied) {
     deny = @($rules | Where-Object { $_.AccessControlType -eq 'Deny' -and ($_.FileSystemRights -band 0x1F01FF) -eq 0x1F01FF }).Count -gt 0
     allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }).Count -gt 0 } }
 [pscustomobject]@{ sid = $sid; enabled = $u.Enabled; admin = $admin; principal = $t.Principal.UserId; logon = [string]$t.Principal.LogonType
-  runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
+  instances = [string]$t.Settings.MultipleInstances; runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
   paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
 
 export function staticFacts(worker) {
@@ -90,9 +96,12 @@ export function staticProblems(facts, worker, runtimeDir) {
   if (principal !== String(worker.account).toLowerCase()) problems.push('the worker task does not run as the worker account');
   if (facts.logon !== 'Password') problems.push('the worker task does not use password logon');
   if (facts.runLevel !== 'Limited') problems.push('the worker task runs elevated');
+  // The launcher ends every other program of the account before a job, so a second launcher beside it would end a job in progress.
+  if (facts.instances !== 'Queue') problems.push('the worker task may run more than one launcher at a time');
   const exe = [].concat(facts.execute ?? []), args = [].concat(facts.arguments ?? []);
-  if (exe.length !== 1 || path.resolve(exe[0] ?? '') !== path.resolve(worker.node)
-    || !String(args[0] ?? '').includes(path.join(runtimeDir, 'launcher.mjs'))) problems.push('the worker task does not run the runtime launcher');
+  // Exactly the launcher and nothing else: a further argument, or another file whose path merely contains this one, is refused.
+  if (exe.length !== 1 || args.length !== 1 || path.resolve(exe[0] ?? '') !== path.resolve(worker.node)
+    || args[0] !== `"${path.join(runtimeDir, 'launcher.mjs')}"`) problems.push('the worker task does not run the runtime launcher');
   const paths = [].concat(facts.paths ?? []);
   for (const target of worker.denied ?? []) {
     const p = paths.find((x) => x.path === target);
@@ -118,6 +127,25 @@ export function runtimeProblems(runtimeDir, repo, run = runCommand) {
  * Independent security review: committed at HEAD, its "hashes" map binding every REVIEW_PATHS entry to its object at HEAD
  * (git rev-parse HEAD:<path>). Never written by the factory.
  */
+const sha256 = (file) => {
+  const hash = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  try { const buf = Buffer.alloc(1 << 20); for (let n; (n = fs.readSync(fd, buf)) > 0;) hash.update(buf.subarray(0, n)); } finally { fs.closeSync(fd); }
+  return hash.digest('hex');
+};
+
+/** worker.json must name this root's own folders, and its Claude program must be the one the installer copied. */
+export function programProblems(worker, root, hash = sha256) {
+  const problems = [];
+  const claude = path.join(root, 'runtime', 'bin', 'claude.exe');
+  if (path.resolve(worker.home ?? '') !== path.join(root, 'home')) problems.push('worker.json names another home folder');
+  if (path.resolve(worker.claude ?? '') !== claude) return [...problems, 'worker.json names another Claude program'];
+  let have = null;
+  try { have = hash(claude); } catch { /* unknown is a problem */ }
+  if (!have || have !== String(worker.claudeSha256 ?? '').toLowerCase()) problems.push('the Claude program is not the one the installer copied (run the installer)');
+  return problems;
+}
+
 export function reviewProblem(repo, run = runCommand) {
   let review;
   try { review = JSON.parse(out(run('git', ['show', `HEAD:${REVIEW_FILE}`], repo)) ?? ''); } catch { return `no committed ${REVIEW_FILE} (independent review needed)`; }
@@ -128,6 +156,11 @@ export function reviewProblem(repo, run = runCommand) {
     const now = out(run('git', ['rev-parse', `HEAD:${p}`], repo))?.trim();
     if (!now || review.hashes?.[p] !== now) return `${REVIEW_FILE} reviewed another version of ${p}`;
   }
+  // The files on disk are what runs. An edit hidden with assume-unchanged or skip-worktree is found by the listing's lower-case or S tag.
+  const changed = out(run('git', ['status', '--porcelain', '--untracked-files=all', '--', ...REVIEW_PATHS], repo));
+  const tags = out(run('git', ['ls-files', '-v', '--', ...REVIEW_PATHS], repo));
+  if (changed === null || tags === null) return 'the reviewed files could not be compared with the committed ones';
+  if (changed.trim() || /^(?:[a-z]|S) /mu.test(tags)) return 'the reviewed files on disk differ from the committed ones';
   return null;
 }
 
@@ -189,7 +222,7 @@ export function hardeningInfo(run = runCommand) {
  * Every check; problem is the first one or null. Seams: run (git), facts (static facts reader).
  * Returns { problem, problems, iso, worker }.
  */
-export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCommand, facts = staticFacts } = {}) {
+export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCommand, facts = staticFacts, ciAgent = ciAgentProblem, programs = programProblems } = {}) {
   const iso = readIsolation(stateDir);
   if (!iso) return { problem: 'worker isolation is not configured (continuity.json "isolation")', problems: [], iso: null, worker: null };
   const runtimeDir = path.join(iso.root, 'runtime');
@@ -200,12 +233,15 @@ export function isolationStatus({ stateDir, repo, now = Date.now(), run = runCom
   const problems = [
     ...staticProblems(facts(worker, run), worker, runtimeDir),
     ...runtimeProblems(runtimeDir, repo, run),
+    ...programs(worker, iso.root),
   ];
   // The links first: while they are open a planted one would be followed as the owner, so nothing in the outbox is read.
   const links = linkProblem(run);
   if (links) problems.push(links);
   const probe = links ? null : probeProblem(outboxJson(iso, path.join(iso.root, 'outbox', 'probe.json')), worker, now, iso.maxProbeAgeHours);
   if (probe) problems.push(probe);
+  const agent = ciAgent({ now });
+  if (agent) problems.push(agent);
   const review = reviewProblem(repo, run);
   if (review) problems.push(review);
   return { problem: problems[0] ?? null, problems, iso, worker, info: hardeningInfo(run) };

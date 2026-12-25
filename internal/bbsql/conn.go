@@ -358,8 +358,9 @@ var openDB = sql.OpenDB
 // sets it. A test sets it to a fake database/sql/driver connector so the WHOLE
 // OpenContext path — no-Ping acquisition, per-physical-connection ceiling
 // admission and the cancellable connect watchdog — can be proven without a
-// live server. It receives the same clamped dialer production builds.
-var connectInner func(d mssql.Dialer) driver.Connector
+// live server. It receives the same config and clamped dialer production uses, so
+// a test can prove which database a connection asked for.
+var connectInner func(cfg msdsn.Config, d mssql.Dialer) driver.Connector
 
 // lookupIP is the resolver seam for the loopback dial assert (hosts-file
 // aware, like the driver's own pre-dial resolution).
@@ -546,7 +547,7 @@ type ceilingConnector struct {
 	cfg msdsn.Config
 	// inner builds the driver connector with the per-connect dialer. Test seam;
 	// nil means the real go-mssqldb connector.
-	inner func(d mssql.Dialer) driver.Connector
+	inner func(cfg msdsn.Config, d mssql.Dialer) driver.Connector
 	// remote replaces the loopback assert with the remote dial rules (a stored
 	// login and a server on another machine).
 	remote bool
@@ -562,13 +563,13 @@ func (c ceilingConnector) Connect(ctx context.Context) (driver.Conn, error) {
 	d := loopbackDialer{deadline: deadline, released: &atomic.Bool{}, remote: c.remote}
 	inner := c.inner
 	if inner == nil {
-		inner = func(dl mssql.Dialer) driver.Connector {
-			mc := mssql.NewConnectorConfig(c.cfg)
+		inner = func(cfg msdsn.Config, dl mssql.Dialer) driver.Connector {
+			mc := mssql.NewConnectorConfig(cfg)
 			mc.Dialer = dl
 			return mc
 		}
 	}
-	conn, err := connectGuarded(ctx, inner(d))
+	conn, err := connectGuarded(ctx, inner(c.cfg, d))
 	if err != nil {
 		// The clamp stays on: when the watchdog gave up, the driver's attempt is
 		// still running on the dialed socket, and only the clamp makes it die at
@@ -852,6 +853,13 @@ func Open(cfg ConnConfig) (*sql.DB, error) {
 // the approved, tagged ceiling controls. Failures are fixed-code errors; a
 // failed ceiling proof keeps its C8 origin (W9-03).
 func OpenContext(ctx context.Context, cfg ConnConfig) (*sql.DB, error) {
+	return openDatabase(ctx, cfg, "")
+}
+
+// openDatabase is OpenContext with the session's database chosen ("" keeps the login's default). The name is set as a typed field on
+// a copy of the parsed config: it is never put in a DSN, where it could carry a setting of its own. The config was parsed for this
+// connection alone, so its maps and TLS settings are shared with no other connection.
+func openDatabase(ctx context.Context, cfg ConnConfig, database string) (*sql.DB, error) {
 	if err := CheckTarget(cfg); err != nil {
 		return nil, err
 	}
@@ -883,7 +891,11 @@ func OpenContext(ctx context.Context, cfg ConnConfig) (*sql.DB, error) {
 	case <-cctx.Done():
 		return nil, classified(CodeConnectTimeout)
 	}
-	db := openDB(ceilingConnector{cfg: mcfg, inner: connectInner, remote: remoteWithLogin(cfg)})
+	dbcfg := mcfg
+	if database != "" {
+		dbcfg.Database = database
+	}
+	db := openDB(ceilingConnector{cfg: dbcfg, inner: connectInner, remote: remoteWithLogin(cfg)})
 	applyPool(db, pool)
 	// Acquire the physical connection WITHOUT a Ping: Connect runs the ceiling
 	// admission on it, and closing the handle returns it to the idle pool for
@@ -918,6 +930,19 @@ type ConnectFuncContext func(ctx context.Context, cfg ConnConfig) (Queryer, func
 // hands back the send seam with its closer.
 func DefaultConnectContext(ctx context.Context, cfg ConnConfig) (Queryer, func() error, error) {
 	db, err := OpenContext(ctx, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	return DBQueryer{DB: db}, db.Close, nil
+}
+
+// DefaultConnectDatabase is DefaultConnectContext for a session in the named database (querystore.go): the same dialer, TLS, login and
+// server-level ceiling admission, on a connection of its own that the caller closes.
+func DefaultConnectDatabase(ctx context.Context, cfg ConnConfig, database string) (Queryer, func() error, error) {
+	if !usableDatabaseName(database) {
+		return nil, nil, classified(CodeDatabase)
+	}
+	db, err := openDatabase(ctx, cfg, database)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -52,8 +52,8 @@ func collectProcAt(t *testing.T, g Group, sec int64) any {
 
 // The first round has the gauges only; the next has the rates over the time between
 // the rounds. Processor time is percent of one core and is never capped at 100.
-// A process that is no target is never reported.
-func TestProcTargetsGaugesThenRates(t *testing.T) {
+// A process that is no target is never reported (BL-116).
+func TestBL116ProcTargetsGaugesThenRates(t *testing.T) {
 	f := &fakeProcs{rows: []sampler.ProcSample{fakeProc(10, 900, 5, 1000, 100), fakeProc(11, 900, 7, 9, 9)}}
 	target := ResolvedTarget{Key: "svc:a", PID: 10, Start: 900}
 	p10, pio := newProcGroup(t, "proc10", f, target), newProcGroup(t, "procIO", f, target)

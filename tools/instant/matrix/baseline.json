@@ -67,7 +67,6 @@
   "route-untested:POST /api/blackbox/{id}/reveal-key",
   "route-untested:POST /api/cases/{id}/archive",
   "route-untested:POST /api/cases/{id}/checklist",
-  "route-untested:POST /api/cases/{id}/close",
   "route-untested:POST /api/cases/{id}/discover/imports",
   "route-untested:POST /api/cases/{id}/free",
   "route-untested:POST /api/cases/{id}/imports/check",

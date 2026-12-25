@@ -37,9 +37,9 @@
   .dc-folds { display: grid; border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .dc-fold { border-bottom: 1px solid var(--line); background: var(--surface); }
   .dc-fold:last-child { border-bottom: 0; }
-  :global(dialog.pop.pop) .dc-fold > summary { list-style: none; display: flex; align-items: center; gap: 12px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
+  :global(dialog.pop.pop) .dc-fold > summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 10px 14px; cursor: pointer; min-height: 40px; font-size: 14px; font-weight: 500; }
   .dc-fold > summary::-webkit-details-marker { display: none; }
-  .dc-fold > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 6px; flex: none; }
+  .dc-fold > summary::before { content: ''; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); margin-right: 4px; flex: none; }
   .dc-fold[open] > summary::before { transform: rotate(45deg); }
   .dc-ct { margin-left: auto; color: var(--text-2); font-weight: 400; font-size: 13px; }
   .dc-rows { list-style: none; margin: 0; padding: 0 14px 12px 38px; display: grid; gap: 8px; }

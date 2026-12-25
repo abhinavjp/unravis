@@ -164,6 +164,7 @@ func TrustedBase(base string, trusted []string) bool {
 // follows it: the pull request was kept off this PC on purpose, so it has no verdict to compare with GitHub's.
 func IsTrustRefusal(reason string) bool {
 	return strings.HasPrefix(reason, "fork pull request:") ||
+		reason == factoryBranchReason ||
 		strings.HasSuffix(reason, "is not in the allow-list of authors who may run code on this PC") ||
 		strings.HasPrefix(reason, "the code is not all the owner's and ") ||
 		strings.HasSuffix(reason, " is not a base branch this PC trusts, so a pull request into it is not run, the owner's included") ||

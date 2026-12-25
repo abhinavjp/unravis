@@ -38,6 +38,9 @@ func fixedStatementQueryError(ctx context.Context, text string, err error) error
 		// not tested.
 		return &Error{CodeNotSupported, "Deadlock event timestamps are not supported on this SQL Server version."}
 	}
+	if queryStoreStatement(text) && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
+		return &Error{CodeNotSupported, "Query Store is not supported on this SQL Server version."}
+	}
 	return fixedQueryError(ctx, err)
 }
 

@@ -47,7 +47,7 @@
   },
   "handoff": {
     "summary": "Prototype of the Operation table tooltips that name their CLI sort and MCP tool, marked waiting for approval; no product code. Stage reopened at prototype (it had been marked not-needed).",
-    "next": "Goldfish review and fidelity gate of the prototype (fidelity needs Playwright, not runnable in this container), then the owner's approval; build the tooltips in web/src only after that.",
+    "next": "The owner approved the prototype on 22 Dec (decision page R3, cmsg_01DwkXosespyiK2P96Piv7XHASL5noKHKrfkpQJxG8RH96) and it merged in PR 1297. Next: goldfish review and fidelity gate, then build the tooltips in web/src.",
     "updatedAt": "2026-12-16T23:59:50.345Z"
   },
   "blockers": [
@@ -55,7 +55,7 @@
       "id": "B1",
       "text": "Waiting for the owner: approve the Operation table twin prototype (docs/prototypes/operation-table-twin) and decide how a tooltip names --result-id, which the screen does not show.",
       "since": "2026-12-16T23:59:50.260Z",
-      "resolvedAt": null
+      "resolvedAt": "2026-12-22T09:16:49.000Z"
     }
   ],
   "decisions": [],

@@ -12,11 +12,12 @@ import { findRoot, parseArgs } from '../lib/cli-util.mjs';
 import { isPaused } from '../lib/control.mjs';
 import { closedFile, isDone, readClosed } from '../lib/derived-done.mjs';
 import { listItems, readState } from '../lib/state.mjs';
-import { showToast } from '../watchdog/lib/alerts.mjs';
+import { showToast, withdrawToast } from '../watchdog/lib/alerts.mjs';
 import { deliverySections, readDelivery } from './delivery.mjs';
 import { claimsDir, releaseAbandoned } from '../lib/claims.mjs';
 import { headline } from './headline.mjs';
 import { writeUrgency } from './pr-urgency.mjs';
+import { screenLines } from '../../prototypes/screen-check.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
 const HOUR_MS = 3600000;
@@ -24,7 +25,8 @@ const UAE_OFFSET_MS = 4 * HOUR_MS; // The UAE has no daylight saving.
 const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minutes.
 const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
-const RETELL_MS = 6 * 60 * 60_000;
+const DEVELOP_NOTICE = 'develop-broken';
+const SCREEN_CHECK = fileURLToPath(new URL('../../prototypes/screen-check.mjs', import.meta.url));
 const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
 const LIMITS = fileURLToPath(new URL('../../ci/near-limits.mjs', import.meta.url));
 const LIMITS_MS = 2 * 60_000;
@@ -336,6 +338,11 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
   else if (!remote.releasePrs.length) release('verified', 'No release pull request is open.');
   else addList(release, 'verified', 'Open release PR', remote.releasePrs.map((pr) => `#${pr.number} ${clean(pr.title, 100)} -> ${pr.baseRefName}${pr.isDraft ? ' (draft)' : ''}`));
 
+  // A changed screen without a current attestation stops the next release (tools/prototypes/screen-check.mjs).
+  const waiting = screenLines(dir, now);
+  if (waiting.problem) release('unknown', clean(waiting.problem, 400));
+  for (const line of waiting.lines) release(labelOf(waiting.checkedAt, now), clean(line.text, 400));
+
   const delivery = await readDelivery({ root, factory: dir, now, run, tag: remote.rcTag });
   const told = deliverySections({ ...delivery, abandoned }, now);
   for (const [label, text] of told.release) release(label, clean(text, 600));
@@ -376,25 +383,14 @@ function writeAtomic(file, text) {
   }
 }
 
-// What the owner is shown: only a bottleneck that is new since the last report. The watchdog already tells about a stopped release and a red
-// pull request, so those are not told twice.
+// What the owner is shown: only a develop that broke. A queue, a busy PC or another bottleneck is routine and stays in the report (BL-1322);
+// the watchdog tells about a stopped release and a red pull request.
 export function reportNotice(record, previous) {
-  const { key, text } = record.bottleneck;
-  const now = Date.parse(record.generatedAt);
-  // An hour that could not be read changes nothing: the last known bottleneck still counts.
-  const last = previous?.lastBottleneck ?? previous?.bottleneck?.key;
-  record.lastBottleneck = key === 'unknown' ? last : key;
-  // Develop is remembered on its own: it can be read as green in an hour whose bottleneck could not be named.
-  const develop = previous?.lastDevelop ?? previous?.develop ?? (last === 'develop' ? 'broken' : 'unknown');
-  record.lastDevelop = ['green', 'broken'].includes(record.develop) ? record.develop : develop;
-  record.told = { ...previous?.told };
-  if (['none', 'unknown', 'release', 'red'].includes(key)) return null;
-  // A develop that broke again is always told.
-  if (key === 'develop' ? develop === 'broken' : last === key) return null;
-  // Two bottlenecks that take turns are told once each, not every hour.
-  if (key !== 'develop' && now - Date.parse(record.told[key]) < RETELL_MS) return null;
-  record.told[key] = record.generatedAt;
-  return { title: key === 'develop' ? 'Unravis: develop is broken' : 'Unravis: new bottleneck', text: clean(text, 200), url: null };
+  // An hour that could not be read changes nothing: the last known state still counts, so the same break is told once.
+  const before = previous?.lastDevelop ?? previous?.develop ?? 'unknown';
+  record.lastDevelop = ['green', 'broken'].includes(record.develop) ? record.develop : before;
+  if (record.develop !== 'broken' || before === 'broken') return null;
+  return { id: DEVELOP_NOTICE, title: 'Unravis: develop is broken', text: clean(record.bottleneck.text, 200), url: null };
 }
 
 // Before the hour's report: ends the claims nobody works on any more (BL-1316). Never stops the report.
@@ -416,19 +412,19 @@ export async function writeReport({ root, env = process.env, now = Date.now(), r
   const abandoned = await endAbandoned({ root, now, run });
   const report = await buildReport({ root, env, now, run, previous, abandoned });
   fs.mkdirSync(directory, { recursive: true });
-  const notice = reportNotice(report.record, previous); // Before the write: it records what was told.
+  const notice = reportNotice(report.record, previous); // Before the write: it records the state of develop.
   const markdown = path.join(directory, `report-${hour}.md`);
   writeAtomic(markdown, report.markdown);
   writeAtomic(path.join(directory, 'latest.md'), report.markdown);
   writeAtomic(json, `${JSON.stringify(report.record)}\n`); // Last: it marks the hour as written.
   const old = fs.readdirSync(directory).filter((n) => REPORT_NAME.test(n)).sort().slice(0, -KEEP_REPORTS);
   for (const name of old) for (const file of [name, name.replace(/json$/u, 'md')]) fs.rmSync(path.join(directory, file), { force: true });
-  return { written: true, file: markdown, notice };
+  return { written: true, file: markdown, json, record: report.record, notice, developGreen: report.record.develop === 'green' };
 }
 
 const usage = 'Usage: factory report [--write | --dry-run] [--root <dir>]\nWithout a flag: print the latest written report. --write writes this UAE hour once. --dry-run builds and prints only.';
 
-export async function main(args, { env = process.env, out = console.log, notify = showToast, run } = {}) {
+export async function main(args, { env = process.env, out = console.log, notify = showToast, withdraw = withdrawToast, run } = {}) {
   const { values } = parseArgs(args, { write: 'flag', 'dry-run': 'flag', root: 'value', help: 'flag' }, [0]);
   if (values.help) { out(usage); return 0; }
   if (values['dry-run']) {
@@ -440,9 +436,21 @@ export async function main(args, { env = process.env, out = console.log, notify 
       const order = await writeUrgency({ root: findRoot(values.root), env, run: run ?? runRead });
       out(`queue order: ${order.written ? `${Object.keys(order.pulls).length} open pull requests` : order.reason}`);
     } catch (error) { out(`queue order: not written, ${error.message}`); }
+    // Starts the full screen check the next release waits for. A failure here starts nothing and never costs the report.
+    try {
+      const root = findRoot(values.root);
+      out(`screen check: ${clean(await (run ?? runRead)('node', [SCREEN_CHECK, 'detect'], root, 180_000), 300)}`);
+    } catch (error) { out(`screen check: could not look, ${error.killed ? 'it was stopped after 3 minutes' : clean(error.message, 200)}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });
     out(`report: ${result.written ? 'written' : 'already written this hour'} ${result.file}`);
-    if (result.notice) out(`report: notification ${await notify(result.notice)}`);
+    if (result.notice) {
+      const answer = await notify(result.notice);
+      out(`report: notification ${answer}`);
+      // Not on screen: the next hour's report must not take the owner as told.
+      if (answer !== 'shown') writeAtomic(result.json, `${JSON.stringify({ ...result.record, lastDevelop: 'unknown' })}\n`);
+    }
+    // Every green hour, without remembering whether one is on screen: nothing there is a fast no-op, and a failed try is repeated.
+    if (result.developGreen) out(`report: "develop is broken" notification ${await withdraw(DEVELOP_NOTICE)}`);
   } else {
     try { out(fs.readFileSync(path.join(reportDir(env), 'latest.md'), 'utf8')); } catch {
       out(`No report written yet in ${reportDir(env)}. Run: factory report --dry-run`);

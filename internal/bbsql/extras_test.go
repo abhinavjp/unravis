@@ -235,13 +235,22 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_os_sys_info":                                       true,
 		"sys.dm_os_waiting_tasks":                                  true,
 		"sys.dm_os_waiting_tasks AS w LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = w.session_id LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = w.blocking_session_id": true,
-		"sys.dm_os_workers":                       true,
+		"sys.dm_os_workers": true,
+		"sys.dm_os_ring_buffers AS r CROSS JOIN sys.dm_os_sys_info AS i": true,
+		"sys.databases AS d LEFT JOIN msdb.dbo.backupset AS b ON b.database_name = d.name AND b.server_name = CAST(SERVERPROPERTY(N'ServerName') AS nvarchar(128)) AND b.backup_finish_date > DATEADD(day, - 35, GETDATE())": true,
+		"msdb.dbo.suspect_pages": true,
+		"msdb.dbo.sysjobhistory": true,
+		"msdb.dbo.sysjobactivity AS a LEFT JOIN msdb.dbo.sysjobactivity AS n ON n.job_id = a.job_id AND n.session_id > a.session_id CROSS JOIN sys.dm_os_sys_info AS i": true,
 		"sys.dm_resource_governor_resource_pools": true,
 		"sys.dm_tran_active_transactions":         true,
 		"sys.dm_tran_locks":                       true,
 		"sys.dm_exec_query_stats":                 true,
 		"sys.fn_xe_file_target_read_file(N'system_health*.xel', NULL, NULL, NULL)":            true,
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
+		// BL-1172 Query Store: the three numeric views, never sys.query_store_query_text.
+		"sys.query_store_runtime_stats AS rs JOIN sys.query_store_plan AS p ON p.plan_id = rs.plan_id JOIN sys.query_store_query AS q ON q.query_id = p.query_id": true,
+		"sys.database_query_store_options":         true,
+		"sys.fn_my_permissions(NULL, N'DATABASE')": true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,
 	// allowlist.go lintHealthDerived) is approved only while healthEnabled; it is off.

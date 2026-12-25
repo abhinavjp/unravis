@@ -4,7 +4,8 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 // The store behind "Check this PC": the flow of a check, a re-check, a change (Windows approval, answer, result) and every ending. Fake api, fake timers.
 const apiMod = { NO_SESSION_MESSAGE: 'x', forgetSession: () => {}, readSessionToken: () => 'tok' };
-const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': apiMod });
+const C = loadTypeScript('src/lib/blackboxDoctorCollections.ts', { './copy/blackboxDoctorCopy': loadTypeScript('src/lib/copy/blackboxDoctorCopy.ts') });
+const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': apiMod, './blackboxDoctorCollections': C });
 const R = loadTypeScript('src/lib/blackboxDoctorRun.svelte.ts', { './blackboxDoctor': D });
 
 const chk = (id, state, reason = '', say = '', fix = []) => ({ id, state, reason, say, fix });
@@ -440,4 +441,16 @@ test('cancelWait restarts the quiet re-check loop when the result is still unset
   assert.equal(t.pending, 1, 'loop restarted after cancelling wait');
   release();
   await run;
+});
+
+test('after a quiet re-check changed something, the collection list is asked again whole, never left showing the old trouble', async () => {
+  const gone = { class: 'host', group: 'events', state: 'stale_or_failed', reason: 'recorder-down', say: 's', fix: [] };
+  const back = { ...gone, state: 'observed', reason: 'recording' };
+  const { store, state, t, log } = make({ report: [{ ...rep(stopped()), collections: [gone] }, partialOf([chk('host-service', 'ok'), chk('recording', 'ok')], ['host-service', 'recording']), { ...rep(healthy()), collections: [back] }] });
+  await store.open();
+  await t.advance(10_000);
+  await flush();
+  assert.equal(log.reports.length, 3);
+  assert.deepEqual(log.reports[2], {});
+  assert.deepEqual(state.report.collections, [back]);
 });
