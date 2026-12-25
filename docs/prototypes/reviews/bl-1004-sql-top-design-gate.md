@@ -2,7 +2,7 @@ Approved: not yet (BL-1011 round; decisions.md "Prototype approval" is open)
 
 # Design gate: bl-1004-sql-top prototype (BL-1004 P-05, P-06, P-07)
 
-Prototype: `web/prototype/bl-1004-sql-top-PROTOTYPE.html` (one standalone file, inline CSS and JS, tokens and card styles of the approved charts pop-up, `blackbox-status-charts-PROTOTYPE.html` and `blackbox-charts-sqlchecks-PROTOTYPE.html`). Research: `docs/prototypes/research/sql-top-statements.md`. Plan brief: `.forge/bl-1004-sql-deadlocks-top-statements/plan.md` "Prototype brief for BL-1011". Screens: `docs/prototypes/bl-1004-sql-top/screens/`. Goldfish rounds (steps 5 to 7) are not run yet.
+Prototype: `web/prototype/bl-1004-sql-top-PROTOTYPE.html` (one standalone file, inline CSS and JS, tokens and card styles of the approved charts pop-up, `blackbox-status-charts-PROTOTYPE.html` and `blackbox-charts-sqlchecks-PROTOTYPE.html`). Research: `docs/prototypes/research/sql-top-statements.md`. Plan brief: `.forge/bl-1004-sql-deadlocks-top-statements/plan.md` "Prototype brief for BL-1011". Screens: `docs/prototypes/bl-1004-sql-top/screens/`. Goldfish round 1: `bl-1004-sql-top-r1.md` (0 blockers, 8 majors, 15 minors), triaged there; round 2 not run yet.
 
 Step 0 goal: on the Blackbox charts for one host and range, a first-time investigator sees the deadlocks on the time axis (exact or counted) and, in one more card after the five SQL Server cards, the statements that used the most SQL Server CPU in that range, with an honest sentence for every "no data" case.
 
@@ -77,8 +77,25 @@ Text budget and visual style
 - [x] Squint test: the summary bar, the red marks and the table stand out.
 
 ## Open, for the goldfish and the owner
-1. Two "plan" ideas on one screen: the Query Store card says "No query changed plan" (Query Store, BL-1330) while Top statements says "A new plan was seen" (plan cache, D-6 A). Different sources, different words; a first-time reader may not tell them apart. Possible answer: one line in the "?" of each. Not decided here.
+1. Two "plan" ideas on one screen (Query Store card vs plan cache, D-6 A): round 1 finding 2 confirmed it. Answered in run 2 below: the new-plan box says the Query Store card looks only at the slowest plans; the approved card is unchanged.
 2. Top statements sits after the five SQL Server cards (ledger "BL-1004.top-place"), about 1,200 px down at 1440. The summary's "See top statements" is the way there. The goldfish should judge whether that is enough.
 3. A new plan is listed in What happened and on its row, not drawn on the time axis, to keep the axis to deadlocks only. REQ-041's "open the New plan seen marker's statement and back" is met by What happened, "Show statement" and "Back to What happened".
 4. Registry: the slug `bl-1004-sql-top` is not in `docs/prototypes/registry.json`; P-06 Changes 7 leaves joining the `blackbox-status` gate or a gate of its own to the BL-1011 round.
 5. In "Long numbers" the CPU time (1 h 12 m) is longer than the hour: possible on a many-core server, but it may surprise.
+
+## Run 2 (25 Dec 2026, cloud container, author, after goldfish round 1)
+
+What changed (triage in `bl-1004-sql-top-r1.md`): times local first and UTC second; working range chips (Last hour, Last 24 hours, Last 7 days); a per-bin deadlock lane (5 minutes, hour, 6 hours) above 12 exact marks and on every range longer than an hour, with no lines through the charts then; counted marks that share a reading with an exact one say "about N more"; the deadlock note opens in the flow under the lane; Error keeps the charts and shows the failure in the Top statements card with Try again and Open status; the new-plan box names the statement and says what the Query Store card covers; the opened row drops the repeated number tiles and says what a new plan means; restart line long-dashed.
+
+Precheck (same browser and command as run 1; output in `bl-1004-sql-top-precheck/precheck-output.txt`):
+- First pass: FAIL 1 (first-screen words 121, the longer time line). Fixed: the middle axis label "50" dropped from both charts (the grid line stays), "·" replaced by a comma.
+- Final pass: exit 0, FAIL 0, WARN 3. Words on first screen: 119. PASS labels, sentences, overflow 390 and 1440, contrast, 80 clicked and 80 changed, no collisions or far icons, no console errors.
+- WARN empty-gap, first screen 390 and Totals low: the chart plot area between grid lines, as in run 1. Accepted.
+- WARN empty-gap Loading (335 px): the existing chart skeleton. Accepted. The run 1 Error warning is gone (Error no longer empties the window).
+- Own Playwright sweep (the precheck stops at 80 clicks): every Statements state times every Deadlocks state times the three ranges, at 1440 and 390; the first four marks or bins of each opened and closed, three rows opened, the phone chip list opened and a mark in it, What happened "Show" opens the right mark or bin. No page error, no sideways overflow, every note opened. Screenshots looked at: default, exact and counted notes, Over 50 and a bin note, 24 hours and a bin note, 7 days, Error, Top statements, an opened row, Long numbers, Not recorded with the Deep "?", What happened, phone Long numbers and the 24-hour chip list.
+
+Spec words to update at approval (REQ-043): "No statement was heavy in this range. SQL Server was read." is now "No heavy statement in this range" / "Nothing to do here."; the Error state shows "Top statements could not be read" in the card instead of the series error over the whole window; "(the Deep setting)" moved behind a "?".
+
+Impeccable (step 3.2): PENDING, on the owner's PC only; not run or fetched here.
+AI Slop Detector (step 3.3, `audit-ai-design-slop`): PENDING, same reason.
+

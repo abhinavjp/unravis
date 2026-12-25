@@ -33,34 +33,31 @@ Time
 Last hour
 Last 24 hours
 Last 7 days
-10:00 to 11:00 UTC
+14:00 to 15:00 your time, 10:00 to 11:00 UTC
 About 7 deadlocks and 1 new plan
 See top statements
 SQL Server
 Deadlocks
 about 2
-about 3
+about 2 more
 Processor used by SQL Server
 %
 0
-50
 100
 Lock waits per second
 0
-50
 100
-10:00
-10:15
-10:30
-10:45
-11:00
-Deadlock, exact time (dotted line)
-Deadlocks counted, time approximate
+14:00
+14:15
+14:30
+14:45
+15:00
+Deadlock, exact time
+Counted, time approximate
 Recorder restart
 What happened
-7
 SQL Server processor share
-Processor use was normal
+Normal: averaged 36 %, peak 69 %
 Backups
 Every database has a recent backup
 Consistency checks and damaged pages
@@ -71,13 +68,11 @@ Slowest query plans (Query Store)
 No query changed plan
 Top statements
 ?
+New plan seen for Statement 7F00A1C
 
-The statements that used the most SQL Server time in this range.
+Seen at 14:31. Often normal. Worth a look if it got slower after that. The Query Store card above looks only at the slowest plans.
 
-A new plan was seen for 1 statement
-
-Statement 1A2B3C used the most CPU: 41.2 s.
-
+Show statement
 #	Statement	CPU time
 in this range ▼
 	Total time	Disk reads	Times run	Plans seen

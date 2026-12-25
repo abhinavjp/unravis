@@ -99,6 +99,7 @@ ul { padding: 0; list-style: none; }
 .status.bad { border-left-color: var(--bad); } .status.bad svg { color: var(--bad); }
 .status.idle { border-left-color: var(--pending); } .status.idle svg { color: var(--text-2); }
 .status h4 { font-size: 16px; line-height: 1.3; }
+.status > .btn { margin-left: auto; flex: none; }
 .status p { font-size: 13px; color: var(--text-2); }
 .note { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
 .note.warn { border-left-color: var(--warn); }
@@ -116,28 +117,33 @@ ul { padding: 0; list-style: none; }
 .svgw text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
 .svgw .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .svgw .dl { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 2 3; }
-.svgw .rs { stroke: var(--warn); stroke-width: 1; stroke-dasharray: 1 3; }
+.svgw .rs { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 6 3; }
 .lane { display: grid; gap: 2px; }
 .lane-l { font-size: 12px; color: var(--text-2); font-weight: 600; }
 .lane-t { position: relative; height: 34px; border-bottom: 1px solid var(--line); }
 .mk { position: absolute; top: 2px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; color: var(--bad); }
 .mk svg { width: 16px; height: 16px; overflow: visible; }
 .mk.seen { color: var(--bad); }
-.mk .n { position: absolute; top: -2px; left: 18px; font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.mk .n { position: absolute; top: -2px; left: 22px; font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .mk:hover svg, .mk[aria-expanded="true"] svg { transform: scale(1.3); }
-.dense .mk { width: 16px; margin-left: -8px; }
-.dense .mk svg { width: 10px; height: 10px; }
+.mk.bin { align-items: end; padding-bottom: 4px; }
+.mk.bin svg { width: 10px; height: 16px; }
+.mk.bin .n { left: 22px; top: 0; }
 .lane > .btn { justify-self: start; }
 .lane-msg { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); }
 .lane-msg svg { width: 18px; height: 18px; flex: none; color: var(--text-2); }
 .lane-msg.good svg { color: var(--tone-ok); }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: 12px; color: var(--text-2); }
 .key span { display: inline-flex; align-items: center; gap: 6px; }
-.key svg { width: 12px; height: 12px; color: var(--bad); }
+.key svg { width: 12px; height: 12px; color: var(--bad); flex: none; }
 .key .cut { color: var(--text); font-weight: 600; }
 .axis svg { display: block; }
 .axis text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
-.pop { position: absolute; z-index: 6; width: min(340px, calc(100% - 16px)); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.pop { position: relative; margin-top: 4px; width: min(360px, 100%); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.pop::before { content: ""; position: absolute; top: -7px; left: calc(var(--cx, 24px) - 6px); width: 12px; height: 12px; background: var(--surface); border-left: 1px solid var(--control-line); border-top: 1px solid var(--control-line); transform: rotate(45deg); }
+.pop .lst { display: grid; gap: 2px; }
+.pop .lst li { display: flex; align-items: center; gap: var(--space-2); }
+.pop .lst svg { width: 12px; height: 12px; color: var(--bad); flex: none; }
 .pop h4 { font-size: 15px; display: flex; align-items: center; gap: var(--space-2); }
 .pop h4 svg { width: 14px; height: 14px; color: var(--bad); flex: none; }
 .pop .t { font-family: var(--mono); font-size: 12px; color: var(--text); }
@@ -148,9 +154,10 @@ ul { padding: 0; list-style: none; }
 /* What happened */
 .wh > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
 .wh ul { display: grid; gap: var(--space-1); margin-top: var(--space-2); }
-.wh li { display: grid; grid-template-columns: 72px 20px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 40px; padding: 2px var(--space-2); border-bottom: 1px solid var(--line); font-size: 13px; }
+.wh li { display: grid; grid-template-columns: var(--tmw, 72px) 20px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); min-height: 40px; padding: 2px var(--space-2); border-bottom: 1px solid var(--line); font-size: 13px; }
 .wh li .tm { font-family: var(--mono); font-size: 12px; color: var(--text-2); }
 .wh li svg { width: 14px; height: 14px; }
+.wh ul.long { --tmw: 118px; --tmwn: 104px; }
 .wh li .bad { color: var(--bad); } .wh li .warn { color: var(--warn); } .wh li .info { color: var(--text-2); }
 
 /* The five SQL Server cards approved on 24 Dec, shortened in this prototype */
@@ -203,7 +210,8 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 .win.n .card { padding: var(--space-3); }
 .win.n .btn, .win.n .chipb { min-height: 44px; }
 .win.n .cp-foot .btn { width: 100%; }
-.win.n .wh li { grid-template-columns: 64px 18px minmax(0, 1fr); }
+.win.n .wh li { grid-template-columns: var(--tmwn, 64px) 18px minmax(0, 1fr); }
+.win.n .rowbtn .proc { white-space: normal; overflow-wrap: anywhere; }
 .win.n .wh li > :last-child:not(:nth-child(3)) { grid-column: 3; justify-self: start; }
 .win.n .mini { flex-wrap: wrap; gap: 2px var(--space-2); }
 .win.n .mini span { flex-basis: 100%; padding-left: 26px; }
@@ -247,16 +255,17 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
   <p class="exb"><strong>Example data, not read from a server.</strong></p>
   <div class="proto-note" id="pnote" hidden>
     <p><b>What it is.</b> BL-1004: one new card (Top statements) after the five SQL Server cards approved on 24 Dec (shown shortened here, unchanged), and deadlock marks on the SQL Server charts. Numbers are examples in the shape of <code>sql.topStatements</code> and the deadlock markers of origin/develop (golden <code>bl1004-series.golden.json</code>). UK-01 is not on Deep, so no live recording exists yet.</p>
-    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: counted marks say about how many deadlocks they stand for, and are hidden only where exact times account for all of them (here 10:01:12 and 10:14:03 hide their counted marks; 10:31:40 does not, because SQL Server counted about 3). D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
+    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: counted marks say about how many deadlocks they stand for, and are hidden only where exact times account for all of them (here 14:01:12 and 14:14:03 hide their counted marks; 14:31:40 does not, because SQL Server counted about 3, so that ring says "about 2 more" and every count adds up to the summary). D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
     <p><b>Query text (D-4 B) is not shown at all.</b> It is not built, and it waits for an independent review and BL-1211 H10. A placeholder would promise a feature that may change or not pass review, and would add words to every row. The "?" says the statement code is not the text.</p>
-    <p><b>Not yet in the server's answer on develop</b> (comes with the packets that build D-1 B and D-2): the procedure id and name per row, and the rough count on a counted mark. Range chips and the close buttons are the existing screen's and do nothing here.</p>
+    <p><b>Not yet in the server's answer on develop</b> (comes with the packets that build D-1 B and D-2): the procedure id and name per row, and the rough count on a counted mark. The close buttons are the existing screen's and do nothing here.</p>
+    <p><b>Times and ranges.</b> Times show in the Unravis time zone (here UTC+4) first and UTC second, as in the approved status screen. The range chips work: over 24 hours or 7 days, and when more than 12 deadlocks would draw a mark each, the lane counts deadlocks per bin and no lines cross the charts.</p>
     <p><b>Parity.</b> CLI <code>unravis blackbox series --group sqlDmv.qhash</code> and <code>unravis blackbox events</code>; MCP and Code mode <code>blackbox_get_series</code>, <code>blackbox_get_events</code>.</p>
   </div>
 </div>
 <div class="win" id="win">
   <div class="cp" role="dialog" aria-labelledby="h">
     <div class="cp-head"><h2 id="h">Charts: BG-SRV-UK-01</h2><button type="button" class="x" aria-label="Close" data-proto-inert title="The existing close button">&times;</button></div>
-    <div class="tools"><span class="tg"><span>Time</span><button type="button" class="chipb" aria-pressed="true" data-proto-inert>Last hour</button><button type="button" class="chipb" data-proto-inert>Last 24 hours</button><button type="button" class="chipb" data-proto-inert>Last 7 days</button></span><span class="quiet">10:00 to 11:00 UTC</span></div>
+    <div class="tools"><span class="tg"><span>Time</span><button type="button" class="chipb" aria-pressed="true" data-range="h">Last hour</button><button type="button" class="chipb" aria-pressed="false" data-range="d">Last 24 hours</button><button type="button" class="chipb" aria-pressed="false" data-range="w">Last 7 days</button></span><span class="quiet" id="rng">14:00 to 15:00 your time, 10:00 to 11:00 UTC</span></div>
     <div class="cp-body" id="body"></div>
     <div class="cp-foot"><button type="button" class="btn" data-proto-inert>Close</button></div>
   </div>
@@ -265,28 +274,48 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
+const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
 
 /* ---------- icons ---------- */
 const IC = {
   diamond: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 7-7 7-7-7z" fill="currentColor"/></svg>',
   ring: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
+  bar: '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="1" y="2" width="8" height="14" fill="currentColor"/></svg>',
+  barH: '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="1.75" y="2.75" width="6.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v1"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>',
   idle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
-  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>',
   plan: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 8h6l3-4h3M8 8l3 4h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
   restart: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-2-4M11 1v3h3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>'
 };
 
-/* ---------- time (the range is 10:00 to 11:00 UTC) ---------- */
-const SPAN = 3600;
-const hm = (s) => { const h = 10 + Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h + ':' + String(m).padStart(2, '0'); };
-const hmsx = (s) => hm(s) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+/* ---------- time ---------- */
+/* The recording keeps UTC. Unravis shows times in its own time zone first (the Blackbox status "Time zone" setting, here UTC+4)
+   and UTC second, as the approved charts and status screens do. Times below are seconds from 25 Dec 00:00 UTC. */
+const OFF = 4 * 3600, ZONE = 'UTC+4';
+const END = 11 * 3600; /* the range ends 25 Dec 11:00 UTC, 15:00 your time */
+const RANGES = {
+  h: { span: 3600, bin: 300, word: 'this hour', per: '5 minutes', K: 1 },
+  d: { span: 86400, bin: 3600, word: 'these 24 hours', per: 'hour', K: 14.2 },
+  w: { span: 7 * 86400, bin: 6 * 3600, word: 'these 7 days', per: '6 hours', K: 88 }
+};
+const R = () => RANGES[ui.range];
+let SPAN = 3600, START = END - SPAN;
+const S = (h, m, s, d) => (d || 0) * 86400 + h * 3600 + m * 60 + (s || 0);
+const two = (n) => String(n).padStart(2, '0');
+const at = (a, utc) => { const v = a + (utc ? 0 : OFF), d = Math.floor(v / 86400), r = v - d * 86400; return { d, h: Math.floor(r / 3600), m: Math.floor(r % 3600 / 60), s: Math.floor(r % 60) }; };
+const day = (a, utc) => (25 + at(a, utc).d) + ' Dec';
+const hm = (a, utc) => { const p = at(a, utc); return two(p.h) + ':' + two(p.m); };
+const hms = (a, utc) => hm(a, utc) + ':' + two(at(a, utc).s);
+/* your time, with the day when the range is longer than an hour */
+const when = (a, sec, utc) => (ui.range === 'h' ? '' : day(a, utc) + ' ') + (sec ? hms(a, utc) : hm(a, utc));
+function rangeText() {
+  if (ui.range === 'h') return hm(START) + ' to ' + hm(END) + ' your time, ' + hm(START, 1) + ' to ' + hm(END, 1) + ' UTC';
+  return day(START) + ' ' + hm(START) + ' to ' + day(END) + ' ' + hm(END) + ' your time (' + ZONE + ')';
+}
 
 /* ---------- deadlock marks, in the shape of markers[] plus the D-2 rough count ---------- */
 /* exact: {t, kind:'deadlock'}; counted: {t: reading time, kind:'deadlock-seen', about: n, from: start of the reading, exactIn: exact ones inside}. */
-const S = (h, m, s) => (h - 10) * 3600 + m * 60 + (s || 0);
 const DL = {
   rows: [
     { t: S(10, 1, 12), kind: 'deadlock' },
@@ -304,13 +333,41 @@ const DL = {
   cut: (() => { const a = []; for (let i = 0; i < 50; i++) a.push({ t: S(10, 6) + Math.round(i * 61.3 + (i % 3) * 9), kind: 'deadlock' }); return a; })(),
   none: [], nr: []
 };
+/* earlier deadlocks, seen only in Last 24 hours and Last 7 days */
+const EXTRA = [
+  { t: S(17, 2, 11, -6), kind: 'deadlock' },
+  { t: S(9, 12, 30, -5), kind: 'deadlock' },
+  { t: S(13, 25, 0, -3), kind: 'deadlock-seen', about: 2, from: S(13, 20, 0, -3), exactIn: [] },
+  { t: S(22, 14, 9, -1), kind: 'deadlock' },
+  { t: S(3, 5), kind: 'deadlock-seen', about: 4, from: S(3, 0), exactIn: [] },
+  { t: S(6, 40, 51), kind: 'deadlock' }
+];
 const DL_TOTAL = { cut: 73 }; /* deadlocksTotal when deadlocksCut > 0 */
-function dlCount(state) {
-  const a = DL[state] || [];
-  if (state === 'cut') return { n: DL_TOTAL.cut, about: false };
+const more = (m) => Math.max(0, m.about - m.exactIn.length); /* what a counted mark adds to the exact marks */
+function marksNow() {
+  let a = DL[ui.dl] || [];
+  if (ui.dl === 'rows') a = EXTRA.concat(a);
+  else if (ui.dl === 'counter') a = EXTRA.map((m) => m.kind === 'deadlock' ? { t: Math.floor(m.t / 300) * 300 + 300, kind: 'deadlock-seen', about: 1, from: Math.floor(m.t / 300) * 300, exactIn: [] } : m).concat(a);
+  return a.filter((m) => m.t > START && m.t <= END).sort((x, y) => x.t - y.t);
+}
+function dlCount() {
+  if (ui.dl === 'cut') return { n: DL_TOTAL.cut, about: false };
   let n = 0, about = false;
-  for (const m of a) { if (m.kind === 'deadlock') n++; else { n += Math.max(0, m.about - m.exactIn.length); about = true; } }
+  for (const m of marksNow()) { if (m.kind === 'deadlock') n++; else { n += more(m); about = true; } }
   return { n, about };
+}
+/* One mark per deadlock fits only a short range with few marks; otherwise the lane counts them per bin and draws no lines through the charts. */
+const binned = () => ui.range !== 'h' || marksNow().filter((m) => m.kind === 'deadlock').length > 12;
+function bins() {
+  const b = R().bin, nb = Math.round(SPAN / b), out = [];
+  marksNow().forEach((m, i) => {
+    const k = Math.min(nb - 1, Math.floor((m.t - (m.kind === 'deadlock' ? 0 : 1) - START) / b));
+    let g = out.find((x) => x.k === k);
+    if (!g) { g = { k, from: START + k * b, to: START + (k + 1) * b, idx: [], n: 0, approx: false }; out.push(g); }
+    g.idx.push(i);
+    if (m.kind === 'deadlock') g.n++; else { g.n += more(m); g.approx = true; }
+  });
+  return out.filter((g) => g.n > 0);
 }
 
 /* ---------- top statements, in the shape of sql.topStatements plus the D-1 B procedure ---------- */
@@ -336,11 +393,19 @@ function manyRows() {
   }
   return out;
 }
+/* The same statements over a longer range: the sums grow, and a plan that was there all along is first seen at the range start. */
+function scaled(r) {
+  const K = R().K;
+  if (K === 1) return r;
+  return Object.assign({}, r, { cpu: r.cpu * K, el: r.el * K, reads: Math.round(r.reads * K), execs: Math.round(r.execs * K), plans: r.plans.map((p) => p.firstSeen === S(10, 0) ? P(p.qPlanHash, START) : p) });
+}
+const rowsShown = () => ['rows', 'cut', 'long', 'many'].includes(ui.top);
 function topRows() {
-  if (ui.top === 'many') return manyRows();
-  if (ui.top === 'long') return [LONGROW, ...BASE.slice(0, 4)];
-  if (ui.top === 'rows' || ui.top === 'cut') return BASE;
-  return [];
+  let a = [];
+  if (ui.top === 'many') a = manyRows();
+  else if (ui.top === 'long') a = [LONGROW, ...BASE.slice(0, 4)];
+  else if (ui.top === 'rows' || ui.top === 'cut') a = BASE;
+  return a.map(scaled);
 }
 /* Label: "Statement" plus the first 6 hex digits, lengthened until no two rows share one (REQ-042). */
 function labels(rows) {
@@ -353,29 +418,32 @@ function labels(rows) {
   return out.map((h) => 'Statement ' + h);
 }
 const nf = (n) => n.toLocaleString('en-GB');
-const dur = (s) => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' m' : s >= 60 ? Math.floor(s / 60) + ' m ' + Math.round(s % 60) + ' s' : (s < 10 ? s.toFixed(1) : s.toFixed(1)) + ' s';
-const short = (h) => h.slice(0, 6) + '…' + h.slice(-2);
+const dur = (s) => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' m' : s >= 60 ? Math.floor(s / 60) + ' m ' + Math.round(s % 60) + ' s' : s.toFixed(1) + ' s';
 const procLine = (r) => !r.proc ? 'Not part of a procedure' : r.proc.name ? 'In ' + r.proc.name : 'Procedure ' + r.proc.id + ', name not visible';
 
 /* ---------- copy (one place) ---------- */
 const T = {
-  purpose: 'The statements that used the most SQL Server time in this range.',
-  stmtHelp: "A statement is one kind of query. It is shown by SQL Server's short code for it, which is not the statement's text.",
-  planHelp: 'SQL Server used a different way to run this statement. This is often normal; it is worth a look when the statement also got slower.',
-  none: ['No statement was heavy in this range.', 'SQL Server was read.'],
+  stmtHelp: "A statement is one kind of query, shown by SQL Server's short code for it (not its text). CPU time: processor time it used. Total time: running plus waiting. Disk reads: pages read. Times run: how often it ran in this range.",
+  planNext: 'Often normal. Worth a look if it got slower after that. The Query Store card above looks only at the slowest plans.',
+  planHelp: 'A plan is how SQL Server runs a statement. SQL Server makes a new one after data or settings change, or after dropping the old one.',
+  none: ['No heavy statement in this range', 'Nothing to do here.'],
   nrHead: 'SQL statements are not recorded for this range',
-  nrWhy: { deep: 'SQL detail is switched off for this computer (the Deep setting).', reader: 'The SQL reader is not running.', old: 'This SQL Server is too old for this view.' },
+  nrWhy: { deep: 'SQL detail is switched off for this computer.', reader: 'The SQL reader is not running.', old: 'This SQL Server is too old for this view.' },
+  deepHelp: 'SQL detail is the Deep setting under What to record. It reads the busiest statements every 5 minutes.',
   nrAct: { deep: 'Open What to record', reader: 'Open status', old: '' },
+  errHead: 'Top statements could not be read',
+  errBody: 'The charts above were read. If it fails again, check the SQL reader in Open status.',
   cut: 'Some readings were cut, so these totals are lower than the real ones.',
   watch: {
     split: ['A statement that just became busy can take a few minutes to show.', 'Unravis watches 50 statements: the 25 that used the most CPU since SQL Server cached them, and the 25 busiest per minute since then. A statement that SQL Server cached long ago can take longer to show.'],
     fallback: ['A statement that just became busy shows once its total is among the 50 heaviest.', 'Unravis watches the 50 statements that used the most CPU since SQL Server cached them.']
   },
+  copyTip: 'Copy the statement code, to look it up in SQL Server or send it to whoever runs the database',
   exactTitle: 'A deadlock happened here',
   exactBody: 'SQL Server stopped one of two sessions that were waiting on each other.',
-  whoLost: 'Which session was stopped is not recorded.',
+  whoLost: 'The recording does not say which sessions or statements were in it.',
   seenTitle: 'Deadlocks counted here',
-  dlNone: 'No deadlock in this range. SQL Server was read.',
+  dlNone: 'No deadlock in this range.',
   dlCounter: 'Counted by SQL Server, exact times are not recorded on this setting.',
   dlNr: 'Deadlocks are not recorded for this range.',
   cutLine: (n) => 'Showing the newest 50 of ' + n + ' deadlocks'
@@ -385,130 +453,172 @@ const T = {
 const st = (tone, icon, h, p) => '<div class="status ' + tone + '">' + IC[icon] + '<div><h4>' + h + '</h4>' + (p ? '<p>' + p + '</p>' : '') + '</div></div>';
 let W = 600;
 const X0 = 34;
-const xOf = (s) => X0 + (s / SPAN) * (W - X0 - 6);
+const xOf = (s) => X0 + ((s - START) / SPAN) * (W - X0 - 6);
 function series(seed, base, amp, spikes) {
   const a = [];
   for (let i = 0; i <= 60; i++) { let v = base + amp * Math.sin(i / 5 + seed) + amp * 0.4 * Math.cos(i / 2.3 + seed); for (const [c, h] of spikes) v += h * Math.max(0, 1 - Math.abs(i - c) / 2.5); a.push(Math.max(0, v)); }
   return a;
 }
-const CPU = series(1, 34, 7, [[31, 30], [14, 10]]);
-const LOCK = series(3, 18, 5, [[1, 40], [14, 55], [31, 70], [9, 30]]);
+/* 61 points across each range: processor and lock waits */
+const SER = {
+  h: [series(1, 34, 7, [[31, 30], [14, 10]]), series(3, 18, 5, [[1, 40], [14, 55], [31, 70], [9, 30]])],
+  d: [series(5, 30, 8, [[59, 32], [44, 12], [17, 9]]), series(6, 15, 5, [[59, 60], [49, 40], [40, 35], [28, 30]])],
+  w: [series(7, 28, 6, [[60, 30], [30, 14], [12, 10]]), series(8, 14, 4, [[60, 55], [57, 35], [55, 30], [35, 25], [17, 25], [11, 20]])]
+};
 function chart(title, unit, data, max, color, exact) {
   const H = 120, y = (v) => 6 + (1 - v / max) * (H - 14);
-  const pts = data.map((v, i) => xOf(i * 60) + ',' + y(v)).join(' ');
+  const pts = data.map((v, i) => xOf(START + i * SPAN / 60) + ',' + y(v)).join(' ');
   const lines = exact.map((m) => '<line class="dl" x1="' + xOf(m.t) + '" x2="' + xOf(m.t) + '" y1="2" y2="' + (H - 4) + '"/>').join('');
-  const restart = '<line class="rs" x1="' + xOf(S(10, 6)) + '" x2="' + xOf(S(10, 6)) + '" y1="2" y2="' + (H - 4) + '"/>';
-  return '<div class="strip"><div class="st-head"><h4>' + title + '</h4><span class="unit">' + unit + '</span></div><div class="svgw"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="' + esc(title) + ' from 10:00 to 11:00">' +
-    [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="0" y="' + (y(v) + 4) + '">' + v + '</text>').join('') + restart + lines + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
+  const rs = S(10, 6);
+  const restart = '<line class="rs" x1="' + xOf(rs) + '" x2="' + xOf(rs) + '" y1="2" y2="' + (H - 4) + '"/>';
+  return '<div class="strip"><div class="st-head"><h4>' + title + '</h4><span class="unit">' + unit + '</span></div><div class="svgw"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="' + esc(title + ', ' + rangeText()) + '">' +
+    [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === max / 2 ? '' : '<text x="0" y="' + (y(v) + 4) + '">' + v + '</text>')).join('') + restart + lines + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
+}
+function ticks() {
+  if (ui.range !== 'w') { const step = ui.range === 'h' ? 900 : 21600; return [0, 1, 2, 3, 4].map((k) => [START + k * step, hm(START + k * step)]); }
+  const out = []; let t = Math.ceil((START + OFF) / 86400) * 86400 - OFF; /* the next midnight, your time */
+  for (let i = 0; t <= END; t += 86400, i++) if (!ui.narrow || i % 2 === 0) out.push([t, day(t)]);
+  return out;
 }
 function axis() {
-  const t = [0, 900, 1800, 2700, 3600];
-  return '<div class="axis"><svg viewBox="0 0 ' + W + ' 16" width="100%" height="16" aria-hidden="true">' + t.map((s, i) => '<text x="' + Math.min(xOf(s) - (i ? 14 : 0), W - 30) + '" y="12">' + hm(s) + '</text>').join('') + '</svg></div>';
+  return '<div class="axis"><svg viewBox="0 0 ' + W + ' 16" width="100%" height="16" aria-hidden="true">' + ticks().map(([s, l]) => '<text x="' + Math.max(0, Math.min(xOf(s) - l.length * 3, W - l.length * 6.5)) + '" y="12">' + l + '</text>').join('') + '</svg></div>';
 }
+const dls = (n) => n + ' deadlock' + (n === 1 ? '' : 's');
 function markLabel(m) {
-  if (m.kind === 'deadlock') return 'Deadlock at ' + hmsx(m.t) + ', exact time';
-  return 'About ' + m.about + ' deadlock' + (m.about > 1 ? 's' : '') + ' counted from ' + hm(m.from) + ' to ' + hm(m.t);
+  if (m.kind === 'deadlock') return 'Deadlock at ' + when(m.t, 1) + ', exact time';
+  return 'About ' + (m.exactIn.length ? more(m) + ' more deadlock' + (more(m) === 1 ? '' : 's') : dls(more(m))) + ' counted from ' + when(m.from) + ' to ' + hm(m.t);
 }
+const binLabel = (g) => (g.approx ? 'About ' : '') + dls(g.n) + ' from ' + when(g.from) + ' to ' + when(g.to);
 function lane() {
-  const marks = DL[ui.dl];
   if (ui.dl === 'none') return '<div class="lane-msg good">' + IC.ok + '<span>' + T.dlNone + '</span></div>';
   if (ui.dl === 'nr') return '<div class="lane-msg">' + IC.idle + '<span>' + T.dlNr + ' The deadlock counter was not in these readings.</span></div>';
+  const marks = marksNow();
+  if (!marks.length) return '<div class="lane-msg good">' + IC.ok + '<span>' + T.dlNone + '</span></div>';
   if (ui.narrow) {
-    const c = dlCount(ui.dl);
-    const word = (c.about ? 'About ' : '') + c.n + ' deadlock' + (c.n === 1 ? '' : 's');
-    const list = ui.chipOpen ? '<div class="chiplist" id="dl-list">' + marks.slice().reverse().map((m) => '<button type="button" data-mark="' + marks.indexOf(m) + '" aria-expanded="' + (ui.note === marks.indexOf(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + '<span>' + esc(markLabel(m)) + '</span></button>').join('') + '</div>' : '';
+    const c = dlCount();
+    const word = (c.about ? 'About ' : '') + dls(c.n);
+    const list = ui.chipOpen ? '<div class="chiplist" id="dl-list">' + marks.map((m, i) => [m, i]).reverse().map(([m, i]) => '<button type="button" data-mark="' + i + '" aria-expanded="' + (ui.note === 'm' + i) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + '<span>' + esc(markLabel(m)) + '</span></button>').join('') + '</div>' : '';
     return '<div class="lane"><button type="button" class="btn small" id="dl-chip" aria-expanded="' + ui.chipOpen + '" aria-controls="dl-list">' + IC.diamond.replace('<svg', '<svg width="12" height="12" style="color:var(--bad)"') + ' ' + word + '</button>' + list + '</div>';
   }
-  const dense = marks.length > 12;
-  const showN = marks.length <= 6;
-  return '<div class="lane' + (dense ? ' dense' : '') + '"><span class="lane-l" id="lane-l">Deadlocks</span><div class="lane-t" role="group" aria-labelledby="lane-l">' +
-    marks.map((m, i) => '<button type="button" class="mk' + (m.kind === 'deadlock' ? '' : ' seen') + '" style="left:' + xOf(m.t) + 'px" data-mark="' + i + '" data-testid="bb-deadlock-mark" data-kind="' + m.kind + '" aria-expanded="' + (ui.note === i) + '" aria-label="' + esc(markLabel(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + (showN && m.kind !== 'deadlock' ? '<span class="n" aria-hidden="true">about ' + m.about + '</span>' : '') + '</button>').join('') + '</div></div>';
+  const head = '<div class="lane"><span class="lane-l" id="lane-l">Deadlocks</span><div class="lane-t" role="group" aria-labelledby="lane-l">';
+  if (binned()) {
+    const bs = bins(), mx = Math.max(...bs.map((g) => g.n));
+    return head + bs.map((g, i) => {
+      const h = Math.round(4 + 12 * g.n / mx);
+      const bar = '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="' + (g.approx ? 1.75 : 1) + '" y="' + (16 - h + (g.approx ? 0.75 : 0)) + '" width="' + (g.approx ? 6.5 : 8) + '" height="' + (h - (g.approx ? 1.5 : 0)) + '" ' + (g.approx ? 'fill="none" stroke="currentColor" stroke-width="1.5"' : 'fill="currentColor"') + '/></svg>';
+      return '<button type="button" class="mk bin" style="left:' + xOf((g.from + g.to) / 2) + 'px" data-bin="' + i + '" data-testid="bb-deadlock-mark" data-kind="bin" aria-expanded="' + (ui.note === 'b' + i) + '" aria-label="' + esc(binLabel(g)) + '">' + bar + '<span class="n" aria-hidden="true">' + g.n + '</span></button>';
+    }).join('') + '</div></div>';
+  }
+  return head + marks.map((m, i) => '<button type="button" class="mk' + (m.kind === 'deadlock' ? '' : ' seen') + '" style="left:' + xOf(m.t) + 'px" data-mark="' + i + '" data-testid="bb-deadlock-mark" data-kind="' + m.kind + '" aria-expanded="' + (ui.note === 'm' + i) + '" aria-label="' + esc(markLabel(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + (m.kind !== 'deadlock' ? '<span class="n" aria-hidden="true">about ' + more(m) + (m.exactIn.length ? ' more' : '') + '</span>' : '') + '</button>').join('') + '</div></div>';
 }
 function key() {
   const parts = [];
-  if (ui.dl === 'rows' || ui.dl === 'cut') parts.push('<span>' + IC.diamond + 'Deadlock, exact time (dotted line)</span>');
-  if (ui.dl === 'rows' || ui.dl === 'counter') parts.push('<span>' + IC.ring + 'Deadlocks counted, time approximate</span>');
+  if (ui.dl === 'none' || ui.dl === 'nr') { /* no marks */ }
+  else if (binned() && !ui.narrow) {
+    parts.push('<span>' + IC.bar + 'Deadlocks per ' + R().per + '</span>');
+    if (bins().some((g) => g.approx)) parts.push('<span>' + IC.barH + 'Includes counted ones, number is about</span>');
+  } else {
+    if (ui.dl === 'rows') parts.push('<span>' + IC.diamond + 'Deadlock, exact time</span>');
+    if (ui.dl === 'rows' || ui.dl === 'counter') parts.push('<span>' + IC.ring + 'Counted, time approximate</span>');
+  }
   if (ui.dl === 'counter') parts.push('<span>' + T.dlCounter + '</span>');
   if (ui.dl === 'cut') parts.push('<span class="cut">' + T.cutLine(DL_TOTAL.cut) + '</span>');
-  parts.push('<span><svg viewBox="0 0 12 12" aria-hidden="true" style="color:var(--warn)"><path d="M6 0v12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="1 2"/></svg>Recorder restart</span>');
-  return parts.length ? '<div class="key">' + parts.join('') + '</div>' : '';
+  parts.push('<span><svg viewBox="0 0 12 12" aria-hidden="true" style="color:var(--warn)"><path d="M6 0v12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/></svg>Recorder restart</span>');
+  return '<div class="key">' + parts.join('') + '</div>';
 }
+/* The note opens in the flow under the lane, so it never covers the chart titles or lines. */
 function notePop() {
   if (ui.note === null) return '';
-  const m = DL[ui.dl][ui.note]; if (!m) return '';
-  const left = ui.narrow ? 8 : Math.max(8, Math.min(xOf(m.t) - 20, W - 340));
-  let body;
-  if (m.kind === 'deadlock') {
-    body = '<h4>' + IC.diamond + T.exactTitle + '</h4><p>' + T.exactBody + '</p><p>Exact time: <span class="t">' + hmsx(m.t) + ' UTC</span></p>';
+  const ms = marksNow(), k = ui.note[0], i = +ui.note.slice(1);
+  let x, body;
+  if (k === 'b') {
+    const g = bins()[i]; if (!g) return '';
+    x = xOf((g.from + g.to) / 2);
+    const oneDay = ui.range === 'h' || day(g.from) === day(g.to - 1);
+    const tt = (a, sec) => oneDay ? (sec ? hms(a) : hm(a)) : when(a, sec);
+    body = '<h4>' + IC.bar + 'Deadlocks ' + (oneDay && ui.range !== 'h' ? 'on ' + day(g.from) + ', ' : 'from ') + tt(g.from) + ' to ' + tt(g.to) + '</h4><ul class="lst">' + g.idx.map((j) => { const m = ms[j];
+      return '<li>' + (m.kind === 'deadlock' ? IC.diamond + '<span><span class="t">' + tt(m.t, 1) + '</span> exact time</span>' : IC.ring + '<span>About ' + more(m) + (m.exactIn.length ? ' more' : '') + ' counted, ' + hm(m.from) + ' to ' + hm(m.t) + '</span>') + '</li>'; }).join('') + '</ul>';
   } else {
-    const ex = m.exactIn.length;
-    body = '<h4>' + IC.ring + T.seenTitle + '</h4><p>SQL Server counted about ' + m.about + ' deadlock' + (m.about > 1 ? 's' : '') + ' from <span class="t">' + hm(m.from) + '</span> to <span class="t">' + hm(m.t) + '</span>. The time is approximate.</p>' +
-      (ex ? '<p>' + ex + ' of them has an exact time: <span class="t">' + m.exactIn.map(hmsx).join(', ') + '</span>.</p>' : '');
+    const m = ms[i]; if (!m) return '';
+    x = xOf(m.t);
+    if (m.kind === 'deadlock') body = '<h4>' + IC.diamond + T.exactTitle + '</h4><p>' + T.exactBody + '</p><p>Exact time: <span class="t">' + when(m.t, 1) + '</span> <span class="quiet">(' + when(m.t, 1, 1) + ' UTC)</span></p>';
+    else body = '<h4>' + IC.ring + T.seenTitle + '</h4><p>SQL Server counted about ' + dls(m.about) + ' from <span class="t">' + hm(m.from) + '</span> to <span class="t">' + hm(m.t) + '</span>. The time is approximate.</p>' +
+      (m.exactIn.length ? '<p>' + m.exactIn.length + ' is drawn at its exact time, <span class="t">' + m.exactIn.map((t) => hms(t)).join(', ') + '</span>. This mark stands for about ' + more(m) + ' more.</p>' : '');
   }
-  const helpOpen = ui.help.has('who');
-  return '<div class="pop" id="dl-note" role="dialog" aria-labelledby="dl-note-h" style="left:' + left + 'px;top:' + (ui.narrow ? 120 : 104) + 'px">' + body.replace('<h4>', '<h4 id="dl-note-h">') +
-    '<div class="row-btns"><button type="button" class="help sm" data-help="who" aria-expanded="' + helpOpen + '" aria-label="Which session lost?">?</button><span class="quiet">' + (helpOpen ? T.whoLost : 'Which session lost?') + '</span>' + '</div>' +
-    '<div class="row-btns"><button type="button" class="btn small primary" data-go="top" data-from="deadlock">See top statements</button><button type="button" class="btn small" data-close="note">Close</button></div></div>';
+  const left = ui.narrow ? 0 : Math.max(0, Math.min(x - 28, W - 372));
+  return '<div class="pop" id="dl-note" role="dialog" aria-labelledby="dl-note-h" style="margin-left:' + left + 'px;--cx:' + (ui.narrow ? 24 : Math.round(x - left)) + 'px">' + body.replace('<h4>', '<h4 id="dl-note-h">') +
+    '<p class="quiet">' + T.whoLost + '</p>' +
+    '<div class="row-btns"><button type="button" class="btn small primary" data-go="top" data-from="deadlock">See top statements for ' + R().word + '</button><button type="button" class="btn small" data-close="note">Close</button></div></div>';
 }
 
 /* ---------- What happened ---------- */
 function happened() {
-  const items = [];
-  for (const [i, m] of DL[ui.dl].entries()) {
-    if (ui.dl === 'cut' && i < DL.cut.length - 3) continue;
-    items.push({ t: m.t, ic: m.kind === 'deadlock' ? IC.diamond : IC.ring, tone: 'bad', txt: m.kind === 'deadlock' ? 'Deadlock, exact time' : 'About ' + m.about + ' deadlock' + (m.about > 1 ? 's' : '') + ' counted', act: '<button type="button" class="btn small" data-mark="' + i + '" data-scroll="1">Show</button>' });
-  }
+  const ms = marksNow();
+  let list = ms.map((m, i) => [m, i]);
+  if (ui.dl === 'cut') list = list.slice(-3);
+  const items = list.map(([m, i]) => ({ t: m.t, sec: m.kind === 'deadlock', ic: m.kind === 'deadlock' ? IC.diamond : IC.ring, tone: 'bad',
+    txt: m.kind === 'deadlock' ? 'Deadlock, exact time' : m.exactIn.length ? 'About ' + more(m) + ' more deadlocks counted (about ' + m.about + ' in all)' : 'About ' + dls(more(m)) + ' counted',
+    act: '<button type="button" class="btn small" data-mark="' + i + '" data-scroll="1">Show</button>' }));
   items.push({ t: S(10, 6), ic: IC.restart, tone: 'info', txt: 'The recorder started again', act: '' });
   const rows = topRows();
-  if (['rows', 'cut', 'long', 'many'].includes(ui.top)) {
+  if (rowsShown()) {
     const lb = labels(rows);
     rows.forEach((r, i) => { if (r.planSeenAt != null) items.push({ t: r.planSeenAt, ic: IC.plan, tone: 'warn', txt: 'A new plan was seen for ' + lb[i], act: '<button type="button" class="btn small" data-row-go="' + i + '">Show statement</button>' }); });
   }
   items.sort((a, b) => b.t - a.t);
-  const more = ui.dl === 'cut' ? '<li><span class="tm"></span><span></span><span class="quiet">' + T.cutLine(DL_TOTAL.cut) + ': 47 more on the chart.</span></li>' : '';
-  return '<section class="card" aria-label="What happened"><details class="wh" id="wh"' + (ui.whOpen ? ' open' : '') + '><summary>What happened <span class="chip">' + items.length + '</span></summary><ul>' +
-    items.map((it) => '<li><span class="tm">' + (it.t % 60 ? hmsx(it.t) : hm(it.t)) + '</span><span class="' + it.tone + '">' + it.ic + '</span><span>' + it.txt + '</span>' + (it.act || '<span></span>') + '</li>').join('') + more + '</ul></details></section>';
+  const more2 = ui.dl === 'cut' ? '<li><span class="tm"></span><span></span><span class="quiet">' + (ms.length - 3) + ' more on the chart. ' + (DL_TOTAL.cut - ms.length) + ' older ones have no time kept.</span></li>' : '';
+  return '<section class="card" aria-label="What happened"><details class="wh" id="wh"' + (ui.whOpen ? ' open' : '') + '><summary>What happened</summary><ul class="' + (ui.range === 'h' ? '' : 'long') + '">' +
+    items.map((it) => '<li><span class="tm">' + when(it.t, it.sec) + '</span><span class="' + it.tone + '">' + it.ic + '</span><span>' + it.txt + '</span>' + (it.act || '<span></span>') + '</li>').join('') + more2 + '</ul></details></section>';
 }
 
-/* ---------- the five approved SQL Server cards (shortened; unchanged by BL-1004) ---------- */
+/* ---------- the five approved SQL Server cards (shortened; unchanged by BL-1004 except the processor figures) ---------- */
 function minis() {
-  const C = [['SQL Server processor share', 'Processor use was normal'], ['Backups', 'Every database has a recent backup'], ['Consistency checks and damaged pages', 'No damaged pages, every database checked'], ['Agent jobs', 'No job failed in the last day'], ['Slowest query plans (Query Store)', 'No query changed plan']];
+  const cpu = SER[ui.range][0], avg = Math.round(cpu.reduce((a, b) => a + b, 0) / cpu.length), peak = Math.round(Math.max(...cpu));
+  const C = [['SQL Server processor share', 'Normal: averaged ' + avg + ' %, peak ' + peak + ' %'], ['Backups', 'Every database has a recent backup'], ['Consistency checks and damaged pages', 'No damaged pages, every database checked'], ['Agent jobs', 'No job failed in the last day'], ['Slowest query plans (Query Store)', 'No query changed plan']];
   return '<div class="minis" aria-label="SQL Server cards">' + C.map(([t, s]) => '<div class="mini">' + IC.ok + '<b>' + t + '</b><span>' + s + '</span></div>').join('') + '</div>';
 }
 
 /* ---------- Top statements card ---------- */
+const helpBtn = (k, label, sm) => '<button type="button" class="help' + (sm ? ' sm' : '') + '" data-help="' + k + '" aria-expanded="' + ui.help.has(k) + '" aria-label="' + label + '">?</button>';
 function topCard() {
   const help = ui.help.has('stmt');
-  const head = '<div class="card-head"><h3 id="t-top" tabindex="-1">Top statements</h3><button type="button" class="help" data-help="stmt" aria-expanded="' + help + '" aria-controls="h-stmt" aria-label="What is a statement?">?</button>' +
+  const head = '<div class="card-head"><h3 id="t-top" tabindex="-1">Top statements</h3>' + helpBtn('stmt', 'What do statements and the columns mean?').replace('<button', '<button aria-controls="h-stmt"') +
     (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'deadlock' ? 'the deadlock' : 'What happened') + '</button>' : '') + '</div>' +
-    '<p class="note" id="h-stmt"' + (help ? '' : ' hidden') + '>' + T.stmtHelp + '</p><p class="cap">' + T.purpose + '</p>';
+    '<p class="note" id="h-stmt"' + (help ? '' : ' hidden') + '>' + T.stmtHelp + '</p>';
   let inner = '';
   if (ui.top === 'none') inner = st('good', 'ok', T.none[0], T.none[1]);
   else if (ui.top === 'nr') {
     const a = T.nrAct[ui.why];
-    inner = st('idle', 'idle', T.nrHead, T.nrWhy[ui.why]) + (a ? '<div class="row-btns"><button type="button" class="btn" data-act="' + ui.why + '">' + a + '</button>' + (ui.act === ui.why ? '<span class="quiet">In the app this opens ' + (ui.why === 'deep' ? 'What to record at SQL Server' : 'the SQL Server card of Open status') + '.</span>' : '') + '</div>' : '<p class="quiet">Nothing to do here.</p>');
+    const why = T.nrWhy[ui.why] + (ui.why === 'deep' ? ' ' + helpBtn('deep', 'What is SQL detail?', true) : '');
+    inner = st('idle', 'idle', T.nrHead, why) + (ui.why === 'deep' && ui.help.has('deep') ? '<p class="note">' + T.deepHelp + '</p>' : '') +
+      (a ? '<div class="row-btns"><button type="button" class="btn" data-act="' + ui.why + '">' + a + '</button>' + (ui.act === ui.why ? '<span class="quiet">In the app this opens ' + (ui.why === 'deep' ? 'What to record at SQL Server' : 'the SQL Server card of Open status') + '.</span>' : '') + '</div>' : '<p class="quiet">Nothing to do here.</p>');
+  } else if (ui.top === 'error') {
+    inner = st('bad', 'warn', T.errHead, T.errBody) + '<div class="row-btns"><button type="button" class="btn" data-retry="1">Try again</button><button type="button" class="btn" data-act="status">Open status</button>' +
+      (ui.act === 'status' ? '<span class="quiet">In the app this opens the SQL Server card of Open status.</span>' : '') + '</div>';
   } else inner = table();
   const ws = ui.help.has('watch');
-  const watch = ui.top === 'nr' ? '' : '<div class="watch"><p>' + T.watch[ui.list][0] + ' <button type="button" class="help sm" data-help="watch" aria-expanded="' + ws + '" aria-label="Which statements are watched?">?</button>' + (ws ? '<br><span>' + T.watch[ui.list][1] + '</span>' : '') + '</p></div>';
+  const watch = ui.top === 'nr' || ui.top === 'error' ? '' : '<div class="watch"><p>' + T.watch[ui.list][0] + ' ' + helpBtn('watch', 'Which statements are watched?', true) + (ws ? '<br><span>' + T.watch[ui.list][1] + '</span>' : '') + '</p></div>';
   return '<section class="card" id="top" data-testid="bb-sqltop" data-state="' + ui.top + '" aria-labelledby="t-top">' + head + inner + watch + '</section>';
 }
-function statusLine(rows, lb) {
-  const seen = rows.filter((r) => r.planSeenAt != null);
-  const heavy = lb[0] + ' used the most CPU: ' + dur(rows[0].cpu) + '.';
-  if (seen.length) return st('warn', 'warn', seen.length === 1 ? 'A new plan was seen for 1 statement' : 'A new plan was seen for ' + seen.length + ' statements', heavy);
-  return st('idle', 'list', heavy, '');
+/* Only the new plan gets a box: the heaviest statement is already row 1. */
+function planLine(rows, lb) {
+  const idx = rows.map((r, i) => r.planSeenAt != null ? i : -1).filter((i) => i >= 0);
+  if (!idx.length) return '';
+  if (idx.length > 1) return st('warn', 'warn', 'New plans seen for ' + idx.length + ' statements', T.planNext.replace('if it got slower after that', 'if one got slower after its new plan'));
+  const i = idx[0];
+  return '<div class="status warn">' + IC.warn + '<div><h4>New plan seen for ' + lb[i] + '</h4><p>Seen at ' + when(rows[i].planSeenAt) + '. ' + T.planNext + '</p></div><button type="button" class="btn small" data-open-row="' + i + '">Show statement</button></div>';
 }
 function table() {
   const all = topRows(), lb = labels(all);
   const many = all.length > 10;
   const rows = many && !ui.showAll ? all.slice(0, 10) : all;
-  let h = statusLine(all, lb);
+  let h = planLine(all, lb);
   if (ui.top === 'cut') h += '<p class="note warn">' + T.cut + '</p>';
   const planChip = '<span class="chip warn">' + IC.plan + 'New plan seen</span>';
   if (ui.narrow) {
     h += '<p class="sorted-by">Sorted by CPU time in this range, highest first.</p><ul class="tl">' + rows.map((r, i) => {
       const o = ui.open.has(i);
-      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (i + 1) + '. ' + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc" title="' + esc(procLine(r)) + '">' + esc(procLine(r)) + '</span></button>' +
+      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (i + 1) + '. ' + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc">' + esc(procLine(r)) + '</span></button>' +
         '<div class="nums"><span>CPU time <b>' + dur(r.cpu) + '</b></span><span>Total time <b>' + dur(r.el) + '</b></span><span>Disk reads <b>' + nf(r.reads) + '</b></span><span>Times run <b>' + nf(r.execs) + '</b></span><span>Plans seen <b>' + (r.plans.length + (r.plansMore || 0)) + '</b></span></div>' + (o ? detail(r, lb[i], i) : '') + '</li>';
     }).join('') + '</ul>';
   } else {
@@ -523,53 +633,54 @@ function table() {
   if (many) h += '<div class="row-btns"><button type="button" class="btn small" data-all="1">' + (ui.showAll ? 'Show the first 10' : 'Show all 20') + '</button><span class="quiet">Showing the ' + (ui.showAll ? '20' : '10') + ' heaviest.</span></div>';
   return h;
 }
+/* The row's numbers are already in the row; the detail adds only what the row cannot show. */
 function detail(r, label, i) {
-  const ph = ui.help.has('plan' + i);
-  const n = r.plans.length;
+  const n = r.plans.length, total = n + (r.plansMore || 0);
   let plans = '';
   if (r.planSeenAt != null) {
     const newer = r.plans.filter((p) => p.firstSeen === r.planSeenAt)[0] || r.plans[n - 1];
     const older = r.plans[r.plans.indexOf(newer) - 1] || r.plans[0];
-    plans = '<p><b>A new plan was seen at ' + hm(r.planSeenAt) + '</b>: plan <span class="code">' + newer.qPlanHash + '</span> after plan <span class="code">' + older.qPlanHash + '</span>. <button type="button" class="help sm" data-help="plan' + i + '" aria-expanded="' + ph + '" aria-label="What does a new plan mean?">?</button></p>' + (ph ? '<p class="note">' + T.planHelp + '</p>' : '');
-  }
-  plans += '<details><summary class="quiet">All plans seen (' + (n + (r.plansMore || 0)) + ')</summary><ul class="plans">' + r.plans.map((p) => '<li><span class="code">' + p.qPlanHash + '</span><span class="quiet">first seen ' + hm(p.firstSeen) + '</span></li>').join('') + (r.plansMore ? '<li class="quiet">and ' + r.plansMore + ' older plans</li>' : '') + '</ul></details>';
+    plans = '<p><b>A new plan was seen at ' + when(r.planSeenAt) + '.</b> Often normal; a likely cause if this statement got slower after it. ' + helpBtn('plan' + i, 'What is a plan?', true) + '</p>' + (ui.help.has('plan' + i) ? '<p class="note">' + T.planHelp + '</p>' : '') +
+      '<p class="quiet">Plan codes: <span class="code">' + newer.qPlanHash + '</span> (new) after <span class="code">' + older.qPlanHash + '</span></p>';
+  } else if (n === 1 && !r.plansMore) plans = '<p class="quiet">Plan code <span class="code">' + r.plans[0].qPlanHash + '</span></p>';
+  if (total > 2) plans += '<details><summary class="quiet">All plans seen (' + total + ')</summary><ul class="plans">' + r.plans.map((p) => '<li><span class="code">' + p.qPlanHash + '</span><span class="quiet">first seen ' + when(p.firstSeen) + '</span></li>').join('') + (r.plansMore ? '<li class="quiet">and ' + r.plansMore + ' older plans</li>' : '') + '</ul></details>';
   const copied = ui.copied === i;
   return '<div class="det-in" id="' + (ui.narrow ? 'det-' + i : '') + '">' +
-    '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '">' + (copied ? 'Copied' : 'Copy code') + '</button></div>' +
+    '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '" title="' + T.copyTip + '">' + (copied ? 'Copied' : 'Copy code') + '</button></div>' +
     '<p class="quiet">' + (!r.proc ? 'Not part of a procedure.' : r.proc.name ? 'Procedure <b style="color:var(--text);overflow-wrap:anywhere">' + esc(r.proc.name) + '</b>' : 'Procedure id ' + r.proc.id + '. Name not visible: SQL Server did not give it to the recorder.') + '</p>' +
-    '<div class="kv"><div><b>' + dur(r.cpu) + '</b><span>CPU time: processor time it used</span></div><div><b>' + dur(r.el) + '</b><span>Total time: running plus waiting</span></div><div><b>' + nf(r.reads) + '</b><span>Disk reads: pages read</span></div><div><b>' + nf(r.execs) + '</b><span>Times run in this range</span></div></div>' +
     plans + '</div>';
 }
 
 /* ---------- the summary (focal point) ---------- */
 function summary() {
-  const parts = [];
-  const c = dlCount(ui.dl);
-  if (ui.dl !== 'nr') parts.push(c.n === 0 ? 'No deadlock' : (c.about ? 'About ' : '') + c.n + ' deadlock' + (c.n === 1 ? '' : 's'));
-  let plans = 0;
-  if (['rows', 'cut', 'long', 'many'].includes(ui.top)) plans = topRows().filter((r) => r.planSeenAt != null).length;
-  if (plans) parts.push(plans + ' new plan' + (plans > 1 ? 's' : ''));
-  let txt = parts.length ? parts.join(' and ') : 'Nothing to look at';
-  if (ui.dl === 'none' && !plans) txt = 'No deadlock and no new plan';
+  const c = dlCount();
+  const plans = rowsShown() ? topRows().filter((r) => r.planSeenAt != null).length : 0;
+  const pl = plans ? plans + ' new plan' + (plans > 1 ? 's' : '') : '';
+  let txt;
+  if (ui.dl === 'nr') txt = pl ? pl + '; deadlocks not recorded' : 'Deadlocks not recorded';
+  else if (c.n === 0) txt = 'No deadlock' + (rowsShown() ? (pl ? '; ' + pl + ' seen' : ' and no new plan') : '');
+  else txt = (c.about ? 'About ' : '') + dls(c.n) + (pl ? ' and ' + pl : '');
   const tone = c.n > 0 || plans ? 'warn' : ui.dl === 'nr' ? 'idle' : 'good';
   return '<div class="sum ' + tone + '">' + IC[tone === 'warn' ? 'warn' : tone === 'good' ? 'ok' : 'idle'] + '<h3>' + txt + '</h3><button type="button" class="btn primary" data-primary data-go="top" data-from="">See top statements</button></div>';
 }
 
 /* ---------- page ---------- */
 function draw() {
+  SPAN = R().span; START = END - SPAN;
   ui.narrow = ui.narrowBtn || window.innerWidth < 500;
   $('#win').classList.toggle('n', ui.narrow);
+  $('#rng').textContent = rangeText();
+  document.querySelectorAll('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === ui.range)));
   const body = $('#body');
   W = Math.max(280, body.clientWidth - (ui.narrow ? 24 : 40) - (ui.narrow ? 26 : 34));
   if (ui.top === 'loading') {
     body.innerHTML = '<div class="card"><p class="quiet">Reading the recording…</p><div class="skels">' + '<div class="skel" style="width:60%"></div><div class="skel" style="height:120px"></div><div class="skel" style="width:40%"></div><div class="skel" style="height:120px"></div>' + '</div></div>';
-  } else if (ui.top === 'error') {
-    body.innerHTML = st('bad', 'warn', 'The recording could not be read.', '') + '<div class="row-btns"><button type="button" class="btn" data-retry="1">Try again</button></div>';
   } else {
-    const exact = DL[ui.dl].filter((m) => m.kind === 'deadlock');
+    const exact = binned() ? [] : marksNow().filter((m) => m.kind === 'deadlock');
+    const [cpu, lock] = SER[ui.range];
     body.innerHTML = summary() +
       '<section class="card" id="sqlcard" aria-labelledby="t-sql"><div class="card-head"><h3 id="t-sql">SQL Server</h3></div>' + lane() + notePop() +
-      chart('Processor used by SQL Server', '%', CPU, 100, '--c1', exact) + chart('Lock waits per second', '', LOCK, 100, '--c3', exact) + axis() + key() + '</section>' +
+      chart('Processor used by SQL Server', '%', cpu, 100, '--c1', exact) + chart('Lock waits per second', '', lock, 100, '--c3', exact) + axis() + key() + '</section>' +
       happened() + minis() + topCard();
   }
   document.querySelectorAll('[data-top]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.top === ui.top)));
@@ -578,9 +689,13 @@ function draw() {
   document.querySelectorAll('[data-list]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.list === ui.list)));
 }
 function focusSel(sel) { requestAnimationFrame(() => { const e = $(sel); if (e) { e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest' }); } }); }
-let opener = null;
-function closeNote() { if (ui.note === null) return; const i = ui.note; ui.note = null; draw(); focusSel(ui.narrow ? '#dl-list [data-mark="' + i + '"], #dl-chip' : '.mk[data-mark="' + i + '"]'); }
+const noteOpener = (key) => key[0] === 'b' ? '.mk[data-bin="' + key.slice(1) + '"]' : ui.narrow ? '#dl-list [data-mark="' + key.slice(1) + '"], #dl-chip' : '.mk[data-mark="' + key.slice(1) + '"], .mk[data-bin]';
+function closeNote() { if (ui.note === null) return; const k = ui.note; ui.note = null; draw(); focusSel(noteOpener(k)); }
 function reset() { ui.note = null; ui.open.clear(); ui.showAll = false; ui.from = null; ui.hl = null; ui.chipOpen = false; ui.act = ''; ui.copied = null; }
+function openNote(key, scroll) {
+  ui.note = ui.note === key && !scroll ? null : key; draw();
+  if (ui.note !== null) { if (scroll) $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary'); } else focusSel(noteOpener(key));
+}
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -588,16 +703,18 @@ document.addEventListener('click', (e) => {
   if (d.top) { ui.top = d.top; reset(); draw(); }
   else if (d.why) { ui.why = d.why; ui.top = 'nr'; reset(); draw(); }
   else if (d.dl) { ui.dl = d.dl; reset(); draw(); }
+  else if (d.range) { ui.range = d.range; reset(); draw(); focusSel('[data-range="' + d.range + '"]'); }
   else if (d.list) { ui.list = d.list; ui.help.add('watch'); draw(); }
   else if (b.id === 'thbtn') { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; b.setAttribute('aria-pressed', String(l)); }
   else if (b.id === 'wbtn') { ui.narrowBtn = !ui.narrowBtn; b.setAttribute('aria-pressed', String(ui.narrowBtn)); ui.note = null; draw(); }
   else if (b.id === 'abtn') { const n = $('#pnote'); n.hidden = !n.hidden; b.setAttribute('aria-expanded', String(!n.hidden)); }
   else if (b.id === 'dl-chip') { ui.chipOpen = !ui.chipOpen; if (!ui.chipOpen) ui.note = null; draw(); focusSel('#dl-chip'); }
+  else if (d.bin != null) openNote('b' + d.bin, false);
   else if (d.mark != null) {
     const i = +d.mark;
     if (d.scroll && ui.narrow) ui.chipOpen = true;
-    ui.note = ui.note === i && !d.scroll ? null : i; draw();
-    if (ui.note !== null) { if (d.scroll) $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary'); } else focusSel('.mk[data-mark="' + i + '"]');
+    const key = d.scroll && !ui.narrow && binned() ? 'b' + bins().findIndex((g) => g.idx.includes(i)) : 'm' + i;
+    openNote(key, !!d.scroll);
   }
   else if (d.close === 'note') closeNote();
   else if (d.help) { ui.help.has(d.help) ? ui.help.delete(d.help) : ui.help.add(d.help); draw(); focusSel('[data-help="' + d.help + '"]'); }
@@ -606,6 +723,7 @@ document.addEventListener('click', (e) => {
     if (from === 'deadlock' && ui.backMark != null) { ui.note = ui.backMark; draw(); $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary'); }
     else { ui.whOpen = true; draw(); $('#wh').scrollIntoView({ block: 'start' }); focusSel('#wh summary'); } }
   else if (d.rowGo != null) { const i = +d.rowGo; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (i >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
+  else if (d.openRow != null) { const i = +d.openRow; ui.hl = i; ui.open.add(i); if (i >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
   else if (d.row != null) { const i = +d.row; ui.open.has(i) ? ui.open.delete(i) : ui.open.add(i); draw(); focusSel('[data-row="' + i + '"]'); }
   else if (d.all) { ui.showAll = !ui.showAll; draw(); focusSel('[data-all]'); }
   else if (d.copy != null) { const i = +d.copy; try { navigator.clipboard && navigator.clipboard.writeText(topRows()[i].qHash).catch(() => {}); } catch (_) { /* prototype */ } ui.copied = i; draw(); focusSel('[data-copy="' + i + '"]'); }
