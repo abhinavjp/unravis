@@ -800,7 +800,7 @@ try {
         param([string[]]$Frags, [bool]$Notes, [switch]$NotesMerge, [switch]$Green)
         foreach ($c in $script:S.Commits) { if ($c.GreenAt -gt $script:S.Now -and -not $c.NotesMerge) { $c.GreenAt = [datetime]::MaxValue } }
         $n = $script:S.Commits.Count + 1
-        $script:S.Commits.Add([pscustomobject]@{ N = $n; Sha = ('{0:d7}' -f $n) + ('0' * 33); Frags = @($Frags); Notes = $Notes; NotesMerge = [bool]$NotesMerge; GreenAt = $(if ($Green) { $script:S.Now } else { $script:S.Now.AddMinutes(10) }) })
+        $script:S.Commits.Add([pscustomobject]@{ N = $n; Sha = ('{0:d7}' -f $n) + ('0' * 33); Frags = @($Frags); Notes = $Notes; NotesMerge = [bool]$NotesMerge; At = $script:S.Now; GreenAt = $(if ($Green) { $script:S.Now } else { $script:S.Now.AddMinutes(10) }) })
     }
     function Get-Sim { param([string]$Ref) if ($Ref -eq 'origin/develop') { return $script:S.Commits[-1] } return ($script:S.Commits | Where-Object { $_.Sha -eq $Ref -or $_.Sha.StartsWith($Ref) } | Select-Object -First 1) }
     function Invoke-Land { param([string]$Stage) if ($script:S.Land -contains "$Stage-once") { $script:S.Land = @($script:S.Land | Where-Object { $_ -ne "$Stage-once" }) + $Stage; Invoke-Land $Stage; $script:S.Land = @($script:S.Land | Where-Object { $_ -ne $Stage }); return }; if ($script:S.Land -contains $Stage) { $t = $script:S.Commits[-1]; Push-Sim -Frags (@($t.Frags) + "f$($t.N)-$Stage.json") -Notes $t.Notes } }
@@ -831,6 +831,7 @@ try {
         param([string]$Dir, [string[]]$GitArgs)
         $j = $GitArgs -join ' '
         if ($j -like 'tag --list*') { return (Ok @('v0.1.0-rc.96')) }
+        if ($j -like 'show -s --format=%ct *') { return (Ok @([string]([datetimeoffset]::new((Get-Sim $GitArgs[-1]).At, [timespan]::Zero)).ToUnixTimeSeconds())) }
         if ($j -like 'merge-base --is-ancestor * origin/develop') { return (Ok) }
         if ($j -like 'merge-base --is-ancestor * origin/master') { return (Bad @() 1) }
         if ($j -match '^merge-base --is-ancestor ([0-9a-f]{40}) ([0-9a-f]{40})$') { if ((Get-Sim $Matches[1]).N -le (Get-Sim $Matches[2]).N) { return (Ok) }; return (Bad @() 1) }
@@ -961,6 +962,16 @@ try {
     New-Sim; Push-Sim -Frags @() -Notes $true -Green; Push-Sim -Frags @('b.json') -Notes $true -Green; $script:S.ScopeBad = @(1)
     $st = Invoke-SimRun
     Check ($st.outcome -eq 'frozen' -and $script:S.Frozen[0].N -eq 3 -and $script:S.Rolls -eq 0 -and $script:S.Prepares -eq 1) 'starvation: an older commit refused by scope starts no roll and is not offered again; the run goes on with the newest green commit and one notes pull request'
+    # A covered commit no newer than a set-aside packet cannot hold the fix, even when it is newer than the failed one and never had a packet.
+    foreach ($land in 'nothing', 'after-merge') {
+        New-Sim @($land); Push-Sim -Frags @() -Notes $true -Green
+        $script:S.Now = $script:S.Now.AddMinutes(20); Push-Sim -Frags @() -Notes $true -NotesMerge -Green
+        $pkt = Join-Path $script:S.Dir 'packets\rc-0-1-0-rc-97-0000001'; New-Item -ItemType Directory -Force -Path $pkt | Out-Null
+        Set-Content -LiteralPath (Join-Path $pkt 'stop') -Value "$($script:S.Now.AddMinutes(20).ToString('yyyy-MM-ddTHH:mm:ss.fffZ')) set aside"
+        $script:S.Now = $script:S.Now.AddMinutes(40); Push-Sim -Frags @('fix.json') -Notes $true -Green
+        $st = Invoke-SimRun
+        Check ($st.outcome -eq 'frozen' -and $script:S.Frozen[0].N -ge 4 -and (Test-SimFrozen) -and $script:S.Checked -notcontains 2) "set aside: an untried covered commit older than the stop is not frozen; the fix is (note file landing at '$land')"
+    }
     # An older covered commit whose run never went green is no reason to stop writing notes.
     New-Sim @('before-merge-once'); Push-Sim -Frags @() -Notes $true; Push-Sim -Frags @('b.json') -Notes $true -Green
     $st = Invoke-SimRun
