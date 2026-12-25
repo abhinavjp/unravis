@@ -151,8 +151,8 @@ export function main({ cwd = process.cwd(), out = console.log, err = console.err
   if (!stages.length) { out(`${FILE} has no conflict to settle`); return 0; }
   if (git('merge-base', '--is-ancestor', 'MERGE_HEAD', 'origin/develop').status !== 0) { err('Not settled: only a merge of origin/develop into a branch can be settled here (no rebase, no other branch).'); return 1; }
   // AUTO_MERGE is what git itself wrote into the folder. Anything else is somebody's work on this conflict. The names behind the markers do not
-  // count: `git checkout --merge`, the way to start over, writes other ones.
-  const plain = (s) => s.replace(/\r\n/gu, '\n').replace(/^([<|>])\1{6} .*$/gmu, (m) => m.slice(0, 7));
+  // count: `git checkout --merge`, the way to start over, writes other ones. Git's names have no spaces: more words are somebody's note.
+  const plain = (s) => s.replace(/\r\n/gu, '\n').replace(/^([<|>])\1{6} (?:\S+|merged common ancestors)$/gmu, (m) => m.slice(0, 7));
   const wrote = git('rev-parse', '--verify', '--quiet', `AUTO_MERGE:${FILE}`).stdout.trim();
   if (!wrote || !fs.existsSync(path.join(top, FILE)) || plain(fs.readFileSync(path.join(top, FILE), 'utf8')) !== plain(git('cat-file', 'blob', wrote).stdout)) { err(`Not settled: ${FILE} was already edited after the merge, and that work would be lost. Finish it by hand, or start over with \`git checkout --merge -- ${FILE}\` only if it can go.`); return 1; }
   const blob = Object.fromEntries(stages.map(([, sha, n]) => [n, git('cat-file', 'blob', sha).stdout]));

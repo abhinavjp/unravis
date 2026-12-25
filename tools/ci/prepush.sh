@@ -153,9 +153,10 @@ desktop_test_command() {
 
 # low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
 # golangci-lint waits for another run of itself, and that wait has no end of its own: one hung run would hold every later push check for ever.
+# --foreground keeps the lint in this script's process group: without it the 295 s limit of a scoped run cannot reach the lint, which then goes on alone.
 lint_capped() {
   if [ "$(type -t "$1")" = function ]; then "$@"; return; fi
-  local rc=0; low timeout -k 10s "${PREPUSH_LINT_LIMIT:-45m}" "$@" || rc=$?
+  local rc=0; low timeout --foreground -k 10s "${PREPUSH_LINT_LIMIT:-45m}" "$@" || rc=$?
   if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "golangci-lint did not finish within ${PREPUSH_LINT_LIMIT:-45m}: it may have waited for another golangci-lint that hangs. This is a failure, not a pass." >&2; fi
   return "$rc"
 }

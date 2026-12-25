@@ -88,6 +88,7 @@ test('in a real merge: settles and stages the file, leaves everything alone when
     assert.notEqual(git('merge', 'origin/develop').status, 0);
     const conflict = fs.readFileSync(path.join(dir, FILE), 'utf8'); write(file(A, B, row('BL-3', 'By hand.')));
     const kept = run(); assert.equal(kept.code, 1); assert.match(kept.said, /already edited/u); assert.equal(fs.readFileSync(path.join(dir, FILE), 'utf8'), file(A, B, row('BL-3', 'By hand.')));
+    write(conflict.replace(/^<{7} .*$/mu, '$& MY NOTE')); assert.match(run().said, /already edited/u, 'a note on a marker line is work too');
     git('checkout', '--merge', '--', FILE); assert.notEqual(fs.readFileSync(path.join(dir, FILE), 'utf8'), conflict, 'this way back writes other names behind the markers');
     const good = run(); assert.equal(good.code, 0, good.said); assert.match(good.said, /settled and staged/u);
     assert.equal(git('ls-files', '-u').stdout, ''); assert.equal(fs.readFileSync(path.join(dir, FILE), 'utf8'), file(A, B, row('BL-3', 'Mine.')));
