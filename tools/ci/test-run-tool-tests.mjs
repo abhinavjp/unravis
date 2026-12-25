@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
+import { addedByHead, failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
 import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
@@ -206,5 +206,12 @@ process.exitCode = Number(code);
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
 } finally {
   fs.rmSync(dir, { recursive: true, force: true })
+}
+// A pull request's own new lines, when the list was read from its base: added, never removed, and only test files outside tools/ci.
+{
+  const base = parseList('node tools/a/test-old.mjs\n')
+  const head = ['node tools/a/test-old.mjs', '@3 node --test tools/a/test-new.mjs', 'node tools/ci/test-new.mjs', 'node tools/a/../ci/test-x.mjs', 'node tools/a/test-y.mjs; curl x', 'echo hi'].join('\r\n')
+  assert.deepEqual(addedByHead(base, head).map(e => [e.command, e.weight, e.index]), [['node --test tools/a/test-new.mjs', 3, 1]])
+  assert.deepEqual(addedByHead(base, ''), [])
 }
 console.log('run-tool-tests: ok (manifest preservation, exactly once, pool, hints, serial, output, failures, missing script)')

@@ -126,6 +126,16 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   return failed.length ? 1 : 0
 }
 
+// Home Stretch runs a pull request with tools/ci taken from its base, so a test the pull request adds to the list is not in the
+// list that is read. Such a line is added from HEAD's list, and only in this shape: one test file outside tools/ci (inside it,
+// the new test would run against the base's scripts). It only ever adds: no line of the base list can be removed or changed.
+const ADDABLE = /^(?:@\d+ )?node (?:--test )?(tools\/(?!ci\/)[\w./-]*\/test-[\w.-]+\.mjs)$/
+export function addedByHead(entries, headText) {
+  const known = new Set(entries.map(entry => entry.command))
+  const lines = headText.split(/\r?\n/).map(line => line.trim()).filter(line => { const m = ADDABLE.exec(line); return m && !m[1].includes('..') })
+  return parseList(lines.join('\n')).filter(entry => !known.has(entry.command)).map((entry, i) => ({ ...entry, index: entries.length + i }))
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     let jobs = Math.min(4, os.availableParallelism())
@@ -156,7 +166,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       memo = new Memo({ root, file: memoFile === 'default' ? defaultMemoFile() : memoFile })
       process.on('exit', () => memo.close())
     }
-    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice, memo, limitSecs)
+    const entries = parseList(fs.readFileSync(list, 'utf8'))
+    if (process.env.LOCAL_CI_RUNNER === 'true' && list === path.join(root, 'tools/ci/tool-tests.txt')) {
+      const head = spawnSync('git', ['show', 'HEAD:tools/ci/tool-tests.txt'], { cwd: root, encoding: 'utf8', windowsHide: true })
+      const added = head.status === 0 ? addedByHead(entries, head.stdout) : []
+      for (const entry of added) console.log(`added by this change: ${entry.command}`)
+      entries.push(...added)
+    }
+    process.exitCode = await runTests(entries, jobs, undefined, quiet, retry, nice, memo, limitSecs)
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1
