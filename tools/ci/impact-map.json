@@ -1144,6 +1144,7 @@
    ],
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
+    "bb-server-details.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
    "bb-open-charts.spec.ts": [
