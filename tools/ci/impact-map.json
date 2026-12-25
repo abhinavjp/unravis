@@ -30,6 +30,15 @@
  "reads": [
   {
    "paths": [
+    "docs/blackbox/BL-816-footprint.md"
+   ],
+   "dirs": [
+    "internal/bbsql"
+   ],
+   "why": "internal/bbsql/extras_qhash_test.go keeps the two plan-cache statement texts in the footprint doc equal to the statements the recorder sends (BL-1004 P-04)"
+  },
+  {
+   "paths": [
     "tools/factory/isolation/policy.mjs"
    ],
    "dirs": [
