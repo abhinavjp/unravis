@@ -30,10 +30,28 @@ test('a real disagreement is refused, with the row named', () => {
   assert.match(why(file(A), file(`${A} One.`), file(`${A} Two.`)), /BL-1 was changed on both sides/u);
   assert.match(why(file(A), file(A, row('BL-3', 'Mine.')), file(A, row('BL-3', 'Theirs.'))), /BL-3 is a new item on both sides.*needs a new number/u);
   assert.match(why(file(A, B), file(A, row('BL-3', 'Mine.')), file(A, `${B} More.`)), /BL-2 was removed on one side and changed on the other/u);
+  const more = '  - evidence';
+  assert.match(why(file(A, more), file(row('BL-3', 'Mine.'), A, more), file(`${A} Two.`, more)), /would move to another row: "- evidence"/u, 'the lines under a row stay with it');
+  assert.match(why(file(A, '', more), file(row('BL-3', 'Mine.'), A, '', more), file(`${A} Two.`, '', more)), /would move to another row/u, 'also after an empty line');
+  assert.match(why(file(A), file(A, `  ${row('BL-3', 'Under one.')}`), file(A, B)), /not a backlog row of its own.*BL-3/u, 'a row under another row');
+  assert.match(why(file(A), file(A, row('BL-3', 'Mine.')), file(A, row('BL-4', '\uFFFD'))), /not readable text/u);
   assert.match(why(file(A), file(A, '## Mine'), file(A, '## Theirs')), /not a backlog row.*## Mine/u);
   assert.match(why(file(A), file(`${A} One.`), file(`${roll(A, 105, 106)} and a person wrote more`)), /BL-1 was changed on both sides/u, 'more than the release note');
   assert.match(why(file(A), file(A.replace('rc.105', 'rc.110')), file(roll(A, 105, 106))), /BL-1 was changed on both sides/u, 'the branch chose another release');
   assert.match(why(file(A), file(A.replace(', rc.105', '')), file(roll(A, 105, 106))), /BL-1 was changed on both sides/u, 'the branch took the release away');
+});
+
+test('lines under the last row stay when that row stays last; a row already on develop keeps the release of develop', () => {
+  const mine = A.replace('First.', 'First. Built.'); const more = '  - evidence';
+  assert.equal(mergeBacklog({ base: file(A, more), branch: file(mine, more), develop: file(roll(A, 105, 106), more) }).text, file(roll(mine, 105, 106), more));
+  assert.equal(settleRow(undefined, row('BL-3', 'x', 'rc.105'), row('BL-3', 'x', 'rc.106')).row, row('BL-3', 'x', 'rc.106'));
+});
+
+test('a very long conflict and a line of forty equal signs are read correctly', () => {
+  const many = Array.from({ length: 130_000 }, (_, i) => row(`BL-${1000 + i}`, 'x')).join('\n');
+  assert.ok(mergeBacklog({ base: file(A), branch: file(A, many), develop: file(A, B) }).text === file(A, B, many));
+  const line = '='.repeat(40);
+  assert.match(mergeBacklog({ base: file(A), branch: file(A, line, row('BL-3', 'Mine.')), develop: file(A, B) }).why.join(), /not a backlog row/u);
 });
 
 test('one conflict that can be settled does not hide another that cannot', () => {
@@ -68,6 +86,9 @@ test('in a real merge: settles and stages the file, leaves everything alone when
     git('checkout', '-q', 'work'); commit(file(A, row('BL-3', 'Mine.')));
     assert.equal(run().code, 0, 'nothing to do');
     assert.notEqual(git('merge', 'origin/develop').status, 0);
+    const conflict = fs.readFileSync(path.join(dir, FILE), 'utf8'); write(file(A, B, row('BL-3', 'By hand.')));
+    const kept = run(); assert.equal(kept.code, 1); assert.match(kept.said, /already edited/u); assert.equal(fs.readFileSync(path.join(dir, FILE), 'utf8'), file(A, B, row('BL-3', 'By hand.')));
+    write(conflict);
     const good = run(); assert.equal(good.code, 0, good.said); assert.match(good.said, /settled and staged/u);
     assert.equal(git('ls-files', '-u').stdout, ''); assert.equal(fs.readFileSync(path.join(dir, FILE), 'utf8'), file(A, B, row('BL-3', 'Mine.')));
     assert.equal(git('commit', '--no-edit', '-q').status, 0);
@@ -87,5 +108,6 @@ test('in a real merge: settles and stages the file, leaves everything alone when
 test('the steps name a command for each kind of file, and the refused rows', () => {
   const text = nextSteps([FILE, 'internal/mcp/testdata/catalog.sha256', 'web/src/App.tsx'], { settled: 1, text: '' }).join('\n');
   assert.match(text, /merge-backlog\.mjs/u); assert.match(text, /catalog\.sha256.*go test .*-update/u); assert.match(text, /web\/src\/App\.tsx.*by hand/u);
+  assert.match(nextSteps(['constructor'])[0], /^constructor: solve by hand$/u);
   assert.match(nextSteps([FILE], { why: ['BL-3 was changed on both sides'] }).join('\n'), /BL-3 was changed on both sides/u);
 });

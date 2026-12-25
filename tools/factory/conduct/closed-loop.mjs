@@ -100,6 +100,9 @@ export async function diagnose(id, run = exec) {
 
 /** Tries the merge of develop in git's object store only (no file, branch or index changes) and says per conflicted file what to do. null = could not be worked out. */
 export async function conflictSteps(p, root, run = exec) {
+  try { return await workOut(p, root, run); } catch { return null; } // One odd pull request must not stop the pass for all the others.
+}
+async function workOut(p, root, run) {
   const git = (...args) => run('git', ['-C', root, ...args]);
   if ((await git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', '+refs/heads/develop:refs/remotes/origin/develop', `refs/pull/${p.number}/head`)).code !== 0) return null;
   const r = await git('merge-tree', '--write-tree', '--no-messages', '-z', p.headRefOid, 'refs/remotes/origin/develop');
@@ -137,7 +140,7 @@ export function comment(p, e, owner, now) {
     `**Factory follow-up${second ? ', second and last' : ''}:** this pull request stands still: ${WHAT[e.kind]} (since ${at(Date.parse(e.since))}).`,
     ...(e.causes?.length ? ['', 'Cause:', ...e.causes.map((c) => `- \`${c}\``)] : []),
     ...(e.rerun ? ['', 'A re-run was asked for once, because the machine failed and not the change. It is still red.'] : []),
-    '', ...(e.steps?.length ? ['Next: run `git merge origin/develop` on the branch, then:', ...e.steps.map((s) => `- \`${s}\``), '', 'Then commit the merge, run `tools/ci/prepush.sh` and push.'] : [`Next: ${TODO[e.kind]}`]),
+    '', ...(e.steps?.length ? ['Next: run `git fetch origin`, then `git merge origin/develop` on the branch, then:', ...e.steps.map((s) => `- \`${s}\``), '', 'Then commit the merge, run `tools/ci/prepush.sh` and push.'] : [`Next: ${TODO[e.kind]}`]),
     `Owner: ${owner === undefined ? 'the claims could not be read' : owner ? `${line(owner.thread, 80)} (branch ${line(p.headRefName, 80)})` : `nobody has claimed it; branch ${line(p.headRefName, 80)}`}.`,
     second ? 'It has not moved since the first comment. The hourly report lists it as standing still until it does.' : `Without a new commit by ${at(now + SECOND_NOTICE)}, this is raised once more and then listed in every hourly report.`,
   ].join('\n');

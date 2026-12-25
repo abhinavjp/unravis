@@ -243,6 +243,11 @@ test('a conflict is worked out for real: each file with its command, the row a p
   assert.deepEqual([r.git(r.clone, 'status', '--porcelain'), r.git(r.clone, 'rev-parse', 'HEAD')], [status, before]);
   const twice = repository(start, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'theirs') }, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'mine') });
   assert.match((await conflictSteps(twice.pull, twice.clone, twice.run)).steps[0], /a person has to decide: BL-2 is a new item on both sides/u);
+  const broken = async (command, args) => { if (args.includes('merge-tree')) throw new Error('no memory'); return r.run(command, args); };
+  assert.equal(await conflictSteps(r.pull, r.clone, broken), null);
+  const two = github({ pulls: [r.pull, { ...r.pull, number: 8 }] }); const said = two.run; two.run = (command, args) => (command === 'git' ? broken(command, args) : said(command, args));
+  const other = factory(); await go(other, two, NOW, { root: r.clone }); await go(other, two, NOW + 3 * HOUR, { root: r.clone });
+  assert.equal(two.comments.length, 2, 'one that cannot be worked out does not stop the next one'); assert.match(two.comments[0], /solve the conflict, and push/u);
   const clean = repository(start, { x: '1' }, { y: '1' });
   assert.equal(await conflictSteps(clean.pull, clean.clone, clean.run), null, 'GitHub was behind: no conflict any more');
 });

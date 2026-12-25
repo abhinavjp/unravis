@@ -335,7 +335,7 @@ if [ "$go_on" = "true" ]; then
   elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    GOOS=linux low "$gl" run --allow-serial-runners --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"
