@@ -3,9 +3,9 @@ package blackbox
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"slices"
 	"sort"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
