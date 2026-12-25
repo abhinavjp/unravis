@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { staleScreens } from '../ci/check-fidelity-attest.mjs';
 import { addPacket, advanceNow, validatePacket } from '../factory/watchdog/lib/packets.mjs';
-import { buildPacket, detect, dropOldRuns, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
+import { buildPacket, detect, dropOldRuns, main, packetId, pickBaseline, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
 import { sha256, treeHash } from './treehash.mjs';
 
 const screen = (prototype = 'p1', built = 'b1', slug = 'status') => ({ slug, prototype, built, problems: ['stale'] });
@@ -289,4 +289,27 @@ test('older clean runs drop their pictures, the newest and the unclean ones keep
   });
   dropOldRuns(s.stateDir, outRoot);
   assert.deepEqual(shots.map((d) => fs.existsSync(d)), [false, true, true]);
+});
+
+test('BL-1341: a run offers the last one of its screen as a baseline, only within a day of a full run', async (t) => {
+  const s = setup(t);
+  const make = (id, more) => {
+    const report = path.join(s.stateDir, 'screen-check', id, 'report');
+    fs.mkdirSync(path.join(report, 'shots'), { recursive: true });
+    for (const f of ['report.json', 'verdicts.json']) fs.writeFileSync(path.join(report, f), '{}');
+    const at = new Date().toISOString();
+    fs.writeFileSync(resultFile(s.stateDir, id), JSON.stringify({ slug: 'status', outcome: 'finished', report, at, fullAt: at, notPass: 0, ...more }));
+    return report;
+  };
+  assert.equal(pickBaseline(s.stateDir, 'status'), null);
+  const full = make('screen-check-status-old', {});
+  assert.equal(pickBaseline(s.stateDir, 'status').report, full);
+  assert.equal(pickBaseline(s.stateDir, 'other'), null);
+  assert.equal(pickBaseline(s.stateDir, 'status', Date.now() + 25 * 3600_000), null, 'a day later the whole screen is captured again');
+  make('screen-check-other-new', { slug: 'other' });
+  dropOldRuns(s.stateDir);
+  assert.ok(fs.existsSync(path.join(full, 'shots')), 'another screen never takes this screen its pictures');
+  let asked;
+  await run({ ...s.deps, slug: 'status', id: packetId(screen()), fetch: () => {}, pollMs: 1, out: () => {}, gate: async (args) => { asked = args; return 1; } });
+  assert.equal(asked[asked.indexOf('-Baseline') + 1], full);
 });
