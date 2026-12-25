@@ -1,0 +1,19 @@
+Prototype crawl loaded from cache 56bb22c817df
+Screens {"no-problems-found-in-what-could-be-checked":["No problems found in what could be checked"],"nothing-wrong-found-on-this-pc":["Nothing wrong found on this PC"],"nothing-needs-you-now":["Nothing needs you now"],"recorder-recording":["Recorder Recording"],"sql-server-off":["SQL Server Off"],"collect-sql-data":["Collect SQL data"],"the-recorder-is-working-one-thing-to-know":["The recorder is working. One thing to know."],"the-recorder-is-not-running":["The recorder is not running"],"fixed-everything-that-could-be-checked-is-fine":["Fixed. Everything that could be checked is fine"],"recording-is-stopped":["Recording is stopped"],"fixed-nothing-wrong-found-on-this-pc":["Fixed. Nothing wrong found on this PC"],"recorder-stopped":["Recorder Stopped"],"the-recorder-has-stopped-recording":["The recorder has stopped recording"],"the-recorder-is-not-installed-on-this-pc":["The recorder is not installed on this PC"],"recorder-not-placed":["Recorder Not placed"],"the-recorder-is-switched-off-in-windows":["The recorder is switched off in Windows"],"the-recorder-s-settings-file-is-damaged":["The recorder's settings file is damaged"],"the-recorder-needs-you":["The recorder needs you"],"recorder-needs-you":["Recorder Needs you"],"the-recordings-folder-is-missing":["The recordings folder is missing"],"sql-recording-is-not-set-up-on-this-pc":["SQL recording is not set up on this PC"],"sql-recording-is-switched-off":["SQL recording is switched off"],"set-up-sql-recording":["Set up SQL recording"],"sql-recording-needs-you":["SQL recording needs you"],"sql-server-refused-the-recorder":["SQL Server refused the recorder"],"sql-server-needs-you":["SQL Server Needs you"],"sql-server-refused":["SQL Server Refused"],"the-recorder-cannot-find-sql-server":["The recorder cannot find SQL Server"],"sql-server-recording":["SQL Server Recording"],"the-check-could-not-be-done":["The check could not be done"]}
+(node:9936) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 796 in this phase
+Captured 500 of 796 in this phase
+Captured 750 of 796 in this phase
+Capture plan: 796 baseline + 1029 additional comparisons
+Captured 250 of 1029 in this phase
+Captured 500 of 1029 in this phase
+Captured 750 of 1029 in this phase
+Captured 1000 of 1029 in this phase
+Retried states: 0, recovered: 0
+1825 states | PASS 1825 | FAIL 0 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 0 checked / 0 fail / 1825 skipped | pairs 1825 | sheets 30 | not exercised 1359 | reused 0 | recaptured 1825 | retried 0 | retried recovered 0
+Timing: enumerate 1.377 s | prototype capture 10.862 s | built capture 8457.823 s | diff 590.264 s | report 0.043 s | total 2159.423 s (capture and diff are summed over lanes)
+Not ready: 1825 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-doctor-journey\report.html
