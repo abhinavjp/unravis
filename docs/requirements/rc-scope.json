@@ -4466,6 +4466,16 @@
     ]
    },
    {
+    "id": "BL-1352",
+    "title": "unravis commands work when the app runs in the browser",
+    "owner": "Urgent bugs and recorder reliability",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcKDdPVJAD6NX8xPes2NVaT7",
+    "approvedWords": "Yes, same user only",
+    "markers": [
+     "The command line can reach this copy over the ui and ag pipes"
+    ]
+   },
+   {
     "id": "BL-1353",
     "title": "A nearly full drive keeps the recording history when deleting it cannot help",
     "owner": "Urgent bugs and recorder reliability",
