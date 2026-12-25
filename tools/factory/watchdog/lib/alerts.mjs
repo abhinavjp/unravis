@@ -43,7 +43,7 @@ export function slotAlerts(status, now) {
 
 const EPISODE_TITLES = {
   'packet-escalated': 'An Unravis Factory job stopped', 'release-stalled': 'Unravis releases are standing still',
-  'release-needs-person': 'An Unravis release needs a person',
+  'release-needs-person': 'An Unravis release needs a person', 'pulse-quiet': 'An Unravis Factory task has stopped',
 };
 /** A release packet that an already published newer release made history: v0.1.0-rc.102 is out, so rc-0-1-0-rc-100-... needs nobody. */
 export function overtaken(id, latest) {
