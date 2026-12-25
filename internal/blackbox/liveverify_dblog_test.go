@@ -16,7 +16,7 @@ func TestContainerDBLogRecording(t *testing.T) {
 	if src == "" {
 		t.Skip("driven by tools/blackbox/container-verify/dblogs.sh only")
 	}
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: the container harness names the file
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestContainerDBLogRecording(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil { //nolint:gosec // G703: the container harness names the file
 		t.Fatal(err)
 	}
 	got, err := g.Collect(time.Now(), 0)
@@ -57,7 +57,7 @@ func TestContainerSQLLogRecording(t *testing.T) {
 	if src == "" {
 		t.Skip("driven by tools/blackbox/container-verify/dblogs.sh only")
 	}
-	data, err := os.ReadFile(src)
+	data, err := os.ReadFile(src) //nolint:gosec // G304: the container harness names the file
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestContainerSQLLogRecording(t *testing.T) {
 	if _, err := g.Collect(now, 0); err != nil && err != errQuiet {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := os.WriteFile(path, data, 0o600); err != nil { //nolint:gosec // G703: the container harness names the file
 		t.Fatal(err)
 	}
 	got, err := g.Collect(now.Add(2*sqlLogPollEvery), 0)

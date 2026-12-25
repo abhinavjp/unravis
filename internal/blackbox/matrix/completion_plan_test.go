@@ -14,7 +14,7 @@ import (
 func TestBL1382CompletionPlanCoversEveryUnfinishedItem(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	read := func(p string) []byte {
-		b, err := os.ReadFile(filepath.Join(root, p))
+		b, err := os.ReadFile(filepath.Join(root, p)) //nolint:gosec // G304: fixed repository paths
 		if err != nil {
 			t.Fatal(err)
 		}
