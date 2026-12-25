@@ -7,7 +7,7 @@ Owner words (nachi, 2026-12-10): "It's better to not have any restriction. You c
 1. **Encryption** (Mongo, Redis): the same choice as "Test only" already has, now also sent on Start recording and kept with the saved login.
    - Mongo: Off (this server does not use TLS) / On, checked with this PC's trust list (default when the server needs TLS) / On, with my company's CA file / On, without checking the certificate (advanced).
    - Redis: the same four, plus "Server name on its certificate" (needed when the certificate name is not the address).
-   - "With my company's CA file": one line, a path box ("Path of ca.pem on this PC", for example `C:\certs\ca.pem`). The colleague is on the server itself, so a path is enough. Hint: "Use the CA file (ca.pem), never the server's key file."
+   - "With my company's CA file": one line, a path box ("Path of ca.pem on this PC", for example `C:\certs\ca.pem`). The colleague is on the server itself, so a path is enough. Hint: "Use the CA file (ca.pem) from a local disk of this PC, never the server's key file." (owner, 25 Dec 2026, SWP-1213-5)
    - "Without checking": a red-outlined plain warning, not a block: "The connection is still encrypted but Unravis cannot tell whether it reached the right server."
 2. **Per-stage result text** (already written, fixed sentences, in the words tables): needs TLS / name does not match / issuer not trusted / expired / refused TLS / CA file unreadable / CA file is a key. The dialog shows the sentence for the failed stage, never "did not answer" when the server did answer. Add "Nothing was saved." to `mongo-tls-invalid`.
 3. **Another server (warn, never block)**. If the address is not this machine (own name / FQDN / own IP / localhost count as this machine, no warning):

@@ -165,3 +165,18 @@ test('BL-AUD-076: a left-out count from an older reading is not counted, and eve
   assert.match(m.leftOutSentence(allOut.leftOut), /2 sites have no log file for today/);
   assert.equal(m.showsEmpty(m.iisLogModel(answer([line('iisLog.coverSec', 'Seconds', [pt(2, 15)])]))), true);
 });
+
+test('SWP-1206-4: the Not readable card names a linked log folder, and What to check says to look for one (owner, round 5)', () => {
+  // Owner decision ws3-decisions R5 rev1, SWP-1206-4.words (cmsg_01DwkXosespyiK2P96Piv7XHJ5tRLr5enQohmrZZdF2XET), 25 Dec 2026.
+  const said = 'The recorder could not read this log (a missing permission, the file is gone, or its folder is a link).';
+  const folder = "The site's own log folder (such as W3SVC12) is a real folder, not a link or junction.";
+  assert.equal(m.IIS_FLAG.flagUnreadable.text, said);
+  const checks = [T.check1, T.check2, T.checkFolder, T.check3];
+  assert.deepEqual(checks, ["The recorder account can read the site's log folder.", 'The log file still exists.', folder, 'Wait one reading, then look again.']);
+  const card = fs.readFileSync(path.join(__dirname, '..', 'src', 'components', 'BlackboxIisLogCards.svelte'), 'utf8');
+  assert.match(card, /<ol><li>\{T\.check1\}<\/li><li>\{T\.check2\}<\/li><li>\{T\.checkFolder\}<\/li><li>\{T\.check3\}<\/li><\/ol>/, 'the card lists the four checks in this order');
+  const proto = fs.readFileSync(path.join(__dirname, '..', 'prototype', 'blackbox-charts-iislog-PROTOTYPE.html'), 'utf8');
+  const esc = (s) => s.replace(/'/g, "\\'");
+  assert.ok(proto.includes(said), 'the prototype has the new sentence');
+  assert.ok(proto.includes('<ol>' + checks.map((c) => '<li>' + esc(c) + '</li>').join('') + '</ol>'), 'the prototype lists the same four checks in the same order');
+});

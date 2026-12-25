@@ -131,7 +131,7 @@ export const FORM = {
   encryptionInsecure: 'On, without checking the certificate (advanced)',
   caPath: 'Path of ca.pem on this PC',
   caPathPlaceholder: 'C:\\certs\\ca.pem',
-  caPathHint: 'Use the CA file (ca.pem), never the server\'s key file.',
+  caPathHint: 'Use the CA file (ca.pem) from a local disk of this PC, never the server\'s key file.',
   caPathNeeded: 'Type the path of the CA file (ca.pem) on this PC.',
   insecureNote: 'The connection is still encrypted but Unravis cannot tell whether it reached the right server.',
   // What a saved or tested connection says about its Encryption choice.

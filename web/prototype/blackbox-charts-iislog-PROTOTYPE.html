@@ -395,7 +395,7 @@ const FLAGS = [
   { k: 'flagNoTimeTaken', name: 'No times', shape: 'square', text: 'This log has no time-taken column, so there are counts but no times.' },
   { k: 'flagLayoutUnverified', name: 'Layout unconfirmed', shape: 'square', text: "The log's column layout could not be confirmed, so only counts are shown." },
   { k: 'flagBehind', name: 'Catching up', shape: 'triangle', text: 'The recorder is catching up on a large log; the rest comes in the next readings.' },
-  { k: 'flagUnreadable', name: 'Not readable', shape: 'cross', text: 'The recorder could not read this log (a missing permission, or the file is gone).' }
+  { k: 'flagUnreadable', name: 'Not readable', shape: 'cross', text: 'The recorder could not read this log (a missing permission, the file is gone, or its folder is a link).' }
 ];
 const FLAG = Object.fromEntries(FLAGS.map((f) => [f.k, f]));
 const SITE_NAMES = { W3SVC12: 'Example customer self-service portal staging slot' };
@@ -783,7 +783,7 @@ function cardHTML(id) {
   let h = '<article class="card' + cls + '" data-site="' + id + '"><header class="card-h"><h4 title="' + esc(t) + '"><button type="button" class="card-t" data-act="card" data-site="' + id + '" aria-expanded="' + open + '" aria-controls="b-' + id + '">' + ICONS.chev + '<span class="nm">' + esc(t) + '</span></button></h4>' + chipFor(site) + (site.cut ? '<span class="chip">Fewer lines</span>' : '') + (open ? '' : '<span class="sum">' + esc(sumOf(site)) + '</span>') + '</header>';
   h += '<div class="card-b" id="b-' + id + '"' + (open ? '' : ' hidden') + '>';
   if (unreadable) {
-    h += '<div class="reason bad">' + ICONS.bad + '<div class="ra"><span>' + esc(FLAG.flagUnreadable.text) + '</span><details class="fold"><summary>What to check</summary><ol><li>The recorder account can read the site\'s log folder.</li><li>The log file still exists.</li><li>Wait one reading, then look again.</li></ol></details></div></div>';
+    h += '<div class="reason bad">' + ICONS.bad + '<div class="ra"><span>' + esc(FLAG.flagUnreadable.text) + '</span><details class="fold"><summary>What to check</summary><ol><li>The recorder account can read the site\'s log folder.</li><li>The log file still exists.</li><li>The site\'s own log folder (such as W3SVC12) is a real folder, not a link or junction.</li><li>Wait one reading, then look again.</li></ol></details></div></div>';
     return h + '</div></article>';
   }
   h += '<p class="verdict">' + esc(verdictFor(site)) + '</p>';
