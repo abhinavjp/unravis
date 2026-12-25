@@ -78,7 +78,8 @@ export function storageRow(stateDir, now, { remember = true } = {}) {
   const ended = Date.parse(read.state?.cleanup.endedAt);
   if (read.state) {
     const { ts, cleanup } = read.state;
-    const finished = memory.ended !== (cleanup.endedAt ?? null);
+    // Compared as times: the guard drops a trailing zero when it saves the same time again.
+    const finished = (Date.parse(memory.ended) || 0) !== (ended || 0);
     next.ts = ts;
     next.ended = cleanup.endedAt ?? null;
     next.idle = Math.min((memory.ts === ts ? memory.idle : 0) + awake, Math.max(0, now - at));

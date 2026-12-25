@@ -209,6 +209,15 @@ test('readings go on but every cleanup is cut off: three starts, then the owner 
   assert.deepEqual((await r.pass(490)).open, []);
 });
 
+test('the same finish time written in a shorter form is not a second cleanup', async (t) => {
+  const r = rig(t);
+  const at = new Date(T0).toISOString().slice(0, 19);
+  const guard = (m) => r.guard(T0 + m * MIN, { endedAt: `${at}.${m < 100 ? '1234560' : '123456'}Z` });
+  assert.deepEqual(await days(r, every10(150), guard), { told: 0, withdrawn: 0, starts: 0 });
+  guard(160);
+  assert.equal((await r.pass(160)).open[0].class, 'cleanup-stopped');
+});
+
 test('a drive that moves around its limit is one message, and it ends when the pressure ends', async (t) => {
   const r = rig(t);
   const stuck = { result: 'ineffective', ineffectiveRuns: 7 };
