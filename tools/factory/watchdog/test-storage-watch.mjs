@@ -6,6 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { executeAction, executeAllowed, recoveryFor, STORAGE_TASK, startTask } from './lib/actions.mjs';
 import { episodeAlerts } from './lib/alerts.mjs';
+import { withWatchdogLock } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
 import { storageFile, storageRow } from './lib/storage-watch.mjs';
 import { runWatchdog } from './watchdog.mjs';
@@ -258,4 +259,19 @@ test('an enormous state file is refused unread', (t) => {
   r.guard(T0);
   fs.appendFileSync(r.file, ' '.repeat(1024 * 1024));
   assert.match(r.look(0).evidence[0], /far too large/u);
+});
+
+test('a lock file that Windows refuses for a moment is waited for; a refusal that lasts is an error, and the lock is always given back', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'busy-lock-')), 'state.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  const real = { openSync: fs.openSync, unlinkSync: fs.unlinkSync };
+  const refuse = (name, times) => t.mock.method(fs, name, (...args) => {
+    if (args[0] === `${file}.lock` && times-- > 0) throw Object.assign(new Error('refused'), { code: 'EPERM' });
+    return real[name](...args);
+  });
+  refuse('openSync', 3); refuse('unlinkSync', 3);
+  assert.equal(await withWatchdogLock(file, () => 'done'), 'done');
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  refuse('openSync', Infinity);
+  await assert.rejects(withWatchdogLock(file, () => 'done'), { code: 'EPERM' });
 });
