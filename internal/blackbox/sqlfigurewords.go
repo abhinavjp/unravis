@@ -211,8 +211,6 @@ func sqlItemName(family, item string) string {
 	switch family {
 	case "jobs":
 		return "job " + strings.TrimPrefix(item, "j")
-	case "traceFlags":
-		return "flag " + strings.TrimPrefix(item, "tf")
 	case "perfDatabases", "agDetail", "factsDb", "backups", "checkdb":
 		if strings.HasPrefix(item, "db") && len(item) > 2 {
 			return "database " + item[2:]
@@ -255,7 +253,7 @@ const SQLExtraHelp = "Memory and pressure of the SQL Server service, read from w
 	"sqlDmv.agDetail (availability group send and redo queues and rates per database), " +
 	"sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), " +
 	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. " +
-	"sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). " +
+	"sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, and damaged pages) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). " +
 	"sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about the last hour: longest and average run and processor time, runs, how many plans the query had, whether the plan is forced; a database, plan and query are numbers, and a database that could not be read says why; recorded only when sql.queryStore is on, which it is not by default). " +
 	"Counters that count things (batch requests, lock waits) give the count in each interval. " +
 	"They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own."

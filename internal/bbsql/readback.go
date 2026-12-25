@@ -36,8 +36,6 @@ var SampleKinds = map[string]int{
 	// BL-793 and BL-795: the processor split, database upkeep and Agent jobs.
 	cpuSplitKind: CapCPUSplit, backupsKind: CapBackups, checkdbKind: CapCheckDB, suspectKind: CapSuspect,
 	jobFailsKind: CapJobFails, jobsRunningKind: CapJobsRunning,
-	// BL-795: global trace flags.
-	traceFlagsKind: CapTraceFlags,
 	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
 	queryStoreKind: CapQueryStorePlans,
 }

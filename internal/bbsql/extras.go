@@ -213,23 +213,6 @@ func registerExtraStatementFrags(id, text string, rowCap int, source string, fra
 	extraCaps[text] = rowCap
 }
 
-// registerPinnedStatement adds the one reviewed statement that is not a SELECT, which therefore has no TOP and no FROM source. The
-// row cap is applied by the reader. lintStatement refuses any id but the pinned one with any text but the pinned one.
-func registerPinnedStatement(id, text string, rowCap int) {
-	if _, dup := statements[id]; dup || rowCap < 1 {
-		panic("bbsql: bad pinned statement " + id)
-	}
-	if id != lintTraceFlagsID {
-		panic("bbsql: no pinned statement is reviewed for " + id)
-	}
-	if err := lintStatement(id, text); err != nil {
-		panic("bbsql: pinned statement " + id + " fails the C2 grammar: " + err.Error())
-	}
-	statements[id] = text
-	extraStatements[id] = text
-	extraCaps[text] = rowCap
-}
-
 // registerExtraColumns maps result columns to JSON keys for the extras. The
 // same column may be mapped again only to the same key, and never differently
 // from the Standard table.

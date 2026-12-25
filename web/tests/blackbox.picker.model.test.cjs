@@ -17,7 +17,7 @@ test('BBCK-1 a starting point ticks its set and says how many extra checks came 
   const r = p.pickReduce(catalog, 'sql', standard('sql'), { type: 'start', id: 'everything' });
   assert.equal(r.selection.basedOn, 'everything');
   assert.equal(r.tie.key, p.PRESET_TIE);
-  assert.equal(r.tie.text, 'Everything: 22 extra checks now ticked below.');
+  assert.equal(r.tie.text, 'Everything: 21 extra checks now ticked below.');
   assert.equal(r.lost, false);
   assert.equal(r.message, '');
 });

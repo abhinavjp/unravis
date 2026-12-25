@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 28, PENDING 12.
+- **By status:** DONE 69, IN PROGRESS 27, PENDING 13.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -77,7 +77,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 56 | SQL missing index counts | SQL Server | Would record counts of indexes SQL Server reports as missing. No query text. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-794; needs a security review of the allowlist | planned: BL-794 | BL-794; docs/blackbox/COVERAGE-MATRIX.md |
 | 57 | SQL backups and Agent job failures | SQL Server | Records each database's last full, differential and log backup age, and SQL Agent jobs that failed or are running (jobs need an extra msdb grant). | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-795; internal/bbsql/extras_upkeep.go, extras_jobs.go; run against SQL Server 2022 in a container, not on a Windows server |
 | 58 | SQL integrity checks | SQL Server | Records how long ago each database last passed a consistency check, and damaged pages. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-795; internal/bbsql/extras_upkeep.go; run against SQL Server 2022 in a container, not on a Windows server |
-| 59 | SQL trace flags | SQL Server | Records which trace flags are switched on for every session, once an hour (flag numbers only). | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-1381; internal/bbsql/extras_traceflags.go; run against SQL Server 2022 in a container, not on a Windows server |
+| 59 | SQL trace flags | SQL Server | Would record which SQL Server trace flags are switched on. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-795; needs a security review | planned: BL-795 | BL-795; docs/blackbox/COVERAGE-MATRIX.md |
 | 60 | Redis settings (CONFIG GET) | Redis | Records the memory limit, eviction policy and saving settings, once an hour. Needs a Redis account that may run CONFIG GET. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container |
 | 61 | Redis log events `redis.log` | Redis | Counts Redis log lines by kind (warnings, failed saves, out of memory, slow disk, starts). No line text. | IN PROGRESS | Built, not merged and never read from a real server log. | planned: BL-796 | BL-796; docs/blackbox/COVERAGE-MATRIX.md |
 | 62 | Redis data file size and age | Redis | Records the size and age of the snapshot and write log files of a Redis on this machine. | IN PROGRESS | Open PR. Not checked on a live server. | Open PR | BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container, not on Windows |

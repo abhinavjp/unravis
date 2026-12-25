@@ -34,19 +34,18 @@ type SQLFig struct {
 
 // The most things of each Dim that get lines of their own (the chart's, over the window; the ops reader's, inside one sample).
 const (
-	SQLMaxClerkLines     = 6 // memory clerks: pages and virtual memory, 2 lines each
-	SQLMaxLatchLines     = 8 // latch classes: waits and wait time, 2 lines each
-	SQLMaxPoolLines      = 4 // Resource Governor pools: 7 lines each
-	SQLMaxAGDBLines      = 5 // availability databases: 4 lines each
-	SQLMaxPerfDBLines    = 3 // databases for the per-database counters: 10 lines each
-	SQLMaxBlockerLines   = 5 // head blockers (a session and the query it ran): 2 lines each
-	SQLMaxFactsDBLines   = 5 // databases whose options get lines of their own: 4 lines each
-	SQLMaxBackupLines    = 5 // databases backed up longest ago: 3 lines each
-	SQLMaxCheckDBLines   = 5 // databases checked longest ago: 1 line each
-	SQLMaxJobLines       = 8 // SQL Server Agent jobs: 2 lines each
-	SQLMaxTraceFlagLines = 8 // global trace flags that are on: 1 line each
-	SQLMaxStorePlans     = 4 // Query Store plans with the longest run: 8 lines each
-	SQLMaxStoreDBs       = 4 // databases whose Query Store was visited: 1 or 2 lines each
+	SQLMaxClerkLines   = 6 // memory clerks: pages and virtual memory, 2 lines each
+	SQLMaxLatchLines   = 8 // latch classes: waits and wait time, 2 lines each
+	SQLMaxPoolLines    = 4 // Resource Governor pools: 7 lines each
+	SQLMaxAGDBLines    = 5 // availability databases: 4 lines each
+	SQLMaxPerfDBLines  = 3 // databases for the per-database counters: 10 lines each
+	SQLMaxBlockerLines = 5 // head blockers (a session and the query it ran): 2 lines each
+	SQLMaxFactsDBLines = 5 // databases whose options get lines of their own: 4 lines each
+	SQLMaxBackupLines  = 5 // databases backed up longest ago: 3 lines each
+	SQLMaxCheckDBLines = 5 // databases checked longest ago: 1 line each
+	SQLMaxJobLines     = 8 // SQL Server Agent jobs: 2 lines each
+	SQLMaxStorePlans   = 4 // Query Store plans with the longest run: 8 lines each
+	SQLMaxStoreDBs     = 4 // databases whose Query Store was visited: 1 or 2 lines each
 )
 
 // SQLDimCap is how many things of a Dim get lines of their own.
@@ -72,8 +71,6 @@ func SQLDimCap(dim string) int {
 		return SQLMaxCheckDBLines
 	case "job":
 		return SQLMaxJobLines
-	case "traceflag":
-		return SQLMaxTraceFlagLines
 	case "storeplan":
 		return SQLMaxStorePlans
 	case "storedb":
@@ -123,7 +120,7 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
 	{"sqlDmv.dbOptions", []string{"factsDb"}},
 	{"sqlDmv.cpu", []string{"cpuSplit"}},
-	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect", "traceFlags"}},
+	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect"}},
 	{"sqlDmv.jobs", []string{"jobs"}},
 	{"sqlDmv.queryStore", []string{"queryStore"}},
 }
@@ -193,8 +190,6 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "cpusplit")
 		case "backups", "checkdb", "suspect":
 			out = append(out, fam)
-		case "traceFlags":
-			out = append(out, "traceflags")
 		case "jobs":
 			out = append(out, "jobfails", "jobsrunning")
 		case "queryStore":

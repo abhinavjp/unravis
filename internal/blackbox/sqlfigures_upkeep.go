@@ -36,8 +36,6 @@ func upkeepFigures(s *SQLSample, add func(string, float64), addItem sqlAddItem) 
 		jobFailFigures(s, add, addItem)
 	case "jobsrunning":
 		jobRunningFigures(s, add, addItem)
-	case "traceflags":
-		traceFlagFigures(s, add, addItem)
 	}
 }
 
@@ -189,19 +187,8 @@ func jobRunningFigures(s *SQLSample, add func(string, float64), addItem sqlAddIt
 	}
 }
 
-// traceFlagFigures: how many global flags are on (0 is a reading) and a line per flag, lowest number first when there are many.
-func traceFlagFigures(s *SQLSample, add func(string, float64), addItem sqlAddItem) {
-	if !s.Truncated {
-		add("traceFlags.on", float64(len(s.TraceFlags)))
-	}
-	for _, f := range s.TraceFlags {
-		item := "tf" + strconv.Itoa(f.Flag)
-		addItem("traceflag", item, "traceFlags."+item+".on", 1, float64(-f.Flag))
-	}
-}
-
 // sqlUpkeepKinds are the sample kinds upkeepFigures draws.
-var sqlUpkeepKinds = []string{"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "traceflags"}
+var sqlUpkeepKinds = []string{"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning"}
 
 // sqlUpkeepFixedWords and sqlUpkeepItemWords are the plain words of these lines (added to sqlFixedWords and sqlItemWords).
 var sqlUpkeepFixedWords = map[string]string{
@@ -222,8 +209,6 @@ var sqlUpkeepFixedWords = map[string]string{
 	"suspect.repairedPages":      "Flagged pages that were later restored, repaired or freed.",
 	"suspect.newestDamageAgeMin": "Minutes since the newest damaged page was flagged.",
 
-	"traceFlags.on": "Global trace flags switched on, read once an hour. A trace flag changes how SQL Server behaves for every session.",
-
 	"jobs.newFailures":       "SQL Server Agent job runs that failed or were cancelled in the five minutes before the reading.",
 	"jobs.failedLastDay":     "Job runs that failed or were cancelled in the last 24 hours.",
 	"jobs.running":           "SQL Server Agent jobs running at that moment.",
@@ -236,7 +221,6 @@ var sqlUpkeepItemWords = map[string]string{
 	"backups.logAgeMin":  "Minutes since the last log backup of this database.",
 	"checkdb.ageHours":   "Hours since this database last passed a consistency check. Only those checked longest ago are drawn.",
 	"jobs.failedLastDay": "Failed or cancelled runs of this job in the last 24 hours. To name the job: SELECT name FROM msdb.dbo.sysjobs WHERE CONVERT(char(36), job_id) LIKE N'<the eight characters>%'.",
-	"traceFlags.on":      "This trace flag was switched on for every session. It was not read for one session only.",
 	"jobs.runningSec":    "How long this job had been running at that moment, in seconds.",
 }
 

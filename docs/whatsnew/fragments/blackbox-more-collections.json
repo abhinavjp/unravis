@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "The recorder now keeps SQL Server trace flags, Redis settings, data file sizes, error counts and cluster figures."
+      "text": "The recorder now keeps Redis settings, data file sizes, error counts and cluster figures."
     }
   ]
 }

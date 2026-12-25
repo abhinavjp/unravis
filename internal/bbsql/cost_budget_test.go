@@ -66,7 +66,6 @@ var statementCostBudget = map[string]costBudget{
 	"bb:jobfails":      {Load: "every 5 minutes: failed job outcomes of the last day from msdb job history, TOP 33; the history is capped by Agent's own retention", RowCap: CapJobFails},
 	"bb:jobsrunning":   {Load: "every 30 s: running rows of msdb sysjobactivity joined to the one-row sys.dm_os_sys_info, TOP 33", RowCap: CapJobsRunning},
 	"bb:suspect":       {Load: "every 5 minutes: msdb suspect_pages, which SQL Server itself limits to 1,000 rows, grouped, TOP 33", RowCap: CapSuspect},
-	"bb:traceflags":    {Load: "once an hour: DBCC TRACESTATUS(-1), a read of the engine's global flag list in memory", RowCap: CapTraceFlags},
 	"bb:ceiling_perms": {Load: loadControl},
 	"bb:ceiling_role":  {Load: loadControl},
 	"bb:conns":         {Load: loadDMV},

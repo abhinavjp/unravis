@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 28, PENDING 12.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 27, PENDING 13.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">28</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">12</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">27</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">13</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 28, PENDING 12 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:25.69%"><span aria-hidden="true">◐</span> 28</span><span class="seg pend" style="width:11.01%"><span aria-hidden="true">○</span> 12</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 27, PENDING 13 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:24.77%"><span aria-hidden="true">◐</span> 27</span><span class="seg pend" style="width:11.93%"><span aria-hidden="true">○</span> 13</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">28</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">12</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">27</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">13</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1054,20 +1054,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-795; internal/bbsql/extras_upkeep.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="IN PROGRESS" data-source="SQL Server" data-hay="59 sql trace flags sql server records which trace flags are switched on for every session, once an hour (flag numbers only). in progress open pr. not checked on a live server. open pr bl-1381; internal/bbsql/extras_traceflags.go; run against sql server 2022 in a container, not on a windows server">
+<tr class="item" data-status="PENDING" data-source="SQL Server" data-hay="59 sql trace flags sql server would record which sql server trace flags are switched on. pending deferred: needs a new collector or agent (owner has not given the go); bl-795; needs a security review planned: bl-795 bl-795; docs/blackbox/coverage-matrix.md">
 <td class="num">59</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r58"><span class="chev" aria-hidden="true">▸</span> SQL trace flags</button></td>
 <td>SQL Server</td>
-<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
-<td>Open PR</td>
+<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td>planned: BL-795</td>
 </tr>
-<tr class="detail" id="r58" data-for-status="IN PROGRESS" data-for-source="SQL Server" hidden>
+<tr class="detail" id="r58" data-for-status="PENDING" data-for-source="SQL Server" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Records which trace flags are switched on for every session, once an hour (flag numbers only).</dd>
-<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
-<dt>Release</dt><dd>Open PR</dd>
-<dt>Evidence</dt><dd>BL-1381; internal/bbsql/extras_traceflags.go; run against SQL Server 2022 in a container, not on a Windows server</dd>
+<dt>What it is</dt><dd>Would record which SQL Server trace flags are switched on.</dd>
+<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-795; needs a security review</dd>
+<dt>Release</dt><dd>planned: BL-795</dd>
+<dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="60 redis settings (config get) redis records the memory limit, eviction policy and saving settings, once an hour. needs a redis account that may run config get. in progress open pr. not checked on a live server. open pr bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container">

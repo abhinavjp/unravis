@@ -371,7 +371,7 @@ func sqlKindGroups(kind string) []string {
 	}
 	switch kind {
 	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb",
-		"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "traceflags", "querystore":
+		"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "querystore":
 		return out // extras only: the base sqlDmv group does not carry them
 	}
 	return append([]string{"sqlDmv"}, out...)
