@@ -138,11 +138,12 @@ Tests: `node tools/factory/watchdog/test-release-resume.mjs` (offline cases plus
 The one-minute task `Unravis-FactoryPulse` looks at the last finished pass in `watchdog.log` before it advances packets
 (`lib/quiet-watch.mjs`). It costs a small file read; the task scheduler is asked only when something is wrong.
 
-- After 30 minutes without a finished pass it starts `Unravis-FactoryWatchdog`, once per quiet spell. If that task is missing it starts
+- After 30 minutes without a finished pass it starts `Unravis-FactoryWatchdog`, once per quiet spell and once more after each sleep. If that task is missing it starts
   `Unravis-WatchdogRefresh`, which registers it again. A pass that still runs is not started a second time.
 - After 15 more minutes without a pass it shows one Windows notification, and withdraws it after the next finished pass.
 - A task someone switched off stays off; that is said once.
 - Time this PC slept or was off does not count: after a hole of more than ten minutes the watchdog gets its 30 minutes again.
+  Sleep does not end a quiet spell, so the notification is not repeated after it.
 - The other direction: a watchdog pass reports a pulse that has not looked for 30 minutes (class `pulse-quiet`).
 
 State and the last 20 quiet spells: `quiet-watch.json` in the state folder. Off switch, both directions: a file `quiet-watch.off` there.

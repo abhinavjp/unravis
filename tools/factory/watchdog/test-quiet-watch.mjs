@@ -81,13 +81,39 @@ test('sleep: time this PC was not running does not count, and a full half hour s
   assert.equal(await r.look(T0 + 510 * MIN), `started ${WATCHDOG_TASK}`);
 });
 
-test('sleep during a quiet spell closes it and takes the notification away', async (t) => {
+test('several sleeps: one new start after each, one notification in all, withdrawn after the next pass', async (t) => {
   const r = rig(t);
   r.pass(T0);
-  await r.minutes(0, 46);
-  assert.equal(await r.look(T0 + 300 * MIN), 'grace');
-  assert.equal(r.calls.withdrawn.length, 1);
-  assert.equal(r.read().history[0].result, 'interrupted');
+  for (let day = 0; day < 4; day++) await r.minutes(day * 1440, day * 1440 + 120);
+  assert.deepEqual([r.calls.starts.length, r.calls.shows.length, r.calls.withdrawn.length], [4, 1, 0]);
+  r.pass(T0 + 4 * 1440 * MIN);
+  assert.equal(await r.look(T0 + 4 * 1440 * MIN), 'recovered');
+  assert.deepEqual(r.calls.withdrawn, [r.calls.shows[0].id]);
+});
+
+test('several sleeps with the task switched off: said once, never started, and few scheduler calls', async (t) => {
+  const r = rig(t, { task: 'Disabled' });
+  r.pass(T0);
+  for (let day = 0; day < 4; day++) await r.minutes(day * 1440, day * 1440 + 120);
+  assert.deepEqual([r.calls.starts.length, r.calls.shows.length, r.calls.withdrawn.length, r.calls.states], [0, 1, 0, 4]);
+});
+
+test('told as switched off, then switched on but still not running: started, and told as stopped', async (t) => {
+  const r = rig(t, { task: 'Disabled' });
+  r.pass(T0);
+  await r.minutes(0, 60);
+  r.task = 'Ready';
+  await r.minutes(1440, 1500);
+  assert.equal(r.calls.starts.length, 1);
+  assert.deepEqual(r.calls.shows.map((s) => /switched off/u.test(s.title)), [true, false]);
+});
+
+test('a pass that began before the quiet spell and finished in it counts as recovery', async (t) => {
+  const r = rig(t);
+  r.pass(T0);
+  await r.minutes(0, 30);
+  r.pass(T0 + 29 * MIN);
+  assert.equal(await r.look(T0 + 31 * MIN), 'recovered');
 });
 
 test('a switched-off task is never started, and is said once', async (t) => {
@@ -134,6 +160,19 @@ test('a notification that cannot be shown is tried five times', async (t) => {
   r.pass(T0);
   await r.minutes(0, 90);
   assert.equal(r.calls.shows.length, 5);
+  r.pass(T0 + 91 * MIN);
+  await r.look(T0 + 91 * MIN);
+  assert.equal(r.calls.withdrawn.length, 1, 'one of them may be up');
+});
+
+test('a notification that timed out may be up: it is not shown again, and it is withdrawn', async (t) => {
+  const r = rig(t, { shown: 'not shown (timed out)' });
+  r.pass(T0);
+  await r.minutes(0, 90);
+  assert.equal(r.calls.shows.length, 1);
+  r.pass(T0 + 91 * MIN);
+  await r.look(T0 + 91 * MIN);
+  assert.equal(r.calls.withdrawn.length, 1);
 });
 
 test('a dry run, a future time and a broken line are not a pass', (t) => {
