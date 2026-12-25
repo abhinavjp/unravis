@@ -43,6 +43,9 @@ import {
   binding as bindingOf, finishStale, jobPids, jobStatus, logTail, processStarts, readJson, startJob, writeAtomic,
 } from './jobs.mjs';
 import { probeDependencies } from './deps.mjs';
+
+// Every step that starts a command or an AI worker also waits for storage capacity, without using an attempt.
+const requiredBy = (step) => [...(step.requires ?? []), ...(step.needs === 'owner' || (step.poll && !step.command) ? [] : ['storage-capacity'])];
 import { isReleasePromote, openPromoteRecovery, recoverPromote } from './promote-recovery.mjs';
 
 export const PACKET_ID = /^[a-z0-9][a-z0-9-]{0,60}$/u;
@@ -853,7 +856,8 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       else actions.push({ packet: packet.id, step: step.name, result: `waiting until ${new Date(s.nextAttemptAt).toISOString()}` });
       return { rows, actions };
     }
-    const down = (step.requires ?? []).filter((name) => deps[name] && deps[name].ok === false);
+    const startsNothing = step.needs === 'ai' && !ai?.command?.length;
+    const down = (startsNothing ? step.requires ?? [] : requiredBy(step)).filter((name) => deps[name] && deps[name].ok === false);
     const unknownDeps = (step.requires ?? []).filter((name) => !deps[name]);
     if (down.length || unknownDeps.length) {
       const reason = down.length ? `waiting for ${down.map((name) => `${name} (${deps[name].reason})`).join(', ')}` : `dependency not probed: ${unknownDeps.join(', ')}`;
@@ -1046,9 +1050,9 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   for (const id of ids) {
     const packet = readJson(path.join(packetsDir, id, 'packet.json'));
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
-    for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of step.requires ?? []) required.add(name);
+    for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of requiredBy(step)) required.add(name);
   }
-  const deps = required.size ? (await probeDependencies([...required], { env, now })).results : {};
+  const deps = required.size ? (await probeDependencies([...required], { env, now, stateDir: path.dirname(packetsDir) })).results : {};
   const pids = packetJobPids(packetsDir, jobsDir);
   const starts = pids.length ? await processStarts(pids) : new Map();
   let ai = null;
