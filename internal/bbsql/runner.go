@@ -23,8 +23,10 @@ import (
 
 // Fixed budgets (C4): tickBudget caps a whole tick, the item limits are 3 s for
 // 15 s samples and 5 s for 60 s samples.
+// tickBudget is a variable so that a test that counts statements is not cut short on a busy PC.
+var tickBudget = 5 * time.Second
+
 const (
-	tickBudget = 5 * time.Second
 	quickLimit = 3 * time.Second
 	longLimit  = 5 * time.Second
 )
