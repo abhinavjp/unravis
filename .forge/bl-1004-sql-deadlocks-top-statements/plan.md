@@ -14,14 +14,14 @@ The brief names the W0 items that already have the owner's go (BL-1008, BL-1009,
 
 ## What this item does and does not add
 
-Reads only. No new collector, no new SQL statement and no new grant in W0 or W1: the recorder already records `bb:deadlocks` (hourly, Deep only, file timestamps) and `bb:qhash` (every 5 minutes, Deep only, top 51 pairs by cumulative CPU with per-interval deltas) and the counter `deadlocksPerSec` (every profile). The work is to carry that data through the shared series answer, the doors and the screen. Anything that needs a new statement (object names, query text, change-ordered candidates) is a decision (D-1, D-4, D-5) and is gated (P-03 is a design note, P-04 is gated).
+Reads only. No new collector, no new SQL statement and no new grant in W0 or W1: the recorder already records `bb:deadlocks` (hourly, Deep only, file timestamps) and `bb:qhash` (every 5 minutes, Deep only, top 51 pairs by cumulative CPU with per-interval deltas) and the counter `deadlocksPerSec` (every profile). The work is to carry that data through the shared series answer, the doors and the screen. Anything that needs a new statement (object names, query text, change-ordered candidates) is a decision (D-1, D-4, D-5) and is gated (P-03 is a design note, P-04 is gated). Amended 2026-12-25: the owner answered D-5 with the split list (owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp), so P-04 changes the order of the existing `bb:qhash` statement (no new statement, view, column, right or cadence).
 
 ## Builder notes for the owner decisions (kept out of decisions.md on purpose)
 
 - D-1 B = a new allowlisted statement on `sys.dm_exec_procedure_stats` with `OBJECT_NAME(object_id, database_id)` and a new approved source in the lint (`lintApprovedFrom`, `internal/bbsql/allowlist.go`). D-1 C = extend `bb:qhash` through `dm_exec_sql_text(...).objectid` (the text function is banned except in `bb:qtext`; the APPLY runs per cached plan, as `internal/bbsql/extras_qtext.go` says) with a lint exemption. Microsoft says `OBJECT_NAME` "returns NULL ... if a caller does not have permission to view the object"; the Unravis SQL login has no object permission. UNVERIFIED on UK-01: a one-read check in P-08 can settle it.
 - D-3: the write is `blackbox.sqlprofileset -Name profile -FnArgs deep` (request, then approve with the owner's own words). The measurement list is "Measure on a live instance before enabling" in `docs/blackbox/BL-810-822-footprint.md`.
 - D-4 B needs a `qtext` decoder in `internal/blackbox/sqlsamples.go`; the earlier review of showing query text is still open (`FID-10` and `DEV-8` in `docs/prototypes/fidelity/`).
-- D-5: this is the BL-816 limit, `internal/bbsql/extras_qhash.go:48`. B = `ORDER BY` on CPU per second of plan age using `creation_time`, one statement. C (a second read for recent statements) breaks BL-816's own budget of zero extra reads and is not offered to the owner.
+- D-5: this is the BL-816 limit, `internal/bbsql/extras_qhash.go:48`. B = `ORDER BY` on CPU per second of plan age using `creation_time`, one statement. C (a second read for recent statements) breaks BL-816's own budget of zero extra reads and is not offered to the owner. **Answered 2026-12-23 (owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp):** neither A nor B but a split list in the same one statement: 25 places by total CPU, the rest by CPU per minute since cached, with a 5-minute floor; measured in the UK-01 read-only checks before use. The 5-minute floor is not in the line the owner approved: the owner approved the round 4 decision page line "split list (25 by total CPU, the rest by CPU per minute since cached)", and the page's details named the 5-minute floor. Fallback (a code change, not a runtime switch): If the UK-01 measurement shows a real cost, the statement is switched back to today's list (a one-line change and a new release candidate), without asking the owner again; Deep is not turned on with the split list until the measurement passes. Today's list is the 50 with the most total CPU, and the panel sentence is reworded with it (spec REQ-025, packet P-04).
 - D-6 field name `planSeen`; Query Store needs `VIEW DATABASE PERFORMANCE STATE` (BL-794 area).
 - Answers are recorded by Forge clarify in `decisions.md` (`Your answer`, `Status: answered`); the owner replies in chat as `BL-1004 D-n X`. Each decision ends with "If you do not answer: ...", which is what the build does in that case.
 
@@ -49,7 +49,7 @@ Reads only. No new collector, no new SQL statement and no new grant in W0 or W1:
 | P-07 deadlock markers on charts | W1 step 3 | rc.85 | medium | Sonnet, medium, Impeccable and slop check | Markers on the time axis and their words |
 | P-08 live proof on UK-01 | W2 | rc.85 | medium | Sonnet for the reads; owner for writes | `LIVE-CHECK-BL-1004.md` |
 | P-09 backlog and footprint numbers | W2 | rc.85 | low | Haiku or Sonnet, low | The item's tick PR (R8): ticks only what live read proved; real numbers |
-| P-04 BL-816 candidate order (GATED) | W2 (gated) | rc.85 | high | Sonnet builds; Opus reviews the addendum | Only if D-5 is B, P-00 does not fail, and P-08 shows a miss |
+| P-04 BL-816 candidate order: split list (D-5 answered) | W2 | rc.85 | high | Workstream 3 builds; an independent reviewer reads the addendum | D-5 answered (split list); P-00 does not fail; used on a server only after the P-08 step 4 measurement, with the fallback rule |
 
 ## Merge lanes (SHARED-RULES R1)
 
@@ -70,7 +70,7 @@ P-02 ---------------------------------------> P-05 (Parity lines true), P-06, P-
 P-05 ---------------------------------------> P-06 ---------> P-07           [P-06 and P-07 both edit BlackboxCharts.svelte]
 prototype approval (decisions.md) ----------> P-05, P-06, P-07
 P-03 ---------------------------------------> P-09 (P-03 owns the file-size sentence; P-09 only adds measured numbers)
-P-08 ---------------------------------------> P-09, P-04
+P-08 ---------------------------------------> P-09; P-04 in use (measurement of the split statement, fallback rule)
 D-3 A (owner measures before Deep) ---------> P-08 step 5
 lane S: BL-1003 P-03 -> P-01 -> BL-1008 P-01     lane D: BL-1002 P-03 -> P-02 -> BL-1005 P-02
 lane U: last BL-1003 U packet -> P-05 -> P-06 -> P-07 -> BL-1005 P-08
@@ -84,7 +84,7 @@ No other edges. P-00, P-01 and P-03 share no write path and run together. P-02 w
 - W0 step 1 (start on the BL-1001 order; owner go is explicit only for P-00): P-00, P-01, P-03. Write paths: P-00 `docs/blackbox/BL-810-822-security-review-record.md`; P-01 `internal/server/blackbox_sqldeadlocks.go`, `blackbox_sqltop.go`, `blackbox_sqlseries.go`, `blackbox_series.go`, `blackbox_bl1004_test.go`, golden, `docs/blackbox/BL-1004-footprint.md`; P-03 `docs/blackbox/BL-1004-object-name-design.md` and one sentence in `docs/blackbox/BL-810-822-footprint.md`. No overlap.
 - W0 step 2: P-02 (after P-01 merged).
 - W1 (waits for the owner's approval of the BL-1011 prototype, recorded in `decisions.md` under "Prototype approval"): step 1 P-05, step 2 P-06, step 3 P-07.
-- W2: P-08 (needs rc.84 installed on the reading PC, P-00 verdict, D-3), then P-09. P-04 only if gated conditions are met.
+- W2: P-08 (needs rc.84 installed on the reading PC, P-00 verdict, D-3), then P-09. P-04 is built now (D-5 answered, split list); the P-08 step 4 measurement of the split statement decides whether it stays or falls back to today's list.
 
 Build-order note for the release: rc.84 ships P-00, P-01, P-02, P-03 (no screen change, so the owner sees nothing new in the app but the CLI and MCP answers carry the new fields; the existing charts still work because new fields are additive). rc.85 ships P-05 to P-07, the P-08 live file and P-09. No `Group:` field is set on BL-1004 in `docs/BACKLOG.md`, so no partial-group line (R6, `tools/release/partial-groups.txt`) is planned; if the owner adds a group, the packet that makes rc.84 release-ready (P-02) adds the line.
 
