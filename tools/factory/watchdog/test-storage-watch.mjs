@@ -1,0 +1,286 @@
+// The cleanup watch (BL-1380): real files and the real watchdog pass; the scheduler and the hub are replaced. Run: node --test tools/factory/watchdog/test-storage-watch.mjs
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { executeAction, executeAllowed, recoveryFor, STORAGE_TASK, startTask } from './lib/actions.mjs';
+import { episodeAlerts } from './lib/alerts.mjs';
+import { withWatchdogLock } from './lib/episodes.mjs';
+import { buildPaths } from './lib/paths.mjs';
+import { storageFile, storageRow } from './lib/storage-watch.mjs';
+import { runWatchdog } from './watchdog.mjs';
+
+const MIN = 60_000;
+const T0 = Date.parse('2026-12-25T09:00:00Z');
+const GB = 2 ** 30;
+
+function rig(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'storage-watch-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const p = (...x) => path.join(root, ...x);
+  for (const d of ['factory', 'maint', 'claude', 'desktop', 'rcslot', 'ci']) fs.mkdirSync(p(d));
+  const state = p('factory');
+  const r = { state, file: storageFile(state), started: [], guardWorks: false, now: T0,
+    // What the storage guard writes (tools/maint/StorageGuard.ps1, schema 1).
+    guard: (at, cleanup = {}, level = 'ok', extra = {}) => fs.writeFileSync(r.file, JSON.stringify({
+      schema: 1, ts: new Date(at).toISOString(), taskName: STORAGE_TASK, admitHeavy: level !== 'critical',
+      drives: { C: { freeBytes: 3 * GB, level }, D: { freeBytes: 80 * GB, level: 'ok' } }, cleanup: { result: 'ok', ineffectiveRuns: 0, endedAt: new Date(at).toISOString(), ...cleanup }, ...extra })),
+    look: (min, o) => storageRow(state, T0 + min * MIN, o),
+    // One watchdog pass, as the scheduled task runs it.
+    pass: async (min, act = true) => {
+      r.now = T0 + min * MIN;
+      const paths = buildPaths([...(act ? ['--act'] : []), '--state-dir', state, '--claude-home', p('claude'), '--desktop-root', p('desktop'), '--temp-root', root,
+        '--rcslot-dir', p('rcslot'), '--ci-store', p('ci')], {}, () => r.now);
+      const result = await runWatchdog(paths, {
+        checkHub: () => ({ status: 'ok', jobs: [] }), lookupWindows: () => ({ starts: new Map(), tasks: [] }), rcFacts: null, slotLockHeld: () => false,
+        execute: (command, args) => { r.started.push([min, command, ...args]); if (r.guardWorks) r.guard(r.now + 1000); }, allow: undefined });
+      const open = result.open.filter((e) => e.id === 'task:storage-cleanup');
+      return { open, alerts: episodeAlerts(open, r.now), actions: result.actions };
+    } };
+  return r;
+}
+
+test('the state file is the sibling of the factory folder', () => {
+  assert.equal(storageFile(path.join('x', 'Unravis', 'factory')), path.resolve('x', 'Unravis', 'maint', 'storage-state.json'));
+});
+
+test('not installed yet is no problem; a file that was there and is gone is one', (t) => {
+  const r = rig(t);
+  assert.equal(r.look(0), null);
+  assert.equal(fs.existsSync(path.join(r.state, 'storage-watch.json')), false);
+  r.guard(T0);
+  assert.equal(r.look(1), null);
+  fs.rmSync(r.file);
+  assert.equal(r.look(10).class, 'cleanup-stopped');
+});
+
+test('stale after 20 minutes awake, not at 20 and not because the PC slept', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  assert.equal(r.look(0), null);
+  assert.equal(r.look(10), null);
+  assert.equal(r.look(20), null);
+  assert.match(r.look(30).evidence[0], /last ran 30 minutes ago/u);
+  r.guard(T0 + 39 * MIN);
+  assert.equal(r.look(40), null);
+  // Eight hours asleep do not count; the time awake before and after does.
+  const wake = 40 + 480;
+  for (const m of [0, 10]) assert.equal(r.look(wake + m), null);
+  assert.equal(r.look(wake + 20).class, 'cleanup-stopped');
+  // Sleep is no recovery: the problem is still there after the next night.
+  assert.equal(r.look(wake + 500).class, 'cleanup-stopped');
+  r.guard(T0 + (wake + 509) * MIN);
+  assert.equal(r.look(wake + 510), null);
+});
+
+test('a watchdog that skips one pass still sees a dead guard', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  r.look(0);
+  assert.equal(r.look(20), null);
+  assert.equal(r.look(40).class, 'cleanup-stopped');
+});
+
+test('what cannot be understood is a failure, never "all is well"', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  r.look(0);
+  const good = JSON.parse(fs.readFileSync(r.file, 'utf8'));
+  for (const bad of ['', '{', 'null', '[]', '{"schema":2}', JSON.stringify({ ...good, schema: 2 }), JSON.stringify({ ...good, ts: 'soon' }), JSON.stringify({ ...good, drives: {} }),
+    JSON.stringify({ ...good, drives: { C: { level: 'fine' } } }), JSON.stringify({ ...good, cleanup: null }), JSON.stringify({ ...good, cleanup: { result: 'great' } }),
+    JSON.stringify({ ...good, cleanup: { result: 'ineffective' } }), JSON.stringify({ ...good, ts: new Date(T0 + 60 * MIN).toISOString() })]) {
+    fs.writeFileSync(r.file, bad);
+    assert.equal(r.look(1)?.class, 'cleanup-stopped', bad);
+  }
+  fs.writeFileSync(r.file, '\uFEFF' + JSON.stringify(good)); // Windows PowerShell writes a byte order mark
+  assert.equal(r.look(1), null);
+});
+
+test('a dry run writes no memory', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  r.look(0, { remember: false });
+  assert.equal(fs.existsSync(path.join(r.state, 'storage-watch.json')), false);
+});
+
+test('a stopped guard is started by the watchdog; only its new file closes the problem, and the owner hears nothing', async (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  for (const m of [0, 10, 20]) assert.deepEqual((await r.pass(m)).open, []);
+  assert.deepEqual(r.started, []);
+  r.guardWorks = true;
+  const found = await r.pass(30);
+  assert.equal(found.open[0].class, 'cleanup-stopped');
+  assert.deepEqual(r.started, [[30, 'Start-ScheduledTask', '-TaskName', STORAGE_TASK]]);
+  assert.deepEqual(found.alerts, []);
+  assert.deepEqual((await r.pass(40)).open, []);
+  assert.equal(r.started.length, 1);
+});
+
+test('a guard that stays dead: three starts, then the owner is told once, then recovery ends it', async (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  const told = new Set();
+  let first = null;
+  for (let m = 0; m <= 240; m += 10) {
+    const { alerts } = await r.pass(m);
+    for (const a of alerts) { told.add(a.id); first ??= { m, starts: r.started.length, a }; }
+  }
+  assert.equal(r.started.length, 3);
+  assert.equal(told.size, 1);
+  assert.equal(first.starts, 3);
+  assert(first.m >= r.started[2][0] + 10, 'the last start had its time');
+  assert.equal(first.a.title, 'Unravis disk cleanup has stopped');
+  r.guard(T0 + 249 * MIN);
+  const after = await r.pass(250);
+  assert.deepEqual([after.open, after.alerts], [[], []]);
+});
+
+test('a failed cleanup is started again and ends with a good one', async (t) => {
+  const r = rig(t);
+  for (const m of [0, 10]) { r.guard(T0 + m * MIN, { result: 'failed', ineffectiveRuns: 1 }, 'critical'); await r.pass(m); }
+  assert.equal(r.started.length, 1);
+  r.guard(T0 + 20 * MIN);
+  assert.deepEqual((await r.pass(20)).open, []);
+});
+
+test('cleanup that cannot free more on a full drive is told at once and starts nothing', async (t) => {
+  const r = rig(t);
+  r.guard(T0, { result: 'ineffective', ineffectiveRuns: 5 }, 'critical');
+  assert.deepEqual((await r.pass(0)).open, []);
+  r.guard(T0 + 10 * MIN, { result: 'ineffective', ineffectiveRuns: 6 }, 'warn');
+  assert.deepEqual((await r.pass(10)).open, []);
+  r.guard(T0 + 20 * MIN, { result: 'ineffective', ineffectiveRuns: 6 }, 'critical');
+  const full = await r.pass(20);
+  assert.equal(full.alerts[0].title, 'A drive is nearly full');
+  assert.match(full.alerts[0].text, /drive C: has 3 GB free\. You choose what may go/u);
+  assert.deepEqual(r.started, []);
+});
+
+test('the watchdog may start this one task and nothing like it', async () => {
+  assert.deepEqual(recoveryFor({ class: 'cleanup-stopped' }), startTask(STORAGE_TASK));
+  assert.equal(recoveryFor({ class: 'cleanup-ineffective' }), null);
+  const ran = [];
+  // The real way to PowerShell, with only the last step replaced.
+  const execute = (cmd, args) => executeAllowed(cmd, args, async (...x) => { ran.push(JSON.stringify(x)); return ''; });
+  await executeAction(startTask(STORAGE_TASK), execute);
+  assert.equal(ran.length, 1);
+  assert.match(ran[0], /Start-ScheduledTask.*Unravis-StorageGuard/u);
+  for (const action of [startTask('Unravis-StorageGuard2'), ['Stop-ScheduledTask', ['-TaskName', STORAGE_TASK]]]) {
+    await assert.rejects(async () => executeAction(action, execute));
+    await assert.rejects(async () => execute(...action));
+  }
+  assert.equal(ran.length, 1);
+});
+
+// Runs passes at the given minutes; before(m) writes what the guard would have written.
+async function days(r, minutesAwake, before = () => {}) {
+  let told = 0, withdrawn = 0, shown = new Set();
+  for (const m of minutesAwake) {
+    before(m);
+    const { alerts } = await r.pass(m);
+    const now = new Set(alerts.map((a) => a.id));
+    told += [...now].filter((x) => !shown.has(x)).length;
+    withdrawn += [...shown].filter((x) => !now.has(x)).length;
+    shown = now;
+  }
+  return { told, withdrawn, starts: r.started.length };
+}
+const every10 = (until) => Array.from({ length: until / 10 + 1 }, (_, i) => i * 10);
+
+test('a PC that sleeps often: a dead guard is still told, once, after three starts', async (t) => {
+  for (const [awake, asleep] of [[60, 30], [20, 30], [100, 480]]) {
+    const r = rig(t);
+    r.guard(T0);
+    // Within a day: after that every alert of this watchdog leaves the screen and stays on the dashboard.
+    const at = every10(1400).filter((m) => m % (awake + asleep) <= awake);
+    assert.deepEqual(await days(r, at), { told: 1, withdrawn: 0, starts: 3 }, `${awake}/${asleep}`);
+  }
+});
+
+test('readings go on but every cleanup is cut off: three starts, then the owner is told', async (t) => {
+  const r = rig(t);
+  const endedAt = new Date(T0).toISOString();
+  const cutOff = (m) => r.guard(T0 + m * MIN, { endedAt }, 'critical');
+  assert.deepEqual(await days(r, every10(150), cutOff), { told: 0, withdrawn: 0, starts: 0 });
+  assert.deepEqual(await days(r, every10(480).filter((m) => m > 150), cutOff), { told: 1, withdrawn: 0, starts: 3 });
+  r.guard(T0 + 490 * MIN, { endedAt: new Date(T0 + 490 * MIN).toISOString() });
+  assert.deepEqual((await r.pass(490)).open, []);
+});
+
+test('the same finish time written in a shorter form is not a second cleanup', async (t) => {
+  const r = rig(t);
+  const at = new Date(T0).toISOString().slice(0, 19);
+  const guard = (m) => r.guard(T0 + m * MIN, { endedAt: `${at}.${m < 100 ? '1234560' : '123456'}Z` });
+  assert.deepEqual(await days(r, every10(150), guard), { told: 0, withdrawn: 0, starts: 0 });
+  guard(160);
+  assert.equal((await r.pass(160)).open[0].class, 'cleanup-stopped');
+});
+
+test('a drive that moves around its limit is one message, and it ends when the pressure ends', async (t) => {
+  const r = rig(t);
+  const stuck = { result: 'ineffective', ineffectiveRuns: 7 };
+  assert.deepEqual(await days(r, every10(130), (m) => r.guard(T0 + m * MIN, stuck, m % 20 ? 'warn' : 'critical')), { told: 1, withdrawn: 0, starts: 0 });
+  r.guard(T0 + 140 * MIN, stuck, 'ok');
+  assert.deepEqual((await r.pass(140)).open, []);
+});
+
+test('failures with a useless cleanup between them stay one problem', async (t) => {
+  for (const level of ['warn', 'critical']) for (const cycle of [4, 2]) {
+    const r = rig(t);
+    const found = await days(r, every10(600), (m) => {
+      const n = m / 10;
+      const result = n % cycle === cycle - 1 ? 'ineffective' : 'failed';
+      r.guard(T0 + m * MIN, { result, ineffectiveRuns: n + 1, endedAt: new Date(T0 + m * MIN).toISOString() }, level);
+    });
+    assert.equal(found.told <= 2 && found.told >= 1, true, JSON.stringify([level, cycle, found]));
+    assert(found.starts <= 3, JSON.stringify([level, cycle, found]));
+  }
+});
+
+test('one failure, then cleanups that find little: one start, no message, and it ends', async (t) => {
+  const r = rig(t);
+  const found = await days(r, every10(300), (m) => {
+    const run = Math.floor(m / 30);
+    r.guard(T0 + m * MIN, { result: run ? 'ineffective' : 'failed', ineffectiveRuns: run + 1, endedAt: new Date(T0 + run * 30 * MIN).toISOString() }, 'warn');
+  });
+  assert.equal(found.told, 0);
+  assert(found.starts <= 2, String(found.starts));
+  assert.deepEqual((await r.pass(310)).open, []);
+});
+
+test('a memory that cannot be saved or read does not stop the pass or hide a dead guard', async (t) => {
+  const r = rig(t);
+  const file = path.join(r.state, 'storage-watch.json');
+  fs.mkdirSync(path.join(file, 'x'), { recursive: true }); // nothing can be written there
+  r.guard(T0);
+  assert.equal((await r.pass(10)).open.length, 0);
+  assert.equal((await r.pass(30)).open[0].class, 'cleanup-stopped');
+  fs.rmSync(file, { recursive: true });
+  fs.writeFileSync(file, '{"seen":tr');
+  fs.rmSync(r.file);
+  assert.equal(r.look(40).class, 'cleanup-stopped');
+});
+
+test('an enormous state file is refused unread', (t) => {
+  const r = rig(t);
+  r.guard(T0);
+  fs.appendFileSync(r.file, ' '.repeat(1024 * 1024));
+  assert.match(r.look(0).evidence[0], /far too large/u);
+});
+
+test('a lock file that Windows refuses for a moment is waited for; a refusal that lasts is an error, and the lock is always given back', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'busy-lock-')), 'state.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  const real = { openSync: fs.openSync, unlinkSync: fs.unlinkSync };
+  const refuse = (name, times) => t.mock.method(fs, name, (...args) => {
+    if (args[0] === `${file}.lock` && times-- > 0) throw Object.assign(new Error('refused'), { code: 'EPERM' });
+    return real[name](...args);
+  });
+  refuse('openSync', 3); refuse('unlinkSync', 3);
+  assert.equal(await withWatchdogLock(file, () => 'done'), 'done');
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  refuse('openSync', Infinity);
+  await assert.rejects(withWatchdogLock(file, () => 'done'), { code: 'EPERM' });
+});
