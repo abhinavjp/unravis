@@ -36,3 +36,15 @@ test('container evidence is counted apart and never as verified', () => {
   assert.equal(s.containerOnly, 1);
   assert.equal(s.noEvidence, 1);
 });
+
+test('charts count the same rows: not_applicable is left out, and seen needs its own evidence', () => {
+  const chart = (id, state) => ({ ...row(id), doors: { chart: { state } } });
+  const rows = [chart('a', 'yes'), chart('b', 'yes'), chart('c', 'no'), chart('d', 'not_applicable')];
+  const s = status({
+    matrix: { rows },
+    released: { rows: [chart('a', 'yes'), chart('b', 'no')] },
+    live: { verified: [{ id: 'b' }], charts: [{ id: 'a' }, { id: 'c' }] },
+    expectations: { classes: [] },
+  });
+  assert.deepEqual(s.charts, { applicable: 3, built: 2, released: 1, seenOnRealRecording: 1, noChart: [{ id: 'c', state: 'no' }] });
+});

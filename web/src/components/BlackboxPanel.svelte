@@ -23,6 +23,7 @@
   import Diagnostics from './BlackboxDiagnostics.svelte';
   import BlackboxCharts from './BlackboxCharts.svelte';
   import RecordingCoverage from './RecordingCoverage.svelte';
+  import ServerDetails from './ServerDetails.svelte';
   import { openCase, openTracing } from '../lib/appState.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusDialog from './BlackboxStatusDialog.svelte';
@@ -100,6 +101,7 @@
   let chartsReturn = $state.raw<{ item: BlackboxItem; range: { startMs: number; endMs: number } } | null>(null);
   let chartsRange = $state.raw<{ startMs: number; endMs: number } | null>(null);
   let coverageFor = $state<BlackboxItem | null>(null);
+  let detailsFor = $state<BlackboxItem | null>(null);
   // The link back to the case: every Blackbox pop-up closes first, so the investigation is what the person sees.
   function openCaseFromCoverage(caseId: string) { coverageFor = null; chartsFor = null; onClose(); openCase(caseId); openTracing(); }
   let redisOpen = $state(false);
@@ -757,7 +759,7 @@
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
           initial={savedRedis || redisWholeForm ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} {restartNote} pc={thisPc} helpScripts={list?.helpScripts}
-          zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onCoverage={() => { if (current) coverageFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onCoverage={() => { if (current) coverageFor = current; }} onDetails={() => { if (current) detailsFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
           session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}
     {/if}
@@ -907,6 +909,7 @@
 </Drawer>
 {#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; chartsRange = null; }} onCoverage={() => { coverageFor = chartsFor; }} initialRange={chartsRange} onKeepDays={(range) => { if (chartsFor) void openDaysToKeep(chartsFor, range); }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if coverageFor}{#key coverageFor.id}<RecordingCoverage item={coverageFor} onClose={() => { coverageFor = null; }} onOpenCase={openCaseFromCoverage} />{/key}{/if}
+{#if detailsFor}{#key detailsFor.id}<ServerDetails item={detailsFor} onClose={() => { detailsFor = null; }} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 
 <style>

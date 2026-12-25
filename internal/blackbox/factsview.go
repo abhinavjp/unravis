@@ -30,6 +30,7 @@ var (
 	factsThumbShape    = regexp.MustCompile(`^[0-9A-Fa-f]{40}$`)
 	factsUnreadShape   = regexp.MustCompile(`^[a-z0-9 :_.\-]{1,64}$`)
 	factsKBShape       = regexp.MustCompile(`^KB[0-9]{6,8}$`)
+	factsWin10Shape    = regexp.MustCompile(`^Windows 10( .*)? (\d+)\.\d+$`)
 	factsHashShape     = regexp.MustCompile(`^[0-9a-f]{16}$`)
 )
 
@@ -129,8 +130,21 @@ type factsNorm struct {
 	binds, pools  *SetFact
 }
 
+// factsOSName corrects a Windows quirk: a Windows 11 client still says "Windows 10" as its product name. Builds from 22000 are Windows 11.
+// Applied when reading, so recordings already written read right too.
+func factsOSName(os string) string {
+	m := factsWin10Shape.FindStringSubmatch(os)
+	if m == nil {
+		return os
+	}
+	if build, err := strconv.Atoi(m[2]); err != nil || build < 22000 {
+		return os
+	}
+	return "Windows 11" + strings.TrimPrefix(os, "Windows 10")
+}
+
 func normFacts(t time.Time, f *FactsGroup) factsNorm {
-	n := factsNorm{t: t.UTC(), os: factsText(f.OS), iis: factsText(f.IIS), zone: factsText(f.TimeZone), pending: f.PendingReboot,
+	n := factsNorm{t: t.UTC(), os: factsOSName(factsText(f.OS)), iis: factsText(f.IIS), zone: factsText(f.TimeZone), pending: f.PendingReboot,
 		sql: map[string]string{}, services: map[string]FactsService{}, certs: map[string]FactsCert{}}
 	if f.DotNetRelease > 0 && f.DotNetRelease < 10_000_000 {
 		n.dotnet = f.DotNetRelease
