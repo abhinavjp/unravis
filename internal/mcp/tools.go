@@ -139,6 +139,9 @@ func findGroup(result *audit.Analysis, key string) (audit.Comparison, error) {
 	return audit.Comparison{}, coded(CodeNotFound, "API group is not in this result; use audit_get_groups to select its apiKey")
 }
 func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (any, error) {
+	if out, done, err := b.withLocalTimes(ctx, name, raw); done {
+		return out, err
+	}
 	switch name {
 	case "audit_get_activity":
 		return b.activity(ctx, raw)
@@ -186,9 +189,15 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 			Query audit.Query `json:"query"`
 			Limit int         `json:"limit"`
 			Sort  string      `json:"sort"`
+			Last  string      `json:"last"`
+			Zone  string      `json:"zone"`
 		}
 		if err := strictArgs(raw, &args); err != nil {
 			return nil, err
+		}
+		window, werr := ResolveWindow(&args.Query, args.Last, args.Zone, b.now())
+		if werr != nil {
+			return nil, werr
 		}
 		if len(args.Query.SourceIDs) > 0 { // none named: validation says so, and request() still refuses it on a scoped bridge
 			if err := b.checkScope(args.Query); err != nil { // before validation: every id outside the grant, a blank one included, is refused alike
@@ -248,6 +257,9 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		}
 		b.pageGroups(&result, page)
 		page["resultId"] = id
+		if window != nil {
+			page["window"] = window
+		}
 		page["query"] = result.Query
 		page["sources"] = result.Sources
 		page["quality"] = result.Quality
@@ -339,8 +351,12 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxEvents(ctx, raw)
 	case "blackbox_get_facts":
 		return b.blackboxFacts(ctx, raw)
+	case "blackbox_get_happened":
+		return b.blackboxHappened(ctx, raw)
 	case "blackbox_get_suspects":
 		return b.blackboxSuspects(ctx, raw)
+	case "blackbox_get_history":
+		return b.blackboxHistory(ctx, raw)
 	case "blackbox_get_diagnostics":
 		return b.blackboxDiagnostics(ctx, raw)
 	case "blackbox_get_coverage":
@@ -361,6 +377,10 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.connectionsList(ctx, raw)
 	case "connections_forget":
 		return b.connectionsForget(ctx, raw)
+	case "connections_grant_script":
+		return b.connectionsGrantScript(ctx, raw)
+	case "connections_check_access":
+		return b.connectionsCheckAccess(ctx, raw)
 	case "blackbox_get_fix_script":
 		return b.blackboxGetFixScript(ctx, raw)
 	case "blackbox_doctor":
@@ -383,12 +403,18 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.casesLanes(ctx, raw)
 	case "update_status":
 		return b.updateStatus(ctx, raw)
+	case "audit_get_mongo_versions":
+		return b.mongoVersions(ctx, raw)
 	case "audit_get_call_trace":
 		return b.auditGetCallTrace(ctx, raw)
 	case "cases_timeline":
 		return b.casesTimeline(ctx, raw)
+	case "cases_plan":
+		return b.casesPlan(ctx, raw)
 	case "cases_resource":
 		return b.casesResource(ctx, raw)
+	case "glossary_get":
+		return b.glossaryGet(raw)
 	case "hosts_list":
 		return b.hostsList(ctx, raw)
 	case "discover_scan":

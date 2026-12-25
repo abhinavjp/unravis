@@ -6,10 +6,41 @@ const git = (...args) => execFileSync('git', args, { windowsHide: true, maxBuffe
 const waiverReason = (body, prefix) => { const l = body.split(/\r?\n/).find(l => l.startsWith(prefix) && /^\s|$/.test(l.slice(prefix.length))); return l === undefined ? undefined : l.slice(prefix.length).trim(); };
 const isDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
 const readAt = (head, path) => { try { return git('show', `${head}:${path}`).toString(); } catch { return undefined; } };
+// What the owner must read before they are asked for a waiver: it lets one pull request merge, never a release (owner decision, 24 Dec 2026).
+export const RELEASE_WAITS = 'A waiver only lets this pull request merge. The next release still waits for a full screen check, and that check starts by itself after the merge.';
+const ASK = `Before you ask the owner, put this in the question: "${RELEASE_WAITS}"`;
+
+// Everything wrong with the committed attestation of one registered screen at `head`; empty when it is current and clean.
+export function attestProblems(s, head) {
+  let a;
+  try { a = JSON.parse(git('show', `${head}:${s.attestation}`).toString()); }
+  catch { return ['the built screen changed but the fidelity attestation is missing or invalid']; }
+  const found = [];
+  if (a.slug !== s.slug) found.push('attestation slug does not match');
+  const { prototype, built } = screenHashes(s, head);
+  if (a.prototypeSha256 !== prototype) found.push(`prototype attestation stale (hash ${a.prototypeSha256} vs ${prototype})`);
+  if (a.builtTreeHash !== built) found.push(`built screen attestation stale (hash ${a.builtTreeHash} vs ${built})`);
+  for (const k of ['fail','missing','unreproducible','uncoveredControls','capsHit']) if (a.gate?.[k] !== 0) found.push(`not clean: ${String(a.gate?.[k])} ${k}`);
+  const g = a.gate;
+  if (!Number.isInteger(g?.verdictsTotal) || g.verdictsTotal <= 0 || (g.verdictsMatches ?? 0) + (g.verdictsStructural ?? 0) !== g.verdictsTotal) found.push('not clean: verdicts do not all match');
+  else if (g.verdictsStructural > 0 && g.reviewScopeApproved !== true) found.push('not clean: structural verdicts without an approved review scope');
+  return found;
+}
+export const screenHashes = (s, head) => ({ prototype: sha256(git('show', `${head}:${s.prototype}`)), built: treeHash(s.builtGlobs, head) });
+const changedFiles = (base, head) => git('diff', '--name-only', '--no-renames', '-z', `${base}...${head}`).toString().split('\0').filter(Boolean);
+const touchedBy = (screens, changed) => screens.filter(s => changed.some(p => p === s.prototype || s.builtGlobs.some(g => matches(p, g))));
+
+// The screens a release of `head` would be stopped for: the check above with no waiver, as the release preflight runs it.
+export function staleScreens({ base, head }) {
+  const { screens } = JSON.parse(git('show', `${head}:docs/prototypes/registry.json`).toString());
+  return touchedBy(screens, changedFiles(base, head)).map(s => ({ slug: s.slug, problems: attestProblems(s, head) }))
+    .filter(s => s.problems.length).map(s => ({ ...s, ...screenHashes(screens.find(x => x.slug === s.slug), head) }));
+}
+
 export function check({ base, head, body = '' }) {
   const registry = JSON.parse(readFileSync('docs/prototypes/registry.json'));
-  const changed = git('diff', '--name-only', '--no-renames', '-z', `${base}...${head}`).toString().split('\0').filter(Boolean);
-  const touched = registry.screens.filter(s => changed.some(p => p === s.prototype || s.builtGlobs.some(g => matches(p, g))));
+  const changed = changedFiles(base, head);
+  const touched = touchedBy(registry.screens, changed);
   if (!touched.length) { console.log('no approved-prototype screen touched'); return 0; }
   let errors = 0;
   const fix = 'run the gate, review every pair, then node tools/prototypes/attest.mjs --slug <slug> --report-dir <dir>';
@@ -23,27 +54,15 @@ export function check({ base, head, body = '' }) {
       if (!reason) { console.error(`${s.slug}: fidelity waiver has no reason; ${fix}`); errors++; continue; }
       let w;
       try { const j = JSON.parse(readAt(head, 'docs/prototypes/waivers.json')); w = Array.isArray(j?.waivers) ? j.waivers.find(e => e?.slug === s.slug) : undefined; } catch { w = undefined; }
-      if (!w) { console.error(`${s.slug}: a fidelity waiver needs docs/prototypes/waivers.json with an entry for ${s.slug} (backlog id, owner decision cite, re-baseline due date)`); errors++; continue; }
+      if (!w) { console.error(`${s.slug}: a fidelity waiver needs docs/prototypes/waivers.json with an entry for ${s.slug} (backlog id, owner decision cite, re-baseline due date). ${ASK}`); errors++; continue; }
       const backlog = readAt(head, 'docs/BACKLOG.md') ?? '';
       if (typeof w.backlog !== 'string' || !/^BL-\d+$/.test(w.backlog) || !backlog.split(/\r?\n/).some(l => l.startsWith('- [ ]') && l.includes(`**${w.backlog}**`))) { console.error(`${s.slug}: waiver follow-up ${w.backlog} is not an open item in docs/BACKLOG.md`); errors++; continue; }
-      if (typeof w.decision !== 'string' || !/^cmsg_[A-Za-z0-9]+$/.test(w.decision)) { console.error(`${s.slug}: waiver has no owner decision cite (a message id starting cmsg_)`); errors++; continue; }
+      if (typeof w.decision !== 'string' || !/^cmsg_[A-Za-z0-9]+$/.test(w.decision)) { console.error(`${s.slug}: waiver has no owner decision cite (a message id starting cmsg_). ${ASK}`); errors++; continue; }
       if (!isDate(w.due)) { console.error(`${s.slug}: waiver re-baseline due date ${w.due} is not a valid YYYY-MM-DD date`); errors++; continue; }
       if (w.due < today) { console.error(`${s.slug}: the waiver's re-baseline was due on ${w.due}; finish it or set a new date with a new owner decision`); errors++; continue; }
-      console.log(`WARNING: FIDELITY WAIVER for ${s.slug}: ${reason}`); continue;
+      console.log(`WARNING: FIDELITY WAIVER for ${s.slug}: ${reason}. ${RELEASE_WAITS}`); continue;
     }
-    const problem = text => { console.error(`${s.slug}: ${text}; ${fix}`); errors++; };
-    let a;
-    try { a = JSON.parse(git('show', `${head}:${s.attestation}`).toString()); }
-    catch { problem('the built screen changed but the fidelity attestation is missing or invalid'); continue; }
-    if (a.slug !== s.slug) problem('attestation slug does not match');
-    const prototype = sha256(git('show', `${head}:${s.prototype}`));
-    const built = treeHash(s.builtGlobs, head);
-    if (a.prototypeSha256 !== prototype) problem(`prototype attestation stale (hash ${a.prototypeSha256} vs ${prototype})`);
-    if (a.builtTreeHash !== built) problem(`built screen attestation stale (hash ${a.builtTreeHash} vs ${built})`);
-    for (const k of ['fail','missing','unreproducible','uncoveredControls','capsHit']) if (a.gate?.[k] !== 0) problem(`not clean: ${String(a.gate?.[k])} ${k}`);
-    const g = a.gate;
-    if (!Number.isInteger(g?.verdictsTotal) || g.verdictsTotal <= 0 || (g.verdictsMatches ?? 0) + (g.verdictsStructural ?? 0) !== g.verdictsTotal) problem('not clean: verdicts do not all match');
-    else if (g.verdictsStructural > 0 && g.reviewScopeApproved !== true) problem('not clean: structural verdicts without an approved review scope');
+    for (const text of attestProblems(s, head)) { console.error(`${s.slug}: ${text}; ${fix}`); errors++; }
   }
   return errors ? 1 : 0;
 }

@@ -35,21 +35,23 @@ type bbFake struct {
 	block   chan struct{} // when set, the series route waits for it to close
 	entered chan struct{}
 	// what the series answer carries
-	nLines      int
-	lineGroup   string
-	sqlKeys     []string
-	procName    string
-	dumpName    string
-	markerKind  string
-	gapCause    string
-	itemText    string                                  // when set, the host-written strings of a status item carry it
-	facts       map[string]any                          // merged into the facts of the first item
-	extra       []map[string]any                        // more saved Blackboxes in the list, after the first
-	emptyList   bool                                    // the saved list holds nothing
-	seriesFn    func(req map[string]any) map[string]any // when set, builds the series answer from the request body
-	mongoRemote map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
-	restarting  map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
-	pcExtra     map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
+	nLines          int
+	lineGroup       string
+	sqlKeys         []string
+	sqlChecks       []any
+	procName        string
+	dumpName        string
+	markerKind      string
+	gapCause        string
+	itemText        string                                  // when set, the host-written strings of a status item carry it
+	facts           map[string]any                          // merged into the facts of the first item
+	extra           []map[string]any                        // more saved Blackboxes in the list, after the first
+	emptyList       bool                                    // the saved list holds nothing
+	seriesFn        func(req map[string]any) map[string]any // when set, builds the series answer from the request body
+	historyComplete bool                                    // the history answer says the server is complete
+	mongoRemote     map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
+	restarting      map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
+	pcExtra         map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -97,6 +99,7 @@ func (f *bbFake) item0() map[string]any {
 		"stateReason": "",
 		"facts": map[string]any{
 			"name": "Recorder A", "host": "SRV01", "version": "1.4.2", "intervalSeconds": 10, "state": "running", "files": 3, "samples": 900, "gaps": 1,
+			"firstSample": "2026-11-27T00:00:00Z", "lastSample": "2026-12-01T11:58:00Z",
 			"maxGB": 5.0, "keepDays": 7, "freePercent": 41.5, "bytes": 123456,
 			"sql":    map[string]any{"enabled": true, "state": "ok", "failures": 0},
 			"update": map[string]any{"mode": "auto", "state": "idle", "latest": "9.9.9", "result": `C:\ProgramData\Rec\update.log`, "checked": "2026-11-30T00:00:00Z"}, // winok: planted text compared as a string, never opened as a path
@@ -116,7 +119,7 @@ func (f *bbFake) series() map[string]any {
 	for _, key := range f.sqlKeys {
 		lines = append(lines, map[string]any{"key": key, "group": "sqlDmv", "points": [][]float64{{1.7e12, 1, 0, 2}}})
 	}
-	return map[string]any{
+	out := map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,
 		"first": "2026-12-01T10:00:00Z", "last": "2026-12-01T10:59:50Z", "lines": lines,
 		"groups":        []any{map[string]any{"group": "host", "read": 360, "missing": 0, "slow": 0, "busy": 0, "partial": 0}, map[string]any{"group": "iis", "read": 300, "missing": 60, "slow": 0, "busy": 0, "partial": 0}},
@@ -130,6 +133,10 @@ func (f *bbFake) series() map[string]any {
 		"read":          map[string]any{"files": 3, "samples": 360, "torn": 0, "dropped": []string{`\\srv\share\a.bin`}, "missing": []string{"b.bin"}},
 		"state":         map[string]any{"state": "running", "label": "Running", "tone": "ok", "detail": "ubk-PLANTEDSECRET", "readiness": "ready"},
 	}
+	if f.sqlChecks != nil {
+		out["sql"] = map[string]any{"samples": 1, "checks": f.sqlChecks}
+	}
+	return out
 }
 
 func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
@@ -173,6 +180,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			list = []any{}
 		}
 		out = map[string]any{"items": list, "thisPc": pc, "canPack": true}
+	case "POST /api/blackbox/history":
+		out = f.historyAnswer(body)
 	case "POST /api/blackbox/" + bbTestID + "/facts":
 		out = f.factsAnswer()
 	case "GET /api/blackbox/" + bbTestID + "/diagnostics":
@@ -226,8 +235,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 9 {
-		t.Errorf("the table has %d operations, want 9", len(bbOps))
+	if len(bbOps) != 10 {
+		t.Errorf("the table has %d operations, want 10", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -261,6 +270,7 @@ func TestBBIDFuzzIsRefusedWithZeroRequests(t *testing.T) {
 			"blackbox_get_events":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 			"blackbox_get_facts":    bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 			"blackbox_get_suspects": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_happened": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 		} {
 			if _, err := b.call(context.Background(), name, args); err == nil {
 				t.Errorf("%s accepted id %q", name, id)
@@ -351,6 +361,8 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 			"blackbox_get_events":   bbEventsArgs(),
 			"blackbox_get_facts":    bbEventsArgs(),
 			"blackbox_get_suspects": bbEventsArgs(),
+			"blackbox_get_happened": bbEventsArgs(),
+			"blackbox_get_history":  bbHistoryArgs(nil),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
 				_, err := b.call(context.Background(), tool, a)
@@ -392,7 +404,6 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 		tool string
 		args json.RawMessage
 	}{
-		"25 hour window":     {"blackbox_get_series", bbSeriesArgs(map[string]any{"end": "2026-12-02T11:00:00Z"})},
 		"25 hours exactly+1": {"blackbox_get_events", bbArgsOf(map[string]any{"id": bbTestID, "start": "2026-12-01T10:00:00Z", "end": "2026-12-02T11:00:01Z"})},
 		"121 points":         {"blackbox_get_series", bbSeriesArgs(map[string]any{"points": 121})},
 		"0 points":           {"blackbox_get_series", bbSeriesArgs(map[string]any{"points": 0})},
@@ -432,7 +443,7 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 
 func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	// From internal/server/blackbox_series.go: "host" for the core measurements, bbSeriesGroups, and bbDmvGroup. "processes" is this tool's own.
-	real := []string{"host", "http", "iis", "iisLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes"}
+	real := []string{"host", "http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
 	}
@@ -701,13 +712,13 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			t.Errorf("%s has no untrusted paths or stable fields", name)
 		}
 		for _, p := range toolShapes[name].untrusted {
-			// the status answer dropped its detail and dropped fields; the diagnostics answer is made of finding text and has no such drop
-			if name != "blackbox_get_diagnostics" && (strings.Contains(p, "detail") || strings.Contains(p, "dropped")) {
+			// the status answer dropped its detail and dropped fields; the diagnostics and happened answers are made of the screen's sentences and have no such drop
+			if name != "blackbox_get_diagnostics" && name != "blackbox_get_happened" && (strings.Contains(p, "detail") || strings.Contains(p, "dropped")) {
 				t.Errorf("%s names a dropped field %s", name, p)
 			}
 		}
 	}
-	if len(names) != 7 || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 8 || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.
@@ -897,5 +908,35 @@ func TestBBSQLExtraSelectorsAskTheAppAndKeepToTheirFamily(t *testing.T) {
 		if k := l.(map[string]any)["key"].(string); strings.HasPrefix(k, "sqlDmv.mem.") || strings.Contains(k, "perfBuffer") {
 			t.Errorf("plain sqlDmv shows %s", k)
 		}
+	}
+}
+
+// BL-1330: a sub-selector that has a card brings the card's state, tone and sentence, and only its own cards.
+func TestBBSQLCheckCardsComeWithTheirSelector(t *testing.T) {
+	f := newBBFake(t)
+	f.sqlChecks = []any{
+		map[string]any{"id": "backups", "state": "noPermission", "tone": "warn", "fix": "GRANT SELECT"},
+		map[string]any{"id": "checks", "state": "notTicked", "tone": "idle"},
+		map[string]any{"id": "cpu", "state": "notTicked", "tone": "idle"},
+	}
+	ask := func(group string) (map[string]any, string) {
+		t.Helper()
+		res, err := f.bridge().call(context.Background(), "blackbox_get_series", bbSeriesArgs(map[string]any{"groups": []string{group}}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bbRoundTrip(t, res), f.bodies["POST /api/blackbox/"+bbTestID+"/series"]
+	}
+	out, sent := ask("sqlDmv.upkeep")
+	got, _ := out["checks"].([]any)
+	if len(got) != 2 || !strings.Contains(sent, `"sqlChecks":true`) {
+		t.Fatalf("checks = %v, sent %s", got, sent)
+	}
+	c := got[0].(map[string]any)
+	if c["id"] != "backups" || c["state"] != "noPermission" || c["tone"] != "warn" || c["say"] == "" || c["title"] == "" || c["fix"] != "GRANT SELECT" {
+		t.Errorf("card = %v", c)
+	}
+	if out, sent = ask("sqlDmv.memory"); len(out["checks"].([]any)) != 0 || strings.Contains(sent, "sqlChecks") {
+		t.Errorf("a selector with no card brought %v, sent %s", out["checks"], sent)
 	}
 }

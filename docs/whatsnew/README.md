@@ -32,7 +32,7 @@ Write for someone who has never seen the app: no jargon, no ids, short sentences
 - A highlight has **no command lines, flags or file names**: no `--flag`, no `unravis-...` or `unravis <command>`, no path such as `C:\...`; do not name files either (only paths are detected by the tool). Put those in the guide (the `changes` list is not checked).
 - The first sentence of a highlight says what the change **means for the person** reading it.
 
-A change nobody can see (build, tests, refactor) needs no file. Say "no visible change" in the pull request.
+A change nobody can see (build, tests, refactor) needs no file. Write `No visible change: <reason>` in the pull request. Start the line with those words. A pull request that changes app code (Go code or `web/src`), a revert too, without a note and without a reason is refused (`tools/ci/check-whatsnew-note.mjs`, BL-1321).
 
 ### Words or a picture (owner guideline, 9 Dec 2026)
 

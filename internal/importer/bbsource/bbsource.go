@@ -56,9 +56,9 @@ const (
 
 // Fixed known-gap sentences. Each passes evidence.LintCausal.
 const (
-	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
-		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its per-program, CLR and other groups are not in the timeline yet."
-	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
+	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
+		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its other groups are not in the timeline yet."
+	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 32 watched programs of one group, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
 	GapGroupDamaged = "A group of a sample that could not be read is left out; the host figures of that sample are kept."
 	GapPartialSum   = "A TCP figure that the recorder marked as covering only some network adapters is left out, not shown as a machine-wide total."
 	GapRedisEdges   = "Redis figures that need an earlier sample (a CPU rate, a restart read from the uptime) are not shown for the first sample of a file, " +
@@ -172,6 +172,11 @@ type line struct {
 	ProcStarts     *float64        `json:"procStarts"`
 	ProcExits      *float64        `json:"procExits"`
 	ProcStartNames json.RawMessage `json:"procStartNames"`
+	// The per-program groups: figures per watched program, named by app pool or service, so read for their numbers and a
+	// keyed label only (programs.go).
+	Proc10 json.RawMessage `json:"proc10"`
+	ProcIO json.RawMessage `json:"procIO"`
+	CLR    json.RawMessage `json:"clr"`
 }
 
 // figure is one number of a sample and how the timeline names it. The names are the Windows counter names, so a recording
@@ -390,6 +395,12 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.procsSeen {
 		acc.Gap(GapProcs)
 	}
+	if nt.programsSeen {
+		acc.Gap(GapPrograms)
+	}
+	if nt.programsUnlabelled {
+		acc.Gap(GapProgramsUnlabelled)
+	}
 	if nt.noProvider {
 		acc.Gap(GapNoProvider)
 	}
@@ -459,6 +470,13 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		ce, cbad := procChurnEvents(l, t, no, opts, host, notes)
 		evs = append(evs, ce...)
 		if cbad {
+			bad = importer.ReasonBadNumber
+		}
+	}
+	if len(l.Proc10) > 0 || len(l.ProcIO) > 0 || len(l.CLR) > 0 {
+		pe, pbad := programEvents(l, t, no, opts, host, notes)
+		evs = append(evs, pe...)
+		if pbad {
 			bad = importer.ReasonBadNumber
 		}
 	}

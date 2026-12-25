@@ -36,7 +36,8 @@ test('KEEP-02: with the keeper stopped, the page explains and held sources canno
   const card = page.locator('[data-keeper=stopped]');
   await expect(card.locator('[data-keeper-head]')).toHaveText('The key keeper is not running');
   await expect(page.locator('[data-keeper-held]').first()).toHaveText('Password held by the key keeper, which cannot be used until it runs again');
-  const check = card.getByRole('button', { name: 'Check again' });
+  const check = card.locator('[data-keeper-retry]');
+  await expect(check).toHaveText('Check again');
   for (let i = 0; i < 5; i++) await check.click();
   await expect(card.locator('[data-keeper-head]')).toHaveText('The key keeper is not running');
   await expect(page.locator('body')).not.toContainText(/password\s*[:=]\s*\S+/i);
@@ -55,17 +56,19 @@ test('KEEP-04: the move card counts what waits, and Not now moves nothing and ca
   const card = page.locator('[data-keeper=migrate]');
   await expect(card.locator('[data-keeper-head]')).toHaveText('Move your saved connections to the key keeper');
   await expect(card.locator('[data-pending]')).toHaveText('2 SQL Server connections, 1 MongoDB link and 1 Blackbox read key wait to be moved.');
-  const later = card.getByRole('button', { name: 'Not now' });
+  const later = card.locator('[data-keeper-not-now]');
+  await expect(later).toHaveText('Not now');
   await later.dblclick();
-  await expect(page.getByRole('button', { name: 'Show the move again' })).toBeVisible();
+  await expect(page.locator('[data-keeper-show-move]')).toHaveText('Show the move again');
   await expect(page.locator('[data-keeper=moved]')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Show the move again' }).click();
+  await page.locator('[data-keeper-show-move]').click();
   await expect(page.locator('[data-keeper=migrate] [data-pending]')).toBeVisible();
 });
 
 test('KEEP-05: Move them ends in the moved state, and pressing it twice quickly is one move', async ({ page }) => {
   await withPreview(page, 'migrate');
-  await page.getByRole('button', { name: 'Move them' }).dblclick();
+  await expect(page.locator('[data-keeper-move]')).toHaveText('Move them');
+  await page.locator('[data-keeper-move]').dblclick();
   const moved = page.locator('[data-keeper=moved]');
   await expect(moved.locator('[data-keeper-head]')).toHaveText('Your saved connections are in the key keeper');
   await expect(moved.getByRole('button', { name: 'Remove old copies' })).toBeVisible();
@@ -73,7 +76,8 @@ test('KEEP-05: Move them ends in the moved state, and pressing it twice quickly 
 
 test('KEEP-06: Remove old copies asks first; Esc and Keep them remove nothing; Yes, remove does', async ({ page }) => {
   await withPreview(page, 'moved');
-  const ask = page.getByRole('button', { name: 'Remove old copies' });
+  const ask = page.locator('[data-remove-old]');
+  await expect(ask).toHaveText('Remove old copies');
   await ask.click();
   const question = page.getByRole('alertdialog');
   await expect(question).toContainText('Remove the old copies from your own folder?');
@@ -81,10 +85,10 @@ test('KEEP-06: Remove old copies asks first; Esc and Keep them remove nothing; Y
   await expect(question).toHaveCount(0);
   await expect(page.getByText('The old copies were removed.')).toHaveCount(0);
   await ask.click();
-  await page.getByRole('button', { name: 'Keep them' }).click();
+  await page.locator('[data-keep]').click();
   await expect(page.getByText('The old copies were removed.')).toHaveCount(0);
   await ask.click();
-  await page.getByRole('button', { name: 'Yes, remove' }).click();
+  await page.locator('[data-keeper-remove-yes]').click();
   await expect(page.getByText('The old copies were removed.')).toBeVisible();
 });
 

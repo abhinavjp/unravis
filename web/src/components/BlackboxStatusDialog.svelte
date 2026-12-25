@@ -3,6 +3,8 @@
   import type { BlackboxItem, HelpScripts, ThisPc, Tone } from '../lib/blackbox';
   import { chartsCaption, needsYou, type AreaCard, type Headline } from '../lib/blackboxAreas';
   import { adminButton, button, dbMode, doctorScreen, detailButtons, detailSay, isDatabase, recorderMode, screenFor, type Button, type Next, type Screen, type SessionState } from '../lib/blackboxDetail';
+  import { ThisPcAsker, namesWith, type ThisPcAnswers } from '../lib/blackboxThisPc';
+  import { blackboxApi } from '../lib/blackbox';
   import { editConnection, sqlOpenDraft, type ConnectionDraft, type PartialConnection } from '../lib/blackboxStatusConnection';
   import { noteTitle } from '../lib/blackboxStatusActions';
   import { guideButtons, guideId, guideKind, guideWords } from '../lib/blackboxStatusGuide';
@@ -15,6 +17,7 @@
   import { sqlSignInView, sqlWho } from '../lib/blackboxSql';
   import { BBW_TEXT } from '../lib/copy/blackboxWholeCopy';
   import { doctor } from '../lib/blackboxDoctorRun.svelte';
+  import { DOC } from '../lib/copy/blackboxDoctorCopy';
   import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
   import Overview from './BlackboxStatusOverview.svelte';
@@ -32,12 +35,12 @@
   import { countdown } from '../lib/blackboxApproval';
   import { APPROVAL } from '../lib/copy/blackboxApprovalCopy';
   import type { DisksView, LeavePicker } from '../lib/blackboxDisks';
-  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onCoverage, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
+  let { item, cards, headline, initial, savedRedis = '', restartNote = '', pc, helpScripts, zone, when, onClose, onCharts, onCoverage, onDetails, onRefresh, onItem, onPc, session, disks = null, onDisks = async () => {} }: {
     item: BlackboxItem; cards: AreaCard[]; headline: Headline; initial?: Screen; savedRedis?: string; pc: ThisPc;
     /** "Restarted. Recording again." once the recorder answers again after a restart (BL-1049). */
     restartNote?: string;
     helpScripts?: HelpScripts; zone: string; when: (iso?: string) => string;
-    onClose: () => void; onCharts: () => void; onCoverage?: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
+    onClose: () => void; onCharts: () => void; onCoverage?: () => void; onDetails?: () => void; onRefresh: () => Promise<void>; onItem: (next: BlackboxItem) => void; onPc: (next: ThisPc) => void;
     session: SessionState;
     /** Which drives are watched (this PC only), read by the panel and polled while the status is open. */
     disks?: DisksView | null; onDisks?: () => Promise<void>;
@@ -63,8 +66,14 @@
     resetScroll();
     focus(target ? '#dt' : '#hl');
   });
+  // HOTFIX-TRUST (BL-1208): the server says whether a typed SQL server is this PC (its own addresses, aliases and name); the one list of names below is what the whole form reads.
+  let answers = $state<ThisPcAnswers>({});
+  const asker = new ThisPcAsker((server) => blackboxApi.sqlThisPc(server).then((a) => a.thisPc === true), (key, answer) => { answers = { ...answers, [key]: answer }; });
+  const names = $derived(namesWith(pc.ownNames ?? [], answers));
+  const namesNow = () => namesWith(pc.ownNames ?? [], answers);
+  const pcWithNames = (): ThisPc => (names.length === (pc.ownNames ?? []).length ? pc : { ...pc, ownNames: [...names] });
   const runner = untrack(() => statusRun({
-    item: () => item, pc: () => pc, cards: () => cards, scripts: () => helpScripts,
+    item: () => item, pc: pcWithNames, settleThisPc: (server) => asker.needs(server, pc.ownNames ?? []) ? asker.settle(server, pc.ownNames ?? []) : undefined, cards: () => cards, scripts: () => helpScripts,
     when: () => when(new Date().toISOString()), refresh: () => onRefresh(), updateItem: (x) => onItem(x), updatePc: (x) => onPc(x),
     focus, onNext: showNext, onZone: () => back(), server: () => !item.thisPc
   }, session));
@@ -97,9 +106,19 @@
   const showGuide = $derived(guided && (guided === 'sql' ? screen?.view === 'sql-grant' : screen?.view === 'detail') ? guided : undefined);
   const kind = $derived(showGuide && card ? guideKind(showGuide, card) : undefined);
   const guide = $derived(showGuide ? runner.guide(showGuide) : undefined);
-  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin) : undefined);
+  const words = $derived(showGuide && kind && guide ? guideWords(showGuide, kind, guide, pc, helpScripts, db ? runner.drafts[db].user : '', sqlWho(sqlSignInView(pc, item.thisPc, session)) ?? FORM.recorderLogin, sqlSignInView(pc, item.thisPc, session).grantLogin) : undefined);
   const guideActions = $derived(showGuide && kind && guide && words ? guideButtons(showGuide, kind, guide, words.script) : []);
   const draft = $derived(db ? runner.drafts[db] : undefined);
+  let typedServer = false;
+  // The typed SQL server is asked about after a pause in typing; leaving the form (or typing on) cancels the waiting ask.
+  $effect(() => {
+    if (db === 'sql' && draft) {
+      const typed = typedServer;
+      typedServer = false;
+      asker.type(draft.server, pc.ownNames ?? [], typed);
+    }
+    return () => asker.cancel();
+  });
   // The SQL form starts on the server the card uses (prototype `sqlOpen`: `r ? r.srv || '' : g ? 'sql01' : ''`): the No access card (".": This PC fallback) and a recording card's "Change connection" (known server only).
   let filledFor: Screen | undefined;
   $effect(() => {
@@ -261,7 +280,8 @@
     if (db && !runner.mutation) { runner.drafts[db] = value; runner.edited(); }
   }
   function edit<K extends keyof ConnectionDraft>(key: K, value: ConnectionDraft[K]) {
-    if (db && draft) pick(editConnection(db, draft, key, value, pc.ownNames));
+    if (key === 'server') typedServer = true;
+    if (db && draft) pick(editConnection(db, draft, key, value, names));
   }
   /** BBC-03: "Save this connection" sits above the foot buttons of the SQL form and of the whole Redis and MongoDB forms, not in the narrow sign-in or address forms. */
   const keepRow = $derived(resultInForm && !recorded && !!db && !!draft && (screen?.view === 'sql-setup' || partial === 'full'));
@@ -316,7 +336,7 @@
   }
   const gated = (b: Button): boolean => !!why && restarts.has(b.key);
   const footer = $derived(doctorOpen ? []
-    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : []
+    : !card || !screen ? !item.thisPc && cards.some(needsYou) ? [adminButton] : canDoctor && !trouble ? [button('doctor-foot', DOC.checkPc, 'quiet', doctorScreen('doctor-foot'))] : []
     : recorded ? [button('open-status', APPROVAL.backToStatus, 'primary'), button('done-close', APPROVAL.close)]
     : resultInForm ? [...(status.warning?.mode === 'test' ? [] : [button('test', FORM.test)]), ...(db === 'redis' && status.redisRefusals >= 2 ? [adminButton] : []), button('save', status.failure && !status.failure.blocked ? APPROVAL.tryAgain : status.anyway ? FORM.anyway : mode === 'setup' ? A.start : FORM.save, status.warning ? undefined : 'primary')]
     : screen.view === 'tz' ? [button('tz-save', T.save, 'primary')]
@@ -380,7 +400,7 @@
     {#if screen && doctorOpen}
       <Doctor host={item.name} {when} grantScript={pc.sqlGrantScript || helpScripts?.sql || ''} from={screen.id === 'sql' || fromOverviewSql ? 'sql' : 'status'}
         onDone={() => maybeLeave(back)} onContinue={() => maybeLeave(fromOverviewSql ? toSql : back)} onRecorder={() => navigate(screenFor('recorder'))}
-        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} />
+        onSignIn={changeSignIn} onGuide={() => navigate(screenFor('sql', 'sub:sql-grant', 'sql-grant'))} onArea={(id) => navigate(screenFor(id))} />
     {:else if screen && card}
       {#key screen.id + ':' + screen.view}
         {#if screen.view === 'detail'}
@@ -391,7 +411,7 @@
             {@render restartStrip()}
             <Lead {card} host={item.name} {mode} {chip} />
             {#if screen.view === 'sql-setup' && draft}
-              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={pc.ownNames ?? []} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
+              <SqlSetup {draft} problem={status.problem} running={mode === 'ok'} results={formWarn} thisPc={item.thisPc} pcName={item.name} ownNames={names} settle={async (server) => { await asker.settle(server, pc.ownNames ?? []); return namesNow(); }} script={pc.sqlGrantScript || helpScripts?.sql || ''} listVersion={status.listVersion.sql} {moreOpen} onMore={(o) => (moreOpen = o)} onEdit={edit} onPick={pick} onProblem={runner.setProblem} onAgain={testAgain} onCopied={runner.copyResult} />
             {:else if screen.view === 'sql-grant'}
               {@render guideContent()}
             {:else if screen.view === 'db-change' && db && db !== 'sql' && draft}
@@ -413,7 +433,7 @@
     {:else}
       <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
-        {onCharts} {onCoverage} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
+        {onCharts} {onCoverage} {onDetails} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
     {/if}
   </div>
   <div class="pop-foot">

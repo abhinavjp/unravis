@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "bl-aud-084",
+  "title": "BL-AUD-084 servers wizard copy progress prototype coverage",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:69fbeff"
+          ],
+          "rev": "69fbeffa7fdf354169f7f73cfbc9d016bd133bb6",
+          "at": "2026-12-16T22:14:20.969Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:69fbeff"
+          ],
+          "rev": "69fbeffa7fdf354169f7f73cfbc9d016bd133bb6",
+          "at": "2026-12-16T22:14:31.100Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:e31302a"
+          ],
+          "rev": "e31302ac8503b8019e6ddbc40ae3723856d09a94",
+          "at": "2026-12-16T22:49:08.870Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e31302a"
+          ],
+          "rev": "e31302ac8503b8019e6ddbc40ae3723856d09a94",
+          "at": "2026-12-16T22:49:15.821Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:b9a9797"
+          ],
+          "rev": "b9a9797b6f5b2b8d8381de21891603efc6a88cd0",
+          "at": "2026-12-16T23:02:00.871Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b9a9797"
+          ],
+          "rev": "b9a9797b6f5b2b8d8381de21891603efc6a88cd0",
+          "at": "2026-12-16T23:02:05.224Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:dee4b6f"
+          ],
+          "rev": "dee4b6f386dce6a18258c190737a7b382f786c09",
+          "at": "2026-12-17T00:23:25.303Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:dee4b6f"
+          ],
+          "rev": "dee4b6f386dce6a18258c190737a7b382f786c09",
+          "at": "2026-12-17T00:23:29.145Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T00:23:29.145Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:28:11.833Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-084 servers wizard copy progress prototype coverage"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:28:11.833Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-084\",\"thread\":null,\"backlog\":[\"BL-AUD-084\"]}"
+    },
+    {
+      "at": "2026-12-16T22:14:20.969Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T22:14:31.100Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T22:49:08.870Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T22:49:15.821Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:02:00.871Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-16T23:02:05.224Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:23:25.303Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T00:23:29.145Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-084",
+    "thread": null,
+    "backlog": [
+      "BL-AUD-084"
+    ]
+  }
+}

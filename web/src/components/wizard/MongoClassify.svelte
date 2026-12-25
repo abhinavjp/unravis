@@ -156,7 +156,7 @@
       </div>
       {/snippet}
     </MongoConnectFields>
-    <div class="actions"><button type="button" class="secondary-button" disabled={busy} onclick={() => void test()}>{busy ? SOURCES_TEXT.mongoTesting : SOURCES_TEXT.mongoTest}</button></div>
+    <div class="actions"><button type="button" class="secondary-button" data-mongo-test disabled={busy} onclick={() => void test()}>{busy ? SOURCES_TEXT.mongoTesting : SOURCES_TEXT.mongoTest}</button></div>
     <p class="line" class:bad={failed} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>
     {#if connectedTo !== '' && !failed}<p class="hint connected">{SOURCES_TEXT.mongoConnectedTo}: {connectedTo}</p>{/if}
   </div>
@@ -169,15 +169,15 @@
       <div class="conn-top">
         <h5 id="{uid}-{connection.id}-h" tabindex="-1">{SOURCES_TEXT.mongoListHeading}: {connection.host}</h5>
         <div class="actions">
-          <button type="button" class="secondary-button" disabled={retesting[connection.id]} aria-label="{SOURCES_TEXT.mongoTestAgain}: {connection.host}" onclick={() => void testAgain(connection.id)}>{SOURCES_TEXT.mongoTestAgain}</button>
-          <button type="button" class="quiet-button" aria-label="{SOURCES_TEXT.mongoRemove}: {connection.host}" onclick={() => { removeConnection(connection.id); onDone?.(); }}>{SOURCES_TEXT.mongoRemove}</button>
+          <button type="button" class="secondary-button" data-mongo-test-again disabled={retesting[connection.id]} aria-label="{SOURCES_TEXT.mongoTestAgain}: {connection.host}" onclick={() => void testAgain(connection.id)}>{SOURCES_TEXT.mongoTestAgain}</button>
+          <button type="button" class="quiet-button" data-mongo-remove aria-label="{SOURCES_TEXT.mongoRemove}: {connection.host}" onclick={() => { removeConnection(connection.id); onDone?.(); }}>{SOURCES_TEXT.mongoRemove}</button>
         </div>
       </div>
       <p class="line" role="status" hidden={!retestLine[connection.id]}>{retestLine[connection.id] ?? ''}</p>
       {#if connection.warning !== ''}<p class="hint">{connection.warning}</p>{/if}
       {#if !opened[connection.id] && done.audit + done.other > 0}
         <p class="hint" role="status">{classSummaryText(done.audit, done.other)}</p>
-        <div class="actions"><button type="button" class="secondary-button" onclick={async () => { opened[connection.id] = true; await tick0(); document.getElementById(uid + '-' + connection.id + '-h')?.focus(); }}>{SOURCES_TEXT.mongoChange}</button></div>
+        <div class="actions"><button type="button" class="secondary-button" data-mongo-change onclick={async () => { opened[connection.id] = true; await tick0(); document.getElementById(uid + '-' + connection.id + '-h')?.focus(); }}>{SOURCES_TEXT.mongoChange}</button></div>
       {:else if connection.databases.length === 0}
         <p class="hint">{SOURCES_TEXT.mongoNoDatabases}</p>
       {:else}

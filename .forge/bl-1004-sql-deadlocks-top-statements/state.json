@@ -2,7 +2,7 @@
   "schema": 1,
   "item": "bl-1004-sql-deadlocks-top-statements",
   "title": "SQL deadlocks, plan changes and top statements in the charts",
-  "stage": "plan",
+  "stage": "implement",
   "stages": {
     "discover": {
       "status": "passed",
@@ -47,7 +47,7 @@
       "updatedAt": "2026-12-08T11:15:07.022Z"
     },
     "plan": {
-      "status": "active",
+      "status": "passed",
       "gates": [
         {
           "name": "plan-complete",
@@ -60,12 +60,79 @@
           "note": null
         }
       ],
-      "updatedAt": "2026-12-08T11:15:07.140Z"
+      "updatedAt": "2026-12-22T20:28:52.066Z"
     },
     "implement": {
-      "status": "pending",
-      "gates": [],
-      "updatedAt": "2026-12-08T10:58:53.448Z"
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2bdedb3"
+          ],
+          "rev": "2bdedb36d6ec3e5a1b4b7f65220f5e5139a6a7dd",
+          "at": "2026-12-22T22:43:33.481Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2bdedb3"
+          ],
+          "rev": "2bdedb36d6ec3e5a1b4b7f65220f5e5139a6a7dd",
+          "at": "2026-12-22T22:43:41.674Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:d09ad2c"
+          ],
+          "rev": "d09ad2cea27cdaafc48a5d1f00fe921d358b5e29",
+          "at": "2026-12-25T07:31:22.775Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:d09ad2c"
+          ],
+          "rev": "d09ad2cea27cdaafc48a5d1f00fe921d358b5e29",
+          "at": "2026-12-25T07:31:32.485Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0e94257"
+          ],
+          "rev": "0e942570b6aa5eb39e4e27a9695efb13778684ca",
+          "at": "2026-12-25T07:40:55.387Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0e94257"
+          ],
+          "rev": "0e942570b6aa5eb39e4e27a9695efb13778684ca",
+          "at": "2026-12-25T07:41:04.221Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-25T07:41:04.221Z"
     },
     "review": {
       "status": "pending",
@@ -147,11 +214,71 @@
       "event": "regroomed",
       "stage": "plan",
       "detail": "R2 triage: factory validate rejects prototype pending while the stage is plan, so prototype is not-needed in the state machine. The BL-1011 prototype approval is still required: every UI packet carries it in Depends on and Eval 0. Implement stays pending."
+    },
+    {
+      "at": "2026-12-22T20:28:48.322Z",
+      "event": "linked",
+      "stage": "plan",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1004-p01\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
+    },
+    {
+      "at": "2026-12-22T20:28:52.066Z",
+      "event": "advanced",
+      "stage": "plan",
+      "detail": "Advanced to implement"
+    },
+    {
+      "at": "2026-12-22T21:14:08.534Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1004-p02\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
+    },
+    {
+      "at": "2026-12-22T22:43:33.481Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T22:43:41.674Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T06:41:21.268Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1004-p04\",\"thread\":null,\"backlog\":[\"BL-1004\"]}"
+    },
+    {
+      "at": "2026-12-25T07:31:22.775Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T07:31:32.485Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T07:40:55.387Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T07:41:04.221Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "claude/rc-agent-grooming",
+    "branch": "external3/bl-1004-p04",
     "thread": null,
     "backlog": [
       "BL-1004"

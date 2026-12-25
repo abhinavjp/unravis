@@ -1,6 +1,7 @@
 package blackbox
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -40,6 +41,11 @@ const (
 	SQLMaxPerfDBLines  = 3 // databases for the per-database counters: 10 lines each
 	SQLMaxBlockerLines = 5 // head blockers (a session and the query it ran): 2 lines each
 	SQLMaxFactsDBLines = 5 // databases whose options get lines of their own: 4 lines each
+	SQLMaxBackupLines  = 5 // databases backed up longest ago: 3 lines each
+	SQLMaxCheckDBLines = 5 // databases checked longest ago: 1 line each
+	SQLMaxJobLines     = 8 // SQL Server Agent jobs: 2 lines each
+	SQLMaxStorePlans   = 4 // Query Store plans with the longest run: 8 lines each
+	SQLMaxStoreDBs     = 4 // databases whose Query Store was visited: 1 or 2 lines each
 )
 
 // SQLDimCap is how many things of a Dim get lines of their own.
@@ -59,6 +65,16 @@ func SQLDimCap(dim string) int {
 		return SQLMaxBlockerLines
 	case "factsdb":
 		return SQLMaxFactsDBLines
+	case "backupdb":
+		return SQLMaxBackupLines
+	case "checkdbdb":
+		return SQLMaxCheckDBLines
+	case "job":
+		return SQLMaxJobLines
+	case "storeplan":
+		return SQLMaxStorePlans
+	case "storedb":
+		return SQLMaxStoreDBs
 	}
 	return 0
 }
@@ -103,6 +119,10 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.perfDatabases", []string{"perfDatabases"}},
 	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
 	{"sqlDmv.dbOptions", []string{"factsDb"}},
+	{"sqlDmv.cpu", []string{"cpuSplit"}},
+	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect"}},
+	{"sqlDmv.jobs", []string{"jobs"}},
+	{"sqlDmv.queryStore", []string{"queryStore"}},
 }
 
 // SQLExtraSelectors lists the sub-selectors of the SQL extras (sqlDmv.memory and so on), in a fixed order.
@@ -166,6 +186,14 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "requests")
 		case "factsDb":
 			out = append(out, "factsdb")
+		case "cpuSplit":
+			out = append(out, "cpusplit")
+		case "backups", "checkdb", "suspect":
+			out = append(out, fam)
+		case "jobs":
+			out = append(out, "jobfails", "jobsrunning")
+		case "queryStore":
+			out = append(out, "querystore")
 		default: // the perf families all come from the one counter kind
 			out = append(out, "perfctr")
 		}
@@ -176,10 +204,10 @@ func SQLExtraKindsOf(selector string) []string {
 // SQLExtraKind says whether a sample kind is one of the extras that this file turns into figures.
 func SQLExtraKind(kind string) bool {
 	switch kind {
-	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr":
+	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "querystore":
 		return true
 	}
-	return false
+	return slices.Contains(sqlUpkeepKinds, kind)
 }
 
 // SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the
@@ -344,6 +372,10 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 		requestsExtraFigures(s, add, addItem)
 	case "factsdb":
 		factsDBFigures(s, add, addItem)
+	case "querystore":
+		queryStoreFigures(s, addItem)
+	default:
+		upkeepFigures(s, add, addItem)
 	}
 	return out
 }

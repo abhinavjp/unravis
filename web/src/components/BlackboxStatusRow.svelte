@@ -42,7 +42,7 @@
   .row-top strong { font-size: 16px; overflow-wrap: anywhere; }
   .pill { line-height: 1.5; font-size: 12px; font-weight: 500; color: var(--text-2); }
   .state { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--tone-ok); }
-  p { margin: 0; font-size: 13px; }
+  p { margin: 0; font-size: 13px; color: var(--text-2); }
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
   .btn:hover:not(:disabled) { border-color: var(--accent); }
   .btn:disabled { opacity: .45; border-style: dashed; cursor: not-allowed; }

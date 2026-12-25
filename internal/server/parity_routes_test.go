@@ -16,8 +16,8 @@ import (
 // A new route with no line here fails TestBBRS3RoutesHaveParityEntry, so a UI feature cannot ship without a CLI decision.
 var parityFile = filepath.Join("testdata", "parity-routes.txt")
 
-// planIDPattern matches a plan item id of the plan: OPS-11, OPS-F1, OPS-S1.
-var planIDPattern = regexp.MustCompile(`^OPS-[A-Z]?\d+$`)
+// planIDPattern matches a plan item: OPS-11, OPS-F1, OPS-S1, or a backlog item such as BL-955.
+var planIDPattern = regexp.MustCompile(`^(OPS-[A-Z]?|BL-)\d+$`)
 
 // routeKeys lists "METHOD pattern" for every method of every route in the routes table, sorted. The Blackbox routes are in the
 // same table: internal/server/blackbox.go appends them to routes in init, so no route is skipped.

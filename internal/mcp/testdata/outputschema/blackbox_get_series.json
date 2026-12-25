@@ -13,6 +13,7 @@
       "groups",
       "processes",
       "processStarts",
+      "targetStates",
       "gaps",
       "state",
       "truncated",
@@ -28,6 +29,9 @@
   "properties": {
     "bucketSeconds": {
       "type": "integer"
+    },
+    "checks": {
+      "type": "array"
     },
     "end": {
       "type": "string"
@@ -122,11 +126,17 @@
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
     },
+    "sql": {
+      "type": "object"
+    },
     "start": {
       "type": "string"
     },
     "state": {
       "type": "object"
+    },
+    "targetStates": {
+      "type": "array"
     },
     "timeZone": {
       "type": "string"

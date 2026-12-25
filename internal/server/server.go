@@ -25,6 +25,7 @@ import (
 	"api-audit-explorer/internal/evidence"
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/ledger"
+	"api-audit-explorer/internal/mongoversion"
 	"api-audit-explorer/internal/power"
 	"api-audit-explorer/internal/sessionproof"
 	"api-audit-explorer/internal/sourcelinks"
@@ -85,6 +86,8 @@ type handler struct {
 	redisKeeper secretHandover
 	// links remembers which saved audit sources were open so they are reopened after a restart (nil when not wired, see WithSourceLinks).
 	links sourceLinkStore
+	// mongoVersions is the MongoDB version memory (WithMongoVersions); nil keeps none.
+	mongoVersions *mongoversion.Book
 	// importMu serialises "sources import-list", so two lists cannot count the same free room (see sources_import.go).
 	importMu sync.Mutex
 	// reconn is the state of the reopening pass (see reconnect.go).
@@ -435,6 +438,10 @@ func (h *handler) listRecent(w http.ResponseWriter) {
 			}{savedFileDamagedText(folder, shared), savedFileDamagedCode, reason}, 4096)
 			return
 		}
+		if errors.Is(err, history.ErrNewer) {
+			h.writeSavedNewer(w)
+			return
+		}
 		if writeKeeperError(w, err) {
 			return
 		}
@@ -499,6 +506,10 @@ func (h *handler) rememberConnection(w http.ResponseWriter, r *http.Request) {
 }
 
 func writeRememberError(w http.ResponseWriter, err error) {
+	if errors.Is(err, history.ErrNewer) {
+		writeError(w, http.StatusServiceUnavailable, savedFileNewerText)
+		return
+	}
 	if writeKeeperError(w, err) || writeConnectionError(w, err) {
 		return
 	}
@@ -519,11 +530,12 @@ func writeConnectionError(w http.ResponseWriter, err error) bool {
 		return false
 	}
 	writeJSON(w, http.StatusBadRequest, struct {
-		Error       string   `json:"error"`
-		Code        string   `json:"code"`
-		Stage       string   `json:"stage"`
-		Collections []string `json:"collections,omitempty"`
-	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections}, 4096)
+		Error       string             `json:"error"`
+		Code        string             `json:"code"`
+		Stage       string             `json:"stage"`
+		Collections []string           `json:"collections,omitempty"`
+		MongoChange *audit.MongoChange `json:"mongoChange,omitempty"`
+	}{Error: connectionError.Message, Code: connectionError.Code, Stage: connectionError.Stage, Collections: connectionError.Collections, MongoChange: connectionError.MongoChange}, 4096)
 	return true
 }
 
@@ -564,7 +576,17 @@ const (
 	savedFileDamagedCode   = "saved-file-damaged"
 	setAsideNotDamagedText = "The saved connections file can be read, so nothing was set aside."
 	setAsideFailedText     = "The saved connections file could not be set aside. It was left as it was."
+	// savedFileNewerCode is a list written by a newer Unravis (BL-729). The page says to update and offers no set-aside.
+	savedFileNewerCode = "saved-file-newer"
+	savedFileNewerText = "The saved connections file was saved by a newer Unravis. Update this copy of Unravis to use it. The file was left unchanged."
 )
+
+func (h *handler) writeSavedNewer(w http.ResponseWriter) {
+	writeJSON(w, http.StatusServiceUnavailable, struct {
+		Error string `json:"error"`
+		Code  string `json:"code"`
+	}{savedFileNewerText, savedFileNewerCode}, 4096)
+}
 
 // savedFolder is the optional part of the saved list that can name the folder holding its file (set-aside copies land there).
 type savedFolder interface {
@@ -628,6 +650,8 @@ func (h *handler) setAsideRecent(w http.ResponseWriter, r *http.Request) {
 	if _, err := h.history.List(); !errors.Is(err, history.ErrCorrupt) {
 		if err == nil {
 			writeNotDamaged(w)
+		} else if errors.Is(err, history.ErrNewer) {
+			h.writeSavedNewer(w)
 		} else if !writeKeeperError(w, err) {
 			writeError(w, http.StatusServiceUnavailable, setAsideFailedText)
 		}

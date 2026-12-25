@@ -47,7 +47,10 @@ test('Blackbox charts: What happened lists dumps, restarts and Windows events, a
   // a hostile file name is text, never an element
   await expect(charts.getByText('Crash dump: <img src=x onerror=alert(1)>.dmp')).toBeVisible();
   await expect(charts.locator('img')).toHaveCount(0);
+  // The demo's only restart follows a crash (internal/server/blackbox_demo.go), so it keeps The recorder started again;
+  // Clean stop and restart is for a start after a clean stop (BL-AUD-081) and is not in this demo range.
   await expect(charts.getByText('The recorder started again')).toBeVisible();
+  await expect(charts.getByText('Clean stop and restart')).toHaveCount(0);
   // the first-time tour is up: Esc closes only the tour; the Windows events list is folded away until asked for
   await page.keyboard.press('Escape');
   await expect(page.locator('.tour')).toHaveCount(0);
@@ -77,13 +80,21 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   const pattern = /\/api\/blackbox\/[^/]+\/series$/;
   const requests: Request[] = [];
   const responses: Response[] = [];
+  // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
+  // it later fails with "No data found for resource" (seen on PR 1156 at 66cc93bdf, e2e run 50675171824; RESCASE-05 had the same race).
+  const bodies = new Map<Response, Promise<Buffer | null>>();
   page.on('request', (request) => { if (pattern.test(new URL(request.url()).pathname)) requests.push(request); });
-  page.on('response', (response) => { if (pattern.test(new URL(response.url()).pathname)) responses.push(response); });
+  page.on('response', (response) => {
+    if (!pattern.test(new URL(response.url()).pathname)) return;
+    responses.push(response);
+    bodies.set(response, response.body().catch(() => null));
+  });
   const charts = await openCharts(page);
   const canvas = charts.locator('canvas').first();
   const settled = async (count: number) => {
     await expect.poll(() => responses.length).toBeGreaterThanOrEqual(count);
-    await expect(charts.getByRole('status')).toHaveCount(0);
+    // The reading note is gone. The IIS pool cards carry role=status verdicts of their own (approved prototype), so only the note is counted.
+    await expect(charts.locator('p.bbc-note[role="status"]')).toHaveCount(0);
     await expect(canvas).toBeVisible();
     return responses[count - 1];
   };
@@ -96,7 +107,18 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   expect(body.width).toBeGreaterThan(0);
   expect(body.points).toBeGreaterThan(0);
   expect(body.points).toBeLessThanOrEqual(body.width);
-  const frame = await binary.body();
+  let read = await bodies.get(binary);
+  if (!read) {
+    // The chart cancels a read when a newer one starts, and Chrome then keeps no body for the cancelled answer, even one read as it arrived
+    // (null at 16db28a67, e2e run 50992332000). The server's frame is what this test checks, so the same read is asked again as it was sent.
+    const sent = binary.request();
+    const again = await page.request.fetch(binary.url(), { method: sent.method(), headers: sent.headers(), data: sent.postDataBuffer() ?? undefined });
+    expect(again.status(), 'the same read asked again').toBe(200);
+    expect(again.headers()['content-type']).toContain('application/vnd.unravis.series+f64');
+    read = await again.body();
+  }
+  expect(read, 'the binary answer has a body').toBeTruthy();
+  const frame = read as Buffer;
   // The frame starts with the magic "UBB1" and a u16 version, then the u32 header length (10 bytes in all).
   expect(frame.subarray(0, 4).toString('latin1')).toBe('UBB1');
   expect(frame.readUInt16LE(4)).toBe(1);
@@ -162,7 +184,7 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
     await reopened.getByRole('button', { name: 'Back to the wider range', exact: true }).click();
     await expect.poll(() => requests.length).toBe(beforeCancel + 2);
     release();
-    await expect(reopened.getByRole('status')).toHaveCount(0);
+    await expect(reopened.locator('p.bbc-note[role="status"]')).toHaveCount(0);
     await expect(reopened.locator('canvas').first()).toBeVisible();
     expect(requests.at(-1)!.postDataJSON().start).toBe(widerBody.start);
     expect(requests.at(-1)!.postDataJSON().end).toBe(widerBody.end);
@@ -187,4 +209,19 @@ test('Blackbox charts at 390 wide: the Everything list stacks and the pop-up doe
   expect(wide.table).toBeLessThanOrEqual(1);
   expect(wide.dialog).toBeLessThanOrEqual(1);
   await page.screenshot({ path: test.info().outputPath('everything-390.png') });
+});
+
+test('Blackbox charts: a selected target state and an unread SQL instance are said in the chart notes', async ({ page }) => {
+  // The demo has neither, so both are added to its real answer (asked as JSON).
+  await page.route(/\/api\/blackbox\/[^/]+\/series$/, async (route) => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), accept: 'application/json' } });
+    const answer = await response.json();
+    answer.targetStates = [{ kind: 'appPool', name: 'ShopPool', state: 'not-running', samples: 1 }];
+    answer.groups = [...answer.groups.filter((g: { group: string }) => g.group !== 'sqlHost'), { group: 'sqlHost', read: answer.samples, missing: 0, slow: 0, busy: 0, unread: ['SQL2'] }];
+    await route.fulfill({ response, json: answer });
+  });
+  const charts = await openCharts(page);
+  const notes = charts.locator('.bbc-notread');
+  await expect(notes.getByRole('listitem').filter({ hasText: /^App pool ShopPool: not running in 1 of \d+ readings$/ })).toBeVisible();
+  await expect(notes.getByRole('listitem').filter({ hasText: 'could not read SQL2 in some readings' })).toBeVisible();
 });

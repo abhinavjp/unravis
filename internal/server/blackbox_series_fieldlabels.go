@@ -2,7 +2,7 @@ package server
 
 import "strings"
 
-// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>,
+// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>, iis.<pool>.<field>,
 // sqlHost.<instance>.<field>), so they are not charted under the raw key (review R-06). The line's label is the short text,
 // the pool or instance in brackets, then the detail: a chart that cuts a long title keeps the name. An http label holds
 // "(pool ", which is what the charts screen already takes as the server's own title for an http line.
@@ -21,8 +21,57 @@ var bbSeriesFieldLabels = map[string]struct {
 		"poolRecycles":          {"Pool recycles", "total since the pool manager started, so a step up is a recycle (Total Application Pool Recycles)"},
 		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
 	}},
+	// The runtime counters of each watched .NET Core program (BL-799).
+	"netCore": {who: "program", fields: map[string][2]string{
+		"cpuPct":              {"Processor busy", "(cpu-usage)"},
+		"workingSet":          {"Memory in use", "(working-set)"},
+		"gcHeapBytes":         {"Managed heap size", "(gc-heap-size)"},
+		"gen0Bytes":           {"Gen 0 heap size", "(gen-0-size); 0 until the first collection"},
+		"gen1Bytes":           {"Gen 1 heap size", "(gen-1-size)"},
+		"gen2Bytes":           {"Gen 2 heap size", "(gen-2-size)"},
+		"lohBytes":            {"Large object heap size", "(loh-size)"},
+		"pctTimeInGC":         {"Time in garbage collection", "(time-in-gc)"},
+		"allocBytesPerSec":    {"Memory allocated", "(alloc-rate)"},
+		"exceptionsPerSec":    {"Exceptions thrown", "(exception-count)"},
+		"contentionPerSec":    {"Lock contention", "(monitor-lock-contention-count)"},
+		"threads":             {"Thread pool threads", "(threadpool-thread-count)"},
+		"threadQueueLength":   {"Thread pool queue", "(threadpool-queue-length)"},
+		"requestsPerSec":      {"Requests", "(ASP.NET Core requests-per-second)"},
+		"requestsCurrent":     {"Requests running", "(ASP.NET Core current-requests)"},
+		"requestsFailedTotal": {"Failed requests", "total since the program started (ASP.NET Core failed-requests)"},
+		"currentConnections":  {"Connections open", "(Kestrel current-connections)"},
+		"requestsQueued":      {"Requests queued", "(Kestrel request-queue-length)"},
+	}},
+	// The Web Service counters of each IIS site (row 71).
+	"iisSites": {who: "site", fields: map[string][2]string{
+		"currentConnections":  {"Connections open", "(Current Connections)"},
+		"requestsPerSec":      {"Requests", "(Total Method Requests/sec)"},
+		"receivedBytesPerSec": {"Data received", "(Bytes Received/sec)"},
+		"sentBytesPerSec":     {"Data sent", "(Bytes Sent/sec)"},
+		"notFoundPerSec":      {"Not found errors", "(Not Found Errors/sec)"},
+		"uptimeSec":           {"Site running time", "(Service Uptime); a drop means the site was restarted"},
+	}},
+	// IIS worker processes of a pool; with several workers requests and threads are summed and the ping is the slowest.
+	"iis": {who: "pool", fields: map[string][2]string{
+		"activeRequests": {"Requests running", "(Active Requests)"},
+		"activeThreads":  {"Threads busy", "(Active Threads Count)"},
+		"pingLatencyMs":  {"Health ping time", "(Health Ping Reply Latency)"},
+	}},
 	// SQL Server counters read with no SQL login (PK-COUNTERS C22, BL-1154).
 	"sqlHost": {who: "instance", fields: map[string][2]string{
+		"batchRequestsPerSec":     {"Batches", "(Batch Requests/sec)"},
+		"userConnections":         {"Connections", "(User Connections)"},
+		"lockWaitsPerSec":         {"Lock waits", "(Lock Waits/sec)"},
+		"processesBlocked":        {"Blocked sessions", "(Processes blocked)"},
+		"memoryGrantsPending":     {"Waiting for query memory", "(Memory Grants Pending)"},
+		"pageLifeExpectancy":      {"Page life expectancy", "(Buffer Manager: Page life expectancy)"},
+		"freeListStallsPerSec":    {"Free list stalls", "(Free list stalls/sec)"},
+		"compilationsPerSec":      {"Compilations", "(SQL Compilations/sec)"},
+		"reCompilationsPerSec":    {"Recompilations", "(SQL Re-Compilations/sec)"},
+		"deadlocksPerSec":         {"Deadlocks", "(Number of Deadlocks/sec)"},
+		"lockWaitTimeMs":          {"Lock wait time", "(Lock Wait Time (ms))"},
+		"logFlushWaitTimeMs":      {"Log flush wait time", "(Log Flush Wait Time)"},
+		"forwardedRecordsPerSec":  {"Forwarded records", "(Forwarded Records/sec)"},
 		"attentionsPerSec":        {"SQL attentions per second", "requests the client cancelled or that timed out (SQL Statistics: SQL Attention rate)"},
 		"loginsPerSec":            {"SQL logins per second", "new connections logging in (General Statistics: Logins/sec)"},
 		"logoutsPerSec":           {"SQL logouts per second", "(General Statistics: Logouts/sec)"},

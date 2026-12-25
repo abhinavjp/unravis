@@ -156,7 +156,7 @@ func TestQueuedPRUsesCurrentMetadataAtExecution(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		t.Run(fmt.Sprint(fail), func(t *testing.T) {
 			o := newOrigin(t)
-			gitT(t, o.work, "checkout", "-q", "feature")
+			gitT(t, o.work, "checkout", "-q", "develop") // the run reads the workflow from the base branch
 			writeT(t, o.work, ".github/workflows/fast-gate.yml", `name: metadata
 on: pull_request
 jobs:
@@ -170,16 +170,16 @@ jobs:
           echo "$PR_BODY"
           echo "$PR_LABELS"
 `)
-			sha := commitT(t, o.work, "read PR metadata")
-			gitT(t, o.work, "push", "-q", "origin", "feature")
-			h := &metadataHost{fakeHost: fakeHost{pr: okPR(o, 1, sha, "acme")}, body: "current body", labels: []PRLabel{{Name: "current-label"}}}
+			commitT(t, o.work, "read PR metadata")
+			gitT(t, o.work, "push", "-q", "origin", "develop")
+			h := &metadataHost{fakeHost: fakeHost{pr: okPR(o, 1, o.feature, "acme")}, body: "current body", labels: []PRLabel{{Name: "current-label"}}}
 			if fail {
 				h.err = errors.New("offline")
 			}
 			store := newStore(t)
 			var log bytes.Buffer
 			ir := &ItemRunner{Store: store, Host: h, OriginURL: o.bare, TrustedBases: []string{"develop"}, Env: os.Environ(), Log: &log}
-			out, err := ir.Run(context.Background(), Request{ID: "metadata", Kind: KindPR, Repo: "acme/widgets", Number: 1, Base: "develop", SHA: sha, Workflow: "fast-gate.yml", PRBody: "queued body", PRLabels: []PRLabel{{Name: "queued-label"}}})
+			out, err := ir.Run(context.Background(), Request{ID: "metadata", Kind: KindPR, Repo: "acme/widgets", Number: 1, Base: "develop", SHA: o.feature, Workflow: "fast-gate.yml", PRBody: "queued body", PRLabels: []PRLabel{{Name: "queued-label"}}})
 			if err != nil || out.Conclusion != "success" {
 				t.Fatalf("%+v %v\n%s", out, err, log.String())
 			}
@@ -225,7 +225,7 @@ func TestFailFastConfigAndBodyStepOrder(t *testing.T) {
 		seen := 0
 		for _, s := range steps {
 			switch s.Name {
-			case "Completeness (pull requests)", "Parity (UI change needs CLI, MCP and Code mode)", "Factory routing (product code needs a work item)":
+			case "Completeness (pull requests)", "Pull request text (backlog id, reuse map, parity, attestation, owner citation)", "Factory routing (product code needs a work item)":
 				seen++
 			case "Checks that always run (tests of the CI tools, action pins)":
 				return seen == 3

@@ -1,0 +1,207 @@
+{
+  "schema": 1,
+  "item": "cloud-parity-glossary",
+  "title": "BL-1068 glossary door, BL-1072 doors on user pages",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:d2f0efe"
+          ],
+          "rev": "d2f0efea8e9a4aa9651e71af8490f5f28d60d2c7",
+          "at": "2026-12-22T18:39:11.206Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:d2f0efe"
+          ],
+          "rev": "d2f0efea8e9a4aa9651e71af8490f5f28d60d2c7",
+          "at": "2026-12-22T18:39:19.502Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:fde503f"
+          ],
+          "rev": "fde503f31a017f2b054069d74a126cd88573c0c6",
+          "at": "2026-12-22T18:48:51.705Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:fde503f"
+          ],
+          "rev": "fde503f31a017f2b054069d74a126cd88573c0c6",
+          "at": "2026-12-22T18:49:00.101Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:159bfa3"
+          ],
+          "rev": "159bfa3e29aabebc345b2916fcb07f7c94b37ee8",
+          "at": "2026-12-22T18:59:55.380Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:159bfa3"
+          ],
+          "rev": "159bfa3e29aabebc345b2916fcb07f7c94b37ee8",
+          "at": "2026-12-22T19:00:04.139Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T19:00:04.139Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:52:27.996Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1068 glossary door, BL-1072 doors on user pages"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:52:27.996Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":1320,\"branch\":\"claude/project-thread-8jsyhv\",\"thread\":null,\"backlog\":[\"BL-1068\",\"BL-1072\"]}"
+    },
+    {
+      "at": "2026-12-22T18:39:11.206Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T18:39:19.502Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T18:48:51.705Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T18:49:00.101Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T18:59:55.380Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:00:04.139Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": 1320,
+    "branch": "claude/project-thread-8jsyhv",
+    "thread": null,
+    "backlog": [
+      "BL-1068",
+      "BL-1072"
+    ]
+  }
+}

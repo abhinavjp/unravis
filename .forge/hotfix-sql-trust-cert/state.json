@@ -1,0 +1,208 @@
+{
+  "schema": 1,
+  "item": "hotfix-sql-trust-cert",
+  "title": "BL-1208 hotfix: a certificate failure never asks for a tick that is already there or that cannot be made",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:be27441"
+          ],
+          "rev": "be2744122b09f10955a1628c349a44762af43162",
+          "at": "2026-12-19T07:41:20.965Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:be27441"
+          ],
+          "rev": "be2744122b09f10955a1628c349a44762af43162",
+          "at": "2026-12-19T07:41:29.258Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:68ece70"
+          ],
+          "rev": "68ece70b59d4d82cac4f9d204bed207adaba7e44",
+          "at": "2026-12-19T07:49:55.965Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:68ece70"
+          ],
+          "rev": "68ece70b59d4d82cac4f9d204bed207adaba7e44",
+          "at": "2026-12-19T07:50:11.946Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:70f435a"
+          ],
+          "rev": "70f435a54c1b2625957763585689e81794aaaf92",
+          "at": "2026-12-19T08:17:05.729Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:70f435a"
+          ],
+          "rev": "70f435a54c1b2625957763585689e81794aaaf92",
+          "at": "2026-12-19T08:17:30.036Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-19T08:17:30.036Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T07:34:31.043Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1208 hotfix: a certificate failure never asks for a tick that is already there or that cannot be made"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T07:34:31.043Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/hotfix-sql-trust-cert\",\"thread\":null,\"backlog\":[\"BL-1208\",\"BL-1209\",\"BL-1212\"]}"
+    },
+    {
+      "at": "2026-12-19T07:41:20.965Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T07:41:29.258Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T07:49:55.965Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-19T07:50:11.946Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-19T08:17:05.729Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-19T08:17:30.036Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/hotfix-sql-trust-cert",
+    "thread": null,
+    "backlog": [
+      "BL-1208",
+      "BL-1209",
+      "BL-1212"
+    ]
+  }
+}

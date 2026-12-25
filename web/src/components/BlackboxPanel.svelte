@@ -23,6 +23,7 @@
   import Diagnostics from './BlackboxDiagnostics.svelte';
   import BlackboxCharts from './BlackboxCharts.svelte';
   import RecordingCoverage from './RecordingCoverage.svelte';
+  import ServerDetails from './ServerDetails.svelte';
   import { openCase, openTracing } from '../lib/appState.svelte';
   import SqlCollect from './BlackboxSqlCollect.svelte';
   import StatusDialog from './BlackboxStatusDialog.svelte';
@@ -56,6 +57,7 @@
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { chartsTour, startFullTour, tourRequest } from '../lib/blackboxTourRun.svelte';
   import WizardDialog from './blackboxWizard/WizardDialog.svelte';
+  import { capList } from '../lib/blackboxListFolds.svelte';
 
   // The Blackbox page: the list with a sticker per state, the Place pop-up, Add by folder, share or address, a status
   // screen per Blackbox with the actions that exist for it, Remove and Snapshot. It is not part of a case.
@@ -95,7 +97,11 @@
   let placeOpen = $state(false);
   // The charts pop-up, for one Blackbox. It opens over the drawer and closing it leaves the drawer as it was.
   let chartsFor = $state<BlackboxItem | null>(null);
+  // The range the charts showed when the person left for "Days to keep": closing that screen brings them back to it.
+  let chartsReturn = $state.raw<{ item: BlackboxItem; range: { startMs: number; endMs: number } } | null>(null);
+  let chartsRange = $state.raw<{ startMs: number; endMs: number } | null>(null);
   let coverageFor = $state<BlackboxItem | null>(null);
+  let detailsFor = $state<BlackboxItem | null>(null);
   // The link back to the case: every Blackbox pop-up closes first, so the investigation is what the person sees.
   function openCaseFromCoverage(caseId: string) { coverageFor = null; chartsFor = null; onClose(); openCase(caseId); openTracing(); }
   let redisOpen = $state(false);
@@ -382,6 +388,24 @@
   async function closePop() {
     await show({ kind: 'list' });
     void load();
+    const back = chartsReturn;
+    chartsReturn = null;
+    if (back) { chartsRange = back.range; chartsFor = items.find((i) => i.id === back.item.id) ?? back.item; }
+  }
+  async function openDaysToKeep(item: BlackboxItem, range: { startMs: number; endMs: number }) {
+    chartsFor = null;
+    chartsReturn = { item, range };
+    await tick();
+    void show({ kind: 'status', id: item.id });
+    statusArea = 'files';
+    for (let i = 0; i < 60; i++) {
+      const field = document.querySelector<HTMLInputElement>('.bb-status-pop #c-days');
+      if (field) {
+        for (let d = field.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
+        field.scrollIntoView({ block: 'center' }); field.focus(); return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
+    }
   }
   /** Reloads the list after a status opened. If that Blackbox was removed elsewhere, say so and show the list. */
   async function refreshOpened(id: string) {
@@ -469,6 +493,29 @@
       redisOpener = opener; redisFix = false; redisOpen = true;
     } else {
       mongoOpener = opener; mongoFix = false; mongoOpen = true;
+    }
+  }
+  /** "Open What to record" in the charts (the IIS request logs group): the charts close and the status pop-up opens on the recorder's own screen,
+   *  with its list of what to record open and the keyboard on the IIS request logs tick (prototype: goto-check opens the picker on the IIS row). */
+  async function openRecordFromCharts(item: BlackboxItem) {
+    chartsFor = null;
+    capList.recorder = true;
+    await tick();
+    void show({ kind: 'status', id: item.id });
+    statusArea = 'recorder';
+    // The pop-up draws its screen after it opens: look for the row for up to about a second, then leave the focus where the pop-up put it.
+    for (let i = 0; i < 60; i++) {
+      const fold = document.querySelector<HTMLDetailsElement>('.bb-status-pop details[data-record-pick="recorder"]');
+      const list = fold?.querySelector<HTMLDetailsElement>('details.cap-list[data-cl="recorder"]');
+      const row = list?.querySelector<HTMLInputElement>('input[data-tick="iisLog"]');
+      if (fold && list && row) {
+        fold.open = true;
+        list.open = true;
+        row.scrollIntoView({ block: 'center' });
+        row.focus();
+        return;
+      }
+      await new Promise((r) => requestAnimationFrame(r));
     }
   }
   const check = (item: BlackboxItem) => {
@@ -568,10 +615,10 @@
   {#if working}<p class="bb-note" role="status">{working}</p>{/if}
   {#if actionNote}<p class="bb-ok" role="status">{actionNote}</p>{/if}
   {#if actionError}<div class="inline-error" role="alert">{actionError}</div>{/if}
-  {#if actionError && reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}
+  {#if actionError && reloadHint}<button type="button" class="secondary-button" data-panel-reload-action onclick={reload}>{T.reload}</button>{/if}
   {#if loadError && view.kind !== 'list'}
     <div class="inline-error" role="alert" data-status-load-error>{T.loadFailed} {loadError}</div>
-    <div class="bb-actions"><button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button></div>
+    <div class="bb-actions"><button type="button" class="secondary-button" data-panel-load-retry onclick={() => load()}>{T.retry}</button></div>
   {/if}
 {/snippet}
 
@@ -652,20 +699,20 @@
     {:else}
       <div class="bb-nutshell"><span class="bb-label">{T.nutshellLabel}</span> {T.nutshell}</div>
       <div class="bb-actions bb-top">
-        <button type="button" class="primary-button" onclick={() => { placeOpen = true; }}>{T.place}</button>
-        <button type="button" class="secondary-button" disabled={scanning} onclick={scan}>{T.scanPc}</button>
-        <button type="button" class="quiet-button" onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
-        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
+        <button type="button" class="primary-button" data-panel-place onclick={() => { placeOpen = true; }}>{T.place}</button>
+        <button type="button" class="secondary-button" data-panel-scan disabled={scanning} onclick={scan}>{T.scanPc}</button>
+        <button type="button" class="quiet-button" data-panel-add-existing onclick={() => show({ kind: 'add', location: '', name: '' })}>{T.addExisting}</button>
+        <button type="button" class="secondary-button bb-tutorial" data-tour="tutorial-panel" data-panel-tour title={TT.startHint} onclick={(e) => startFullTour(e.currentTarget)}>{TT.start}</button>
       </div>
       <p class="bb-note">{T.readOnly}</p>
 
       <div>
         {#if scanNote}<p class="bb-note" role="status">{scanNote}</p>{/if}
-        {#if scanNote && reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}
+        {#if scanNote && reloadHint}<button type="button" class="secondary-button" data-panel-reload-scan onclick={reload}>{T.reload}</button>{/if}
         {#if thisPc.installed && !thisPc.listed}
           <div class="notice" role="status">
             <p>{thisPc.configUnreadable ? T.thisPcUnreadable : T.thisPcFound}</p>
-            {#if thisPc.folder}<button type="button" class="secondary-button" onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
+            {#if thisPc.folder}<button type="button" class="secondary-button" data-panel-this-pc-add onclick={() => show({ kind: 'add', location: thisPc.folder ?? '', name: thisPc.name ?? '' })}>{T.thisPcFoundAdd}</button>{/if}
           </div>
         {/if}
       </div>
@@ -674,8 +721,8 @@
         <!-- A failed read keeps the last good list under the error (RV-UI-12); with no list yet, the error is all there is. -->
         <div class="inline-error" role="alert">{T.loadFailed} {loadError}{#if list} {T.loadStale}{/if}</div>
         <div class="bb-actions">
-          {#if reloadHint}<button type="button" class="primary-button" onclick={reload}>{T.reload}</button>{/if}
-          <button type="button" class="secondary-button" onclick={() => load()}>{T.retry}</button>
+          {#if reloadHint}<button type="button" class="primary-button" data-panel-reload-list onclick={reload}>{T.reload}</button>{/if}
+          <button type="button" class="secondary-button" data-panel-retry onclick={() => load()}>{T.retry}</button>
         </div>
       {/if}
       {#if loading && !list}
@@ -688,6 +735,8 @@
           <p>{T.emptyText}</p>
         </section>
       {:else}
+        <p class="bb-note" data-recorders-note>{T.recorderIs}</p>
+        {#if thisPc.scanned && !thisPc.installed && scanNote !== T.thisPcNote}<p class="bb-note" data-no-recorder-here>{T.noRecorderHere}</p>{/if}
         <ul class="bb-list" aria-label={T.title}>
           {#each items as item (item.id)}
             {@const last = shortReading(item.facts?.lastSample)}
@@ -710,7 +759,7 @@
       {#key current.id}
         <StatusDialog item={current} cards={activeCards} headline={headlineOf(activeCards, current, shortReading(current.facts?.lastSample))}
           initial={savedRedis || redisWholeForm ? screenFor('redis', 'whole', 'db-change') : statusArea ? screenFor(statusArea) : undefined} {savedRedis} {restartNote} pc={thisPc} helpScripts={list?.helpScripts}
-          zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onCoverage={() => { if (current) coverageFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
+          zone={zoneLabel()} when={shortReading} onClose={closePop} onCharts={() => { if (current) chartsFor = current; }} onCoverage={() => { if (current) coverageFor = current; }} onDetails={() => { if (current) detailsFor = current; }} onRefresh={refreshAll} onItem={replaceItem} onPc={updateScan}
           session={current.thisPc ? localStatus : {}} disks={current.thisPc ? disks : null} onDisks={readDisks} />
       {/key}
     {/if}
@@ -742,13 +791,13 @@
             <h3 tabindex="-1">{T.snapshotTitle(current?.name ?? '')}</h3>
             <p role="status">{T.snapshotSaved(view.answer.dir, shownBytes(view.answer.bytes))}</p>
             <div class="bb-actions">
-              <button type="button" class="secondary-button" onclick={() => copyPath(view.kind === 'snapshot' ? view.answer.dir : '')}>{T.snapshotCopyPath}</button>
+              <button type="button" class="secondary-button" data-panel-snapshot-copy onclick={() => copyPath(view.kind === 'snapshot' ? view.answer.dir : '')}>{T.snapshotCopyPath}</button>
               {#if pathNote}<span class="bb-ok" role="status">{pathNote}</span>{/if}
             </div>
             <p class="bb-note">{T.snapshotRecordings(view.answer.recordings)}</p>
             <p class="bb-note">{T.snapshotLogs(view.answer.logs)}</p>
             <p class="bb-note">{T.snapshotNot}</p>
-            <div class="bb-actions"><button type="button" class="primary-button" onclick={() => {
+            <div class="bb-actions"><button type="button" class="primary-button" data-panel-snapshot-done onclick={() => {
               if (view.kind === 'snapshot' && view.fromStatus) {
                 void show({ kind: 'status', id: view.id });
                 statusArea = 'recorder';
@@ -766,7 +815,7 @@
             {/if}
             <div>
               {#if working}<p class="bb-note" role="status">{working}</p>{/if}
-              {#if applyProblem}<div class="inline-error" role="alert">{applyProblem}</div>{#if reloadHint}<button type="button" class="secondary-button" onclick={reload}>{T.reload}</button>{/if}{/if}
+              {#if applyProblem}<div class="inline-error" role="alert">{applyProblem}</div>{#if reloadHint}<button type="button" class="secondary-button" data-panel-reload-apply onclick={reload}>{T.reload}</button>{/if}{/if}
             </div>
             {#if thisPc.settings}
               <p class="bb-note" id="bb-apply-diff">{applyChanges.length ? T.applyChangedLine(applyChanges.map(applyChangePart)) : T.applyNoChange}</p>
@@ -775,8 +824,8 @@
             {/if}
             <p class="bb-note">{T.adminNote}</p>
             <div class="bb-actions">
-              <button type="button" class="primary-button" disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-apply-why' : undefined} onclick={() => apply(current)}>{T.apply}</button>
-              <button type="button" class="secondary-button" disabled={!!working} onclick={() => show({ kind: 'list' })}>{T.cancel}</button>
+              <button type="button" class="primary-button" data-panel-apply disabled={applyBlocked !== null} aria-describedby={applyWhy ? 'bb-apply-why' : undefined} onclick={() => apply(current)}>{T.apply}</button>
+              <button type="button" class="secondary-button" data-panel-apply-cancel disabled={!!working} onclick={() => show({ kind: 'list' })}>{T.cancel}</button>
               {#if applyWhy && !(applyBlocked === 'unreadable' && applyProblem)}<span class="bb-reason" id="bb-apply-why">{applyWhy}</span>{/if}
             </div>
           </section>
@@ -793,7 +842,7 @@
                 </label>
                 <label class="bb-check"><input type="checkbox" bind:checked={showNewKey} /><span>{T.addKeyShow}</span></label>
                 <p class="bb-note" id="bb-new-key-help">{T.keyFieldHelp}</p>
-                <button type="button" class="secondary-button" disabled={!!working || !newKey} onclick={() => saveKey(item)}>{T.saveKey}</button>
+                <button type="button" class="secondary-button" data-panel-save-key disabled={!!working || !newKey} onclick={() => saveKey(item)}>{T.saveKey}</button>
               </div>
             {:else if view.tool === 'read-key'}
               <ReadKey {item} />
@@ -809,11 +858,11 @@
               <div class="bb-confirm" role="group" aria-label={T.updateTitle}>
                 <strong>{T.updateTitle}</strong>
                 <p class="bb-note">{T.updateText}</p>
-                <div class="bb-actions"><button type="button" class="primary-button" disabled={!!working || !thisPc.updateAvailable} onclick={update}>{T.updateButton}</button></div>
+                <div class="bb-actions"><button type="button" class="primary-button" data-panel-update disabled={!!working || !thisPc.updateAvailable} onclick={update}>{T.updateButton}</button></div>
               </div>
             {:else if view.tool === 'check'}
               <RecorderFacts {item} {checkedAt} />
-              <button type="button" class="primary-button" disabled={!!working} onclick={() => check(item)}>{T.check}</button>
+              <button type="button" class="primary-button" data-panel-check-again disabled={!!working} onclick={() => check(item)}>{T.check}</button>
             {:else if view.tool === 'services'}
               <h3>{T.servicesTitle}</h3>
               <p class="bb-note">{item.state.state === 'running-late' ? T.servicesStepsLate : T.servicesSteps}</p>
@@ -823,7 +872,7 @@
         {/if}
       {/snippet}
       {#snippet footer()}
-        {#if view.kind === 'tool'}<button type="button" class="secondary-button" disabled={!!working} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
+        {#if view.kind === 'tool'}<button type="button" class="secondary-button" data-panel-pop-close disabled={!!working} onclick={() => pop?.requestLeave()}>{T.popClose}</button>{/if}
       {/snippet}
     </WizardDialog>
 
@@ -858,8 +907,9 @@
     {/if}
   </div>
 </Drawer>
-{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; }} onCoverage={() => { coverageFor = chartsFor; }} />{/key}{/if}
+{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; chartsRange = null; }} onCoverage={() => { coverageFor = chartsFor; }} initialRange={chartsRange} onKeepDays={(range) => { if (chartsFor) void openDaysToKeep(chartsFor, range); }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if coverageFor}{#key coverageFor.id}<RecordingCoverage item={coverageFor} onClose={() => { coverageFor = null; }} onOpenCase={openCaseFromCoverage} />{/key}{/if}
+{#if detailsFor}{#key detailsFor.id}<ServerDetails item={detailsFor} onClose={() => { detailsFor = null; }} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}
 
 <style>

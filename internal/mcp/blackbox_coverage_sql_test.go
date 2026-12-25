@@ -264,11 +264,11 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 		bbSQLNotRecording: "unknown", bbSQLNotReported: "unknown",
 	} {
 		ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
-		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false, "")
+		got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, false, false, 0, false, false, "", false)
 		if got.ServiceState != want || got.State == "observed" || got.Readable {
 			t.Errorf("verdict %s: serviceState %q state %q readable %v, want %s and no observed without rows", verdict, got.ServiceState, got.State, got.Readable, want)
 		}
-		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false, "")
+		rows := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: verdict}, true, false, 5, false, false, "", false)
 		// Fresh rows in a live window are observed when the service is working or cannot say; a refused login or a missing service is the
 		// answer otherwise, not rows that may be old.
 		wantState := "observed"
@@ -289,7 +289,7 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
 	last := bbClock.Add(-30 * time.Second)
 	ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
-	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, false, false, 0, false, false, "")
+	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, false, false, 0, false, false, "", false)
 	if len(got.Kinds) == 0 {
 		t.Fatal("a SQL service that is not installed must give the per-kind states of the always-recorded kinds")
 	}
@@ -302,8 +302,21 @@ func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
 			t.Errorf("kind %q state %q, want the sql entry's own state %q while the service is down", k.Kind, k.State, got.State)
 		}
 	}
-	ready := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, true, false, 5, false, false, "")
+	ready := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, true, false, 5, false, false, "", false)
 	if len(ready.Kinds) != 0 {
 		t.Errorf("a working service gives no per-kind list here (no row counts at this door), got %d", len(ready.Kinds))
+	}
+}
+
+// BL-1170: the app said the SQL sample files are locked to it: insufficient_permissions, never "the recorder is on, no record".
+func TestBL1170MCPLockedSQLSamplesSayInsufficientPermissions(t *testing.T) {
+	ct := BlackboxCoverageType{Type: bbTypeSQL}
+	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, false, false, 0, false, false, "", true)
+	if got.State != "insufficient_permissions" || len(got.Kinds) == 0 || got.Kinds[0].State != "insufficient_permissions" {
+		t.Errorf("state %q kinds %v", got.State, got.Kinds)
+	}
+	var in bbSeriesIn
+	if err := json.Unmarshal([]byte(`{"sql":{"locked":true}}`), &in); err != nil || !bbSQLLocked(&in, nil) {
+		t.Errorf("series lock flag not read: %v", err)
 	}
 }

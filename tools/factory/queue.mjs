@@ -4,9 +4,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseBacklog } from '../completeness/lib/backlog.mjs';
+import { rcOf } from '../release/backlog-parser.mjs';
+import { classify, isDeferred } from './lib/priority.mjs';
 import { FactoryError, findRoot, parseArgs, requireValid } from './lib/cli-util.mjs';
 import { isDone, readClosed } from './lib/derived-done.mjs';
 import { readReservations, reservedIds } from './lib/reservations.mjs';
+import { heldIds } from './lib/claims.mjs';
 import { handRecordedGates, listItems, readState, unmetGates } from './lib/state.mjs';
 
 const ID = '[A-Z][A-Z0-9]*-\\d+[a-z]?';
@@ -59,28 +62,55 @@ function workItems(states, closed) {
   return rows.map(({ at, ...row }) => row);
 }
 
+// Backlog starvation (owner, 20 Dec 2026: rolling rc must speed up Must-have completion, not hide its postponement). Every Moved: on an
+// item is one deferral; the rc it was first promised to is its age, and neither is ever reset by a move (tools/release/rc-roll.mjs appends).
+export function deferralOf(body = '') {
+  const moves = [...String(body).matchAll(/\bMoved:\s*rc\.(\d+)\s*->\s*rc\.(\d+)/gi)];
+  const tags = /^\s*\[([^\]]*)\]/.exec(String(body))?.[1] ?? '';
+  return { must: /(?:^|[\s,])Must\b/.test(tags), moved: moves.length, originalRc: moves.length ? Number(moves[0][1]) : rcOf(body), rc: rcOf(body) };
+}
+
+// Order of the ready list (owner, 23 Dec 2026): the product tier from lib/priority.mjs first, then the order of the backlog file. How often
+// an item was postponed only settles a tie, so it can no longer pass a more valuable item. An item that a more urgent one waits for has
+// already taken that tier there. An item its own text defers is not ready: it waits for the owner.
+const starveKey = (d) => [-d.moved, d.originalRc ?? Infinity];
+
 // Pure: backlog text and loaded states in, queue out.
-export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed, reserved = new Map() } = {}) {
+export function buildQueue({ backlogText = '', items = [], limit = 15, section, closed, reserved = new Map(), map } = {}) {
   const parsed = parseBacklog(backlogText ?? '');
+  const tiers = classify(parsed, { text: backlogText ?? '', dependsOn: parseDependencies, ...(map ? { map } : {}) });
   const ticked = new Set(parsed.filter((i) => i.ticked).map((i) => i.id));
   const order = new Map();
   parsed.forEach((i) => { if (!order.has(i.section)) order.set(i.section, order.size); });
 
   const verify = parsed
     .filter((i) => VERIFY.test(i.body) && !i.verified)
-    .map((i) => ({ id: i.id, body: flat(i.body) }));
+    .map((i) => ({ id: i.id, tier: tiers.get(i.id).tier, body: flat(i.body) }))
+    .sort((a, b) => a.tier - b.tier);
 
+  const known = new Set(parsed.map((i) => i.id));
+  // Every open Must that was deferred at least once, eligible or not, with what it waits for.
+  const starving = parsed
+    .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section))
+    .map((i) => ({ i, d: deferralOf(i.body) }))
+    .filter(({ d }) => d.must && d.moved >= 1)
+    .map(({ i, d }) => ({ id: i.id, moved: d.moved, originalRc: d.originalRc, rc: d.rc, reserved: reserved.has(i.id) && !reserved.get(i.id)?.claimed, claimed: Boolean(reserved.get(i.id)?.claimed),
+      waitsFor: parseDependencies(i.body).filter((dep) => dep !== i.id && !ticked.has(dep)) }))
+    .sort((a, b) => starveKey(a)[0] - starveKey(b)[0] || starveKey(a)[1] - starveKey(b)[1] || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const starvingIds = new Map(starving.map((s) => [s.id, s]));
   const ready = parsed
     .filter((i) => !reserved.has(i.id))
-    .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section) && !VERIFY.test(i.body))
+    .filter((i) => !i.ticked && !SECTION_SKIP.test(i.section) && !VERIFY.test(i.body) && !isDeferred(i.body))
     .filter((i) => !section || i.section.toLowerCase().includes(section.toLowerCase()))
     .filter((i) => parseDependencies(i.body).every((dep) => dep === i.id || ticked.has(dep)))
-    .map((i, index) => ({ i, index, tag: tagOf(i.body) }))
-    .sort((a, b) => sectionRank(a.i.section) - sectionRank(b.i.section)
+    .map((i, index) => ({ i, index, tag: tagOf(i.body), ...tiers.get(i.id), key: starveKey(starvingIds.get(i.id) ?? { moved: 0 }) }))
+    .sort((a, b) => a.tier - b.tier
+      || sectionRank(a.i.section) - sectionRank(b.i.section)
       || order.get(a.i.section) - order.get(b.i.section)
       || (a.tag ? +a.tag[1] : 4) - (b.tag ? +b.tag[1] : 4)
+      || a.key[0] - b.key[0] || (a.key[1] === b.key[1] ? 0 : a.key[1] - b.key[1])
       || a.index - b.index)
-    .map(({ i, tag }) => ({ id: i.id, section: i.section, body: flat(i.body), priority: tag }));
+    .map(({ i, tag, tier, why }) => ({ id: i.id, tier, section: i.section, body: flat(i.body), priority: tag, ...(why ? { why } : {}) }));
 
   const rows = workItems(items, closed);
   return {
@@ -88,7 +118,9 @@ export function buildQueue({ backlogText = '', items = [], limit = 15, section, 
     workItems: rows,
     ready: ready.slice(0, limit),
     verify: verify.slice(0, VERIFY_CAP),
-    counts: { ready: ready.length, workItems: rows.length, verify: verify.length },
+    starving,
+    counts: { ready: ready.length, workItems: rows.length, verify: verify.length, starving: starving.length,
+      tiers: Object.fromEntries([1, 2, 3].map((t) => [t, ready.filter((r) => r.tier === t).length])) },
   };
 }
 
@@ -102,10 +134,15 @@ export function formatText(queue, { limit = 15, note = '' } = {}) {
     lines.push(`  ${w.state.padEnd(9)} ${w.item}  ${detail}${manual ? `; ${manual}` : ''}`);
   }
   if (note) lines.push(note);
-  lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready})`);
-  for (const r of queue.ready) lines.push(`  ${r.id}  [${r.section}]  ${trim(r.body)}`);
+  lines.push(`Ready backlog (top ${Math.min(limit, queue.counts.ready)} of ${queue.counts.ready}; tier 1: ${queue.counts.tiers[1]}, tier 2: ${queue.counts.tiers[2]}, tier 3: ${queue.counts.tiers[3]})`);
+  for (const r of queue.ready) lines.push(`  ${r.tier}  ${r.id}  [${r.section}]  ${r.why ? `(${r.why}) ` : ''}${trim(r.body)}`);
+  const held = (queue.starving ?? []).filter((s) => s.waitsFor.length || s.reserved || s.claimed);
+  if (held.length) {
+    lines.push(`Must-haves moved before that cannot start yet (${held.length})`);
+    for (const s of held.slice(0, 10)) lines.push(`  ${s.id}  moved ${s.moved}x since rc.${s.originalRc}; ${s.reserved ? 'reserved by another workstream' : s.claimed ? 'claimed: see factory claim list' : `waits for ${s.waitsFor.join(', ')}`}`);
+  }
   lines.push(`Needs a live check (${queue.counts.verify})`);
-  for (const v of queue.verify) lines.push(`  ${v.id}  ${trim(v.body)}`);
+  for (const v of queue.verify) lines.push(`  ${v.tier}  ${v.id}  ${trim(v.body)}`);
   return lines.join('\n') + '\n';
 }
 
@@ -127,7 +164,7 @@ export function main(argv = process.argv.slice(2), out = (s) => process.stdout.w
     for (const name of listItems(root)) {
       try { items.push(readState(root, name)); } catch (error) { process.stderr.write(`skipped ${name}: ${error.message}\n`); }
     }
-    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath), reserved: reservedIds(readReservations(root)) });
+    const queue = buildQueue({ backlogText, items, limit, section: values.section, closed: readClosed(closedPath), reserved: heldIds(root, reservedIds(readReservations(root))) });
     out(values.json ? JSON.stringify(queue, null, 2) + '\n'
       : formatText(queue, { limit, note: hasBacklog ? '' : 'Backlog: docs/BACKLOG.md not found' }));
     return 0;

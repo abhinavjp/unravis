@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { analyze } from './check.mjs';
 import { itemContext } from './lib/analyze.mjs';
 import { BACKLOG, NOTES, parseBacklog } from './lib/backlog.mjs';
 import { parseArgs, scan } from './lib/cli.mjs';
 import { ALLOW, ENTRYPOINTS, GROUP_CHECK, REACH, prepareFactory } from './lib/factory.mjs';
-import { git } from './lib/repository.mjs';
-import { specEvidence, testVerdicts } from './lib/specs.mjs';
+import { git, repository, standalone } from './lib/repository.mjs';
+import { GO_TIMEOUT_SECONDS, SPEC_TIMEOUT_SECONDS, TIMED_OUT, specEnv, specEvidence, tailOf, testVerdicts } from './lib/specs.mjs';
 
 const check = fileURLToPath(new URL('./check.mjs', import.meta.url));
 const spec = 'tools/e2e/specs/flow.spec.ts';
@@ -89,7 +89,7 @@ assert.equal(matchRule(await evaluate({
   ...clean, [BACKLOG]: clean[BACKLOG].replace('Demo-only-verified', 'NOT live-verified'),
 }), 'R1').length, 1);
 assert.equal(matchRule(await evaluate({ ...clean, [spec]: 'test("BL-20", () => {});' }), 'R4').length, 1);
-assert.equal(matchRule(await evaluate(clean, { verdicts: new Map([['BL-2', 'timed out after 90 seconds']]) }), 'R4').length, 1);
+assert.equal(matchRule(await evaluate(clean, { verdicts: new Map([['BL-2', TIMED_OUT]]) }), 'R4').length, 1);
 
 const registrationCases = {
   [routeFile]: [
@@ -146,13 +146,56 @@ const goItem = parseBacklog('- [x] **BL-2** Test: ' + goSpec)[0];
 const goPlan = specEvidence(goItem, () => [
   '// BL-2', 'func TestBL2Flow(t *testing.T) {}', 'func TestBL20Flow(t *testing.T) {}',
 ].join('\r\n'));
-assert.deepEqual(goPlan.args, ['test', '-json', '-count=1', './internal/server', '-run', '^(TestBL2Flow)$', '-timeout', '90s']);
+assert.deepEqual(goPlan.args, ['test', '-json', '-count=1', './internal/server', '-run', '^(TestBL2Flow)$', '-timeout', GO_TIMEOUT_SECONDS + 's']);
+// BBST-1 alone needs 52 s on a quiet PC (rc.99 stopped on a 90 s limit), and Go must report its own hang before the outer kill.
+assert(SPEC_TIMEOUT_SECONDS >= 300 && GO_TIMEOUT_SECONDS < SPEC_TIMEOUT_SECONDS);
 const pwPlan = specEvidence(parseBacklog(valid)[0], (file) => files[file]);
 assert.deepEqual(pwPlan.args.slice(0, 3), ['test', '--config', 'playwright.config.ts']);
 assert(new RegExp(pwPlan.args[3]).test('D:\\folder\\tools\\e2e\\specs\\flow.spec.ts'));
 assert(new RegExp(pwPlan.args[3]).test('/home/runner/specs/flow.spec.ts'));
 assert(!new RegExp(pwPlan.args[3]).test('/home/runner/specs/sibling.spec.ts'));
 assert(!new RegExp(pwPlan.args[5]).test('BL-20: another test'));
+// The run picks tests by title. BL-1240 had its ID only in a comment: it passed as a pull request, then stopped a release slot.
+const titled = (content) => specEvidence(parseBacklog(valid)[0], () => content).problem;
+for (const comment of ['// BL-2: opens', '/* BL-2 */', 'const url = "http://x"; // BL-2']) {
+  assert.match(titled(comment + '\ntest("opens from home", () => {});') ?? '', /names BL-2 only in a comment/);
+}
+assert.equal(titled('// BL-2\nconst title = `BL-2: ${size}`;\ntest(title, () => {});'), undefined);
+assert.equal(titled('test("opens", { tag: "@BL-2" }, () => {});'), undefined);
+assert.equal(titled("page.route('**/api/*', stop);\ntest('BL-2: opens', () => {});\npage.route('**/x', stop);"), undefined);
+assert.match(titled("// don't stop\n// BL-2\ntest('opens', () => {});") ?? '', /only in a comment/);
+
+// The fast reader (one listing, one batch) must answer exactly what one git call per path answered.
+const reading = mkdtempSync(join(tmpdir(), 'unravis-completeness-read-'));
+try {
+  const put = (file, text) => { mkdirSync(dirname(join(reading, file)), { recursive: true }); writeFileSync(join(reading, file), text); };
+  git(reading, ['init', '--quiet']);
+  put('a/b/one.mjs', "import { statSync } from 'node:fs';\nexport const one = 1;\n");
+  put('a/b/two words é.txt', 'two\n\n');
+  put('a/empty.txt', '');
+  put('needs.mjs', "import './a/b/one.mjs';\nexport const two = 2;\n");
+  git(reading, ['add', '-A']);
+  git(reading, ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', 'commit', '--quiet', '-m', 'one']);
+  const all = ['a/b/one.mjs', 'a/b/two words é.txt', 'a/empty.txt', 'needs.mjs'];
+  const batched = repository(reading, 'HEAD');
+  batched.prefetch(all);
+  const single = repository(reading, 'HEAD');
+  for (const file of all) assert.deepEqual(batched.bytes(file), git(reading, ['show', 'HEAD:' + file]), file);
+  for (const file of [...all, 'a', 'a/b', 'a/b/', './needs.mjs', 'a//empty.txt', 'nope', 'a/nope', 'a/b/one', '']) {
+    const known = git(reading, ['show', 'HEAD:' + file], { optional: true });
+    assert.equal(single.has(file), known !== undefined, 'has ' + JSON.stringify(file));
+    assert.deepEqual(single.bytes(file), known, 'bytes ' + JSON.stringify(file));
+  }
+  assert.throws(() => repository(reading, 'HEAD').prefetch(['a/empty.txt', 'needs.mjs', 'nope']), /Expected a Git blob for nope/);
+  const alone = single.moduleFile('a/b/one.mjs');
+  assert.equal((await import(pathToFileURL(alone).href)).one, 1);
+  assert.equal(single.moduleFile('needs.mjs'), undefined, 'a module with neighbours gets the real tree');
+  single.dispose();
+  assert.equal(existsSync(alone), false);
+} finally { rmSync(reading, { recursive: true, force: true }); }
+assert.equal(standalone("import fs from 'node:fs';\nexport const a = 1;\nif (process.argv[1] && import.meta.url === x) run();\n"), true);
+for (const source of ["import x from './x.mjs';", "import x from 'yaml';", 'await import(name);', "await import('./x.mjs');", 'const r = createRequire(y);',
+  'const here = import.meta.url;', 'import.meta.dirname', "export { x } from '../x.mjs';"]) assert.equal(standalone(source), false, source);
 
 const root = mkdtempSync(join(tmpdir(), 'unravis-completeness-test-'));
 const put = (path, data) => {
@@ -200,10 +243,58 @@ try {
   contents = 'changed';
   assert.deepEqual(testVerdicts(plans, fakeRepository, { ...options, execute: false, useCache: true }), new Map());
   assert.equal(calls, 1);
-  const verdictsToGive = ['failed', 'passed'];
+  // A hard failure (fails twice) stays failed, is not cached, and carries its tail; the next run tries again.
+  const verdictsToGive = [{ verdict: 'failed', tail: 'boom' }, { verdict: 'failed', tail: 'boom again' }, 'passed'];
   const flaky = { ...options, file: join(root, 'failed-cache.json'), runner: () => verdictsToGive.shift() };
-  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed');
+  assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'failed\n  | boom again');
   assert.equal(testVerdicts(plans, fakeRepository, flaky).get('BL-2'), 'passed');
+  // Flaky: first failure, passing retry -> counts as passed, evidence kept with the first failure's tail.
+  const once = [{ verdict: 'failed', tail: 'line1\nline2' }, 'passed'];
+  const recorded = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'retry-cache.json'), runner: () => once.shift() });
+  assert.equal(recorded.get('BL-2'), 'passed');
+  assert.deepEqual(recorded.evidence.passedOnRetry, [{ id: 'BL-2', firstFailure: 'failed', tail: 'line1\nline2' }]);
+  assert.equal(once.length, 0);
+  // A timeout gets the same one retry (rc.99 stopped on a single one after its promotion); timing out twice stays an open question.
+  const slow = [{ verdict: TIMED_OUT, tail: 'ok 11' }, 'passed'];
+  const slowRun = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'slow-cache.json'), runner: () => slow.shift() });
+  assert.equal(slowRun.get('BL-2'), 'passed');
+  assert.deepEqual(slowRun.evidence.passedOnRetry, [{ id: 'BL-2', firstFailure: TIMED_OUT, tail: 'ok 11' }]);
+  let hangs = 0;
+  const hung = testVerdicts(plans, fakeRepository, { ...options, file: join(root, 'hung-cache.json'), runner: () => { hangs++; return { verdict: TIMED_OUT }; } });
+  assert.deepEqual([hung.get('BL-2'), hangs], [TIMED_OUT, 2]);
+  // Systemic: more than 5 failures together are not retried individually and report an environment cause.
+  const many = Array.from({ length: 6 }, (_, index) => ['BL-' + (10 + index), pwPlan]);
+  let runs = 0;
+  const systemic = testVerdicts(many, fakeRepository, { ...options, file: join(root, 'systemic-cache.json'),
+    runner: () => { runs++; return { verdict: 'failed', tail: 'go: toolchain not available\nmore' }; } });
+  assert.equal(runs, 6);
+  assert.match(systemic.get('BL-10'), /^failed; environment suspected \(6 specs failed.*go: toolchain not available/);
+  assert.deepEqual(systemic.evidence.environmentSuspected, { failed: 6, commonFirstLine: 'go: toolchain not available' });
+  assert.equal(systemic.evidence.passedOnRetry.length, 0);
+  // Timeouts count towards the group rule and are named in it.
+  const allSlow = testVerdicts(many, fakeRepository, { ...options, file: join(root, 'all-slow-cache.json'), runner: () => ({ verdict: TIMED_OUT }) });
+  assert.ok(allSlow.get('BL-10').startsWith(TIMED_OUT + '; environment suspected (6 specs failed'));
+  // A run cut off half way keeps the passes it already has.
+  const cutFile = join(root, 'cut-cache.json');
+  let started = 0;
+  const other = { ...pwPlan, names: ['another test'], args: [...pwPlan.args, 'another'] };
+  assert.throws(() => testVerdicts([['BL-10', pwPlan], ['BL-11', other]], fakeRepository, { ...options, file: cutFile,
+    runner: () => { if (started++) throw new Error('killed'); return 'passed'; } }), /killed/);
+  assert.equal(testVerdicts([['BL-10', pwPlan]], fakeRepository, { ...options, execute: false, useCache: true, file: cutFile }).get('BL-10'), 'passed');
+  // A cache that cannot be written does not change the verdict.
+  assert.equal(testVerdicts([['BL-10', pwPlan]], fakeRepository, { ...options, file: join(root, 'no-such-folder', 'cache.json'), runner: () => 'passed' }).get('BL-10'), 'passed');
+  // Exactly 5 failures are still retried individually.
+  let fiveRuns = 0;
+  testVerdicts(many.slice(0, 5), fakeRepository, { ...options, file: join(root, 'five-cache.json'),
+    runner: () => { fiveRuns++; return { verdict: 'failed', tail: 'x' }; } });
+  assert.equal(fiveRuns, 10);
+  // Untrusted output: control characters stripped, only the last 40 lines kept, long lines cut.
+  const noisy = tailOf(Array.from({ length: 100 }, (_, index) => 'l' + index + '\u001b[31m\u0000red\r').join('\n') + '\n' + 'z'.repeat(1000));
+  const noisyLines = noisy.split('\n');
+  assert.equal(noisyLines.length, 40);
+  assert.equal(noisyLines[38], 'l99red');
+  assert.equal(noisyLines[39].length, 300);
+  assert(!/[\u0000-\u0008\u001b]/.test(noisy));
   testVerdicts(plans, fakeRepository, options);
   assert.equal(calls, 2);
 
@@ -314,5 +405,9 @@ try {
 } finally {
   assert.equal(resolve(root, '..'), resolve(tmpdir()));
   rmSync(root, { recursive: true, force: true });
+}
+{
+  const env = specEnv({ GOTOOLCHAIN: 'local', GOSUMDB: 'off', GOPROXY: 'direct', KEEP: '1' });
+  assert.deepEqual([env.GOTOOLCHAIN, env.GOPROXY, env.GOSUMDB, env.KEEP], ['auto', 'off', undefined, '1']);
 }
 console.log('test-completeness-check ok');

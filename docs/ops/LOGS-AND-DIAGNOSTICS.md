@@ -8,8 +8,8 @@ Design and the access decision: `docs/ops/LOGS-AND-DIAGNOSTICS-DESIGN.md`. The r
 
 | Door | Commands | Reads |
 |---|---|---|
-| Command line | `unravis logs list`, `logs tail`, `logs search`, `unravis diag status`, `diag bundle` | app, crash, setup, blackbox |
-| MCP tools | `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` | app, crash, setup, blackbox |
+| Command line | `unravis logs list`, `logs tail`, `logs search`, `unravis diag status`, `diag bundle` | app, crash, setup, blackbox, factory |
+| MCP tools | `logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` | app, crash, setup, blackbox, factory |
 | Code Mode | `unravis.logs_list`, `unravis.logs_tail`, `unravis.logs_search`, `unravis.diag_status`, `unravis.diag_bundle` | the same, same inputs as the MCP tools |
 | Ops reader (Salt route, administrators) | `unravis ops logs list`, `tail`, `search` and `unravis ops diag status`, `bundle`; Salt functions `unravis.logs_list`, `logs_tail`, `logs_search`, `diag_status`, `diag_bundle` (written, not deployed) | all six kinds, the two audit logs included |
 
@@ -25,6 +25,7 @@ You name a log by its **kind**. You never give a path, a file name or a pattern;
 | `crash` | finished crash reports; raw files still being written are never read | the person |
 | `setup` | the installer's logs | the person |
 | `blackbox` | the recorder's own notes and errors | the person, as far as the folder allows |
+| `factory` | the unattended factory tasks' logs, one file per task (the file name is the task; pick one with `--file`) | the person |
 | `ops-audit` | the reader's hash-chained audit of every `ops` call | administrators and SYSTEM, `unravis ops logs` only |
 | `keeper-audit` | the key keeper's audit log | administrators, SYSTEM and the keeper account, `unravis ops logs` only |
 
@@ -61,7 +62,7 @@ unravis diag bundle --lines-per-log 50 --output-file unravis-bundle.json
 
 ## Exit codes
 
-0 ok; 2 bad argument; 4 refused (the account may not read that log); 5 no such log or nothing written yet; 7 partial (a cap cut the answer). The messages are fixed words and never contain a path.
+0 ok; 2 bad argument; 4 refused (the account may not read that log); 5 no such log, or its folder is not on this PC (a log whose folder exists but holds no file yet is not an error: exit 0 with no lines); 7 partial (a cap cut the answer). The messages are fixed words and never contain a path.
 
 ## What was verified where
 

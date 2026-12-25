@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "p9-correlate-both",
+  "title": "BL-1178: link suspects seen in the same minute and list what was ruled out (CLI, MCP, Code Mode)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:08ea305"
+          ],
+          "rev": "08ea30557eff9e3caeeb62b1246bd3f0b930c8b9",
+          "at": "2026-12-21T21:37:46.611Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:08ea305"
+          ],
+          "rev": "08ea30557eff9e3caeeb62b1246bd3f0b930c8b9",
+          "at": "2026-12-21T21:37:59.703Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-21T21:37:59.703Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T21:23:56.647Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1178: link suspects seen in the same minute and list what was ruled out (CLI, MCP, Code Mode)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T21:23:56.647Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p9-correlate-both\",\"thread\":null,\"backlog\":[\"BL-1178\"]}"
+    },
+    {
+      "at": "2026-12-21T21:37:46.611Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-21T21:37:59.703Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p9-correlate-both",
+    "thread": null,
+    "backlog": [
+      "BL-1178"
+    ]
+  }
+}

@@ -69,6 +69,8 @@ type clrGroup struct {
 	changed  func() bool
 	cores    int
 	owned    bool // factory created the source: Close owns it
+	// iisAbsent says whether this PC has no IIS at all. Set only when the factory made the source (a real recorder); nil reads as "unknown".
+	iisAbsent func() bool
 	// stale means a process-set change arrived while rounds were skipped (no
 	// selected target ran on .NET Framework). The change tracker acks a round that
 	// returns no error, so the change would be lost; the first round that really
@@ -92,6 +94,9 @@ func newCLRGroup(d GroupDeps) (Group, error) {
 		src, owned = p, true
 	}
 	g := &clrGroup{src: src, targets: d.Targets, changed: d.ProcessSetChanged, cores: d.Cores, owned: owned}
+	if owned {
+		g.iisAbsent = iisAbsentFn
+	}
 	g.rebuild(clrPathsOf(src))
 	return g, nil
 }
@@ -209,6 +214,16 @@ func (g *clrGroup) refresh() error {
 	return nil
 }
 
+// emptyRound answers a round with nothing to read because no Framework target is selected. On a PC with no IIS that is "not applicable"
+// (named in the sample's absent list, BL-1230); anywhere else it stays an empty round, which the collector records as missing.
+// A real read failure never comes through here: it is returned as its own error.
+func (g *clrGroup) emptyRound() (any, error) {
+	if g.iisAbsent != nil && g.iisAbsent() {
+		return nil, errNotApplicable
+	}
+	return nil, nil
+}
+
 func (g *clrGroup) Collect(now time.Time, _ float64) (any, error) {
 	// Capture the ONE shared per-tick view before collecting and never re-resolve
 	// afterwards (W5-01): a mid-collect PID replacement must not be emitted under
@@ -219,13 +234,13 @@ func (g *clrGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	if len(targets) == 0 {
 		g.noteSkippedChange()
-		return nil, nil // nothing selected: nothing sampled, never machine-wide (BL-122)
+		return g.emptyRound() // nothing selected: nothing sampled, never machine-wide (BL-122)
 	}
 	if !hasFrameworkTarget(targets) {
 		// Only non-Framework targets (for example .NET 10): CLR counters cannot
 		// describe them, so skip the machine-wide read as well, not just its output.
 		g.noteSkippedChange()
-		return nil, nil
+		return g.emptyRound()
 	}
 	if g.stale || (g.changed != nil && g.changed()) {
 		if err := g.refresh(); err != nil {

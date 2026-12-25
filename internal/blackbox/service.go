@@ -471,8 +471,11 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	if serr := SaveConfig(p.ConfigPath, cfg, true); serr != nil {
 		return res, folderErr(serr)
 	}
-	_ = WriteLastKnownGood(p.ConfigPath, cfg) // best effort: validated settings kept as the last-known-good copy
-	_ = PublishThisPC(m.Env, cfg)             // a copy "Scan this PC" can read; the recorder works without it
+	replaceLastKnownGood(p.ConfigPath, cfg) // best effort: validated settings kept as the last-known-good copy
+	if m.SQL != nil {
+		_ = m.SQL.ResecureLastKnownGood(p.ConfigPath, cfg) // best effort: the recorder does it again when it starts
+	}
+	_ = PublishThisPC(m.Env, cfg) // a copy "Scan this PC" can read; the recorder works without it
 
 	spec := ServiceSpec{Name: ServiceName, DisplayName: "Unravis Blackbox",
 		Description: "Records CPU, memory, disk, network and process load every few seconds so the evidence exists when something goes wrong. Read only.",
@@ -730,6 +733,12 @@ func (m *Manager) ApplyConfig(cfg Config) (res ApplyResult, err error) {
 			return
 		}
 		undo.run()
+		if m.SQL != nil {
+			// The undo may have made the copy again; the restored settings are what it is secured with.
+			if restored, lerr := LoadConfig(installed); lerr == nil {
+				_ = m.SQL.ResecureLastKnownGood(installed, restored)
+			}
+		}
 		if !restartTried {
 			return
 		}
@@ -799,10 +808,10 @@ func (m *Manager) ApplyConfig(cfg Config) (res ApplyResult, err error) {
 	if err = SaveConfig(installed, cfg, true); err != nil {
 		return res, applySaveError(err)
 	}
-	_ = WriteLastKnownGood(installed, cfg) // best effort: validated settings kept as the last-known-good copy
+	replaceLastKnownGood(installed, cfg) // best effort: validated settings kept as the last-known-good copy
 	// BL-139: the save replaced the file through a rename, so it lost the owner
 	// and DACL install-sql gave it, and with them the SQL service's read entry.
-	// Put them back. A failure does not undo the save: the recorder works on the
+	// Put them back, on the last-known-good copy too (BL-1104). A failure does not undo the save: the recorder works on the
 	// new settings, and only the SQL service waits for install-sql.
 	if m.SQL != nil {
 		if rerr := m.SQL.ResecureSettings(installed); rerr != nil {

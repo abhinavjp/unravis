@@ -38,6 +38,9 @@ func fixedStatementQueryError(ctx context.Context, text string, err error) error
 		// not tested.
 		return &Error{CodeNotSupported, "Deadlock event timestamps are not supported on this SQL Server version."}
 	}
+	if queryStoreStatement(text) && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
+		return &Error{CodeNotSupported, "Query Store is not supported on this SQL Server version."}
+	}
 	return fixedQueryError(ctx, err)
 }
 
@@ -174,6 +177,9 @@ var reasonByCode = map[string]string{
 	CodeWriteFailed:     ReasonOther,
 	CodeNotSupported:    ReasonOther,
 	CodeTrustNotThisPC:  ReasonOther, // a refused request (the skip is for this PC only), not a failed connection
+	// SWP-1129-3: an impostor on the port is "SQL Server could not be reached" to the person (it will be retried), not a login
+	// problem: nothing was sent to it.
+	CodeListenerNotTrusted: ReasonConnect,
 }
 
 // ReasonOf turns any failure into one reason word. connectPhase is true only

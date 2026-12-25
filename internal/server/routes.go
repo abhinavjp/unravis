@@ -178,6 +178,8 @@ var routes = []route{
 	}},
 	{pattern: "/api/connections/remember", match: exactPath("/api/connections/remember"), methods: post((*handler).rememberConnection)},
 	{pattern: "/api/connections/test", match: exactPath("/api/connections/test"), methods: post((*handler).testConnection)},
+	{pattern: "/api/mongo-versions", match: exactPath("/api/mongo-versions"), methods: get((*handler).mongoVersionsList)},
+	{pattern: "/api/mongo-versions/accept", match: exactPath("/api/mongo-versions/accept"), methods: post((*handler).mongoVersionsAccept)},
 	{pattern: "/api/probe/reachable", match: exactPath("/api/probe/reachable"), methods: post((*handler).probeReachable)},
 	{pattern: "/api/master-key/status", match: exactPath("/api/master-key/status"), methods: get((*handler).masterKeyReply)},
 	{pattern: "/api/master-key/setup", match: exactPath("/api/master-key/setup"), methods: post((*handler).masterKeySetup)},

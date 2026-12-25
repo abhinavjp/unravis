@@ -210,8 +210,8 @@ for (const size of SIZES) {
       expect(off.sent).toContain('sqlSetup');
     });
 
-    // Prototype sqlForm (blackbox-status-charts-PROTOTYPE.html, chk('f-trust', ...)): the tick is always drawn in More settings, off at the start.
-    // The request carries it only while the server is this PC (trustOf, held by blackbox.status.trustpc.test.cjs), and the server refuses it otherwise (BL-AUD-066).
+    // Prototype sqlForm (blackbox-status-charts-PROTOTYPE.html, chk('f-trust', ...)): the tick is drawn in More settings, off at the start. HOTFIX-TRUST (BL-1208): it is drawn while the
+    // server is this PC or none is typed; for another computer a note stands in its place. The request carries it only for this PC (trustOf, held by blackbox.status.trustpc.test.cjs), and the server refuses it otherwise (BL-AUD-066).
     test(`BBC-06 SQL: the trust-certificate tick is in More settings, off at the start, and off again when the server changes to another one (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'sql', {});
       const pop = await openStatus(page, 'web-a');
@@ -229,7 +229,9 @@ for (const size of SIZES) {
       await dlg.getByLabel('Server name').fill('.');
       await trust.check();
       await dlg.getByLabel('Server name').fill('sql01');
-      await expect(trust).not.toBeChecked();
+      // HOTFIX-TRUST: for another computer there is no box (a note stands in its place) and nothing is ticked.
+      await expect(trust).toHaveCount(0);
+      await expect(dlg.locator('#f-trust-note')).toBeVisible();
       await dlg.getByLabel('Server name').fill('localhost');
       await expect(trust).not.toBeChecked();
     });

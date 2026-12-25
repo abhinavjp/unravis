@@ -22,6 +22,11 @@ func TestBBCK4NChosenChecksSendExactlyNStatements(t *testing.T) {
 	if len(idOf) != len(kinds) {
 		t.Fatalf("built %d of %d extras", len(idOf), len(kinds))
 	}
+	// This test counts what is sent, not how fast: on a busy PC 19 statements and their writes pass the 5 s tick budget.
+	old := tickBudget
+	tickBudget = time.Minute
+	t.Cleanup(func() { tickBudget = old })
+
 	const base = 3 // two ceiling statements plus the one Standard sampler of this fixture
 
 	sent := func(chosen []string) []string {

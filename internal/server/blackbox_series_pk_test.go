@@ -75,3 +75,16 @@ func TestPKCountersReachTheSeries(t *testing.T) {
 		}
 	}
 }
+
+func TestSeriesUnitOfACounterInMegabytesIsNotBytes(t *testing.T) {
+	for key, want := range map[string]string{
+		`extraCounters.values.\Memory\Available MBytes`: "count",
+		`extraCounters.values.\Memory\Available KBytes`: "count",
+		`extraCounters.values.\Memory\Available Bytes`:  "bytes",
+		"sqlHost.PAYROLL.logUsedBytes":                  "bytes",
+	} {
+		if got := bbSeriesUnit(key); got != want {
+			t.Errorf("unit of %s = %q, want %q", key, got, want)
+		}
+	}
+}

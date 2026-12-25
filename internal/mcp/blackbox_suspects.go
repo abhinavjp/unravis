@@ -34,6 +34,14 @@ type BlackboxSuspect struct {
 	Collections       []string                  `json:"collections"`
 }
 
+// BlackboxSuspectLink says two named suspects were both seen in one minute of the incident window. Timing only, never a proven cause.
+type BlackboxSuspectLink struct {
+	A      string    `json:"a"`
+	B      string    `json:"b"`
+	Minute time.Time `json:"minute"`
+	Say    string    `json:"say"`
+}
+
 type bbSuspectsBody struct {
 	Start        time.Time  `json:"start"`
 	End          time.Time  `json:"end"`
@@ -54,8 +62,10 @@ type bbSuspectsIn struct {
 		Dropped []json.RawMessage `json:"dropped"`
 		Missing []json.RawMessage `json:"missing"`
 	} `json:"read"`
-	Onset    *time.Time        `json:"onset"`
-	Suspects []BlackboxSuspect `json:"suspects"`
+	Onset    *time.Time            `json:"onset"`
+	Suspects []BlackboxSuspect     `json:"suspects"`
+	Links    []BlackboxSuspectLink `json:"links"`
+	RuledOut []string              `json:"ruledOut"`
 }
 
 func (b *Bridge) blackboxSuspects(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -102,7 +112,17 @@ func (b *Bridge) blackboxSuspects(ctx context.Context, raw json.RawMessage) (any
 		}
 		s.Collections = append([]string{}, capSlice(s.Collections, bbSuspectsMaxEvidence)...)
 	}
+	links := append([]BlackboxSuspectLink{}, capSlice(in.Links, bbSuspectsMax)...)
+	for i := range links {
+		l := &links[i]
+		l.A, l.B, l.Minute, l.Say = cleanText(l.A), cleanText(l.B), l.Minute.UTC(), cleanText(l.Say)
+	}
+	ruledOut := []string{}
+	for _, id := range capSlice(in.RuledOut, bbSuspectsMax) {
+		ruledOut = append(ruledOut, cleanText(id))
+	}
 	res := map[string]any{
+		"links": links, "ruledOut": ruledOut,
 		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "compareStart": in.CompareStart.UTC(), "compareEnd": in.CompareEnd.UTC(), "timeZone": "UTC",
 		"onset": utcPtr(in.Onset), "suspects": out, "state": bbCleanState(in.State),
 		"read": BlackboxRead{Files: in.Read.Files, Samples: in.Read.Samples, Torn: in.Read.Torn, DroppedCount: len(in.Read.Dropped), MissingCount: len(in.Read.Missing)},

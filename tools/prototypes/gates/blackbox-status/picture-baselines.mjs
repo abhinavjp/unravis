@@ -4,7 +4,10 @@ import { pictureLimit } from '../../gate/region.mjs';
 // To re-measure, see "picture-check" in docs/prototypes/PIPELINE.md.
 export const pictureBaselines = [
   // Measured on 2026-12-06 over 206 known-good states: max 5 changed blocks (histogram 0:14 2:86 3:2 4:88 5:16).
-  ['recorder-form-recommended-process-list-iis-log-catalogue-ser', 5],
+  // The same recorder "What to record" form. BL-AUD-076 adds IIS request logs to its Recommended list, so the form's screen id now reads
+  // "...-catalogue-iis-..." where it read "...-catalogue-ser-..."; the limit follows the form, it is not raised. Windows gate run 50171217638
+  // (external2/fidelity-ci-win): 1,585 states of this form compared, max 3 changed blocks, always the clipped text line under the sticky footer.
+  ['recorder-form-recommended-process-list-iis-log-catalogue-iis', 5],
   // Measured on 2026-12-06 over 67 known-good states: max 3 changed blocks.
   ['redis', 3],
   // Measured on 2026-12-06 over 58 known-good states: max 3 changed blocks.

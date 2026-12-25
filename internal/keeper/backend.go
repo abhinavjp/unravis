@@ -43,7 +43,7 @@ type Backend struct {
 	Mongo  *history.Service
 	BB     *bbsaved.Store
 	Runner Runner
-	// HTTP reads a Blackbox by URL. nil builds one with no proxy, no redirects and BBRequestTimeout.
+	// HTTP reads a Blackbox by URL. nil builds one with no proxy and no redirects; a read ends only when nothing arrives (BL-814).
 	HTTP *http.Client
 	// Audit hosts the MongoDB audit sources opened from saved links (P14b). nil leaves the audit.* operations out.
 	Audit *AuditHost
@@ -73,11 +73,10 @@ type Backend struct {
 
 // Timeouts and limits of the keeper's operations.
 const (
-	storeTimeout     = 15 * time.Second
-	reachTimeout     = 60 * time.Second
-	runTimeout       = 150 * time.Second // same as one health run in Unravis
-	bbFileTimeout    = 5 * time.Minute
-	BBRequestTimeout = 30 * time.Second
+	storeTimeout  = 15 * time.Second
+	reachTimeout  = 60 * time.Second
+	runTimeout    = 150 * time.Second // same as one health run in Unravis
+	bbFileTimeout = 5 * time.Minute
 	// BBMaxBody bounds one Blackbox file passed through the keeper.
 	BBMaxBody = 256 << 20
 )
@@ -437,7 +436,7 @@ func (b *Backend) mongoResolve(in audit.ConnectionInput) (audit.ConnectionInput,
 	}
 	out, err := b.Mongo.Resolve(in)
 	if err != nil {
-		if errors.Is(err, history.ErrNotFound) || errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrUnavailable) {
+		if errors.Is(err, history.ErrNotFound) || errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrNewer) || errors.Is(err, history.ErrUnavailable) {
 			return audit.ConnectionInput{}, err
 		}
 		return audit.ConnectionInput{}, &WireError{Code: CodeMismatch, Message: "Saved connection no longer matches these settings. Select it again or enter the password."}
@@ -786,14 +785,14 @@ func (b *Backend) httpClient() *http.Client {
 	// after the answer, so a few checks in a row filled the Blackbox's per-address limit and
 	// the next one was refused ("Cannot reach this Blackbox").
 	b.bbOnce.Do(func() {
-		b.bbClient = &http.Client{Transport: blackbox.NewSharedTransport(), Timeout: BBRequestTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		b.bbClient = &http.Client{Transport: blackbox.NewSharedTransport(), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	})
 	return b.bbClient
 }
 
 // bbReadFailure is a transport failure reading a Blackbox, worded without the address or the request (which holds the key).
 func bbReadFailure(err error) *WireError {
-	timeout := errors.Is(err, context.DeadlineExceeded)
+	timeout := errors.Is(err, context.DeadlineExceeded) || errors.Is(err, blackbox.ErrStalled)
 	var ne net.Error
 	if errors.As(err, &ne) && ne.Timeout() {
 		timeout = true
@@ -832,7 +831,7 @@ func (b *Backend) bbHTTP(ctx context.Context, c *Call) (any, error) {
 	}
 	req.Header.Set(blackbox.KeyHeader, key)
 	req.Header.Set("Accept", "application/json, application/x-ndjson")
-	resp, err := b.httpClient().Do(req)
+	resp, err := blackbox.DoGuarded(b.httpClient(), req) //nolint:bodyclose // closed below on a refused answer, else by the stream that copies it
 	if err != nil {
 		return nil, bbReadFailure(err)
 	}
@@ -896,6 +895,8 @@ func classify(err error) *WireError {
 		return &WireError{Code: CodeDuplicate, Message: bbsaved.ErrDuplicate.Error()}
 	case errors.Is(err, sqlconn.ErrInvalid), errors.Is(err, redisconn.ErrInvalid), errors.Is(err, bbsaved.ErrInvalid), errors.Is(err, audit.ErrInvalidInput):
 		return &WireError{Code: CodeInvalid, Message: "The details are not valid."}
+	case errors.Is(err, history.ErrNewer):
+		return &WireError{Code: CodeNewer, Message: "The saved connections file was written by a newer Unravis. It was left as it is."}
 	case errors.Is(err, sqlconn.ErrCorrupt), errors.Is(err, redisconn.ErrCorrupt), errors.Is(err, history.ErrCorrupt), errors.Is(err, bbsaved.ErrCorrupt):
 		return &WireError{Code: CodeCorrupt, Message: "The key keeper's saved file could not be read. It was left as it is."}
 	case errors.Is(err, history.ErrNotDamaged):

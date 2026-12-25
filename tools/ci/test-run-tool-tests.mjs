@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { parseList, root, runTests } from './run-tool-tests.mjs'
+import { failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
 import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
@@ -80,7 +80,15 @@ for (const entry of entries) assert.equal(blocks.filter(b => b.split('\n').inclu
 
 // prepush step 4 builds its list from the manifest: weights and serial markers are kept, unknown commands run as they are, duplicates once
 assert.equal(buildList(['tools/a.mjs', 'tools/b.mjs', 'tools/a.mjs'], ['node --test t.mjs', 'node tools/b.mjs'], '@12 serial node tools/a.mjs\n# c\n@7 node tools/c.mjs\n'),
-  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n')
+  '@12 serial node tools/a.mjs\nnode tools/b.mjs\nnode --test t.mjs\n@7 node tools/c.mjs\n')
+// "node X" and "node --test X" are the same tests; a command with more words is its own.
+assert.equal(buildList(['tools/a.mjs'], [], '@4 serial node --test tools/a.mjs\nnode tools/a.mjs --check\n'), '@4 serial node tools/a.mjs\nnode tools/a.mjs --check\n')
+{ // The gate's list leaves out nothing that GitHub's list has (BL-1319).
+  const manifest = fs.readFileSync('tools/ci/tool-tests.txt', 'utf8')
+  const plain = text => parseList(text).map(e => e.command.replace('node --test ', 'node '))
+  const built = new Set(plain(buildList(['tools/ci/test-impact.mjs'], [], manifest)))
+  assert.deepEqual(plain(manifest).filter(c => !built.has(c)), [])
+}
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tool-tests-'))
 try {
@@ -123,7 +131,7 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('a', 0, retryTrace)}\n@20 ${command('b', 7, retryTrace)}\n@30 ${command('c', 0, retryTrace)}\nserial ${command('solo', 0, retryTrace)}\n${command('last', 0, retryTrace)}\n`)
   const retryFailure = run(['--jobs', '2'], { ...defaultEnv, LOCAL_CI_RUNNER: 'true' })
   const retryEvents = fs.readFileSync(retryTrace, 'utf8').trim().split('\n').map(JSON.parse)
-  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 2)
+  assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === 'b').length, 3) // first try and two retries
   for (const id of ['a', 'c', 'solo', 'last']) assert.equal(retryEvents.filter(e => e[0] === 'start' && e[1] === id).length, 1)
   assert.equal(retryFailure.status, 1)
   assert.match(retryFailure.stdout, /tool tests: 4 ok, 1 failed/)
@@ -158,6 +166,14 @@ process.exitCode = Number(code);
   assert.match(quiet.stdout, /begin-loud\r?\nend-loud/)
   assert.match(quiet.stdout, /tool tests: 1 ok, 1 failed/)
   assert.match(quiet.stdout, /slowest: /)
+  // --quiet also says why each command failed, after the list: its last run, not the first output that happens to be there
+  const why = quiet.stdout.slice(quiet.stdout.indexOf('Failed commands:'))
+  assert.match(why, /Why .*loud.* failed \(its last run\):\r?\n {2}begin-loud\r?\n {2}end-loud/)
+  const tap = ['TAP version 13', '# Subtest: outer', '    # Subtest: fine', '    ok 1 - fine', '      ---', '      duration_ms: 1', '      ...',
+    '    # Subtest: broken', '    not ok 2 - broken', '      ---', "      error: 'took too long'", '      ...', '    ok 3 - later', '    1..3',
+    'not ok 1 - outer', '  ---', "  error: '1 subtest failed'", '  ...', '# fail 1']
+  assert.deepEqual(failureLines(tap.join('\r\n')), ['    not ok 2 - broken', '      ---', "      error: 'took too long'"])
+  assert.deepEqual(failureLines('a\nb\nc\n', 2), ['b', 'c'])
   // --retry-failed is the flag form of LOCAL_CI_RUNNER, so prepush need not put that variable into every child's environment
   fs.writeFileSync(list, `node ${quote(flaky.replaceAll('\\', '/'))} ${quote(marker.replaceAll('\\', '/'))}\n`)
   fs.rmSync(marker, { force: true })
@@ -165,6 +181,24 @@ process.exitCode = Number(code);
   fs.writeFileSync(list, `${command('polite')}\n`)
   assert.equal(run(['--jobs', '2', '--nice']).status, 0) // priority is best effort, never a failure
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--jobs', n]).status, 1)
+  // --limit: a command that hangs, with a child of its own holding the output open, is stopped and named; the others still run.
+  const hang = path.join(dir, 'hang.mjs')
+  const hangChild = path.join(dir, 'hang-child.txt')
+  fs.writeFileSync(hang, `import { spawn } from 'node:child_process'; import { writeFileSync } from 'node:fs'; const c = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'inherit' }); writeFileSync(${JSON.stringify(hangChild)}, String(c.pid)); console.log('hang-began'); setTimeout(() => {}, 60000)`)
+  fs.writeFileSync(list, `node ${quote(hang.replaceAll('\\', '/'))}\n${command('beside')}\n`)
+  const hangStart = Date.now()
+  const hung = run(['--jobs', '1', '--limit', '5'], { ...process.env, LOCAL_CI_RUNNER: 'false' })
+  assert.equal(hung.status, 1, hung.stdout)
+  assert.ok(Date.now() - hangStart < 40_000, 'a hung command must not be waited for')
+  assert.match(hung.stdout, /\[FAILED\] .*hang\.mjs/)
+  assert.match(hung.stdout, /hang-began[\s\S]*stopped after 5 s/)
+  assert.match(hung.stdout, /tool tests: 1 ok, 1 failed/)
+  const childPid = Number(fs.readFileSync(hangChild, 'utf8'))
+  assert.ok(childPid > 0)
+  const childAlive = () => { try { process.kill(childPid, 0); return true } catch { return false } }
+  for (let i = 0; i < 50 && childAlive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
+  assert.equal(childAlive(), false, 'the child of a stopped command is stopped too')
+  for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--limit', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
 } finally {

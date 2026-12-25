@@ -1,4 +1,4 @@
-// Self-test of check-blackbox-expectations.mjs: every rule is killed by a mutant world (no files, no network, no git).
+// BL-1171. Self-test of check-blackbox-expectations.mjs: every rule is killed by a mutant world (no files, no network, no git).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

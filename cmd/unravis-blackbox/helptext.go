@@ -65,8 +65,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
 	"sql-fetch-cert": `  sql-fetch-cert  Read-only, this PC only, administrator only: read the public
               certificate the local SQL Server presents and save it as
               server.der in the SQL data folder. Prints its SHA-256, subject
-              and expiry. No login, no password, no setting changed. Then pin
-              it with: config set probe.serverCertificate fetched`,
+              and expiry. No login, no password, no setting changed. Sends
+              nothing to a program on the port that is not a Windows service
+              or run under a service account (fetch-not-trusted). Then pin it with:
+              config set probe.serverCertificate fetched`,
 	"set-sql-login": `  set-sql-login   Save one SQL login (or a server on another machine) sealed
               inside the locked SQL folder. Reads {"server","user","password",
               "trustServerCertificate"} from --login-stdin, or from
@@ -101,7 +103,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
                   only the CA file given with --redis-ca-file. insecure = TLS but
                   the certificate is NOT checked (use only on a network you trust).
               --redis-ca-file (-c) <path>  full path of the CA certificate (ca.pem) for
-                  custom; never the server's key file
+                  custom; never the server's key file. It must be an ordinary
+                  file on a local disk of this machine (not on a network drive,
+                  not itself a link, not a OneDrive online-only file): copy it
+                  to a local folder such as C:\certs
               --redis-server-name (-n) <name>  required with system and custom: the name on
                   Redis's certificate (not localhost). Without --redis-address
                   the connection is to this machine (127.0.0.1)
@@ -160,7 +165,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
                   checked: use only on a network you trust.
               --mongo-ca-file <path>  full path of the CA certificate file (PEM),
                   only with --mongo-tls custom; read by this command (an
-                  administrator action) and kept in the sealed login
+                  administrator action) and kept in the sealed login. It must
+                  be an ordinary file on a local disk of this machine (not on a
+                  network drive, not itself a link, not a OneDrive online-only
+                  file): copy it to a local folder such as C:\certs
               Short names for typing by hand: -a is --mongo-address, -t is --mongo-tls,
               -c is --mongo-ca-file. Example from the console:
               set-mongo-credentials -a uk-01-mongo.example.co.uk:27017 -t custom -c C:\certs\ca.pem`,
@@ -178,11 +186,15 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               saved). A running SQL service is restarted so it takes effect.
               SQL settings: sql.profile <standard|everything|deep> (how many
               SQL checks run), sql.extras <add|remove> <check-id> (one more
-              check) and sql.queryText <on|off> (keep statement text; only
-              with the deep profile).
+              check), sql.queryText <on|off> (keep statement text; only
+              with the deep profile) and sql.queryStore <on|off> (read the
+              heaviest plans of each database's Query Store: numbers only,
+              no text and no database name. The recorder's login needs a
+              user in each database it should read).
               Examples: config set sql.profile everything
                         config set sql.extras add locks
                         config set sql.queryText on
+                        config set sql.queryStore on
               History size: keep.days <1-365> (days kept; 30 on a Live host)
               and keep.maxGB <0.1-10000> (size cap in GB). The size cap wins
               if it fills first. Examples: config set keep.days 30

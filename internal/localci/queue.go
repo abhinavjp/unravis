@@ -73,7 +73,12 @@ type Request struct {
 	ClaimedBy  string    `json:"claimedBy,omitempty"`
 	ClaimedAt  time.Time `json:"claimedAt,omitempty"`
 	FinishedAt time.Time `json:"finishedAt,omitempty"`
-	Attempts   int       `json:"attempts,omitempty"`
+	// Turn orders requests of the same priority by how urgent their work is (urgency.go): lower first. Worked out
+	// on every read of the queue, never stored.
+	Turn int `json:"-"`
+	// AlreadyFirst says MoveToTop changed nothing because the request was already first in line. Never stored.
+	AlreadyFirst bool `json:"-"`
+	Attempts     int  `json:"attempts,omitempty"`
 	// Labels the claiming agent must all have; empty means any agent.
 	Labels []string `json:"labels,omitempty"`
 	// RunID and Conclusion are filled when the run ended.
@@ -313,6 +318,9 @@ func (q *Queue) folderOfWith(folder string, seen map[string]bool) ([]Request, er
 		}
 		out = append(out, r)
 	}
+	if folder == StateQueued {
+		q.setTurns(out)
+	}
 	return out, nil
 }
 
@@ -359,6 +367,9 @@ func sortClaimOrder(rs []Request) {
 		if a.Priority != b.Priority {
 			return a.Priority < b.Priority
 		}
+		if a.Turn != b.Turn {
+			return a.Turn < b.Turn
+		}
 		if !a.EnqueuedAt.Equal(b.EnqueuedAt) {
 			return a.EnqueuedAt.Before(b.EnqueuedAt)
 		}
@@ -373,23 +384,43 @@ func (q *Queue) Get(id string) (Request, error) {
 	}
 	// A request moves queued -> running -> done and is written in its new folder before it is removed from the old
 	// one. Looking in the same order therefore never misses one that moves while we look; a second pass covers a
-	// request that was put back (running -> queued) in the meantime.
-	for pass := 0; pass < 2; pass++ {
-		for _, f := range []string{"queued", "running", "done"} {
-			r, err := q.read(q.path(f, id))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
+	// request that was put back (running -> queued) in the meantime. On Windows a file that is being rewritten can be
+	// gone until the rename succeeds: while a temp file shows that, look again.
+	deadline := time.Now().Add(replaceTime)
+	for last := false; ; {
+		for pass := 0; pass < 2; pass++ {
+			for _, f := range []string{"queued", "running", "done"} {
+				r, err := q.read(q.path(f, id))
+				if errors.Is(err, fs.ErrNotExist) {
+					continue
+				}
+				if err != nil {
+					return Request{}, err
+				}
+				if f != "done" {
+					r.State = f
+				}
+				return r, nil
 			}
-			if err != nil {
-				return Request{}, err
-			}
-			if f != "done" {
-				r.State = f
-			}
-			return r, nil
+		}
+		if last {
+			return Request{}, fmt.Errorf("%w: %s", ErrNoRequest, id)
+		}
+		// The rename may have ended since the passes above, so a "no" is followed by one more look.
+		if last = time.Now().After(deadline) || !q.rewriting(id); !last {
+			time.Sleep(5 * time.Millisecond)
 		}
 	}
-	return Request{}, fmt.Errorf("%w: %s", ErrNoRequest, id)
+}
+
+// rewriting says whether writeAtomic is replacing the file of the request in one of the folders.
+func (q *Queue) rewriting(id string) bool {
+	for _, f := range []string{"queued", "running", "done"} {
+		if replaceInFlight(q.path(f, id)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Enqueue adds a request. The second result is false when an identical request (same key and head commit) is
@@ -649,7 +680,7 @@ func (q *Queue) cancelNoteOf(id string) (cancelNote, bool) {
 }
 
 // Claim hands the next request to an agent, or nil when there is nothing it may take. Order is priority, then
-// first in first out. A request with labels only goes to an agent that has all of them, and only to an agent
+// how urgent the work is (urgency.go), then first in first out. A request with labels only goes to an agent that has all of them, and only to an agent
 // the machine policy of its project allows (policy.json beside the queue folder; deny wins, and a policy that
 // cannot be read lets the agent take nothing). Two claimers never get the same request: the rename of its file
 // from queued/ to running/ succeeds for one of them only.
@@ -912,7 +943,8 @@ func (q *Queue) MoveToTop(id string) (Request, error) {
 		}
 	}
 	if !any || r.Priority < first {
-		return r, nil // alone, or already ahead of every other request
+		r.AlreadyFirst = true // alone, or already ahead of every other request
+		return r, nil
 	}
 	r.Priority = first - 1
 	if err := writeAtomic(q.path("queued", id), r); err != nil {

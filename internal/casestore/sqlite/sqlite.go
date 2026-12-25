@@ -645,7 +645,7 @@ func initConn(c *sqlite3.Conn, hexKey string, maxPages int64) error {
 			return err
 		}
 	}
-	return nil
+	return casestore.ArmPageChecksums(c)
 }
 
 // mapOpenErr turns a driver error into one of this package's errors. A wrong key

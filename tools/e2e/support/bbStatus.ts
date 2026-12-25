@@ -63,7 +63,7 @@ export async function stubWorld(page: Page, kind: Kind, answer: Record<string, u
   }
   await page.route('**/api/sql-connections', async (route) => {
     if (route.request().method() === 'POST') { world.sent.push('saveSql'); return route.fulfill(ok({ id: 'e2e-sql-1', label: 'db1', server: 'db1', host: 'db1', port: 1433, auth: 'sql', username: 'reader', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true, savedAt: '2026-11-27T09:00:00Z' })); }
-    return route.fulfill(ok([{ id: 'e2e-sql-0', label: 'Saved db', server: 'saved-db', host: 'saved-db', port: 1433, auth: 'sql', username: 'saved_ro', database: '', encrypt: 'optional', trustServerCertificate: true, hasPassword: true, savedAt: '2026-11-27T09:00:00Z' }]));
+    return route.fulfill(ok([{ id: 'e2e-sql-0', label: 'Saved db', server: 'saved-db', host: 'saved-db', port: 1433, auth: 'sql', username: 'saved_ro', database: '', encrypt: 'optional', trustServerCertificate: false, hasPassword: true, savedAt: '2026-11-27T09:00:00Z' }]));
   });
   await page.route('**/api/connections/test', (route) => route.fulfill(ok({ ok: true, version: '7.0', databases: [] })));
   await page.route('**/api/sql-connections/test', async (route) => { world.sent.push('testSql'); await route.fulfill(ok({ ok: true, version: '16', edition: 'Standard', databases: [] })); });

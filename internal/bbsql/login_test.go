@@ -263,3 +263,26 @@ func TestIPv6LiteralGetsAPort(t *testing.T) {
 		t.Fatalf("%+v %v", mc, err)
 	}
 }
+
+// HOTFIX-TRUST (BL-1208): a login saved with the certificate skip, whose server this service no longer sees as this PC when it starts (a name that
+// does not resolve under the service's account, an address that is no longer its own), is told as that and not as "could not be read, save it again".
+func TestLoadLoginTrustNoLongerThisPCSaysSo(t *testing.T) {
+	dir := t.TempDir()
+	fakeThisPC(t, "192.168.4.2")
+	s := StoredLogin{Server: "192.168.4.2", Login: Login{User: tLoginName, Password: tLoginText}, TrustServerCertificate: true}
+	if err := SaveLogin(dir, s, xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, found, err := LoadLogin(dir, xorSealer{}); err != nil || !found {
+		t.Fatalf("while the address is this PC's: %v %v", found, err)
+	}
+	fakeThisPC(t) // the service no longer sees it as its own
+	_, found, err := LoadLogin(dir, xorSealer{})
+	var e *Error
+	if !found || !errors.As(err, &e) || e.Code != CodeTrustNotThisPC {
+		t.Fatalf("got found=%v err=%v, want %s", found, err, CodeTrustNotThisPC)
+	}
+	if bytes.Contains([]byte(err.Error()), []byte(tLoginText)) {
+		t.Fatal("the password is in the error")
+	}
+}

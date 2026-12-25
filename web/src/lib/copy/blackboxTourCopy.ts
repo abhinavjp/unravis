@@ -51,7 +51,7 @@ export const TOUR_TEXT = {
   next: 'Next',
   done: 'Done',
   skip: 'Skip tour',
-  skipHint: 'Skip the tour. Press Esc to close it now and see it again next time.'
+  skipHint: 'Press Esc to close and see the tour later'
 } as const;
 
 /** What to say when Redis or MongoDB runs on another server: the person types the password on that server, never here. */

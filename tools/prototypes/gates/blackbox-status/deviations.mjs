@@ -8,6 +8,14 @@
 const lastStep = (state) => state.path?.at?.(-1)?.name;
 const size = (...names) => '^"(' + names.join('|') + ')\\[\\d+\\] size: \\d+x\\d+"$';
 
+// HOTFIX-TRUST (BL-1208): the SQL form draws "Trust server certificate (this PC only)" only while the typed server is this PC; for another computer a note stands in its place.
+// The typed server cannot be read from a captured state, so the screens where the form is on another computer are named by how the path got there: a server typed into
+// Server name (the gate types db1 or nosuch), the "No access" card (its form opens on the denied server, sql01), or a saved connection of another computer picked by name.
+const sqlFormScreen = (state) => String(state.screenId).startsWith('sql-server-form-use-a-saved-connection');
+const sqlOnAnotherComputer = (state) => sqlFormScreen(state) && (state.path ?? []).some((step) => step?.action === 'fill' && step?.name === 'Server name'
+  || /^SQL Server No access/.test(step?.name ?? '') || /^(Orders reporting|Billing server) \(example\)/.test(step?.name ?? ''));
+const trustBoxNote = String.raw`Trust server certificate works only for SQL Server on this PC\. For this server, its certificate must be trusted by this PC: install the server.s certificate \(or the authority that issued it\) on this PC, then press Test only\.`;
+
 export const deviations = [
   {
     id: 'DEV-1', approved: true,
@@ -127,12 +135,60 @@ export const deviations = [
     pattern: /^"(div\.detail-wrap|div\.fields|div\.fld|span\.hint)\[0\] size: \d+x\d+"$/
   },
   {
+    id: 'DEV-26', approved: true,
+    note: 'The "Trust server certificate (this PC only)" box is drawn by the prototype for every server. The built form draws it only while the typed server is this PC (BBC-06: skipping the certificate check is for this PC only); for another computer a note stands in its place ("Trust server certificate works only for SQL Server on this PC. For this server, its certificate must be trusted by this PC: install the server\u2019s certificate (or the authority that issued it) on this PC, then press Test only."). Reason: the box was drawn and could be ticked for another computer, the tick was never sent, and the failure then told the person to tick it (BL-1208, found live by the owner). Only the box, its hint line and the note are covered, only on the SQL Server form, and only where the typed server is another computer. The exact visual (box hidden, note shown) is Claude\u2019s design under the owner\u2019s hotfix brief of 18 Dec 2026 11:20 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcVPnpvggKwBoG7LxvBqFfPY: never tell a person to do what they already did; make insecure configuration impossible by accident). Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72): "Approve the hidden box for this hotfix under the existing local-only certificate policy. Approval is limited to DEV-26, DEV-26b and LIM-4 as described." Not the final certificate UX. Covered by tools/e2e/specs/blackbox-status-trust-hotfix.spec.ts and web/tests/blackbox.status.advice.test.cjs.',
+    scope: sqlOnAnotherComputer,
+    kinds: ['controls in order', 'form fields', 'visible text lines', 'classed elements only in the prototype'],
+    pattern: new RegExp('^(' + [
+      String.raw`\{"role":"checkbox","name":"Trust server certificate \(this PC only\)","disabled":false,"expanded":null,"checked":(true|false),"selected":null\}`,
+      String.raw`\{"label":"Trust server certificate \(this PC only\)","type":"checkbox","required":false,"readonly":false,"placeholder":"","invalid":null\}`,
+      String.raw`"Trust server certificate \(this PC only\)"`,
+      String.raw`"Skips the certificate check\. Off unless this PC is the server\. If ticked, it is written to the audit log\."`,
+      '"' + trustBoxNote + '"',
+      String.raw`"input#f-trust\[0\]"`
+    ].join('|') + ')$')
+  },
+  {
+    id: 'DEV-26b', approved: true,
+    note: 'What DEV-26 pushes around, only in a state where DEV-26 already covers a difference: with one field fewer (and the note line in its place) the numbered elements after it shift (the field, hint and Show password boxes at those places), and the detail box, the field list, the More settings fold and its inner box are shorter or taller by the box and the note. Only those sizes, the numbering of the field, hint and Show password elements, and the note as a classed element. The picture of those states differs for the same reason. Awaits the owner\u2019s confirmation with DEV-26. Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72), limited to DEV-26, DEV-26b and LIM-4; not the final certificate UX.',
+    after: ['DEV-26'],
+    scope: sqlOnAnotherComputer,
+    kinds: ['element styles', 'classed elements only in the prototype', 'classed elements only in the built screen', 'picture'],
+    pattern: new RegExp('^(' + [
+      String.raw`"(div\.detail-wrap|div\.fields|details\.fold\.more-set|div\.more-in|div\.fld|label\.showpw|span\.hint|p\.hint)\[\d+\] (size: \d+x\d+|textAlign: (start|left))"`,
+      String.raw`"(div\.fld|label\.showpw|span\.hint|p\.hint)\[\d+\]"`,
+      String.raw`\[null,null\]`
+    ].join('|') + ')$')
+  },
+  {
     id: 'DEV-25', approved: true,
     note: 'The Coverage window itself. The prototype draws a stand-in (a yellow "PROTOTYPE: the Coverage screen opens here." banner); the app opens the real Coverage screen (PR 1167, its own prototype approved on 8 Dec 2026, #814). What is compared is the door: the Coverage button in the status headline and in the head of the charts window (name, order, size) and the screen behind the window. The Coverage window is not compared; its own behaviour is covered by the bb-coverage and bb-coverage-case specs. Approved by the owner on 17 Dec 2026 08:14 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAc7ayETLHTU6fxk9m3UN4z9H): the approval covers "The Coverage button in the status banner and in the charts head" and excludes "The Coverage screen itself (approved 8 Dec, #814)" and "The Coverage and chart contents in this file (stand-ins)".',
     scope: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
     kinds: ['failed requests', 'picture', 'headings in order', 'controls in order', 'visible text lines', 'element styles', 'details and summaries', 'form fields'],
     everything: (state) => (state.path ?? []).some((step) => step?.name === 'Coverage'),
     pattern: /^$/
+  },
+  {
+    id: 'DEV-27', approved: true,
+    note: 'The Server details window itself (BL-1325). The prototype draws a stand-in; the app opens the real screen, which the owner approved on its own (cmsg_01VVUHoHEyyvssnDwyqE3iAc3xjCVwh7NCryzRNNTRjsNx) and which has its own tests (tools/e2e/specs/bb-server-details.spec.ts). The owner chose "Check it separately, like Coverage" on 24 Dec 2026 17:00 UTC (decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcH7t9wa9eUHt3gw75STbFea). What is compared is the door: the "Server details" button in the status headline and the screen behind the window.',
+    scope: (state) => (state.path ?? []).some((step) => step?.name === 'Server details'),
+    kinds: ['failed requests', 'picture', 'headings in order', 'controls in order', 'visible text lines', 'element styles', 'details and summaries', 'form fields'],
+    everything: (state) => (state.path ?? []).some((step) => step?.name === 'Server details'),
+    pattern: /^$/
+  },
+  {
+    id: 'DEV-28', approved: true,
+    note: 'The size knock-on of the approved "Server details" button (BL-1325) in the overview headline of this PC. At 1440 px the button row is wider, so the headline text wraps (headline 84 to 100 px tall); at 390 px the button stacks, so the headline is 52 px taller. Approved by the owner on decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcH7t9wa9eUHt3gw75STbFea, whose message said it covers the small size changes. Exact measured sizes only.',
+    scope: (state) => state.fixture?.who === 'pc' && state.screenId === 'overview' && String(state.viewport) === '1440',
+    kinds: ['element styles'],
+    pattern: /^"(div\.headline\.warn\[0\] size: 938x(84|100)|div\.hl-txt\[0\] size: (478x47|356x66)|h3#hl\[0\] size: (478|356)x25|p\.ok-line\[0\] size: (478x20|356x39)|div\.hl-act\[0\] size: (349|471)x40)"$/
+  },
+  {
+    id: 'DEV-28b', approved: true,
+    note: 'DEV-28 on a phone (390 px).',
+    scope: (state) => state.fixture?.who === 'pc' && state.screenId === 'overview' && String(state.viewport) === '390',
+    kinds: ['element styles'],
+    pattern: /^"(div\.headline\.warn\[0\] size: 358x(271|323|290|342)|div\.hl-act\[0\] size: 311x(176|228))"$/
   },
   {
     id: 'LIM-2', approved: true, limit: true,
@@ -143,5 +199,10 @@ export const deviations = [
     id: 'LIM-3', approved: true, limit: true,
     note: 'NOT EXERCISED: "service not running" followed by a changed answer. (1) "Fixed": the test stub cannot make the recorder start between two readings. (2) "Another problem": the prototype then shows a "Run it as administrator" step with "Windows said access is denied." Unravis only re-reads the recorder after "I did it, check again"; it cannot see what PowerShell printed, so the built guide stays on "Start the Blackbox service" and says the service is still not running. Only the "same problem" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.',
     applies: (fixture) => fixture.prob === 'service' && fixture.outcome !== 'same'
+  },
+  {
+    id: 'LIM-4', approved: true, limit: true,
+    note: 'NOT EXERCISED: "tick Trust server certificate on another computer". The prototype lets a person tick the box for any server; the built form has no box for another computer (see DEV-26), so the step cannot be taken. Only the path through the "No access" card, whose form opens on the denied server (another computer), ends on that step; the same step on this PC is still compared. Covered instead by tools/e2e/specs/blackbox-status-trust-hotfix.spec.ts (another computer: no box, a note, never a tick sent; this PC: the tick is offered and sent) and web/tests/blackbox.status.advice.test.cjs (every kind and state: a failure never asks for what is already done). The exact visual is Claude\u2019s design under the owner\u2019s hotfix brief of 18 Dec 2026 11:20 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcVPnpvggKwBoG7LxvBqFfPY) and awaits the owner\u2019s confirmation. Approved by nachi on 18 Dec 2026 18:08 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCxP1dDpFvULn12GZ7boy72), limited to DEV-26, DEV-26b and LIM-4; not the final certificate UX.',
+    applies: (fixture, steps) => steps.some((step) => /^SQL Server No access/.test(step?.name ?? '')) && steps.some((step) => step?.action === 'click' && /^Trust server certificate \(this PC only\)/.test(step?.name ?? ''))
   },
 ];

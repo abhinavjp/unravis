@@ -205,7 +205,7 @@ func TestDoctorClosedReasonRegistryRules(t *testing.T) {
 			DoctorReasonMarkedForDelete, DoctorReasonStateUnreadable, DoctorReasonTimedOut,
 		},
 		CheckSQLReader: {
-			DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
+			DoctorReasonSettingsFallback, DoctorReasonNotConfigured, DoctorReasonStateUnreadable, DoctorReasonNotInstalled,
 			DoctorReasonStopped, DoctorReasonStartPending, DoctorReasonUnreadable, DoctorReasonTimedOut,
 			DoctorReasonTurnedOff, DoctorReasonDenied, DoctorReasonWaiting, DoctorReasonStatusStale,
 			DoctorReasonConnect, DoctorReasonTLS, DoctorReasonLogin, DoctorReasonTimeout,
@@ -1677,4 +1677,43 @@ func TestBL1103OSDoctorEnvRecordingFactsRunEnd(t *testing.T) {
 			t.Fatalf("LastRunReason = %q, want empty for open run", facts.LastRunReason)
 		}
 	})
+}
+
+type fakeDoctorEnvWithInstances struct {
+	*fakeDoctorEnv
+	instances []SQLInstance
+	err       error
+}
+
+func (f fakeDoctorEnvWithInstances) SQLInstances() ([]SQLInstance, error) { return f.instances, f.err }
+
+// BL-1350: a PC with the SQL recorder service installed but no SQL Server was reported "failing" (live, 25 Dec 2026).
+func TestBL1350DoctorSQLPortNeedsASQLServer(t *testing.T) {
+	now := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name      string
+		instances []SQLInstance
+		err       error
+		everOK    bool
+		want      DoctorState
+	}{
+		{"none installed", nil, nil, false, DoctorSkipped},
+		{"installed but silent", []SQLInstance{{Name: "MSSQLSERVER"}}, nil, false, DoctorFail},
+		{"list unreadable", nil, os.ErrPermission, false, DoctorFail},
+		{"worked before, now gone", nil, nil, true, DoctorFail},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := healthyFakeDoctorEnv(now)
+			env.settings.Config.Probe.Port, env.settings.Config.Probe.Instance = 0, ""
+			env.dialErr = errors.New("connection refused")
+			env.sqlStatus = SQLStatus{State: "waiting"}
+			if tc.everOK {
+				env.sqlStatus.LastOK = &now
+			}
+			c := findCheck(t, RunDoctor(fakeDoctorEnvWithInstances{env, tc.instances, tc.err}, now), CheckSQLPort)
+			if c.State != tc.want {
+				t.Fatalf("got %+v, want state %q", c, tc.want)
+			}
+		})
+	}
 }

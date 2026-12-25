@@ -1,13 +1,13 @@
 <script lang="ts">
   import { SV_TEXT as T } from '../../lib/copy/serversCopy';
-  import { etaText, formatBytes, speedText } from '../../lib/servers';
+  import { etaChipText, formatBytes, speedText } from '../../lib/servers';
   import type { ServersFlow } from '../../lib/serversFlow.svelte';
   import CopyMeter from './CopyMeter.svelte';
 
-  let { flow, rate, age }: { flow: ServersFlow; rate?: number; age: number | null } = $props();
+  let { flow, rate, age, running = false }: { flow: ServersFlow; rate?: number; age: number | null; running?: boolean } = $props();
   const totals = $derived(flow.copyTotals);
   const speed = $derived(speedText(rate));
-  const eta = $derived(etaText(totals.bytes, totals.planned, rate));
+  const eta = $derived(etaChipText(totals.bytes, totals.planned, rate, running, T.copyEstimating));
   const split = $derived(flow.freshRun || totals.reusedFiles === 0 ? ''
     : totals.copiedNowBytes === 0 ? T.copyBytesAllReused(formatBytes(totals.reusedBytes))
     : T.copyBytesSplit(formatBytes(totals.reusedBytes), formatBytes(totals.copiedNowBytes)));

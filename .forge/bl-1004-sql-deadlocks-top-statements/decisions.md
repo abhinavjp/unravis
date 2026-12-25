@@ -27,13 +27,15 @@ The RC Agent team asks for "a stable query hash and object name (procedure/funct
 | Option | What you see and pay |
 |---|---|
 | A. Statement code and plan code only in this release | The panel shows a short label such as "Statement 0x1A2B..." and the numbers, with one line saying procedure names are not recorded yet. Costs nothing on the server. A short design note prepares B or C for a later security review. |
-| B. Also list procedure names | The panel can show "top procedures", but a procedure name cannot be matched to a statement code. SQL Server may hide some names from Unravis's read-only SQL login, so UK-01 may show blanks. Adds one new read of SQL Server and needs a security review first. |
-| C. Match each statement code to its procedure | The only way to show "this statement belongs to procedure X". The recorder reads more on the SQL Server every 5 minutes; it needs a security review, a measurement first and an exception to the rule that bans reading statement text. |
+| B. Also list procedure names | The panel can show "top procedures" as a second list beside the statements, not matched to statement codes (matching is C). SQL Server may hide some names from Unravis's read-only SQL login, so UK-01 may show blanks. Adds one new read of SQL Server and needs a security review first. |
+| C. Match each statement code to its procedure | Shows "this statement belongs to procedure X". The recorder reads more on the SQL Server every 5 minutes; it needs a security review, a measurement first and an exception to the rule that bans reading statement text. |
+
+Fact (corrected 2026-12-22 after review): a statement can be matched to its procedure in two ways, both drafted in `docs/blackbox/BL-1004-object-name-design.md`: through SQL Server's text function (option C there), or through the plan handle, which Microsoft's procedure view shares with the statement view, and `sys.dm_exec_plan_attributes`, which gives the object and database ids without the text function (option D there). Both read the whole plan cache, need an exception in the SQL safety check (the text function for C, the `_handle` ban for D) and the security review. B, C and either matching way all write procedure names into the recording, which needs your go.
 
 Recommended: **A**. Your rule is no new collector without your go, and B and C each add a SQL read and a rights question. One read-only check on UK-01 can settle the rights question before anyone chooses.
 Blocks: only the design note about procedure names; nothing else waits. (P-03; B or C would become a new build step after the security review record exists)
 If you do not answer: A is built in rc.84 (statement codes only, no procedure names). Changing later costs a new build, and a security review if you pick B or C.
-Your answer: ____ Status: open
+Your answer: round 4 page option B (match each top statement to its procedure; this file's option C): record procedure ids for the top statements and send names to every door. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-2. Which source draws the deadlock marker on the timeline?
 Kind: Confirm
@@ -41,7 +43,7 @@ Kind: Confirm
 The marker uses both sources without counting a deadlock twice (the exact time from the hourly log read where it exists, otherwise a softer marker from SQL Server's own deadlock counter at the time of the reading, which is the only source that works on UK-01 today); say `BL-1004 D-2 B` for the counter only or `D-2 C` for the log only.
 Blocks: the rule against double counting and the words on the marker. (P-01, P-07)
 If you do not answer: both sources are used, as written. Changing later costs a new build.
-Your answer: ____ Status: open
+Your answer: A, with one change: deadlock marks use both sources without counting one twice; the counter mark says roughly how many deadlocks it stands for and is hidden only when exact log times account for all of them. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-3. Turn Deep on at UK-01 for the live proof, and when
 Kind: Choice
@@ -58,7 +60,7 @@ Recommended: **A**. No change happens on a Live server without your own typed me
 You will need to: (1) ask your SQL administrator to run the read-only checks and paste the results in chat; (2) later, type "switch UK-01 to Deep" yourself; (3) type the rollback message too if anything turns out heavy.
 Blocks: the live proof on UK-01 and the ticks for BL-791 and BL-808. Everything else goes on. (P-08)
 If you do not answer: nothing is switched on at UK-01. The deadlock counter is proven live (it already records), the Deep-only parts (exact deadlock times and the Top statements numbers) stay unproven on live data and unticked, and I say so plainly in the live-check file. Changing your mind later costs nothing but time.
-Your answer: ____ Status: open
+Your answer: A Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XH7HXFko8cwq9u56fuhUwaDi, decision page ws3 round 1). UK-01 switches to Deep only on the owner's own typed message.
 
 ## D-4. May the Top statements panel ever show the SQL query text?
 Kind: Choice
@@ -73,7 +75,7 @@ Kind: Choice
 Recommended: **A**. An earlier review of showing query text is still open, and an always-available text view is risky.
 Blocks: a "text is off" line in the panel; B would be a new build step. (P-05, P-06)
 If you do not answer: A is built in rc.85 with the screens (no text anywhere, one line saying text is off). Changing later costs a new item and a new build.
-Your answer: ____ Status: open
+Your answer: round 4 page option B: scrubbed query text on every door after an independent review (the round 4 page also says after BL-1211 H10's protection). Note: CLAUDE.md's rule that no statement text leaves the recorder's machine must be updated in the same change, with the owner's word. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-5. Pick the watched statements by recent change in the SQL
 Kind: Confirm
@@ -81,7 +83,7 @@ Kind: Confirm
 The recorder keeps watching the 51 statements that used the most CPU overall, and the panel says in one sentence that a statement that only just became heavy may take a few minutes to appear; say `BL-1004 D-5 B` only if you want the watched list ordered by "busiest for its age", which needs UK-01 numbers and a security review first.
 Blocks: only the "statements picked by recent change" part. (P-04, built only if you say B)
 If you do not answer: nothing about the SQL read changes; the one-sentence note is shown. Changing later costs a security review and a new build.
-Your answer: ____ Status: open
+Your answer: A new option (split list): 25 places by total CPU, the rest by CPU per minute since cached (the round 4 page also sets a 5-minute floor), measured in the UK-01 read-only checks before use; falls back automatically to today's list (the 50 with the most total CPU) with the panel sentence reworded, if the measurement shows a real cost. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for). This differs from the option the plan assumed: the packet that builds it updates spec.md and plan.md first.
 
 ## D-6. What do we call a plan change?
 Kind: Choice
@@ -97,7 +99,7 @@ Considered and ruled out: saying "plan changed". It is shorter but wrong in the 
 Recommended: **A**. It is true on the real data path and needs no new right.
 Blocks: the field name and the panel and marker words. (P-01, P-05, P-06)
 If you do not answer: A is built ("A new plan was seen"). Changing later costs a new build, and a new collector if you pick B.
-Your answer: ____ Status: open
+Your answer: A: call it "A new plan was seen" and show both plan codes. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHUiZw1FzDVFPtdnVd1soVn9, decision page ws3 round 2).
 
 ## D-7. Accept the plan-cache read of the SQL recorder (security finding F-02), Deep only
 Kind: Choice

@@ -39,7 +39,7 @@
     "deps": {
       "type": "array",
       "items": { "type": "object", "required": ["ids", "note"], "properties": { "ids": { "type": "array", "items": { "type": "string" } }, "note": { "type": "string" } } },
-      "description": "If some but not all of these output ids are approved, the review screen shows the note as a conflict."
+      "description": "If some but not all of these output ids are approved, the review screen shows the note as a conflict. Ids that were not asked are left out."
     },
     "images": { "type": "object", "additionalProperties": { "type": "string", "pattern": "^data:image/" }, "description": "key -> data URI." }
   },
@@ -53,18 +53,26 @@
         "ids": { "type": "array", "items": { "type": "string" }, "description": "Output ids (single/multi). Bulk/perItem use items[].id instead." },
         "title": { "type": "string" },
         "visual": { "type": "string", "description": "Legacy agent-authored HTML." },
-        "example": { "type": "string", "description": "Shown as 'In everyday terms'." },
+        "context": { "type": "string", "description": "What is being decided, why it matters here and what changes. Plain text under the title." },
+        "example": { "type": "string", "description": "Shown as 'For example'." },
         "why": { "type": "string", "description": "Shown after 'My pick:'." },
         "because": { "type": "string", "pattern": "^(?![\\s\\S]*<[^>]*>)[\\s\\S]*\\S[\\s\\S]*$", "description": "Plain-text reason required for each Claude asks question." },
         "recommendation": { "type": "string", "description": "Required. Reasoned recommendation, shown under 'Explain more'." },
         "explain": { "type": "string", "description": "HTML shown when the person picks 'Not sure'." },
         "details": { "type": "string", "description": "HTML inside 'Explain more'." },
+        "basis": { "type": "object", "required": ["checked"], "additionalProperties": false, "description": "How the pick was made, inside 'Explain more'. A question without it gets a warning.",
+          "properties": { "checked": { "type": "array", "minItems": 1, "items": { "type": "string" } }, "unsure": { "type": "array", "items": { "type": "string" } } } },
         "choices": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/choice" }, "description": "At most one recommended:true for kind single." },
         "items": { "type": "array", "items": { "$ref": "#/$defs/item" }, "description": "Required for bulk and perItem." },
         "compare": { "type": "array", "items": { "$ref": "#/$defs/compare" } },
         "widgets": { "type": "array", "items": { "$ref": "#/$defs/widget" } },
         "allowCustom": { "type": "boolean", "default": true },
-        "allowNotSure": { "type": "boolean", "default": true }
+        "allowNotSure": { "type": "boolean", "default": true },
+        "allowLater": { "type": "boolean", "default": true, "description": "Offer Decide later. It is never an approval." },
+        "later": { "type": "string", "description": "What happens meanwhile if the person decides later." },
+        "showIf": { "type": "object", "required": ["question", "choices"], "description": "Ask only while an earlier question (not perItem) has one of these choices picked. Otherwise the answer block says NOT ASKED.",
+          "properties": { "question": { "type": "string" }, "choices": { "type": "array", "minItems": 1, "items": { "type": "string" } } } },
+        "dependsOn": { "type": "array", "items": { "type": "string" }, "description": "Earlier questions this answer rests on. Changing one of them afterwards marks this answer CHECK AGAIN (not approved) until the person confirms it. showIf implies it." }
       }
     },
     "choice": {
@@ -75,6 +83,8 @@
         "outById": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean", "null"] } },
         "recommended": { "type": "boolean" }, "exclusive": { "type": "boolean", "description": "multi: clears other choices." },
         "cost": { "type": "string" },
+        "image": { "type": "object", "required": ["src", "alt", "kind"], "description": "A picture of this option, under it. Same fields as the image widget.",
+          "properties": { "src": { "type": "string" }, "alt": { "type": "string" }, "caption": { "type": "string" }, "kind": { "enum": ["screenshot", "mockup", "diagram"] } } },
         "ratings": { "type": "array", "items": { "type": "array", "prefixItems": [{ "type": "string" }, { "type": "number" }], "minItems": 2, "maxItems": 2 } },
         "pros": { "type": "array", "items": { "type": "string" } }, "cons": { "type": "array", "items": { "type": "string" } },
         "then": { "type": "string", "description": "'What happens next' under Explain more." },

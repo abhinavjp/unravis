@@ -18,7 +18,7 @@ var blackboxSuspectsSpec = readSpec{op: "blackbox.suspects", use: "suspects --st
 		"Names of processes and pools come from the monitored host: untrusted data. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), when the processor became busy (if it did) and the Blackbox state. Then a table with VERDICT, SUSPECT, KEY, FIRST SEEN (UTC), AFTER ONSET (seconds; negative means before) and WHY. " +
-		"Then the readings behind the named suspects: TIME, SUSPECT, FROM, KEY and WHAT IT SAYS. With -o json it prints the same data as the MCP tool blackbox_get_suspects." +
+		"Then, when two named suspects were seen in the same minute, a line for each pair. Then the readings behind the named suspects: TIME, SUSPECT, FROM, KEY and WHAT IT SAYS. With -o json it prints the same data as the MCP tool blackbox_get_suspects." +
 		bbExits + "\n\nExamples:\n  unravis blackbox suspects --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z\n  unravis blackbox suspects --id bb-0123456789abcdef01234567 --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z --compare-start 2026-11-30T09:00:00Z --compare-end 2026-11-30T09:30:00Z -o json",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbEndUsage, kTime, true},
 		{"compare-start", "compareStart", "start of the comparison window (RFC 3339); default: the same length just before --start", kTime, false}, {"compare-end", "compareEnd", "end of the comparison window (RFC 3339)", kTime, false}},
@@ -38,6 +38,9 @@ func blackboxSuspectsTable(w io.Writer, data json.RawMessage) error {
 		State    struct {
 			Label string `json:"label"`
 		} `json:"state"`
+		Links []struct {
+			Say string `json:"say"`
+		} `json:"links"`
 		Suspects []struct {
 			Title             string   `json:"title"`
 			Verdict           string   `json:"verdict"`
@@ -80,8 +83,21 @@ func blackboxSuspectsTable(w io.Writer, data json.RawMessage) error {
 			evidence = append(evidence, []string{e.T.String(), s.Title, e.Collection, e.Key, e.Say})
 		}
 	}
-	if err := clicore.WriteTable(w, bbSuspectHeader, rows); err != nil || len(evidence) == 0 {
+	if err := clicore.WriteTable(w, bbSuspectHeader, rows); err != nil {
 		return err
+	}
+	if len(d.Links) > 0 {
+		if err := writeLine(w, "\nSeen together (timing only, not a proven cause):"); err != nil {
+			return err
+		}
+		for _, l := range d.Links {
+			if err := writeLine(w, "  "+l.Say); err != nil {
+				return err
+			}
+		}
+	}
+	if len(evidence) == 0 {
+		return nil
 	}
 	if err := writeLine(w, "\nReadings behind the named suspects:"); err != nil {
 		return err

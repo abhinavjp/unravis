@@ -152,12 +152,19 @@ type Manifest struct {
 	Probe       Probe        `json:"probe"`
 	// PausedDiskLow is true while recording is paused because the drive is almost
 	// full (RV-BB-9). It is stored, not worked out from the event list: that list
-	// keeps only the newest maxEvents, so after enough later events the pause
-	// event is gone while recording is still paused. PausedSince is when the pause
+	// holds at most maxEvents and, when full, drops the oldest repeat events first
+	// and then the oldest of any kind (trimEvents), so after enough later events
+	// the pause event is gone while recording is still paused. PausedSince is when the pause
 	// began. Both are absent in a manifest an older recorder wrote (resolvePaused
 	// fills them from the events once), and an older reader ignores them.
 	PausedDiskLow bool      `json:"pausedDiskLow,omitempty"`
 	PausedSince   time.Time `json:"pausedSince,omitzero"`
+	// Removed is the ledger of hours whose recording file was removed from this folder (housekeeping by age, size or free space, or an
+	// owner removal), as merged spans of whole UTC hours, oldest first. It is kept apart from Events (at most 200, see trimEvents) so that a reader can
+	// prove an hour was recorded and then removed. Only removals made by a recorder that writes the ledger are in it (see RemovedSince).
+	Removed []RemovedSpan `json:"removed,omitempty"`
+	// RemovedSince is when this folder began keeping the ledger. An hour removed before it is not in Removed.
+	RemovedSince time.Time `json:"removedSince,omitzero"`
 }
 
 // resolvePaused fills the stored pause from the event list when the manifest
@@ -321,4 +328,62 @@ func nearestExisting(path string) string {
 		}
 		p = parent
 	}
+}
+
+// RemovedSpan is a run of whole UTC hours whose recording files were removed: From is the start of the first hour, To the end of the last
+// (From inclusive, To exclusive).
+type RemovedSpan struct {
+	From time.Time `json:"from"`
+	To   time.Time `json:"to"`
+}
+
+// maxRemovedSpans bounds the ledger. Removals are oldest first, so spans merge into one run in practice; if the bound is ever hit the
+// OLDEST span is dropped and RemovedSince moves to its end: a reader then treats older hours as unproven, never as proven.
+const maxRemovedSpans = 512
+
+// addRemovedLocked records one removed hour in the ledger, merging it into a neighbouring span.
+func (m *Manifest) addRemovedLocked(hour time.Time, now time.Time) {
+	hour = hour.UTC().Truncate(time.Hour)
+	end := hour.Add(time.Hour)
+	if m.RemovedSince.IsZero() {
+		m.RemovedSince = now.UTC()
+	}
+	for i := range m.Removed {
+		sp := &m.Removed[i]
+		if !hour.Before(sp.From) && hour.Before(sp.To) {
+			return
+		}
+		if sp.To.Equal(hour) {
+			sp.To = end
+			m.mergeRemovedLocked()
+			return
+		}
+		if sp.From.Equal(end) {
+			sp.From = hour
+			m.mergeRemovedLocked()
+			return
+		}
+	}
+	m.Removed = append(m.Removed, RemovedSpan{From: hour, To: end})
+	sort.Slice(m.Removed, func(i, j int) bool { return m.Removed[i].From.Before(m.Removed[j].From) })
+	m.mergeRemovedLocked()
+	if len(m.Removed) > maxRemovedSpans {
+		m.RemovedSince = m.Removed[0].To
+		m.Removed = append([]RemovedSpan(nil), m.Removed[1:]...)
+	}
+}
+
+func (m *Manifest) mergeRemovedLocked() {
+	sort.Slice(m.Removed, func(i, j int) bool { return m.Removed[i].From.Before(m.Removed[j].From) })
+	out := m.Removed[:0]
+	for _, sp := range m.Removed {
+		if n := len(out); n > 0 && !sp.From.After(out[n-1].To) {
+			if sp.To.After(out[n-1].To) {
+				out[n-1].To = sp.To
+			}
+			continue
+		}
+		out = append(out, sp)
+	}
+	m.Removed = out
 }

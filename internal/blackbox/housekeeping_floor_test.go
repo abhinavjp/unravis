@@ -1,8 +1,10 @@
 package blackbox
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -25,11 +27,10 @@ func TestHousekeepKeepFloor(t *testing.T) {
 		{"plenty of space", 10000, 10, 0, false, false, 30},
 		// Short of space, and the oldest files are enough: nothing to hold back.
 		{"older files are enough", 62500, 10, 3, false, false, 27},
-		// Short of space and even all older files are not enough: the five older
-		// ones go, the newest 24 hours (25 files) stay, the disk stays low.
-		{"older files not enough", 70000, 10, 5, true, true, 25},
-		// Wants everything gone: still only the five older ones.
-		{"wants everything", 70000, 90, 5, true, true, 25},
+		// Short of space and even all older files would not be enough: nothing is deleted, the recorder pauses
+		// (owner, 25 Dec 2026).
+		{"older files not enough", 70000, 10, 0, true, false, 30},
+		{"wants everything", 70000, 90, 0, true, false, 30},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -38,6 +39,9 @@ func TestHousekeepKeepFloor(t *testing.T) {
 			res, err := s.Housekeep(Limits{MinFreePercent: tc.minFree}, disk, from.Add(29*time.Hour))
 			if err != nil {
 				t.Fatal(err)
+			}
+			if res.Kept != (tc.wantLow && tc.wantRemoved == 0) {
+				t.Fatalf("kept %v for %+v", res.Kept, res)
 			}
 			if len(res.Removed) != tc.wantRemoved || res.DiskLow != tc.wantLow || res.FloorHeld != tc.wantHeld {
 				t.Fatalf("removed %d low %v held %v, want %d %v %v", len(res.Removed), res.DiskLow, res.FloorHeld, tc.wantRemoved, tc.wantLow, tc.wantHeld)
@@ -78,14 +82,7 @@ func TestHousekeepKeepFloorIsFromNewestRecordingNotNow(t *testing.T) {
 	_ = s.Close("stopped")
 	c := &clock{t: from.Add(10 * 24 * time.Hour)}
 	s2 := openT(t, dir, "r2", c)
-	disk := &fakeDisk{dir: dir, total: 100000, other: 90000}
-	res, err := s2.Housekeep(Limits{MinFreePercent: 90}, disk, c.t)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Removed) != 5 || !res.FloorHeld || !res.DiskLow {
-		t.Fatalf("%+v", res)
-	}
+	wantFloor(t, s2, dir, c.t, 5)
 }
 
 // A clock that ran ahead for an hour and was corrected leaves a file named in the
@@ -99,21 +96,11 @@ func TestHousekeepKeepFloorIgnoresAFileNamedInTheFuture(t *testing.T) {
 	c.t = now                                     // and was corrected; the future file is no longer the open one
 	_ = s.Close("stopped")
 	s2 := openT(t, dir, "r2", c)
-	disk := &fakeDisk{dir: dir, total: 100000, other: 90000}
-	res, err := s2.Housekeep(Limits{MinFreePercent: 90}, disk, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.FloorHeld || !res.DiskLow {
-		t.Fatalf("%+v", res)
-	}
+	wantFloor(t, s2, dir, now, 5)
 	for h := 5; h < 30; h++ { // real hours 05-29 all survive
 		if _, err := os.Stat(filepath.Join(dir, FileNameFor(from.Add(time.Duration(h)*time.Hour)))); err != nil {
 			t.Fatalf("hour %d of the real newest 24 hours was removed", h)
 		}
-	}
-	if len(res.Removed) != 5 {
-		t.Fatalf("removed %v", res.Removed)
 	}
 }
 
@@ -128,14 +115,7 @@ func TestHousekeepKeepFloorAfterAClockThatRanSlow(t *testing.T) {
 	if err := s.Append(padded("r1", 99, now, 1000), ""); err != nil { // the corrected clock
 		t.Fatal(err)
 	}
-	disk := &fakeDisk{dir: dir, total: 100000, other: 90000}
-	res, err := s.Housekeep(Limits{MinFreePercent: 90}, disk, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !res.FloorHeld || !res.DiskLow {
-		t.Fatalf("%+v", res)
-	}
+	wantFloor(t, s, dir, now, 6)
 	left := 0
 	ents, _ := os.ReadDir(dir)
 	for _, e := range ents {
@@ -161,13 +141,7 @@ func TestHousekeepKeepFloorAfterAClockThatRanSlow(t *testing.T) {
 func TestHousekeepKeepFloorKeepsTheHourExactly24HoursBack(t *testing.T) {
 	from := time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC)
 	s, dir, _ := filled(t, 30, from, 1000)
-	disk := &fakeDisk{dir: dir, total: 100000, other: 90000}
-	if _, err := s.Housekeep(Limits{MinFreePercent: 90}, disk, from.Add(29*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(dir, FileNameFor(from.Add(5*time.Hour)))); err != nil {
-		t.Fatal("the file 24 hours before the newest hour was removed")
-	}
+	wantFloor(t, s, dir, from.Add(29*time.Hour), 5)
 }
 
 // The age rule is not limited by the floor: files older than the keep days go
@@ -239,5 +213,56 @@ func TestRecorderKeepFloorEventOncePerStretch(t *testing.T) {
 	g.tick(61 * time.Second)
 	if n := count(); n != 2 {
 		t.Fatalf("floor events after it let go and held again = %d, want 2", n)
+	}
+}
+
+// History cut short by a full drive must say why (live, 25 Dec 2026: six days of recordings went and the note gave no reason).
+func TestHousekeepSaysWhenSpaceCutTheHistory(t *testing.T) {
+	from := time.Date(2026, 10, 27, 0, 0, 0, 0, time.UTC)
+	s, dir, _ := filled(t, 30, from, 1000)
+	disk := floorDisk(t, dir, 3)
+	res, err := s.Housekeep(Limits{KeepDays: 7, MinFreePercent: 10}, disk, from.Add(29*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.ForSpace == 0 || res.ForSpace != len(res.Removed) {
+		t.Fatalf("for space %d of %d removed", res.ForSpace, len(res.Removed))
+	}
+	ev := s.Manifest().Events
+	want := fmt.Sprintf(ForSpaceDetail, res.ForSpace, 10.0)
+	if len(ev) == 0 || !strings.Contains(ev[len(ev)-1].Detail, want+", oldest first: ") {
+		t.Fatalf("events %+v, want %q", ev, want)
+	}
+}
+
+// floorDisk is a 100000 byte volume where the 10% free rule needs exactly n of the 1000 byte recording files removed.
+func floorDisk(t *testing.T, dir string, n int) *fakeDisk {
+	t.Helper()
+	d := &fakeDisk{dir: dir, total: 100000}
+	info, err := d.Free(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.other = info.Free - 10000 + uint64(n)*1000 //nolint:gosec // n is a small file count set by the test
+	return d
+}
+
+// wantFloor checks which files the free-space rule may take: n files are outside the floor, so needing n removes exactly them,
+// and needing n+1 removes nothing.
+func wantFloor(t *testing.T, s *Store, dir string, now time.Time, n int) {
+	t.Helper()
+	res, err := s.Housekeep(Limits{MinFreePercent: 10}, floorDisk(t, dir, n+1), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Removed) != 0 || !res.DiskLow {
+		t.Fatalf("needing %d files: %+v", n+1, res)
+	}
+	res, err = s.Housekeep(Limits{MinFreePercent: 10}, floorDisk(t, dir, n), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Removed) != n || res.DiskLow {
+		t.Fatalf("needing %d files: %+v", n, res)
 	}
 }

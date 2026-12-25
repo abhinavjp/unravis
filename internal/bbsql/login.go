@@ -99,10 +99,14 @@ func splitRemote(server string) (t remoteTarget, ok bool) {
 // local instance is allowed (unchanged). With a login a remote server is
 // allowed, but its shape must be plain.
 func CheckTarget(cfg ConnConfig) error {
+	local := CheckLocalTarget(cfg.Server)
+	if local == errIPv6ThisPC {
+		return local // with or without a login or a trust choice, ::1 over TCP is this PC and cannot be checked
+	}
 	if cfg.TrustServerCertificate && !ThisPCServer(cfg.Server) {
 		return errTrustNotThisPC // BBC-06: the skip is for this PC only
 	}
-	if CheckLocalTarget(cfg.Server) == nil {
+	if local == nil {
 		return nil
 	}
 	if cfg.Login == nil {

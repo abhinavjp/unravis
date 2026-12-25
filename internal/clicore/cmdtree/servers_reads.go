@@ -64,7 +64,7 @@ var serversPlanSpec = readSpec{op: "servers.plan", use: "plan --id ID --kind KIN
 		"Name the machine with --machine when the server is read through the Salt master and lists more than one. Narrow the plan with --pattern (file name patterns separated by |, for example u_ex*.log|*.txt; none takes every file, " +
 		"and a blackbox plan with none takes the recorder's own files) and with --since-hours (only files written in the last so many hours, 0 to 8784; 0 or unset is no limit). " +
 		"At most 200 files are shown, and at most 6 Servers calls a minute are allowed, one at a time. File names come from the server. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
-		"Output: a header with the kind, the folder, how many files a pull would take and their total size, then one of two lines: that the plan fits the limits, or why it does not (a pull would not run; narrow it with --since-hours or --pattern). " +
+		"Output: a header with the kind, the folder, how many files a pull would take and their total size, then one of two lines: that the plan fits the limits, or why it does not (a pull would not run; narrow it with --since-hours, --from and --to, or --pattern). " +
 		"A plan that is too large is an answer, not an error: it exits 0 and says fits false in -o json. Then one row per file that would be copied: NAME, SIZE (KiB, MiB or GiB; -o json has exact bytes) and MODIFIED, the time it was last written (UTC). " +
 		"Then the files that would be skipped: SKIPPED (the file name) and REASON (the plain reason). Then the limits. A line that says the answer was cut means a list reached its limit of 200 files (100 skipped). " +
 		"With -o json it prints the same data as the MCP tool servers_plan (fits, problem, bytes, fileCount, files[], skippedCount, skipped[], limits, truncated)." +
@@ -73,7 +73,8 @@ var serversPlanSpec = readSpec{op: "servers.plan", use: "plan --id ID --kind KIN
 		{"kind", "kind", "what the pull is for: blackbox, iis, redis, sqlserver or applog; the folder must be saved under the matching kind (sqlserver is saved as sql, applog as other)", kString, true},
 		{"dir", "dir", srvPlanDirUsage, kString, true}, {"machine", "machine", srvMachineUsage, kString, false},
 		{"pattern", "pattern", "file name patterns separated by |, for example u_ex*.log|*.txt (none: every file)", kString, false},
-		{"since-hours", "sinceHours", "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)", kInt, false}},
+		{"since-hours", "sinceHours", "only files written in the last so many hours, 0 to 8784 (0 or unset: no limit)", kInt, false},
+		{"from", "from", "only files that can hold times from this one, UTC with its zone (like 2026-12-06T10:00:00Z), included; give with --to, not with --since-hours", kString, false}, {"to", "to", "end of the window, UTC with its zone, not included; after --from, within 366 days, not in the future", kString, false}},
 	table: serversPlanTable}
 
 // The column names of the tables. The --help of each verb explains every one of them, and a test checks that it does.
@@ -244,6 +245,11 @@ func serversPlanTable(w io.Writer, data json.RawMessage) error {
 			MaxFiles     int   `json:"maxFiles"`
 		} `json:"limits"`
 		Truncated bool `json:"truncated"`
+		Window    *struct {
+			From string `json:"from"`
+			To   string `json:"to"`
+			Rule string `json:"rule"`
+		} `json:"window"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Files == nil {
 		return pretty(w, data)
@@ -255,6 +261,11 @@ func serversPlanTable(w io.Writer, data json.RawMessage) error {
 	head += ": " + itoa(d.FileCount) + " files to copy, " + srvBytes(d.Bytes) + " in all, " + itoa(d.SkippedCount) + " skipped."
 	if err := writeLine(w, head); err != nil {
 		return err
+	}
+	if d.Window != nil {
+		if err := writeLine(w, "Window (UTC): from "+d.Window.From+" to "+d.Window.To+". "+d.Window.Rule); err != nil {
+			return err
+		}
 	}
 	verdict := "It fits the limits: a pull of this folder would run."
 	if !d.Fits {

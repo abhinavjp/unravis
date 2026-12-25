@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -46,12 +47,32 @@ func refreshPRMetadata(ctx context.Context, host Host, repo string, number int, 
 	return body, labels
 }
 
+// logTailBytes is how much of the end of a step log is read to find its last line. A line is at most
+// maxLineBytes, so this always holds the whole last line.
+const logTailBytes = 2 * maxLineBytes
+
+// logTail returns at most the last logTailBytes of the file: a step that printed without end must not be
+// read whole into the agent.
+func logTail(path string) ([]byte, error) {
+	f, err := os.Open(path) //nolint:gosec // G304: a step log the runner wrote
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	from := max(st.Size()-logTailBytes, 0)
+	return io.ReadAll(io.NewSectionReader(f, from, logTailBytes))
+}
+
 func failedStepLine(s StepResult) string {
 	// A deadline explains why the runner stopped even when the last output looks successful.
 	if strings.HasPrefix(s.Err, "timed out after ") {
 		return ": " + s.Err
 	}
-	b, err := os.ReadFile(s.LogFile)
+	b, err := logTail(s.LogFile)
 	if err == nil {
 		lines := strings.Split(strings.TrimSpace(string(b)), "\n")
 		if line := strings.TrimSpace(lines[len(lines)-1]); line != "" {

@@ -27,6 +27,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/{id}/coverage":          "blackbox.coverage", // the dashboard's Coverage screen: the same tool code
 	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage", // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
 	"POST /api/blackbox/{id}/series":            "blackbox.series",   // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/history":                "blackbox.history",  // 'unravis blackbox history' (blackbox_get_history)
 	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects", // 'unravis blackbox suspects' (blackbox_get_suspects)
 	"POST /api/blackbox/{id}/facts":             "blackbox.facts",    // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
 	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",
@@ -43,6 +44,7 @@ var blackboxRouteMap = map[string]string{
 
 // blackboxUIOnly: the route stays in the web app on purpose. The value is the one-line reason.
 var blackboxUIOnly = map[string]string{
+	"POST /api/blackbox/this-pc/sql/this-pc":            "window-only form hint: answers whether the typed server name is this PC, to show the certificate box or the note; the sign-in itself enforces the same rule for every door",
 	"POST /api/blackbox/this-pc/record":                 "write: changes what the recorder records; window-only (BBM-1), the command and the tools plan it through POST .../record/plan",
 	"POST /api/blackbox/this-pc/disks":                  "write: changes which drives the Disk space card watches and restarts the recorder; window-only (BBM-1), the command and the tools plan it through POST .../disks/plan",
 	"POST /api/blackbox/this-pc/disks/test":             "window-only picker step: checks one share or folder and answers waiting at once; the command and the tools get the same check from POST .../disks/plan with check true",
@@ -52,8 +54,8 @@ var blackboxUIOnly = map[string]string{
 	"GET /api/blackbox/this-pc/targets":                 "wizard step: lists what the install wizard can record",
 	"GET /api/blackbox/this-pc/folders":                 "wizard step: folder picker of the install wizard",
 	"GET /api/blackbox/this-pc/drives":                  "wizard step: drive picker of the install wizard",
-	"GET /api/blackbox/this-pc/doctor/fixes":            "window-only for now: the consent-run catalogue; the command and the tools get a plan view in the parity slice (BL-doctor-consent)",
-	"POST /api/blackbox/this-pc/doctor/fix":             "write (elevated): a person must be at the Windows approval prompt; the command and the tools get a plan view, never the run (BL-doctor-consent)",
+	"GET /api/blackbox/this-pc/doctor/fixes":            "window-only: the full list of fixes; the command and the tools get the fixes that apply in the plan field of blackbox.doctor (BL-1107)",
+	"POST /api/blackbox/this-pc/doctor/fix":             "write (elevated): a person must be at the Windows approval prompt; the command and the tools show the plan in the `plan` field of blackbox.doctor (BL-1107)",
 	"POST /api/blackbox/this-pc/doctor/full-check":      "write (elevated): a person must be at the Windows approval prompt; the command and the tools run the plain doctor, `unravis-blackbox doctor` elevated is the manual fallback",
 	"POST /api/blackbox/this-pc/install":                "write: installs the recorder service (elevated)",
 	"POST /api/blackbox/this-pc/start":                  "write: starts the recorder service",

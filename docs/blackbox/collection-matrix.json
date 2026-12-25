@@ -16,27 +16,26 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
-          "state": "no"
+          "state": "yes"
         },
         "codemode": {
-          "state": "no",
-          "reason": "via mcp: code mode has no series list of its own; blackbox_get_series's schema (the mcp door) does not name it either"
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
         },
         "cli": {
-          "state": "no"
+          "state": "yes"
         },
         "opsReader": {
-          "state": "no"
+          "state": "yes"
         },
         "coverage": {
-          "state": "not_applicable",
-          "reason": "coverage reports by host sample group, not by this kind of collection"
+          "state": "yes"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -281,7 +280,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -307,16 +306,14 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:facts",
       "group": "facts",
       "id": "group:facts",
       "kind": "group",
-      "title": "Server facts: versions, services, certificate dates",
+      "title": "Server facts: versions, services, certificate dates, hotfixes, tasks, firewall, DNS, IIS settings",
       "implemented": true,
       "registry": "blackbox.RegisterGroup",
       "enabledBy": "host.facts",
@@ -371,6 +368,50 @@
       "persisted": "host-sample",
       "legacyIds": [
         "web.http"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:httpErr",
+      "group": "httpErr",
+      "id": "group:httpErr",
+      "kind": "group",
+      "title": "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "web.httperr",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "web.httperr"
       ],
       "doors": {
         "chart": {
@@ -491,6 +532,50 @@
       "gaps": []
     },
     {
+      "collection": "group:iisSites",
+      "group": "iisSites",
+      "id": "group:iisSites",
+      "kind": "group",
+      "title": "IIS sites: connections, requests and data for each site",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "web.iissites",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "web.iissites"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "group:memPressure",
       "group": "memPressure",
       "id": "group:memPressure",
@@ -550,7 +635,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -576,9 +661,51 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
+    },
+    {
+      "collection": "group:mongoLog",
+      "group": "mongoLog",
+      "id": "group:mongoLog",
+      "kind": "group",
+      "title": "MongoDB log: lines counted by severity and kind (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "mongo.log",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "mongo.log"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
     },
     {
       "collection": "group:mongoOps",
@@ -596,7 +723,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -622,9 +749,51 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
+    },
+    {
+      "collection": "group:netCore",
+      "group": "netCore",
+      "id": "group:netCore",
+      "kind": "group",
+      "title": ".NET Core and ASP.NET Core counters of watched programs (off until switched on)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "proc.netcore",
+      "defaultOn": false,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "proc.netcore"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
     },
     {
       "collection": "group:paths",
@@ -777,7 +946,7 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes"
         },
         "mcp": {
           "state": "yes"
@@ -803,9 +972,95 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
+    },
+    {
+      "collection": "group:redisLog",
+      "group": "redisLog",
+      "id": "group:redisLog",
+      "kind": "group",
+      "title": "Redis log: lines counted by kind (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "redis.log",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "redis.log"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:services",
+      "group": "services",
+      "id": "group:services",
+      "kind": "group",
+      "title": "Windows services: running or stopped, and when it changed",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "host.services",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "host.services"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
     },
     {
       "collection": "group:sqlHost",
@@ -1079,200 +1334,12 @@
       "gaps": []
     },
     {
-      "collection": "planned:54",
-      "id": "planned:54",
-      "kind": "planned",
-      "title": "SQL processor use: SQL against other programs",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 54 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:55",
-      "id": "planned:55",
-      "kind": "planned",
-      "title": "SQL Query Store state and top queries",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 55 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:56",
       "id": "planned:56",
       "kind": "planned",
       "title": "SQL missing index counts",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 56 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:57",
-      "id": "planned:57",
-      "kind": "planned",
-      "title": "SQL backups and Agent job failures",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 57 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:58",
-      "id": "planned:58",
-      "kind": "planned",
-      "title": "SQL integrity checks",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 58 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
@@ -1367,53 +1434,6 @@
       "title": "Redis settings (CONFIG GET)",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 60 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:61",
-      "id": "planned:61",
-      "kind": "planned",
-      "title": "Redis log events",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 61 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
@@ -1596,53 +1616,6 @@
       "gaps": []
     },
     {
-      "collection": "planned:67",
-      "id": "planned:67",
-      "kind": "planned",
-      "title": "MongoDB log events",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 67 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:68",
       "id": "planned:68",
       "kind": "planned",
@@ -1690,435 +1663,12 @@
       "gaps": []
     },
     {
-      "collection": "planned:69",
-      "id": "planned:69",
-      "kind": "planned",
-      "title": "IIS bindings and app pool settings",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 69 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:70",
-      "id": "planned:70",
-      "kind": "planned",
-      "title": "HTTPERR log counts",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 70 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:71",
-      "id": "planned:71",
-      "kind": "planned",
-      "title": "IIS per-site web service counters",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 71 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:72",
       "id": "planned:72",
       "kind": "planned",
       "title": "API timing per route",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 72 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:73",
-      "id": "planned:73",
-      "kind": "planned",
-      "title": ".NET Core and ASP.NET Core counters",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 73 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:84",
-      "id": "planned:84",
-      "kind": "planned",
-      "title": "Scheduled tasks",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 84 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:85",
-      "id": "planned:85",
-      "kind": "planned",
-      "title": "Installed hotfixes",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 85 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:86",
-      "id": "planned:86",
-      "kind": "planned",
-      "title": "Firewall rule fingerprint",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 86 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:87",
-      "id": "planned:87",
-      "kind": "planned",
-      "title": "DNS settings and answers",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 87 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:88",
-      "id": "planned:88",
-      "kind": "planned",
-      "title": "Service state each reading",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 88 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
@@ -2493,6 +2043,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:backups",
+      "id": "sqlkind:backups",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:blocking",
       "id": "sqlkind:blocking",
       "kind": "sqlkind",
@@ -2542,6 +2139,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:checkdb",
+      "id": "sqlkind:checkdb",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:conns",
       "id": "sqlkind:conns",
       "kind": "sqlkind",
@@ -2582,6 +2226,53 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.pressure"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:cpusplit",
+      "id": "sqlkind:cpusplit",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.cpu"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.cpu"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.cpu"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
@@ -2925,6 +2616,100 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.health"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:jobfails",
+      "id": "sqlkind:jobfails",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:jobsrunning",
+      "id": "sqlkind:jobsrunning",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.jobs"
         }
       },
       "stateWords": {
@@ -3326,6 +3111,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:querystore",
+      "id": "sqlkind:querystore",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.queryStore"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.queryStore"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.queryStore"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.queryStore"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:requests",
       "id": "sqlkind:requests",
       "kind": "sqlkind",
@@ -3513,6 +3345,53 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:suspect",
+      "id": "sqlkind:suspect",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
         }
       },
       "stateWords": {
@@ -3855,6 +3734,50 @@
       "gaps": []
     },
     {
+      "collection": "sqlselector:sqlDmv.cpu",
+      "group": "sqlDmv.cpu",
+      "id": "sqlselector:sqlDmv.cpu",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlselector:sqlDmv.dbOptions",
       "group": "sqlDmv.dbOptions",
       "id": "sqlselector:sqlDmv.dbOptions",
@@ -3914,6 +3837,50 @@
         "chart": {
           "state": "not_applicable",
           "reason": "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlselector:sqlDmv.jobs",
+      "group": "sqlDmv.jobs",
+      "id": "sqlselector:sqlDmv.jobs",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"
@@ -4310,6 +4277,94 @@
         "chart": {
           "state": "not_applicable",
           "reason": "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlselector:sqlDmv.queryStore",
+      "group": "sqlDmv.queryStore",
+      "id": "sqlselector:sqlDmv.queryStore",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlselector:sqlDmv.upkeep",
+      "group": "sqlDmv.upkeep",
+      "id": "sqlselector:sqlDmv.upkeep",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"

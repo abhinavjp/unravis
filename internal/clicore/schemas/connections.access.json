@@ -1,0 +1,109 @@
+{
+  "operation": "connections.access",
+  "description": "The access check of a SAVED SQL Server connection, the same as Check access in the Unravis window (POST /api/sql-connections/access with the saved id only): the app signs in with the login it saved, reads which rights the login has and which it is missing, and changes nothing. No password is sent, typed or returned. It runs the tool connections_check_access of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "connection"
+    ],
+    "properties": {
+      "connection": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120,
+        "description": "the name of a saved SQL Server connection, as 'unravis connections list --kind sql' shows it"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "reached",
+      "ready",
+      "verdict",
+      "version",
+      "checks",
+      "script",
+      "writableDatabases",
+      "note"
+    ],
+    "properties": {
+      "reached": {
+        "type": "boolean"
+      },
+      "ready": {
+        "type": "boolean"
+      },
+      "verdict": {
+        "enum": [
+          "ready",
+          "needs-grant",
+          "too-many-rights",
+          "unreadable"
+        ]
+      },
+      "version": {
+        "type": "string"
+      },
+      "checks": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "passed",
+                "failed",
+                "warning",
+                "skipped"
+              ]
+            },
+            "label": {
+              "type": "string"
+            },
+            "detail": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "script": {
+        "type": "string"
+      },
+      "writableDatabases": {
+        "type": "integer"
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "examples": [
+    {
+      "command": "unravis connections access-check \"Prod SQL\""
+    },
+    {
+      "command": "unravis connections access-check \"Prod SQL\" -o json"
+    }
+  ],
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ]
+}

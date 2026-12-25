@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { NEXT_FIELD, parseRawBacklogItems } from './backlog-parser.mjs';
-import { OWNER_DELEGATION_ID } from './check-release-scope.mjs';
+import { DELEGATION_IDS } from './check-release-scope.mjs';
 
 const RC_TAG_RE = /^v(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$/;
 
@@ -102,7 +102,7 @@ function isValidMoved(it, isBlocker = false) {
   }
   if (it.must || it.ownerAsk) {
     if (/\d{4}-\d{2}-\d{2}/.test(it.ownerAck)) return true;
-    return it.ownerDelegation === OWNER_DELEGATION_ID;
+    return DELEGATION_IDS.has(it.ownerDelegation);
   }
   return true;
 }

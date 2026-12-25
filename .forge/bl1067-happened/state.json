@@ -1,0 +1,318 @@
+{
+  "schema": 1,
+  "item": "bl1067-happened",
+  "title": "BL-1067: What happened and Latest compared in CLI, MCP and Code Mode",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b20b107"
+          ],
+          "rev": "b20b107095c42bbc3249343e71def6ceb0130a41",
+          "at": "2026-12-22T17:57:11.736Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b20b107"
+          ],
+          "rev": "b20b107095c42bbc3249343e71def6ceb0130a41",
+          "at": "2026-12-22T17:57:28.502Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e7cb08f"
+          ],
+          "rev": "e7cb08f31d2490eb71c13c1e22b5a0c633a40604",
+          "at": "2026-12-22T18:41:05.679Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e7cb08f"
+          ],
+          "rev": "e7cb08f31d2490eb71c13c1e22b5a0c633a40604",
+          "at": "2026-12-22T18:41:24.334Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:9daf9f3"
+          ],
+          "rev": "9daf9f378e4c08440e5f5ca1aba3a059e03a910d",
+          "at": "2026-12-22T19:11:18.273Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9daf9f3"
+          ],
+          "rev": "9daf9f378e4c08440e5f5ca1aba3a059e03a910d",
+          "at": "2026-12-22T19:11:39.456Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c9592ca"
+          ],
+          "rev": "c9592ca2054ebfb324492c4952001d75d1055bef",
+          "at": "2026-12-22T19:56:00.101Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c9592ca"
+          ],
+          "rev": "c9592ca2054ebfb324492c4952001d75d1055bef",
+          "at": "2026-12-22T19:56:22.525Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:1a2ed34"
+          ],
+          "rev": "1a2ed3454e5089d79b46a115e9168c9ef886851b",
+          "at": "2026-12-22T20:41:09.077Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:1a2ed34"
+          ],
+          "rev": "1a2ed3454e5089d79b46a115e9168c9ef886851b",
+          "at": "2026-12-22T20:41:23.571Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:5eb866f"
+          ],
+          "rev": "5eb866feb836f3be9548a9ce44500853dc480e52",
+          "at": "2026-12-23T00:40:36.194Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5eb866f"
+          ],
+          "rev": "5eb866feb836f3be9548a9ce44500853dc480e52",
+          "at": "2026-12-23T00:40:47.327Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T00:40:47.327Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:32:56.036Z"
+    }
+  },
+  "handoff": {
+    "summary": "Owner: product thread cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1. Accept: CLI, MCP and Code Mode return the screen's sentences, golden test, real recording. Depends: GAP-36",
+    "next": "PR, CI, merge, live check",
+    "updatedAt": "2026-12-22T17:47:37.212Z"
+  },
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1067: What happened and Latest compared in CLI, MCP and Code Mode"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:32:56.036Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1067-happened\",\"thread\":\"cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1\",\"backlog\":[\"BL-1067\"]}"
+    },
+    {
+      "at": "2026-12-22T17:47:37.212Z",
+      "event": "handoff",
+      "stage": "implement",
+      "detail": "Owner: product thread cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1. Accept: CLI, MCP and Code Mode return the screen's sentences, golden test, real recording. Depends: GAP-36"
+    },
+    {
+      "at": "2026-12-22T17:57:11.736Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T17:57:28.502Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T18:41:05.679Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T18:41:24.334Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:11:18.273Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T19:11:39.456Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T19:56:00.101Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:56:22.525Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T20:41:09.077Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T20:41:23.571Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T00:40:36.194Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T00:40:47.327Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1067-happened",
+    "thread": "cmsg_01VVUHoHEyyvssnDwyqE3iAcKk7EAGX3DkoVKQ67pWKAr1",
+    "backlog": [
+      "BL-1067"
+    ]
+  }
+}

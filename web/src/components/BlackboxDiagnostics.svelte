@@ -41,8 +41,8 @@
   <strong>{T.diagTitle}</strong>
   <p class="bb-note">{T.diagIntro}</p>
   <div class="bb-actions">
-    <button type="button" class="secondary-button" disabled={busy} onclick={load}>{answer ? T.diagReadAgain : T.diagRead}</button>
-    {#if answer && !empty}<button type="button" class="secondary-button" onclick={copy}>{T.diagCopy}</button>{/if}
+    <button type="button" class="secondary-button" data-diag-read disabled={busy} onclick={load}>{answer ? T.diagReadAgain : T.diagRead}</button>
+    {#if answer && !empty}<button type="button" class="secondary-button" data-diag-copy onclick={copy}>{T.diagCopy}</button>{/if}
   </div>
   {#if busy}<p class="bb-note" role="status">{T.diagReading}</p>{/if}
   {#if problem}<div class="inline-error" role="alert">{problem}</div>{/if}

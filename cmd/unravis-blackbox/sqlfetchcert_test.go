@@ -11,10 +11,13 @@ import (
 	"crypto/x509/pkix"
 	"encoding/binary"
 	"encoding/hex"
+	"errors"
+	"io"
 	"math/big"
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -22,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -93,6 +97,9 @@ func startFakeTDS(t *testing.T, mode string, cert tls.Certificate) *fakeTDS {
 	}
 	f := &fakeTDS{ln: ln, cert: cert, mode: mode, done: make(chan struct{})}
 	t.Cleanup(func() { _ = ln.Close() })
+	// The fake is this test program, not a Windows service: let it pass the listener-owner check (SWP-1129-3). The tests about the
+	// check set their own after this.
+	fakeSQLFetchListener(t, func(net.Conn, int, time.Time) error { return nil })
 	go f.serve()
 	return f
 }
@@ -131,6 +138,9 @@ func (f *fakeTDS) serve() {
 	}
 	f.mu.Unlock()
 	switch f.mode {
+	case "stall": // answers nothing after PRELOGIN, and never closes: only the client's idle limit ends this
+		_, _ = io.Copy(io.Discard, nc)
+		return
 	case "garbage":
 		_, _ = nc.Write([]byte("HTTP/1.1 400 Bad Request\r\n\r\n"))
 		return
@@ -564,3 +574,109 @@ func TestFetchReasonOf(t *testing.T) {
 		t.Fatal("anything else about reaching the server is connect")
 	}
 }
+
+// SWP-1129-3: who accepted the connection is checked before the first byte.
+
+func fakeSQLFetchListener(t *testing.T, f func(net.Conn, int, time.Time) error) {
+	t.Helper()
+	old := sqlFetchListenerCheck
+	sqlFetchListenerCheck = f
+	t.Cleanup(func() { sqlFetchListenerCheck = old })
+}
+
+func TestFetchCertSendsAnImpostorNothingAndSavesNothing(t *testing.T) {
+	cert, _ := testCert(t, time.Now().Add(time.Hour))
+	f := startFakeTDS(t, "ok", cert)
+	var checked atomic.Int64
+	fakeSQLFetchListener(t, func(c net.Conn, port int, _ time.Time) error {
+		if ra, ok := c.RemoteAddr().(*net.TCPAddr); !ok || ra.Port != port || port != f.port() {
+			t.Errorf("the check was not given this very connection: %v, port %d", c.RemoteAddr(), port)
+		}
+		checked.Add(1)
+		return errors.New("not a service")
+	})
+	g, dir := fetchRig(t, func(p *blackbox.Probe) { p.Port = f.port() })
+	c, out, errs := g.do("sql-fetch-cert", "--json")
+	ans := jsonAnswer(t, out+errs)
+	if c == 0 || ans["ok"] != false || ans["reason"] != reasonFetchNotTrusted || ans["message"] != sqlReasonSentences[reasonFetchNotTrusted] {
+		t.Fatalf("%d %v", c, ans)
+	}
+	if checked.Load() != 1 {
+		t.Fatalf("checked %d times; want once (an impostor answered: the next address is not tried)", checked.Load())
+	}
+	if _, err := os.Stat(filepath.Join(dir, blackbox.FetchedCertName)); err == nil {
+		t.Fatal("a certificate was saved from a program the check refused")
+	}
+	<-f.done
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.firstType != 0 || f.handshaken {
+		t.Fatalf("the refused program was sent a PRELOGIN (type %x, handshaken %v); want nothing at all", f.firstType, f.handshaken)
+	}
+}
+
+func TestFetchCertEndsWhenThePeerSendsNothing(t *testing.T) {
+	// An idle limit, not a duration limit: the fake takes the PRELOGIN and then sends nothing, ever.
+	cert, _ := testCert(t, time.Now().Add(time.Hour))
+	f := startFakeTDS(t, "stall", cert)
+	old := sqlFetchIdleGap
+	sqlFetchIdleGap = 200 * time.Millisecond
+	t.Cleanup(func() { sqlFetchIdleGap = old })
+	g, dir := fetchRig(t, func(p *blackbox.Probe) { p.Port = f.port() })
+	c, out, errs := g.do("sql-fetch-cert", "--json")
+	ans := jsonAnswer(t, out+errs)
+	if c == 0 || ans["reason"] != reasonFetchTimeout {
+		t.Fatalf("%d %v; want %s", c, ans, reasonFetchTimeout)
+	}
+	if _, err := os.Stat(filepath.Join(dir, blackbox.FetchedCertName)); err == nil {
+		t.Fatal("saved after a stalled fetch")
+	}
+	<-f.done
+}
+
+// deadlineConn records the deadlines idleConn sets.
+type deadlineConn struct {
+	net.Conn
+	reads, writes []time.Time
+}
+
+func (d *deadlineConn) SetReadDeadline(t time.Time) error { d.reads = append(d.reads, t); return nil }
+func (d *deadlineConn) SetWriteDeadline(t time.Time) error {
+	d.writes = append(d.writes, t)
+	return nil
+}
+func (d *deadlineConn) Read(p []byte) (int, error)  { return len(p), nil }
+func (d *deadlineConn) Write(p []byte) (int, error) { return len(p), nil }
+
+func TestIdleConnRestartsTheGapOnEveryReadAndWrite(t *testing.T) {
+	d := &deadlineConn{}
+	c := idleConn{Conn: d, gap: time.Hour}
+	before := time.Now()
+	for i := 0; i < 3; i++ {
+		_, _ = c.Read(make([]byte, 1))
+		_, _ = c.Write([]byte{1})
+	}
+	if len(d.reads) != 3 || len(d.writes) != 3 {
+		t.Fatalf("deadlines set: %d reads, %d writes; want one before each", len(d.reads), len(d.writes))
+	}
+	for _, at := range append(d.reads, d.writes...) {
+		if at.Before(before.Add(time.Hour)) {
+			t.Fatalf("a deadline %v is not a fresh now+gap", at)
+		}
+	}
+}
+
+func TestFetchListenerCheckIsTheSharedOne(t *testing.T) {
+	// The defaults, read before any test replaced them: the Redis and Mongo check, and a long idle gap.
+	if reflect.ValueOf(defaultSQLFetchListenerCheck).Pointer() != reflect.ValueOf(bbredis.ConnTrustedSince).Pointer() {
+		t.Fatal("sql-fetch-cert must use bbredis.ConnTrustedSince")
+	}
+	if defaultSQLFetchIdleGap < 30*time.Second {
+		t.Fatal("the idle gap is a guard against a silent peer, not a duration limit: keep it long")
+	}
+}
+
+var (
+	defaultSQLFetchListenerCheck = sqlFetchListenerCheck
+	defaultSQLFetchIdleGap       = sqlFetchIdleGap
+)

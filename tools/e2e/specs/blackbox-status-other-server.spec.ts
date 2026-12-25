@@ -12,6 +12,10 @@ for (const size of SIZES) {
       const pop = page.getByRole('dialog', { name: 'web-b Another server View only', exact: true });
       const actions = pop.locator('.foot-r').getByRole('button');
 
+      // A card whose state is not known from here is drawn with the dashed off border, as the prototype draws it.
+      await expect(pop.locator('button.card', { hasText: 'Redis' })).toHaveCSS('border-top-style', 'dashed');
+      await expect(pop.locator('button.card', { hasText: 'MongoDB' })).toHaveCSS('border-top-style', 'dashed');
+
       for (const kind of ['redis', 'mongo', 'sql'] as const) {
         await openArea(pop, kind);
         await expect(pop.getByRole('heading', { name: WORDS[kind], exact: true })).toBeVisible();
@@ -52,7 +56,7 @@ for (const size of SIZES) {
     });
 
     // BL-1089 (BBC-01, BBC-06): on this PC, a typed server that is another server: the Windows account stays available, there is no this-PC note,
-    // and the trust-certificate tick is drawn as in the prototype (chk('f-trust') has no condition) but stays off: the request drops it for another server.
+    // and the trust-certificate tick is not offered (a note stands in its place, HOTFIX-TRUST): the request never carries it for another server.
     test(`BBC-01 BBC-06 a SQL server typed as another server: no this-PC note, trust tick off, the Windows account still chosen from the list (${size.name})`, async ({ page }) => {
       await stubWorld(page, 'sql', {});
       const pop = await openStatus(page, 'web-a');
@@ -61,13 +65,14 @@ for (const size of SIZES) {
       await dlg.getByLabel('Server name').fill('sql01,1433');
       await expect(dlg.locator('#f-own')).toBeHidden();
       await dlg.locator('#f-more summary').click();
-      await expect(dlg.locator('#f-trust')).not.toBeChecked();
+      await expect(dlg.locator('#f-trust')).toHaveCount(0);
+      await expect(dlg.locator('#f-trust-note')).toBeVisible();
       const auth = dlg.getByLabel('Authentication');
       await auth.selectOption('sql');
       await expect(dlg.locator('#f-usr')).toBeVisible();
       await auth.selectOption('windows');
       await expect(dlg.locator('#f-acct')).toContainText('NT SERVICE\\UnravisBlackboxSql');
-      await expect(dlg.locator('#f-trust')).not.toBeChecked();
+      await expect(dlg.locator('#f-trust')).toHaveCount(0);
     });
   });
 }

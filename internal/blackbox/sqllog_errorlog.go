@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -102,15 +103,61 @@ func sqlLogMessageNumber(msg string) uint32 {
 // classifyLogLine turns one ERRORLOG line into at most one event. Only digits are
 // copied out of the text; the kind is chosen from a fixed list.
 func classifyLogLine(line string, loc *time.Location) (SQLLogEvent, bool) {
+	return classifyLogLineAfter(line, loc, time.Time{})
+}
+
+// resolveWallTime reads an ERRORLOG wall-clock stamp in the SQL host's zone. When the zone changes
+// clock at that time, the same stamp can name two instants (the hour repeated at the end of daylight
+// saving): the log is written in time order, so the earliest instant that is not before "after" (the
+// last time seen in this log) is the right one, and the stamp is marked repeated. With no earlier line
+// to go by the first pass is taken. A stamp in the skipped hour at spring forward names no instant:
+// Go's reading is kept (the host does not write such stamps).
+func resolveWallTime(wall string, loc *time.Location, after time.Time) (t time.Time, repeated bool, err error) {
+	t, err = time.ParseInLocation("2006-01-02 15:04:05", wall, loc)
+	if err != nil {
+		return t, false, err
+	}
+	w := t.In(loc)
+	asUTC := time.Date(w.Year(), w.Month(), w.Day(), w.Hour(), w.Minute(), w.Second(), 0, time.UTC)
+	var cands []time.Time
+	for _, probe := range []time.Time{t.Add(-26 * time.Hour), t, t.Add(26 * time.Hour)} {
+		_, off := probe.In(loc).Zone()
+		c := asUTC.Add(-time.Duration(off) * time.Second)
+		cw := c.In(loc)
+		if cw.Hour() != w.Hour() || cw.Minute() != w.Minute() || cw.Second() != w.Second() || cw.Day() != w.Day() {
+			continue
+		}
+		dup := false
+		for _, o := range cands {
+			dup = dup || o.Equal(c)
+		}
+		if !dup {
+			cands = append(cands, c)
+		}
+	}
+	if len(cands) < 2 {
+		return t, false, nil
+	}
+	sort.Slice(cands, func(i, j int) bool { return cands[i].Before(cands[j]) })
+	for _, c := range cands {
+		if after.IsZero() || !c.Before(after) {
+			return c, true, nil
+		}
+	}
+	return cands[len(cands)-1], true, nil
+}
+
+// classifyLogLineAfter is classifyLogLine knowing the last time seen earlier in the same log.
+func classifyLogLineAfter(line string, loc *time.Location, after time.Time) (SQLLogEvent, bool) {
 	m := logLineRe.FindStringSubmatch(line)
 	if m == nil {
 		return SQLLogEvent{}, false // a continuation line, a banner, anything else: ignored
 	}
-	t, err := time.ParseInLocation("2006-01-02 15:04:05", m[1], loc)
+	t, repeated, err := resolveWallTime(m[1], loc, after)
 	if err != nil {
 		return SQLLogEvent{}, false
 	}
-	ev := SQLLogEvent{T: t.UTC(), Count: 1}
+	ev := SQLLogEvent{T: t.UTC(), Count: 1, RepeatedHour: repeated}
 	msg := m[2]
 	switch {
 	case logErrorRe.MatchString(msg):
@@ -153,7 +200,7 @@ func classifyLogLine(line string, loc *time.Location) (SQLLogEvent, bool) {
 // after an "Error:" line of the same number and second is the text of that error, already counted:
 // it is not counted twice (a safety net; the allowlist holds informational messages, which SQL Server
 // writes without that line).
-func parseLogText(text string, loc *time.Location) []SQLLogEvent {
+func parseLogText(text string, loc *time.Location, after time.Time) ([]SQLLogEvent, time.Time) {
 	var out []SQLLogEvent
 	var prev SQLLogEvent
 	for _, line := range strings.Split(text, "\n") {
@@ -161,7 +208,12 @@ func parseLogText(text string, loc *time.Location) []SQLLogEvent {
 		if line == "" {
 			continue
 		}
-		ev, ok := classifyLogLine(line, loc)
+		if m := logLineRe.FindStringSubmatch(line); m != nil {
+			if t, _, err := resolveWallTime(m[1], loc, after); err == nil && t.After(after) {
+				after = t // every dated line moves the clock, matched or not
+			}
+		}
+		ev, ok := classifyLogLineAfter(line, loc, after)
 		if ok && ev.Kind == SQLLogKindMessage && prev.Kind == SQLLogKindError && prev.Number == ev.Number && prev.T.Equal(ev.T) {
 			ok = false
 		}
@@ -172,7 +224,7 @@ func parseLogText(text string, loc *time.Location) []SQLLogEvent {
 			prev = ev // a dated line that matched nothing resets it
 		}
 	}
-	return out
+	return out, after.UTC()
 }
 
 // openPlainLog opens a log file for reading: a regular file only (a link, junction
@@ -301,7 +353,8 @@ func readErrorLog(path string, cur sqlLogCursor, budget int64, loc *time.Locatio
 		old, osize, ohead, oerr := openPlainLog(path + ".1")
 		if oerr == nil && osize >= cur.Offset && headMatches(ohead, cur) {
 			text, _, more := readChunk(old, cur.Offset, osize, budget, isUTF16(ohead))
-			out.events = append(out.events, parseLogText(text, loc)...)
+			evs, _ := parseLogText(text, loc, cur.LastT)
+			out.events = append(out.events, evs...)
 			if more {
 				out.lost++ // the rest of the old file did not fit this poll: it is skipped
 			}
@@ -314,9 +367,10 @@ func readErrorLog(path string, cur sqlLogCursor, budget int64, loc *time.Locatio
 		cur = sqlLogCursor{Seen: true}
 	}
 	text, consumed, more := readChunk(f, cur.Offset, size, budget, utf)
-	out.events = append(out.events, parseLogText(text, loc)...)
+	evs, last := parseLogText(text, loc, cur.LastT)
+	out.events = append(out.events, evs...)
 	h, n := newHead(head)
-	out.cur = sqlLogCursor{Seen: true, Offset: cur.Offset + consumed, Head: h, HeadLen: n}
+	out.cur = sqlLogCursor{Seen: true, Offset: cur.Offset + consumed, Head: h, HeadLen: n, LastT: last}
 	out.truncated = more
 	return out
 }

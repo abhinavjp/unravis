@@ -2,6 +2,12 @@
   import { logSeriesReadTiming, watchSize } from '../lib/chartPerf';
   import { timeZone } from '../lib/timeZone.svelte';
   import { onMount, tick, untrack } from 'svelte';
+  import BlackboxRangeForm from './BlackboxRangeForm.svelte';
+  import BlackboxRangeNotice from './BlackboxRangeNotice.svelte';
+  import { coverageSegments, planRange, type RangePlan } from '../lib/blackboxRange';
+  import { createRangeLoad, type LoadState, type LoadStatus, type RangeLoad } from '../lib/blackboxRangeLoad';
+  import { formatStamp } from '../lib/tracing/pickerModel';
+  import { utcToWall } from '../lib/zoneStamp';
   import { MarkAreaComponent } from 'echarts/components';
   import { echarts, palette } from '../lib/charts';
   import { theme } from '../lib/theme.svelte';
@@ -11,8 +17,8 @@
   import { BBC_TEXT as T } from '../lib/copy/blackboxChartsCopy';
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
-    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    alignedRequest, presetWindow, readSeriesAnswer, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
+    presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -22,6 +28,13 @@
   import { HAPPENED_STEPS, filterSteps, markTourSeen, saveChartSettings, shouldOpenTour, tourIsOpen, type TourStep } from '../lib/blackboxTour';
   import { TOUR_TEXT as TT } from '../lib/copy/blackboxTourCopy';
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
+  import IisLogCards from './BlackboxIisLogCards.svelte';
+  import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
+  import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
+  import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
+  import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
+  import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
+  import { IIS_LOG_TEXT as IT } from '../lib/copy/blackboxIisLogCopy';
 
   // The Blackbox charts view: what one Blackbox recorded, drawn like Perfmon (pick counters, linear or log scale, a figures bar
   // under the chart). The numbers come from POST /api/blackbox/{id}/series, which reads the recordings with the same reader as the
@@ -29,7 +42,8 @@
   echarts.use([MarkAreaComponent]);
 
   // `inline` puts the same charts in the page instead of a pop-up (Unravis Lite). Nothing closes it, so there is no close button and Esc does nothing.
-  let { item, onClose = () => {}, inline = false, onCoverage }: { item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void } = $props();
+  // onOpenRecord opens What to record for this Blackbox (the IIS request logs group points to it); null where there is none to open.
+  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null, onKeepDays = null, initialRange = null }: { onKeepDays?: ((range: { startMs: number; endMs: number }) => void) | null; initialRange?: { startMs: number; endMs: number } | null; item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
 
   const POINTS = 600;
   const STORE = 'unravis.bbCharts.';
@@ -44,16 +58,14 @@
   // svelte-ignore state_referenced_locally
   const saved = loadSaved(item.id);
   // svelte-ignore state_referenced_locally
-  let preset = $state<WindowPreset | 'detail'>(firstPreset(facts?.firstSample, facts?.lastSample));
+  let preset = $state<WindowPreset | 'detail' | 'custom'>(firstPreset(facts?.firstSample, facts?.lastSample));
   let win = $state<Win | null>(presetWindow(firstPreset(facts?.firstSample, facts?.lastSample), facts?.firstSample, facts?.lastSample));
-  let back = $state<Array<{ win: Win; preset: WindowPreset | 'detail' }>>([]);
-  let answer = $state.raw<SeriesAnswer | null>(null);
+  let back = $state<Array<{ win: Win; preset: WindowPreset | 'detail' | 'custom' }>>([]);
   let busy = $state(false);
   let problem = $state('');
   let attempt = $state(0);
   // 0 until the chart box has a real size: nothing is read before then (a hidden box would ask for a 1-point answer).
   let chartWidth = $state(0);
-  let readRun = 0;
   // The window the current zoom belongs to: a new window clears the zoom, a new width does not.
   let zoomWin: Win | null = null;
   let paintSample = $state.raw<{ answer: SeriesAnswer; startedAt: number } | null>(null);
@@ -79,7 +91,10 @@
   let node = $state<HTMLDivElement>();
   let chart = $state<ReturnType<typeof echarts.init>>();
 
-  onMount(() => { if (inline) dialog?.show(); else dialog?.showModal(); });
+  onMount(() => {
+    if (initialRange) { preset = 'custom'; win = { ...initialRange }; }
+    if (inline) dialog?.show(); else dialog?.showModal();
+  });
 
   // The chart exists only while the Charts view is on screen: leaving it (or closing the pop-up) removes the listener, stops the
   // size watcher and frees the chart object, so nothing is held for a view nobody is looking at.
@@ -105,41 +120,89 @@
     };
   });
 
-  // One debounced read per window or visible width step. A newer read cancels the older request and rejects a late answer even if abort lost the race.
-  // A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
+  // One load per window: a long range is read part by part, newest first. A newer load stops the older one, whose late parts are
+  // dropped. A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
+  type Load = { key: string; plan: RangePlan; load: RangeLoad; onState: ((st: LoadState) => void) | null; keyed: boolean };
+  // Kept per window object, so Back shows a long or stopped range again with its loaded parts. A finished one-read range is read again.
+  const loads = new WeakMap<Win, Load>();
+  let current: Load | null = null;
+  // The answer on screen and the load it came from. The old answer stays until the first part of a new load arrives.
+  let shown = $state.raw<{ answer: SeriesAnswer; plan: RangePlan; key: string; status: LoadStatus; progress: number } | null>(null);
+  const answer = $derived(shown?.answer ?? null);
+  const partial = $derived(!!shown && shown.status !== 'done');
+  const shownKey = $derived(shown?.key ?? '');
+
+  function startLoad(w: Win, width: number): Load {
+    const maxPoints = Math.max(1, Math.min(POINTS, width));
+    const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
+    const plan = planRange(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints, { ...(Number.isFinite(first) ? { oldestMs: first } : {}), newestMs: Math.max(Date.now(), Date.parse(facts?.lastSample ?? '') || 0) });
+    const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
+    const had = loads.get(w);
+    if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;
+    const entry: Load = {
+      key, plan, onState: null, keyed: false,
+      load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
+        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4', sqlChecks: true
+      }, signal, true).then((raw) => readSeriesAnswer(raw)), (st) => entry.onState?.(st))
+    };
+    loads.set(w, entry);
+    return entry;
+  }
+
+  function show(entry: Load, st: LoadState, began: number) {
+    if (current !== entry) return;
+    busy = st.status === 'loading';
+    const a = st.answer;
+    if (!a) {
+      if (st.status === 'failed') problem = st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer;
+      // Stopped before anything arrived: the answer of the range before must not stand in for this one.
+      if (st.status !== 'loading') shown = null;
+      return;
+    }
+    if (shown?.key !== entry.key) paintSample = { answer: a, startedAt: began };
+    shown = { answer: a, plan: entry.plan, key: entry.key, status: st.status, progress: st.progress };
+    // The default lines are picked once per load; saved picks are replaced only when the whole range has none of them.
+    const have = new Set(a.lines.map((l) => l.key));
+    const picked = untrack(() => keys);
+    if (!entry.keyed && !picked.some((k) => have.has(k)) && (st.status === 'done' || !picked.length)) { keys = defaultSelection(a.lines); entry.keyed = true; }
+  }
+
   $effect(() => {
     const w = win, width = pixelWidth;
     void attempt;
-    const mine = ++readRun;
     if (!w || width <= 0) return;
-    const ctl = new AbortController();
-    paintSample = null;
-    untrack(() => { busy = true; problem = ''; if (w !== zoomWin) { zoom = null; zoomWin = w; } });
-    const maxPoints = Math.max(1, Math.min(POINTS, width));
-    const req = alignedRequest(w.startMs, w.endMs, facts?.effectiveIntervalSeconds || facts?.intervalSeconds || 15, maxPoints);
-    const timer = setTimeout(() => {
+    untrack(() => {
+      if (w !== zoomWin) { zoom = null; zoomWin = w; }
+      const entry = startLoad(w, width);
+      if (entry === current) return;
+      current?.load.stop();
+      current = entry;
+      paintSample = null;
+      problem = '';
       const began = performance.now();
-      blackboxApi.series(item.id, {
-        start: new Date(req.startMs).toISOString(), end: new Date(req.endMs).toISOString(), points: req.points, width, shape: 'm4'
-      }, ctl.signal, true)
-        .then((raw) => {
-          if (mine !== readRun || ctl.signal.aborted) return;
-          const a = readSeriesAnswer(raw);
-          if (!a) { problem = T.badAnswer; answer = null; return; }
-          answer = a;
-          paintSample = { answer: a, startedAt: began };
-          const have = new Set(a.lines.map((l) => l.key));
-          const kept = untrack(() => keys).filter((k) => have.has(k));
-          if (!kept.length) keys = defaultSelection(a.lines);
-        })
-        .catch((e: unknown) => {
-          if (mine !== readRun || ctl.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return;
-          problem = refusalText(e, BB_REFUSAL) || T.readFailed;
-        })
-        .finally(() => { if (mine === readRun && !ctl.signal.aborted) busy = false; });
-    }, 150);
-    return () => { clearTimeout(timer); ctl.abort(); };
+      entry.onState = (st) => show(entry, st, began);
+      const st = entry.load.state();
+      // A load that was stopped or finished earlier is shown as it was left.
+      if (st.answer) { show(entry, st, began); return; }
+      busy = true;
+      setTimeout(() => { if (current === entry) void entry.load.run(); }, 150);
+    });
   });
+  onMount(() => () => { current?.load.stop(); current = null; });
+
+  const stopLoad = () => current?.load.stop();
+  const loadRest = () => { problem = ''; void current?.load.run(); };
+  let formOpen = $state(false);
+  let customButton = $state<HTMLButtonElement>();
+  const atZone = (ms: number) => { const iso = new Date(ms).toISOString(); return shownTime(iso, timeZone.zone); };
+  const wallAt = (ms: number) => utcToWall(formatStamp(ms), timeZone.zone);
+  function closeForm() { formOpen = false; customButton?.focus(); }
+  function showRange(startMs: number, endMs: number) {
+    back = [];
+    preset = 'custom';
+    win = { startMs, endMs };
+    closeForm();
+  }
 
   $effect(() => { saveChartSettings(item.id, { keys, log }); });
 
@@ -185,10 +248,36 @@
       return answer.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
     const byKey = new Map(answer.lines.map((l) => [l.key, l]));
-    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
+    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
   });
   const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
-  const groups = $derived(answer ? pickerGroups(answer.lines) : []);
+  const groups = $derived(answer ? pickerGroups(answer.lines.filter((l) => !isIisLogLine(l))) : []);
+  // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
+  // picked here per site. iisPicks[site] is the list of ticked fields; the cards fill in the usual lines for a new site.
+  const iis = $derived(iisLogModel(answer));
+  const httpPools = $derived(httpPoolsModel(answer));
+  const HTTP_RANGE_WORDS = HTTP_POOL_TEXT.rangeWords;
+  const iisShown = $derived(!!answer && answer.samples > 0 && (iis.present || iisOnServer(answer)));
+  let iisPicks = $state<Record<string, string[]>>({});
+  let iisGroupOpen = $state(true);
+  let iisQuick = $state(false);
+  const iisRows = $derived.by(() => {
+    const q = search.trim().toLowerCase();
+    return iis.sites.map((s) => ({ s, rows: IIS_STRIPS.flatMap((st) => st.keys).map((k) => IIS_FIELD[k]).filter((f) => s.series[f.k] && (!q || (f.name + ' ' + s.title + ' ' + s.id + ' ' + f.k + ' ' + IT.group).toLowerCase().includes(q))) }))
+      .filter((x) => !q || x.rows.length);
+  });
+  // Which site folds the person opened: kept here so a new answer (it redraws the rows) does not fold them shut again.
+  let iisSiteOpen = $state<Record<string, boolean>>({});
+  function iisToggle(site: string, k: string) {
+    const cur = iisPicks[site] ?? [];
+    iisPicks = { ...iisPicks, [site]: cur.includes(k) ? cur.filter((x) => x !== k) : [...cur, k] };
+  }
+  function iisAskQuick() {
+    const first = iis.sites[0];
+    iisQuick = !iisQuick;
+    if (!first) return;
+    iisPicks = { ...iisPicks, [first.id]: iisQuick ? IIS_QUICK.filter((k) => first.series[k]) : [...iisDefaultPicks(first)] };
+  }
   const shownGroups = $derived.by(() => {
     const q = search.trim().toLowerCase();
     if (!q) return groups;
@@ -213,7 +302,8 @@
   }));
   let hidden = $state(0);
   const MAX_LINES = 24;
-  const chips = $derived(statusChips(answer));
+  // No status chip, verdict or "nothing happened" line is stated while older parts are unread.
+  const chips = $derived(partial ? [] : statusChips(answer));
   const happened = $derived(answer && view !== 'latest' && view !== 'everything' ? happenedItems(answer) : NO_HAPPENED);
   // What happened: the verdict, the held-back count (counted over every held-back note in the range, not only the rows listed) and the range caption. All derived from the answer already read.
   const verdict = $derived(view === 'happened' ? recorderVerdict(answer) : { ok: false, problem: '' });
@@ -274,7 +364,7 @@
     void tick().then(() => { if (view === 'happened') startTour(null); });
   });
   const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-views button.on') ?? null;
-  $effect(() => { void answer; void win; helpOpen = ''; markedTimes = []; });
+  $effect(() => { void shownKey; void win; helpOpen = ''; markedTimes = []; });
   $effect(() => { if (!eventsOpen) markedTimes = []; });
   const helpId = (id: string) => 'bbc-help-' + id.replace(/[^A-Za-z0-9]/g, '-');
   async function toggleHelp(id: string) {
@@ -293,7 +383,7 @@
   }
   const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds) : { rows: [], more: 0 });
   const evDots = $derived(answer && view === 'happened' ? eventDots(answer.lines) : { dots: [], more: 0 });
-  const health = $derived(answer && view === 'happened' ? healthRows(answer) : []);
+  const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
   const lineByKey = $derived(new Map((answer?.lines ?? []).map((l) => [l.key, l])));
   const compared = $derived(view === 'latest' ? drawn.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
@@ -366,11 +456,23 @@
     const byKey = new Map(drawn.map((d) => [d.key, d]));
     const lookup = new Map(drawn.map((d) => [d.key, new Map(d.points.map((pt) => [pt[0], pt]))]));
     const axis = { axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.text2 }, nameTextStyle: { color: p.text2 }, splitLine: { lineStyle: { color: p.grid } } };
-    const gapAreas = a.gaps.slice(0, MAX_DRAWN).map((g) => [{ xAxis: Date.parse(g.from), name: T.gapLabel }, { xAxis: Date.parse(g.to) }]);
+    const gapAreas: Array<Array<{ xAxis: number; name?: string }>> = a.gaps.slice(0, MAX_DRAWN).map((g) => [{ xAxis: Date.parse(g.from), name: T.gapLabel }, { xAxis: Date.parse(g.to) }]);
+    // The stretches of the asked range with nothing saved, and the ones not read yet, each under its own name.
+    const sh = untrack(() => shown);
+    if (sh) {
+      const loaded = sh.answer.coveredFrom ? Date.parse(sh.answer.coveredFrom) : sh.plan.fromMs;
+      const oldest = sh.answer.oldestSaved ? Date.parse(sh.answer.oldestSaved) : null;
+      for (const s of coverageSegments(sh.plan.fromMs, sh.plan.toMs, loaded, oldest, [])) if (s.kind !== 'saved') gapAreas.push([{ xAxis: s.startMs, name: s.kind === 'none' ? T.gapLabel : T.notLoadedLabel }, { xAxis: s.endMs }]);
+    }
     // Crash dumps and restarts are drawn as dotted lines (at most MAX_DRAWN, newest first). The label is plain text from safeText.
     const drawnNow = untrack(() => happened).drawn;
     const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
     const focus = untrack(() => focusKey);
+    // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
+    const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
+    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
+    const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
+    const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
     let hiddenNow = 0;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: TOP + i * (STRIP_H + GAP), height: STRIP_H }));
     const xAxes = strips.map((_, i) => ({
@@ -399,8 +501,8 @@
         series.push({
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
-          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: gapAreas } : undefined,
-          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: markerLines } : undefined
+          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: i === 0 ? areas : gapAreas } : undefined,
+          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: i === 0 ? lines : markerLines } : undefined
         });
       });
     });
@@ -461,7 +563,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -474,12 +576,12 @@
       {/if}
     </div>
     <div class="bbc-head-actions">
-      {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
-      {#if !showIntro}<button type="button" class="quiet-button" title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
+      {#if win && view === 'happened' && !problem}<button type="button" class="secondary-button bbc-tutorial" data-tour="tutorial-happened" data-bbc-tour title={TT.startScreenHint} onclick={(e) => startTour(e.currentTarget)}>{TT.startScreen}</button>{/if}
+      {#if !showIntro}<button type="button" class="quiet-button" data-bbc-help-show title={T.helpShowHint} onclick={() => setIntro(true)}>{T.helpShow}</button>{/if}
       {#if onCoverage || !inline}
         <span class="chd-acts">
           {#if onCoverage}<button type="button" class="secondary-button" data-act="open-coverage" title={COVERAGE_TEXT.openHint} onclick={onCoverage}>{COVERAGE_TEXT.open}</button>{/if}
-          {#if !inline}<button type="button" class="bbc-close" aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
+          {#if !inline}<button type="button" class="bbc-close" data-bbc-close aria-label={T.close} title={T.close} onclick={() => dialog?.close()}>×</button>{/if}
         </span>
       {/if}
     </div>
@@ -492,65 +594,83 @@
       <section class="bbc-intro" aria-labelledby="bbc-intro-title">
         <h3 id="bbc-intro-title">{T.introTitle}</h3>
         <ol><li>{T.intro1}</li><li>{T.intro2}</li><li>{T.intro3}</li></ol>
-        <button type="button" class="secondary-button" title={T.introDismissHint} onclick={() => setIntro(false)}>{T.introDismiss}</button>
+        <button type="button" class="secondary-button" data-bbc-intro-dismiss title={T.introDismissHint} onclick={() => setIntro(false)}>{T.introDismiss}</button>
       </section>
     {/if}
     <div class="bbc-bar">
       <div class="bbc-seg" role="group" aria-label={T.window}>
         {#each Object.keys(PRESET_LABELS) as p (p)}
-          <button type="button" class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
+          <button type="button" data-bbc-preset={p} class:on={preset === p} aria-pressed={preset === p} title={T.windowHint(PRESET_LABELS[p as WindowPreset])} onclick={() => pickPreset(p as WindowPreset)}>{PRESET_LABELS[p as WindowPreset]}</button>
         {/each}
+        <button type="button" data-bbc-custom bind:this={customButton} class:on={preset === 'custom'} aria-pressed={preset === 'custom'} aria-expanded={formOpen} title={T.customHint} onclick={() => { formOpen = !formOpen; }}>{T.custom}</button>
       </div>
       <div class="bbc-seg bbc-views" role="group" aria-label={T.viewLabel}>
-        <button type="button" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
-        <button type="button" class:on={view === 'happened'} aria-pressed={view === 'happened'} title={T.viewHappenedHint} onclick={() => { view = 'happened'; }}>{T.viewHappened}</button>
-        <button type="button" class:on={view === 'latest'} aria-pressed={view === 'latest'} title={T.viewLatestHint} onclick={() => { view = 'latest'; }}>{T.viewLatest}</button>
-        <button type="button" class:on={view === 'everything'} aria-pressed={view === 'everything'} title={T.viewEverythingHint} onclick={() => { view = 'everything'; }}>{T.viewEverything}</button>
+        <button type="button" data-bbc-view="charts" class:on={view === 'charts'} aria-pressed={view === 'charts'} title={T.viewChartsHint} onclick={() => { view = 'charts'; }}>{T.viewCharts}</button>
+        <button type="button" data-bbc-view="happened" class:on={view === 'happened'} aria-pressed={view === 'happened'} title={T.viewHappenedHint} onclick={() => { view = 'happened'; }}>{T.viewHappened}</button>
+        <button type="button" data-bbc-view="latest" class:on={view === 'latest'} aria-pressed={view === 'latest'} title={T.viewLatestHint} onclick={() => { view = 'latest'; }}>{T.viewLatest}</button>
+        <button type="button" data-bbc-view="everything" class:on={view === 'everything'} aria-pressed={view === 'everything'} title={T.viewEverythingHint} onclick={() => { view = 'everything'; }}>{T.viewEverything}</button>
       </div>
       {#if view === 'charts'}
         <div class="bbc-labelled">
           <span class="bbc-seg-label" aria-hidden="true" title={T.scaleHint}>{T.scale}</span>
           <div class="bbc-seg" role="group" aria-label={T.scale}>
-            <button type="button" class:on={!log} aria-pressed={!log} title={T.linearHelp} onclick={() => { log = false; }}>{T.linear}</button>
-            <button type="button" class:on={log} aria-pressed={log} title={T.logHelp} onclick={() => { log = true; }}>{T.log}</button>
+            <button type="button" data-bbc-scale="linear" class:on={!log} aria-pressed={!log} title={T.linearHelp} onclick={() => { log = false; }}>{T.linear}</button>
+            <button type="button" data-bbc-scale="log" class:on={log} aria-pressed={log} title={T.logHelp} onclick={() => { log = true; }}>{T.log}</button>
           </div>
         </div>
         {#if answer && drawn.length}
           <div class="bbc-seg" role="group" aria-label={T.zoomGroup}>
-            <button type="button" title={T.zoomEarlierHint} onclick={() => moveZoom('earlier')}>{T.zoomEarlier}</button>
-            <button type="button" title={T.zoomLaterHint} onclick={() => moveZoom('later')}>{T.zoomLater}</button>
-            <button type="button" title={T.zoomInHint} onclick={() => moveZoom('in')}>{T.zoomIn}</button>
-            <button type="button" title={T.zoomOutHint} onclick={() => moveZoom('out')}>{T.zoomOut}</button>
+            <button type="button" data-bbc-zoom="earlier" title={T.zoomEarlierHint} onclick={() => moveZoom('earlier')}>{T.zoomEarlier}</button>
+            <button type="button" data-bbc-zoom="later" title={T.zoomLaterHint} onclick={() => moveZoom('later')}>{T.zoomLater}</button>
+            <button type="button" data-bbc-zoom="in" title={T.zoomInHint} onclick={() => moveZoom('in')}>{T.zoomIn}</button>
+            <button type="button" data-bbc-zoom="out" title={T.zoomOutHint} onclick={() => moveZoom('out')}>{T.zoomOut}</button>
           </div>
         {/if}
-        {#if zoom}<button type="button" class="secondary-button" title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
-        {#if narrow}<button type="button" class="secondary-button" aria-expanded={sideOpen} title={T.sideToggleHint} onclick={() => { sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
+        {#if zoom}<button type="button" class="secondary-button" data-bbc-zoom-read title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
+        {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen} title={T.sideToggleHint} onclick={() => { sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
       {/if}
-      {#if back.length}<button type="button" class="quiet-button" title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
+      {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
     </div>
     <!-- What the log scale means is written out while it is chosen, not only in a tooltip that keyboard and touch users never see (SWEEP-F2-S7). -->
     {#if view === 'charts' && log}<p class="bbc-note">{T.scaleHint}</p>{/if}
 
+    {#if formOpen}
+      <BlackboxRangeForm from={wallAt(win.startMs)} to={wallAt(win.endMs)} zone={timeZone.zone} zoneName={timeZone.named(win.endMs)} onShow={showRange} onClose={closeForm} />
+    {/if}
+    {#if shown}
+      <BlackboxRangeNotice fromMs={shown.plan.fromMs} toMs={shown.plan.toMs} loadedFromMs={shown.answer.coveredFrom ? Date.parse(shown.answer.coveredFrom) : shown.plan.fromMs}
+        oldestMs={shown.answer.oldestSaved ? Date.parse(shown.answer.oldestSaved) : null} keepDays={shown.answer.keepDays ?? null} status={shown.status} progress={shown.progress}
+        gaps={shown.answer.gaps} stamp={atZone}
+        onStartAtOldest={() => showRange(Date.parse(shown!.answer.oldestSaved!), shown!.plan.toMs)}
+        onKeepDays={onKeepDays && win ? () => onKeepDays?.({ startMs: shown!.plan.fromMs, endMs: shown!.plan.toMs }) : null}
+        onStop={stopLoad} onLoadRest={loadRest} />
+    {/if}
     <div class="bbc-main" class:wide={view !== 'charts'}>
       {#if view === 'charts'}
       <aside class="bbc-side" class:folded={narrow && !sideOpen}>
         <div class="bbc-tabs" role="group" aria-label={T.sideLabel}>
-          <button type="button" aria-pressed={tab === 'counters'} class:on={tab === 'counters'} title={T.tabCountersHint} onclick={() => { tab = 'counters'; }}>{T.tabCounters}</button>
-          <button type="button" aria-pressed={tab === 'processes'} class:on={tab === 'processes'} title={T.tabProcessesHint} onclick={() => { tab = 'processes'; }}>{T.tabProcesses}</button>
+          <button type="button" data-bbc-tab="counters" aria-pressed={tab === 'counters'} class:on={tab === 'counters'} title={T.tabCountersHint} onclick={() => { tab = 'counters'; }}>{T.tabCounters}</button>
+          <button type="button" data-bbc-tab="processes" aria-pressed={tab === 'processes'} class:on={tab === 'processes'} title={T.tabProcessesHint} onclick={() => { tab = 'processes'; }}>{T.tabProcesses}</button>
         </div>
         {#if tab === 'counters'}
           {#if quick.length}
             <div class="bbc-quick">
               <strong>{T.quickTitle}</strong>
               {#each quick as x (x.q.id)}
-                <button type="button" class="bbc-q" title={x.q.hint} onclick={() => ask(x.q, x.keys)}>{x.q.label}</button>
+                <button type="button" class="bbc-q" data-bbc-quick={x.q.id} title={x.q.hint} onclick={() => ask(x.q, x.keys)}>{x.q.label}</button>
               {/each}
+            </div>
+          {/if}
+          {#if iis.sites.length}
+            <div class="bbc-quick" role="group" aria-label={IT.group}>
+              <button type="button" class="bbc-q" data-testid="bb-iislog-quick" aria-pressed={iisQuick} title={IT.quickHint} onclick={iisAskQuick}>{IT.quick}</button>
+              {#if iisQuick}<span class="bbc-iis-chip">{IT.quickShowing(iis.sites[0].title.slice(0, 30))}</span>{/if}
             </div>
           {/if}
           <input class="bbc-search" type="search" placeholder={T.search} aria-label={T.search} title={T.searchHint} bind:value={search} />
           <div class="bbc-pick-actions">
-            <button type="button" class="quiet-button" title={T.resetHint} onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.reset}</button>
-            <button type="button" class="quiet-button" title={T.clearHint} onclick={() => { keys = []; }}>{T.clear}</button>
+            <button type="button" class="quiet-button" data-bbc-reset title={T.resetHint} onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.reset}</button>
+            <button type="button" class="quiet-button" data-bbc-clear title={T.clearHint} onclick={() => { keys = []; }}>{T.clear}</button>
           </div>
           <div class="bbc-list" role="group" aria-label={T.pickerTitle}>
             {#each shownGroups as g (g.group)}
@@ -566,13 +686,33 @@
                 {/each}
               </details>
             {:else}
-              {#if answer}<p class="bbc-note">{T.noMatch}</p>{/if}
+              {#if answer && !iisRows.length}<p class="bbc-note">{T.noMatch}</p>{/if}
             {/each}
+            {#if iisRows.length}
+              {@const total = iisRows.reduce((n, x) => n + x.rows.length, 0)}
+              <details data-testid="bb-iislog-picker" open={iisGroupOpen || !!search} ontoggle={(e) => { if (!search) iisGroupOpen = (e.currentTarget as HTMLDetailsElement).open; }}>
+                <summary>{IT.group} <span class="bbc-count">{total}</span></summary>
+                {#each iisRows as x (x.s.id)}
+                  <details class="bbc-iis-site" open={!!search || !!iisSiteOpen[x.s.id]} ontoggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (!search && o !== !!iisSiteOpen[x.s.id]) iisSiteOpen = { ...iisSiteOpen, [x.s.id]: o }; }}>
+                    <summary><span title={siteFullLabel(x.s)}>{x.s.title.length > 26 ? x.s.title.slice(0, 26) + '...' : x.s.title}</span> <span class="bbc-count">{x.rows.length}</span></summary>
+                    {#each x.rows as f (f.k)}
+                      <label class="bbc-pick" title={f.mean}>
+                        <input type="checkbox" data-testid="bb-iislog-pick" data-site={x.s.id} data-key={f.k} checked={(iisPicks[x.s.id] ?? []).includes(f.k)} onchange={() => iisToggle(x.s.id, f.k)} />
+                        <span>{f.name}</span>
+                      </label>
+                    {/each}
+                  </details>
+                {/each}
+              </details>
+            {/if}
           </div>
-          {#if notRead.length || sqlNoteText}
+          {#if iisShown && !iis.present && answer}
+            <div class="bbc-notread" data-testid="bb-iislog-notread"><strong>{IT.notReadTitle}</strong><ul><li>{IT.notReadNone(answer.samples)}</li></ul></div>
+          {/if}
+          {#if notRead.length || sqlNoteText || answer?.targetStates?.length}
             <div class="bbc-notread">
               <strong>{T.notReadGroups}</strong>
-              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
+              <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#each answer?.targetStates ?? [] as t (t.kind + '/' + t.name + '/' + t.state)}<li>{targetNote(t, answer?.samples ?? 0)}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
             </div>
           {/if}
         {:else}
@@ -591,18 +731,18 @@
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
           {#if busy}<p class="bbc-note" role="status">{T.reading}</p>{/if}
-          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
+          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
         {#if view === 'charts'}
           {#if answer && !problem}
-            {#if answer.samples === 0}<p class="bbc-note">{T.noSamples}</p>
-            {:else if !drawn.length}
+            {#if answer.samples === 0 && !partial}<p class="bbc-note">{T.noSamples}</p>
+            {:else if !drawn.length && answer.samples > 0}
               <div class="bbc-empty">
                 <p class="bbc-empty-title">{tab === 'processes' ? T.procNone : T.pickSome}</p>
                 {#if tab !== 'processes'}
                   <p class="bbc-empty-help">{T.pickSomeHelp}</p>
-                  <button type="button" class="secondary-button" onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.useDefault}</button>
+                  <button type="button" class="secondary-button" data-bbc-use-default onclick={() => { keys = answer ? defaultSelection(answer.lines) : []; }}>{T.useDefault}</button>
                 {/if}
               </div>
             {/if}
@@ -629,17 +769,17 @@
               {T.zoomHelp}
             </p>
             <table class="bbc-figs">
-              <caption class="bbc-cap">{T.meaningFocus}</caption>
+              <caption class="bbc-cap">{T.meaningFocus}{partial ? T.loadedPartOnly : ''}</caption>
               <thead><tr><th scope="col"></th><th scope="col">{tab === 'processes' ? T.colProgram : T.colCounter}</th><th scope="col">{T.last}</th><th scope="col">{T.average}</th><th scope="col">{T.lowest}</th><th scope="col">{T.highest}</th><th scope="col" title={T.highestAtHint}>{T.highestAt}</th><th scope="col"></th></tr></thead>
               <tbody>
                 {#each figures as { d, f } (d.key)}
                   {@const c = colourOf.get(d.key)}
                   <tr class:focus={focusKey === d.key}>
                     <td><span class="bbc-swatch {c?.dash ?? 'solid'}" style:--sw={c?.color ?? 'transparent'} aria-hidden="true"></span></td>
-                    <th scope="row"><button type="button" class="bbc-rowbtn" aria-pressed={focusKey === d.key} title={T.rowHint(d.title)} onclick={() => pickFocus(d.key)}>{d.title}</button></th>
+                    <th scope="row"><button type="button" class="bbc-rowbtn" data-bbc-row={d.key} aria-pressed={focusKey === d.key} title={T.rowHint(d.title)} onclick={() => pickFocus(d.key)}>{d.title}</button></th>
                     <td>{formatValue(d.unit, f.last)}</td><td>{formatValue(d.unit, f.avg)}</td><td>{formatValue(d.unit, f.min)}</td><td>{formatValue(d.unit, f.max)}</td>
                     <td class="bbc-when">{whenText(f.maxAt)}</td>
-                    <td>{#if tab === 'counters'}<button type="button" class="bbc-x" aria-label={T.remove(d.title)} title={T.remove(d.title)} onclick={() => toggle(d.key)}>×</button>{/if}</td>
+                    <td>{#if tab === 'counters'}<button type="button" class="bbc-x" data-bbc-remove={d.key} aria-label={T.remove(d.title)} title={T.remove(d.title)} onclick={() => toggle(d.key)}>×</button>{/if}</td>
                   </tr>
                 {/each}
               </tbody>
@@ -652,10 +792,20 @@
             </section>
           {/if}
 
+          {#if answer && !problem && iisShown && iis.present}
+            <IisLogCards {answer} host={item.facts?.host || item.name} zone={timeZone.zone} {log} bind:picks={iisPicks} {onOpenRecord} />
+          {/if}
+          {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
+            <HttpPoolCards {answer} zone={timeZone.zone} {log} range={(preset === 'detail' || preset === 'custom' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()) + (partial ? T.loadedPartOnly : '')} />
+          {/if}
+          {#if answer && !problem && answer.sql?.checks?.length}
+            <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
+          {/if}
+
         {:else if view === 'happened'}
           {#if answer && !problem}
-            {#if answer.samples === 0}<p class="bbc-note">{T.noSamples}</p>{/if}
-            {#if verdict.ok || verdict.problem}
+            {#if answer.samples === 0 && !partial}<p class="bbc-note">{T.noSamples}</p>{/if}
+            {#if (verdict.ok && !partial) || verdict.problem}
               <p class="bbc-verdict">{verdict.ok ? T.verdictOk : verdict.problem}</p>
               <p class="bbc-note">{T.verdictScope}</p>
             {/if}
@@ -682,7 +832,7 @@
               </details></div>
             {/if}
             {#if happened.byDesign.ignored}<p class="bbc-note">{T.byDesignIgnored(happened.byDesign.ignored)}</p>{/if}
-            {#if !happened.items.length}<p class="bbc-note">{T.happenedEmpty}</p>
+            {#if !happened.items.length}{#if !partial}<p class="bbc-note">{T.happenedEmpty}</p>{/if}
             {:else}
               <table class="bbc-list-table bbc-stack">
                 <thead><tr><th scope="col">{T.colWhen}</th><th scope="col">{T.colWhat}</th></tr></thead>
@@ -697,7 +847,7 @@
                             <strong>{it.title}</strong>
                             {#if it.kind === 'held'}
                               {#if it.chip}<span class="bbc-tag">{it.chip}</span>{/if}
-                              <button type="button" class="bbc-qmark" aria-label={T.helpOpen} title={T.helpOpenHint} aria-expanded={helpOpen === it.id} aria-controls={helpId(it.id)} onclick={() => toggleHelp(it.id)}>?</button>
+                              <button type="button" class="bbc-qmark" data-bbc-held-help aria-label={T.helpOpen} title={T.helpOpenHint} aria-expanded={helpOpen === it.id} aria-controls={helpId(it.id)} onclick={() => toggleHelp(it.id)}>?</button>
                             {/if}
                           </div>
                           {#if it.kind === 'held'}
@@ -705,7 +855,7 @@
                           {:else if (it.kind === 'restart' || it.kind === 'crash') && it.end}
                             <div class="bbc-sub">{T.gapVerdict(clock(it.t), clock(it.end), lengthWords((it.end - it.t) / 1000))}{#if it.clean} {T.gapClean}{/if}</div>
                             {#if near.length}
-                              <button type="button" class="secondary-button bbc-gap-action" title={T.showNearHint} onclick={() => showNearbyEvents(near)}>{T.showNear(andList(near.map(clock)))}</button>
+                              <button type="button" class="secondary-button bbc-gap-action" data-bbc-show-near title={T.showNearHint} onclick={() => showNearbyEvents(near)}>{T.showNear(andList(near.map(clock)))}</button>
                             {/if}
                           {:else if it.detail}<div class="bbc-sub">{it.detail}</div>{/if}
                         </div>
@@ -742,7 +892,7 @@
                   <div class="bbc-lane"><span class="bbc-lane-name">{T.laneRestarts}</span><div class="bbc-lane-track">
                     {#each happened.drawn.restarts as it (it.id)}
                       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={whenText(it.t) + ': ' + it.title + ' ' + it.detail} tabindex="0" role="img" aria-label={whenText(it.t) + ': ' + it.title + ' ' + it.detail}></span>
+                      <span class="bbc-mark restart" style:left={pos(it.t) + '%'} title={T.restartMark(whenText(it.t), it.title, it.detail)} tabindex="0" role="img" aria-label={T.restartMark(whenText(it.t), it.title, it.detail)}></span>
                     {/each}
                   </div></div>
                 </div>
@@ -916,6 +1066,10 @@
   .bbc-quick strong { font-size: 12px; color: var(--text-2); font-weight: 600; }
   .bbc-q { text-align: left; padding: 5px 8px; font: inherit; font-size: 12.5px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
   .bbc-q:hover { border-color: var(--control-line); }
+  .bbc-q[aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); }
+  .bbc-iis-chip { align-self: flex-start; font-size: 11.5px; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
+  .bbc-iis-site { margin-left: var(--space-2); }
+  .bbc-iis-site > summary { font-size: 12.5px; }
   .bbc-verdict { margin: var(--space-2) 0 0; font-size: 14px; font-weight: 600; color: var(--text); }
   .bbc-explain { display: grid; gap: 4px; margin-top: var(--space-2); padding: var(--space-2) var(--space-3); font-size: 13px; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); }
   .bbc-explain p { margin: 0; max-width: 66ch; }

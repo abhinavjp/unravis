@@ -1,6 +1,7 @@
 <script lang="ts">
-  import { addSource, app, clearCACertificate, clearConnectionDetails, closeConnections, conn, displayLastUsed, finishRecentSetAside, forgetRecent, loadCACertificate, loadRecent, recheckRecents, panels, redactedAddress, saveConnectionDetails, selectAllDatabases, setDatabaseSelected, startNewConnection, testConnection } from '../lib/appState.svelte';
+  import { acceptMongoOffer, declineMongoOffer, addSource, app, clearCACertificate, clearConnectionDetails, closeConnections, conn, displayLastUsed, finishRecentSetAside, forgetRecent, loadCACertificate, loadRecent, recheckRecents, panels, redactedAddress, saveConnectionDetails, selectAllDatabases, setDatabaseSelected, startNewConnection, testConnection } from '../lib/appState.svelte';
   import Drawer from './Drawer.svelte';
+  import { mongoChangeWords } from '../lib/mongoChange';
   import RemoveConfirm from './RemoveConfirm.svelte';
   import SavedFileDamaged from './sources/SavedFileDamaged.svelte';
   import { announceConnectionsChanged } from './sources/connectionMemory';
@@ -34,13 +35,13 @@
 </script>
 
 <Drawer title="Connections" titleId="connections-title" intro="Saved settings and database sources" closeLabel="Close connections" focusOnOpen stacked={panels.connectionStacked} fixEditor={panels.connectionStacked ? 'mongo' : undefined} busy={conn.sourceBusy} busyText="Adding the databases. Please wait." focusable={'button:not(:disabled), input:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])'} stopEscape={panels.connectionStacked} bind:element={panels.drawerElement} onClose={closeConnections}>
-  <div class="connection-tabs" role="tablist" aria-label="Connections" tabindex="-1" onkeydown={onTabKeys}><button type="button" role="tab" id="connections-tab-saved" aria-selected={panels.connectionTab === 'saved'} aria-controls="connections-panel-saved" tabindex={panels.connectionTab === 'saved' ? 0 : -1} class:active={panels.connectionTab === 'saved'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => panels.connectionTab = 'saved'}>Saved connections</button><button type="button" role="tab" id="connections-tab-new" aria-selected={panels.connectionTab === 'new'} aria-controls="connections-panel-new" tabindex={panels.connectionTab === 'new' ? 0 : -1} class:active={panels.connectionTab === 'new'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={startNewConnection}>New connection</button></div>
+  <div class="connection-tabs" role="tablist" aria-label="Connections" tabindex="-1" onkeydown={onTabKeys}><button type="button" role="tab" id="connections-tab-saved" aria-selected={panels.connectionTab === 'saved'} aria-controls="connections-panel-saved" tabindex={panels.connectionTab === 'saved' ? 0 : -1} class:active={panels.connectionTab === 'saved'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} data-cd-tab-saved onclick={() => panels.connectionTab = 'saved'}>Saved connections</button><button type="button" role="tab" id="connections-tab-new" aria-selected={panels.connectionTab === 'new'} aria-controls="connections-panel-new" tabindex={panels.connectionTab === 'new' ? 0 : -1} class:active={panels.connectionTab === 'new'} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} data-cd-tab-new onclick={startNewConnection}>New connection</button></div>
   {#if panels.connectionTab === 'saved'}
     <div class="saved-connections-panel" role="tabpanel" id="connections-panel-saved" aria-labelledby="connections-tab-saved">
       {#if conn.recentFileDamaged}<SavedFileDamaged detail={conn.recentDamagedDetail} shared={conn.recentDamagedShared} onRecheck={recheckRecents} onDone={async (name, folder) => { await finishRecentSetAside(name, folder); announceConnectionsChanged(); }} />
       {:else if conn.recentConnections.length}{#each conn.recentConnections as recent (recent.id)}
-        <article class="recent-card"><div class="recent-card-copy"><strong>{recent.label}</strong><div class="recent-username"><span>Username</span><b>{recent.username || 'Not provided'}</b></div><small>{redactedAddress(recent.uri)}</small><small>{recent.tlsMode === 'system' ? 'TLS · Verified certificate' : recent.tlsMode === 'custom' ? 'TLS · Certificate file' : recent.tlsMode === 'insecure' ? 'TLS · Verification skipped' : recent.tlsMode === 'off' ? 'TLS off' : 'TLS · From address'} · {recent.collection || 'ApiAuditLog'}</small><small>Saved {displayLastUsed(recent.lastUsedAt)}</small>{#if recent.hasCredentials}<span class="saved-badge">Password saved on this account</span>{/if}</div>{#if !app.info?.demo}<div class="recent-card-actions"><button class="quiet-button" disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => { if (conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy) return; clearConnectionDetails(); loadRecent(recent); panels.connectionTab = 'new'; }}>{conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy ? 'Working…' : 'Use settings'}</button><RemoveConfirm label={recent.label} locked={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} remove={() => forgetRecent(recent)} /></div>{/if}</article>
-      {/each}{:else}<div class="drawer-empty"><strong>No saved connections</strong><p>Save connection settings to load them here later.</p>{#if !app.info?.demo}<button class="primary-button" onclick={startNewConnection}>Create a connection</button>{/if}</div>{/if}
+        <article class="recent-card"><div class="recent-card-copy"><strong>{recent.label}</strong><div class="recent-username"><span>Username</span><b>{recent.username || 'Not provided'}</b></div><small>{redactedAddress(recent.uri)}</small><small>{recent.tlsMode === 'system' ? 'TLS · Verified certificate' : recent.tlsMode === 'custom' ? 'TLS · Certificate file' : recent.tlsMode === 'insecure' ? 'TLS · Verification skipped' : recent.tlsMode === 'off' ? 'TLS off' : 'TLS · From address'} · {recent.collection || 'ApiAuditLog'}</small><small>Saved {displayLastUsed(recent.lastUsedAt)}</small>{#if recent.hasCredentials}<span class="saved-badge">Password saved on this account</span>{/if}</div>{#if !app.info?.demo}<div class="recent-card-actions"><button class="quiet-button" data-cd-use-settings disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} onclick={() => { if (conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy) return; clearConnectionDetails(); loadRecent(recent); panels.connectionTab = 'new'; }}>{conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy ? 'Working…' : 'Use settings'}</button><RemoveConfirm label={recent.label} locked={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} remove={() => forgetRecent(recent)} /></div>{/if}</article>
+      {/each}{:else}<div class="drawer-empty"><strong>No saved connections</strong><p>Save connection settings to load them here later.</p>{#if !app.info?.demo}<button class="primary-button" data-cd-create onclick={startNewConnection}>Create a connection</button>{/if}</div>{/if}
       {#if conn.recentSetAsideNote}<p class="connection-status field-note" role="status" data-set-aside-note>{conn.recentSetAsideNote}</p>{/if}
       {#if conn.recentHistoryError}<p class="connection-status warning" role="status">{conn.recentHistoryError}</p>{/if}
       {#if conn.recentSaveError}<p class="connection-status warning" role="status">{#if conn.recentSaveErrorStage}<span class="error-stage">{conn.recentSaveErrorStage}</span>{/if}{conn.recentSaveError}</p>{/if}
@@ -53,6 +54,19 @@
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <div class="source-form" role="group" aria-label="New connection" onkeydown={onFormKeys}>
     {#if conn.sourceError}<div class="inline-error" role="alert">{conn.sourceError}</div>{/if}
+    {#if conn.mongoOffer}
+      {@const words = mongoChangeWords(conn.mongoOffer.change, conn.mongoOffer.message)}
+      <!-- BL-AUD-061: the held MongoDB version change, as the approved mongo-version-offer prototype draws it (state 2). -->
+      <div class="mongo-offer" role="alert" data-mongo-offer>
+        <p><b>{words.head}</b></p>
+        <p>{words.body}</p>
+        <div class="mongo-offer-actions">
+          <button type="button" class="primary-button" data-mongo-accept onclick={acceptMongoOffer} disabled={conn.mongoAccepting || conn.sourceBusy}>Accept and open</button>
+          <button type="button" class="secondary-button" data-mongo-not-now onclick={declineMongoOffer} disabled={conn.mongoAccepting || conn.sourceBusy}>Not now</button>
+        </div>
+      </div>
+    {/if}
+    {#if conn.mongoAccepted}<p class="connection-status mongo-accepted" role="status" data-mongo-accepted>{conn.mongoAccepted}</p>{/if}
     {#if conn.sourceSuccess}<p class="connection-status" role="status">{conn.sourceSuccess}</p>{/if}
     {#if conn.recentSaveError}<p class="connection-status warning" role="status">{#if conn.recentSaveErrorStage}<span class="error-stage">{conn.recentSaveErrorStage}</span>{/if}{conn.recentSaveError}</p>{/if}
     {#if conn.recentSaveSuccess}<p class="connection-status" role="status">{conn.recentSaveSuccess}</p>{/if}
@@ -94,7 +108,7 @@
       <p class="field-note">For a private CA or self-signed server: import its public certificate (.pem/.crt). This verifies the server; it is not a client certificate or private key.</p>
       <label for="source-ca-file">Certificate authority file</label>
       <input id="source-ca-file" bind:this={conn.caCertificateInput} type="file" accept=".pem,.crt,application/x-pem-file" onchange={loadCACertificate} disabled={conn.sourceBusy} />
-      {#if conn.caCertificateName}<div class="certificate-file"><span>{conn.caCertificateName} · {Math.ceil(new TextEncoder().encode(conn.addCACertificate).length / 1024)} KiB</span><button class="quiet-button" type="button" onclick={clearCACertificate} disabled={conn.sourceBusy}>Clear certificate</button></div>{/if}
+      {#if conn.caCertificateName}<div class="certificate-file"><span>{conn.caCertificateName} · {Math.ceil(new TextEncoder().encode(conn.addCACertificate).length / 1024)} KiB</span><button class="quiet-button" type="button" data-cd-clear-cert onclick={clearCACertificate} disabled={conn.sourceBusy}>Clear certificate</button></div>{/if}
     {/if}
     {#if conn.addTLSMode === 'insecure'}<div class="tls-insecure-warning" role="alert"><strong>Certificate verification is disabled.</strong> Traffic remains encrypted, but the server certificate and host name are not checked. Accepts self-signed and other unverified certificates. Use only for a trusted network or temporary diagnosis.</div>{/if}
     {#if conn.addTLSMode === 'off'}<p class="field-note">Traffic is not encrypted. Use only when the server is on a trusted local network.</p>{/if}
@@ -103,16 +117,16 @@
       <label><input type="checkbox" bind:checked={conn.rememberPassword} disabled={conn.sourceBusy || conn.connectionTesting || conn.historyMutationBusy} /> <span>Save password on this Windows account</span></label>
       <p class="field-note">Applied when you save these details. You can change it before saving. Passwords are encrypted for the current Windows user when saved.</p>
     </div>
-    <button class="secondary-button full-button" type="button" onclick={testConnection} disabled={conn.connectionTesting || conn.sourceBusy || conn.historyMutationBusy || !conn.addUri.trim()}>{conn.connectionTesting ? 'Testing connection…' : 'Test connection & load databases'}</button>
-    <button class="quiet-button full-button save-connection-button" type="button" onclick={saveConnectionDetails} disabled={conn.connectionTesting || conn.sourceBusy || conn.historyMutationBusy || conn.forgetInProgress || !conn.addUri.trim() || !conn.addCollection.trim() || (conn.addTLSMode === 'custom' && !conn.addCACertificate)}>{conn.historyMutationBusy ? 'Saving connection…' : 'Save connection'}</button>
+    <button class="secondary-button full-button" type="button" data-cd-test onclick={testConnection} disabled={conn.connectionTesting || conn.sourceBusy || conn.historyMutationBusy || !conn.addUri.trim()}>{conn.connectionTesting ? 'Testing connection…' : 'Test connection & load databases'}</button>
+    <button class="quiet-button full-button save-connection-button" type="button" data-cd-save onclick={saveConnectionDetails} disabled={conn.connectionTesting || conn.sourceBusy || conn.historyMutationBusy || conn.forgetInProgress || !conn.addUri.trim() || !conn.addCollection.trim() || (conn.addTLSMode === 'custom' && !conn.addCACertificate)}>{conn.historyMutationBusy ? 'Saving connection…' : 'Save connection'}</button>
     <p class="field-note">You can save these details even if the server is unavailable. Saving does not test or connect to the database.</p>
-    <button class="quiet-button clear-connection" type="button" onclick={clearConnectionDetails} disabled={conn.sourceBusy || (!conn.addUri && !conn.addUsername && !conn.addPassword && !conn.addAuthSource && conn.addTLSMode === 'system' && !conn.addCACertificate && !conn.savedConnectionId && !conn.discoveredDatabases.length)}>Clear connection details</button>
+    <button class="quiet-button clear-connection" type="button" data-cd-clear-details onclick={clearConnectionDetails} disabled={conn.sourceBusy || (!conn.addUri && !conn.addUsername && !conn.addPassword && !conn.addAuthSource && conn.addTLSMode === 'system' && !conn.addCACertificate && !conn.savedConnectionId && !conn.discoveredDatabases.length)}>Clear connection details</button>
     {#if conn.connectionTesting}<p class="connection-status" role="status">Testing credentials and discovering databases…</p>{:else if conn.historyMutationBusy}<p class="connection-status" role="status">Updating recent connection…</p>{/if}
     {#if conn.connectionTestedSignature === conn.connectionSignature && !conn.manualDatabase}
       {#if conn.discoveredDatabases.length}
         <section class="database-discovery" aria-label="Available databases">
           <div class="database-heading"><strong>Select databases</strong><span>{conn.selectedDatabases.length} selected · {app.remainingSourceSlots} profile slots remaining</span></div>
-          <div class="database-actions"><button type="button" class="quiet-button" onclick={selectAllDatabases} disabled={conn.sourceBusy || app.remainingSourceSlots === 0}>Select all</button><button type="button" class="quiet-button" onclick={() => { conn.selectedDatabases = []; conn.sourceError = ''; conn.sourceSuccess = ''; }} disabled={conn.sourceBusy || !conn.selectedDatabases.length}>Clear selection</button></div>
+          <div class="database-actions"><button type="button" class="quiet-button" data-cd-select-all onclick={selectAllDatabases} disabled={conn.sourceBusy || app.remainingSourceSlots === 0}>Select all</button><button type="button" class="quiet-button" data-cd-clear-selection onclick={() => { conn.selectedDatabases = []; conn.sourceError = ''; conn.sourceSuccess = ''; }} disabled={conn.sourceBusy || !conn.selectedDatabases.length}>Clear selection</button></div>
           <div class="database-checks">
             {#each conn.availableDatabases as database}
               <label class="database-option"><input type="checkbox" checked={conn.selectedDatabases.includes(database)} disabled={conn.sourceBusy || (!conn.selectedDatabases.includes(database) && conn.selectedDatabases.length >= app.remainingSourceSlots)} onchange={(event) => setDatabaseSelected(database, event.currentTarget.checked)} /><span>{database}</span></label>
@@ -127,7 +141,7 @@
       {#if conn.connectionWarning}<p class="connection-status warning" role="status">{conn.connectionWarning}</p>{/if}
     {/if}
     {#if conn.connectionError}<div class="inline-error" role="alert">{#if conn.connectionErrorStage}<span class="error-stage">{conn.connectionErrorStage}</span>{/if}{conn.connectionErrorContext ? `${conn.connectionErrorContext}: ` : ''}{conn.connectionError}</div>{/if}
-    <button class="quiet-button manual-database-toggle" type="button" aria-expanded={conn.manualDatabase} disabled={conn.sourceBusy} onclick={() => { conn.manualDatabase = !conn.manualDatabase; conn.manualDatabaseName = ''; conn.selectedDatabases = []; }}>
+    <button class="quiet-button manual-database-toggle" type="button" data-cd-manual-toggle aria-expanded={conn.manualDatabase} disabled={conn.sourceBusy} onclick={() => { conn.manualDatabase = !conn.manualDatabase; conn.manualDatabaseName = ''; conn.selectedDatabases = []; }}>
       {conn.manualDatabase ? 'Choose a discovered database instead' : 'Enter database manually'}
     </button>
     {#if conn.manualDatabase}

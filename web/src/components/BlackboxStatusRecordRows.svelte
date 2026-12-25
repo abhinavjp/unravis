@@ -3,6 +3,7 @@
   import { counterState, lockedIds, QUERY_TEXT_SIZES, type Area, type Catalog, type CatalogItem, type Selection } from '../lib/blackboxChecks';
   import type { PickAction, Tie } from '../lib/blackboxPicker';
   import { CK_TEXT as T } from '../lib/copy/blackboxChecksCopy';
+  import { iisRecordNote } from '../lib/blackboxIisLog';
   import { CAPTURE } from '../lib/copy/blackboxCaptureCopy';
   import { capList, listFold } from '../lib/blackboxListFolds.svelte';
   import { DEFAULT_LEVEL, LEVELS, LV, levelLabel, levelOf } from '../lib/blackboxLevels';
@@ -128,6 +129,7 @@
       </label>
     {/if}
     {#if isHeld}<p class="hint wz-extra" data-held={item.id}>{T.heldNote[item.id]}</p>{/if}
+    {#if item.id === 'iisLog' && area === 'recorder'}<p class="hint wz-extra" data-iislog-state={on(item) ? 'on' : 'off'}>{iisRecordNote(on(item), item.cadence)}</p>{/if}
     {#if item.id === 'qtext' && on(item)}
       <div class="wz-extra"><div class="fld">
         <label for="p-size">{T.textSize}</label>

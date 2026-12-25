@@ -150,6 +150,196 @@
       ],
       "reservedAt": "2026-12-16",
       "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h3-1-shared-folder-trust",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-1"
+      ],
+      "reservedAt": "2026-12-19",
+      "expiresAt": "2026-12-29"
+    },
+    {
+      "package": "h3-2-facts-read",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-3"
+      ],
+      "reservedAt": "2026-12-19",
+      "expiresAt": "2026-12-29"
+    },
+    {
+      "package": "h3-3-ca-file-open",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-5"
+      ],
+      "reservedAt": "2026-12-20",
+      "expiresAt": "2026-12-30"
+    },
+    {
+      "package": "h3-4-job-wait",
+      "executor": "external-3",
+      "items": [
+        "BL-1189"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-01"
+    },
+    {
+      "package": "h3-5-diag-resume",
+      "executor": "external-3",
+      "items": [
+        "BL-713"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-6-iis-folder-link",
+      "executor": "external-3",
+      "items": [
+        "SWP-1206-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-7-installer-pin-followups",
+      "executor": "external-3",
+      "items": [
+        "OPS-R4B-I1a"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-8-slow-host-nits",
+      "executor": "external-3",
+      "items": [
+        "BL-622"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-9-ops-coverage-rhythm",
+      "executor": "external-3",
+      "items": [
+        "BL-1187"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-10-setup-unattended-lock",
+      "executor": "external-3",
+      "items": [
+        "BL-621"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-11-test-window-watch",
+      "executor": "external-3",
+      "items": [
+        "BL-623"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-12-event-stats",
+      "executor": "external-3",
+      "items": [
+        "RV-DAT-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-13",
+      "executor": "external-3",
+      "items": [
+        "BL-1008"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-14",
+      "executor": "external-3",
+      "items": [
+        "BL-1009"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-15",
+      "executor": "external-3",
+      "items": [
+        "BL-1012"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-16",
+      "executor": "external-3",
+      "items": [
+        "BL-1070"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-17",
+      "executor": "external-3",
+      "items": [
+        "SWP-1126-2"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-18",
+      "executor": "external-3",
+      "items": [
+        "SWP-1213-4"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-19",
+      "executor": "external-3",
+      "items": [
+        "BL-1003"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "h3-20",
+      "executor": "external-3",
+      "items": [
+        "BL-1004"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
+    },
+    {
+      "package": "cloud-parity-1",
+      "executor": "cloud-parity",
+      "items": [
+        "BL-1068",
+        "BL-1072"
+      ],
+      "reservedAt": "2026-12-22",
+      "expiresAt": "2027-01-05"
     }
   ]
 }

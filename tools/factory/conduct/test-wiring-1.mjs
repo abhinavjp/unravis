@@ -444,3 +444,23 @@ test('default-observe-with-unknown-github-never-plans-auto', async (t) => {
   assert.ok(waiting(result.plan, 'GitHub is unknown'));
   assert.equal(result.plan.some((entry) => entry.kind === 'auto'), false);
 });
+
+test('replenish-runs-only-in-scheduled-or-acting-passes-and-never-acts-below-level-2-or-paused', async (t) => {
+  const f = fixture(t);
+  const calls = [];
+  const getReplenish = async (options) => { calls.push(options.act); return { enabled: false }; };
+  const opts = { root: f.root, env: f.env, run: f.run, getFacts: f.getFacts, getLedger: () => [], getReplenish };
+  await conduct(opts);
+  assert.deepEqual(calls, [], 'a manual plan does not replenish');
+  const levelZero = (command, args, root) => command === 'git' && args[0] === 'show' && args[1].endsWith('autonomy.json')
+    ? { status: 0, stdout: '{"level":0}' } : f.run(command, args, root);
+  const scheduled = await conduct({ ...opts, scheduled: true, run: levelZero });
+  assert.deepEqual(calls, [false], 'level 0: plan only');
+  assert.deepEqual(scheduled.replenish, { enabled: false });
+  fs.writeFileSync(path.join(f.local, 'PAUSE'), '');
+  await conduct({ ...opts, act: true });
+  assert.deepEqual(calls, [false, false], 'paused: plan only');
+  fs.unlinkSync(path.join(f.local, 'PAUSE'));
+  const failing = await conduct({ ...opts, act: true, getReplenish: async () => { throw new Error('boom'); } });
+  assert.ok(failing.health.some((entry) => entry.kind === 'replenish-unknown'), 'a replenish failure is reported, not fatal');
+});

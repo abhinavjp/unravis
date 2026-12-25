@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "item": "p3-servers-pull-window",
+  "title": "servers pull and plan: absolute from/to window (UTC, from included, to not included) on CLI, MCP, Code Mode and the route (BL-NEW-C)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:8fd66f8"
+          ],
+          "rev": "8fd66f8279496c368c4b87200224ded7980706db",
+          "at": "2026-12-21T19:03:35.126Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:8fd66f8"
+          ],
+          "rev": "8fd66f8279496c368c4b87200224ded7980706db",
+          "at": "2026-12-21T19:04:24.831Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-21T19:04:24.831Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-21T18:51:24.386Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "servers pull and plan: absolute from/to window (UTC, from included, to not included) on CLI, MCP, Code Mode and the route (BL-NEW-C)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-21T18:51:24.386Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/p3-servers-pull-window\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-21T19:03:35.126Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-21T19:04:24.831Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/p3-servers-pull-window",
+    "thread": null,
+    "backlog": []
+  }
+}

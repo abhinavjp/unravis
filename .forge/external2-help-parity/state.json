@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "external2-help-parity",
+  "title": "BL-AUD-061: help and AI descriptions say the source is held; sources list shows the MongoDB line",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a593e02"
+          ],
+          "rev": "a593e02462db5d05593632057e393a970084c78a",
+          "at": "2026-12-22T17:39:51.389Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a593e02"
+          ],
+          "rev": "a593e02462db5d05593632057e393a970084c78a",
+          "at": "2026-12-22T17:40:00.510Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:39b1f32"
+          ],
+          "rev": "39b1f3261611b8e98719eed44a1837cb16dba9ba",
+          "at": "2026-12-22T18:01:36.359Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:39b1f32"
+          ],
+          "rev": "39b1f3261611b8e98719eed44a1837cb16dba9ba",
+          "at": "2026-12-22T18:01:44.956Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f9131b1"
+          ],
+          "rev": "f9131b172f9610b7599329f01902c099215fe49e",
+          "at": "2026-12-22T18:23:03.389Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f9131b1"
+          ],
+          "rev": "f9131b172f9610b7599329f01902c099215fe49e",
+          "at": "2026-12-22T18:23:11.291Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T18:23:11.291Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T17:22:33.919Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-061: help and AI descriptions say the source is held; sources list shows the MongoDB line"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T17:22:33.919Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/help-parity\",\"thread\":null,\"backlog\":[\"BL-1217\"]}"
+    },
+    {
+      "at": "2026-12-22T17:39:51.389Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T17:40:00.510Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T18:01:36.359Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T18:01:44.956Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T18:23:03.389Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T18:23:11.291Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/help-parity",
+    "thread": null,
+    "backlog": [
+      "BL-1217"
+    ]
+  }
+}

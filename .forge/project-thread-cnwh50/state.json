@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "item": "project-thread-cnwh50",
+  "title": "Merge master into promote/741acc3",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:9174b86"
+          ],
+          "rev": "9174b86387bd45c48563b7e72fa8ada1bd322a4e",
+          "at": "2026-12-23T09:51:55.738Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9174b86"
+          ],
+          "rev": "9174b86387bd45c48563b7e72fa8ada1bd322a4e",
+          "at": "2026-12-23T09:52:07.648Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:50ad70f"
+          ],
+          "rev": "50ad70f2586a2148f985e922de7f3c564b159fcb",
+          "at": "2026-12-23T10:07:31.393Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:50ad70f"
+          ],
+          "rev": "50ad70f2586a2148f985e922de7f3c564b159fcb",
+          "at": "2026-12-23T10:07:47.903Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:f2d5a2f"
+          ],
+          "rev": "f2d5a2fbfcca7aba0f6763e8720b3f96e67d951d",
+          "at": "2026-12-23T10:17:24.684Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f2d5a2f"
+          ],
+          "rev": "f2d5a2fbfcca7aba0f6763e8720b3f96e67d951d",
+          "at": "2026-12-23T10:17:41.052Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e23a2a9"
+          ],
+          "rev": "e23a2a9e56ae49a8f4b26e2188d64c5c2c1db682",
+          "at": "2026-12-23T10:36:55.572Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e23a2a9"
+          ],
+          "rev": "e23a2a9e56ae49a8f4b26e2188d64c5c2c1db682",
+          "at": "2026-12-23T10:37:35.189Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:cc67be9"
+          ],
+          "rev": "cc67be9c04aee095c4c916d04c96066bf4ea3001",
+          "at": "2026-12-23T19:47:22.816Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cc67be9"
+          ],
+          "rev": "cc67be9c04aee095c4c916d04c96066bf4ea3001",
+          "at": "2026-12-23T19:47:37.998Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:446c82d"
+          ],
+          "rev": "446c82d52f9495d09c2e97026d1c42e215351f2e",
+          "at": "2026-12-23T19:58:06.416Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:446c82d"
+          ],
+          "rev": "446c82d52f9495d09c2e97026d1c42e215351f2e",
+          "at": "2026-12-23T19:58:15.598Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-23T19:58:15.598Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-23T09:37:51.150Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Merge master into promote/741acc3"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-23T09:37:51.150Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-cnwh50\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-23T09:51:55.738Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-23T09:52:07.648Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T10:07:31.393Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T10:07:47.903Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T10:17:24.684Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T10:17:41.052Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T10:36:55.572Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T10:37:35.189Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T19:47:22.816Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T19:47:37.998Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-23T19:58:06.416Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-23T19:58:15.598Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-cnwh50",
+    "thread": null,
+    "backlog": []
+  }
+}

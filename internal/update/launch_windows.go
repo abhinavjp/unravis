@@ -46,7 +46,7 @@ func openHeld(path string) (*os.File, error) {
 // path must be an absolute path to the file this program downloaded. The file is held open with no write, rename or delete sharing
 // from the moment it is hashed until the process has started, so nothing can swap it in between.
 func LaunchSetup(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, nil)
+	return launchSetup(path, sha256hex, version, nil, false)
 }
 
 // LaunchRollback starts the old setup kept by the last upgrade, to go back to version. It is the same hand-off as LaunchSetup, with
@@ -59,7 +59,7 @@ func LaunchRollback(path, sha256hex, version string) error {
 	if FileHasAll(path, closeAppMarker) {
 		extra = append(extra, "--silent", "--close-app")
 	}
-	return launchSetup(path, sha256hex, version, extra)
+	return launchSetup(path, sha256hex, version, extra, false)
 }
 
 // closeAppMarker is text that only a setup program that knows --close-app contains (the flag's help line). "close-app" alone is also a
@@ -70,17 +70,19 @@ const closeAppMarker = "what an automatic update does"
 // app to quit, replaces the program files, starts the app again (the old version again if the update had to be undone) and leaves a
 // plain note of the result for the app to show. The same hash and version checks as LaunchSetup apply.
 func LaunchSilent(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, []string{"--silent", "--close-app"})
+	return launchSetup(path, sha256hex, version, []string{"--silent", "--close-app"}, true)
 }
 
 // LaunchSilentReopen is LaunchSilent for an update the person started with Apply now: the setup program also opens the new
 // version's page in the browser, because the page that was open belongs to the old run and cannot reach the new one. An older
 // setup program does not know --reopen and refuses it, so this is only used where the file carries the flag's help line.
 func LaunchSilentReopen(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, silentReopenArgs(path))
+	return launchSetup(path, sha256hex, version, silentReopenArgs(path), true)
 }
 
-func launchSetup(path, sha256hex, version string, extra []string) error {
+// launchSetup checks and starts the setup program. silentApply says it is the silent apply the updater's "launched" state waits on
+// (LaunchSilent, LaunchSilentReopen), which SetupRunning reports on while it runs.
+func launchSetup(path, sha256hex, version string, extra []string, silentApply bool) error {
 	if !filepath.IsAbs(path) || !sha256RE.MatchString(sha256hex) {
 		return errors.New("the setup file or its hash is not valid")
 	}
@@ -105,16 +107,7 @@ func launchSetup(path, sha256hex, version string, extra []string) error {
 	if err := cmd.Start(); err != nil {
 		return errors.New("could not start the setup program")
 	}
-	// The setup has no console, so if it refuses to run (its own file or version check) nobody would see why. A setup that is still
-	// running after a few seconds is up; one that stopped at once is reported.
-	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
-	select {
-	case <-exited:
-		return errors.New("the setup program closed right away; its log is in the setup-logs folder under Unravis in your local app data")
-	case <-time.After(launchGrace):
-	}
-	return nil
+	return awaitStart(cmd.Wait, silentApply, launchGrace) // a setup that stops at once is reported; a silent apply is counted while it runs
 }
 
 // StartVerified starts the program at path with args, detached from this process, only if the file's SHA-256 is sha256hex. The file is

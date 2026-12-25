@@ -39,7 +39,7 @@ const { deck } = loadTypeScript('src/lib/copy/deck.ts');
 const fakeFile = (name, size = 100, relative = '') => ({ name, size, webkitRelativePath: relative });
 
 test('the catalog uses the server importer names, and app-log is the one that has no importer name', () => {
-  assert.deepEqual([...kinds.FILE_KIND_IDS], ['iis-w3c', 'iis-httperr', 'iis-freb', 'sql-xe', 'sql-errorlog', 'sql-querystore', 'win-events', 'app-log']);
+  assert.deepEqual([...kinds.FILE_KIND_IDS], ['iis-w3c', 'iis-httperr', 'iis-freb', 'sql-xe', 'sql-errorlog', 'sql-querystore', 'win-events', 'redis-log', 'app-log']);
   for (const id of kinds.FILE_KIND_IDS) {
     assert.equal(kinds.isCatalogKind(id), true);
     assert.equal(kinds.importerFor(id), id === 'app-log' ? '' : id);
@@ -176,7 +176,7 @@ test('the components exist and keep their hooks', () => {
 test('which kinds need a computer picked: HTTPERR and Query Store need a host, the error log and event log need a host with a time zone', () => {
   assert.deepEqual(kinds.FILE_KIND_IDS.map((id) => [id, kinds.hostNeed(id)]), [
     ['iis-w3c', 'optional'], ['iis-httperr', 'host'], ['iis-freb', 'optional'], ['sql-xe', 'optional'],
-    ['sql-errorlog', 'host-tz'], ['sql-querystore', 'host'], ['win-events', 'host-tz'], ['app-log', 'host']
+    ['sql-errorlog', 'host-tz'], ['sql-querystore', 'host'], ['win-events', 'host-tz'], ['redis-log', 'host-tz'], ['app-log', 'host']
   ]);
   for (const id of ['iis-httperr', 'sql-querystore', 'sql-errorlog', 'win-events', 'app-log']) assert.equal(kinds.needsHost(id), true, id);
   for (const id of ['iis-w3c', 'iis-freb', 'sql-xe', 'nonsense']) assert.equal(kinds.needsHost(id), false, id);
@@ -213,4 +213,16 @@ test('the offered pick names the file\'s own computer for IIS, and keeps the pla
   const ids = new Set(entries.map((e) => e.id));
   assert.ok(ids.has('zone.sample.optional.named') && ids.has('zone.sample.optional.xe'));
   assert.deepEqual(lintScreenStrings(entries, deck.terms), []);
+});
+
+test('BL-CF-02: a Redis server log is suggested by its usual names only, and needs a computer with a time zone', () => {
+  for (const name of ['redis.log', 'redis-server.log', 'redis_6379.log', 'Redis-Server.log.1', 'redis-sentinel.log', 'redis_log.txt']) assert.equal(kinds.detectKind(name), 'redis-log', name);
+  for (const name of ['redis-client.log', 'redis-server-errors.txt', 'myredis.log']) assert.notEqual(kinds.detectKind(name), 'redis-log', name);
+  assert.equal(kinds.importerFor('redis-log'), 'redis-log');
+  assert.equal(kinds.needsTimeZone('redis-log'), true);
+});
+
+test('BL-CF-02: a source tagged as an application log still pairs with its Redis server log', () => {
+  const source = fs.readFileSync(path.resolve(__dirname, '../src/lib/sourcesList.ts'), 'utf8');
+  assert.match(source, /importer === 'redis-log' \|\| !isCatalogKind\(importer\)/);
 });

@@ -22,3 +22,14 @@ The pipeline (`docs/prototypes/PIPELINE.md`, "All implementation work is done by
 ## Per-pair verdicts (QE)
 
 `blackbox-doctor-journey.verdicts.json` holds one verdict per distinct screen or state, written after opening the screenshot pair: identical renders share the verdict of the pair that was looked at. The gate's own automatic comparison still covers every state.
+
+## Four small differences accepted (24 Dec 2026)
+
+Owner card answer "Accept them and merge today", 24 Dec 2026 14:13 UTC, message `cmsg_01VVUHoHEyyvssnDwyqE3iAc8dkUR8jjCeU8e5Qv85nNVq`, on card `cmsg_01VVUHoHEyyvssnDwyqE3iAcRB71Kbf7ZdKz8F5mKrYypn`. It covers exactly these four, recorded as known and filed as BL-1324:
+
+1. After a second "Ask Windows, then run it" on "SQL Server refused the recorder" the built screen stays scrolled down; the prototype returns to the top.
+2. Collections screen: icon, fold marker and "How to fix" wording.
+3. Spacing offsets of 2 to 6 px ("Try again" on phone, the SQL administrator paragraph in dark, the pop-up header gap, which is shared styling).
+4. Phone: the "Run as administrator" pill wraps inside the line, and the pop-up has margins while other recorder pop-ups are full screen.
+
+The gate itself reported none of these as a failure, so `deviations.mjs` is unchanged.

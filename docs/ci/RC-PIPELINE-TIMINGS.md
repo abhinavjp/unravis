@@ -20,13 +20,14 @@ Median total 1,900 s (about 32 min). "Start to CI green" is 14 to 34 min and is 
 | Stage | Where it runs | Measured | Why it takes that long | Change | Status |
 |---|---|---|---|---|---|
 | Screen gate, full capture | PC | 44 to 72 min per run, three runs for rc.90 | captured all ~11,000 states every time; reuse never matched a real report (fixture compared with a theme the report does not store) | PR 988: reuse that matches, clean-PASS reuse from an unclean baseline, capture-code hash, seal | open, held until rc.90 tags; replay on the real report: 5,351 of 6,497 base states match |
-| Completeness check | PC, three times (Prepare, Promote, Release) | 12.6 min each | every item test, whole tree | PR 991: pass stored per tree; Promote and Release hit when the tree is the same (the release commit's tree equals develop's: checked for rc.89, `git diff` of the two trees is empty) | open, held |
+| Completeness check | PC, twice with tests (Promote, Release); Prepare ran them too until BL-1265 | 12.6 min each | every item test, whole tree | PR 991: pass stored per tree; Promote and Release hit when the tree is the same (the release commit's tree equals develop's: checked for rc.89, `git diff` of the two trees is empty) | open, held |
 | Click matrix | PC, Promote and Release | about 2 to 3 min each | three Playwright specs | PR 991: same stored pass | open, held |
 | Prepare-WhatsNew | PC | about 40 min | build, browser install, capture, even for words-only notes | PR 991: words-only notes skip all of it; `Invoke-WhatsNewWatch.ps1` runs it after the merge instead of at release time | open, held |
 | CI-tool tests (pre-push step 4) | PC | 264 s median | 143 test files, cold per worktree | PR 985 (merged): pass sharing across worktrees, 90 of 143 skipped in a fresh worktree; 199 s to 180 s wall | merged |
 | Master CI | GitHub | 70 s with tree proof | already reused | none needed | done before |
 | GitHub release build | GitHub | 5 to 6 min | full build on the tag | target: build once on develop's tree, promote the same bytes | not started |
 | Verify-release | GitHub | 2.3 to 5.7 min | clean-machine style checks of the published files | target: start while the feed update runs | not started |
+| Completeness and click matrix, second time | PC, Preflight of Release.ps1 | 25 to 31 min (rc.98 to rc.100) | the promoted tree is new to the store | BL-1314: `rc-cadence.mjs` queues packet `verify-ahead-<sha12>` right after the gates; `Invoke-VerifyAhead.ps1` stores the passes, the release step waits at most 45 min for a pass that is already running | built, not yet seen in a real release |
 
 ## Where the time goes after the queued changes
 

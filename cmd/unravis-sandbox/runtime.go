@@ -33,7 +33,7 @@ const (
 	maxTicks        = 1<<31 - 1
 	maxCallBytes    = 1 << 20
 	maxLogBytes     = 1 << 20
-	maxToolCount    = 64
+	maxToolCount    = 128 // above the MCP tool count (65 passed the old bound of 64)
 	// Engine time: the worker stops the engine after this long in total (waits for host calls do not count). Built-ins such as
 	// Array.prototype.join on a huge array-like poll no tick, so only a deadline stops them.
 	defaultEngineMs = 125_000
@@ -348,7 +348,9 @@ var _ io.Reader = zeroReader{}
 
 // newEngine compiles and starts the module with no capability beyond the imports above.
 func newEngine(ctx context.Context, h *host) (*engine, error) {
-	cfg := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(h.p.memPages).WithCloseOnContextDone(true)
+	// The whole memory of the module is taken at once. Growing it would copy it, and old and new together could pass the
+	// memory the sandbox gives this process (256 MiB): the script would then die with the worker instead of with "oom".
+	cfg := wazero.NewRuntimeConfigInterpreter().WithMemoryLimitPages(h.p.memPages).WithMemoryCapacityFromMax(true).WithCloseOnContextDone(true)
 	rt := wazero.NewRuntimeWithConfig(ctx, cfg)
 	e := &engine{rt: rt, h: h}
 

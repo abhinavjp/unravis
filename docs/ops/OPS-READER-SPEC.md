@@ -40,6 +40,10 @@ Rules for every verb that takes a window (every verb except `ops version`, `ops 
 - Structured flags only. No free text that reaches a shell, a path, or a query. Source and case ids are matched against what exists; they are never used as paths.
 - Each answer lists `gaps` (never zero for missing), `truncated`, `caps` that were hit, and a stable `recordId` per row (same as BL-963).
 
+**`ops suspects` (BL-1178).** `unravis ops suspects --from T --to T [--compare-from T --compare-to T] [--include-text]` lines up the one recording by time and key with the engine of the app route (`internal/correlate`) and names, rules out or cannot tell each suspect. Each window is at most 6 hours; the reader also reads the comparison window and the hours around the incident that the hourly server facts need. A part that a cap or a damaged file kept from being read is never ruled out. Names written by the host (processes, pools, dump files, services) are printed only with `--include-text`, scrubbed and marked untrusted. Salt: `unravis.suspects`.
+
+**`ops doctor` (BL-1100).** `unravis ops doctor [--json]` takes no window and no option of its own. It runs the read-only Blackbox doctor (`docs/blackbox/DOCTOR.md`) inside the reader process, so SYSTEM starts no second program. The answer is rebuilt from the closed check ids, states, verdicts and reason registry: the report's facts, its own sentences and fix lines (account, port, instance) are never printed. It writes an audit line like every data verb; a row or wall cap gives a partial answer. The doctor's own file reads are bounded by its own deadlines and are not counted in the bytes-read cap. Salt: `unravis.doctor`.
+
 ## 4. Hard caps (all fixed in code, flags can only lower them)
 
 | Cap | Value (proposed, measure before fixing) |
@@ -63,7 +67,7 @@ Footprint budget (owner rule, 28 Nov): measure on a busy server with 5 concurren
 | Verb | Source | Needs the backend running? | Needs a key? |
 |---|---|---|---|
 | `ops blackbox` | Blackbox recording files (`manifest.json`, samples, events, dumps): extends `internal/clioffline` (BL-391) with group, window and event reads | no | no (files are plain; read-key only guards Blackbox's own HTTP) |
-| `ops coverage` | the same files; logic of `blackbox_get_coverage` (BL-963) | no | no |
+| `ops coverage` | the same files; field names of `blackbox_get_coverage` (BL-963); the gap counts use the Coverage window's per-type rule (BL-1187) | no | no |
 | `ops case` | the case store files of the **shared install** (see below); `list` and `show` read only the sealed manifests, no database; `series`, `events` and recorded `audit` read the events table of a case that is at rest, read only (`docs/ops/OPS-READER-CASE-DB-DESIGN.md`) | no | sealed cases need the master key or the case key: a locked case answers `locked` and nothing else; the reader never asks for a key |
 | `ops audit` (recorded) | the EVENTS of the readable cases of the shared install (never the history store: it holds saved connections; owner decision 2026-12-06) | no | same as case |
 | `ops audit --live` | a live source (MongoDB; SQL is not in R4) | no | **yes: the saved login. Section 6** |
@@ -141,7 +145,7 @@ The module lives in `tools/salt/_modules/unravis.py` (coordinate with the Salt m
 |---|---|
 | CLI | `unravis ops ...` is the door |
 | MCP | read tools only: `ops_blackbox`, `ops_audit`, `ops_case`, `ops_coverage`, `ops_live`; same caps; refused on scoped bridges |
-| logs and diag (BL-1022) | CLI `unravis ops logs list/tail/search` and `unravis ops diag status/bundle` (kinds app, crash, setup, blackbox, ops-audit, keeper-audit; the two audit logs only here, with an allow-list of fields per log). The plain `unravis logs` and `unravis diag` serve the four per-user logs without the guard and audit line, and the MCP tools `logs_*` and `diag_*` wrap them. Design: `docs/ops/LOGS-AND-DIAGNOSTICS-DESIGN.md`; user doc: `docs/ops/LOGS-AND-DIAGNOSTICS.md`. |
+| logs and diag (BL-1022) | CLI `unravis ops logs list/tail/search` and `unravis ops diag status/bundle` (kinds app, crash, setup, blackbox, factory, ops-audit, keeper-audit; the two audit logs only here, with an allow-list of fields per log). The plain `unravis logs` and `unravis diag` serve the four per-user logs without the guard and audit line, and the MCP tools `logs_*` and `diag_*` wrap them. Design: `docs/ops/LOGS-AND-DIAGNOSTICS-DESIGN.md`; user doc: `docs/ops/LOGS-AND-DIAGNOSTICS.md`. |
 | ops live (R4b-5) | CLI `unravis ops live --source ID --op OP --from T --to T [filters] --json`; MCP `ops_live`; Code mode `unravis.ops_live`. One typed read of one MongoDB source marked AI-readable, asked of the Keeper (`ops.read`). The answer is marked untrusted and scrubbed (it carries controller and action names and URL paths), unlike the four other tools, which refuse text. Unverified: needs the elevated SYSTEM spike and a real source |
 | Code mode | `unravis.ops_*` with the same typings and descriptions |
 | UI | only the mark: "AI-readable" toggle on a source (Sources screen), with the CLI twin `unravis sources ai-readable mark | unmark | list` (built; no MCP tool or Code mode function on purpose, it changes a security policy). Prototype pipeline first (Impeccable and AI Slop Detector, goldfish review, nachi approves) before any `web/src` change |

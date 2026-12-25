@@ -1,0 +1,65 @@
+{
+  "basis": {
+    "normalFrom": "2026-01-05T02:00:00Z",
+    "normalTo": "2026-01-05T02:15:00Z",
+    "afterFrom": "2026-01-05T02:15:00Z",
+    "afterTo": "2026-01-05T03:00:00Z",
+    "quietMinutesWithoutReadings": 0,
+    "rule": "The normal level of a figure is the median of its minute averages in the quiet start of this window. A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was at least twice its normal level and higher by at least the step for its unit, or at most half its normal level and lower by at least that step. A minute without readings ends the run."
+  },
+  "lookedAt": [
+    "sqlserver"
+  ],
+  "total": 1,
+  "changedFirst": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "sqlserver.blockedSessions",
+        "group": "sqlserver",
+        "label": "Blocked sessions",
+        "unit": "count",
+        "direction": "up",
+        "at": "2026-01-05T02:20:00Z",
+        "peakAt": "2026-01-05T02:20:00Z",
+        "normal": 0,
+        "peak": 5,
+        "change": 5,
+        "score": 5,
+        "movedMinutes": 40,
+        "recordId": "bb-test:line:sqlserver.blockedSessions",
+        "says": "Blocked sessions (a count) changed first: rose to 5 from a normal level of 0, from 02:20 UTC."
+      }
+    ]
+  },
+  "changedMost": {
+    "shown": 1,
+    "omitted": 0,
+    "items": [
+      {
+        "firstRank": 1,
+        "mostRank": 1,
+        "key": "sqlserver.blockedSessions",
+        "group": "sqlserver",
+        "label": "Blocked sessions",
+        "unit": "count",
+        "direction": "up",
+        "at": "2026-01-05T02:20:00Z",
+        "peakAt": "2026-01-05T02:20:00Z",
+        "normal": 0,
+        "peak": 5,
+        "change": 5,
+        "score": 5,
+        "movedMinutes": 40,
+        "recordId": "bb-test:line:sqlserver.blockedSessions",
+        "says": "Blocked sessions (a count) changed most: rose to 5 from a normal level of 0, from 02:20 UTC."
+      }
+    ]
+  },
+  "unranked": [],
+  "unrankedOmitted": 0,
+  "note": "1 figure moved far from its normal level in this window. Normal here means the first 15 minutes of the window you chose. If the problem was already under way, choose a window that starts earlier. This is the order in which figures changed, not proof of what started the problem."
+}

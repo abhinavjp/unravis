@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { attest, resultPath, verifierAttestation } from '../attest/attest.mjs';
 import { createStore } from '../dispatch/store.mjs';
 import { fillPrompt } from '../dispatch/fill.mjs';
-import { effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused, runCommand } from '../lib/control.mjs';
 
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
 const id = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
@@ -62,7 +62,7 @@ export function isVerifierRequest(request) {
 }
 
 function authority(root, env, run) {
-  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
+  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && actorAllowed(env, 'verify') && !isPaused(env);
 }
 
 // The dispatcher persists the signed implementation patch and the actor's PR

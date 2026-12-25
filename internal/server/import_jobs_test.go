@@ -62,8 +62,9 @@ func (e *caseEnv) job(caseID, job string) importJobDTO {
 // settle polls until the job is done or failed.
 func (e *caseEnv) settle(caseID, job string) importJobDTO {
 	e.t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	deadline := jobWaitDeadline(e.t) // BL-1189: slow under load is not stuck
+	// Always one look, even past the deadline.
+	for first := true; first || time.Now().Before(deadline); first = false {
 		out := e.job(caseID, job)
 		if out.State == jobDone || out.State == jobFailed {
 			return out

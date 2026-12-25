@@ -86,7 +86,9 @@ export class Mock {
     await page.route('**/api/blackbox', async (route) => {
       if (route.request().method() !== 'GET') return route.fallback();
       const res = await route.fetch();
-      const json = await res.json();
+      // A reload between the fetch and the read disposes the response; nobody is waiting for that request any more.
+      const json = await res.json().catch((e: Error) => { if (/disposed/.test(e.message)) return null; throw e; });
+      if (!json) return route.abort().catch(() => {});
       json.thisPc = m.merged();
       if (m.longName) json.items = (json.items ?? []).map((i: any) => (i.name === NAME ? { ...i, name: m.longName } : i));
       await route.fulfill({ response: res, json });

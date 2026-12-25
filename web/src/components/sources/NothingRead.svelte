@@ -24,8 +24,8 @@
     </table>
   </div>
   <div class="actions">
-    {#if onAddDay}<button type="button" class="btn" onclick={() => onAddDay?.()}>{NOTHING_TEXT.addDay}</button>{/if}
-    {#if onAddData}<button type="button" class="btn" onclick={() => onAddData?.()}>{NOTHING_TEXT.addData}</button>{/if}
+    {#if onAddDay}<button type="button" class="btn" data-nothing-add-day onclick={() => onAddDay?.()}>{NOTHING_TEXT.addDay}</button>{/if}
+    {#if onAddData}<button type="button" class="btn" data-nothing-add-data onclick={() => onAddData?.()}>{NOTHING_TEXT.addData}</button>{/if}
   </div>
 </section>
 

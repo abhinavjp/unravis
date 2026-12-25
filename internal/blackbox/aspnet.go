@@ -77,6 +77,8 @@ type aspnetGroup struct {
 	src   CounterSource
 	eng   *Engine
 	owned bool // factory created the source: Close owns it
+	// iisAbsent says whether this PC has no IIS at all; set only for a real recorder's own source, nil reads as unknown (BL-1230).
+	iisAbsent func() bool
 }
 
 // openASPNETSource opens the first object that has any ASP.NET counter. The
@@ -107,7 +109,11 @@ func newASPNETGroup(d GroupDeps) (Group, error) {
 		}
 		src, specs, owned = p, sp, true
 	}
-	return &aspnetGroup{src: src, eng: NewEngine(specs, d.Cores), owned: owned}, nil
+	g := &aspnetGroup{src: src, eng: NewEngine(specs, d.Cores), owned: owned}
+	if owned {
+		g.iisAbsent = iisAbsentFn
+	}
+	return g, nil
 }
 
 func (g *aspnetGroup) Name() string   { return "aspnet" }
@@ -120,6 +126,9 @@ func (g *aspnetGroup) Collect(now time.Time, _ float64) (any, error) {
 	}
 	out := g.eng.Process(now, readings)
 	if len(out) == 0 {
+		if g.iisAbsent != nil && g.iisAbsent() {
+			return nil, errNotApplicable // no IIS on this PC: nothing to read, not a failure (BL-1230)
+		}
 		return nil, nil // nothing valid: group omitted, Missing via collector
 	}
 	var grp ASPNETGroup

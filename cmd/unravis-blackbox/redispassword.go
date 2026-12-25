@@ -68,7 +68,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisRefused:     "Redis did not accept that password. Nothing was saved.",
 	reasonRedisSave:        "The Redis password could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
 	reasonRedisNoPassword:  "This Redis does not ask for a password. Nothing was saved and nothing was sent.",
-	reasonRedisNotTrusted:  "The program on the Redis port is not an installed program or a service. The password was not sent and nothing was saved.",
+	reasonRedisNotTrusted:  "Unravis could not confirm that the program answering on the Redis port is a Windows service on this machine or runs under a service account. The password was not sent and nothing was saved.",
 
 	reasonRedisUserInvalid:    "The Redis user name is not valid. Use 1 to 64 characters with no space or line break.",
 	reasonRedisNoACL:          "This Redis is older than version 6, so it has no separate users. Use its password without a user name. Nothing was saved.",
@@ -79,7 +79,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisTLSUntrusted: "This machine does not trust the certificate's issuer. If your company uses its own certificate authority, give the CA file. Nothing was saved.",
 	reasonRedisTLSInvalid:   "The certificate is expired or not valid yet. Nothing was saved.",
 	reasonRedisTLSRefused:   "Redis did not accept an encrypted connection. Set Encryption to Off if this Redis does not use TLS. Nothing was saved.",
-	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. Nothing was saved.",
+	reasonRedisCAFile:       "The CA file could not be read or is not a certificate. It must be an ordinary file on a local disk of this machine, not on a network drive, not itself a link and not a OneDrive online-only file. Copy it to a local folder and give that path. Nothing was saved.",
 	reasonRedisCAKey:        "This file contains a private key. Use the CA file (ca.pem), never the server's key file. Nothing was saved.",
 	reasonRedisTLSMode:      "The encryption setting is not valid. Use off, system or custom (each with the server name on the certificate, custom also with a CA file) or insecure. Nothing was saved.",
 	reasonRedisTLSSave:      "The Redis encryption setting could not be saved or removed. Run the command again in an administrator PowerShell and check that the recordings drive has free space.",
@@ -144,6 +144,7 @@ func redisCheckTLS(port int, user, password string, t bbredis.TLSSettings) error
 	case password == "":
 		return errRedisRefused
 	}
+	// The owner of the server end of THIS connection must pass the trust rule before the password is sent (SWP-1126-2).
 	if bbredis.ListenerCheck(c, port) != nil {
 		return errRedisNotTrusted
 	}

@@ -18,14 +18,15 @@ export async function fixtureSnapshot() {
   if (!embedded || !build) throw new Error('Prototype inputs unavailable');
   const embeddedSnapshot = JSON.parse(embedded[1]);
   if (JSON.stringify(embeddedSnapshot) !== JSON.stringify(source)) throw new Error('Prototype capture differs from embedded snapshot');
+  // closedPath '' reads no overlay: the fixture must not depend on this PC's %LOCALAPPDATA% closed.json.
   cached = {
     // The capture's facts (its decision rounds with questions and answers,
     // the To-do desk, the health finding, the hub load) go through the
     // production collector's own inputs, so the live views read the same
     // facts the prototype derives from the same capture.
-    ...collect(captureInputs({ source, context: {
+    ...collect({ ...captureInputs({ source, context: {
       evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]),
-    } })),
+    } }), closedPath: '' }),
     facts: source,
     context: { evidence: JSON.parse(embedded[2]), repo: JSON.parse(embedded[3]), build: JSON.parse(build[1]) },
   };
@@ -38,7 +39,7 @@ export async function fixtureSnapshot() {
 export async function partialFixtureSnapshot() {
   const source = JSON.parse(await readFile(capture, 'utf8'));
   const complete = await fixtureSnapshot();
-  return collect({ now: () => Date.parse(source.capturedAt),
+  return collect({ now: () => Date.parse(source.capturedAt), closedPath: '',
     daily: { generatedAt: source.capturedAt, items: [...source.items, complete.context.repo.factoryComplete] } });
 }
 

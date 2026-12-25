@@ -3,7 +3,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { scopeItems, parseTarget, checkReleaseScope } from './check-release-scope.mjs';
+import { scopeItems, parseTarget, checkReleaseScope, DELEGATION_IDS } from './check-release-scope.mjs';
 import { groupItems, checkFeatureGroups } from './check-feature-groups.mjs';
 import { blCommits, git } from '../requirements/lib/sources.mjs';
 import { loadHaystack } from '../requirements/proto-coverage.mjs';
@@ -77,15 +77,19 @@ export function buildPreflight({ backlogText, baseText, scope, target, items, un
   const previous = new Map((baseText === null ? [] : scopeItems(baseText)).map(x => [x.id, x]));
   const lines = backlogText.split(/\r?\n/);
   const add = (id, kind, line, where) => approvals.push({ id, kind, line, where });
+  const scopeBlockers = new Set(Object.values(scope ?? {}).flatMap(v => [...(v?.items ?? []), ...(v?.deferrals ?? [])]).filter(x => x?.blocker === true).map(x => x.id));
   for (const item of items) {
     const it = current.get(item.id), old = previous.get(item.id);
     let body = lines[it.line - 1];
     for (let i = it.line; i < lines.length && /^\s+\S/.test(lines[i]); i++) body += ' ' + lines[i].trim();
     const moves = [...body.matchAll(/\bMoved:\s*rc\.(\d+)\s*->\s*rc\.(\d+)/gi)], last = moves.at(-1);
     const ack = /\d{4}-\d{2}-\d{2}/.test(it.ownerAck);
-    if (!it.merged && !it.dropped && (item.state === 'moved' || (old && old.rc !== null && old.rc <= target && (it.rc === null || it.rc > target))) && (it.must || it.ownerAsk || old?.must || old?.ownerAsk) && !ack)
+    // docs/releases/SCHEDULING-AUTHORITY.md: a move under the owner's delegation needs no Owner-ack unless the item is a designated
+    // blocker, and a repeat deferral is a flag (REPEAT-DEFER, the "Moved twice" list), never an approval. Same rule as check-release-scope.
+    const delegated = DELEGATION_IDS.has(it.ownerDelegation) && !it.blocker && !old?.blocker && !scopeBlockers.has(it.id);
+    if (!it.merged && !it.dropped && !delegated && (item.state === 'moved' || (old && old.rc !== null && old.rc <= target && (it.rc === null || it.rc > target))) && (it.must || it.ownerAsk || old?.must || old?.ownerAsk) && !ack)
       add(it.id, 'move', `Owner-ack: YYYY-MM-DD for ${it.id} moved rc.${last?.[1] ?? old?.rc ?? target} -> rc.${last?.[2] ?? it.rc}`, `docs/BACKLOG.md:${it.line}`);
-    if (!it.merged && item.movedTwice)
+    if (!it.merged && item.movedTwice && !delegated)
       add(it.id, 'moved twice', `Owner-ack: YYYY-MM-DD for ${it.id} moved rc.${last?.[1] ?? '?'} -> rc.${last?.[2] ?? '?'}`, `docs/BACKLOG.md:${it.line} (owner decision on repeated move)`);
     if (!it.merged && it.dropped && (it.must || it.ownerAsk || old?.must || old?.ownerAsk) && !ack)
       add(it.id, 'drop', `Owner-ack: YYYY-MM-DD for ${it.id} dropped from rc.${old?.rc ?? it.rc ?? target}`, `docs/BACKLOG.md:${it.line}`);
@@ -116,6 +120,10 @@ export function buildPreflight({ backlogText, baseText, scope, target, items, un
   return { approvals, memberships, dependencies, featureGroups, mandatory, scopeConstraints };
 }
 
+// What sets the exit code, first: the slot shows only the first lines of this output as its reason.
+export function exitLines(r) {
+  return [`Blockers without a commit: ${r.blockersWithoutCommit.join(', ') || 'none'}`, `Failed checks: ${r.failedChecks.join(', ') || 'none'}`];
+}
 export function preflightLines(r) {
   const p = r.preflight; if (!p) return [];
   return ['## Preflight approvals', ...(p.approvals.length ? p.approvals.map((a,i) => `${i+1}. ${a.id} (${a.kind}): ${a.line} ? ${a.where}`) : ['- none']), '', '## Preflight constraints', 'Mandatory commitments:', ...(p.mandatory.length ? p.mandatory.map(x => `- ${x.id}: ${x.state}; implementing commit: ${x.commit ? `${x.commit.sha} ${x.commit.subject}` : 'none'}`) : ['- none']), 'Release groups:', ...(p.memberships.length ? p.memberships.map(x => `- ${x.id}: ${x.group ?? 'no group'}; other members: ${x.members.map(m => `${m.id} (${m.state})`).join(', ') || 'none'}`) : ['- none']), 'Declared dependencies:', ...(p.dependencies.length ? p.dependencies.map(x => `- ${x.id}: ${x.text}`) : ['- none']), 'Feature group findings (flag and announcement evidence not checked):', ...(p.featureGroups.length ? p.featureGroups.map(x => `- ${x}`) : ['- none']), 'Release scope findings:', ...(p.scopeConstraints.length ? p.scopeConstraints.map(x => `- ${x}`) : ['- none'])];
@@ -217,7 +225,7 @@ function main() {
     const commitMap = blCommits(ref, new Map());
     const r = rcStatus({ backlogText, scope, target, ref, refSha, now, slotAt, commits: id => commitMap.get(id), runChecks: opts['--run-checks'], exe: opts['--exe'], preflight: opts['--preflight'], baseText });
     if (opts['--write']) { fs.mkdirSync(path.dirname(opts['--write']), { recursive: true }); fs.writeFileSync(opts['--write'], markdown(r)); }
-    if (opts['--json']) console.log(JSON.stringify(r, null, 2)); else if (opts['--summary']) process.stdout.write(summary(r)); else if (opts['--preflight']) process.stdout.write(preflightLines(r).join('\n') + '\n'); else console.log(`Blockers without a commit: ${r.blockersWithoutCommit.join(', ') || 'none'}\nFailed checks: ${r.failedChecks.join(', ') || 'none'}`);
+    if (opts['--json']) console.log(JSON.stringify(r, null, 2)); else if (opts['--summary']) process.stdout.write(summary(r)); else if (opts['--preflight']) process.stdout.write([...exitLines(r), ...preflightLines(r)].join('\n') + '\n'); else console.log(`Blockers without a commit: ${r.blockersWithoutCommit.join(', ') || 'none'}\nFailed checks: ${r.failedChecks.join(', ') || 'none'}`);
     if (r.blockersWithoutCommit.length || r.failedChecks.length) process.exitCode = 1;
   } catch (e) { console.error(`rc-status: cannot judge: ${clean(e.stderr || e.message || e)}`); process.exitCode = 2; }
 }

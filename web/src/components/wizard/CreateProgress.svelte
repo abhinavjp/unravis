@@ -11,7 +11,9 @@
   import { rowOutcomeText } from '../../lib/copy/discoverCopy';
   import { CREATE_TEXT, failureText, fileStatusText, isHostReason, leaveOutLabel, resultText, rowText, stateText, suggestionLine, tryAgainLabel } from '../../lib/copy/wizardCreateCopy';
   import { COMPUTER_FIX_TEXT } from '../../lib/copy/zoneChoiceCopy';
-  import { saveHost } from '../../lib/wizardHosts.svelte';
+  import { POPUP_TEXT } from '../../lib/copy/importPopupCopy';
+  import { saveHost, hostsView } from '../../lib/wizardHosts.svelte';
+  import { listedLabel } from '../../lib/hostDefault';
   import ComputerFix from './ComputerFix.svelte';
   import ZoneChoice from './ZoneChoice.svelte';
 
@@ -114,9 +116,18 @@
   const addableNames = $derived([...new Set(addable.map((item) => serverNameOf(item.row)))]);
   async function addAll() {
     note = '';
-    for (const name of addableNames) await saveHost(name, '', true);
-    for (const item of addable) if (hostNeed(item.kind) !== 'optional') pickHost(item.key, serverNameOf(item.row));
-    await createNow(undefined, addable.map((item) => item.key));
+    const added: string[] = [];
+    const failed: string[] = [];
+    for (const name of addableNames) {
+      const saved = await saveHost(name, '', true);
+      // A name already in the list is the goal reached. Any other failure is told to the person, and its files stay as they are.
+      if (saved.ok || saved.reason === 'taken') added.push(name);
+      else failed.push(POPUP_TEXT.addFailed(name, saved.reason, saved));
+    }
+    const ready = addable.filter((item) => added.includes(serverNameOf(item.row)));
+    for (const item of ready) if (hostNeed(item.kind) !== 'optional') pickHost(item.key, listedLabel(serverNameOf(item.row), hostsView.entries) || serverNameOf(item.row));
+    if (ready.length > 0) await createNow(undefined, ready.map((item) => item.key));
+    note = failed.join(' ');
   }
 
   // Wireframe w38: one button takes every rejected file off the list. The case keeps what it already has.
@@ -197,8 +208,8 @@
                       <ZoneChoice kind={item.kind} host={pickedHost(item.key)} name={item.name} onChange={(label) => pickHost(item.key, label)} />
                     {/if}
                     <span class="row-actions">
-                      <button type="button" class="secondary-button" aria-label={tryAgainLabel(item.name)} onclick={() => void retryOne(item.key)}>{CREATE_TEXT.rowTry}</button>
-                      <button type="button" class="quiet-button" aria-label={leaveOutLabel(item.name)} onclick={() => void leaveOut(item.key)}>{CREATE_TEXT.rowLeaveOut}</button>
+                      <button type="button" class="secondary-button" data-row-try aria-label={tryAgainLabel(item.name)} onclick={() => void retryOne(item.key)}>{CREATE_TEXT.rowTry}</button>
+                      <button type="button" class="quiet-button" data-row-leave-out aria-label={leaveOutLabel(item.name)} onclick={() => void leaveOut(item.key)}>{CREATE_TEXT.rowLeaveOut}</button>
                     </span>
                   {/if}
                 </td>
@@ -224,18 +235,18 @@
       <button type="button" class="primary-button" onclick={() => void createNow()}>{CREATE_TEXT.lockedButton}</button>
     {:else if finished && submit.caseId}
       {#if summary.imported > 0 && onTimeline}
-        <button type="button" class="primary-button" onclick={() => { opened = true; onTimeline(submit.caseId); }}>{CREATE_TEXT.openTimeline}</button>
+        <button type="button" class="primary-button" data-open-timeline onclick={() => { opened = true; onTimeline(submit.caseId); }}>{CREATE_TEXT.openTimeline}</button>
       {/if}
-      <button type="button" class={summary.imported > 0 && onTimeline ? 'secondary-button' : 'primary-button'} onclick={() => { opened = true; onOpen(submit.caseId); }}>{openLabel}</button>
+      <button type="button" class={summary.imported > 0 && onTimeline ? 'secondary-button' : 'primary-button'} data-open-case onclick={() => { opened = true; onOpen(submit.caseId); }}>{openLabel}</button>
       {#if addableNames.length > 1}
         <button type="button" class="secondary-button" disabled={busy} onclick={() => void addAll()}>{COMPUTER_FIX_TEXT.addAll(addableNames.length)}</button>
       {/if}
       {#if failedKeys.length > 0}
-        <button type="button" class="secondary-button" disabled={busy} onclick={() => void retryAll()}>{CREATE_TEXT.retryFailed}</button>
-        <button type="button" class="quiet-button" disabled={busy} onclick={() => void removeRejected()}>{CREATE_TEXT.removeRejected}</button>
+        <button type="button" class="secondary-button" data-retry-failed disabled={busy} onclick={() => void retryAll()}>{CREATE_TEXT.retryFailed}</button>
+        <button type="button" class="quiet-button" data-remove-rejected disabled={busy} onclick={() => void removeRejected()}>{CREATE_TEXT.removeRejected}</button>
       {/if}
       {#if onAddMore}
-        <button type="button" class="quiet-button" onclick={() => { opened = true; onAddMore(submit.caseId); }}>{CREATE_TEXT.addMore}</button>
+        <button type="button" class="quiet-button" data-add-more onclick={() => { opened = true; onAddMore(submit.caseId); }}>{CREATE_TEXT.addMore}</button>
       {/if}
     {/if}
   </div>

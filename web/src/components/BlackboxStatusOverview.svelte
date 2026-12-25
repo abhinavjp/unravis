@@ -1,14 +1,16 @@
 <script lang="ts">
   import type { AreaCard, Headline, StatusArea } from '../lib/blackboxAreas';
   import { BBA_TEXT as T } from '../lib/copy/blackboxAreasCopy';
+  import { BBY_TEXT as Y } from '../lib/copy/blackboxWhyCopy';
   import Chip from './BlackboxStatusChip.svelte';
   import Icon from './BlackboxStatusIcon.svelte';
   import { RESTART } from '../lib/copy/blackboxRestartCopy';
   import { DOC } from '../lib/copy/blackboxDoctorCopy';
 
   import { COVERAGE_TEXT } from '../lib/copy/coverageScreenCopy';
-  let { cards, headline, confirmation = '', onOpen, onCharts, onCoverage, chartsLabel, chartsReady, chartsCaption, restarting = false, late = false, onCheckAgain, onDoctor }: {
-    cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; onCoverage?: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string;
+  import { SD_TEXT } from '../lib/copy/serverDetailsCopy';
+  let { cards, headline, confirmation = '', onOpen, onCharts, onCoverage, onDetails, chartsLabel, chartsReady, chartsCaption, restarting = false, late = false, onCheckAgain, onDoctor }: {
+    cards: readonly AreaCard[]; headline: Headline; confirmation?: string; onOpen: (id: StatusArea) => void; onCharts: () => void; onCoverage?: () => void; onDetails?: () => void; chartsLabel: string; chartsReady: boolean; chartsCaption: string;
     /** The recorder is restarting (neutral headline) or, with `late`, did not answer after the grace (red headline with Check again). */
     restarting?: boolean; late?: boolean; onCheckAgain?: () => void;
     /** This PC with something that needs you: the headline offers Find out why (the Check this PC screen). */
@@ -26,6 +28,7 @@
     {#if late}<button type="button" class="btn primary" data-act="rst-check" data-key="rst-check" onclick={onCheckAgain}>{RESTART.checkAgain}</button>{' '}{/if}
     {#if onDoctor}<button type="button" class="btn strong" data-act="doctor" data-from="status" data-key="doctor-why" onclick={onDoctor}>{DOC.findWhy}</button>{/if}
     <button type="button" class="btn" data-act="open-charts" data-where="banner" aria-label={chartsLabel} disabled={!chartsReady} title={chartsReady ? undefined : chartsCaption} aria-describedby={chartsReady ? undefined : 'cc-banner'} onclick={onCharts}><Icon kind="chart" />{T.charts}</button>
+    {#if onDetails}<button type="button" class="btn" data-act="open-details" title={SD_TEXT.openHint} onclick={onDetails}>{SD_TEXT.open}</button>{/if}
     {#if onCoverage}<button type="button" class="btn" data-act="open-coverage" title={COVERAGE_TEXT.openHint} onclick={onCoverage}>{COVERAGE_TEXT.open}</button>{/if}
     <span class="cc-note" id="cc-banner">{chartsReady ? '' : chartsCaption}</span>
   </div>
@@ -34,7 +37,7 @@
 <ul class="grid" aria-label={T.areas}>
   {#each cards as card (card.id)}
     <li data-card={card.id}>
-      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off} class:stale={card.stale}
+      <button type="button" class="card" class:bad={card.tone === 'bad'} class:warn={card.tone === 'warn'} class:off={!!card.off || card.word === Y.notKnown} class:stale={card.stale}
         data-act="goto" data-to="detail" data-id={card.id} data-key={'card:' + card.id} onclick={() => onOpen(card.id)}>
         <span class="card-top"><span>{card.title}</span>{#if card.mark}<span class="mark">{card.mark}</span>{/if}<span class="chev"><Icon kind="chev" /></span></span>
         {#if card.unknown}<Chip tone="idle" word={card.word} card />

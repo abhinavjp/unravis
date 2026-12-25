@@ -628,6 +628,7 @@ Standard "done" for every build item (applies unless the row says otherwise): (1
 - **Done, beyond the standard list:** Golden sentences equal the screen's.
 - **What's new:** plain text: "The "What happened" summary is available from the command line."
 - **Screen:** BlackboxCharts views. **Routes or code:** POST /api/blackbox/{id}/series.
+- **Status (2026-12-22):** Built as BL-1067; what was and was not verified live is on that line in docs/BACKLOG.md.
 - **Why it matters:** The series answer is there; the plain-words summary a person reads is not, so an AI re-derives it.
 
 ### GAP-42 Save what is recorded and the Disk choice

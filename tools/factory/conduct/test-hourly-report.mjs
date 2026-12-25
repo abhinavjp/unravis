@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { block, init } from '../lib/state.mjs';
-import { buildReport, latestRc, reportDir, uaeHour, writeReport } from './hourly-report.mjs';
+import { buildReport, latestRc, main, reportDir, reportNotice, uaeHour, writeReport } from './hourly-report.mjs';
 
 const HOUR = 3600000;
 const now = Date.parse('2026-12-16T18:05:00Z');
@@ -22,6 +23,8 @@ function fixture(t) {
 }
 const TIP = 'a'.repeat(40);
 const run = async (command, args) => {
+  if (/near-limits\.mjs$/u.test(args[0])) return '- ci: go-tests came within 0.4 min of its limit\n';
+  if (/ci-lessons\.mjs$/u.test(args[0])) return 'Merge gate, 7 days: 4 of 9 runs failed.\n- the same test: 3 runs\n';
   if (args[0] === 'rev-parse') return `${TIP}\n`;
   if (args.includes('refs/heads/develop')) return `${TIP}\trefs/heads/develop\n`;
   if (command === 'git') return 'a\trefs/tags/v0.1.0-rc.9\nb\trefs/tags/v0.1.0-rc.93\n';
@@ -117,4 +120,124 @@ test('hub job errors lose their addresses and the summary date is compared in UT
   assert.match(markdown, /hub-remote-1 \(codex\): GET <url> refused/u);
   assert.doesNotMatch(markdown, /host\.example/u);
   assert.match(markdown, /\[verified\] Your decision is needed: alpha/u);
+});
+
+test('work items are only compared between two refreshed checkouts', async (t) => {
+  const { root, env, write } = fixture(t);
+  write('conductor.json', { passTime: new Date(now + 2 * HOUR).toISOString(), health: [] });
+  init(root, 'alpha', 'Alpha');
+  await writeReport({ root, env, now, run });
+  init(root, 'beta', 'Beta');
+  const behind = async (command, args) => args[0] === 'rev-parse' ? 'b'.repeat(40) : run(command, args);
+  const text = async (hours, runner) => fs.readFileSync((await writeReport({ root, env, now: now + hours * HOUR, run: runner })).file, 'utf8');
+  const second = await text(1, behind);
+  assert.doesNotMatch(second, /Started: beta/u);
+  assert.match(second, /\[unknown\] Work item changes are not compared/u);
+  // The change is not lost: the next good reading is compared with the last good one, and says from when.
+  const third = await text(2, run);
+  assert.match(third, /Changes since the report of 2026-12-16 22:00 UAE/u);
+  assert.match(third, /Started: beta/u);
+});
+
+test('a stopped merge packet of a merged pull request is not listed', async (t) => {
+  const { root, env, write } = fixture(t);
+  const entry = (id) => ({ id, class: 'packet-escalated', evidence: ['stopped'], suggestedAction: 'look at it' });
+  write('merged-pulls.json', [{ number: 1345 }]);
+  const more = Array.from({ length: 6 }, (_, i) => entry(`packet:other-${i}:run`));
+  write('escalation.json', { generatedAt: new Date(now).toISOString(), open: [entry('packet:merge-pr-1345-abc:green'), entry('packet:merge-pr-13-abc:green'), ...more] });
+  const { markdown } = await buildReport({ root, env, now, run });
+  assert.doesNotMatch(markdown, /merge-pr-1345/u);
+  assert.match(markdown, /packet:other-5:run/u, 'no stopped job is cut from the list');
+  assert.match(markdown, /merge-pr-13-abc:green \(packet-escalated\): stopped Next: look at it/u);
+});
+
+test('the owner is notified once when develop breaks, never for a routine bottleneck, and it is withdrawn when develop is green', async (t) => {
+  const record = (develop, key = 'queue') => ({ develop, bottleneck: { key, text: 'because' } });
+  assert.deepEqual(reportNotice(record('broken', 'develop'), record('green')), { id: 'develop-broken', title: 'Unravis: develop is broken', text: 'because', url: null });
+  for (const key of ['queue', 'pc', 'none', 'unknown', 'release', 'red']) assert.equal(reportNotice(record('green', key), record('green', 'none')), null, key);
+  const tell = (states) => {
+    let before = null, told = 0;
+    for (const state of states) {
+      const next = record(state);
+      if (reportNotice(next, before)) told += 1;
+      before = JSON.parse(JSON.stringify(next));
+    }
+    return told;
+  };
+  assert.equal(tell(['broken', 'unknown', 'broken', 'unknown', 'broken']), 1, 'an unreadable hour does not repeat a notice');
+  assert.equal(tell(['broken', 'green', 'broken']), 2, 'a develop that broke again is told again');
+  assert.equal(reportNotice(record('broken'), { develop: 'broken' }), null, 'a report from before develop was remembered');
+  for (const [state, expected] of [['success', [[], ['develop-broken']]], ['failure', [['develop-broken'], []]]]) {
+    const { root, env, write } = fixture(t);
+    write('conductor.json', {});
+    const shown = []; const gone = [];
+    const asked = async (command, args) => (args[0] === 'run' && args[1] === 'list'
+      ? JSON.stringify(['CI', 'Fast gate'].map((workflowName) => ({ workflowName, event: 'push', status: 'completed', conclusion: state, headSha: TIP, createdAt: new Date(now - HOUR).toISOString(), url: 'https://example.test/run' })))
+      : run(command, args));
+    await main(['--write', '--root', root], { env, run: asked, out: () => {}, notify: async (item) => { shown.push(item.id); return 'shown'; }, withdraw: async (id) => { gone.push(id); return 'withdrawn'; } });
+    assert.deepEqual([shown, gone], expected, state);
+    const kept = (e) => { const [file] = fs.readdirSync(reportDir(e), { recursive: true }).map(String).filter((n) => n.endsWith('.json')); return JSON.parse(fs.readFileSync(path.join(reportDir(e), file), 'utf8')); };
+    assert.equal(kept(env).lastDevelop, state === 'success' ? 'green' : 'broken');
+    if (state === 'success') continue;
+    const other = fixture(t); other.write('conductor.json', {});
+    await main(['--write', '--root', other.root], { env: other.env, run: asked, out: () => {}, notify: async () => 'not shown (off)', withdraw: async () => 'withdrawn' });
+    assert.ok(reportNotice(record('broken', 'develop'), kept(other.env)), 'one that Windows did not show is told by the next report');
+  }
+});
+
+test('what was told is kept in the written report, so the next hour knows it', async (t) => {
+  const { root, env } = fixture(t);
+  const broken = async (command, args) => (args[0] === 'run' && args[1] === 'list'
+    ? JSON.stringify([{ workflowName: 'CI', event: 'push', status: 'completed', conclusion: 'failure', headSha: TIP, createdAt: new Date(now - HOUR).toISOString(), url: 'https://example.test/run' }])
+    : run(command, args));
+  const first = await writeReport({ root, env, now, run: broken });
+  assert.equal(first.notice.title, 'Unravis: develop is broken');
+  const saved = JSON.parse(fs.readFileSync(first.file.replace(/md$/u, 'json'), 'utf8'));
+  assert.equal(saved.lastDevelop, 'broken');
+  assert.equal((await writeReport({ root, env, now: now + HOUR, run: broken })).notice, null);
+});
+
+test('checks close to their time limit are listed, and unknown when GitHub cannot be read', async (t) => {
+  const { root, env } = fixture(t);
+  assert.match((await buildReport({ root, env, now, run })).markdown, /## Close to a time limit\n- \[verified\] ci: go-tests came within 0\.4 min of its limit\n/u);
+  const down = await buildReport({ root, env, now, run: async (...a) => { if (/near-limits/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
+  assert.match(down.markdown, /\[unknown\] Check times could not be read from GitHub\./u);
+});
+
+test('what keeps going wrong comes from ci-lessons, and is unknown when GitHub cannot be read', async (t) => {
+  const { root, env } = fixture(t);
+  const calls = [];
+  const good = await buildReport({ root, env, now, run: async (...a) => { calls.push(a); return run(...a); } });
+  assert.match(good.markdown, /## What keeps going wrong\n- \[verified\] Merge gate, 7 days: 4 of 9 runs failed\.\n- \[verified\] the same test: 3 runs\n/u);
+  const [command, args, cwd, timeout] = calls.find(([, a]) => /ci-lessons/u.test(a[0]));
+  assert.deepEqual([command, args.slice(1), cwd], [process.execPath, ['--summary'], root]);
+  assert.ok(fs.existsSync(args[0]) && timeout > 60_000, 'the script exists, and its first call may take minutes');
+  const down = await buildReport({ root, env, now, run: async (...a) => { if (/ci-lessons/u.test(a[1][0])) throw new Error('exit 2'); return run(...a); } });
+  assert.match(down.markdown, /\[unknown\] Repeating failures could not be read from GitHub\./u);
+});
+
+test('the written report ends an abandoned reservation once, and a dry run ends none', async (t) => {
+  const { root, env } = fixture(t);
+  const git = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-b', 'develop');
+  git('commit', '--allow-empty', '-m', 'one');
+  git('branch', 'feat/old');
+  git('update-ref', 'refs/remotes/origin/develop', 'develop');
+  git('remote', 'add', 'origin', root);
+  const claims = path.join(root, '.git', 'factory', 'claims');
+  fs.mkdirSync(claims, { recursive: true });
+  const { claim, readClaims } = await import('../lib/claims.mjs');
+  // A claim remembers its folder only when that folder is on the claimed branch, and only a remembered folder can be found empty of work.
+  git('checkout', 'feat/old');
+  claim(root, ['BL-1'], { branch: 'feat/old' });
+  git('checkout', 'develop');
+  const soon = Date.now() + 6 * 24 * HOUR;
+  await buildReport({ root, env, now: soon, run });
+  assert.equal(readClaims(root).length, 1);
+  const down = await writeReport({ root, env, now: soon, run: async (c, a, ...r) => { if (a.includes('headRefName')) throw new Error('gh is down'); return run(c, a, ...r); } });
+  assert.match(fs.readFileSync(down.file, 'utf8'), /could not be checked: gh is down/u);
+  assert.equal(readClaims(root).length, 1);
+  const done = await writeReport({ root, env, now: soon + HOUR, run });
+  assert.match(fs.readFileSync(done.file, 'utf8'), /Reservations ended.*BL-1/u);
+  assert.equal(readClaims(root).length, 0);
 });

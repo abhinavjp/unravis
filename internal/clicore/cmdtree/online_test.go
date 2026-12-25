@@ -767,3 +767,88 @@ func TestNoTokenOnTheWire(t *testing.T) {
 		t.Errorf("%v", seen)
 	}
 }
+
+// BL-1065: --last compares the recent window with the one before it, picks the slot width, and --zone only adds local times.
+func TestCompareLastAndZone(t *testing.T) {
+	o := newOwner(t, nil)
+	d := data(t, o.run("audit", "compare", "--source", "demo-east", "--last", "2h", "--zone", "Asia/Dubai", "--json"))
+	w, ok := d["window"].(map[string]any)
+	if !ok {
+		t.Fatalf("no window block: %v", d["window"])
+	}
+	start, _ := time.Parse(time.RFC3339, w["start"].(string))
+	end, _ := time.Parse(time.RFC3339, w["end"].(string))
+	bs, _ := time.Parse(time.RFC3339, w["baselineStart"].(string))
+	be, _ := time.Parse(time.RFC3339, w["baselineEnd"].(string))
+	if end.Sub(start) != 2*time.Hour || !be.Equal(start) || start.Sub(bs) != 2*time.Hour || w["bucketSeconds"] != float64(300) || w["referenceChosen"] != true {
+		t.Errorf("window: %v", w)
+	}
+	local, _ := time.Parse(time.RFC3339, w["endLocal"].(string))
+	if _, off := local.Zone(); off != 4*3600 || !local.Equal(end) {
+		t.Errorf("zone output is not the same instant: %v", w)
+	}
+	if time.Since(end) > time.Minute || end.After(time.Now().Add(time.Minute)) {
+		t.Errorf("the window does not end now: %v", end)
+	}
+	for name, args := range map[string][]string{
+		"bad last": {"--last", "9d"}, "bad zone": {"--last", "2h", "--zone", "Mars/Base"}, "no times": {},
+	} {
+		if r := o.run(append([]string{"audit", "compare", "--source", "demo-east"}, args...)...); r.code != 2 {
+			t.Errorf("%s: %+v", name, r)
+		}
+	}
+}
+
+// BL-1065: the six range filters of a comparison are flags; MIN..MAX with one side optional.
+func TestParseRange(t *testing.T) {
+	for v, want := range map[string]string{"500..2000": `{"min":500,"max":2000}`, "500..": `{"min":500}`, "..2.5": `{"max":2.5}`, "0..0": `{"min":0,"max":0}`} {
+		r, err := parseRange("observed-ms", v)
+		if got, _ := json.Marshal(r); err != nil || string(got) != want {
+			t.Errorf("%q = %s, %v; want %s", v, got, err, want)
+		}
+	}
+	for _, v := range []string{"", "..", "500", "2000..500", "-1..", "NaN..", "..Inf", "a..b", "1..2..3"} {
+		if _, err := parseRange("observed-ms", v); err == nil {
+			t.Errorf("%q was accepted", v)
+		}
+	}
+	cmd := (&state{}).compareCmd()
+	for _, f := range rangeFlags {
+		if cmd.Flags().Lookup(f.name) == nil || compareFlags[f.name] == "" {
+			t.Errorf("--%s is not wired", f.name)
+		}
+	}
+}
+
+// BL-1065 end to end through the command line and the owner side on the demo source.
+func TestRangeFlagsAndZoneReachTheOwner(t *testing.T) {
+	o := newOwner(t, nil)
+	compare := append([]string{"audit", "compare", "--json"}, o.window()...)
+	r := o.run(append(compare, "--observed-ms", "1..", "--api-time-ms", "..900000", "--audit-create-time-ms", "0..900000", "--request-kb", "0..5000", "--response-kb", "..5000")...)
+	if r.code != 0 {
+		t.Fatalf("compare: %+v", r)
+	}
+	seen := o.opsSeen()
+	args, _ := json.Marshal(seen[len(seen)-1]["args"])
+	for _, want := range []string{`"observedMs":{"min":1}`, `"apiTimeMs":{"max":900000}`, `"auditCreateTimeMs":{"max":900000,"min":0}`, `"requestKb":{"max":5000,"min":0}`, `"responseKb":{"max":5000}`} {
+		if !strings.Contains(string(args), want) {
+			t.Errorf("missing %s in %s", want, args)
+		}
+	}
+	id, _ := data(t, r)["resultId"].(string)
+	if r = o.run("audit", "slowest", "--result-id", id, "--limit", "3", "--zone", "Europe/Paris", "--json"); r.code != 0 || !strings.Contains(r.out, "Local") {
+		t.Errorf("zone: %+v", r)
+	}
+	// an unfinished-request age cannot be combined with the completed-only ranges, so it has its own run
+	if r = o.run(append(compare, "--incomplete-age-ms", "0..", "--completion", "incomplete")...); r.code != 0 {
+		t.Errorf("incomplete age: %+v", r)
+	}
+	seen = o.opsSeen()
+	if args, _ = json.Marshal(seen[len(seen)-1]["args"]); !strings.Contains(string(args), `"incompleteAgeMs":{"min":0}`) {
+		t.Errorf("missing incompleteAgeMs in %s", args)
+	}
+	n := len(o.opsSeen())
+	if r = o.run(append(compare, "--observed-ms", "9..1")...); r.code != 2 || len(o.opsSeen()) != n {
+		t.Errorf("a bad range: %+v", r)
+	}
+}
