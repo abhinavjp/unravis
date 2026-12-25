@@ -11,16 +11,19 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
     (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
 }
 # total 500 GB on both drives; free in GB
-function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200) {
+function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @()) {
     $drives = @{ C = @{ free = $FreeC * 1GB; total = 500GB }; D = @{ free = $FreeD * 1GB; total = 500GB } } | ConvertTo-Json -Compress
-    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks
+    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks @Extra | Out-Null
     Get-Content "$root\$Case\state\storage-state.json" -Raw | ConvertFrom-Json
 }
 
 try {
     $s = "$root\clean\scratch"
     New-File "$s\gate1396-out\r1\report.json" 30
+    New-File "$s\gate1396-out\r1\verdicts.json" 30
     New-File "$s\gate1396-out\r1\shots\a.png" 30
+    New-File "$s\unreviewed\report.json" 30
+    New-File "$s\unreviewed\shots\wait.png" 30
     New-File "$s\live\run\report.json" 30
     New-File "$s\live\run\shots\old.png" 30
     New-File "$s\live\run\journal.jsonl" 1          # still being written, even though the folders look old
@@ -28,6 +31,13 @@ try {
     New-File "$s\repo\gate\report.json" 30
     New-File "$s\repo\gate\shots\tracked.png" 30
     git -C "$s\repo" init -q; git -C "$s\repo" add -A; git -C "$s\repo" -c user.name=t -c user.email=t@t commit -qm t
+    New-File "$s\repo\uncommitted\report.json" 30
+    New-File "$s\repo\uncommitted\verdicts.json" 30
+    New-File "$s\repo\uncommitted\shots\mine.png" 30
+    Set-Content "$s\repo\.gitignore" 'out/'
+    New-File "$s\repo\out\report.json" 30
+    New-File "$s\repo\out\verdicts.json" 30
+    New-File "$s\repo\out\shots\ignored.png" 30
     New-File "$root\clean\go\ab\old-a" 48
     New-File "$root\clean\go\cd\old-b" 48
     New-File "$root\clean\go\ef\fresh" 0
@@ -39,6 +49,9 @@ try {
     Check 'active run untouched (newest file rule)' (Test-Path "$s\live\run\shots\old.png")
     Check 'folder that is not a gate run untouched' (Test-Path "$s\notarun\shots\keep.png")
     Check 'git-tracked screenshot untouched' (Test-Path "$s\repo\gate\shots\tracked.png")
+    Check 'uncommitted screenshot in a checkout untouched' (Test-Path "$s\repo\uncommitted\shots\mine.png")
+    Check 'git-ignored screenshot in a checkout removed' (-not (Test-Path "$s\repo\out\shots\ignored.png"))
+    Check 'run waiting for review kept' (Test-Path "$s\unreviewed\shots\wait.png")
     Check 'old build cache trimmed during builds' (-not (Test-Path "$root\clean\go\ab\old-a") -or -not (Test-Path "$root\clean\go\cd\old-b"))
     Check 'build cache entry in use kept' (Test-Path "$root\clean\go\ef\fresh")
     Check 'reclaimed bytes reported' ($state.cleanup.reclaimedBytes -ge 2000 -and $state.cleanup.freedBytes.D -ge 0)
@@ -55,12 +68,21 @@ try {
 
     $s = "$root\locked\scratch"
     New-File "$s\g\report.json" 100
+    New-File "$s\g\verdicts.json" 100
     New-File "$s\g\shots\locked.png" 100
     $lock = [IO.File]::Open("$s\g\shots\locked.png", 'Open', 'Read', 'None')
     try { $state = Invoke-Guard locked } finally { $lock.Dispose() }
     Check 'locked file is reported as failed, run completes' ($state.cleanup.result -eq 'failed' -and [bool]$state.cleanup.error)
     $state = Invoke-Guard locked
     Check 'failed cleanup is retried at once and recovers' ($state.cleanup.result -eq 'ok' -and -not (Test-Path "$s\g\shots\locked.png"))
+
+    $s = "$root\slow\scratch"
+    New-File "$s\g\report.json" 100
+    New-File "$s\g\shots\a.png" 100
+    $state = Invoke-Guard slow -FreeD 60 -Extra '-BudgetSeconds', '0'
+    Check 'overrunning cleanup still writes readings and deletes nothing unproven' ($state.drives.D.level -eq 'critical' -and (Test-Path "$s\g\shots\a.png"))
+    $state = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
+    Check 'dry run deletes nothing' (Test-Path "$s\g\shots\a.png")
 
     Set-Content "$root\locked\state\storage-state.json" '{ broken'
     $state = Invoke-Guard locked

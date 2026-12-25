@@ -9,6 +9,7 @@
     Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
 .PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
 .PARAMETER NoTasks     Do not start other scheduled tasks.
+.PARAMETER DryRun      Delete nothing; print every file that would go.
 #>
 [CmdletBinding()]
 param(
@@ -17,7 +18,9 @@ param(
     [string[]]$GoCacheDirs = @('D:\GoCache\build', (Join-Path $env:LOCALAPPDATA 'go-build')),
     [string]$FakeDrives,
     [long]$GoCacheLimit = 8GB,
-    [switch]$NoTasks
+    [switch]$NoTasks,
+    [switch]$DryRun,
+    [int]$BudgetSeconds = 180
 )
 $ErrorActionPreference = 'Stop'
 
@@ -64,24 +67,30 @@ function Get-DriveState {
     }
 }
 
-# Recursive files without following junctions or symlinks.
+# Recursive files without following junctions or symlinks; stops at the deadline so the state file is always written in time.
 function Get-Files {
-    param([string]$Dir)
+    param([string]$Dir, [DateTime]$Deadline)
     $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
-    [IO.DirectoryInfo]::new($Dir).EnumerateFiles('*', $options)
+    foreach ($f in [IO.DirectoryInfo]::new($Dir).EnumerateFiles('*', $options)) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        $f
+    }
 }
 
-function Test-Tracked {
+# Outside a git checkout: yes. Inside one: only a folder git ignores and tracks nothing in (never uncommitted work).
+function Test-Disposable {
     param([string]$Dir, [string]$Root)
     $walk = $Dir
     while ($walk -and $walk.Length -ge $Root.Length) {
         if (Test-Path -LiteralPath (Join-Path $walk '.git')) {
+            & git -C $walk check-ignore -q -- $Dir 2>$null
+            if ($LASTEXITCODE -ne 0) { return $false }
             $files = & git -C $walk ls-files -- $Dir 2>$null
-            return ($LASTEXITCODE -ne 0) -or [bool]$files   # git cannot say: treat as tracked
+            return $LASTEXITCODE -eq 0 -and -not $files
         }
         $walk = Split-Path $walk -Parent
     }
-    $false
+    $true
 }
 
 function Remove-OldShots {
@@ -95,11 +104,14 @@ function Remove-OldShots {
         # A screen gate run has its report, journal, verdicts or sheets beside "shots"; anything else is left alone.
         $isRun = @('report.json', 'report.html', 'journal.jsonl', 'verdicts.json', 'sheets') | Where-Object { Test-Path -LiteralPath (Join-Path $run $_) }
         if (-not $isRun) { continue }
+        # Without verdicts the pictures may still be waiting for review: keep them three days at least.
+        $hold = if (Test-Path -LiteralPath (Join-Path $run 'verdicts.json')) { $IdleHours } else { [Math]::Max(72, $IdleHours) }
         $newest = $null
-        foreach ($f in Get-Files $run) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
-        if (-not $newest -or ($Now - $newest).TotalHours -lt $IdleHours) { continue }
-        if (Test-Tracked $shots.FullName $root) { continue }
-        foreach ($f in Get-Files $shots.FullName) {
+        foreach ($f in Get-Files $run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+        if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
+        if (-not $newest -or ($Now - $newest).TotalHours -lt $hold) { continue }
+        if (-not (Test-Disposable $shots.FullName $root)) { continue }
+        foreach ($f in Get-Files $shots.FullName $Deadline) {
             if ($f.Extension -ne '.png') { continue }
             if ([DateTime]::UtcNow -gt $Deadline) { return }
             Remove-One $f $Tally
@@ -110,6 +122,12 @@ function Remove-OldShots {
 function Remove-One {
     param([IO.FileInfo]$File, [hashtable]$Tally)
     $size = $File.Length
+    if ($DryRun) {
+        Write-Host "would delete $size $($File.FullName)"
+        $drive = $File.FullName.Substring(0, 1).ToUpperInvariant()
+        $Tally.freed[$drive] = [long]$Tally.freed[$drive] + $size
+        return
+    }
     try {
         $File.Delete()
         $drive = $File.FullName.Substring(0, 1).ToUpperInvariant()
@@ -123,7 +141,7 @@ function Remove-OldGoCache {
     $age = [Math]::Max(2, $MinAgeHours)
     foreach ($dir in $GoCacheDirs) {
         if (-not (Test-Path -LiteralPath $dir)) { continue }
-        $entries = @(Get-Files $dir | Where-Object { $_.Directory.Name -match '^[0-9a-f]{2}$' })
+        $entries = @(Get-Files $dir $Deadline | Where-Object { $_.Directory.Name -match '^[0-9a-f]{2}$' })
         $total = [long]($entries | Measure-Object -Property Length -Sum).Sum
         foreach ($f in $entries | Sort-Object LastWriteTimeUtc) {
             if ($total -le $GoCacheLimit -or ($Now - $f.LastWriteTimeUtc).TotalHours -lt $age -or [DateTime]::UtcNow -gt $Deadline) { break }
@@ -167,14 +185,31 @@ try {
     $worst = if ($levels -contains 'critical') { 'critical' } elseif ($levels -contains 'warn') { 'warn' } else { 'ok' }
 
     $cleanup = $previous.cleanup
+    $tasksStartedAt = $previous.tasksStartedAt
+    function Save-State([bool]$Admit) {
+        Write-Atomic $stateFile ([ordered]@{
+            schema = 1; ts = [DateTime]::UtcNow.ToString('o'); taskName = $TaskName; nextDueAt = $Now.AddMinutes($EveryMinutes).ToString('o')
+            drives = $states; admitHeavy = $Admit; cleanup = $cleanup; tasksStartedAt = $tasksStartedAt
+        } | ConvertTo-Json -Depth 6)
+    }
+    # Hold heavy work at critical; once held, release only when nothing is critical and each drive has 5 GB of margin.
+    function Test-Admit {
+        foreach ($s in $states.Values) {
+            if ($s.level -eq 'critical') { return $false }
+            if ($previous -and $previous.admitHeavy -eq $false -and $s.freeBytes -lt $s.floorBytes * 1.3 + 5GB) { return $false }
+        }
+        $true
+    }
+    # Written before the cleanup too: a slow or killed cleanup must not stop the readings.
+    Save-State (Test-Admit)
     $lastEnded = $null
     if ($cleanup.endedAt) { $lastEnded = ([DateTime]$cleanup.endedAt).ToUniversalTime() }
     # Under pressure on every run; otherwise routine retention once an hour (and after a failed cleanup).
     if ($worst -ne 'ok' -or -not $lastEnded -or ($Now - $lastEnded).TotalMinutes -ge 55 -or $cleanup.result -eq 'failed') {
         $startedAt = [DateTime]::UtcNow
         $tally = @{ freed = @{}; errors = 0; lastError = $null }
-        $deadline = $startedAt.AddMinutes(3)
-        $idle = @{ ok = 72; warn = 12; critical = 6 }[$worst]
+        $deadline = $startedAt.AddSeconds($BudgetSeconds)
+        $idle = @{ ok = 72; warn = 24; critical = 12 }[$worst]
         $cacheAge = @{ ok = 24; warn = 6; critical = 2 }[$worst]
         $failure = $null
         foreach ($step in { Remove-OldGoCache $cacheAge $tally $deadline }, { Remove-OldShots $idle $tally $deadline }) {
@@ -196,23 +231,18 @@ try {
             result = $result; freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
         }
         foreach ($name in $after.Keys) { $states[$name] = Get-DriveState $name $after[$name] $history }
-        # The rest (worktrees, temp folders, regenerable caches) belongs to the two existing cleaners: ask them early.
-        if (-not $NoTasks -and $worst -ne 'ok') {
-            foreach ($task in 'Unravis-Housekeeping', 'Unravis-DiskSweep') { try { Start-ScheduledTask -TaskName $task } catch { } }
+        # Worktrees, temp folders and caches belong to the two existing cleaners: ask them early, at most hourly.
+        # The disk sweep only reacts to C:, so D: pressure alone does not start it.
+        $due = -not $tasksStartedAt -or ($Now - ([DateTime]$tasksStartedAt).ToUniversalTime()).TotalMinutes -ge 60
+        if (-not $NoTasks -and $worst -ne 'ok' -and $due) {
+            $tasks = @('Unravis-Housekeeping')
+            if ($states.C -and $states.C.level -ne 'ok') { $tasks += 'Unravis-DiskSweep' }
+            foreach ($task in $tasks) { try { Start-ScheduledTask -TaskName $task } catch { } }
+            $tasksStartedAt = $Now.ToString('o')
         }
     }
 
-    # Hold heavy work at critical; once held, release only when nothing is critical and each drive has 5 GB of margin.
-    $admit = $true
-    foreach ($s in $states.Values) {
-        if ($s.level -eq 'critical') { $admit = $false }
-        elseif ($previous -and $previous.admitHeavy -eq $false -and $s.freeBytes -lt $s.floorBytes * 1.3 + 5GB) { $admit = $false }
-    }
-
-    Write-Atomic $stateFile ([ordered]@{
-        schema = 1; ts = [DateTime]::UtcNow.ToString('o'); taskName = $TaskName; nextDueAt = $Now.AddMinutes($EveryMinutes).ToString('o')
-        drives = $states; admitHeavy = $admit; cleanup = $cleanup
-    } | ConvertTo-Json -Depth 6)
+    Save-State (Test-Admit)
 
     $lines = @($history | Where-Object { ($Now - $_.at).TotalHours -le 6 } | ForEach-Object { '{0},{1},{2}' -f $_.at.ToString('o'), $_.drive, $_.free })
     foreach ($name in $states.Keys) { $lines += '{0},{1},{2}' -f $Now.ToString('o'), $name, $states[$name].freeBytes }
