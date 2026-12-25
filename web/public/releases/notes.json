@@ -13,6 +13,14 @@
         {
           "label": "Command line",
           "text": "unravis commands now work when you run Unravis in your browser, for your own Windows account only."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now keeps Redis settings, data file sizes, error counts and cluster figures."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The busiest-core and clock figures have plain names, and chart labels are spaced to fit narrow screens."
         }
       ],
       "changes": [
@@ -21,7 +29,22 @@
         "factory: start project-thread-g27ohe",
         "factory: sync gates for local-heavy-slot",
         "factory: sync gates for project-thread-g27ohe",
-        "Roll rc.106 scope forward: 102 unfinished item(s) to rc.107"
+        "Roll rc.106 scope forward: 102 unfinished item(s) to rc.107",
+        "deps: bump @playwright/test in /tools/screens in the npm-screens group",
+        "deps: bump the gomod group with 5 updates",
+        "deps: bump the npm-web group in /web with 3 updates",
+        "Screen check: hand runs write their pictures to a data drive",
+        "gofmt",
+        "BL-1350: verified on the owner PC",
+        "Screen attestation for blackbox-status at 75e6bee3",
+        "Add storage guard: forecast, safe cleanup and state file for C: and D:",
+        "Storage guard: protect uncommitted and unreviewed pictures, write state before cleanup, dry run",
+        "Storage guard: only replaced runs, real review check, keep list, inert dry run, back-off",
+        "Storage guard: remove only reviewed and fully covered runs, share-friendly journal read, strict keep list",
+        "Conflict helper: refuse what a person must decide, and lint waits for its turn",
+        "Test fix: stop git's background repack in the repo the replenish test clones",
+        "Watchdog alert test: use its own release data folder, not this PC's",
+        "Scope marker check: review fixes for the recorder flag"
       ]
     },
     {
