@@ -148,6 +148,9 @@ type bbSeriesGroupCover struct {
 	Partial int `json:"partial"`
 	// Unread names the parts of the group that could not be read while the rest were (a SQL Server instance).
 	Unread []string `json:"unread,omitempty"`
+	// Unreadable counts the rows and names of the group that a reader drops because they fail the group's own rule (a services
+	// row whose name fails the safe-name rule): they are counted, never shown.
+	Unreadable int `json:"unreadable,omitempty"`
 }
 
 // bbSeriesTargetState is one selected app pool or service that had no single live process in some samples of the window:
@@ -285,6 +288,12 @@ type bbSeriesAnswer struct {
 	SQL *bbSeriesSQL `json:"sql,omitempty"`
 	// Rows are the Redis slow commands, Redis latency spikes and MongoDB operations of the window (blackbox_rows.go): only when asked for.
 	Rows *bbRowsAnswer `json:"rows,omitempty"`
+	// ServiceChanges are the changes of the watched Windows services in the window, oldest first, at most 100 (the newest), with
+	// ServiceChangesTruncated set when more were seen; ServiceNotes the names the newest services block says were not found or
+	// left out (blackbox_series_services.go, BL-1008).
+	ServiceChanges          []bbServiceChange `json:"serviceChanges,omitempty"`
+	ServiceChangesTruncated bool              `json:"serviceChangesTruncated,omitempty"`
+	ServiceNotes            *bbServiceNotes   `json:"serviceNotes,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -909,6 +918,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	if body.Rows {
 		ans.Rows = buildBBRows(samples, win)
 	}
+	bbStampServiceChanges(id, ans.ServiceChanges)
 	if body.SQLChecks && ans.SQL != nil {
 		var sqlNow blackbox.SQLStatus
 		if rd.Status != nil && b.now().Sub(win.End) < bbSQLStatusIsNow {
@@ -1106,6 +1116,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	procBk := &bbBuckets{start: win.Start, width: width, n: n, byKey: map[string][]bbAcc{}, maxKey: bbSeriesMaxKeys * 3, m4: m4, edges: map[string][]casestore.M4Edges{}}
 	queueSites := map[string]blackbox.HTTPQueue{}
 	iisLog := newBBIISLogSeries(win.Start, width, n, m4) // the IIS request-log group has its own buckets and cap (blackbox_series_iislog.go)
+	services := newBBServicesSeries(win, width, n, m4)   // the Windows services group too, with its changes and notes (blackbox_series_services.go)
 	cover := map[string]*bbSeriesGroupCover{}
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
@@ -1205,6 +1216,8 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		delete(tree, "netOut")
 		delete(tree, bbIISLogPrefix)
 		iisLog.add(s.T, s.IISLog)
+		delete(tree, bbServicesGroup)
+		services.add(s.T, s.Run, s.Services)
 		if sl, ok := tree["sqlLog"].(map[string]any); ok {
 			// The ERRORLOG and system_health rows are counted per number and kind below, never walked (R-03).
 			delete(sl, "errors")
@@ -1485,6 +1498,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 			ans.NotRead = append(ans.NotRead, k)
 		}
 	}
+	services.finish(&ans, &ans.Groups[slices.IndexFunc(ans.Groups, func(c bbSeriesGroupCover) bool { return c.Group == bbServicesGroup })])
 	if len(times) > 0 {
 		f, l := times[0].UTC(), times[len(times)-1].UTC()
 		ans.First, ans.Last = &f, &l
