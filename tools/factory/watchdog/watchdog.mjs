@@ -93,7 +93,9 @@ async function observe(paths, now, probes, known = {}) {
   try {
     let ai = null;
     try { ai = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
-    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: deps.results, ai, ...probes.packets });
+    // Heavy-work capacity holds packet steps but is not a dependency row: a hold is normal, not a fault to recover.
+    const capacity = paths.deps?.length ? (await probeDependencies(['storage-capacity'], { now, probes: probes.deps, stateDir: paths.stateDir })).results : {};
+    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: { ...deps.results, ...capacity }, ai, ...probes.packets });
     // A packet another pass was working on was not read: its episode is kept, not closed.
     if (packets.skipped) unknownKinds.add('packet');
   } catch {
