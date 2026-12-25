@@ -192,7 +192,7 @@ if git merge-base --is-ancestor HEAD "$base"; then
   fail "this branch has nothing that develop does not have"
 elif ! git merge-base --is-ancestor "$base" HEAD; then
   behind="$(git rev-list --count "HEAD..$base")"
-  fail "branch is $behind commit(s) behind $base: merge or rebase it first (git merge $base), then run this again. The fast gate judges the merge with develop."
+  fail "branch is $behind commit(s) behind $base: merge or rebase it first (git merge $base), then run this again. A conflict in docs/BACKLOG.md: node tools/ci/merge-backlog.mjs settles it. The fast gate judges the merge with develop."
 else
   echo "ok: branch contains $base"
 fi

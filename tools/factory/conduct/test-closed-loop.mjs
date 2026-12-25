@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { after, test } from 'node:test';
-import { diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
+import { conflictSteps, diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
 import { closePacket, refusalStreak } from '../watchdog/lib/packets.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'closed-loop-'));
@@ -31,6 +31,7 @@ const pull = (number, over = {}) => ({ number, title: `Change ${number}`, headRe
 const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: [{ name: 'Tool tests', conclusion: 'failure' }] }], attempt = 1, status = 'completed', log = '', down = [] } = {}) => {
   const g = { pulls, attempt, status, jobs, down, calls: [], comments: [], at: [], now: NOW, reruns: [] };
   g.run = async (command, args) => {
+    if (command === 'git') return { code: 128, out: '', err: 'not here' }; // What a conflict needs is then not known.
     assert.equal(command, 'gh'); g.calls.push(args.slice(0, 3).join(' '));
     const what = args.slice(0, 2).join(' '); const ok = (v) => ({ code: 0, out: typeof v === 'string' ? v : JSON.stringify(v), err: '' });
     if (g.down.includes(what)) return { code: 1, out: '', err: 'HTTP 503' };
@@ -213,4 +214,35 @@ test('disk: a low drive is in the report, an unreadable one is left out', async 
   await go(dir, github(), NOW, { space: () => [{ drive: 'C:', freeGb: 12 }] });
   assert.deepEqual(followLines(dir, NOW), [['verified', 'Drive C: is getting full: 12 GB free.']]);
   assert.equal(followLines(dir, NOW + 2 * HOUR)[0][0], 'stale');
+});
+/** A real origin with develop and one pull request, and a clone that looks at it. `change` writes the files of one side. */
+function repository(before, develop, branch) {
+  const at = path.join(tmp, `repo-${++count}`); const origin = path.join(at, 'origin'); const clone = path.join(at, 'clone'); fs.mkdirSync(origin, { recursive: true });
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', windowsHide: true }).trim();
+  const commit = (files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(origin, f)), { recursive: true }); fs.writeFileSync(path.join(origin, f), text); } git(origin, 'add', '-A'); git(origin, 'commit', '-qm', 'x'); };
+  git(origin, 'init', '-q', '-b', 'develop'); commit(before); git(origin, 'checkout', '-qb', 'topic'); commit(branch);
+  const head = git(origin, 'rev-parse', 'HEAD'); git(origin, 'update-ref', 'refs/pull/7/head', head); git(origin, 'checkout', '-q', 'develop'); git(at, 'clone', '-q', origin, clone);
+  commit(develop); // After the clone: the look has to fetch it.
+  const run = async (command, args) => { try { return { code: 0, out: execFileSync(command, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), err: '' }; } catch (error) { return { code: error.status ?? 1, out: String(error.stdout ?? ''), err: String(error.stderr ?? '') }; } };
+  return { clone, run, git, pull: pull(7, { headRefOid: head, mergeable: 'CONFLICTING' }) };
+}
+const row = (id, text) => `- [ ] **${id}** [Must, rc.1] ${text}\n`;
+test('a conflict is worked out for real: each file with its command, the row a person has to decide, and nothing in the checkout changes', async () => {
+  const start = { 'docs/BACKLOG.md': `# B\n\n${row('BL-1', 'one')}`, 'a`@b.txt': 'a\n', 'internal/mcp/testdata/catalog.sha256': '1\n' };
+  const side = (n, more = {}) => ({ 'docs/BACKLOG.md': `# B\n\n${row('BL-1', 'one')}${row(`BL-${n}`, `new ${n}`)}`, 'a`@b.txt': `${n}\n`, 'internal/mcp/testdata/catalog.sha256': `${n}\n`, ...more });
+  const r = repository(start, side(2), side(3));
+  const status = r.git(r.clone, 'status', '--porcelain'); const before = r.git(r.clone, 'rev-parse', 'HEAD');
+  const g = github({ pulls: [r.pull] }); const gh = g.run; g.run = (command, args) => (command === 'git' ? r.run(command, args) : gh(command, args));
+  const dir = factory();
+  await go(dir, g, NOW, { root: r.clone }); assert.equal(g.comments.length, 0);
+  await go(dir, g, NOW + 3 * HOUR, { root: r.clone });
+  assert.equal(g.comments.length, 1); const body = g.comments[0];
+  assert.match(body, /git merge origin\/develop/u); assert.match(body, /node tools\/ci\/merge-backlog\.mjs/u); assert.match(body, /go test \.\/internal\/mcp -run TestCatalogDigest -update/u);
+  assert.match(body, /ab\.txt: solve by hand/u, 'a file name cannot end the code mark or mention anybody');
+  assert.match(followLines(dir, NOW + 3 * HOUR).map((l) => l[1]).join('\n'), /Cause: it changed the same lines as develop in 3 files/u);
+  assert.deepEqual([r.git(r.clone, 'status', '--porcelain'), r.git(r.clone, 'rev-parse', 'HEAD')], [status, before]);
+  const twice = repository(start, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'theirs') }, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'mine') });
+  assert.match((await conflictSteps(twice.pull, twice.clone, twice.run)).steps[0], /a person has to decide: BL-2 is a new item on both sides/u);
+  const clean = repository(start, { x: '1' }, { y: '1' });
+  assert.equal(await conflictSteps(clean.pull, clean.clone, clean.run), null, 'GitHub was behind: no conflict any more');
 });

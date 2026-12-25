@@ -14,6 +14,7 @@ import { claimedThreads, overtaken } from '../watchdog/lib/alerts.mjs';
 import { readJson, writeAtomic } from '../watchdog/lib/jobs.mjs';
 import { closePacket, listPackets } from '../watchdog/lib/packets.mjs';
 import { causesOf } from '../learn/ci-lessons.mjs';
+import { FILE as BACKLOG, mergeBacklog, nextSteps } from '../../ci/merge-backlog.mjs';
 
 const REPO = 'abhinavjp/unravis';
 const MINUTE = 60_000; const HOUR = 60 * MINUTE;
@@ -97,6 +98,32 @@ export async function diagnose(id, run = exec) {
   return { machine: false, attempt: r.attempt, causes: [...new Set(causes)].slice(0, 5) };
 }
 
+/** Tries the merge of develop in git's object store only (no file, branch or index changes) and says per conflicted file what to do. null = could not be worked out. */
+export async function conflictSteps(p, root, run = exec) {
+  const git = (...args) => run('git', ['-C', root, ...args]);
+  if ((await git('fetch', '--quiet', '--no-tags', '--no-write-fetch-head', 'origin', '+refs/heads/develop:refs/remotes/origin/develop', `refs/pull/${p.number}/head`)).code !== 0) return null;
+  const r = await git('merge-tree', '--write-tree', '--no-messages', '-z', p.headRefOid, 'refs/remotes/origin/develop');
+  if (r.code !== 1) return null; // 0 = no conflict (GitHub is behind), anything else = git could not do it.
+  const files = new Map();
+  for (const entry of r.out.split('\0').slice(1)) {
+    const m = /^\d+ ([0-9a-f]{40,64}) ([123])\t(.+)$/su.exec(entry);
+    if (m) files.set(m[3], { ...files.get(m[3]), [m[2]]: m[1] });
+  }
+  if (!files.size) return null;
+  let settled = null; const at = files.get(BACKLOG);
+  if (at) {
+    if (!at[1] || !at[2] || !at[3]) settled = { why: ['the file is missing on one side'] };
+    else {
+      const [base, branch, develop] = await Promise.all([at[1], at[2], at[3]].map((sha) => git('cat-file', 'blob', sha)));
+      if ([base, branch, develop].some((x) => x.code !== 0)) return null;
+      settled = mergeBacklog({ base: base.out, branch: branch.out, develop: develop.out });
+    }
+  }
+  const steps = nextSteps([...files.keys()], settled).map((s) => line(s, 400));
+  return { cause: `it changed the same lines as develop in ${files.size} file${files.size === 1 ? '' : 's'}: ${line([...files.keys()].slice(0, 3).join(', '), 200)}${files.size > 3 ? ', ...' : ''}`,
+    steps: steps.length > 12 ? [...steps.slice(0, 12), `and ${steps.length - 12} more files`] : steps };
+}
+
 const WHAT = { red: 'its required checks failed', conflict: 'it conflicts with develop', idle: 'its checks are green, and nothing is going to merge it' };
 const TODO = {
   red: 'Fix the cause below, run `tools/ci/prepush.sh`, push, and register the new commit once it is reviewed.',
@@ -110,7 +137,7 @@ export function comment(p, e, owner, now) {
     `**Factory follow-up${second ? ', second and last' : ''}:** this pull request stands still: ${WHAT[e.kind]} (since ${at(Date.parse(e.since))}).`,
     ...(e.causes?.length ? ['', 'Cause:', ...e.causes.map((c) => `- \`${c}\``)] : []),
     ...(e.rerun ? ['', 'A re-run was asked for once, because the machine failed and not the change. It is still red.'] : []),
-    '', `Next: ${TODO[e.kind]}`,
+    '', ...(e.steps?.length ? ['Next: run `git merge origin/develop` on the branch, then:', ...e.steps.map((s) => `- \`${s}\``), '', 'Then commit the merge, run `tools/ci/prepush.sh` and push.'] : [`Next: ${TODO[e.kind]}`]),
     `Owner: ${owner === undefined ? 'the claims could not be read' : owner ? `${line(owner.thread, 80)} (branch ${line(p.headRefName, 80)})` : `nobody has claimed it; branch ${line(p.headRefName, 80)}`}.`,
     second ? 'It has not moved since the first comment. The hourly report lists it as standing still until it does.' : `Without a new commit by ${at(now + SECOND_NOTICE)}, this is raised once more and then listed in every hourly report.`,
   ].join('\n');
@@ -123,7 +150,7 @@ async function told(key, head, run) {
 }
 
 /** One bounded step for every pull request that stands still. */
-export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, save = () => {} }) {
+export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {} }) {
   const done = []; let acts = 0;
   const iso = new Date(now).toISOString();
   for (const p of pulls) {
@@ -156,6 +183,10 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
     const there = await told(key, p.headRefOid, run);
     if (!there) continue; // Without knowing what was said already, nothing is said.
     if (there.length > did.notices.length) { did.notices = there; e.notices = there.length; if (!due()) { save(); continue; } }
+    if (why.kind === 'conflict') { // Worked out again for the second comment: develop has moved since.
+      const c = await conflictSteps(p, root, run);
+      e.causes = c ? [c.cause] : []; e.steps = c?.steps ?? [];
+    }
     did.tries++; save();
     if ((await run('gh', ['pr', 'comment', key, '-R', REPO, '--body', comment(p, e, owner, now)])).code === 0) { did.notices.push(iso); e.notices = did.notices.length; done.push(`told the owner of ${key}: ${e.causes?.[0] ?? why.kind}`); }
     save();
@@ -198,7 +229,7 @@ export async function pass({ root, dir, now = Date.now(), run = exec, act = true
   state.closed = [...state.closed, ...closed].slice(-50);
   const save = () => { if (act) writeAtomic(stateFile(dir), state); };
   save();
-  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, save }) : [];
+  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save }) : [];
   state.solved = state.solved.slice(-50);
   save();
   return { closed, done, stuck: Object.keys(state.pulls).length, disk: state.disk, github: Boolean(list) };
