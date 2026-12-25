@@ -2,7 +2,7 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits, else 'swap'. $repo must be checked out at $to.
@@ -20,6 +20,19 @@ function Get-AgentPlan($repo, $from, $to) {
     return 'swap'
   } catch { return 'swap' } finally { Pop-Location }
 }
+# 'hung' when the process is up but its heartbeat (written about every 10 s) has been silent for 15 minutes; a process that
+# started less than 15 minutes ago is never hung. No heartbeat file, or one that cannot be read, proves nothing: 'ok'.
+function Get-AgentHealth($beatFile, [datetime]$startedUtc, [datetime]$nowUtc) {
+  $limit = [timespan]::FromMinutes(15)
+  if (($nowUtc - $startedUtc) -lt $limit) { return 'ok' }
+  try {
+    $seen = (Get-Content -LiteralPath $beatFile -Raw | ConvertFrom-Json).lastSeen
+    if ($seen -isnot [datetime]) { $seen = [datetimeoffset]::Parse([string]$seen, [cultureinfo]::InvariantCulture).UtcDateTime }
+    if (($nowUtc - $seen.ToUniversalTime()) -lt $limit) { return 'ok' }
+    return 'hung'
+  } catch { return 'ok' }
+}
+if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
 if ($PlanSrc) { Get-AgentPlan $PlanSrc $PlanFrom $PlanTo; exit 0 }
 if ($Install) { Copy-Item $PSCommandPath 'D:\Projects\unravis-ci-live\auto-redeploy.ps1' -Force; 'installed'; exit 0 }
 
@@ -48,6 +61,18 @@ try {
   $shaFile = "$dir\deployed.sha"
   $deployed = if (Test-Path $shaFile) { (Get-Content $shaFile -Raw).Trim() } else { '' }
   $agentProc = Get-Process unravis-ci -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$dir\unravis-ci.exe" -and (Get-CimInstance Win32_Process -Filter "ProcessId=$($_.Id)").CommandLine -match ' serve' } | Select-Object -First 1
+  # A process that is up but no longer beating is not doing CI: stop it (its own process only) so that it is started again below.
+  # Seen twice, 5 minutes apart, so that a PC just back from sleep has time to beat.
+  $suspect = "$dir\hung.suspect"
+  if ($agentProc -and (Get-AgentHealth (Join-Path $agents 'local.json') $agentProc.StartTime.ToUniversalTime() ([datetime]::UtcNow)) -eq 'hung') {
+    if (Test-Path $suspect) {
+      Log "agent $($agentProc.Id) has not beaten for 15 minutes: stopping it"
+      Stop-Process -Id $agentProc.Id -Force
+      Wait-Process -Id $agentProc.Id -Timeout 30 -ErrorAction SilentlyContinue
+      $agentProc = $null
+      Remove-Item $suspect -ErrorAction SilentlyContinue
+    } else { Set-Content $suspect ([datetime]::UtcNow.ToString('o')) }
+  } else { Remove-Item $suspect -ErrorAction SilentlyContinue }
   if ($sha -eq $deployed -and $agentProc) { exit 0 }
   if ($sha -ne $deployed) {
     git -C $src checkout -q --detach $sha
@@ -76,6 +101,8 @@ try {
     Set-Content $shaFile $sha
   }
   Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue
+  # A start overwrites the logs; keep the last run's, or why it stopped is lost.
+  foreach ($f in 'serve.log', 'serve.err.log') { if (Test-Path "$dir\$f") { Copy-Item "$dir\$f" "$dir\$f.prev" -Force -ErrorAction SilentlyContinue } }
   Start-Process -FilePath "$dir\unravis-ci.exe" -ArgumentList 'serve','--repo','abhinavjp/unravis' -WorkingDirectory $dir -WindowStyle Hidden -RedirectStandardOutput "$dir\serve.log" -RedirectStandardError "$dir\serve.err.log"
   Log "agent started on $sha"
 } catch { Log "ERROR: $_" } finally { Remove-Item $lock -ErrorAction SilentlyContinue }

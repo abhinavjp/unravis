@@ -42,3 +42,22 @@ test('BL-1271: only a change the agent is built from asks for a swap', { skip },
     assert.equal(plan(broken, broken), 'swap', 'the package list cannot be read');
   } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
 });
+
+test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothing else is', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-beat-'));
+  const file = path.join(dir, 'local.json');
+  const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+  const health = (beat, startedMin) => {
+    if (beat === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, beat);
+    return execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-HealthFile', file, '-HealthStarted', ago(startedMin)], { encoding: 'utf8', windowsHide: true }).trim();
+  };
+  try {
+    assert.equal(health(JSON.stringify({ lastSeen: ago(1) }), 600), 'ok');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40) }), 600), 'hung');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40).replace('Z', '+00:00') }), 600), 'hung');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40) }), 5), 'ok', 'just started: the file is the last run\'s');
+    assert.equal(health(null, 600), 'ok');
+    assert.equal(health('{half', 600), 'ok');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
