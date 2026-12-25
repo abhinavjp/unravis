@@ -1,0 +1,70 @@
+PROTOTYPE
+State: Stopped and back
+Light theme
+?
+
+Example data, not a real server.
+
+Unravis
+Blackbox
+Charts: BG-SRV-UK-01
+×
+Last hour
+6 hours
+24 hours
+Only changed services: off
+Windows services
+?
+
+9 watched
+1 changed
+0 stopped now
+
+IIS web sites stopped at 13:02 UTC.
+
+Running again since 13:41. Stop code 1067: an error.
+
+IIS web sites
+W3SVC
+running
+stopped
+running
+2
+IIS process activation (app pools)
+WAS
+running
+Memurai (Redis for Windows)
+Memurai
+running
+SQL Server (default instance)
+MSSQLSERVER
+running
+SQL Server Agent (default instance)
+SQLSERVERAGENT
+running
+SQL Server Agent for instance REPORTING
+SQLAgent$REPORTING
+running
+SQL Server instance REPORTING
+MSSQL$REPORTING
+running
+Unravis Blackbox recorder
+UnravisBlackbox
+running
+Unravis Keeper
+UnravisKeeper
+running
+Times in UTC
+08:30
+10:00
+11:30
+13:00
+14:30
+running
+stopped
+starting
+change
+restart
+All changes (3)
+Use it from the command line
+Close charts
