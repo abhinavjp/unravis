@@ -364,13 +364,13 @@
     "59": {
       "name": "SQL trace flags",
       "matrix": [
-        "planned:59"
+        "sqlkind:traceflags"
       ]
     },
     "60": {
       "name": "Redis settings (CONFIG GET)",
       "matrix": [
-        "planned:60"
+        "group:redis"
       ]
     },
     "61": {
@@ -382,13 +382,13 @@
     "62": {
       "name": "Redis data file size and age",
       "matrix": [
-        "planned:62"
+        "group:redis"
       ]
     },
     "63": {
       "name": "Redis cluster, Sentinel and error counts",
       "matrix": [
-        "planned:63"
+        "group:redis"
       ]
     },
     "64": {
