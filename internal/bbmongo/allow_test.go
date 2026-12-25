@@ -121,8 +121,8 @@ func TestCurrentOpProjectsAllowListOnly(t *testing.T) {
 	}
 }
 
-// BL-1383
-func TestProfileCountIsCountsOnlyWithMaxTime(t *testing.T) {
+// BL-1383: counts only, and no maxTimeMS of its own.
+func TestBL1383ProfileCountIsCountsOnlyWithoutItsOwnMaxTime(t *testing.T) {
 	d := profileCount(time.Unix(1700000000, 0))
 	if d[0].Value != "system.profile" {
 		t.Fatalf("target %v", d[0].Value)
