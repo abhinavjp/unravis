@@ -28,7 +28,7 @@ Earlier mock-up reused: `docs/prototypes/proposals/ws3-r3/q5-services-lane.html`
 | 16 services | 16 rows without an inner scroll; note "Left out because more than 16 matched: ..." |
 | Long names | `MSSQL$LONGINSTANCENAMEFORREPORTING2019` cut in the middle, full name in the title and the details; an owner-added name with `.`, `-` and `#` |
 | None installed / Not recorded / Loading / Error | REQ-020 empty words and "How to add a service" (the server command); older or turned-off recorder with "Open Blackbox status"; skeleton; Try again |
-| Views | All changes table, command line doors, Choose lanes (Windows services group), Keyboard hint, 390 px |
+| Views | All changes table, command line doors, Timeline lanes (stand-in of the Investigation timeline's Blackbox lanes, its Choose lanes picker with the Windows services group), Keyboard hint, 390 px |
 
 ## Run 1 (25 Dec 2026, after the build)
 
@@ -71,6 +71,48 @@ Screenshots: `docs/prototypes/reviews/blackbox-charts-services-precheck/first-sc
 Pending for the PC. Both are skills installed only on the owner's PC (`~/.claude/skills/impeccable`, `~/.claude/skills/audit-ai-design-slop`); they were not run or fetched in the cloud container. The goldfish review (step 5) must not start until they have run on the PC and their findings are in a Run 2 section here.
 
 Author notes for that run (not a substitute): no gradient, glow, emoji or decorative icon; the left-accent status card is the family pattern; patterns on the bars are there for colour-blind reading, check that they do not read as noise in the 16-row state.
+
+## Run 2 (25 Dec 2026, after the round 1 triage, step 6)
+
+Round 1 (`blackbox-charts-services-r1.md`: 0 blockers, 8 majors, 13 minors) was triaged there: 20 fixed, 1 fixed in part with the rest rejected (finding 16: the three command line door labels stay as on the approved iisqueue and iislog cards; `unravis` and `unravis-blackbox` are two real programs). Author for step 6: a new author continuing the prototype.
+
+What changed on the screen: details open as a popover under the mark, row, legend item or stop code "?"; times follow the app header's time-zone choice (stand-in of `TimeZoneToggle`, London by default) with UTC in the details; the time axis is above the bars and sticky; a grouped mark's details offer a zoom ("Back to the wider range" in the tools); the headline of a stop has "Windows events near hh:mm" and a "?" on the stop code; restart counts add up; gap and unreadable headline with times and scope, the unreadable bar opens its reason and "Open Blackbox status"; the short Windows names left the rows (still in the details and titles); Choose lanes is reached from a stand-in of the Investigation timeline's "Blackbox lanes" ("Choose lanes", "Done"); Esc closes the prototype panels first.
+
+### 3.1 Precheck
+
+Same command and tools as Run 1 (`/tmp/chromium`, `/home/claude/pwtools/node_modules`, no tool change). First run after the fixes: FAIL 1 (first-screen-words 124: the zone, the axis now above the fold, the events button). Fixed by one in, one out (see the r1 triage "Words on first screen"). Final run:
+
+```
+PASS first-screen-words - 120 words at 1440x900 (budget 120)
+PASS label-length - all labels within 8 words
+PASS sentence-length - no sentence over 20 words
+PASS overflow-390 - scrollWidth 390 vs innerWidth 390
+PASS overflow-1440 - scrollWidth 1440 vs innerWidth 1440
+PASS contrast - no color-contrast violations
+PASS click-dead - 5 clicked, 5 changed, 0 inert (data-proto-inert)
+PASS layout - no text collisions, far icons, spread rows or empty gaps (first screens and after every click)
+PASS state-shots - 5 screenshots of changed states
+PASS console-errors - none during load and clicks
+SUMMARY first-screen words: 120 (budget 120) | clicked 5 | FAIL 0 | WARN 0
+```
+
+PASS 10, WARN 0, FAIL 0. The Run 1 empty-gap WARN at 390 no longer shows. Words on first screen: 120 (Run 1: 119).
+
+Scratch sweeps (not committed): every visible button and summary in 16 states, at 1440 and 390, dark and light, London and India time: 2768 clicks, 0 page errors, no sideways scroll; the 40 "no change" clicks are the time range chip that is already selected. Keyboard, scripted: Enter on a mark opens its popover, Esc closes it and focus returns to the mark; Esc order is prototype panel, help, details, lane picker (back to the timeline), charts. axe-core (WCAG 2 A and AA) on 12 states with their popovers open, dark and light: 0 violations.
+
+Screenshots: `blackbox-charts-services-precheck/first-screen-1440.png`, `first-screen-390.png`, `states/` (5), `extra/` (01 to 10 retaken; new: 11 paused zoomed, 12 India time, 13 timeline lanes, 14 stopped and back at 390).
+
+### 3.2 Impeccable and 3.3 AI Slop Detector
+
+Still pending for the PC (not installed in the cloud container; not run or fetched here). Run both on this version before round 2.
+
+### Self-check boxes this round touched
+
+- [x] A click shows its result next to what was clicked (popover under the mark or row, scrolled into view). Run 1's tick said "details box under the rows, in view"; round 1 showed it was not in view.
+- [x] Every stop has a next action about the failure (Windows events near the stop, the stop code's meaning behind "?").
+- [x] Flow continuity: "Done" in Choose lanes lands on the timeline with the lanes shown (0 extra clicks).
+- [x] Times: one zone everywhere, the header's choice, UTC in the details.
+- [ ] Round 2 goldfish: required (8 majors in round 1), after 3.2 and 3.3.
 
 ## Step 4: self-check (UX-CHECKLIST, boxes not marked [auto])
 

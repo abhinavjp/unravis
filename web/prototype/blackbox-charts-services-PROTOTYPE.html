@@ -142,6 +142,7 @@ ul { padding: 0; list-style: none; }
 .seg[data-s="0"] { background: transparent; border: 1px dotted var(--pending); color: var(--text-2); font-weight: 400; }
 .seg[data-s="gap"] { background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--thin) 55%, transparent) 6px 7px); color: var(--text-2); font-weight: 400; }
 .seg[data-s="unread"] { left: 0; right: 0; background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px), repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px); border: 1px dashed var(--warn); color: var(--text); font-weight: 400; }
+.seg.unread-b { cursor: pointer; font: inherit; font-size: 12px; text-align: left; color: var(--text); }
 .seg span { padding: 0 3px; border-radius: 2px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .mk { position: absolute; top: -4px; width: 22px; height: 38px; margin-left: -11px; padding: 0; border: 0; background: transparent; z-index: 2; }
 .mk::before { content: ""; position: absolute; left: 10px; top: 4px; bottom: 4px; width: 2px; background: var(--text); }
@@ -151,14 +152,31 @@ ul { padding: 0; list-style: none; }
 .mk .dot svg { width: 9px; height: 9px; }
 .mk[aria-expanded="true"] .dot { background: var(--text); color: var(--bg); }
 .mk.rs[aria-expanded="true"] .dot { background: var(--accent); color: var(--accent-ink); }
-.axis { display: grid; grid-template-columns: var(--lab-w) minmax(0, 1fr); gap: var(--space-3); padding-top: var(--space-1); border-top: 1px solid var(--line); font-size: 11px; color: var(--text-2); }
+/* Round 1 fix 8: the time axis sits above the bars and stays in view while the rows scroll. */
+.axis { position: sticky; top: calc(-1 * var(--space-5)); z-index: 4; display: grid; grid-template-columns: var(--lab-w) minmax(0, 1fr); gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 11px; color: var(--text-2); }
+.win.n .axis { top: calc(-1 * var(--space-3)); }
 .axis .ticks { position: relative; height: 18px; }
 .axis .ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 .axis .ticks span:first-child { transform: none; }
 .axis .ticks span:last-child { transform: translateX(-100%); }
 .axis .utc { align-self: center; }
 .hover-read { min-height: 18px; font-size: 12px; color: var(--text-2); font-family: var(--mono); }
-.tip { display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); font-size: 13px; }
+/* Round 1 fix 1: the details open as a small popover anchored under the mark, row or legend item that was clicked. */
+.tip { position: absolute; z-index: 6; width: min(440px, calc(100% - 2 * var(--space-4))); display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.tip .row-btns { margin-top: var(--space-1); }
+.status > div { flex: 1; min-width: 0; }
+.status .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.status .acts .btn { min-height: 32px; font-size: 13px; }
+.help.sm { width: 24px; height: 24px; min-width: 24px; font-size: 12px; vertical-align: middle; margin-left: 4px; }
+.out-lab { position: absolute; top: 100%; margin-top: 1px; font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; pointer-events: none; }
+.bar.has-out { margin-bottom: 14px; }
+.zone { margin-left: auto; display: inline-flex; align-items: center; gap: var(--space-2); font-size: 12px; color: var(--text-2); }
+.zone select { min-height: 28px; padding: 2px 6px; background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 12px; color: var(--text); }
+.win.n .zone-word { display: none; }
+.win.n .zone select { min-height: 40px; }
+.zoomed { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; color: var(--text); }
+.hp details summary { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; width: max-content; min-height: 28px; display: flex; align-items: center; }
+.hp details p { margin-top: var(--space-2); }
 .tip-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .tip-h b { font-size: 14px; }
 .tip-h .sn { font-family: var(--mono); font-size: 12px; font-weight: 400; color: var(--text-2); }
@@ -175,6 +193,7 @@ ul { padding: 0; list-style: none; }
 .lg .mkw .mk .dot { left: 7px; min-width: 12px; width: 12px; height: 12px; padding: 0; font-size: 0; }
 .lg .mkw .mk::before { left: 5px; top: 6px; bottom: 0; }
 .lg .mkw .mk.rs::before { left: 4.5px; }
+.lg .mkw .mk .dot.grp { font-size: 9px; width: 14px; min-width: 14px; height: 14px; }
 .tip .mini { justify-self: start; border-collapse: collapse; font-size: 12px; }
 .tip .mini td { padding: 1px 12px 1px 0; vertical-align: top; }
 .tip .mini td.t { font-family: var(--mono); white-space: nowrap; color: var(--text-2); }
@@ -210,7 +229,7 @@ ul { padding: 0; list-style: none; }
 .win.n .sv { grid-template-columns: minmax(0, 1fr); gap: 2px; }
 .win.n .sv-lab { grid-auto-flow: column; justify-content: start; gap: var(--space-2); align-items: baseline; }
 .win.n .axis { grid-template-columns: minmax(0, 1fr); }
-.win.n .axis .utc { display: none; }
+.win.n .axis { gap: 0; }
 .win.n .cmd .door { grid-template-columns: minmax(0, 1fr); }
 .win.n .hp { left: var(--space-3); right: var(--space-3); }
 .win.n .cp-foot .btn { width: 100%; }
@@ -221,21 +240,24 @@ ul { padding: 0; list-style: none; }
   <div class="proto-controls">
     <strong>PROTOTYPE</strong>
     <button type="button" id="stbtn" aria-expanded="false" aria-controls="stpanel">State: <span id="stname">Stopped and back</span></button>
-    <button type="button" id="thbtn" aria-pressed="false">Light theme</button>
+    <button type="button" id="thbtn" aria-pressed="false">Light</button>
     <button type="button" id="notebtn" aria-expanded="false" aria-controls="pnote" aria-label="About this prototype">?</button>
   </div>
-  <p class="exb"><strong>Example data,</strong> <span>not a real server.</span></p>
+  <p class="exb"><strong>Example data,</strong> <span>no real server.</span></p>
   <div class="proto-note" id="pnote" hidden>
     <p>Service names, states and stop codes follow the recorder's own rules. No server was read; every time is invented.</p>
     <p>Owner decisions used: lane look A (one coloured bar per service, state written in it); BL-1008 D-1 to D-5 A.</p>
     <p>Author choices for the open lane questions (change any of them):</p>
     <ul>
       <li>Nine states: each has a fill, a pattern and a word. Starting has blue slants; paused has amber upright bars.</li>
-      <li>A change is a thin mark; a restart is a teal mark with a turn arrow. Marks closer than 12 px merge into one with a count.</li>
+      <li>A change is a thin mark; a restart is a teal mark with a turn arrow. Marks closer than 12 px merge into one with a count; its details offer a zoom.</li>
+      <li>Times follow the header's time zone choice (London by default), as on every chart. The details add the UTC time.</li>
+      <li>Details open in a small box under what was clicked. "Windows events near" opens the Windows events part of the charts, not drawn here.</li>
       <li>A default service that is not installed gets no row. One that disappears mid-run shows "not installed".</li>
       <li>A gap (no reading) is an empty hatched band. "Could not be read" is a chip on the row, or a cross-hatched row.</li>
       <li>Rows: stopped now first, then services that changed, then the rest by name. Start type is not recorded, so it cannot order rows.</li>
       <li>Adding a service stays a command on the server (no screen form in BL-1008). The "?" and the empty state show it.</li>
+      <li>Choose lanes is the Investigation timeline's own picker; the timeline is a stand-in here.</li>
     </ul>
   </div>
   <div class="proto-states" id="stpanel" hidden>
@@ -259,14 +281,14 @@ ul { padding: 0; list-style: none; }
     <div class="proto-group" role="group" aria-label="View"><b>View</b>
       <button type="button" data-state="changes">Changes list</button>
       <button type="button" data-state="command-line">Command line</button>
-      <button type="button" data-state="lane-picker">Lane picker</button>
+      <button type="button" data-state="lane-picker">Timeline lanes</button>
       <button type="button" data-state="keyboard">Keyboard</button>
       <button type="button" data-state="narrow-390">390 px</button>
     </div>
   </div>
 </div>
 <div class="win" id="win">
-  <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span></div>
+  <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span><label class="zone" title="Every time on screen is in this zone"><span class="zone-word">Times in</span><select id="zone" aria-label="Show times in"><option value="london" selected>London</option><option value="dublin">Dublin</option><option value="utc">UTC</option><option value="india">India</option><option value="australia">Australia (Sydney)</option><option value="dubai">Dubai</option><option value="newyork">New York</option></select></label></div>
   <div class="shell-body" id="app"></div>
 </div>
 <script>
@@ -305,11 +327,17 @@ function plain(name) {
 }
 const RANGES = { 'Last hour': 60, '6 hours': 360, '24 hours': 1440 };
 const T = (hh, mm, ss) => 1440 - (SNAPSHOT.endClock - (hh * 60 + mm + (ss || 0) / 60)); /* minutes since the 24 h window start */
-function clock(t, secs) {
-  let s = Math.round((SNAPSHOT.endClock - (1440 - t)) * 60); s = ((s % 86400) + 86400) % 86400;
+/* Times follow the app header's one time-zone choice (web/src/lib/timeZone.svelte.ts: London by default; offsets as on 25 Dec).
+   The recording keeps UTC; the details give the UTC time beside the shown one. */
+const ZONES = { london: ['London time', 0], dublin: ['Dublin time', 0], utc: ['UTC', 0], india: ['India time', 330], australia: ['Sydney time', 660], dubai: ['Dubai time', 240], newyork: ['New York time', -300] };
+function clock(t, secs, utc) {
+  let s = Math.round((SNAPSHOT.endClock - (1440 - t) + (utc ? 0 : ZONES[S.zone][1])) * 60); s = ((s % 86400) + 86400) % 86400;
   const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60, p = (n) => String(n).padStart(2, '0');
   return p(h) + ':' + p(m) + (secs ? ':' + p(x) : '');
 }
+const zoneShort = () => ZONES[S.zone][0];
+const zoneNamed = () => { const o = ZONES[S.zone][1], a = Math.abs(o); return S.zone === 'utc' ? 'UTC' : zoneShort() + ' (GMT' + (o < 0 ? '-' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : '') + ')'; };
+const utcPart = (t) => S.zone === 'utc' ? '' : ZONES[S.zone][1] === 0 ? ' (same as UTC)' : ' (' + clock(t, true, true) + ' UTC)';
 const BASE = ['W3SVC', 'WAS', 'MSSQLSERVER', 'SQLSERVERAGENT', 'MSSQL$REPORTING', 'SQLAgent$REPORTING', 'Memurai', 'UnravisBlackbox', 'UnravisKeeper'];
 /* ev: [t, state or null (no reading), extra]; extra.exit = stop code, extra.restart = the recorder counted it as coming up again. */
 const SETS = {
@@ -372,7 +400,7 @@ function dataFor(k) {
 }
 
 /* ---------- state ---------- */
-const S = { data: 'stopped-back', page: 'ok', screen: 'charts', range: '6 hours', onlyChanged: false, sel: null, help: false, howto: false, kbd: false, narrow: false, cmdOpen: false, chgOpen: false, copied: '', tries: 0, notice: '', lanes: ['services'], laneHelp: null, laneMsg: '' };
+const S = { data: 'stopped-back', page: 'ok', screen: 'charts', range: '6 hours', zone: 'london', zoom: null, zoomStack: [], onlyChanged: false, sel: null, help: false, howto: false, kbd: false, narrow: false, cmdOpen: false, chgOpen: false, copied: '', tries: 0, notice: '', lanes: ['services'], laneHelp: null };
 const $ = (s, r) => (r || document).querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const I = (d) => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
@@ -384,9 +412,13 @@ const ICON = {
   turn: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9.5 6A3.5 3.5 0 1 1 6 2.5h2"/><path d="M7 .8 8.6 2.5 7 4.2"/></svg>'
 };
 const B = (act, arg, cls, label, extra) => '<button type="button" class="' + cls + '" data-act="' + act + '"' + (arg !== '' && arg !== undefined ? ' data-arg="' + esc(arg) + '"' : '') + ' data-fk="' + act + ':' + esc(arg === undefined ? '' : arg) + '"' + (extra || '') + '>' + label + '</button>';
-const win0 = () => 1440 - RANGES[S.range];
-const inWin = (t) => t >= win0() && t <= 1440;
-const rangeWords = () => S.range === 'Last hour' ? 'the last hour' : 'the last ' + S.range;
+/* The window shown: a time range chip, or a zoom inside it (the existing chart shell's zoom; "Back to the wider range" is its own words). */
+const win0 = () => S.zoom ? S.zoom.a : 1440 - RANGES[S.range];
+const win1 = () => S.zoom ? S.zoom.b : 1440;
+const span = () => win1() - win0();
+const inWin = (t) => t >= win0() && t <= win1();
+const gapIn = (g) => !!g && g[0] < win1() && g[1] > win0();
+const rangeWords = () => S.zoom ? 'this zoomed part' : S.range === 'Last hour' ? 'the last hour' : 'the last ' + S.range;
 const label = (n) => plain(n) || n;
 const headName = (n) => { fullNames = true; const r = plain(n) && plain(n).toLowerCase() !== n.toLowerCase() ? esc(plain(n)) + ' <span class="sn">' + esc(n) + '</span>' : esc(n); fullNames = false; return r; };
 const full = (n) => { fullNames = true; const r = plain(n) && plain(n).toLowerCase() !== n.toLowerCase() ? plain(n) + ' (' + n + ')' : n; fullNames = false; return r; };
@@ -394,6 +426,17 @@ const midCut = (s, max) => s.length <= max ? s : s.slice(0, Math.ceil((max - 1) 
 const stateAt = (v, t) => { for (const g of v.segs) if (t >= g.a && t < g.b) return g.s; return v.segs.length ? v.segs[v.segs.length - 1].s : null; };
 const nowState = (v) => v.unread === 'all' ? 'unread' : stateAt(v, 1439.99);
 const chIn = (v) => v.changes.filter((c) => inWin(c.t));
+const times = (n) => n === 1 ? 'once' : n + ' times';
+/* Stop codes: the Windows exit code, kept only while stopped (D-4). The meanings are Windows' own codes, said plainly. */
+const CODE = {
+  0: 'A normal stop: it was asked to stop. Not a crash.',
+  1: 'An error. Windows only says "it failed"; the service\'s own log says why.',
+  3: 'An error: a file or folder the service needs was not found.',
+  1067: 'An error: the program ended unexpectedly, as in a crash.'
+};
+const codeShort = (x) => x === 0 ? 'Stop code 0: stopped on purpose, not a crash.' : 'Stop code ' + x + ': an error.';
+const codeQ = (x) => B('code', String(x), 'help sm', '?', ' aria-expanded="' + (S.sel === 'c:' + x) + '" aria-label="What stop code ' + x + ' means"');
+const evBtn = (t) => B('events', clock(t, true), 'btn', 'Windows events near ' + clock(t));
 function rows() {
   const d = dataFor(S.data);
   const rank = (v) => nowState(v) === 1 ? 0 : chIn(v).length ? 1 : v.unread ? 2 : 3;
@@ -404,9 +447,9 @@ function rows() {
 
 /* ---------- the lane ---------- */
 function barWidth() { const a = $('#app'), w = a ? a.clientWidth : 900; return Math.max(240, Math.min(1000, w) - (S.narrowNow ? 40 : 330)); }
-const pct = (t) => ((Math.max(win0(), Math.min(1440, t)) - win0()) / RANGES[S.range] * 100);
+const pct = (t) => ((Math.max(win0(), Math.min(win1(), t)) - win0()) / span() * 100);
 function segHtml(v, g) {
-  const a = Math.max(g.a, win0()), b = Math.min(g.b, 1440);
+  const a = Math.max(g.a, win0()), b = Math.min(g.b, win1());
   if (b <= a) return '';
   const l = pct(a), w = Math.max(pct(b) - l, 0.25), key = g.s === null ? 'gap' : String(g.s), word = g.s === null ? 'no reading' : WORD[g.s];
   return '<div class="seg" data-s="' + key + '" style="left:' + l.toFixed(3) + '%;width:' + w.toFixed(3) + '%" data-a="' + a + '" data-b="' + b + '"><span>' + word + '</span></div>';
@@ -419,47 +462,54 @@ function clusters(v) {
   }
   return out;
 }
+/* A zoom that draws a grouped mark's changes apart: a little room on each side, whole minutes. */
+function zoomFor(cl) {
+  const f = cl.items[0].t, l = cl.items[cl.items.length - 1].t, pad = Math.max(1.5, (l - f) * 0.25);
+  return { a: Math.max(0, Math.floor(f - pad)), b: Math.min(1440, Math.ceil(l + pad)) };
+}
 const mkId = (v, i) => v.name + '#' + i;
+const changeWord = (c) => c.restart && c.from === c.s ? 'restarted between two readings' : WORD[c.from] + ' → ' + WORD[c.s] + (c.restart ? ', restart' : '');
 function markersHtml(v) {
   return clusters(v).map((cl, i) => {
     const id = mkId(v, i), n = cl.items.length, rs = cl.items.some((c) => c.restart), c0 = cl.items[0];
     const x = (cl.x0 + cl.x1) / 2 / barWidth() * 100;
-    const lab = n > 1 ? n + ' changes, ' + label(v.name) + ', from ' + clock(c0.t) + ' UTC' : label(v.name) + ': ' + WORD[c0.s] + ' at ' + clock(c0.t) + ' UTC' + (c0.restart ? ', came up again' : '');
+    const lab = n > 1 ? n + ' changes, ' + label(v.name) + ', from ' + clock(c0.t, true) : label(v.name) + ': ' + changeWord(c0) + ' at ' + clock(c0.t, true);
     const inner = n > 1 ? String(n) : rs ? ICON.turn : '';
     return '<button type="button" class="mk' + (rs ? ' rs' : '') + '" data-act="mark" data-arg="' + esc(id) + '" data-fk="mark:' + esc(id) + '" style="left:' + x.toFixed(3) + '%" aria-expanded="' + (S.sel === 'm:' + id) + '" aria-label="' + esc(lab) + '"><span class="dot">' + inner + '</span></button>';
   }).join('');
 }
-function rowHtml(v) {
-  const nm = label(v.name), sn = plain(v.name) && plain(v.name).toLowerCase() !== v.name.toLowerCase() ? v.name : '', cut = S.narrowNow ? 34 : 30;
+function rowHtml(v, tip) {
+  /* Round 1: the short Windows name (W3SVC) moved off the row into the details and the row's title; the plain name stays. */
+  const nm = label(v.name), cut = S.narrowNow ? 34 : 30;
   const chip = v.unread === 'part' ? '<span class="chip warn">' + ICON.warn + 'Could not be read at times</span>' : '';
-  const lab = '<button type="button" class="sv-lab" data-act="row" data-arg="' + esc(v.name) + '" data-fk="row:' + esc(v.name) + '" aria-pressed="' + (S.sel === 'r:' + v.name) + '" title="' + esc(full(v.name)) + '"><span class="nm">' + esc(plain(v.name) ? nm : midCut(nm, cut)) + '</span>' + (sn ? '<span class="sn">' + esc(midCut(sn, cut + 4)) + '</span>' : '') + chip + '</button>';
+  const lab = '<button type="button" class="sv-lab" data-act="row" data-arg="' + esc(v.name) + '" data-fk="row:' + esc(v.name) + '" aria-pressed="' + (S.sel === 'r:' + v.name) + '" title="' + esc(full(v.name)) + '"><span class="nm">' + esc(plain(v.name) ? nm : midCut(nm, cut)) + '</span>' + chip + '</button>';
   const bar = v.unread === 'all'
-    ? '<div class="seg" data-s="unread"><span>could not be read in this range</span></div>'
+    ? B('row', v.name, 'seg unread-b', '<span>could not be read in this range</span>', ' data-s="unread" aria-label="' + esc(nm) + ': could not be read in this range. Show why"')
     : v.segs.map((g) => segHtml(v, g)).join('') + markersHtml(v);
-  return '<li class="sv" data-svc="' + esc(v.name) + '">' + lab + '<div class="bar" data-bar="' + esc(v.name) + '" role="group" aria-label="' + esc(nm + ' over ' + rangeWords()) + '">' + bar + '</div></li>';
+  return '<li class="sv" data-svc="' + esc(v.name) + '">' + lab + '<div class="bar" data-bar="' + esc(v.name) + '" role="group" aria-label="' + esc(nm + ' over ' + rangeWords()) + '">' + bar + '</div>' + (tip || '') + '</li>';
 }
 function axisHtml() {
   const a = win0(), n = S.narrowNow ? 3 : 5, sp = [];
-  for (let i = 0; i < n; i++) { const t = a + (1440 - a) * i / (n - 1); sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + clock(t) + '</span>'); }
-  return '<div class="axis" aria-hidden="true"><span class="utc">Times in UTC</span><div class="ticks">' + sp.join('') + '</div></div>';
+  for (let i = 0; i < n; i++) { const t = a + span() * i / (n - 1); sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + clock(t) + '</span>'); }
+  return '<div class="axis" aria-hidden="true"><span class="utc" title="' + esc(zoneNamed()) + '">' + esc(zoneShort()) + '</span><div class="ticks">' + sp.join('') + '</div></div>';
 }
 function legendHtml(rs) {
   const seen = new Set();
-  rs.forEach((v) => { if (v.unread === 'all') seen.add('unread'); v.segs.forEach((g) => { if (g.b > win0()) seen.add(g.s === null ? 'gap' : String(g.s)); }); });
+  rs.forEach((v) => { if (v.unread === 'all') seen.add('unread'); v.segs.forEach((g) => { if (g.b > win0() && g.a < win1()) seen.add(g.s === null ? 'gap' : String(g.s)); }); });
   ['4', '1'].forEach((k) => seen.add(k));
   const order = ['4', '1', '2', '3', '6', '7', '5', '0', 'gap', 'unread'];
   const words = { gap: 'no reading', unread: 'could not be read' };
   let h = order.filter((k) => seen.has(k)).map((k) => B('legend', k, 'lg', '<span class="seg sw" data-s="' + k + '"></span>' + (words[k] || WORD[k]), ' aria-pressed="' + (S.sel === 'l:' + k) + '"')).join('');
-  const any = rs.some((v) => chIn(v).length), anyR = rs.some((v) => chIn(v).some((c) => c.restart));
+  const any = rs.some((v) => chIn(v).length), anyR = rs.some((v) => chIn(v).some((c) => c.restart)), anyG = rs.some((v) => clusters(v).some((cl) => cl.items.length > 1));
   if (any) h += B('legend', 'change', 'lg', '<span class="mkw"><span class="mk"><span class="dot"></span></span></span>change', ' aria-pressed="' + (S.sel === 'l:change') + '"');
   if (anyR) h += B('legend', 'restart', 'lg', '<span class="mkw"><span class="mk rs"><span class="dot"></span></span></span>restart', ' aria-pressed="' + (S.sel === 'l:restart') + '"');
+  if (anyG) h += B('legend', 'group', 'lg', '<span class="mkw"><span class="mk"><span class="dot grp">2</span></span></span>changes close together', ' aria-pressed="' + (S.sel === 'l:group') + '"');
   return '<div class="legend" role="group" aria-label="What the bars mean">' + h + '</div>';
 }
 function changeLine(v, c) {
-  const at = 'Changed between ' + clock(c.t - SNAPSHOT.readEverySec / 60, true) + ' and ' + clock(c.t, true) + ' UTC.';
-  let p = '<p><b>' + esc(WORD[c.from]) + ' → ' + esc(WORD[c.s]) + '</b>' + (c.restart ? ', came up again' : '') + '. ' + at + '</p>';
-  if (c.exit !== undefined) p += '<p>Stop code ' + c.exit + (c.exit === 0 ? ': a normal stop.' : ': not 0, so it stopped on an error.') + '</p>';
-  if (c.restart && c.from === 4 && c.s === 4) p += '<p class="sub">It came back between two readings, so no stop was seen.</p>';
+  let p = '<p><b>' + esc(changeWord(c)) + '</b>.</p><p>Seen at ' + clock(c.t, true) + ' ' + esc(zoneShort()) + utcPart(c.t) + '.</p>';
+  if (c.restart && c.from === c.s) p += '<p class="sub">It stopped and started again between two readings, so no stop was seen.</p>';
+  if (c.exit !== undefined) p += '<p>' + esc(CODE[c.exit] ? 'Stop code ' + c.exit + '. ' + CODE[c.exit] : 'Stop code ' + c.exit + ': not 0, so it stopped on an error.') + '</p><div class="row-btns">' + evBtn(c.t) + '</div>';
   return p;
 }
 function tipHtml(rs) {
@@ -473,65 +523,89 @@ function tipHtml(rs) {
     head = headName(v.name) + (cl.items.length > 1 ? ' · ' + cl.items.length + ' changes' : '');
     if (cl.items.length === 1) body = changeLine(v, cl.items[0]);
     else {
-      const rs = cl.items.filter((c) => c.restart).length;
-      body = '<p>' + clock(cl.items[0].t, true) + ' to ' + clock(cl.items[cl.items.length - 1].t, true) + ' UTC. Came up again ' + (rs === 1 ? 'once' : rs + ' times') + '.</p>'
-        + '<table class="mini"><tbody>' + cl.items.map((c) => '<tr><td class="t">' + clock(c.t, true) + '</td><td>' + WORD[c.from] + ' → ' + WORD[c.s] + (c.restart ? ', came up again' : '') + (c.exit !== undefined ? ', stop code ' + c.exit : '') + '</td></tr>').join('') + '</tbody></table>'
-        + '<p class="sub">Each change happened in the 15 seconds before its time.' + (S.range !== 'Last hour' ? ' Pick Last hour to see these marks apart.' : '') + '</p>';
+      const r = cl.items.filter((c) => c.restart).length, z = zoomFor(cl);
+      body = '<p>' + clock(cl.items[0].t, true) + ' to ' + clock(cl.items[cl.items.length - 1].t, true) + ' ' + esc(zoneShort()) + '.' + (r ? ' Restarted ' + times(r) + '.' : '') + '</p>'
+        + '<table class="mini"><tbody>' + cl.items.map((c) => '<tr><td class="t">' + clock(c.t, true) + '</td><td>' + esc(changeWord(c)) + (c.exit !== undefined ? ', stop code ' + c.exit : '') + '</td></tr>').join('') + '</tbody></table>'
+        + '<div class="row-btns">' + B('zoom', id, 'btn', 'Zoom to ' + clock(z.a) + ' to ' + clock(z.b)) + '</div>';
     }
   } else if (S.sel.startsWith('r:')) {
     const v = rs.find((x) => x.name === S.sel.slice(2)); if (!v) return '';
     const ns = nowState(v), ch = chIn(v);
     head = headName(v.name);
-    if (ns === 'unread') body = '<p>Could not be read in ' + rangeWords() + '. Not stopped: the state is not known.</p><p class="sub">Often the recorder account is not allowed to read this service.</p>';
+    if (ns === 'unread') body = '<p>Could not be read in ' + rangeWords() + '. The state is not known. This is not stopped.</p><p class="sub">The recorder was refused, often because its account may not read this service. The answer covers the whole range, not each reading.</p><div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>';
     else {
-      body = '<p>Now: <b>' + (ns === null ? 'no reading' : WORD[ns]) + '</b>' + (ns === null ? '' : ' (Windows state ' + ns + ')') + '. ' + (ch.length ? ch.length + (ch.length === 1 ? ' change' : ' changes') : 'No change') + ' in ' + rangeWords() + '.</p>';
+      body = '<p>Now: <b>' + (ns === null ? 'no reading' : WORD[ns]) + '</b>. ' + (ch.length ? ch.length + (ch.length === 1 ? ' change' : ' changes') : 'No change') + ' in ' + rangeWords() + '.</p>';
       const r = ch.filter((c) => c.restart).length;
-      if (r) body += '<p>Came up again ' + (r === 1 ? 'once' : r + ' times') + ' in ' + rangeWords() + '.</p>';
-      if (ns === 1 && v.exitNow !== undefined) body += '<p>Stop code ' + v.exitNow + (v.exitNow === 0 ? ': a normal stop.' : ': not 0, so it stopped on an error.') + '</p>';
-      if (v.unread === 'part') body += '<p class="sub">Some readings of this service failed. Those parts are gaps, never stopped.</p>';
+      if (r) body += '<p>Restarted ' + times(r) + ' in ' + rangeWords() + '.</p>';
+      if (ns === 1 && v.exitNow !== undefined) body += '<p>' + esc('Stop code ' + v.exitNow + '. ' + (CODE[v.exitNow] || 'Not 0, so it stopped on an error.')) + '</p>';
+      if (v.unread === 'part') body += '<p class="sub">Some readings of this service were refused in this range, so some gaps may be refused readings. The answer does not say which.</p><div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>';
     }
+  } else if (S.sel.startsWith('c:')) {
+    const x = +S.sel.slice(2);
+    head = 'Stop code ' + x; body = '<p>' + esc(CODE[x] || 'Not 0, so it stopped on an error.') + '</p><p class="sub">The number Windows keeps when a service stops.</p>';
   } else if (S.sel.startsWith('l:')) {
     const k = S.sel.slice(2);
-    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A thin mark where the state changed. Select it for the time.'], restart: ['restart', 'A teal mark: the service came up again. A pause and resume is not a restart.'] };
+    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A thin mark where the state changed. Select it for the time.'], restart: ['restart', 'A teal mark: the service restarted. A pause and resume is not a restart.'], group: ['changes close together', 'Changes too close to draw apart. The number says how many. Select it to zoom in.'] };
     if (T2[k]) { head = T2[k][0]; body = '<p>' + T2[k][1] + '</p>'; }
-    else { head = WORD[k] + ' (Windows state ' + k + ')'; body = '<p>' + MEANS[k] + '</p>'; }
+    else { head = WORD[k]; body = '<p>' + MEANS[k] + '</p>'; }
   }
-  return '<div class="tip" role="status" aria-live="polite"><div class="tip-h"><b>' + head + '</b>' + close + '</div>' + body + '</div>';
+  return '<div class="tip" role="group" aria-label="Details" aria-live="polite"><div class="tip-h"><b>' + head + '</b>' + close + '</div>' + body + '</div>';
 }
+const box = (tone, h, p, acts) => '<div class="status ' + tone + '" role="status">' + ICON[tone] + '<div><h4>' + h + '</h4>' + (p ? '<p>' + p + '</p>' : '') + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
+let gapSaid = false;
 function statusLine(all) {
+  gapSaid = false;
   const stoppedNow = all.filter((v) => nowState(v) === 1);
   if (stoppedNow.length) {
     const v = stoppedNow[0], c = v.changes.filter((x) => x.s === 1).pop();
-    return '<div class="status bad" role="status">' + ICON.bad + '<div><h4>' + esc(label(v.name)) + ' is stopped now.</h4><p>Stopped at ' + clock(c.t) + ' UTC.' + (v.exitNow !== undefined ? ' Stop code ' + v.exitNow + (v.exitNow === 0 ? ': a normal stop.' : ': an error.') : '') + '</p></div></div>';
+    return box('bad', esc(label(v.name)) + ' is stopped now.', 'Stopped at ' + clock(c.t, true) + '. ' + (v.exitNow !== undefined ? codeShort(v.exitNow) + codeQ(v.exitNow) : ''), evBtn(c.t));
   }
   const stopped = all.filter((v) => chIn(v).some((c) => c.s === 1));
   if (stopped.length) {
     const v = stopped.sort((a, b) => chIn(b).filter((c) => c.s === 1).length - chIn(a).filter((c) => c.s === 1).length)[0];
-    const st = chIn(v).filter((c) => c.s === 1), rs = chIn(v).filter((c) => c.restart).length;
-    if (st.length > 1 || rs > 2) return '<div class="status warn" role="status">' + ICON.warn + '<div><h4>' + esc(label(v.name)) + ' came up again ' + rs + ' times.</h4><p>From ' + clock(chIn(v)[0].t) + ' UTC. It stopped ' + st.length + ' times. Stop code ' + st[st.length - 1].exit + ': an error.</p></div></div>';
-    const c = st[0], back = chIn(v).find((x) => x.t > c.t && x.s === 4);
-    return '<div class="status warn" role="status">' + ICON.warn + '<div><h4>' + esc(label(v.name)) + ' stopped at ' + clock(c.t) + ' UTC.</h4><p>' + (back ? 'Running again since ' + clock(back.t) + '. ' : '') + (c.exit !== undefined ? 'Stop code ' + c.exit + (c.exit === 0 ? ': a normal stop.' : ': an error.') : '') + '</p></div></div>';
+    const ch = chIn(v), st = ch.filter((c) => c.s === 1), rs = ch.filter((c) => c.restart).length, quick = ch.filter((c) => c.restart && c.from === c.s).length, last = st[st.length - 1];
+    if (st.length > 1 || rs > 2) {
+      /* Round 1 fix 6: one count. Every restart is either after a stop that was seen or too quick to see one. */
+      const h = rs ? esc(label(v.name)) + ' restarted ' + times(rs) + '.' : esc(label(v.name)) + ' stopped ' + times(st.length) + '.';
+      const p = clock(ch[0].t, true) + ' to ' + clock(ch[ch.length - 1].t, true) + '. ' + (st.length === 1 ? '1 stop seen' : st.length + ' stops seen') + (quick ? '; ' + quick + (quick === 1 ? ' restart was' : ' restarts were') + ' too quick to see a stop' : '') + '. Last ' + codeShort(last.exit).replace('Stop', 'stop') + codeQ(last.exit);
+      return box('warn', h, p, evBtn(st[0].t));
+    }
+    const c = st[0], back = v.changes.find((x) => x.t > c.t && x.s === 4);
+    return box('warn', esc(label(v.name)) + ' stopped at ' + clock(c.t, true) + '.', (back ? 'Running since ' + clock(back.t, true) + '. ' : '') + (c.exit !== undefined ? codeShort(c.exit) + codeQ(c.exit) : ''), evBtn(c.t));
   }
   const paused = all.find((v) => chIn(v).some((c) => c.s === 7));
   if (paused) {
-    const a = chIn(paused).find((c) => c.s === 7), b = chIn(paused).find((c) => c.t > a.t && c.s === 4);
-    return '<div class="status warn" role="status">' + ICON.warn + '<div><h4>' + esc(label(paused.name)) + ' was paused for ' + Math.round(((b ? b.t : 1440) - a.t)) + ' minutes.</h4><p>' + clock(a.t) + ' to ' + clock(b ? b.t : 1440) + ' UTC. A pause is not a restart.</p></div></div>';
+    const a = chIn(paused).find((c) => c.s === 7), b = paused.changes.find((c) => c.t > a.t && c.s === 4);
+    return box('warn', esc(label(paused.name)) + ' was paused for ' + Math.round(((b ? b.t : 1440) - a.t)) + ' minutes.', clock(a.t, true) + ' to ' + clock(b ? b.t : 1440, true) + '. A pause is not a restart.');
   }
-  const gone = all.find((v) => nowState(v) === 0);
-  if (gone) return '<div class="status warn" role="status">' + ICON.warn + '<div><h4>' + esc(label(gone.name)) + ' is not installed now.</h4><p>Gone since ' + clock(gone.changes.filter((c) => c.s === 0).pop().t) + ' UTC. Before that it was running.</p></div></div>';
+  const gone = all.find((v) => nowState(v) === 0 && v.changes.some((c) => c.s === 0 && c.t < win1()));
+  if (gone) return box('warn', esc(label(gone.name)) + ' is not installed now.', 'Not found on this server since ' + clock(gone.changes.filter((c) => c.s === 0).pop().t, true) + ' (removed or renamed). Before that it was running.');
   const other = all.find((v) => chIn(v).length);
-  if (other) return '<div class="status warn" role="status">' + ICON.warn + '<div><h4>' + esc(label(other.name)) + ' changed state.</h4><p>At ' + clock(chIn(other)[0].t) + ' UTC.</p></div></div>';
-  const unk = all.filter((v) => v.unread).length, gap = dataFor(S.data).gap && inWin(dataFor(S.data).gap[1]);
-  if (unk || gap) return '<div class="status idle" role="status">' + ICON.idle + '<div><h4>No stop seen where readings exist.</h4><p>Some parts have no reading. Those are gaps, never stopped.</p></div></div>';
-  return '<div class="status good" role="status">' + ICON.good + '<div><h4>All ' + all.length + ' services kept running.</h4><p>No change in ' + rangeWords() + '.</p></div></div>';
+  if (other) {
+    /* Round 1 fix 17: a range that starts after the stop still says it stopped before. */
+    const back = chIn(other).find((c) => c.s === 4), prev = other.changes.filter((c) => c.s === 1 && c.t < win0()).pop();
+    if (back && prev) return box('warn', esc(label(other.name)) + ' started again at ' + clock(back.t, true) + '.', 'It stopped at ' + clock(prev.t, true) + ', before this range. ' + (prev.exit !== undefined ? codeShort(prev.exit) + codeQ(prev.exit) : ''), evBtn(prev.t));
+    return box('warn', esc(label(other.name)) + ' changed state.', 'At ' + clock(chIn(other)[0].t, true) + '.');
+  }
+  const d = dataFor(S.data), unk = all.filter((v) => v.unread).length, g = gapIn(d.gap) ? d.gap : null;
+  if (unk || g) {
+    /* Round 1 fix 5: say when, for whom, and that unknown is not stopped; the unread rows open their reason. */
+    gapSaid = !!g;
+    const h = g ? 'No readings ' + clock(g[0]) + ' to ' + clock(g[1]) + ', every service.' : (unk === 1 ? '1 service' : unk + ' services') + ' could not be read at times.';
+    const part = all.filter((v) => v.unread === 'part').length, none = all.filter((v) => v.unread === 'all').length;
+    const unread = [part ? (part === 1 ? '1 service' : part + ' services') + ' could not be read at times' : '', none ? (none === 1 ? '1 service' : none + ' services') + ' not at all' : ''].filter(Boolean).join('; ');
+    const p = (g ? 'Their state then is not known, not stopped. ' : '') + (g && unk ? unread.charAt(0).toUpperCase() + unread.slice(1) + '. ' : '') + 'No stop in the readings that exist.';
+    return box('idle', h, p, unk ? B('status', '', 'btn', 'Open Blackbox status') : '');
+  }
+  return box('good', 'All ' + all.length + ' services kept running.', 'No change in ' + rangeWords() + '.');
 }
 function capLine(all) {
   const ch = all.filter((v) => chIn(v).length).length, st = all.filter((v) => nowState(v) === 1).length;
-  return '<p class="cap counts" aria-label="' + all.length + ' services watched, ' + ch + ' changed state in this range, ' + st + ' stopped now"><span class="chip">' + all.length + ' watched</span><span class="chip' + (ch ? ' warn' : '') + '">' + ch + ' changed</span><span class="chip' + (st ? ' bad' : '') + '">' + st + ' stopped now</span></p>';
+  return '<p class="cap counts" aria-label="' + all.length + ' services watched, ' + ch + ' changed state in this range, ' + st + ' stopped now"><span class="chip">' + all.length + ' watched</span><span class="chip' + (ch ? ' warn' : '') + '">' + ch + (ch === 1 ? ' service changed' : ' services changed') + '</span><span class="chip' + (st ? ' bad' : '') + '">' + st + ' stopped now</span></p>';
 }
 function notesHtml() {
   const d = dataFor(S.data), out = [];
-  if (d.gap && inWin(d.gap[1])) out.push('<p class="note">No reading ' + clock(d.gap[0]) + ' to ' + clock(d.gap[1]) + ' UTC for every service. Drawn as a gap, never as stopped.</p>');
+  if (gapIn(d.gap) && !gapSaid) out.push('<p class="note">No reading ' + clock(d.gap[0]) + ' to ' + clock(d.gap[1]) + ' for every service. Drawn as a gap, never as stopped.</p>');
   if (d.notFound.length) out.push('<p class="note warn">' + esc(NOTE.notFound(d.notFound)) + '</p>');
   if (d.leftOut.length) out.push('<p class="note warn">' + esc(NOTE.leftOut(d.leftOut)) + '</p>');
   return out.length ? '<div class="notes">' + out.join('') + '</div>' : '';
@@ -541,43 +615,49 @@ function changesHtml(all) {
   all.forEach((v) => chIn(v).forEach((c) => list.push({ v, c })));
   if (!list.length) return '';
   list.sort((a, b) => a.c.t - b.c.t);
-  const rowsH = list.map((x) => '<tr><td class="t">' + clock(x.c.t, true) + '</td><td>' + esc(label(x.v.name)) + '</td><td>' + WORD[x.c.from] + ' → ' + WORD[x.c.s] + '</td><td>' + (x.c.restart ? 'yes' : 'no') + '</td><td>' + (x.c.exit === undefined ? '—' : x.c.exit) + '</td></tr>').join('');
-  return '<details class="chg" id="chg"' + (S.chgOpen ? ' open' : '') + '><summary data-fk="chg:sum">All changes (' + list.length + ')</summary><table><thead><tr><th scope="col">Time (UTC)</th><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Came up again</th><th scope="col">Stop code</th></tr></thead><tbody>' + rowsH + '</tbody></table></details>';
+  const rowsH = list.map((x) => '<tr><td class="t">' + clock(x.c.t, true) + '</td><td>' + esc(label(x.v.name)) + '</td><td>' + esc(x.c.restart && x.c.from === x.c.s ? 'restarted between two readings' : WORD[x.c.from] + ' → ' + WORD[x.c.s]) + '</td><td>' + (x.c.restart ? 'yes' : 'no') + '</td><td>' + (x.c.exit === undefined ? '—' : x.c.exit) + '</td></tr>').join('');
+  return '<details class="chg" id="chg"' + (S.chgOpen ? ' open' : '') + '><summary data-fk="chg:sum">All changes (' + list.length + ')</summary><table><thead><tr><th scope="col">Time (' + esc(zoneShort().replace(/ time$/, '')) + ')</th><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Restart</th><th scope="col">Stop code</th></tr></thead><tbody>' + rowsH + '</tbody></table></details>';
 }
 function helpHtml() {
+  /* Round 1 fix 21: three lines first, the rest behind More. */
   return '<div class="hp" role="group" aria-label="About Windows services"><h4>About this chart</h4>'
     + '<p>One bar per Windows service. The word in the bar is its state.</p>'
     + '<p>Read every 15 seconds. A change happened between that reading and the one before.</p>'
-    + '<p>Came up again (restart): counted since the recorder last started. A pause and resume is not one.</p>'
-    + '<p>A very fast restart can be missed.</p>'
-    + '<p>No reading means the state is not known. It is never drawn as stopped.</p>'
     + '<p>Stop code: the number Windows keeps when a service stops. 0 is a normal stop.</p>'
-    + '<p>To watch another service, run this on the server with its exact name:</p><p><code>' + esc(ADD_CMD) + '</code></p>'
+    + '<details><summary data-fk="help:more">More</summary>'
+    + '<p>Restart: counted since the recorder last started. A pause and resume is not one. A very fast restart can be missed.</p>'
+    + '<p>No reading means the state is not known. It is never drawn as stopped.</p>'
+    + '<p>To watch another service, run the recorder\'s own command on the server, with the exact name:</p><p><code>' + esc(ADD_CMD) + '</code></p></details>'
     + B('help', 'close', 'btn', 'Got it') + '</div>';
 }
 function cmdBlock() {
   const rowsH = DOORS.map((d, i) => '<div class="door"><b>' + d[0] + '</b><code>' + d[1] + '</code>' + B('copy', String(i), 'btn', S.copied === String(i) ? 'Copied' : 'Copy') + '</div>').join('');
-  return '<details class="cmd" id="cmd"' + (S.cmdOpen ? ' open' : '') + '><summary data-fk="cmd:sum">Use it from the command line</summary>' + rowsH + '<p>The same bars as numbers, plus the list of changes and the two notes.</p></details>';
+  return '<details class="cmd" id="cmd"' + (S.cmdOpen ? ' open' : '') + '><summary data-fk="cmd:sum">Use it from the command line</summary>' + rowsH + '<p>The same bars as numbers, plus the list of changes and the notes on services not found or left out.</p></details>';
 }
+const noticeHtml = () => S.notice ? '<p class="note" role="status">' + esc(S.notice) + '</p>' : '';
 function servicesCard() {
   const d = dataFor(S.data), all = d.svc, rs = rows();
+  /* The popover's place in the page follows what opened it, so Tab goes from the mark or row straight into its details. */
+  const tip = tipHtml(rs), k = S.sel ? S.sel[0] : '';
+  const owns = (v) => (k === 'r' && S.sel.slice(2) === v.name) || (k === 'm' && S.sel.slice(2, S.sel.lastIndexOf('#')) === v.name);
   const ans = S.onlyChanged ? '<div class="answer" role="status"><span>' + (rs.length ? 'Showing ' + rs.length + ' of ' + all.length + ' services: the ones that changed.' : 'No service changed in ' + rangeWords() + '.') + '</span>' + B('show-all', '', 'btn', 'Show all services') + '</div>' : '';
   return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3>' + B('help', 'toggle', 'help', '?', ' aria-expanded="' + S.help + '" aria-label="About Windows services"') + '</div>'
-    + (S.help ? helpHtml() : '') + capLine(all) + statusLine(all) + ans
-    + '<div class="lane"><ul class="lane" aria-label="One bar per service">' + rs.map(rowHtml).join('') + '</ul>' + axisHtml() + '<div class="hover-read" aria-hidden="true"></div></div>'
-    + notesHtml() + tipHtml(rs) + legendHtml(rs) + changesHtml(all) + '</section>';
+    + (S.help ? helpHtml() : '') + capLine(all) + statusLine(all) + (k === 'c' ? tip : '') + noticeHtml() + ans
+    + '<div class="lane">' + axisHtml() + '<ul class="lane" aria-label="One bar per service">' + rs.map((v) => rowHtml(v, owns(v) ? tip : '')).join('') + '</ul><div class="hover-read" aria-hidden="true"></div></div>'
+    + notesHtml() + legendHtml(rs) + (k === 'l' ? tip : '') + changesHtml(all) + '</section>';
 }
 function toolsView() {
-  const rg = Object.keys(RANGES).map((k) => B('range', k, 'chipb', k, ' aria-pressed="' + (S.range === k) + '"')).join('');
-  return '<div class="tools"><div class="tg" role="group" aria-label="Time range">' + rg + '</div>' + B('quick', '', 'btn', 'Only changed services: ' + (S.onlyChanged ? 'on' : 'off'), ' aria-pressed="' + S.onlyChanged + '"') + '</div>';
+  const rg = Object.keys(RANGES).map((k) => B('range', k, 'chipb', k, ' aria-pressed="' + (S.range === k && !S.zoom) + '"')).join('');
+  const zm = S.zoom ? '<span class="zoomed" role="status">Zoomed to ' + clock(S.zoom.a) + ' to ' + clock(S.zoom.b) + B('zoom-back', '', 'btn', 'Back to the wider range') + '</span>' : '';
+  return '<div class="tools"><div class="tg" role="group" aria-label="Time range">' + rg + '</div>' + zm + B('quick', '', 'btn', 'Only changed services', ' aria-pressed="' + S.onlyChanged + '"') + '</div>';
 }
 function chartsBody() {
   if (S.page === 'loading') return '<section class="card" aria-label="Loading"><p class="cap">Reading the recording…</p><div class="skels"><div class="skel" style="width:60%"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:80%"></div></div></section>';
-  if (S.page === 'error') return '<section class="card"><div class="status bad" role="alert">' + ICON.bad + '<div><h4>The recording could not be read.</h4><p>' + (S.tries ? 'Tried ' + (S.tries + 1) + ' times. ' : '') + 'Nothing is lost. Try again.</p></div></div><div class="row-btns">' + B('retry', '', 'btn primary', 'Try again') + '</div></section>';
+  if (S.page === 'error') return '<section class="card"><div class="status bad" role="alert">' + ICON.bad + '<div><h4>The recording could not be read.</h4><p>' + (S.tries ? 'Tried ' + (S.tries + 1) + ' times. ' : '') + 'The recording itself is safe.' + (S.tries ? ' Blackbox status shows whether the recorder is running.' : ' Try again.') + '</p></div></div><div class="row-btns">' + B('retry', '', 'btn primary', 'Try again') + (S.tries ? B('status', '', 'btn', 'Open Blackbox status') : '') + '</div>' + noticeHtml() + '</section>';
   if (S.page === 'empty') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" role="status">' + ICON.idle + '<div><h4>None of the watched services is installed on this server.</h4><p>You can add one.</p></div></div>'
-    + '<div class="row-btns">' + B('howto', '', 'btn', 'How to add a service', ' aria-expanded="' + S.howto + '"') + '</div>' + (S.howto ? '<div class="howto"><p>Run this on the server, with the exact service name:</p><p><code>' + esc(ADD_CMD) + '</code></p><p class="pill">At most 8 added names.</p></div>' : '') + '</section>';
+    + '<div class="row-btns">' + B('howto', '', 'btn', 'How to add a service', ' aria-expanded="' + S.howto + '"') + '</div>' + (S.howto ? '<div class="howto"><p>Run the recorder\'s own command on the server, with the exact service name:</p><p><code>' + esc(ADD_CMD) + '</code></p><p class="pill">At most 8 added names.</p></div>' : '') + '</section>';
   if (S.page === 'not-recorded') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" role="status">' + ICON.idle + '<div><h4>Not recorded on this server.</h4><p>The recorder here is older, or this recording is turned off.</p></div></div>'
-    + '<div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>' + (S.notice ? '<p class="note" role="status">' + S.notice + '</p>' : '') + '</section>';
+    + '<div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>' + noticeHtml() + '</section>';
   return servicesCard() + cmdBlock();
 }
 const shellView = () => '<section class="drawer" aria-labelledby="dh"><h2 id="dh">Blackbox</h2><div class="row"><div class="row-top"><strong>' + SNAPSHOT.host + '</strong><span class="pill">another server</span></div><div class="row-btns">' + B('open-charts', '', 'btn', 'Open charts') + '</div></div></section>';
@@ -587,47 +667,89 @@ function chartsView() {
   return '<section class="cp" aria-labelledby="cpt"><header class="cp-head"><h2 id="cpt" tabindex="-1">Charts: ' + SNAPSHOT.host + '</h2>' + B('close-charts', '', 'x', '&times;', ' aria-label="Close charts"') + '</header>'
     + (S.narrowNow ? '' : tools) + '<div class="cp-body" id="cpb">' + (S.narrowNow ? tools : '') + kb + chartsBody() + '</div><div class="cp-foot">' + B('close-charts', 'foot', 'btn', 'Close charts') + '</div></section>';
 }
+/* Round 1 fix 7: Choose lanes belongs to the Investigation timeline's Blackbox lanes (BlackboxLanes.svelte, its own "Choose lanes"
+   button and "Done"); the timeline is drawn as a stand-in so the picker is reached the way the app reaches it, and Done lands back on it. */
+const LANES = { cpu: ['Processor busy', 'Processor use of the whole server.'], services: ['Windows services', 'One bar per watched service, with its state written in it.'], 'svc-stopped': ['A Windows service stopped', 'A mark when any watched service stopped, with its name.'] };
+function timelineView() {
+  const li = S.lanes.map((id) => '<li><div class="lr"><span>' + esc(LANES[id][0]) + '</span></div><p class="hint">' + esc(LANES[id][1]) + '</p></li>').join('');
+  return '<section class="cp short" aria-labelledby="tlh"><header class="cp-head"><h2 id="tlh" tabindex="-1">Investigation timeline</h2>' + B('close-charts', '', 'x', '&times;', ' aria-label="Close timeline"') + '</header>'
+    + '<div class="cp-body"><section class="card" aria-labelledby="bbl"><div class="card-head"><h3 id="bbl">Blackbox lanes</h3></div><p class="cap">' + S.lanes.length + (S.lanes.length === 1 ? ' lane' : ' lanes') + ' shown, 10 at most</p>'
+    + (S.lanes.length ? '<ul class="lanes">' + li + '</ul>' : '<p class="cap">Nothing to show. Choose lanes to add some.</p>') + '<div class="row-btns">' + B('lanes-open', '', 'btn', 'Choose lanes') + '</div></section>'
+    + '<p class="note" data-proto-inert>Prototype: the rest of the timeline is not drawn here.</p></div></section>';
+}
 function laneView() {
   const chk = (id, lab) => '<label><input type="checkbox" data-act="lane" data-arg="' + esc(id) + '" data-fk="lane:' + esc(id) + '"' + (S.lanes.includes(id) ? ' checked' : '') + '><span>' + esc(lab) + '</span></label>';
-  const row = (id, lab, hint) => '<li><div class="lr">' + chk(id, lab) + B('lanehelp', id, 'help', '?', ' aria-expanded="' + (S.laneHelp === id) + '" aria-label="About ' + esc(lab) + '"') + '</div>' + (S.laneHelp === id ? '<p class="hint">' + hint + '</p>' : '') + '</li>';
-  const list = '<li class="gh">Machine</li>' + row('cpu', 'Processor busy', 'Processor use of the whole server.')
-    + '<li class="gh">Windows services</li>' + row('services', 'Windows services', 'One bar per watched service, with its state written in it.') + row('svc-stopped', 'A Windows service stopped', 'A mark when any watched service stopped, with its name.');
-  return '<section class="cp short" aria-labelledby="lh"><header class="cp-head"><h2 id="lh" tabindex="-1">Choose lanes</h2>' + B('close-charts', '', 'x', '&times;', ' aria-label="Close lanes"') + '</header>'
-    + '<div class="cp-body"><p class="cap">Each lane is one row on the timeline. Tick the lanes you want.</p><ul class="lanes">' + list + '</ul><div class="row-btns">' + B('lane-add', '', 'btn primary', 'Add chosen lanes') + B('to-charts', '', 'btn', 'Back to charts') + '</div>'
-    + (S.laneMsg ? '<p class="note" role="status">' + S.laneMsg + '</p>' : '') + '</div></section>';
+  const row = (id) => '<li><div class="lr">' + chk(id, LANES[id][0]) + B('lanehelp', id, 'help', '?', ' aria-expanded="' + (S.laneHelp === id) + '" aria-label="About ' + esc(LANES[id][0]) + '"') + '</div>' + (S.laneHelp === id ? '<p class="hint">' + LANES[id][1] + '</p>' : '') + '</li>';
+  const list = '<li class="gh">The server itself</li>' + row('cpu') + '<li class="gh">Windows services</li>' + row('services') + row('svc-stopped');
+  return '<section class="cp short" aria-labelledby="lh"><header class="cp-head"><h2 id="lh" tabindex="-1">Choose lanes</h2>' + B('to-timeline', 'x', 'x', '&times;', ' aria-label="Close lanes"') + '</header>'
+    + '<div class="cp-body"><p class="cap">Each lane is one row on the timeline. Changes apply right away.</p><ul class="lanes">' + list + '</ul><div class="row-btns">' + B('to-timeline', '', 'btn primary', 'Done') + '</div></div></section>';
 }
 
 /* ---------- render ---------- */
 const narrowNow = () => S.narrow || innerWidth <= 600;
 function fitWords() {
-  document.querySelectorAll('.bar .seg').forEach((s) => { const sp = s.firstElementChild; s.classList.toggle('nw', !sp || sp.offsetWidth + 4 > s.clientWidth); });
+  document.querySelectorAll('.bar').forEach((bar) => {
+    let right = -1e9;
+    bar.querySelectorAll('.seg:not(.unread-b)').forEach((s) => {
+      const sp = s.firstElementChild, nw = !sp || sp.offsetWidth + 4 > s.clientWidth; s.classList.toggle('nw', nw);
+      /* Round 1 fix 14: a stop, pause or "not installed" piece too narrow for its word gets the word under the bar. */
+      if (!nw || !['1', '7', '0'].includes(s.dataset.s)) return;
+      const o = document.createElement('span'); o.className = 'out-lab'; o.setAttribute('aria-hidden', 'true'); o.textContent = sp.textContent; o.style.left = s.style.left;
+      bar.appendChild(o);
+      if (o.offsetLeft < right + 4) { o.remove(); return; }
+      if (o.offsetLeft + o.offsetWidth > bar.clientWidth) o.style.left = Math.max(0, bar.clientWidth - o.offsetWidth) + 'px';
+      right = o.offsetLeft + o.offsetWidth; bar.classList.add('has-out');
+    });
+  });
 }
-function render(focusKey) {
+/* The details popover sits under what was clicked, inside the card, and is scrolled into view. */
+function placeTip(scroll) {
+  const tip = $('.tip'); if (!tip || !S.sel) return;
+  const card = tip.closest('.card'), k = S.sel, kind = { m: 'mark', r: 'row', l: 'legend', c: 'code' }[k[0]];
+  const want = kind + ':' + k.slice(2);
+  const a = [...card.querySelectorAll('[data-fk]')].find((x) => x.getAttribute('data-fk') === want && !x.closest('.tip') && !x.classList.contains('unread-b'));
+  if (!a) return;
+  const cr = card.getBoundingClientRect(), ar = a.getBoundingClientRect(), w = tip.offsetWidth, pad = 8;
+  let left = kind === 'row' ? ar.left - cr.left : ar.left + ar.width / 2 - cr.left - w / 2;
+  left = Math.max(pad, Math.min(card.clientWidth - w - pad, left));
+  const li = a.closest('li.sv'), under = li ? li.getBoundingClientRect().bottom : ar.bottom;
+  tip.style.left = left + 'px'; tip.style.top = (under - cr.top - card.clientTop + 6) + 'px';
+  if (scroll) tip.scrollIntoView({ block: 'nearest' });
+}
+function render(focusKey, scrollTip) {
   const app = $('#app'), win = $('#win');
   const ae = document.activeElement, fk = focusKey || (ae && ae.getAttribute && app.contains(ae) ? ae.getAttribute('data-fk') : null);
   const keepScroll = $('#cpb') ? $('#cpb').scrollTop : 0, scr = S.screen;
   S.narrowNow = narrowNow(); win.classList.toggle('n', S.narrowNow); win.classList.toggle('kb', S.kbd);
-  app.innerHTML = scr === 'shell' ? shellView() : scr === 'lane' ? laneView() : chartsView();
+  app.innerHTML = scr === 'shell' ? shellView() : scr === 'lane' ? laneView() : scr === 'timeline' ? timelineView() : chartsView();
   fitWords();
   if ($('#cpb')) $('#cpb').scrollTop = keepScroll;
-  if (fk) { const t = app.querySelector('[data-fk="' + fk.replace(/"/g, '\\"') + '"]'); if (t) t.focus({ preventScroll: true }); }
-  document.querySelectorAll('[data-state]').forEach((b) => { const v = b.dataset.state; const on = (v === S.data && S.page === 'ok' && S.screen === 'charts') || v === S.page || (v === 'keyboard' && S.kbd) || (v === 'narrow-390' && S.narrow) || (v === 'lane-picker' && S.screen === 'lane'); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
+  placeTip(scrollTip);
+  if (fk) { const t = [...app.querySelectorAll('[data-fk]')].find((x) => x.getAttribute('data-fk') === fk && !x.classList.contains('unread-b')) || app.querySelector('[data-fk="' + fk.replace(/"/g, '\\"') + '"]'); if (t) t.focus({ preventScroll: true }); }
+  document.querySelectorAll('[data-state]').forEach((b) => { const v = b.dataset.state; const on = (v === S.data && S.page === 'ok' && S.screen === 'charts') || v === S.page || (v === 'keyboard' && S.kbd) || (v === 'narrow-390' && S.narrow) || (v === 'lane-picker' && (S.screen === 'lane' || S.screen === 'timeline')); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   const names = { 'stopped-back': 'Stopped and back', normal: 'All running', 'stopped-now': 'Stopped now', paused: 'Paused', flapping: 'Many restarts', gaps: 'Gap and unreadable', 'not-installed': 'Not installed', many: '16 services', 'long-names': 'Long names', empty: 'None installed', 'not-recorded': 'Not recorded', loading: 'Loading', error: 'Error' };
-  $('#stname').textContent = S.screen === 'lane' ? 'Lane picker' : S.page !== 'ok' ? names[S.page] : names[S.data];
+  $('#stname').textContent = S.screen === 'lane' || S.screen === 'timeline' ? 'Timeline lanes' : S.page !== 'ok' ? names[S.page] : names[S.data];
 }
 function focusHead(id) { const h = $(id); if (h) h.focus({ preventScroll: true }); }
 function openCharts() { S.screen = 'charts'; render(); focusHead('#cpt'); }
 function closeCharts() { S.screen = 'shell'; S.help = false; S.sel = null; render('open-charts:'); }
 function setState(v) {
   const DATA = Object.keys(SETS), PAGE = ['loading', 'error', 'empty', 'not-recorded'];
-  S.help = false; S.notice = ''; S.copied = ''; S.sel = null; S.howto = false;
+  S.help = false; S.notice = ''; S.copied = ''; S.sel = null; S.howto = false; S.zoom = null; S.zoomStack = [];
   if (DATA.includes(v)) { S.data = v; S.page = 'ok'; S.screen = 'charts'; S.onlyChanged = false; S.range = v === 'paused' || v === 'gaps' || v === 'not-installed' || v === 'many' || v === 'long-names' ? '6 hours' : S.range; render(); }
   else if (PAGE.includes(v)) { S.page = v; S.screen = 'charts'; if (v !== 'error') S.tries = 0; render(); }
   else if (v === 'keyboard') { S.kbd = !S.kbd; S.screen = 'charts'; if (S.page !== 'ok') S.page = 'ok'; render(S.kbd ? 'row:' + (rows()[0] ? rows()[0].name : '') : null); }
   else if (v === 'narrow-390') { S.narrow = !S.narrow; render(); }
-  else if (v === 'lane-picker') { S.screen = 'lane'; S.laneMsg = ''; render(); }
+  else if (v === 'lane-picker') { S.screen = 'timeline'; render(); focusHead('#tlh'); }
   else if (v === 'command-line') { S.screen = 'charts'; S.page = 'ok'; S.cmdOpen = true; render(); const c = $('#cmd'); if (c) c.scrollIntoView({ block: 'center' }); }
   else if (v === 'changes') { S.screen = 'charts'; S.page = 'ok'; S.chgOpen = true; render(); const c = $('#chg'); if (c) c.scrollIntoView({ block: 'center' }); }
+}
+const selKey = (was) => ({ m: 'mark:', r: 'row:', l: 'legend:', c: 'code:' }[was[0]] || 'legend:') + was.slice(2);
+function closePanels() {
+  const n = $('#pnote'), sp = $('#stpanel');
+  if (!n.hidden) { n.hidden = true; $('#notebtn').setAttribute('aria-expanded', 'false'); $('#notebtn').focus(); return true; }
+  if (!sp.hidden) { sp.hidden = true; $('#stbtn').setAttribute('aria-expanded', 'false'); $('#stbtn').focus(); return true; }
+  return false;
 }
 
 /* ---------- events ---------- */
@@ -635,30 +757,44 @@ document.addEventListener('click', (e) => {
   const st = e.target.closest('[data-state]'); if (st) { setState(st.dataset.state); return; }
   if (e.target.closest('#stbtn')) { const p = $('#stpanel'), on = p.hidden; p.hidden = !on; $('#stbtn').setAttribute('aria-expanded', String(on)); return; }
   if (e.target.closest('#notebtn')) { const p = $('#pnote'), on = p.hidden; p.hidden = !on; $('#notebtn').setAttribute('aria-expanded', String(on)); return; }
-  if (e.target.closest('#thbtn')) { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; $('#thbtn').setAttribute('aria-pressed', String(l)); $('#thbtn').textContent = l ? 'Dark theme' : 'Light theme'; return; }
-  const b = e.target.closest('[data-act]'); if (!b) { if (S.help && !e.target.closest('.hp')) { S.help = false; render(); } return; }
+  if (e.target.closest('#thbtn')) { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; $('#thbtn').setAttribute('aria-pressed', String(l)); $('#thbtn').textContent = l ? 'Dark' : 'Light'; return; }
+  const b = e.target.closest('[data-act]');
+  if (!b) {
+    if (S.help && !e.target.closest('.hp')) { S.help = false; render(); }
+    else if (S.sel && !e.target.closest('.tip') && e.target.closest('#app')) { S.sel = null; render(); }
+    return;
+  }
   const a = b.dataset.act, v = b.dataset.arg;
+  if (a !== 'events' && a !== 'status') S.notice = '';
   if (a === 'open-charts') openCharts();
   else if (a === 'close-charts') closeCharts();
-  else if (a === 'to-charts') { S.screen = 'charts'; render(); focusHead('#cpt'); }
-  else if (a === 'range') { S.range = v; S.sel = null; render(); }
+  else if (a === 'range') { S.range = v; S.zoom = null; S.zoomStack = []; S.sel = null; render(); }
+  else if (a === 'zoom') {
+    const name = v.slice(0, v.lastIndexOf('#')), i = +v.slice(v.lastIndexOf('#') + 1), sv = rows().find((x) => x.name === name), cl = sv && clusters(sv)[i];
+    if (cl) { S.zoomStack.push(S.zoom); S.zoom = zoomFor(cl); S.sel = null; render('zoom-back:'); }
+  }
+  else if (a === 'zoom-back') { S.zoom = S.zoomStack.pop() || null; S.sel = null; render(S.zoom ? 'zoom-back:' : 'range:' + S.range); }
   else if (a === 'quick') { S.onlyChanged = !S.onlyChanged; S.sel = null; render('quick:'); }
   else if (a === 'show-all') { S.onlyChanged = false; render('quick:'); }
-  else if (a === 'mark') { S.sel = S.sel === 'm:' + v ? null : 'm:' + v; render(); }
-  else if (a === 'row') { S.sel = S.sel === 'r:' + v ? null : 'r:' + v; render(); }
-  else if (a === 'legend') { S.sel = S.sel === 'l:' + v ? null : 'l:' + v; render(); }
-  else if (a === 'tip-close') { const was = S.sel; S.sel = null; const k = was && was[0] === 'm' ? 'mark:' + was.slice(2) : was && was[0] === 'r' ? 'row:' + was.slice(2) : was ? 'legend:' + was.slice(2) : null; render(k); }
+  else if (a === 'mark') { S.sel = S.sel === 'm:' + v ? null : 'm:' + v; render(null, true); }
+  else if (a === 'row') { S.sel = S.sel === 'r:' + v ? null : 'r:' + v; render('row:' + v, true); }
+  else if (a === 'legend') { S.sel = S.sel === 'l:' + v ? null : 'l:' + v; render(null, true); }
+  else if (a === 'code') { S.sel = S.sel === 'c:' + v ? null : 'c:' + v; render(null, true); }
+  else if (a === 'tip-close') { const was = S.sel; S.sel = null; render(was ? selKey(was) : null); }
   else if (a === 'help') { S.help = v === 'toggle' && !S.help; render(S.help ? 'help:close' : 'help:toggle'); }
   else if (a === 'howto') { S.howto = !S.howto; render('howto:'); }
   else if (a === 'retry') { S.tries += 1; const was = S.page; S.page = 'loading'; render(); setTimeout(() => { if (S.page === 'loading') { S.page = was; render('retry:'); } }, 700); }
   else if (a === 'status') { S.notice = 'Prototype: this opens the Blackbox status pop-up on the Recorder card.'; render('status:'); }
+  else if (a === 'events') { S.notice = 'Prototype: this opens Windows events in these charts, with those near ' + v + ' marked.'; S.sel = null; render('events:' + v); }
   else if (a === 'copy') { S.copied = v; try { navigator.clipboard.writeText(DOORS[+v][1]).catch(() => {}); } catch (err) { /* the text is still shown to select */ } render('copy:' + v); }
   else if (a === 'lanehelp') { S.laneHelp = S.laneHelp === v ? null : v; render('lanehelp:' + v); }
-  else if (a === 'lane-add') { S.laneMsg = S.lanes.length ? (S.lanes.length === 1 ? 'One lane added to the timeline.' : S.lanes.length + ' lanes added to the timeline.') : 'Tick a lane first.'; render('lane-add:'); }
+  else if (a === 'lanes-open') { S.screen = 'lane'; render(); focusHead('#lh'); }
+  else if (a === 'to-timeline') { S.screen = 'timeline'; S.laneHelp = null; render('lanes-open:'); }
 });
 document.addEventListener('change', (e) => {
+  if (e.target.id === 'zone') { S.zone = e.target.value; render(); return; }
   const c = e.target.closest('[data-act="lane"]'); if (!c) return; const v = c.dataset.arg;
-  S.lanes = c.checked ? S.lanes.concat(v) : S.lanes.filter((x) => x !== v); S.laneMsg = '';
+  S.lanes = c.checked ? S.lanes.concat(v) : S.lanes.filter((x) => x !== v);
 });
 document.addEventListener('toggle', (e) => { const t = e.target; if (t.id === 'cmd') S.cmdOpen = t.open; else if (t.id === 'chg') S.chgOpen = t.open; }, true);
 document.addEventListener('keydown', (e) => {
@@ -672,18 +808,20 @@ document.addEventListener('keydown', (e) => {
     return;
   }
   if (e.key !== 'Escape') return;
+  /* Round 1 fix 20: Esc closes the topmost layer first (the prototype's own panels sit on top of the app). */
+  if (closePanels()) { e.preventDefault(); return; }
   if (S.help) { S.help = false; render('help:toggle'); e.preventDefault(); return; }
-  if (S.sel) { const was = S.sel; S.sel = null; render(was[0] === 'm' ? 'mark:' + was.slice(2) : was[0] === 'r' ? 'row:' + was.slice(2) : 'legend:' + was.slice(2)); e.preventDefault(); return; }
-  const sp = $('#stpanel'); if (!sp.hidden && sp.contains(document.activeElement)) { sp.hidden = true; $('#stbtn').setAttribute('aria-expanded', 'false'); $('#stbtn').focus(); e.preventDefault(); return; }
+  if (S.sel) { const was = S.sel; S.sel = null; render(selKey(was)); e.preventDefault(); return; }
+  if (S.screen === 'lane') { e.preventDefault(); S.screen = 'timeline'; render('lanes-open:'); return; }
   if (S.screen !== 'shell') { e.preventDefault(); closeCharts(); }
 });
 document.addEventListener('pointermove', (e) => {
   const bar = e.target.closest && e.target.closest('.bar[data-bar]'); if (!bar) return;
   const r = bar.getBoundingClientRect(), rel = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
-  const t = win0() + rel * RANGES[S.range], v = dataFor(S.data).svc.find((x) => x.name === bar.dataset.bar), hr = bar.closest('.lane').parentElement.querySelector('.hover-read');
+  const t = win0() + rel * span(), v = dataFor(S.data).svc.find((x) => x.name === bar.dataset.bar), hr = bar.closest('.lane').parentElement.querySelector('.hover-read');
   if (!v || !hr) return;
   const s = v.unread === 'all' ? 'could not be read' : (stateAt(v, t) === null ? 'no reading' : WORD[stateAt(v, t)]);
-  hr.textContent = clock(t) + ' UTC — ' + label(v.name) + ': ' + s;
+  hr.textContent = clock(t) + ' — ' + label(v.name) + ': ' + s;
 });
 document.addEventListener('pointerout', (e) => { const bar = e.target.closest && e.target.closest('.bar[data-bar]'); if (!bar || bar.contains(e.relatedTarget)) return; const hr = document.querySelector('.hover-read'); if (hr) hr.textContent = ''; });
 let rz = 0; addEventListener('resize', () => { cancelAnimationFrame(rz); rz = requestAnimationFrame(() => render()); });
