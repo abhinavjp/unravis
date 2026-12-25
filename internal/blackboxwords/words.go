@@ -9,9 +9,7 @@
 package blackboxwords
 
 import (
-	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -496,12 +494,6 @@ func failureDetail(kind, detail string) string {
 			}
 			return out + " failed since the last note."
 		}
-	case "housekeeping":
-		if m := spaceRe.FindStringSubmatch(detail); m != nil {
-			files, _ := strconv.Atoi(m[1])
-			pct, _ := strconv.Atoi(m[2])
-			return fmt.Sprintf("Some went early because the drive was nearly full (%d files, to keep %d%% free), so the history is shorter than the keep setting. Free some space on the recordings drive.", files, pct)
-		}
 	case "recorder-crashed":
 		if m := crashesRe.FindStringSubmatch(detail); m != nil {
 			n, _ := strconv.Atoi(m[1])
@@ -518,9 +510,6 @@ func failureDetail(kind, detail string) string {
 	}
 	return ""
 }
-
-// spaceRe is the recorder's note that files went only to keep free space (blackbox.ForSpaceDetail).
-var spaceRe = regexp.MustCompile(`^removed \d{1,9} file\(s\), (\d{1,9}) of them to keep (\d{1,2})% of the drive free, `)
 
 func roundsWords(digits string) string {
 	n, _ := strconv.Atoi(digits)

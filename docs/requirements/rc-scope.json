@@ -4459,16 +4459,6 @@
     "markers": [
      "No SQL Server is installed on this PC"
     ]
-   },
-   {
-    "id": "BL-1351",
-    "title": "The recorder says when old recordings went because the drive was nearly full",
-    "owner": "Urgent bugs and recorder reliability",
-    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcMRNNKybadNkbqre8jdK2Je",
-    "approvedWords": "Prioritise urgent bugs, security, recorder reliability",
-    "markers": [
-     "Some went early because the drive was nearly full"
-    ]
    }
   ],
   "deferrals": []
