@@ -7,8 +7,14 @@ import "api-audit-explorer/internal/blackbox"
 // not from remove-sql, not through the elevate helper. The SQL service runs
 // under its own virtual account, so no password exists anywhere (BBX-5-01).
 
+// The optional lines are the ones the Charts screen shows when a card may not be read (blackbox.SQLCheckCard.Fix), commented out here.
+var (
+	jobLines   = blackbox.CommentOut(blackbox.SQLJobsGrant)
+	storeLines = blackbox.CommentOut(blackbox.SQLQueryStoreGrant)
+)
+
 // The plain part is blackbox.SQLGrantScript (the Blackbox screen shows the same text for a Blackbox on another server).
-const grantScript = blackbox.SQLGrantScript + `
+var grantScript = blackbox.SQLGrantScript + `
 -- VIEW ANY DATABASE is what makes the per-database file statistics (BL-119)
 -- answer for every database instead of only the ones this login can already
 -- see. It is a visibility right, not a data right: it names no database to
@@ -27,18 +33,12 @@ const grantScript = blackbox.SQLGrantScript + `
 -- OPTIONAL, SQL Server Agent jobs (failed and running jobs). Backup age, consistency checks and damaged pages need nothing
 -- extra. To record jobs, remove the leading dashes from the lines below, run them too, then restart the Blackbox SQL service.
 -- Only the listed columns are granted: job messages, which can hold statement text, stay unreadable.
--- USE msdb;
--- IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
---     CREATE USER [NT SERVICE\UnravisBlackboxSql] FOR LOGIN [NT SERVICE\UnravisBlackboxSql];
--- GRANT SELECT ON dbo.sysjobhistory (instance_id, job_id, step_id, run_status, run_date, run_time, run_duration) TO [NT SERVICE\UnravisBlackboxSql];
--- GRANT SELECT ON dbo.sysjobactivity TO [NT SERVICE\UnravisBlackboxSql];
+` + jobLines + `
 -- To take these job rights back later, remove that user from msdb in SSMS.
 --
 -- OPTIONAL, Query Store (the slowest plans of each database, numbers only, no statement text and no database name). It is off until
 -- you turn it on. In each database that has Query Store on and should be read, remove the dashes, put its name in and run:
--- USE [your database];
--- IF NOT EXISTS (SELECT 1 FROM sys.database_principals WHERE name = N'NT SERVICE\UnravisBlackboxSql')
---     CREATE USER [NT SERVICE\UnravisBlackboxSql] FOR LOGIN [NT SERVICE\UnravisBlackboxSql];
+` + storeLines + `
 -- Add no role and no other right there: a database where this login holds db_owner or other rights over the whole database is left out.
 -- Then turn it on: unravis-blackbox config set sql.queryStore on`
 

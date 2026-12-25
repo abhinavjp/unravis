@@ -30,6 +30,9 @@
     "bucketSeconds": {
       "type": "integer"
     },
+    "checks": {
+      "type": "array"
+    },
     "end": {
       "type": "string"
     },

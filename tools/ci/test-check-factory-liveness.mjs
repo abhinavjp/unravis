@@ -314,7 +314,7 @@ test('workflow-job-is-opt-in', () => {
 test('workflow-has-schedule', () => {
   const parsed = validateWorkflow(workflow);
   assert.ok(parsed.on.schedule.some(({ cron }) => validCron(cron)));
-  assert.throws(() => validateWorkflow(workflow.replace("'17,47 * * * *'", "'99 * * * *'")));
+  assert.throws(() => validateWorkflow(workflow.replace("'3,13,23,33,43,53 * * * *'", "'99 * * * *'")));
   assert.throws(() => validateWorkflow(workflow.replace('  schedule:', '  other:')));
 });
 

@@ -810,7 +810,7 @@ function Invoke-RemoteSsh($Config, [string]$RemoteCommand, [int]$TimeoutSec) {
         $gText = [regex]::Match($go, '(?s)const grantScript = `(.*?)`').Groups[1].Value
         # The plain part of the grant lives in internal/blackbox/sqlgrant_text.go (grant.go joins it with the rest), so read both.
         $plainGo = Join-Path $repoTop 'internal\blackbox\sqlgrant_text.go'
-        if ((Test-Path -LiteralPath $plainGo) -and $go.Contains('const grantScript = blackbox.SQLGrantScript +')) {
+        if ((Test-Path -LiteralPath $plainGo) -and ($go -match '(?:const|var) grantScript = blackbox\.SQLGrantScript \+')) {
             $gText = [regex]::Match((Get-Content -LiteralPath $plainGo -Raw), '(?s)const SQLGrantScript = `(.*?)`').Groups[1].Value + $gText
         }
         $rText = [regex]::Match($go, '(?s)const revokeScript = `(.*?)`').Groups[1].Value

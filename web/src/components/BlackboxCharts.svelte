@@ -30,6 +30,7 @@
   import { registerChartsTour } from '../lib/blackboxTourRun.svelte';
   import IisLogCards from './BlackboxIisLogCards.svelte';
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
+  import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
   import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
@@ -141,7 +142,7 @@
     const entry: Load = {
       key, plan, onState: null, keyed: false,
       load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
-        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4'
+        start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4', sqlChecks: true
       }, signal, true).then((raw) => readSeriesAnswer(raw)), (st) => entry.onState?.(st))
     };
     loads.set(w, entry);
@@ -791,6 +792,9 @@
           {/if}
           {#if answer && !problem && (httpPools.present || httpPools.unreadable || httpNoIis(answer, httpPools))}
             <HttpPoolCards {answer} zone={timeZone.zone} {log} range={(preset === 'detail' || preset === 'custom' ? HTTP_RANGE_WORDS : PRESET_LABELS[preset].toLowerCase()) + (partial ? T.loadedPartOnly : '')} />
+          {/if}
+          {#if answer && !problem && answer.sql?.checks?.length}
+            <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
           {/if}
 
         {:else if view === 'happened'}

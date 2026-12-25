@@ -17,6 +17,7 @@ import { deliverySections, readDelivery } from './delivery.mjs';
 import { claimsDir, releaseAbandoned } from '../lib/claims.mjs';
 import { headline } from './headline.mjs';
 import { writeUrgency } from './pr-urgency.mjs';
+import { FLOOR_GB, followLines, freeSpace } from './closed-loop.mjs';
 import { screenLines } from '../../prototypes/screen-check.mjs';
 import { listTasks, readIndex, resolveLogDir } from '../tasklog/lib/tasklog.mjs';
 
@@ -26,6 +27,7 @@ const FRESH_MS = 30 * 60 * 1000; // The sweep and conductor run every ten minute
 const KEEP_REPORTS = 14 * 24;
 const LIST_CAP = 5;
 const DEVELOP_NOTICE = 'develop-broken';
+const FOLLOW_UP = fileURLToPath(new URL('./closed-loop.mjs', import.meta.url));
 const SCREEN_CHECK = fileURLToPath(new URL('../../prototypes/screen-check.mjs', import.meta.url));
 const LESSONS = fileURLToPath(new URL('../learn/ci-lessons.mjs', import.meta.url));
 const LIMITS = fileURLToPath(new URL('../../ci/near-limits.mjs', import.meta.url));
@@ -351,6 +353,9 @@ export async function buildReport({ root, env = process.env, now = Date.now(), r
     for (const [label, text] of lines) add(label, clean(text, 600));
   }
 
+  const still = section('Standing still');
+  for (const [label, text] of followLines(dir, now)) still(label, clean(text, 600));
+
   const next = section('Next actions');
   if (summary) {
     // The summary is dated by the UTC day, so it is compared with the UTC day, not the UAE one of the heading.
@@ -436,9 +441,16 @@ export async function main(args, { env = process.env, out = console.log, notify 
       const order = await writeUrgency({ root: findRoot(values.root), env, run: run ?? runRead });
       out(`queue order: ${order.written ? `${Object.keys(order.pulls).length} open pull requests` : order.reason}`);
     } catch (error) { out(`queue order: not written, ${error.message}`); }
+    // Closes, re-runs or raises what stands still. A failure here never costs the report.
+    try {
+      const root = findRoot(values.root);
+      out(`follow-up: ${clean(await (run ?? runRead)('node', [FOLLOW_UP], root, 120_000), 600)}`);
+    } catch (error) { out(`follow-up: could not look, ${error.killed ? 'it was stopped after 2 minutes' : clean(error.message, 200)}`); }
     // Starts the full screen check the next release waits for. A failure here starts nothing and never costs the report.
     try {
       const root = findRoot(values.root);
+      const full = freeSpace().filter((d) => d.freeGb < FLOOR_GB);
+      if (full.length) throw new Error(`no new one is started while a drive is nearly full (${full.map((d) => `${d.drive} ${d.freeGb} GB free`).join(', ')})`);
       out(`screen check: ${clean(await (run ?? runRead)('node', [SCREEN_CHECK, 'detect'], root, 180_000), 300)}`);
     } catch (error) { out(`screen check: could not look, ${error.killed ? 'it was stopped after 3 minutes' : clean(error.message, 200)}`); }
     const result = await writeReport({ root: findRoot(values.root), env, run });

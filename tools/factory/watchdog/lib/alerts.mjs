@@ -68,8 +68,7 @@ function episodeText(e) {
 
 /** The shared claims (tools/factory/lib/claims.mjs) of the main checkout, read as plain files: the installed watchdog does not carry that
  * library's imports, and an alert only needs the branch, pull request and thread. None when there is no store. */
-export function claimedThreads(repo) {
-  const dir = path.join(repo ?? '', '.git', 'factory', 'claims');
+export function claimedThreads(repo, dir = path.join(repo ?? '', '.git', 'factory', 'claims')) {
   let names = [];
   try { names = repo ? fs.readdirSync(dir) : []; } catch { /* no store yet */ }
   return names.filter((n) => n.endsWith('.json')).map((n) => readJson(path.join(dir, n))).filter((c) => c?.thread);

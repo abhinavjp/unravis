@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { staleScreens } from '../ci/check-fidelity-attest.mjs';
 import { addPacket, advanceNow, validatePacket } from '../factory/watchdog/lib/packets.mjs';
-import { buildPacket, detect, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
+import { buildPacket, detect, dropOldRuns, main, packetId, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
 import { sha256, treeHash } from './treehash.mjs';
 
 const screen = (prototype = 'p1', built = 'b1', slug = 'status') => ({ slug, prototype, built, problems: ['stale'] });
@@ -232,3 +232,61 @@ function staleCases() {
   attest(); fs.writeFileSync('screen/proto', 'two'); commit('redrawn');
   assert.match(stale('redrawn')[0], /^prototype attestation stale[^;]*$/u);
 }
+
+test('BL-1340: newer finished runs never push out a run that can still be continued', (t) => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'screen-check-drop-'));
+  t.after(() => fs.rmSync(stateDir, { recursive: true, force: true }));
+  const report = (name, age, done) => {
+    const dir = path.join(stateDir, 'screen-check', `screen-check-${name}`, 'report');
+    fs.mkdirSync(dir, { recursive: true });
+    if (done) fs.writeFileSync(path.join(dir, '..', 'result.json'), '{}');
+    fs.utimesSync(dir, new Date(Date.now() - age * 1000), new Date(Date.now() - age * 1000));
+    return dir;
+  };
+  const broken = report('broken', 100, false);
+  const finished = [1, 2, 3, 4].map((n) => report(`done${n}`, n, true));
+  dropOldRuns(stateDir);
+  assert.deepEqual([broken, ...finished].map((d) => fs.existsSync(d)), [true, true, true, true, false]);
+});
+
+test('BL-1340: a retry after develop moved continues the same commit, and a screen not captured is not a result', async (t) => {
+  const s = setup(t);
+  const id = packetId(screen());
+  const commits = [];
+  let errors = 0; let gateChanged = false;
+  const gate = (code) => async (args) => {
+    const at = (flag) => args[args.indexOf(flag) + 1];
+    commits.push(at('-Commit'));
+    fs.writeFileSync(path.join(at('-OutDir'), 'journal.jsonl'), '');
+    fs.writeFileSync(path.join(at('-OutDir'), 'triage.json'), JSON.stringify({ states: 10, notPass: 0, look: 0, needsLook: 0 }));
+    fs.writeFileSync(path.join(at('-OutDir'), 'report.json'), JSON.stringify({ summary: { 'tooling-error': errors } }));
+    return code;
+  };
+  const go = (code) => run({ ...s.deps, slug: 'status', id, fetch: () => {}, pollMs: 1, out: () => {}, gate: gate(code), unchanged: () => !gateChanged });
+  assert.equal(await go(1), 1);
+  s.world.head = 'h2';
+  errors = 2;
+  assert.equal(await go(0), 1, 'two screens were not captured');
+  assert.equal(fs.existsSync(resultFile(s.stateDir, id)), false);
+  gateChanged = true; errors = 0;
+  s.world.head = 'h3';
+  assert.equal(await go(0), 0);
+  assert.deepEqual(commits, ['h1', 'h1', 'h3']);
+  assert.equal(JSON.parse(fs.readFileSync(resultFile(s.stateDir, id), 'utf8')).head, 'h3');
+});
+
+test('older clean runs drop their pictures, the newest and the unclean ones keep them', async (t) => {
+  const s = setup(t);
+  const outRoot = path.join(s.stateDir, 'elsewhere');
+  const shots = [['a', 0], ['b', 2], ['c', 0]].map(([name, notPass], i) => {
+    const id = `screen-check-${name}`;
+    const dir = path.join(outRoot, id, 'report', 'shots');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.join(s.stateDir, 'screen-check', id), { recursive: true });
+    fs.writeFileSync(path.join(s.stateDir, 'screen-check', id, 'result.json'), JSON.stringify({ notPass }));
+    fs.utimesSync(path.dirname(dir), i + 1, i + 1);
+    return dir;
+  });
+  dropOldRuns(s.stateDir, outRoot);
+  assert.deepEqual(shots.map((d) => fs.existsSync(d)), [false, true, true]);
+});

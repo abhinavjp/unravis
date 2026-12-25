@@ -334,6 +334,9 @@ type extraRun struct {
 	// off latches for the rest of the process (permission denied, or too many
 	// consecutive failures).
 	off bool
+	// denied is why it is off: the login may not read it. unsupported is the last answer of a server that lacks what it reads.
+	// Both are only for the state file (checkstate.go).
+	denied, unsupported bool
 	// clamps counts consecutive timeouts that happened under a clamped budget.
 	clamps int
 }
@@ -401,20 +404,26 @@ func (r *Runner) dueExtras(now time.Time) []Sampler {
 	return due
 }
 
+// buildExtras makes the extra samplers the first time they are needed.
+func (r *Runner) buildExtras() {
+	if r.extrasReady {
+		return
+	}
+	wanted := r.EnabledExtras
+	if r.QueryTextMaxChars > 0 {
+		// The owner chose query text (deep profile only, decided by the host
+		// config): this is the one place the text sampler is requested.
+		wanted = append(append([]string(nil), wanted...), qtextKind)
+	}
+	r.extras = ExtrasWithText(wanted, r.QueryTextMaxChars)
+	r.extrasReady = true
+}
+
 // tickExtras runs the extras that are due, after the Standard samples and
 // inside the same tick budget. It returns an error only for an instance-level
 // failure (already routed through fail) or a filesystem write failure.
 func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
-	if !r.extrasReady {
-		wanted := r.EnabledExtras
-		if r.QueryTextMaxChars > 0 {
-			// The owner chose query text (deep profile only, decided by the host
-			// config): this is the one place the text sampler is requested.
-			wanted = append(append([]string(nil), wanted...), qtextKind)
-		}
-		r.extras = ExtrasWithText(wanted, r.QueryTextMaxChars)
-		r.extrasReady = true
-	}
+	r.buildExtras()
 	if len(r.extras) == 0 {
 		return nil
 	}
@@ -501,6 +510,7 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		}
 		run.fails = 0
 		run.clamps = 0
+		run.unsupported = false
 		r.lastRun[kind] = now
 	}
 	return nil
@@ -531,11 +541,12 @@ func (r *Runner) extraFailed(parent context.Context, s Sampler, run *extraRun, n
 		// again after its interval.
 		r.lastRun[s.Kind()] = now
 		run.fails, run.clamps = 0, 0
+		run.unsupported = true
 		run.skipUntil = time.Time{}
 		r.logf("extra %s: %s", s.Kind(), e.Message)
 		return nil
 	case CodePermission:
-		run.off = true
+		run.off, run.denied = true, true
 		r.logf("extra %s: %s", s.Kind(), e.Code)
 		return nil
 	case CodeTimeout:

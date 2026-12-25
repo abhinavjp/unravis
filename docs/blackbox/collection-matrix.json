@@ -2055,8 +2055,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -2151,8 +2151,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -2247,8 +2247,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -2637,8 +2637,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -2684,8 +2684,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -3123,8 +3123,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
@@ -3366,8 +3366,8 @@
       "legacyIds": [],
       "doors": {
         "chart": {
-          "state": "not_applicable",
-          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+          "state": "yes",
+          "reason": "via the SQL Server cards of the charts screen (blackbox.SQLCardKinds, sqlChecks on the series route)"
         },
         "mcp": {
           "state": "yes",
