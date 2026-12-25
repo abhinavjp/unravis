@@ -135,10 +135,10 @@
           "name": "prepush",
           "result": "fail",
           "evidence": [
-            "prepush:0b82d12"
+            "prepush:67d1968"
           ],
-          "rev": "0b82d1273cdde4cab92ccc7076f2ba4849024424",
-          "at": "2026-12-25T07:17:51.698Z",
+          "rev": "67d1968dc378c55d173d8b4dc9258524ab541557",
+          "at": "2026-12-25T07:52:30.484Z",
           "note": "recorded by tools/ci/prepush.sh",
           "manual": false
         },
@@ -146,15 +146,15 @@
           "name": "packets-verified",
           "result": "pass",
           "evidence": [
-            "completeness:0b82d12"
+            "completeness:67d1968"
           ],
-          "rev": "0b82d1273cdde4cab92ccc7076f2ba4849024424",
-          "at": "2026-12-25T07:18:01.503Z",
+          "rev": "67d1968dc378c55d173d8b4dc9258524ab541557",
+          "at": "2026-12-25T07:52:38.432Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
         }
       ],
-      "updatedAt": "2026-12-25T07:18:01.503Z"
+      "updatedAt": "2026-12-25T07:52:38.432Z"
     },
     "review": {
       "status": "pending",
@@ -286,19 +286,19 @@
       "detail": "packets-verified: pass"
     },
     {
-      "at": "2026-12-25T06:39:08.721Z",
+      "at": "2026-12-25T06:40:53.963Z",
       "event": "linked",
       "stage": "implement",
-      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p02\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p04\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
     },
     {
-      "at": "2026-12-25T07:17:51.698Z",
+      "at": "2026-12-25T07:52:30.484Z",
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: fail"
     },
     {
-      "at": "2026-12-25T07:18:01.503Z",
+      "at": "2026-12-25T07:52:38.432Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
@@ -306,7 +306,7 @@
   ],
   "links": {
     "pr": null,
-    "branch": "external3/bl-1008-p02",
+    "branch": "external3/bl-1008-p04",
     "thread": null,
     "backlog": [
       "BL-1008"
