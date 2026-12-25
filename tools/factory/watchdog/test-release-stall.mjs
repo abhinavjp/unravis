@@ -66,7 +66,7 @@ function world(t, { tagAgeH = 30, commits = ['docs'], commitAgeH = 1 } = {}) {
   };
   w.pass = async ({ act = true, env = {} } = {}) => {
     const paths = buildPaths([...(act ? ['--act'] : []), '--state-dir', w.p('state'), '--claude-home', w.p('claude'), '--desktop-root', w.p('desktop'), '--temp-root', root,
-      '--release-repo', repo, '--rcslot-dir', w.p('rcslot'), '--ci-store', w.p('ci')], env, () => w.now);
+      '--release-repo', repo, '--release-data', w.p('release'), '--rcslot-dir', w.p('rcslot'), '--ci-store', w.p('ci')], env, () => w.now);
     return runWatchdog(paths, {
       checkHub: () => ({ status: 'ok', jobs: [] }),
       lookupWindows: () => ({ starts: new Map(), tasks: w.taskState === null ? [] : [{ name: RC_SLOT_TASK, state: w.taskState, lastRunTime: null, lastTaskResult: 0 }] }),
