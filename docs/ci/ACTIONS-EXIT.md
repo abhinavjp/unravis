@@ -16,11 +16,11 @@ repository becomes private.
 
 | What breaks | Why | Needed first | Backlog |
 |---|---|---|---|
-| Update check and download in installed copies | They read `github.com/.../releases` and the `feed-mirror` branch without signing in (`internal/update/fetch.go`, `download.go`) | A free public place for signed releases and feed, and one release on the old address that points installed copies to it | BL-1363 |
-| Required checks on `develop` and `master` | GitHub Free has no [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) in private repositories | Home Stretch is the only merger and refuses a red or missing gate | BL-1364 |
-| Release signing | `release.yml` attests the build and `Sign-Release.ps1` refuses without it; [private attestations need Enterprise Cloud](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) | A provenance proof Home Stretch makes and signing checks, not weaker than today | BL-1362 |
-| Clean-machine release check | `verify-release.yml` uses a new GitHub Windows machine; `blackbox-reliability.yml` refuses to run outside one | A disposable Windows machine at no cost (to be found; not solved) | BL-1362 |
-| Free minutes | Private repositories have a small monthly allowance; Windows jobs use it up fast | Workflows retired before the change, or no payment method on the account so GitHub blocks instead of charging | BL-1361, BL-1365 |
+| Update check and download in installed copies | They read `github.com/.../releases` and the `feed-mirror` branch without signing in (`internal/update/fetch.go`, `download.go`) | A free public place for signed releases and feed, and one release on the old address that points installed copies to it | BL-1372 |
+| Required checks on `develop` and `master` | GitHub Free has no [protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches) in private repositories | Home Stretch is the only merger and refuses a red or missing gate | BL-1373 |
+| Release signing | `release.yml` attests the build and `Sign-Release.ps1` refuses without it; [private attestations need Enterprise Cloud](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations/using-artifact-attestations-to-establish-provenance-for-builds) | A provenance proof Home Stretch makes and signing checks, not weaker than today | BL-1371 |
+| Clean-machine release check | `verify-release.yml` uses a new GitHub Windows machine; `blackbox-reliability.yml` refuses to run outside one | A disposable Windows machine at no cost (to be found; not solved) | BL-1371 |
+| Free minutes | Private repositories have a small monthly allowance; Windows jobs use it up fast | Workflows retired before the change, or no payment method on the account so GitHub blocks instead of charging | BL-1370, BL-1374 |
 
 ## Home Stretch today (read on the owner's PC, 25 December 2026)
 
@@ -37,12 +37,12 @@ no `--post-required`, so it shadows GitHub and nothing requires its result. Cuto
 
 ## Order of work
 
-1. BL-1361: make the local gate fast and agreeing, then follow `docs/ci/CUTOVER.md` phase 1. Remove no GitHub trigger before.
-2. BL-1365: scheduled jobs (nightly e2e and fuzz, release scope, supply chain, UI audit, mutants, feed mirror) run and are
+1. BL-1370: make the local gate fast and agreeing, then follow `docs/ci/CUTOVER.md` phase 1. Remove no GitHub trigger before.
+2. BL-1374: scheduled jobs (nightly e2e and fuzz, release scope, supply chain, UI audit, mutants, feed mirror) run and are
    seen to pass in Home Stretch, then lose their GitHub trigger one at a time. The runner reads `on.schedule` from the same
    file, so it needs its own schedule setting before a trigger is removed.
-3. BL-1362, BL-1363, BL-1364: the private-repository blockers.
-4. BL-1366: move Home Stretch to another host (`docs/ci/SECOND-MACHINE.md` is the start). No paid host.
+3. BL-1371, BL-1372, BL-1373: the private-repository blockers.
+4. BL-1375: move Home Stretch to another host (`docs/ci/SECOND-MACHINE.md` is the start). No paid host.
 
 ## Monitoring gap
 
