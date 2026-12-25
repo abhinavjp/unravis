@@ -81,3 +81,10 @@ test('BL-1370: a redeploy lock left by a killed pass blocks nothing', { skip }, 
     assert.equal(state(), 'free', 'two hours is the limit');
   } finally { holder.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('BL-1370: a command that never answers cannot hold up the redeploy pass', { skip }, () => {
+  const probe = (args, seconds) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-ProbeExe', process.execPath, '-ProbeArgs', args, '-ProbeSeconds', String(seconds)], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).trim();
+  assert.equal(probe('-e "process.stdout.write(\'x\'.repeat(100000))"', 30), 'answers', 'long output does not block it');
+  assert.equal(probe('-e "process.exit(1)"', 30), 'silent');
+  assert.equal(probe('-e "setTimeout(()=>{},600000)"', 2), 'silent', 'killed at the limit');
+});
