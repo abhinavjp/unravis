@@ -26,7 +26,7 @@ export function findDuplicateIds(text) {
   return [...seen].filter(([, l]) => l.length > 1).map(([id, lines]) => ({ id, lines }));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const file = process.argv[2] || 'docs/BACKLOG.md';
   const dups = findDuplicateIds(fs.readFileSync(file, 'utf8'));
   if (dups.length) {
