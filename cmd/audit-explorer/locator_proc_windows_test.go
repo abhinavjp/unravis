@@ -185,18 +185,23 @@ func TestPipeInstanceScopesWithAnotherOwner(t *testing.T) {
 
 // TestStaleLocatorReplacedAfterKill kills the owner hard (as taskkill /f does), checks the old locator is stale, starts again and
 // expects a new pid in a live locator.
+// Both copies use a private instance name, so another demo Unravis on this PC cannot take the start.
 func TestStaleLocatorReplacedAfterKill(t *testing.T) {
 	if testing.Short() {
-		t.Skip("builds and starts the exe")
+		t.Skip("starts two pipe servers")
 	}
 	dir := t.TempDir()
-	exe := buildExe(t, dir)
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := newPipeTestApp()
 	data := filepath.Join(dir, "data")
 	if err := os.Mkdir(data, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	path := locator.FilePath(filepath.Join(data, "run"), true)
-	first := startSidecar(t, exe, data)
+	first := startScopedSidecar(t, exe, app, data)
 	r1 := waitLive(t, path)
 	if r1.PID != first.cmd.Process.Pid {
 		t.Fatalf("locator pid %d, started %d", r1.PID, first.cmd.Process.Pid)
@@ -212,7 +217,7 @@ func TestStaleLocatorReplacedAfterKill(t *testing.T) {
 	if locator.Alive(stale, locator.SystemProber()) {
 		t.Fatal("the locator of a killed owner is reported alive")
 	}
-	second := startSidecar(t, exe, data)
+	second := startScopedSidecar(t, exe, app, data)
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		r2, err := locator.Read(path)

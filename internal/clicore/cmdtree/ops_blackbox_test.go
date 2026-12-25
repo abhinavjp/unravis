@@ -3,6 +3,7 @@ package cmdtree
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -559,6 +560,10 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 	oldDir := blackbox.PublicConfigDir
 	blackbox.PublicConfigDir = func() string { return cfgDir }
 	t.Cleanup(func() { blackbox.PublicConfigDir = oldDir })
+	// The temporary folder stands for the administrator-only folder the installer makes (SWP-1213-1 checks it on Windows).
+	oldCheck := blackbox.PublicConfigTrustCheck
+	blackbox.PublicConfigTrustCheck = func(string) error { return nil }
+	t.Cleanup(func() { blackbox.PublicConfigTrustCheck = oldCheck })
 	oldO := opsOpenFile
 	t.Cleanup(func() { opsOpenFile = oldO })
 	var opened []string
@@ -592,6 +597,18 @@ func TestOpsRecordingsFolderComesFromThePublicSettingsCopyOnly(t *testing.T) {
 	}
 	if _, err := defaultRecordingsFolder(); err == nil {
 		t.Error("a relative folder was accepted")
+	}
+	// A copy in a folder a person controls never steers the reader to another folder (SWP-1213-1, as logread does for BL-1022 F2).
+	if err := os.WriteFile(filepath.Join(cfgDir, blackbox.PublicConfigName), body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	blackbox.PublicConfigTrustCheck = func(string) error { return errors.New("the folder is owned by a person") }
+	opened = nil
+	if got, err := defaultRecordingsFolder(); err == nil {
+		t.Errorf("a copy in an untrusted folder gave the folder %q", got)
+	}
+	if len(opened) != 0 {
+		t.Errorf("the copy in an untrusted folder was opened: %v", opened)
 	}
 }
 

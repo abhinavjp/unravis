@@ -1,0 +1,206 @@
+{
+  "schema": 1,
+  "item": "bl1065-audit-zone-filters",
+  "title": "BL-1065: range filter flags on audit compare; zone on the drill-down reads",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:af9b7fb"
+          ],
+          "rev": "af9b7fb6a62f3a1360ec5cdc67740790e63d12fa",
+          "at": "2026-12-22T15:35:59.118Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:af9b7fb"
+          ],
+          "rev": "af9b7fb6a62f3a1360ec5cdc67740790e63d12fa",
+          "at": "2026-12-22T15:36:33.146Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:0c017ef"
+          ],
+          "rev": "0c017ef7305acffbff3fce1db387cc7df70b3833",
+          "at": "2026-12-22T15:54:34.674Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0c017ef"
+          ],
+          "rev": "0c017ef7305acffbff3fce1db387cc7df70b3833",
+          "at": "2026-12-22T15:55:10.718Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:a8bcead"
+          ],
+          "rev": "a8bcead8c96c4d5195480aa067ad38acff5cacde",
+          "at": "2026-12-22T16:13:44.899Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a8bcead"
+          ],
+          "rev": "a8bcead8c96c4d5195480aa067ad38acff5cacde",
+          "at": "2026-12-22T16:14:08.540Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T16:14:08.540Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T15:10:36.872Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1065: range filter flags on audit compare; zone on the drill-down reads"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T15:10:36.872Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1065-audit-zone-filters\",\"thread\":null,\"backlog\":[\"BL-1065\"]}"
+    },
+    {
+      "at": "2026-12-22T15:35:59.118Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T15:36:33.146Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T15:54:34.674Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-22T15:55:10.718Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T16:13:44.899Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T16:14:08.540Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1065-audit-zone-filters",
+    "thread": null,
+    "backlog": [
+      "BL-1065"
+    ]
+  }
+}

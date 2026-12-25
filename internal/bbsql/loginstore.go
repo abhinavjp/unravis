@@ -38,6 +38,9 @@ func (s StoredLogin) Validate() error {
 	if err := s.Login.Validate(); err != nil {
 		return err
 	}
+	if CheckLocalTarget(s.Server) == errIPv6ThisPC {
+		return errIPv6ThisPC // its own reason, not the general "settings are invalid"
+	}
 	if s.TrustServerCertificate && !ThisPCServer(s.Server) {
 		return errTrustNotThisPC
 	}
@@ -144,7 +147,12 @@ func LoadLogin(dir string, p sealedfile.Protector) (s StoredLogin, found bool, e
 		return s, true, errLoginUnreadable
 	}
 	s = StoredLogin{Server: d.Server, Login: Login{User: d.User, Password: d.Pass}, TrustServerCertificate: d.Trust}
-	if s.Validate() != nil {
+	if verr := s.Validate(); verr != nil {
+		// HOTFIX-TRUST (BL-1208): a login saved with the certificate skip for this PC that this service no longer sees as this PC (its name does not
+		// resolve under the service's account, or the address is no longer one of this PC's) is told as that, not as an unreadable file, so the fix is named.
+		if e, ok := verr.(*Error); ok && e.Code == CodeTrustNotThisPC { //nolint:errorlint // Validate returns the package's own *Error values
+			return StoredLogin{}, true, errTrustNotThisPC
+		}
 		return StoredLogin{}, true, errLoginUnreadable
 	}
 	return s, true, nil

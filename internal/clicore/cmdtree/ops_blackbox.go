@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -42,7 +43,7 @@ var (
 	// FILE_SHARE_READ|WRITE|DELETE, so the live recorder is never blocked. A test wraps it to prove that nothing is opened any other way.
 	opsOpenFile = guard.OpenShared
 	// opsConfigPath says where the recorder's settings file is for reading the SQL profile. A test points it at a temp file.
-	opsConfigPath = func() string { return blackbox.PublicConfigPath() }
+	opsConfigPath = func() string { return blackbox.TrustedPublicConfigPath() }
 )
 
 const (
@@ -67,7 +68,7 @@ func opsDenied(words string) *clicore.Error {
 // defaultRecordingsFolder reads the public copy of the recorder's settings and returns its "folder". Any failure is "no recording": the
 // path is never put into a message.
 func defaultRecordingsFolder() (string, error) {
-	p := blackbox.PublicConfigPath()
+	p := blackbox.TrustedPublicConfigPath()
 	if p == "" {
 		return "", errors.New("no settings copy")
 	}
@@ -170,7 +171,8 @@ func opsRecordingError(err error) *clicore.Error {
 	return clicore.NewError(clicore.CodeInternal, "The Blackbox recording could not be read.", "")
 }
 
-// opsGapTracker finds the stretches with no sample that are longer than twice the recorder's interval. The two ends of the window count
+// opsGapTracker finds the stretches with no sample that are longer than its limit (twice the recorder's interval, unless the caller gives
+// another, as ops coverage does with coverage.HoleLimit). The two ends of the window count
 // too, from the start of the recording (not before it) to the first sample, and from the last sample to the end of what can be known.
 type opsGapTracker struct {
 	host     string
@@ -195,7 +197,12 @@ func newOpsGapTracker(host string, intervalSeconds int, start time.Time, list bo
 	if intervalSeconds <= 0 {
 		intervalSeconds = blackbox.DefaultIntervalSecond
 	}
-	return &opsGapTracker{host: host, limit: 2 * time.Duration(intervalSeconds) * time.Second, start: start.UTC(), list: list}
+	return newOpsGapTrackerLimit(host, 2*time.Duration(intervalSeconds)*time.Second, start, list)
+}
+
+// newOpsGapTrackerLimit is a tracker whose gaps are the stretches longer than limit (ops coverage gives it coverage.HoleLimit).
+func newOpsGapTrackerLimit(host string, limit time.Duration, start time.Time, list bool) *opsGapTracker {
+	return &opsGapTracker{host: host, limit: limit, start: start.UTC(), list: list}
 }
 
 func (g *opsGapTracker) edge(from, to time.Time) {
@@ -383,11 +390,13 @@ type opsBlackboxData struct {
 	Rows            []opsBBRow     `json:"rows"`
 	Events          []opsBBEvent   `json:"events"`
 	Summary         []opsBBSummary `json:"summary"`
-	Gaps            []opsGap       `json:"gaps"`
-	GapCount        int            `json:"gapCount"`
-	Warnings        []string       `json:"warnings"`
-	Truncated       bool           `json:"truncated"`
-	Caps            []string       `json:"caps"`
+	// Checks are the SQL Server cards of the asked groups (BL-1330): the latest reading and what it means, or why there is none.
+	Checks    []blackbox.SQLCheckDoor `json:"checks,omitempty"`
+	Gaps      []opsGap                `json:"gaps"`
+	GapCount  int                     `json:"gapCount"`
+	Warnings  []string                `json:"warnings"`
+	Truncated bool                    `json:"truncated"`
+	Caps      []string                `json:"caps"`
 }
 
 var opsKindWord = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
@@ -483,7 +492,7 @@ The window is at most 24 hours (7 days with --summary) and must end no later tha
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json")
 	fl = f
 	flg := c.Flags()
-	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions; repeat it, at most 4 (an unknown name lists the valid ones)")
+	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore; repeat it, at most 4 (an unknown name lists the valid ones)")
 	flg.BoolVar(&events, "events", false, "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text")
 	flg.BoolVar(&summary, "summary", false, "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows")
 	flg.BoolVar(&includeText, "include-text", false, "also print text fields (process names, event details), scrubbed and marked untrusted; off by default")
@@ -546,9 +555,25 @@ func opsRunSQLRows(ctx context.Context, rec *opsRecording, req opsReq, sqlGroups
 		}
 		return true
 	}
-	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool { return emit(bld.Add(samples)) })
+	wantCards := slices.ContainsFunc(sqlGroups, blackbox.IsSQLCardSelector)
+	var cards []blackbox.SQLSample
+	rd, e := clioffline.ReadSQLWindow(ctx, rec.src, opt, func(samples []blackbox.SQLSample) bool {
+		if wantCards {
+			for _, s := range samples {
+				if slices.Contains(blackbox.SQLCardKinds(), s.Kind) {
+					cards = append(cards, s)
+				}
+			}
+		}
+		return emit(bld.Add(samples))
+	})
 	if e != nil {
 		return rd, 0, 0, e
+	}
+	// The files are read oldest first: a read that was cut has not seen the latest readings, so it says nothing about them.
+	if wantCards && !full && rd.Complete() && rd.Report.Files > 0 {
+		in := blackbox.SQLCardInput{Samples: cards, States: blackbox.ReadSQLCheckStates(ctx, rec.src, w.From, w.To)}
+		data.Checks = blackbox.SQLCheckDoors(blackbox.SQLCheckCards(in), sqlGroups)
 	}
 	if !full {
 		emit(bld.Health())
@@ -707,7 +732,12 @@ func opsReadEvents(ctx context.Context, rec *opsRecording, opt clioffline.Window
 			full = true
 			break
 		}
-		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, "recorder/"+ev.Kind), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
+		// Two notes of one kind at one instant differ by their detail only (BL-1119). It goes into the hash, never into the id as text.
+		disc := "recorder/" + ev.Kind
+		if ev.Detail != "" {
+			disc += ":" + ev.Detail
+		}
+		row := opsBBEvent{RecordID: mcp.BlackboxRecordID(rec.host, "event", t, disc), T: t.Format(time.RFC3339), Source: "recorder", Kind: opsEventKind(ev.Kind)}
 		if includeText && ev.Detail != "" {
 			d := ops.UntrustedMasked(ev.Detail)
 			row.Detail = &d

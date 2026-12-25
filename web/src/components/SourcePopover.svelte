@@ -68,10 +68,12 @@
             <div class="source-group-heading"><strong>{group.label}</strong><small>{group.sources.length} audit source{group.sources.length === 1 ? '' : 's'}</small></div>
             {#each group.sources as source (source.id)}
               <div class="source-item">
-                <label class="source-choice"><input type="checkbox" checked={shownIds.includes(source.id)} disabled={unreadableIds.has(source.id)} onchange={(event) => onToggle(source.id, event.currentTarget.checked)} /><span><strong>{source.database}</strong><small>{source.collection}</small>{#if heldSourceText(source)}<span class="src-sticker held" class:down={source.keeper === 'stopped'} data-keeper-source={source.keeper}>{heldSourceText(source)}</span>{/if}</span></label>
+                <label class="source-choice"><input type="checkbox" checked={shownIds.includes(source.id)} disabled={unreadableIds.has(source.id)} onchange={(event) => onToggle(source.id, event.currentTarget.checked)} /><span><strong>{source.database}</strong><small>{source.collection}</small>{#if source.mongo}<small data-source-mongo>MongoDB {source.mongo.generation}, {source.mongo.driver}</small>{/if}{#if heldSourceText(source)}<span class="src-sticker held" class:down={source.keeper === 'stopped'} data-keeper-source={source.keeper}>{heldSourceText(source)}</span>{/if}</span></label>
                 <button type="button" class="quiet-button coverage-toggle" aria-haspopup="dialog" aria-label={COVERAGE_TEXT.heading + ': ' + source.label} onclick={() => showCoverage(source)}>{COVERAGE_TEXT.heading} ›</button>
                 {#if !demo}<button type="button" class="icon-button" aria-label={'Remove ' + source.label} title="Remove source" disabled={busyDelete === source.id} onclick={() => onDelete(source)}>×</button>{/if}
               </div>
+              <!-- BL-AUD-061: a version change that keeps the same driver, as the approved prototype draws it (state 4). -->
+              {#if source.mongo?.notice}<p class="source-mongo-notice" role="note" data-source-mongo-notice>{source.mongo.notice}</p>{/if}
             {/each}
           </section>
         {:else}

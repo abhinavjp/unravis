@@ -76,7 +76,7 @@ export function summaryText(states: CheckState[]): string {
   if (!done.length) return '';
   const ok = states.filter((s) => s === 'ok').length;
   const left = states.filter((s) => s === 'idle').length;
-  if (ok === set.length) return CHK_TEXT.summaryAll(set.length);
+  if (ok === set.length) return set.length === 3 ? CHK_TEXT.summaryAllThree : CHK_TEXT.summaryAll(set.length);
   if (ok === 0 && !left) return CHK_TEXT.summaryNonePassed;
   return CHK_TEXT.summaryMixed(ok, set.length, left);
 }

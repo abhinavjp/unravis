@@ -28,7 +28,7 @@ var MirrorRefspecs = []string{
 	"+refs/pull/*/head:refs/pull/*/head",
 }
 
-// DefaultProtected are the paths a pull request of a non-owner may not change for its own run: the files the
+// DefaultProtected are the paths a pull request may not change for its own run: the files the
 // runner itself reads. The caller adds project paths (for example the scripts the workflows call).
 var DefaultProtected = []string{".github/workflows", ".github/local-ci.yml"}
 
@@ -62,6 +62,7 @@ func (c *Checkout) gitGuards() []string {
 		"-c", "core.hooksPath=" + filepath.ToSlash(noHooks),
 		"-c", "core.fsmonitor=false",
 		"-c", "core.symlinks=false",
+		"-c", "core.autocrlf=false", // the web-crlf job turns it on in the config that every tree shares
 	}
 }
 
@@ -273,6 +274,9 @@ type Worktree struct {
 	// holds git's description of the conflict.
 	Conflict bool
 	Detail   string
+	// Pending are the files under the protected paths that the merge changes and that were read from the base
+	// branch instead (tooling change pending). The names are the pull request's: print them with logNames only.
+	Pending []string
 }
 
 // PRSpec says which pull request merge to check out.
@@ -399,7 +403,7 @@ func (c *Checkout) worktreeAdd(ctx context.Context, path, commit string) error {
 }
 
 // JobTree makes one more checkout of the commit base holds, beside it, for one job (name is a short tag such as
-// "j3"). Where the run is of a pull request from a stranger, the protected paths are read from the base tip
+// "j3"). With fromBase (every pull request run) the protected paths are read from the base tip
 // again, exactly as in the first checkout. The caller removes it with Remove.
 func (c *Checkout) JobTree(ctx context.Context, base *Worktree, name string, fromBase bool, protect []string) (*Worktree, error) {
 	if base == nil || base.Path == "" || base.Commit == "" {
@@ -408,7 +412,7 @@ func (c *Checkout) JobTree(ctx context.Context, base *Worktree, name string, fro
 	if !jobTreeName.MatchString(name) {
 		return nil, fmt.Errorf("%q is not a job tree name", name)
 	}
-	wt := &Worktree{Commit: base.Commit, BaseSHA: base.BaseSHA, HeadSHA: base.HeadSHA, Path: base.Path + "-" + name}
+	wt := &Worktree{Commit: base.Commit, BaseSHA: base.BaseSHA, HeadSHA: base.HeadSHA, Path: base.Path + "-" + name, Pending: base.Pending}
 	if err := c.worktreeAdd(ctx, wt.Path, wt.Commit); err != nil {
 		_ = c.Remove(context.WithoutCancel(ctx), wt.Path)
 		return nil, err
@@ -452,6 +456,9 @@ func removeNoFollow(root, rel string) error {
 	return nil
 }
 
+// toolingPendingNote starts the line that reports a pull request's own tooling changes (BL-1180).
+const toolingPendingNote = "tooling change pending: these files of the pull request are read from the base branch for this run: "
+
 // overlayBase replaces the protected paths of the worktree by their content at the base tip. The one exception
 // is additive spec data of the impact map (overlayImpactSpecs).
 func (c *Checkout) overlayBase(ctx context.Context, wt *Worktree, protect []string) error {
@@ -480,7 +487,11 @@ func (c *Checkout) overlayBase(ctx context.Context, wt *Worktree, protect []stri
 		quiet.Log = nil // the raw names are the pull request's: only logNames writes them
 		args := append([]string{"diff", "--no-renames", "--name-only", "-z", wt.BaseSHA, wt.Commit, "--"}, replaced...)
 		if out, _, err := quiet.git(ctx, c.Store.RepoPath(), nil, args...); err == nil && out != "" {
-			c.note("tooling change pending: these files of the pull request are read from the base branch for this run: " + logNames(strings.Split(strings.TrimRight(out, "\x00"), "\x00")))
+			reported := wt.Pending != nil // a job's tree: the first checkout has said it already
+			wt.Pending = strings.Split(strings.TrimRight(out, "\x00"), "\x00")
+			if !reported {
+				c.note(toolingPendingNote + logNames(wt.Pending))
+			}
 		}
 	}
 	if mapProtected {

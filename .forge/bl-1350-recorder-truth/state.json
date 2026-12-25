@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "item": "bl-1350-recorder-truth",
+  "title": "Recorder tells the truth: no SQL Server is not a failure; space-cut history says why",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:cd84329"
+          ],
+          "rev": "cd84329338fdab9f86563a13080d0b1386651531",
+          "at": "2026-12-25T09:16:01.568Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:cd84329"
+          ],
+          "rev": "cd84329338fdab9f86563a13080d0b1386651531",
+          "at": "2026-12-25T09:16:10.059Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-25T09:16:10.059Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T08:43:29.248Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Recorder tells the truth: no SQL Server is not a failure; space-cut history says why"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T08:43:29.248Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-ac6zr3\",\"thread\":null,\"backlog\":[\"BL-1350\"]}"
+    },
+    {
+      "at": "2026-12-25T09:16:01.568Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T09:16:10.059Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-ac6zr3",
+    "thread": null,
+    "backlog": [
+      "BL-1350"
+    ]
+  }
+}

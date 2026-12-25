@@ -432,6 +432,27 @@ function Read-SettledPromotionHead([scriptblock]$Read, [string]$Expected, [int]$
     return $got
 }
 
+# Promote-Develop.ps1: which jobs of a finished ci.yml run stopped it, when EVERY one of them was cut off by its own time limit (BL-1299).
+# Returns their names, or nothing. `build` only sums up the others, so it is left out. One job that failed a check, was cancelled by a
+# person, or whose reason cannot be read makes the answer nothing: the run counts as failed. ReadMessages gets a job id and gives the
+# messages GitHub keeps for that job. GitHub reports a job cut off by its limit as 'cancelled', so the message is what tells them apart.
+# ReadLog gets a job id and gives its log: a test can fail before the limit ends the job, and then the step still says 'cancelled'. Any
+# sign of a failure in the log, or a log that is empty or cannot be read, makes the answer nothing too. Only the go-tests shards count:
+# they print each package's result to the log as it finishes, while go-race and linux-tests write theirs to a file the log never shows.
+# A failure inside the package that was still running when the limit hit is not in any log; the second run tests that package again.
+function Get-TimeLimitCuts([object[]]$Jobs, [scriptblock]$ReadMessages, [scriptblock]$ReadLog) {
+    $bad = @($Jobs | Where-Object { $_.name -ne 'build' -and $_.conclusion -notin @('success', 'skipped') })
+    foreach ($j in $bad) {
+        if ($j.conclusion -notin @('cancelled', 'timed_out') -or $j.name -notmatch '^go-tests \(') { return }
+        if (@($j.steps | Where-Object { $_.conclusion -eq 'failure' }).Count) { return }
+        $said = try { @(& $ReadMessages $j.databaseId) -join "`n" } catch { '' }
+        if ($said -notmatch 'exceeded the maximum execution time') { return }
+        $log = try { @(& $ReadLog $j.databaseId) -join "`n" } catch { '' }
+        if (-not $log.Trim() -or $log -cmatch '\bFAIL(ED|URE)?\b|\bnot ok\b|\bpanic:|\bfatal error:') { return }
+    }
+    $bad | ForEach-Object { $_.name }
+}
+
 # Promote-Develop.ps1: the head the script built and checked is the only head it may merge. Throws when the pull request head
 # (headRefOid) is not the expected one, so a commit pushed to promote/* during the CI wait is never merged unseen.
 function Assert-PromotionHead([string]$Expected, [string]$Actual, [string]$Branch) {
@@ -2438,8 +2459,9 @@ function Initialize-ReleaseCheck([string]$Root) {
 }
 
 # Runs a check script of the tree with the pinned prerequisites in place and UNRAVIS_EXE set, within the step's time limit.
-function Invoke-ReleaseCheckScript([string]$Step, [string]$Node, [string[]]$Arguments, [string]$Root) {
-    $ready = Initialize-ReleaseCheck $Root
+function Invoke-ReleaseCheckScript([string]$Step, [string]$Node, [string[]]$Arguments, [string]$Root, [switch]$NoTests) {
+    # A check that runs no tests needs neither a browser nor a build of the program.
+    $ready = if ($NoTests) { [pscustomobject]@{ Ok = $true; Message = ''; Exe = $null } } else { Initialize-ReleaseCheck $Root }
     if (-not $ready.Ok) { return [pscustomobject]@{ ExitCode = 2; StdOut = ''; StdErr = $ready.Message; TimedOut = $false; Message = '' } }
     $savedExe = $env:UNRAVIS_EXE
     try {
@@ -2477,7 +2499,7 @@ function Get-WhatsNewWatchDecision([int]$WaitingNotes, [int]$OpenNotesPullReques
     return [pscustomobject]@{ Run = $true; Reason = "$WaitingNotes note file(s) are waiting and nothing else is preparing them." }
 }
 
-# A completeness PASS is remembered per exact tree, because Prepare-WhatsNew, Promote-Develop and Release each ask the same question (release mode,
+# A completeness PASS is remembered per exact tree, because Promote-Develop and Release each ask the same question (release mode,
 # every item's test run) and the answer cannot differ while nothing changed. A pass is reused only when ALL of this is the same: the committed tree
 # (git tree hash), the commit date the feature-group rule reads as "today", the node and go versions, and the demo exe a person supplied; the work
 # tree must be clean (a dirty or untracked file means the tree hash does not describe what the check would read); and it is under
@@ -2520,14 +2542,31 @@ function Get-CompletenessCacheHours {
 }
 
 # The same remembered-pass rule for any whole-tree check that is a pure function of the tree: $Run is the real check, $Name keeps the questions apart.
-function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run) {
+# Who judged a remembered pass: the git tree hash of the checkers' own folder (HEAD:tools) in the checkout they ran from. A pass is a function of the judged tree
+# AND the checker; the cache key is the tree only (the frozen promote must keep accepting a pass, so a repaired checker is never undone by running the old one
+# again). When the gates run with a checker checkout other than the judged tree ($ToolRoot), a pass is reused only if the SAME checker made it, so a tightened
+# checker is never answered from a pass an older or looser one recorded (for example the slot's dry run on the frozen tree).
+function Get-CheckerIdentity([string]$Dir) {
+    try {
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $git -or -not $Dir) { return $null }
+        $id = "$(& $git.Source -C $Dir rev-parse 'HEAD:tools' 2>$null)".Trim()
+        if ($LASTEXITCODE -eq 0 -and $id -match '^[0-9a-f]{40,64}$') { return $id }
+    } catch { }
+    return $null
+}
+function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [string]$NodeCommand, [scriptblock]$Run, [string]$ToolRoot = '') {
     $hours = Get-CompletenessCacheHours
+    $checkerDiffers = $false
+    if ($ToolRoot) { try { $checkerDiffers = ((Resolve-Path -LiteralPath $ToolRoot).Path.TrimEnd('\', '/') -ine (Resolve-Path -LiteralPath $Root).Path.TrimEnd('\', '/')) } catch { $checkerDiffers = $true } }
+    $checkerId = Get-CheckerIdentity $(if ($ToolRoot) { $ToolRoot } else { $Root })
     $cache = $null
     if ($hours -gt 0 -and $NodeCommand -eq 'node') { $cache = Get-CompletenessCacheKey $Root $Name }
     if ($cache -and (Test-Path -LiteralPath $cache.File -PathType Leaf)) {
         try {
             $records = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop)
             $hit = $records | Where-Object { $_.key -eq $cache.Key } | Select-Object -First 1
+            if ($hit -and $checkerDiffers -and (-not $checkerId -or $hit.checker -ne $checkerId)) { $hit = $null }
             if ($hit) {
                 $age = ([DateTime]::UtcNow - [DateTime]::Parse($hit.passedAt, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AdjustToUniversal -bor [System.Globalization.DateTimeStyles]::AssumeUniversal)).TotalHours
                 if ($age -ge 0 -and $age -lt $hours) {
@@ -2543,7 +2582,7 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
             $kept = @()
             # A record that cannot be read is replaced, not kept: it must not stop later passes from being remembered.
             if (Test-Path -LiteralPath $cache.File -PathType Leaf) { try { $kept = @(Get-Content -Raw -LiteralPath $cache.File | ConvertFrom-Json -ErrorAction Stop | Where-Object { $_.key -ne $cache.Key }) } catch { $kept = @() } }
-            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; passedAt = [DateTime]::UtcNow.ToString('o') }
+            $kept = @($kept | Select-Object -Last 15) + [pscustomobject]@{ key = $cache.Key; tree = $cache.Tree; check = $Name; checker = $checkerId; passedAt = [DateTime]::UtcNow.ToString('o') }
             $tmp = $cache.File + '.tmp'
             Set-Content -LiteralPath $tmp -Value (ConvertTo-Json -InputObject @($kept) -Compress) -Encoding utf8
             Move-Item -LiteralPath $tmp -Destination $cache.File -Force
@@ -2552,23 +2591,26 @@ function Get-CachedTreeVerdict([string]$Name, [string]$What, [string]$Root, [str
     return $verdict
 }
 
-function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node') {
+# $ToolRoot (optional): where the CHECKER scripts come from when they differ from the tree being judged ($Root). The factory runs the gates
+# of a frozen release candidate with the current tooling (a repaired checker reaches an already frozen snapshot); $Root stays the content. Empty = $Root.
+function Get-CompletenessVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Completeness check could not run: $refusal A release is refused when the check cannot run (fail closed)."; Questions = @() } }
-    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'completeness-release' 'Completeness check' $Root $NodeCommand { Invoke-CompletenessCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
 
-function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') {
+# $StaticHead: judge that commit by the rules that need no test run (seconds). Only for the notes step: a promotion and a release run the tests.
+function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '', [string]$StaticHead = '') {
     $result = { param($ok, $msg, $q) [pscustomobject]@{ Ok = $ok; Message = $msg; Questions = @($q) } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Completeness check could not run: node is not installed or not on PATH. A release is refused when the check cannot run (fail closed).' @()) }
-    $script = Join-Path $Root 'tools/completeness/check.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Completeness check could not run: $script is missing. A release is refused when the check cannot run (fail closed)." @()) }
-    $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source @($script, '--mode', 'release', '--json', '--run-tests', '--root', $Root) $Root
+    $r = Invoke-ReleaseCheckScript 'completeness check' $node.Source (@($script, '--mode', 'release', '--json') + $(if ($StaticHead) { '--static', '--head', $StaticHead } else { , '--run-tests' }) + @('--root', $Root)) $Root -NoTests:([bool]$StaticHead)
     $code = $r.ExitCode
     $stdout = $r.StdOut.Trim()
     $stderr = $r.StdErr
-    if ($code -eq 0) { return (& $result $true 'Completeness check: every feature a person can reach (release mode, tests run).' @()) }
+    if ($code -eq 0) { return (& $result $true "Completeness check: every feature a person can reach (release mode, $(if ($StaticHead) { 'no tests run: the promotion runs them on the exact candidate' } else { 'tests run' }))." @()) }
     if ($code -ne 1) {
         $why = (($stderr + ' ' + $stdout).Trim() -replace '\s+', ' '); if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
         return (& $result $false "Completeness check could not run (exit $code): $why A release is refused when the check cannot run (fail closed)." @())
@@ -2576,7 +2618,7 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
     $questions = @()
     try {
         $json = $stdout | ConvertFrom-Json -ErrorAction Stop
-        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)] To close: $($f.close)" }) }
+        foreach ($f in @($json.questions)) { $questions += $(if ($f -is [string]) { $f } else { "$($f.question) [$($f.id)]$(if ($f.note) { " Why: $($f.note)" }) To close: $($f.close)" }) }
     } catch { return (& $result $false "Completeness check failed and its answer cannot be read: $stdout" @()) }
     if (-not $questions.Count) { return (& $result $false 'Completeness check failed (exit 1) but named no question. A release is refused (fail closed).' @()) }
     $lines = for ($i = 0; $i -lt $questions.Count; $i++) { '  ' + ($i + 1) + '. ' + $questions[$i] }
@@ -2587,16 +2629,16 @@ function Invoke-CompletenessCheck([string]$Root, [string]$NodeCommand = 'node') 
 # exist, carry a test with a BBMX-1 group id and pass through tools/completeness/check-click-matrix.mjs.
 # Fail closed: node missing, the script missing, a runner that cannot start (Playwright not installed), a missing or red spec are all NOT ok, and say why.
 # Nothing skips it (-Yes, -SkipVerify, -NoUserVisibleChange). $NodeCommand exists so a test can point at a missing node.
-function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node') {
+function Get-ClickMatrixVerdict([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $refusal = Get-PinnedNodeRefusal $Root $NodeCommand
     if ($refusal) { return [pscustomobject]@{ Ok = $false; Message = "Click matrix could not run: $refusal A release is refused when the click matrix cannot run (fail closed)." } }
-    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand })
+    return (Get-CachedTreeVerdict 'click-matrix' 'Click matrix' $Root $NodeCommand { Invoke-ClickMatrixCheck $Root $NodeCommand $ToolRoot } $ToolRoot)
 }
-function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node') {
+function Invoke-ClickMatrixCheck([string]$Root, [string]$NodeCommand = 'node', [string]$ToolRoot = '') {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 'Click matrix could not run: node is not installed or not on PATH. A release is refused when the click matrix cannot run (fail closed).') }
-    $script = Join-Path $Root 'tools/completeness/check-click-matrix.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/completeness/check-click-matrix.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false "Click matrix could not run: $script is missing. A release is refused when the click matrix cannot run (fail closed).") }
     $r = Invoke-ReleaseCheckScript 'click matrix' $node.Source @($script, '--root', $Root, '--json') $Root
     $code = $r.ExitCode
@@ -2621,12 +2663,13 @@ function Get-BlackboxReliabilityVerdict(
     [string]$Repo = 'abhinavjp/unravis',
     [switch]$NoDispatch,
     [int]$WaitMinutes = 55,
-    [string]$NodeCommand = 'node'
+    [string]$NodeCommand = 'node',
+    [string]$ToolRoot = ''
 ) {
     $result = { param($ok, $code, $msg, $runId, $runUrl, $tree) [pscustomobject]@{ Ok = $ok; ExitCode = $code; Message = $msg; RunId = $runId; RunUrl = $runUrl; Tree = $tree } }
     $node = Get-Command $NodeCommand -ErrorAction SilentlyContinue
     if (-not $node) { return (& $result $false 2 'Blackbox reliability check could not run: node is not installed or not on PATH. A release is refused when it cannot run (fail closed).' $null $null $null) }
-    $script = Join-Path $Root 'tools/release/check-blackbox-reliability.mjs'
+    $script = Join-Path $(if ($ToolRoot) { $ToolRoot } else { $Root }) 'tools/release/check-blackbox-reliability.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return (& $result $false 2 "Blackbox reliability check could not run: $script is missing. A release is refused when it cannot run (fail closed)." $null $null $null) }
     $cliArgs = @($script, '--sha', $Sha, '--ref', $Ref, '--repo', $Repo, '--wait-minutes', [string]$WaitMinutes, '--json')
     if ($NoDispatch) { $cliArgs += '--no-dispatch' }

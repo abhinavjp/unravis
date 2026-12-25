@@ -109,14 +109,19 @@ while (-not (Test-Path -LiteralPath $StopFile)) {
   foreach ($w in $now) {
     $hwnd = $w[0]; $procId = [int]$w[1]
     if ($seen.ContainsKey($hwnd) -or $skip.ContainsKey($hwnd)) { continue }
-    $exe = $null
-    try { $exe = (Get-Process -Id $procId -ErrorAction Stop).Path } catch { }
-    if ($exe -and $exe -match '\.test\.exe$') {
+    # Decide on ProcessName ("x.test" for x.test.exe), which Get-Process reads without elevation; .Path is null for an elevated or
+    # another user's process. A window whose process cannot be read at all (gone, or Get-Process failed) is skipped too, so it is
+    # not asked about again on every poll (BL-623); its handle is forgotten once the window goes (above).
+    $proc = $null
+    try { $proc = Get-Process -Id $procId -ErrorAction Stop } catch { }
+    if (-not $proc -or -not $proc.ProcessName) { $skip[$hwnd] = $true; continue }
+    if ($proc.ProcessName -like '*.test') {
       $seen[$hwnd] = $true
       if (-not (Test-UnderRoot $procId)) { continue }
-      Add-Content -LiteralPath $Log -Value ("{0}|{1}|{2}|{3}" -f $procId, (Split-Path $exe -Leaf), $w[2], $w[3])
+      $exe = if ($proc.Path) { Split-Path $proc.Path -Leaf } else { $proc.ProcessName + '.exe' }
+      Add-Content -LiteralPath $Log -Value ("{0}|{1}|{2}|{3}" -f $procId, $exe, $w[2], $w[3])
       [TestWinWatch]::Close([long]$hwnd)
-    } elseif ($exe) { $skip[$hwnd] = $true }
+    } else { $skip[$hwnd] = $true }
   }
   Start-Sleep -Milliseconds $PollMs
 }

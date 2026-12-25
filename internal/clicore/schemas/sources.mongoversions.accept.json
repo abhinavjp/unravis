@@ -1,0 +1,9 @@
+{
+  "operation": "sources.mongoversions.accept",
+  "description": "Accept the waiting MongoDB version change of one server: an offer switches the driver path Unravis reads it with to the one its new version needs (from the next connect on); a notice is acknowledged. It changes only Unravis's own memory, never the MongoDB server. The person's own decision: it is no MCP tool and no Code mode function; it posts to the app's own POST /api/mongo-versions/accept.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["key"], "properties": {
+    "key": {"type": "string", "pattern": "^[0-9a-f]{16}$", "description": "the server's key from 'unravis sources mongo-versions list'"}}},
+  "output": {"type": "object", "required": ["server", "note"], "properties": {"server": {"type": "object"}, "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "CANCELED", "TIMEOUT", "INTERNAL"],
+  "examples": [{"command": "unravis sources mongo-versions accept --key 0123456789abcdef"}, {"command": "unravis sources mongo-versions accept --key 0123456789abcdef -o json"}]
+}

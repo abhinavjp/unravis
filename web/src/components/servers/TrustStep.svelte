@@ -30,7 +30,8 @@
     <label class="sv-check"><input type="checkbox" bind:checked={replaceCompared} /> {T.trustReplaceCompared}</label>
     <StepFooter back={() => { flow.changed = null; flow.reset(); }} backLabel={T.trustChangedKeep} primary={{ label: T.trustReplace, onclick: () => flow.replaceKey(), disabled: !replaceCompared || !!flow.busy, busyLabel: flow.busy === "replace" ? T.working : undefined }} />
   {:else}
-    <StepHeading id="sv-trust-title" title={T.trustTitle} purpose={T.trustLead} />
+    <StepHeading id="sv-trust-title" title={T.trustTitle} purpose={T.trustPurpose} />
+    <p class="sv-note">{T.trustLead}</p>
     {#if flow.busy === 'keys'}
       <p class="sv-note" role="status">{T.trustFetching}</p>
     {:else if flow.hostKeys.length === 0}
@@ -66,9 +67,9 @@
       <div class="sv-panel">
         <header><h4>{T.trustHelp}</h4><span class="sv-sp"></span><span class="sv-sub">{T.trustHelpSub}</span></header>
         <div class="sv-in sv-stack">
-          <CommandBlock label={T.trustCommands} text={accessCommands('key', commandInput)} />
-          <CommandBlock label={T.trustAdmin} text={accessCommands('admin-key', commandInput)} />
-          <p class="sv-note">{T.trustGood}</p>
+          <CommandBlock label={T.trustCommands} textLabel={T.commandsToRun} copyLabel={T.copyCommands} text={accessCommands('key', commandInput)} />
+          <CommandBlock label={T.trustAdmin} textLabel={T.adminNote} copyLabel={T.copyAdminNote} text={accessCommands('admin-key', commandInput)} />
+          <p class="sv-note"><b>{T.trustGoodLead}</b> {T.trustGood}</p>
         </div>
       </div>
       </details>

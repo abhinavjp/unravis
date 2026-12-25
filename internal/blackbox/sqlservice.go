@@ -72,6 +72,15 @@ type sqlLaunchGranter interface {
 // The real Env must be able to grant launch access on every build.
 var _ sqlLaunchGranter = OSEnv{}
 
+// sqlLastGoodGranter gives the SQL service SID read, and nothing else, on the last-known-good settings copy (BL-1104). OSEnv implements it on
+// Windows. An Env without it leaves the copy ungranted: the recorder service puts the grant on at its next start.
+type sqlLastGoodGranter interface {
+	GrantSQLLastGoodRead(path, sid string) error
+}
+
+// The real Env must be able to grant the last-known-good read on every build.
+var _ sqlLastGoodGranter = OSEnv{}
+
 // SQLLaunchRevoker takes back the launch entries install-sql added using
 // string paths and the service SID (BL-1105, SEC-6), so callers outside this
 // package (such as internal/setup's bbEnv) can implement it. OSEnv implements
@@ -147,7 +156,7 @@ func RevokeSQLServiceAccountReads(env Env, programDir string) error {
 			return err
 		}
 	}
-	grants := mergeLaunchGrants(prog, settings)
+	grants := mergeLaunchGrants(prog, settings, sqlLastGoodGrants(exePath, configPath, sid))
 	return revokeSQLLaunch(env, exePath, configPath, sid, grants)
 }
 
@@ -249,26 +258,9 @@ func isInstalledConfigPath(progDir, configPath string) bool {
 // never finished, so there is nothing to restore either. Warnings about the folders
 // above the file are added to the optional lists; a caller with none passes nothing.
 func (m *SQLManager) ResecureSettings(configPath string, warnings ...*[]SetupWarning) error {
-	st, err := m.Svc.State(SQLServiceName)
-	if err != nil {
+	progDir, bound, err := m.boundToInstalledSettings(configPath)
+	if err != nil || !bound {
 		return err
-	}
-	if st == SvcNotInstalled {
-		return nil
-	}
-	progDir, err := m.Env.ProgramDir()
-	if err != nil {
-		return err
-	}
-	if !isInstalledConfigPath(progDir, configPath) {
-		return nil
-	}
-	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
-	if err != nil {
-		return nil
-	}
-	if !isInstalledConfigPath(progDir, rec.Config) {
-		return nil
 	}
 	granter, ok := m.Env.(sqlLaunchGranter)
 	if !ok {
@@ -284,7 +276,133 @@ func (m *SQLManager) ResecureSettings(configPath string, warnings ...*[]SetupWar
 	if err := verifySQLSettings(m.Env, configPath, warnings...); err != nil {
 		return err
 	}
-	return granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), configPath, sid)
+	if err := granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), configPath, sid); err != nil {
+		return err
+	}
+	// The file was proven just above; its parsed form is what an unproven copy is rewritten from. When it does not parse the zero
+	// value is not valid, so such a copy is only deleted.
+	cfg, lerr := LoadConfig(configPath)
+	if lerr != nil {
+		cfg = Config{}
+	}
+	warnLastGood(secureSQLLastGood(m.Env, progDir, configPath, sid, cfg), configPath, warnings...)
+	return nil
+}
+
+// boundToInstalledSettings says whether the SQL service is installed and its install record binds configPath, the installed settings file.
+func (m *SQLManager) boundToInstalledSettings(configPath string) (progDir string, bound bool, err error) {
+	st, err := m.Svc.State(SQLServiceName)
+	if err != nil {
+		return "", false, err
+	}
+	if st == SvcNotInstalled {
+		return "", false, nil
+	}
+	progDir, err = m.Env.ProgramDir()
+	if err != nil {
+		return "", false, err
+	}
+	if !isInstalledConfigPath(progDir, configPath) {
+		return progDir, false, nil
+	}
+	rec, rerr := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
+	return progDir, rerr == nil && isInstalledConfigPath(progDir, rec.Config), nil
+}
+
+// ResecureLastKnownGood gives the last-known-good copy beside configPath its lock and the SQL service's read entry again (BL-1104). The copy is
+// written through a temp file and a rename, so every write drops both. It does nothing when ResecureSettings would do nothing.
+func (m *SQLManager) ResecureLastKnownGood(configPath string, cfg Config) error {
+	progDir, bound, err := m.boundToInstalledSettings(configPath)
+	if err != nil || !bound {
+		return err
+	}
+	sid, err := sqlServiceSID(SQLServiceName)
+	if err != nil {
+		return err
+	}
+	return secureSQLLastGood(m.Env, progDir, configPath, sid, cfg)
+}
+
+// secureSQLLastGood lets the SQL service read the last-known-good copy once it is proven administrator-locked. A copy that is not proven is
+// never locked as it stands, because nothing vouches for its content: it is deleted, rewritten from cfg (validated settings held in memory),
+// then locked, proven and granted. Only the copy of the INSTALLED settings file is ever touched. No copy means nothing to do.
+func secureSQLLastGood(env Env, progDir, configPath, sid string, cfg Config) error {
+	granter, ok := env.(sqlLastGoodGranter)
+	if !ok || !isInstalledConfigPath(progDir, configPath) {
+		return nil
+	}
+	path := configPath + LastKnownGoodSuffix
+	if _, err := os.Lstat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if verifySQLSettings(env, path) != nil {
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		if err := cfg.Validate(); err != nil {
+			return err
+		}
+		// The copy is gone, so the same-bytes skip cannot keep the old file.
+		if err := writeLastKnownGood(configPath, cfg); err != nil {
+			return err
+		}
+		if err := lockSQLConfigFile(env, path); err != nil {
+			return err
+		}
+		if err := verifySQLSettings(env, path); err != nil {
+			return err
+		}
+	}
+	return granter.GrantSQLLastGoodRead(path, sid)
+}
+
+// revokeCopySeparately revokes the entries on a last-known-good copy apart from the rest of the plan, so that a list that cannot be read on
+// one side never leaves the other side's grants in place.
+func revokeCopySeparately(grants []sqlLaunchGrant, revoke func([]sqlLaunchGrant) error) error {
+	var rest, copies []sqlLaunchGrant
+	for _, gr := range grants {
+		if strings.HasSuffix(strings.ToLower(gr.Path), LastKnownGoodSuffix) {
+			copies = append(copies, gr)
+		} else {
+			rest = append(rest, gr)
+		}
+	}
+	return errors.Join(revoke(rest), revoke(copies))
+}
+
+// warnLastGood reports a copy that could not be secured as a warning: the SQL service works without it, it only has no settings to fall back to.
+func warnLastGood(err error, configPath string, warnings ...*[]SetupWarning) {
+	if err == nil {
+		return
+	}
+	appendSetupWarnings([]SetupWarning{{Code: "sql-last-good-unreadable", Kind: "warning", Path: configPath + LastKnownGoodSuffix, Account: SQLServiceAccount,
+		Text: "The SQL service could not be given read access to the last settings that worked, so it cannot start on them if the settings file is damaged."}}, warnings...)
+}
+
+// SettingsFallbackFolder is the recordings folder of a SQL service that started on the last settings that worked (BL-1104), for a reader that
+// cannot get the folder from the damaged settings file. The folder comes only from the proven, administrator-only install record, and only when
+// that record binds configPath and the service left its marker there.
+func (m *SQLManager) SettingsFallbackFolder(configPath string) (string, bool) {
+	st, err := m.Svc.State(SQLServiceName)
+	if err != nil || st != SvcRunning {
+		return "", false
+	}
+	progDir, err := m.Env.ProgramDir()
+	if err != nil {
+		return "", false
+	}
+	marker := sqlInstallMarkerPath(progDir)
+	if verifySQLRecord(m.Env, marker) != nil {
+		return "", false
+	}
+	rec, err := readSQLInstallRecord(marker)
+	if err != nil || rec.Config == "" || !strings.EqualFold(filepath.Clean(rec.Config), filepath.Clean(configPath)) || !SQLSettingsFellBack(rec.Folder) {
+		return "", false
+	}
+	return rec.Folder, true
 }
 
 // sqlInstallMarkerPath is the install record beside the installed program.
@@ -767,6 +885,16 @@ func sqlLaunchGrants(exePath, configPath, sid string) ([]sqlLaunchGrant, error) 
 	return mergeLaunchGrants(prog, settings), nil
 }
 
+// sqlLastGoodGrants is the one entry for the last-known-good copy: read on the file, for the installed settings file only (the folder entry is
+// already in the settings half). It is apart from sqlLaunchGrants because the copy may not exist when the service is installed; revoking it
+// is always part of taking the launch grant back, and a missing file counts as done.
+func sqlLastGoodGrants(exePath, configPath, sid string) []sqlLaunchGrant {
+	if strings.TrimSpace(sid) == "" || !filepath.IsAbs(configPath) || !isInstalledConfigPath(filepath.Dir(exePath), configPath) {
+		return nil
+	}
+	return []sqlLaunchGrant{{Path: filepath.Clean(configPath) + LastKnownGoodSuffix, ACE: sqlAllowACE(maskSQLSettings, sid)}}
+}
+
 // mergeLaunchGrants joins grant lists in order, dropping an entry that repeats
 // the path and an equal ACE of one already kept (SEC-6). The same folder can be
 // named by two halves of a plan — the program folder is also the settings folder
@@ -1062,6 +1190,7 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	undo.add(func() {
 		grants, perr := sqlLaunchGrants(exe, configPath, sid)
 		if perr == nil {
+			grants = mergeLaunchGrants(grants, sqlLastGoodGrants(exe, configPath, sid))
 			perr = revokeSQLLaunch(m.Env, exe, configPath, sid, grants)
 		}
 		if perr != nil {
@@ -1074,6 +1203,8 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 			}
 		}
 	})
+	// BL-1104: the same read on the last-known-good copy, so a damaged settings file does not stop the service. The undo above takes it back.
+	warnLastGood(secureSQLLastGood(m.Env, progDir, configPath, sid, cfg), configPath, warnings...)
 	// SEC-3: persist the INSTALL-TIME folder in an admin-locked install record
 	// beside the installed program, so enable-sql compares the loaded settings
 	// against a persisted fact instead of the settings file itself. Write,
@@ -1209,6 +1340,8 @@ func (m *SQLManager) EnableSQL(cfg Config, configPath string, warnings ...*[]Set
 	if serr := sec.SecureSQLDir(SQLDataDir(cfg.Folder), sid); serr != nil {
 		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be confirmed as locked for the SQL service only.", Cause: serr}
 	}
+	// BL-1104: the copy may be newer than the install, so its read entry is put back here too.
+	warnLastGood(secureSQLLastGood(m.Env, progDir, configPath, sid, cfg), configPath, warnings...)
 	// Durably clear ONLY the intended latch. A healthy state is left untouched;
 	// a corrupt state loads as auto-off and is re-armed by this explicit owner
 	// action alone. If the clear cannot be persisted, the service is NOT started.

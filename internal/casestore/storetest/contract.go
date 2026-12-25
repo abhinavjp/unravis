@@ -672,8 +672,8 @@ func events(t *testing.T, f Factory, caps casestore.Caps) {
 		t.Errorf("order: %s", got)
 	}
 	w := importer.Window{From: t0.Add(2 * time.Second), To: t0.Add(3 * time.Second)}
-	if got := names(casestore.EventQuery{Window: w}); got != tie+",3" {
-		t.Errorf("window inclusive: %s", got)
+	if got := names(casestore.EventQuery{Window: w}); got != tie {
+		t.Errorf("window half open (from in, to out): %s", got)
 	}
 	if got := names(casestore.EventQuery{Window: importer.Window{From: t0.Add(4 * time.Second)}}); got != "5" {
 		t.Errorf("open-ended window: %s", got)

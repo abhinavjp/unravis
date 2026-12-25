@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "item": "home-ops",
+  "title": "Factory status page: items per stage, Home Stretch real port, release-holding rounds, stuck CI records, item refs",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:45eaf16"
+          ],
+          "rev": "45eaf163eb728d735c1b7c760ad3091445846f46",
+          "at": "2026-12-19T21:17:32.715Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:45eaf16"
+          ],
+          "rev": "45eaf163eb728d735c1b7c760ad3091445846f46",
+          "at": "2026-12-19T21:17:41.260Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-19T21:17:41.260Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-19T21:01:58.580Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Factory status page: items per stage, Home Stretch real port, release-holding rounds, stuck CI records, item refs"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-19T21:01:58.580Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/home-ops\",\"thread\":null,\"backlog\":[\"BL-1224\",\"BL-1227\"]}"
+    },
+    {
+      "at": "2026-12-19T21:17:32.715Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-19T21:17:41.260Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/home-ops",
+    "thread": null,
+    "backlog": [
+      "BL-1224",
+      "BL-1227"
+    ]
+  }
+}

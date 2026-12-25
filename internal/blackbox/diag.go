@@ -55,10 +55,18 @@ type DiagLog struct {
 	// onStuck is called once each time the log gets stuck, and onResumed once each
 	// time it writes again after that, both outside the lock.
 	onStuck, onResumed func()
+	// resumePending: a stuck log rotated again, but no line is written yet. The
+	// resumed event waits for the first line that reaches the file (BL-713).
+	resumePending bool
+	// asideNotePending: the old ".1" could not be put back from its side name;
+	// the next time the file is open, one line says so (BL-713).
+	asideNotePending bool
 }
 
 // diagFS is what a rotation asks of the file system.
 type diagFS interface {
+	OpenFile(name string, flag int, perm os.FileMode) (*os.File, error)
+	Lstat(name string) (os.FileInfo, error)
 	Remove(name string) error
 	Rename(oldpath, newpath string) error
 	Truncate(name string, size int64) error
@@ -66,8 +74,13 @@ type diagFS interface {
 
 type osDiagFS struct{}
 
-func (osDiagFS) Remove(name string) error             { return os.Remove(name) }
-func (osDiagFS) Rename(oldpath, newpath string) error { return os.Rename(oldpath, newpath) }
+func (osDiagFS) OpenFile(name string, flag int, perm os.FileMode) (*os.File, error) {
+	return os.OpenFile(name, flag, perm) //nolint:gosec // G304: the log's own file in the Blackbox folder
+}
+
+func (osDiagFS) Lstat(name string) (os.FileInfo, error) { return os.Lstat(name) }
+func (osDiagFS) Remove(name string) error               { return os.Remove(name) }
+func (osDiagFS) Rename(oldpath, newpath string) error   { return os.Rename(oldpath, newpath) }
 func (osDiagFS) Truncate(name string, size int64) error {
 	return os.Truncate(name, size)
 }
@@ -86,7 +99,7 @@ func OpenDiagLog(dir string, now func() time.Time) *DiagLog {
 }
 
 func (d *DiagLog) open() error {
-	f, err := os.OpenFile(filepath.Join(d.dir, DiagFileName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	f, err := d.fsys.OpenFile(filepath.Join(d.dir, DiagFileName), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
 	if err != nil {
 		return err
 	}
@@ -105,6 +118,11 @@ func (d *DiagLog) Line(kind string, kv ...any) {
 	if d == nil {
 		return
 	}
+	d.write(d.format(kind, kv...))
+}
+
+// format builds one line of the log.
+func (d *DiagLog) format(kind string, kv ...any) string {
 	var b strings.Builder
 	b.WriteString(d.now().UTC().Format("2006-01-02T15:04:05.000Z"))
 	b.WriteByte(' ')
@@ -116,7 +134,7 @@ func (d *DiagLog) Line(kind string, kv ...any) {
 		b.WriteString(diagValue(kv[i+1]))
 	}
 	b.WriteByte('\n')
-	d.write(b.String())
+	return b.String()
 }
 
 func diagValue(v any) string {
@@ -192,25 +210,31 @@ func (d *DiagLog) writeLocked(s string) (after func()) {
 		if d.stuck {
 			return nil // still stuck: the event was raised when it began
 		}
-		after = d.onResumed // writing starts again: say so once
+		// The rotation worked, but the file may not be open yet: the resumed
+		// event waits for a line that reaches the file (BL-713).
+		d.resumePending = true
 	}
 	if d.f == nil {
 		// A failed write or reopen: try again once a minute.
 		if now := d.now(); now.Before(d.retryAt) {
-			return after
+			return nil
 		}
 		if d.open() != nil {
 			d.retryAt = d.now().Add(time.Minute)
-			return after
+			return nil
 		}
+		d.writeAsideNoteLocked()
 	}
 	if d.size+int64(len(s)) > diagMaxBytes {
 		d.rotateLocked()
 		if d.stuck {
+			if d.resumePending {
+				return nil // never said to be growing again: still the same stop
+			}
 			return d.onStuck
 		}
 		if d.f == nil {
-			return after
+			return nil
 		}
 	}
 	n, err := d.f.WriteString(s)
@@ -219,8 +243,13 @@ func (d *DiagLog) writeLocked(s string) (after func()) {
 		_ = d.f.Close()
 		d.f = nil
 		d.retryAt = d.now().Add(time.Minute)
+		return nil
 	}
-	return after
+	if d.resumePending {
+		d.resumePending = false
+		return d.onResumed // the first line since the stop is in the file: say so once
+	}
+	return nil
 }
 
 // rotateLocked keeps the newest log as ".1" and starts a fresh file. A reader
@@ -236,19 +265,39 @@ func (d *DiagLog) rotateLocked() {
 	}
 	cur := filepath.Join(d.dir, DiagFileName)
 	old := filepath.Join(d.dir, diagOldName)
+	aside := old + ".tmp"
+	if _, err := d.fsys.Lstat(old); errors.Is(err, os.ErrNotExist) {
+		// An earlier rotation could not put the old ".1" back from its side
+		// name: put it back first, so it is not removed as a leftover before the
+		// rotation has worked (BL-713). A rotation that works then replaces it, as
+		// it replaces any ".1": the log keeps two files.
+		if d.fsys.Rename(aside, old) == nil {
+			d.asideNotePending = false // back in place: nothing left to say
+		}
+	}
 	err := d.fsys.Rename(cur, old)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		// Some systems will not rename over an existing file. Move the old ".1"
 		// aside, try again, and put it back if the rename still fails.
-		aside := old + ".tmp"
-		_ = d.fsys.Remove(aside)
+		if _, oerr := d.fsys.Lstat(old); oerr == nil {
+			_ = d.fsys.Remove(aside) // a leftover: the old ".1" is in its place
+		}
 		if d.fsys.Rename(old, aside) == nil {
 			if err = d.fsys.Rename(cur, old); err == nil {
 				_ = d.fsys.Remove(aside)
-			} else {
-				_ = d.fsys.Rename(aside, old)
+			} else if d.fsys.Rename(aside, old) != nil {
+				// The old copy stays at its side name (the tail reads it from
+				// there) and the next rotation puts it back. Say so in the file.
+				d.asideNotePending = true
 			}
 		}
+	} else if err == nil {
+		// The rotation worked: a side file left by an earlier failed restore is
+		// older than the new ".1" and is dropped, so the log stays two files.
+		if _, aerr := d.fsys.Lstat(aside); aerr == nil {
+			_ = d.fsys.Remove(aside)
+		}
+		d.asideNotePending = false
 	}
 	// A current file that is already gone has nothing to cap: open starts it.
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -261,6 +310,26 @@ func (d *DiagLog) rotateLocked() {
 	d.stuck = false
 	if err := d.open(); err != nil {
 		d.retryAt = d.now().Add(time.Minute)
+		return
+	}
+	d.writeAsideNoteLocked()
+}
+
+// writeAsideNoteLocked writes the one line that says the old ".1" is kept at
+// its side name, if that is still to be said and the file is open (BL-713).
+// A note that would take the file past its cap waits for the next rotation.
+func (d *DiagLog) writeAsideNoteLocked() {
+	if !d.asideNotePending || d.f == nil {
+		return
+	}
+	note := d.format("event", "kind", "diag-old-copy-aside", "detail", "-")
+	if d.size+int64(len(note)) > diagMaxBytes {
+		return
+	}
+	n, err := d.f.WriteString(note)
+	d.size += int64(n)
+	if err == nil {
+		d.asideNotePending = false
 	}
 }
 
@@ -290,7 +359,11 @@ func (d *DiagLog) Tail(max int) []byte {
 func ReadDiagTail(dir string, max int) []byte {
 	var parts [][]byte
 	total := 0
-	for _, name := range []string{DiagFileName, diagOldName} { // newest first
+	older := diagOldName
+	if _, err := os.Lstat(filepath.Join(dir, older)); errors.Is(err, os.ErrNotExist) {
+		older += ".tmp" // the old copy may sit at its side name after a failed restore (BL-713)
+	}
+	for _, name := range []string{DiagFileName, older} { // newest first
 		b := readTailFile(filepath.Join(dir, name), max-total)
 		if len(b) == 0 {
 			continue

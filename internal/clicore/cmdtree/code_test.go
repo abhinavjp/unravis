@@ -2,8 +2,10 @@ package cmdtree
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +22,15 @@ type stubCode struct {
 	got   []clisrv.CodeRunInput
 	types func(ctx context.Context) (any, error)
 	run   func(ctx context.Context, in clisrv.CodeRunInput) (any, error)
+	// record answers replay (with a run id) and verify (without one).
+	record func(caseID, runID string, allowIdentifiers bool) (any, error)
+}
+
+func (s *stubCode) Replay(_ context.Context, caseID, runID string, allow bool) (any, error) {
+	return s.record(caseID, runID, allow)
+}
+func (s *stubCode) Verify(_ context.Context, caseID string) (any, error) {
+	return s.record(caseID, "", false)
 }
 
 func (s *stubCode) Types(ctx context.Context) (any, error) { return s.types(ctx) }
@@ -379,5 +390,52 @@ func TestCodeSchemasListedAndMatchTheFlags(t *testing.T) {
 	}
 	if run(t, nil, "code", "run", "--help").code != 0 {
 		t.Error("help")
+	}
+}
+
+// replay and verify (BL-370): the ids are sent as they are, another result is an answer, a changed record is not a success.
+func TestCodeReplayAndVerify(t *testing.T) {
+	const run, cas = "01a2a01f-f26d-7239-b9c4-ddfa983a85d2", "ge3dgmrtgq4tkmzrha2tomjxgi"
+	var asked []string
+	replay := map[string]any{"v": 1, "runId": run, "same": false, "status": "ok", "recordedStatus": "ok", "resultSha256": "aa", "recordedResultSha256": "bb", "calls": 2, "sameWorker": true, "durationMs": 5}
+	verify := map[string]any{"v": 1, "ok": true, "runs": 1, "openRuns": 0, "rows": 4, "headN": 4, "head": "cc", "problems": []any{}, "moreProblems": false, "warnings": []string{}}
+	b := &stubCode{record: func(caseID, runID string, allow bool) (any, error) {
+		asked = append(asked, fmt.Sprint(caseID, " ", runID, " ", allow))
+		switch {
+		case runID == "":
+			return verify, nil
+		case allow:
+			return nil, &clisrv.CodeRefusal{Code: "replay_divergence"}
+		}
+		return replay, nil
+	}}
+	o := newOwner(t, nil, withCode(b))
+	if d := data(t, o.run("code", "replay", run, "--json")); d["same"] != false {
+		t.Errorf("%v", d)
+	}
+	if r := o.run("code", "replay", run, "--case", cas); r.code != 0 || !strings.Contains(r.out, "aa") || !strings.Contains(r.out, "bb") {
+		t.Errorf("a different result: %+v", r)
+	}
+	if r := o.run("code", "replay", run, "--allow-identifiers", "--json"); r.code != clicore.ExitIncomplete || errCode(t, r) != "INCOMPLETE" {
+		t.Errorf("a divergence: %+v", r)
+	}
+	if r := o.run("code", "verify", "--case", cas); r.code != 0 || !strings.Contains(r.out, "cc") {
+		t.Errorf("unchanged: %+v", r)
+	}
+	verify["ok"], verify["problems"] = false, []any{map[string]any{"n": 2, "runId": run, "check": "call_row", "detail": "a call row was changed"}}
+	if r := o.run("code", "verify"); r.code != clicore.ExitIncomplete || !strings.Contains(r.out, "call_row") {
+		t.Errorf("changed: %+v", r)
+	}
+	want := []string{" " + run + " false", cas + " " + run + " false", " " + run + " true", cas + "  false", "  false"}
+	if !slices.Equal(asked, want) {
+		t.Errorf("asked %q, want %q", asked, want)
+	}
+	for _, args := range [][]string{{"code", "replay"}, {"code", "replay", "nope"}, {"code", "replay", run, "--case", "x"}, {"code", "verify", "--case", "x"}, {"code", "verify", "x"}} {
+		if r := o.run(args...); r.code != clicore.ExitUsage {
+			t.Errorf("%v: %+v", args, r)
+		}
+	}
+	if len(asked) != len(want) {
+		t.Error("a bad request reached the broker")
 	}
 }

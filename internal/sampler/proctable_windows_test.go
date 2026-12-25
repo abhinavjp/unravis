@@ -20,6 +20,40 @@ func newTestWinSource(t testing.TB) *winSource {
 // The system-wide read must say the same thing about this process as the
 // per-process queries it replaces.
 func TestProcessTableMatchesPerProcessQueries(t *testing.T) {
+	// The two reads are not at the same instant, and this process's own memory moves between them (a collection, a new heap
+	// arena). Real disagreement shows on every attempt.
+	for attempt := 1; attempt < 5 && !processTableAgrees(t); attempt++ {
+		time.Sleep(200 * time.Millisecond)
+	}
+	compareProcessTable(t)
+}
+
+// processTableAgrees says whether the two reads of this process give a working set and private bytes within tolerance.
+func processTableAgrees(t *testing.T) bool {
+	t.Helper()
+	w := newTestWinSource(t)
+	fast, err := w.table.appendTo(nil, time.Now().Add(-time.Hour))
+	if err != nil {
+		return false
+	}
+	slow, err := w.processesToolhelp(nil)
+	if err != nil {
+		return false
+	}
+	me := uint32(os.Getpid())
+	near := func(x, y uint64) bool { return max(x, y)-min(x, y) <= y/2 }
+	for _, a := range fast {
+		for _, b := range slow {
+			if a.PID == me && b.PID == me {
+				return near(a.WorkingSet, b.WorkingSet) && near(a.PrivateBytes, b.PrivateBytes)
+			}
+		}
+	}
+	return false
+}
+
+func compareProcessTable(t *testing.T) {
+	t.Helper()
 	w := newTestWinSource(t)
 	var fast []ProcSample
 	fast, err := w.table.appendTo(fast, time.Now().Add(-time.Hour)) // never reused

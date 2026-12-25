@@ -178,6 +178,12 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 		r.Locked = r.Locked || rep.Locked
 		r.Unsupported = r.Unsupported || rep.Unsupported
 		r.Limited = r.Limited || rep.Limited
+		for k, n := range rep.Kinds {
+			if r.Kinds == nil {
+				r.Kinds = map[string]int{}
+			}
+			r.Kinds[k] += n
+		}
 		if err != nil {
 			switch {
 			case ctx.Err() != nil:
@@ -264,13 +270,15 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 		if s.Truncated {
 			b.Truncated++
 		}
+		if blackbox.SQLExtraKind(s.Kind) || s.Kind == "factsdb" { // the reader's own list, so a new kind cannot be missing here
+			b.addExtras(s, ext)
+			continue
+		}
 		switch s.Kind {
 		case "health", "deadlocks":
 			if b.want[SQLHealthGroup] {
 				b.addEvents(s)
 			}
-		case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb":
-			b.addExtras(s, ext)
 		case "qhash":
 			if !b.want[SQLQhashGroup] {
 				continue

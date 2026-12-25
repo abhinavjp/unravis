@@ -373,3 +373,39 @@ func TestSQLBlockingAndDBOptionSeries(t *testing.T) {
 		}
 	}
 }
+
+// BL-1172: the Query Store lines reach the chart route (which the CLI series, MCP and Code mode read) only when asked for.
+func TestSQLQueryStoreSeriesOnlyWhenAskedFor(t *testing.T) {
+	state, zero, used, full := uint8(2), int64(0), int64(1), int64(1000)
+	samples := []blackbox.SQLSample{{T: at(1), Kind: "querystore", QueryStore: &bbsql.QueryStore{DatabaseID: 7, Outcome: bbsql.QueryStoreRead,
+		State: &state, ReadOnlyReason: &zero, UsedMB: &used, MaxMB: &full,
+		Plans: []bbsql.QueryStorePlan{{QHash: "0x0011223344556677", PlanID: 9, PlanCount: 2, Execs: 4, AvgUs: 1000, MaxUs: 5000, CPUAvgUs: 900, CPUMaxUs: 1000, LastExec: at(0).Unix()}}}}}
+	const key = "sqlDmv.queryStore.db7_p9_0x0011223344556677.maxMs"
+	if l := lineOf(extraSeries(samples, nil), key); l != nil {
+		t.Errorf("the plain answer drew %s", key)
+	}
+	l := lineOf(extraSeries(samples, map[string]bool{"queryStore": true}), key)
+	if l == nil || len(l.Points) != 1 || l.Points[0][1] != 5 {
+		t.Errorf("%s = %+v, want one point of 5", key, l)
+	}
+}
+
+// Readings of Query Store overlap, so a plan is ranked by its longest run, not by how many readings saw it.
+func TestSQLQueryStoreKeepsTheSlowestPlanHoweverOftenOthersWereRead(t *testing.T) {
+	state, zero, used, full := uint8(2), int64(0), int64(1), int64(1000)
+	plan := func(id int64, maxUs int64) bbsql.QueryStorePlan {
+		return bbsql.QueryStorePlan{QHash: "0x0011223344556677", PlanID: id, PlanCount: 1, Execs: 1, AvgUs: maxUs, MaxUs: maxUs, CPUAvgUs: 1, CPUMaxUs: 1}
+	}
+	var samples []blackbox.SQLSample
+	for i := 1; i <= 10; i++ {
+		plans := []bbsql.QueryStorePlan{plan(1, 6000000), plan(2, 6000000), plan(3, 6000000), plan(4, 6000000)}
+		if i == 10 {
+			plans = append(plans, plan(5, 30000000))
+		}
+		samples = append(samples, blackbox.SQLSample{T: at(i), Kind: "querystore", QueryStore: &bbsql.QueryStore{DatabaseID: 7, Outcome: bbsql.QueryStoreRead,
+			State: &state, ReadOnlyReason: &zero, UsedMB: &used, MaxMB: &full, Plans: plans}})
+	}
+	if lineOf(extraSeries(samples, map[string]bool{"queryStore": true}), "sqlDmv.queryStore.db7_p5_0x0011223344556677.maxMs") == nil {
+		t.Error("the slowest plan, read once, was left out")
+	}
+}

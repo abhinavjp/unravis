@@ -60,9 +60,17 @@ func SQLHourOfName(name string) (time.Time, bool) {
 	return h.UTC(), true
 }
 
-// ValidSQLFileName says whether name is one of the SQL sample files, for downloads.
+// ValidSQLFileName says whether name is one of the SQL sample files, for downloads: the numbers, or the states of the checks
+// (SQLStateFileNameFor). The kept query text (bb-sqlq-...) is neither.
 func ValidSQLFileName(name string) bool {
-	_, ok := SQLHourOfName(name)
+	if _, ok := SQLHourOfName(name); ok {
+		return true
+	}
+	rest, ok := strings.CutPrefix(name, bbsql.StateSamplePrefix)
+	if !ok {
+		return false
+	}
+	_, ok = SQLHourOfName(bbsql.SamplePrefix + rest)
 	return ok
 }
 
@@ -122,9 +130,19 @@ type SQLSample struct {
 	Perf      []bbsql.PerfCounter
 	// Facts, FactsDB and FactsCfg are the daily facts of the instance. They are read so a recording that holds them is not called damaged;
 	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg have none.
-	Facts    *bbsql.Facts
-	FactsDB  []bbsql.FactsDB
-	FactsCfg []bbsql.FactsCfg
+	Facts *bbsql.Facts
+	// The processor split, database upkeep and Agent jobs (BL-793, BL-795). An empty Suspect, JobFails or JobsRunning list is a
+	// reading ("none"); a sample of another kind has nil.
+	CPU         *bbsql.CPUSplit
+	Backups     []bbsql.Backup
+	CheckDB     []bbsql.CheckDB
+	Suspect     []bbsql.SuspectPages
+	JobFails    []bbsql.JobFailure
+	JobsRunning []bbsql.JobRunning
+	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
+	QueryStore *bbsql.QueryStore
+	FactsDB    []bbsql.FactsDB
+	FactsCfg   []bbsql.FactsCfg
 }
 
 // SQLReadReport is what one SQL read could and could not read.
@@ -148,6 +166,11 @@ type SQLReadReport struct {
 	Unsupported bool
 	// Limited: a byte, line or hour limit stopped the read; the answer is incomplete.
 	Limited bool
+	// BytesRead is how many bytes of the SQL files this read took (the figure a caller's read budget counts).
+	BytesRead int64
+	// Kinds counts the good lines of the window per kind, the held-back extras included, so a door can say a kind was
+	// recorded without keeping its samples (BL-1173). Nil when none.
+	Kinds map[string]int
 }
 
 // ReadSQLSamples reads the SQL samples taken from `from` up to (not including) `to`, in
@@ -162,7 +185,13 @@ func ReadSQLSamples(ctx context.Context, src Source, from, to time.Time) ([]SQLS
 // SQLExtraKindsOf). Every line of an extras kind is still read and checked, and a damaged one is still counted, but a sample of a kind that
 // was not asked for is dropped on the spot, so a window of busy counters is never held in memory for nobody. The plain call asks for none.
 func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extras map[string]bool) ([]SQLSample, SQLReadReport, error) {
+	return ReadSQLSamplesLimited(ctx, src, from, to, extras, maxSQLReadBytes)
+}
+
+// ReadSQLSamplesLimited is ReadSQLSamplesFor with a lower byte limit (never above the reader's own 64 MiB). A read the lower limit stops is Limited.
+func ReadSQLSamplesLimited(ctx context.Context, src Source, from, to time.Time, extras map[string]bool, maxBytes int64) ([]SQLSample, SQLReadReport, error) {
 	var rep SQLReadReport
+	maxBytes = min(maxBytes, maxSQLReadBytes)
 	ss, ok := src.(SQLSource)
 	if !ok {
 		rep.Unsupported = true
@@ -186,7 +215,7 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 		hours = hours[len(hours)-maxSQLReadHours:]
 	}
 	var out []SQLSample
-	bytesLeft, linesLeft := int64(maxSQLReadBytes), maxSQLReadLines
+	bytesLeft, linesLeft := maxBytes, maxSQLReadLines
 	// Newest hour first: when a byte or line limit stops the read, the part that is missing is the START of the range
 	// (the note says so), never the most recent hours. The result is sorted back into time order below.
 	for i := len(hours) - 1; i >= 0; i-- {
@@ -217,6 +246,12 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 		rep.Lines += st.lines
 		rep.Corrupt += st.corrupt
 		rep.NotServed += st.notServed
+		for k, n := range st.kinds {
+			if rep.Kinds == nil {
+				rep.Kinds = map[string]int{}
+			}
+			rep.Kinds[k] += n
+		}
 		if st.torn {
 			rep.Torn++
 		}
@@ -231,12 +266,14 @@ func ReadSQLSamplesFor(ctx context.Context, src Source, from, to time.Time, extr
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].T.Before(out[j].T) })
 	rep.Samples = len(out)
+	rep.BytesRead = maxBytes - bytesLeft
 	return out, rep, nil
 }
 
 type sqlFileStatus struct {
 	lines, corrupt       int
 	notServed            int
+	kinds                map[string]int
 	torn, newer, limited bool
 	err                  bool
 }
@@ -279,8 +316,14 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 				s, res := decodeSQLLine(line)
 				switch res {
 				case sqlLineOK:
-					if !s.T.Before(from) && s.T.Before(to) && (!sqlHeldBack(s.Kind) || extras[s.Kind]) {
-						out = append(out, s)
+					if !s.T.Before(from) && s.T.Before(to) {
+						if st.kinds == nil {
+							st.kinds = map[string]int{}
+						}
+						st.kinds[s.Kind]++
+						if !sqlHeldBack(s.Kind) || extras[s.Kind] {
+							out = append(out, s)
+						}
 					}
 				case sqlLineNewer:
 					st.newer = true
@@ -511,6 +554,31 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 		return decodeArrayKind(rows, limit, &s.FactsDB, bbsql.ValidFactsDB)
 	},
 	"factscfg": func(rows []byte, limit int, s *SQLSample) bool { return decodeArrayKind(rows, limit, &s.FactsCfg, nil) },
+	"cpusplit": func(rows []byte, _ int, s *SQLSample) bool { return decodeObjectRow(rows, &s.CPU, bbsql.ValidCPUSplit) },
+	"backups": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.Backups, bbsql.ValidBackup)
+	},
+	"checkdb": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayRows(rows, limit, &s.CheckDB, bbsql.ValidCheckDB)
+	},
+	"suspect": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Suspect, bbsql.ValidSuspect)
+	},
+	"jobfails": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.JobFails, bbsql.ValidJobFailure)
+	},
+	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)
+	},
+	"querystore": func(rows []byte, _ int, s *SQLSample) bool {
+		var in struct {
+			Plans json.RawMessage `json:"qsPlans"`
+		}
+		if json.Unmarshal(rows, &in) != nil || (in.Plans != nil && !hasExactKeys[bbsql.QueryStorePlan](in.Plans, true)) {
+			return false
+		}
+		return decodeObjectKind(rows, &s.QueryStore, bbsql.ValidQueryStore)
+	},
 }
 
 // decodeObjectKind is decodeObjectRow for a kind whose object must carry exactly the keys of its struct: every key spelled exactly, none

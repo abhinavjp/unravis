@@ -94,7 +94,9 @@ test('SRC-04a: the Refresh button is there without pressing + MongoDB first', as
 test('SRC-07: an empty save is refused in words, Windows Authentication hides the login fields, and a comma port is split', async ({ page }) => {
   const { block, server, user, pass, auth } = await openSqlForm(page);
   const rows = block.getByRole('list', { name: 'Saved connections' }).getByRole('listitem');
-  await page.getByRole('button', { name: 'Save connection' }).click();
+  const save = page.locator('[data-sqlform-save]');
+  await expect(save).toHaveText('Save connection');
+  await save.click();
   await expect(page.locator('body')).toContainText('Type the server name first.');
   await expect(rows).toHaveCount(2);
   await server.fill('db-bad.example.invalid');
@@ -121,7 +123,8 @@ test('SRC-07a: Test with no password on a new form says to type the password or 
   const { server, user } = await openSqlForm(page);
   await server.fill('db-bad.example.invalid');
   await user.fill('someone');
-  await page.getByRole('button', { name: 'Test', exact: true }).click();
+  await expect(page.locator('[data-sqlform-test]')).toHaveText('Test');
+  await page.locator('[data-sqlform-test]').click();
   await expect(page.locator('body')).toContainText('Type the password first, or choose Windows Authentication.');
 });
 

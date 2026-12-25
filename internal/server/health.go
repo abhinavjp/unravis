@@ -62,6 +62,10 @@ const (
 // A variable so tests can fake it.
 var sqlThisPC = bbsql.ThisPCServer
 
+// trustNotThisPCWayOut follows the refusal of the skip for another computer. The request had the skip on, so asking to turn it off is true;
+// the way out is the certificate itself (HOTFIX-TRUST, BL-1208).
+const trustNotThisPCWayOut = ` Turn off "Trust server certificate" for this server and install its certificate (or the authority that issued it) on this PC instead.`
+
 // resolveSQL turns the request into a login. A saved login supplies everything the browser never holds (the stored password).
 func (h *handler) resolveSQL(w http.ResponseWriter, req sqlRequest) (dbhealth.SQLTarget, string, bool) {
 	in := req.Input
@@ -99,7 +103,7 @@ func (h *handler) resolveSQL(w http.ResponseWriter, req sqlRequest) (dbhealth.SQ
 		writeJSON(w, http.StatusBadRequest, struct {
 			Error string `json:"error"`
 			Code  string `json:"code"`
-		}{Error: bbsql.TrustNotThisPCText, Code: bbsql.CodeTrustNotThisPC}, 4096)
+		}{Error: bbsql.TrustNotThisPCText + trustNotThisPCWayOut, Code: bbsql.CodeTrustNotThisPC}, 4096)
 		return dbhealth.SQLTarget{}, "", false
 	}
 	if in.Auth != "sql" {

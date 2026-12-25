@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -389,17 +390,25 @@ func TestPromoteWhenHealthy_WritesAfterDelayWhenRunning(t *testing.T) {
 	s := StartSettings{Config: want}
 
 	reported := make(chan string, 1)
-	stop := s.PromoteWhenHealthy(cfgPath, 30*time.Millisecond, func() bool { return true }, func(msg string) {
+	lkgPath := cfgPath + LastKnownGoodSuffix
+	const after = 30 * time.Millisecond
+	began := time.Now()
+	// The health question comes right before the write, so the order is checked there and not against a clock a busy PC can outrun.
+	early := make(chan string, 1)
+	stop := s.PromoteWhenHealthy(cfgPath, after, func() bool {
+		if _, err := os.Stat(lkgPath); time.Since(began) < after || !errors.Is(err, os.ErrNotExist) {
+			select {
+			case early <- fmt.Sprintf("asked after %s, last known good file: %v", time.Since(began), err):
+			default:
+			}
+		}
+		return true
+	}, func(msg string) {
 		reported <- msg
 	})
 	defer stop()
 
-	lkgPath := cfgPath + LastKnownGoodSuffix
-	if _, err := os.Stat(lkgPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("lkg written before delay elapsed: %v", err)
-	}
-
-	deadline := time.Now().Add(180 * time.Millisecond)
+	deadline := time.Now().Add(20 * time.Second)
 	var loaded Config
 	var err error
 	for time.Now().Before(deadline) {
@@ -412,10 +421,15 @@ func TestPromoteWhenHealthy_WritesAfterDelayWhenRunning(t *testing.T) {
 	if err != nil {
 		t.Fatalf("lkg was not written after delay: %v", err)
 	}
+	if waited := time.Since(began); waited < after {
+		t.Fatalf("written after %s, before the %s delay", waited, after)
+	}
 	if loaded.Name != want.Name || loaded.Port != want.Port {
 		t.Fatalf("loaded %+v, want %+v", loaded, want)
 	}
 	select {
+	case msg := <-early:
+		t.Fatalf("written or asked before the delay elapsed: %s", msg)
 	case msg := <-reported:
 		t.Fatalf("unexpected report: %s", msg)
 	default:
@@ -690,6 +704,7 @@ func withPublicConfigDir(t *testing.T, dir string) {
 	prev := PublicConfigDir
 	PublicConfigDir = func() string { return dir }
 	t.Cleanup(func() { PublicConfigDir = prev })
+	trustPublicFolderForTest(t)
 }
 
 func writeDegradedManifest(t *testing.T, dir, name string, updated time.Time, interval int) {
@@ -1068,5 +1083,48 @@ func TestPromoteWhenHealthy_SkipsDefaultsFallback(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if _, err := os.Stat(cfgPath + LastKnownGoodSuffix); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lkg should not be written on defaults start: %v", err)
+	}
+}
+
+// BL-1104: every realistic way a settings file gets damaged (power loss, editor, sync tool) must start the recorder on the last good copy.
+func TestLoadStartSettings_DamagedShapesUseLKG(t *testing.T) {
+	good := `{"name":"x","port":7789}`
+	shapes := map[string][]byte{
+		"empty":        {},
+		"truncated":    []byte(good[:len(good)/2]),
+		"nul-bytes":    bytes.Repeat([]byte{0}, 64),
+		"utf16-bom":    {0xff, 0xfe, '{', 0, '}', 0},
+		"binary":       {0x89, 'P', 'N', 'G', 0x0d, 0x0a},
+		"json-array":   []byte("[]"),
+		"json-null":    []byte("null"),
+		"wrong-types":  []byte(`{"name":5,"port":"x"}`),
+		"bad-port":     []byte(`{"name":"x","port":99999999}`),
+		"trailing-bin": append([]byte(good), 0, 0, 0),
+	}
+	for label, raw := range shapes {
+		t.Run(label, func(t *testing.T) {
+			startRetryPause = 0
+			t.Cleanup(func() { startRetryPause = 200 * time.Millisecond })
+			cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+			if err := os.WriteFile(cfgPath, raw, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			lkg := testFallbackConfig(t, "from-lkg", 7790)
+			writeTestConfigFile(t, cfgPath+LastKnownGoodSuffix, lkg)
+			s, err := LoadStartSettings(cfgPath)
+			if err != nil {
+				t.Fatalf("service must start on the last good copy: %v", err)
+			}
+			if s.FellBackTo != "lkg" || s.LoadErr == nil || s.Config.Name != "from-lkg" || s.Config.Bind != DefaultBind {
+				t.Fatalf("got fellBackTo=%q loadErr=%v name=%q bind=%q", s.FellBackTo, s.LoadErr, s.Config.Name, s.Config.Bind)
+			}
+			if SettingsFallbackDetail(s.FellBackTo) == "" {
+				t.Fatal("no marker sentence for the fallback")
+			}
+			after, _ := os.ReadFile(cfgPath) //nolint:gosec // test temp file
+			if !bytes.Equal(after, raw) {
+				t.Fatal("the damaged file must be left as found")
+			}
+		})
 	}
 }

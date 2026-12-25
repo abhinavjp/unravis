@@ -1,0 +1,6 @@
+"name":"Read","input":{}
+"name":"Bash","input":{"command":"sleep 30","description":"Sleep for 30 seconds"}
+"name":"PowerShell","input":{"command":"Start-Sleep -Seconds 30","description":"Sleep for 30 seconds"}
+"name":"Bash","input":{"command":"sleep 30","description":"Sleep for 30 seconds in background","timeout":35000,"run_in_background":true}
+"name":"Edit","input":{"replace_all":false,"old_string":"- The worker must recieve the same session when it is resumed.","new_string":"- The worker must receive the same session when it is resumed."}
+"name":"Read","input":{}

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/correlate"
 )
 
 // R-08: the host lane's feeder hands over the busiest core, the pools' recycle totals and the event counts by provider and
@@ -25,7 +26,7 @@ func TestR08_HostSamplesCarryEventsCoreAndRecycles(t *testing.T) {
 			Events: &blackbox.EventsGroup{Events: []blackbox.EventEntry{ev(blackbox.EventProviderUnlisted, 129)}}},
 		{T: t0.Add(30 * time.Second), CPU: &cpu},
 	}
-	out := hostSamples(in)
+	out := correlate.HostSamples(in)
 	if len(out) != 2 {
 		t.Fatalf("%d samples, want 2 (the skipped round leaves its hole)", len(out))
 	}
@@ -48,7 +49,7 @@ func TestR08_EventsSurviveWhenEveryRoundIsHostSkipped(t *testing.T) {
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	ev := blackbox.EventEntry{Channel: 1, Provider: blackbox.EventProviderCode("storvsc"), EventID: 129, Level: 3, Count: 1, T: t0}
 	in := []blackbox.Sample{{T: t0, Missing: []string{blackbox.MissingHostSlow}, Events: &blackbox.EventsGroup{Events: []blackbox.EventEntry{ev}}}}
-	out := hostSamples(in)
+	out := correlate.HostSamples(in)
 	if len(out) != 1 || !out[0].T.IsZero() || out[0].CPU != nil || len(out[0].Events) != 1 || !out[0].Events[0].T.Equal(t0) {
 		t.Fatalf("samples %+v", out)
 	}

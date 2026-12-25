@@ -89,7 +89,7 @@ func cmdQueueList(args []string, stdout, stderr io.Writer, environ []string) int
 	fs.SetOutput(stderr)
 	dirOf := queueDirFlag(fs, false)
 	filter := fs.String("state", "active", "which requests: "+strings.Join(queueStates, ", "))
-	asJSON := fs.Bool("json", false, "print the list as one JSON object (see queueListJSON)")
+	asJSON := fs.Bool("json", false, "print the list as one JSON object; paused is true only for the PAUSE file (status --json also counts a running release), and claimedAt and finishedAt read 0001-01-01T00:00:00Z until they happen")
 	if pos, err := parseInterspersed(fs, args); err != nil || len(pos) != 0 {
 		if err == nil {
 			_, _ = fmt.Fprintln(stderr, "queue list: takes no arguments")
@@ -171,7 +171,9 @@ func cmdQueueTop(args []string, stdout, stderr io.Writer, environ []string) int 
 		usage(stderr)
 		return exitUsage
 	}
-	env, err := cliEnv(dirOf(environ), "", environ)
+	dir := dirOf(environ)
+	noteMissingDir("queue top", dir, stderr)
+	env, err := cliEnv(dir, "", environ)
 	if err != nil {
 		_, _ = fmt.Fprintln(stderr, "queue top:", err)
 		return exitUsage
@@ -206,6 +208,7 @@ func cmdQueuePause(pause bool, args []string, stdout, stderr io.Writer, environ 
 		return exitUsage
 	}
 	dir := dirOf(environ)
+	noteMissingDir("queue "+name, dir, stderr)
 	env, err := cliEnv(dir, "", environ)
 	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "queue %s: %v\n", name, err)
@@ -221,8 +224,12 @@ func cmdQueuePause(pause bool, args []string, stdout, stderr io.Writer, environ 
 		return finishAction("queue "+name, res, code, stderr)
 	}
 	_, _ = fmt.Fprintln(stdout, res.Message)
-	if _, err := os.Stat(dir); err != nil && !pause {
-		_, _ = fmt.Fprintf(stderr, "queue resume: note: the folder %s does not exist (check --state-dir)\n", dir)
-	}
 	return finishAction("queue "+name, res, code, stderr)
+}
+
+// noteMissingDir warns, before a queue command that may create it, that the named state folder is not there (a mistyped --state-dir).
+func noteMissingDir(cmd, dir string, stderr io.Writer) {
+	if _, err := os.Stat(dir); errors.Is(err, iofs.ErrNotExist) {
+		_, _ = fmt.Fprintf(stderr, "%s: note: the folder %s does not exist (check --state-dir)\n", cmd, dir)
+	}
 }

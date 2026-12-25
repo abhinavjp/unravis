@@ -169,3 +169,5 @@ What the author does with the reply:
 - Compare each `clicks:` line with the journey's Expected clicks. A working different path: update the journeys file. A `not reached` journey: the feature is not done. Reopen the BACKLOG item (or name the REACH-N item that already tracks it, `docs/ui/BACKEND-ONLY.md`), and do not write it in What's new.
 - Save the reply unchanged as `docs/prototypes/reviews/real-build-<rc>.md`.
 - Re-review only the journeys that failed, after the fix, on the next rc.
+
+Write your findings to the review file named in the task (`evidence/review-round-N-*.md`) with the header spec-check requires: `Reviewer:`, `Date:`, `Findings: <n>`, `Status: all fixed|open items`, `html-sha256:`, then one `- [ ]` line per finding (author ticks to `[x]` when fixed).

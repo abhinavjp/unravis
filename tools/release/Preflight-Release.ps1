@@ -16,6 +16,10 @@ param(
     [string]$NoUserVisibleChange = '',
     [switch]$Json,
     [string]$Root = '',
+    # The tree being judged when it is not the checkout this script runs from (a frozen release candidate judged by the factory runtime's current tooling).
+    # Only the checks that READ that tree's files use it (drift, markers in sources); every checker stays this checkout's own. Do not pass -Root for this: it would
+    # switch the checkers to the frozen tree's copies, and the runtime is a sparse checkout that has no web, cmd or internal folders.
+    [string]$JudgedRoot = '',
     [hashtable]$CheckOverrides = $null,
     [int]$TimeoutSeconds = 120,
     [string]$LockId = ''
@@ -42,6 +46,11 @@ function Invoke-ExternalWithTimeout {
         [int]$TimeoutSec = 120
     )
     $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds $TimeoutSec
+    # The node checks only read. One of them running out of time says the machine is busy, not that the release is wrong (rc.100, 23 Dec 2026: the completeness check needs
+    # 36 to 69 s on a quiet machine), so it gets one longer try. An answer, good or bad, is never asked for again.
+    if ($r.TimedOut -and $FilePath -eq 'node') {
+        $r = Invoke-BoundedProcess -Step 'preflight' -FilePath $FilePath -Arguments $Arguments -WorkingDirectory $WorkingDirectory -TimeoutSeconds ($TimeoutSec * 3)
+    }
     if ($r.TimedOut) {
         return [pscustomobject]@{ ExitCode = 124; StdOut = ''; StdErr = "timed out after $TimeoutSec s on a busy machine; rerun: $FilePath $($Arguments -join ' ')"; TimedOut = $true }
     }
@@ -253,12 +262,12 @@ function Test-PreflightLock {
 }
 
 function Test-PreflightDrift {
-    param([string]$RepoRoot, [int]$TimeoutSec)
+    param([string]$RepoRoot, [int]$TimeoutSec, [string]$JudgedRoot = '')
     $script = Join-Path $RepoRoot 'tools/release/drift-gate.mjs'
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
         return New-GateResult 'Drift gate' 'FAIL' 'tools/release/drift-gate.mjs not found' 'Restore tools/release/drift-gate.mjs'
     }
-    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($script) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments (@($script) + @(if ($JudgedRoot) { $JudgedRoot })) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
     if ($r.ExitCode -eq 0) {
         return New-GateResult 'Drift gate' 'OK' 'no open drift strikes' ''
     }
@@ -312,7 +321,7 @@ function Test-PreflightRequirementsChain {
 }
 
 function Test-PreflightMarkersInSources {
-    param([string]$RepoRoot, [string]$TargetVersion, [string]$ScopeFile, [int]$TimeoutSec)
+    param([string]$RepoRoot, [string]$TargetVersion, [string]$ScopeFile, [int]$TimeoutSec, [string]$JudgedRoot = '')
     if ($TargetVersion -notmatch 'rc\.(\d+)$') {
         return New-GateResult 'Markers in sources' 'INFO' "stable version ($TargetVersion); source markers skipped" ''
     }
@@ -321,7 +330,7 @@ function Test-PreflightMarkersInSources {
     if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
         return New-GateResult 'Markers in sources' 'FAIL' 'tools/requirements/markers-sources.mjs missing' 'Restore tools/requirements/markers-sources.mjs'
     }
-    $args = @($script, '--rc', $rcN, '--root', $RepoRoot, '--json')
+    $args = @($script, '--rc', $rcN, '--root', $(if ($JudgedRoot) { $JudgedRoot } else { $RepoRoot }), '--json')
     if ($ScopeFile -and (Test-Path -LiteralPath $ScopeFile -PathType Leaf)) {
         $args += @('--scope', $ScopeFile)
     }
@@ -422,6 +431,18 @@ function Test-PreflightCachedTreeGate {
         } catch {}
     }
     return New-GateResult $GateName 'INFO' $WillRunDetail $ManualCmd
+}
+
+# BL-1171: the release check judges the whole tree of Blackbox collection expectations (the fast gate judges only the change).
+function Test-PreflightBlackboxExpectations {
+    param([string]$RepoRoot, [string]$Sha, [int]$TimeoutSec)
+    $script = Join-Path $RepoRoot 'tools/ci/check-blackbox-expectations.mjs'
+    if (-not (Test-Path -LiteralPath $script -PathType Leaf)) { return New-GateResult 'Blackbox expectations' 'FAIL' 'tools/ci/check-blackbox-expectations.mjs not found' 'Restore tools/ci/check-blackbox-expectations.mjs' }
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($script, '--full', '--ref', $Sha) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    if ($r.ExitCode -eq 0) { return New-GateResult 'Blackbox expectations' 'OK' 'every expected collection cell is implemented or a known gap' '' }
+    $msg = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+    if ($msg.Length -gt 600) { $msg = $msg.Substring(0, 600) + '...' }
+    return New-GateResult 'Blackbox expectations' 'FAIL' $msg "node tools/ci/check-blackbox-expectations.mjs --full --ref $Sha"
 }
 
 # The completeness rules that need no test run (backlog ids in the release notes, partly merged groups, ticked items without proof):
@@ -541,17 +562,22 @@ function Test-PreflightWhatsNew {
 }
 
 function Test-PreflightOwnerWords {
-    param([string]$RepoRoot, [string]$Sha, [string]$BaseRef, [string]$TargetVersion, [string]$BacklogFile, [int]$TimeoutSec)
+    param([string]$RepoRoot, [string]$Sha, [string]$BaseRef, [string]$TargetVersion, [string]$BacklogFile, [int]$TimeoutSec, [string]$RepoName)
     $problems = @()
 
     # S6: prototype/contract edits require cmsg_... / Owner-Cite
     $editScript = Join-Path $RepoRoot 'tools/requirements/check-approved-edits.mjs'
-    if ((Test-Path -LiteralPath $editScript -PathType Leaf) -and $BaseRef) {
-        $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
-        if ($r.ExitCode -ne 0) {
-            $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
-            if ($out) { $problems += $out }
-        }
+    # Not checked is not passed: with nothing to compare with, or no script, this gate used to say OK.
+    if (-not (Test-Path -LiteralPath $editScript -PathType Leaf)) {
+        return New-GateResult 'Owner words' 'FAIL' 'tools/requirements/check-approved-edits.mjs is missing, so nothing was checked' 'Restore the script and run again'
+    }
+    if (-not $BaseRef) {
+        return New-GateResult 'Owner words' 'FAIL' 'no earlier release tag was found to compare with, so nothing was checked' 'git fetch --tags origin, then run again'
+    }
+    $r = Invoke-ExternalWithTimeout -FilePath 'node' -Arguments @($editScript, '--base', $BaseRef, '--head', $Sha, '--repo', $RepoName) -WorkingDirectory $RepoRoot -TimeoutSec $TimeoutSec
+    if ($r.ExitCode -ne 0) {
+        $out = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+        $problems += $(if ($out) { $out } else { "check-approved-edits exited $($r.ExitCode) with no output" })
     }
 
     # Who may move an item between rcs is decided in ONE place, the "Release scope" gate
@@ -624,6 +650,7 @@ if (-not (Test-Path -LiteralPath $libPath -PathType Leaf)) {
 $null = Use-PinnedNode $DistNodeVersion
 
 $repoRoot = if ($Root) { (Resolve-Path -LiteralPath $Root).Path } else { (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path }
+$judgedRoot = if ($JudgedRoot) { (Resolve-Path -LiteralPath $JudgedRoot).Path } else { '' }
 $gitCmd = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $gitCmd) {
     [Console]::Error.WriteLine('Preflight could not run: git is not on PATH.')
@@ -712,19 +739,20 @@ try {
     $results = @(
         (Invoke-PreflightGate 'Tools present' { Test-PreflightTools $repoRoot $sha $DistNodeVersion $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Release lock free' { Test-PreflightLock $Repo $targetVersion $TimeoutSeconds -LockId $LockId } $CheckOverrides),
-        (Invoke-PreflightGate 'Drift gate' { Test-PreflightDrift $repoRoot $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Drift gate' { Test-PreflightDrift $repoRoot $TimeoutSeconds $judgedRoot } $CheckOverrides),
         (Invoke-PreflightGate 'Release scope' { Test-PreflightReleaseScope $repoRoot $targetVersion $backlogFile $baseBacklogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Requirements chain' { Test-PreflightRequirementsChain $repoRoot $targetVersion $sha $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
-        (Invoke-PreflightGate 'Markers in sources' { Test-PreflightMarkersInSources $repoRoot $targetVersion $scopeFile $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Markers in sources' { Test-PreflightMarkersInSources $repoRoot $targetVersion $scopeFile $TimeoutSeconds $judgedRoot } $CheckOverrides),
         (Invoke-PreflightGate 'Untagged commitments' { Test-PreflightUntaggedCommitments $repoRoot $targetVersion $scopeFile $backlogFile $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Feature groups' { Test-PreflightFeatureGroups $repoRoot $sha $backlogFile $allowFile $notesFile $newestTag $fragmentFiles $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness static' { Test-PreflightCompletenessStatic $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Blackbox expectations' { Test-PreflightBlackboxExpectations $repoRoot $sha $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate 'Completeness' { Test-PreflightCachedTreeGate $repoRoot 'completeness-release' 'Completeness' 'will run, about 30 minutes, on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check.mjs --mode release --run-tests' } $CheckOverrides),
         (Invoke-PreflightGate 'Click matrix' { Test-PreflightCachedTreeGate $repoRoot 'click-matrix' 'Click matrix' 'will run on promote (unless cached in unravis-completeness-pass.json)' 'node tools/completeness/check-click-matrix.mjs' } $CheckOverrides),
         (Invoke-PreflightGate 'Blackbox reliability' { Test-PreflightReliability $repoRoot $sha $refBranch $Repo } $CheckOverrides),
         (Invoke-PreflightGate 'Fidelity attestation' { Test-PreflightFidelity $repoRoot $sha $baseRef $Repo $TimeoutSeconds } $CheckOverrides),
         (Invoke-PreflightGate "What's new" { Test-PreflightWhatsNew $waitingNotes ($notesText ?? '') $releaseTags $NoUserVisibleChange } $CheckOverrides),
-        (Invoke-PreflightGate 'Owner words' { Test-PreflightOwnerWords $repoRoot $sha $baseRef $targetVersion $backlogFile $TimeoutSeconds } $CheckOverrides),
+        (Invoke-PreflightGate 'Owner words' { Test-PreflightOwnerWords $repoRoot $sha $baseRef $targetVersion $backlogFile $TimeoutSeconds $Repo } $CheckOverrides),
         (Invoke-PreflightGate 'Passphrase logging' { Test-PreflightPassphraseLogging } $CheckOverrides)
     )
 

@@ -146,6 +146,12 @@ How sure the engine is shows as one word: None, Low, Medium or High. None means 
 
 The step also lists the sources used, the sources missing, the suspects that could not be tested, and one check that would overturn the answer.
 
+## The Operation table
+
+Open **Where is it?** after a comparison, open the list of all API groups, and press **Operation** in its table view. The Operation table has one row per operation and request type. Its columns are Events, Δ traffic, Δ P95, Δ 4xx, Δ 5xx and Δ completion: each change is against the reference period. Press a column heading to sort by it (press again to turn the order round); hover over a heading to read what the column means.
+
+Each heading's tooltip also names the same list outside the window: from a command line, `unravis audit operations --result-id ID --sort p95` (or `events`, `traffic`, `client`, `server`, `completion`), where ID is what `unravis audit compare` prints; for an AI client, the tool `audit_get_operations` with the same sort.
+
 ## The screens
 
 Open a case and choose **Open guided analysis**. The page has a left rail with Steps 0 to 10, a tab row (Steps, Checklist, After the fix, Nearby activity, Export) and one **Run the steps** button. The windows are typed in UTC. A run only reads: it cannot change a case or a source.

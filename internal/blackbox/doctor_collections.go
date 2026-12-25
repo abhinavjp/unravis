@@ -153,7 +153,7 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 		}
 		return class, "Recorded, but at least one IIS log folder could not be read or has no time-taken column, so figures are missing.",
 			[]string{"In IIS Manager, open Logging for the site, keep one log file per day, and select the time-taken field.",
-				"Give the recorder's service account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
+				"Give the SYSTEM account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
 	case CollectionUnreadable:
 		return class, "Whether this is recorded could not be checked: the settings could not be read.",
 			[]string{"Run this command from an elevated (Run as administrator) prompt: unravis-blackbox doctor"}, state.StateStaleOrFailed, true

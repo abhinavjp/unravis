@@ -94,7 +94,7 @@ func iisRecording(t *testing.T) iisSource {
 		if i == 10 {
 			w2.Flags = []string{blackbox.IISLogFlagReset, blackbox.IISLogFlagRollover, blackbox.IISLogFlagNoTime, blackbox.IISLogFlagUnverified, blackbox.IISLogFlagBehind, blackbox.IISLogFlagUnreadable}
 		}
-		g := &blackbox.IISLogGroup{CoverSec: 30, Omitted: 3, Sites: []blackbox.IISLogSite{iisFullRow(1, "Default Web Site"), w2, iisFullRow(12, "")}}
+		g := &blackbox.IISLogGroup{CoverSec: 30, Omitted: 3, LeftOut: &blackbox.IISLogLeftOut{NotDaily: 2, Off: 1}, Sites: []blackbox.IISLogSite{iisFullRow(1, "Default Web Site"), w2, iisFullRow(12, "")}}
 		if i >= iisSamples-20 {
 			g.Sites = append(g.Sites, iisFullRow(5, ""))
 		}

@@ -13,6 +13,7 @@ import (
 	"api-audit-explorer/internal/history"
 	"api-audit-explorer/internal/keeper"
 	"api-audit-explorer/internal/mcp"
+	"api-audit-explorer/internal/mongoversion"
 	"api-audit-explorer/internal/redisconn"
 	"api-audit-explorer/internal/sealedfile"
 	"api-audit-explorer/internal/server"
@@ -117,6 +118,28 @@ func openSourceLinks(getenv func(string) string) *sourcelinks.Store {
 		return nil
 	}
 	return links
+}
+
+// openMongoVersions opens the sealed file that remembers which MongoDB generation and driver path each audit server was read with
+// (BL-1027, BL-1028), next to the source links. If it cannot be opened the app still runs; versions are then not remembered, sources
+// open as before and no change is offered.
+func openMongoVersions(getenv func(string) string) *mongoversion.Book {
+	dir, err := mcp.SessionDir(getenv)
+	if err != nil {
+		log.Printf("MongoDB versions will not be remembered: %v", err)
+		return nil
+	}
+	protector, err := sealedfile.CurrentUser()
+	if err != nil {
+		log.Printf("MongoDB versions will not be remembered: encrypted storage is unavailable")
+		return nil
+	}
+	book, err := mongoversion.Open(filepath.Join(dir, "mongoversions.dat"), protector)
+	if err != nil {
+		log.Printf("MongoDB versions will not be remembered: %v", err)
+		return nil
+	}
+	return book
 }
 
 // wireSaved attaches the saved SQL, MongoDB and Redis connections. Per user, they are the sealed per-user files as before. Shared, every saved

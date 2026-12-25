@@ -46,14 +46,15 @@ type readSpec struct {
 }
 
 const (
-	resultIDUsage = "the result id that 'audit compare' printed"
-	apiKeyUsage   = "the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)"
+	resultIDUsage  = "the result id that 'audit compare' printed"
+	apiKeyUsage    = "the exact group key from 'audit compare' or 'audit groups' (never rebuild it from names)"
+	zoneLocalUsage = "IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)"
 )
 
 var readSpecs = []readSpec{
 	{op: "audit.timeline", use: "timeline --result-id ID --api-key KEY", example: "  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY\n  unravis audit timeline --result-id 7f3a9c1e --api-key API_KEY -o json",
 		short: "One group's timeline, baseline statistics and whether slowness followed load (from the stored comparison)",
-		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true}},
+		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage, kString, true}, {"zone", "zone", zoneLocalUsage, kString, false}},
 		table: timelineTable},
 	{op: "audit.requests", use: "requests --result-id ID [--api-key KEY]", example: "  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY --limit 20\n  unravis audit requests --result-id 7f3a9c1e --state incomplete --order oldest --limit 50\n  unravis audit requests --result-id 7f3a9c1e --api-key API_KEY -o jsonl --max-rows 200",
 		short: "A page of the requests of one group, or of every API of the comparison (a live read of metadata)",
@@ -65,12 +66,12 @@ var readSpecs = []readSpec{
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKey", apiKeyUsage + "; leave it out to read every API", kString, false},
 			{"cursor", "cursor", "the nextCursor of the last page", kString, false}, {"limit", "limit", "rows on the page, 1 to 100", kInt, false},
 			{"state", "state", "only this state: all, complete, incomplete, pending, invalid or unclassified", kString, false},
-			{"order", "order", "newest (the default) or oldest (unfinished requests, longest waiting first; needs --state incomplete or pending)", kString, false}},
+			{"order", "order", "newest (the default) or oldest (unfinished requests, longest waiting first; needs --state incomplete or pending)", kString, false}, {"zone", "zone", zoneLocalUsage, kString, false}},
 		table: requestsTable, page: 100},
 	{op: "audit.slowest", use: "slowest --result-id ID", example: "  unravis audit slowest --result-id 7f3a9c1e --limit 10\n  unravis audit slowest --result-id 7f3a9c1e --min-ms 5000",
 		short: "The slowest completed requests of the comparison (a live read of metadata)",
 		flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
-			{"limit", "limit", "rows on the page, 1 to 50", kInt, false}, {"min-ms", "minMs", "only requests at least this slow, in milliseconds", kFloat, false}},
+			{"limit", "limit", "rows on the page, 1 to 50", kInt, false}, {"min-ms", "minMs", "only requests at least this slow, in milliseconds", kFloat, false}, {"zone", "zone", zoneLocalUsage, kString, false}},
 		table: requestsTable, page: 50},
 	{op: "audit.breakdown", use: "breakdown --result-id ID --dim DIM", example: "  unravis audit breakdown --result-id 7f3a9c1e --dim statusCode\n  unravis audit breakdown --result-id 7f3a9c1e --dim userAgent --top 10\n  unravis audit breakdown --result-id 7f3a9c1e --dim hourOfDay --zone Europe/Paris\n  unravis audit breakdown --result-id 7f3a9c1e --dim requestSizeBucket",
 		short: "Count the comparison's requests by status code, user, UI version, user agent, polling type, hour of day, request size or IP",
@@ -89,7 +90,7 @@ var readSpecs = []readSpec{
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 100", kInt, false},
 			{"operation", "operation", "only calls to one API, written Controller.Action (not for a host that hides small counts)", kString, false},
-			{"user-id", "userId", "only calls made by this user id (the app must allow identifiers)", kInt, false}},
+			{"user-id", "userId", "only calls made by this user id (the app must allow identifiers)", kInt, false}, {"zone", "zone", zoneLocalUsage, kString, false}},
 		table: requestsTable},
 	{op: "audit.patterns", use: "patterns --source ID --start T --end T", short: "Find repeating slow episodes: stalls, episodes, repeat volleys, onset minutes, quiet-gap bands, step change (a live read)",
 		long: "Find the repeating slow episodes of the sources in one window, the same rules as the Patterns screen: stalls (requests of at least --stall-ms, 45000 by default), " +
@@ -119,7 +120,7 @@ var readSpecs = []readSpec{
 // timelinesCompareSpec is `audit timelines compare`.
 var timelinesCompareSpec = readSpec{op: "audit.timelines.compare", use: "compare --result-id ID --api-key KEY [--api-key KEY ...]", example: "  unravis audit timelines compare --result-id 7f3a9c1e --api-key API_KEY_1 --api-key API_KEY_2",
 	short: "Compare 1 to 8 groups on aligned time slots (from the stored comparison)",
-	flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKeys", apiKeyUsage + "; repeat for up to 8", kStrings, true}}}
+	flags: []fieldFlag{{"result-id", "resultId", resultIDUsage, kString, true}, {"api-key", "apiKeys", apiKeyUsage + "; repeat for up to 8", kStrings, true}, {"zone", "zone", zoneLocalUsage, kString, false}}}
 
 func allReadSpecs() []readSpec {
 	return append(append([]readSpec(nil), readSpecs...), timelinesCompareSpec)

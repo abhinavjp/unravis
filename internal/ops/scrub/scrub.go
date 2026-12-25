@@ -32,7 +32,8 @@ func Chain(s string) string {
 }
 
 // Clean returns s ready to print or store: invalid UTF-8 replaced, C0 and C1 control characters, format characters (Cf), U+2028,
-// U+2029 and the Unicode tag block removed (except newline and tab), other space separators made a plain space, secrets masked by Chain, then cut to limit bytes at a rune boundary with CutMarker added when it was cut. A limit of zero or less
+// U+2029 and the Unicode tag block removed (except newline and tab), other space separators made a plain space, secrets masked by Chain,
+// profile folders masked (profile.go), then cut to limit bytes at a rune boundary with CutMarker added when it was cut. A limit of zero or less
 // means 2000.
 //
 // Controls and invisible characters are removed BEFORE the scrub, so one placed inside a key ("pass\x00word=x", "pass\u200Bword=x")
@@ -53,7 +54,7 @@ func Clean(s string, limit int) (out string) {
 	}
 	s = strings.ToValidUTF8(s, "�")
 	s = stripControls(s)
-	s = chain(s)
+	s = maskProfiles(chain(s))
 	return cut(s, limit)
 }
 
@@ -76,7 +77,7 @@ func CleanLine(c *secretscrub.Carry, s string, limit int) (out string) {
 	s = strings.ToValidUTF8(s, "�")
 	s = stripControls(s)
 	s = secretscrub.MaskURLUserinfo(s, Mask)
-	s = c.Line(s, Mask)
+	s = maskProfiles(c.Line(s, Mask)) // after the scrub, so it takes no key from the lines below; before the cut
 	return cut(s, limit)
 }
 

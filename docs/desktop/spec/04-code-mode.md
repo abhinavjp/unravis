@@ -95,7 +95,7 @@ Per run a NEW `mcp.Bridge` is made (own `resultId` cache, own identifier switch)
 Frame: 4-byte little-endian length, then UTF-8 JSON. Max frame 1 MiB + 4 KiB. Any larger length, bad JSON or unknown `t`: the receiver ends the run (`bad_frame`). Worker stderr goes to NUL. One run per process.
 
 Worker to broker: `{"t":"hello","v":1,"runtime":"wazero-interp","mitigations":{"acg":true,"win32kOff":true,"childRestricted":true},"wasmSha256":"<hex>"}` sent before any user code (only then the self-report is trusted).
-Broker to worker: `{"t":"run","js":"...","tools":["audit_compare",...],"limits":{"memPages":1024,"heapBytes":33554432,"stackBytes":524288,"ticks":500000,"callBytes":1048576,"logBytes":65536,"maxCalls":50,"inFlight":4},"clock":{"mode":"live|frozen","baseMs":1790000000000},"seed":"<32 hex>"}`.
+Broker to worker: `{"t":"run","js":"...","tools":["audit_compare",...],"limits":{"memPages":640,"heapBytes":33554432,"stackBytes":524288,"ticks":500000,"callBytes":1048576,"logBytes":65536,"maxCalls":50,"inFlight":4},"clock":{"mode":"live|frozen","baseMs":1790000000000},"seed":"<32 hex>"}`.
 Worker to broker: `{"t":"call","id":1,"tool":"audit_compare","args":{...}}`.
 Broker to worker: `{"t":"ret","id":1,"ok":true,"result":{...}}` or `{"t":"ret","id":1,"ok":false,"error":{"code":"result_too_large","message":"..."}}`.
 Worker to broker, last frame: `{"t":"done","ok":true,"result":<json>,"logs":["..."],"logsTruncated":false,"ticks":1234,"heapPeak":1048576}` or `{"t":"done","ok":false,"error":{"code":"script_error|ticks|oom|stack|output_too_large","message":"...","stack":"..."}}`.
@@ -218,6 +218,7 @@ Order inside the area: BL-361 -> BL-360 -> BL-362 -> BL-364 -> BL-363 -> BL-365 
 - Replay feeds `ret` frames from blobs in `done_seq` order, frozen clock, same seed. `blob_state != kept` gives `replay_not_possible`. Verify output: first broken `n`, which check failed.
 - Tests: `TestReplaySameResultHash`, `TestReplayTamperedBlob` (`verify_failed`), `TestReplayChangedSource` (`replay_divergence` or `verify_failed`), `TestReplayChangedCallOrder`, `TestReplayMathRandomDateNow`, `TestReplayHashOnlyNotReplayable`, `TestReplayAllowRunRefusedWithoutFlag`.
 - Acceptance: groom 1 to 3. Live PC (nachi): replay a run made in BL-371 acceptance.
+- As built (2026-12-23, not ticked; `internal/codemode/replay.go`). A replay needs what a run needs (the switch, the command-line window); a verify runs no script and needs only the case. The answer is a comparison (`same`, both hashes, both statuses, `sameWorker`, `sameTools`, `otherErrorText`), never the result or the log. Only runs that the script itself ended can be repeated (ok, `script_error`, `ticks`, `oom`, `stack`, `output_too_large`). The clock stands still at the recorded start, so a script that measures time ends differently (`same` false, exit 0); `replay_divergence` and `verify_failed` exit 7; an unknown run is `no_run`. The record holds a hash of the tool list only, so when the tools were others (a grant over MCP, an app change) other calls answer `replay_not_possible` and not `replay_divergence`. No HTTP route yet: they come with the inspector (BL-373).
 
 ### BL-366 Layer A (Job, handles, mitigations)
 - Files: `winsandbox/{spawn,job}_windows.go`; hostile fixtures in `cmd/unravis-sandbox/testworker/` (a second tiny exe built only for tests, tag `sandboxtest`, never shipped).
@@ -228,6 +229,16 @@ Order inside the area: BL-361 -> BL-360 -> BL-362 -> BL-364 -> BL-363 -> BL-365 
 - Files: `winsandbox/{lpac,token,acl}_windows.go`.
 - Tests: `TestTokenIsLPAC`, `TestProfileAlreadyExists`, `TestSuspendedTokenCheckRefuses` (injected bad token), `TestFallbackFlagged` (test switch), `TestFallbackRefusedByDefault`, `TestNoLoopbackNoPipeAccess` (hostile fixture does `connect()` to 127.0.0.1:<real port>, opens the real session.json, case file, Key Keeper pipe, locator pipe: all denied), `TestServer2016Documented` (test that prints the not-blocked network result, run only on such host).
 - Acceptance: as groom. Item 4 depends on a Server 2016 box; if none, recorded "not verified" in `docs/desktop/bench/code-mode/NOT-VERIFIED.md`, and D6 refuses there anyway.
+
+- As built (2026-12-22, BL-366 and BL-367, not ticked; code `internal/codemode/winsandbox`). Differences from 3.7 and D6, all on the strict side or forced by Windows:
+  - The LPAC check reads the token attribute `WIN://NOALLAPPPKG`. The class `TokenIsLessPrivilegedAppContainer` answers false for a real LPAC token on Server 2025; a test with real files shows the attribute is right.
+  - Each run has its own container `Unravis.CodeSandbox.v1.<random>`, deleted when the worker is gone (leftovers of a killed app are swept by a later start, once they are an hour old), so a run can neither reach nor leave anything for another. BL-368 has no profile to delete at uninstall.
+  - The process and thread carry an access list for the user and the system only.
+  - The environment holds `LOCALAPPDATA` with a value that names no user: Windows starts no container without it.
+  - Job limits, UI limits, the program file, random addresses and the FSCTL switch are read back too. Ending on a damaged heap is asked for but cannot be read back. The FSCTL switch exists from Windows build 22000; older builds run without that one.
+  - `memPages` is 640 (40 MiB), taken at once: the script's 32 MiB heap is unchanged. The commit cap of D1 is 256 MiB after measuring on Server 2025: a trivial script peaks at 119 MiB, and at 128 MiB deep recursion and large answers hung the worker instead of ending with their code.
+  - `cmd/audit-explorer/codemode.go` imports `winsandbox` to hand the spawner to the broker (section 4 says otherwise); `internal/codemode` cannot, because `winsandbox` imports it.
+  - No restricted-token fallback: without LPAC every run is `sandbox_unavailable`.
 
 ### BL-368 Installer and ACL
 - Files: `internal/setup/layout.go` (`SandboxExeName`, `SandboxDirName`, `Layout.SandboxExe`), `internal/setup/state.go` `payloadNames`, `internal/setup/plan.go` place list (next to `KeeperExeName`), `internal/setup/acl_windows.go` (new, `grantRestrictedAppPackages(dir)`: ACE `(OI)(CI)RX` for `S-1-15-2-2` on the `sandbox\` folder only, so the ACE never reaches `unravis.exe` or the keeper), `internal/update` file list and `tools/release/Invoke-VerifyRelease.ps1` (worker present, pin matches, `unravis code doctor --json` ok), `build.ps1`, `release.yml` (include in zip and payload), uninstall removes the profile (`DeleteAppContainerProfile`) and the folder.

@@ -116,6 +116,41 @@ func listenerPort(l net.Listener) int {
 	return 0
 }
 
+// openCommandChannel lets the command line reach a copy that runs in the browser (BL-1352; owner, 25 Dec 2026, "Yes, same user
+// only"). It opens the same two secured pipes as pipe mode, with the command line route only: no MCP route, no hello or shutdown
+// route. The pipes' own peer check (this Windows user's sign-in session, and for the command line route Unravis's own programs)
+// is the boundary. It returns nil when this copy cannot offer it; the browser dashboard runs on without it.
+func openCommandChannel(f runFlags, getenv func(string) string, served http.Handler, token string, quit func(), broker *codemode.Broker) (group shutdowner, closeChannel func()) {
+	fail := func(err error) (shutdowner, func()) {
+		log.Printf("The command line cannot reach this copy: %v", err)
+		return nil, func() {}
+	}
+	runDir, err := appdirs.RunDir(getenv)
+	if err != nil {
+		return fail(err)
+	}
+	// One owner per user across sign-in sessions: never overwrite another owner's locator.
+	release, err := ownerLeaseFn(runDir, f.demo)
+	if err != nil {
+		return fail(err)
+	}
+	pipes, err := openPipes()
+	if err != nil {
+		release()
+		return fail(err)
+	}
+	g := pipesrv.Serve(pipes, pipesrv.Handler(served, pipesrv.WithCLI(cliHandlerFor(f, served, token, quit, broker))), newHTTPServer)
+	remove, err := writeLocator(locator.FilePath(runDir, f.demo), pipes)
+	if err != nil {
+		_ = g.Close()
+		_ = pipes.Close()
+		release()
+		return fail(err)
+	}
+	log.Print("The command line can reach this copy over the ui and ag pipes")
+	return g, func() { remove(); _ = pipes.Close(); release() }
+}
+
 // stoppers shuts several servers down together.
 type stoppers []shutdowner
 
@@ -179,5 +214,5 @@ func ownerName(flag string) string {
 // cliHandlerFor is the command line route of this owner: hello says the --owner of this copy, and app.stop (which quits through
 // stop) works only when that is headless. The desktop shell's owner (--pipe-only with no --owner) is never stopped from the command line.
 func cliHandlerFor(f runFlags, dashboard http.Handler, token string, stop func(), broker *codemode.Broker) http.Handler {
-	return newCLIHandler(dashboard, token, ownerName(f.owner), stop, codeapi.CLI(broker))
+	return newCLIHandler(dashboard, token, ownerName(f.owner), stop, codeapi.CLI(broker), casesAudit(os.Getenv, f.demo))
 }

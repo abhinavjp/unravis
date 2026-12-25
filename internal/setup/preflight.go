@@ -88,8 +88,11 @@ func (r *Runner) Preflight(in PreflightInput) []Check {
 	}
 
 	if sys.Lock != nil {
-		if release, err := sys.Lock(); err != nil {
+		if release, err := sys.Lock(); errors.Is(err, ErrAlreadyRunning) {
 			add(Check{ID: "other-setup", Title: "Other setup", Status: CheckFailed, Detail: "Another Unravis setup is already running.", Fix: "Finish or close the other setup window, then try again."})
+		} else if err != nil {
+			// Not another setup: the lock itself could not be taken. This run's own failure, so it is not "other-setup" (BL-621).
+			add(Check{ID: "setup-lock", Title: "Setup lock", Status: CheckFailed, Detail: lockErrorDetail(err), Fix: lockErrorFix})
 		} else {
 			release()
 		}

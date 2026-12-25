@@ -122,8 +122,15 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
   const panel = panelOf(page);
   const requests: URL[] = [];
   const responses: Response[] = [];
+  // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
+  // it later fails with "No data found for resource" (seen on develop 5f5cc7e79, e2e run 50556675648).
+  const bodies = new Map<Response, Promise<Buffer | null>>();
   page.on('request', (request) => { if (new URL(request.url()).pathname === `/api/cases/${id}/series`) requests.push(new URL(request.url())); });
-  page.on('response', (response) => { if (new URL(response.url()).pathname === `/api/cases/${id}/series`) responses.push(response); });
+  page.on('response', (response) => {
+    if (new URL(response.url()).pathname !== `/api/cases/${id}/series`) return;
+    responses.push(response);
+    bodies.set(response, response.body().catch(() => null));
+  });
   const waitForRead = async (count: number) => {
     await expect.poll(() => responses.length).toBeGreaterThanOrEqual(count);
     await expect(panel.getByText('Reading the lines for this window.')).toHaveCount(0);
@@ -139,13 +146,32 @@ test('RESCASE-05: visible width uses URS1, JSON fallback draws the same chart, a
     const asked = Number(requests.at(-1)?.searchParams.get('width'));
     return asked > 0 && asked % 64 === 0 && asked >= Math.floor(box!.width) && asked < Math.floor(box!.width) + 64;
   }).toBe(true);
+  // Wait until the chart has stopped asking: a read that a newer one replaces is canceled, and its body is then gone (seen at e919f088f,
+  // e2e run 50983209083). The last read once the requests stop is the one the chart draws.
+  let seen = -1;
+  await expect.poll(() => {
+    const quiet = requests.length === seen && responses.length === requests.length;
+    seen = requests.length;
+    return quiet;
+  }, { intervals: [700] }).toBe(true);
   const binary = await waitForRead(requests.length);
   const url = new URL(binary.url());
   expect(url.searchParams.get('format')).toBe('binary');
   expect(url.searchParams.get('bucket')).toBe('1');
   expect(Number(url.searchParams.get('width'))).toBeGreaterThan(0);
   expect(binary.headers()['content-type']).toContain('application/octet-stream');
-  const frame = await binary.body();
+  // Chrome can drop a large binary body from its network buffer under load even for the read the chart drew (null here in full runs
+  // at e919f088f and b900af6ab, never in a run of this test alone). Then the same address is read again through the page's own request
+  // context, with the page's headers, so the frame checked below is still the server's answer to this exact read.
+  let read = await bodies.get(binary);
+  if (!read) {
+    const again = await page.request.get(binary.url(), { headers: binary.request().headers() });
+    expect(again.status(), 'the same read asked again').toBe(200);
+    expect(again.headers()['content-type']).toContain('application/octet-stream');
+    read = await again.body();
+  }
+  expect(read, 'the binary answer has a body').toBeTruthy();
+  const frame = read as Buffer;
   expect(frame.subarray(0, 4).toString('ascii')).toBe('URS1');
   const headBytes = frame.readUInt32LE(4);
   expect(headBytes % 8).toBe(0);

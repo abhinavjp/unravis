@@ -68,11 +68,11 @@
   <p class="bb-note">{T.keyHereOnly}</p>
   <div class="bb-actions">
     {#if key}
-      <button type="button" class="secondary-button" bind:this={hideBtn} onclick={hide}>{T.keyHide}</button>
+      <button type="button" class="secondary-button" data-readkey-hide bind:this={hideBtn} onclick={hide}>{T.keyHide}</button>
     {:else}
-      <button type="button" class="secondary-button" bind:this={showBtn} disabled={!!busy || held} onclick={show}>{T.keyShow}</button>
+      <button type="button" class="secondary-button" data-readkey-show bind:this={showBtn} disabled={!!busy || held} onclick={show}>{T.keyShow}</button>
     {/if}
-    <button type="button" class="secondary-button" disabled={!!busy || held} onclick={copy}>{T.keyCopy}</button>
+    <button type="button" class="secondary-button" data-readkey-copy disabled={!!busy || held} onclick={copy}>{T.keyCopy}</button>
   </div>
   <div>
     {#if key}<p class="bb-sr" role="status">{T.keyShownAnnounce}</p>{/if}

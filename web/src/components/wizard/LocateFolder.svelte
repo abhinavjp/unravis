@@ -68,7 +68,7 @@
 
 <div class="locate">
   {#if !open}
-    <button type="button" class="secondary-button" bind:this={trigger} aria-label="{SOURCES_TEXT.locateOpen} {label}" aria-expanded="false" aria-controls="{uid}-form" onclick={() => void show()}>{SOURCES_TEXT.locateOpen}</button>
+    <button type="button" class="secondary-button" data-locate-open bind:this={trigger} aria-label="{SOURCES_TEXT.locateOpen} {label}" aria-expanded="false" aria-controls="{uid}-form" onclick={() => void show()}>{SOURCES_TEXT.locateOpen}</button>
   {:else}
     <!-- Escape and Enter work from the field and the buttons; the group itself is not a control. -->
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
@@ -78,8 +78,8 @@
         aria-describedby="{uid}-help {uid}-line" aria-invalid={failed ? true : undefined} />
       <p class="hint" id="{uid}-help">{SOURCES_TEXT.locateHelp}</p>
       <div class="actions">
-        <button type="button" class="primary-button" disabled={busy} onclick={() => void check()}>{busy ? SOURCES_TEXT.locateChecking : SOURCES_TEXT.locateCheck}</button>
-        <button type="button" class="quiet-button" onclick={() => void hide()}>{SOURCES_TEXT.locateCancel}</button>
+        <button type="button" class="primary-button" data-locate-check disabled={busy} onclick={() => void check()}>{busy ? SOURCES_TEXT.locateChecking : SOURCES_TEXT.locateCheck}</button>
+        <button type="button" class="quiet-button" data-locate-cancel onclick={() => void hide()}>{SOURCES_TEXT.locateCancel}</button>
       </div>
     </div>
   {/if}

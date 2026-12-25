@@ -11,6 +11,9 @@ const BASELINE = 'tools/completeness/baseline.json';
 const RULES = 'tools/completeness/rules.json';
 const inputs = [BACKLOG, NOTES, ALLOW, ENTRYPOINTS, REACH, GROUP_CHECK, ...FACTORY_DOCS];
 const fragmentFile = (file) => /^docs\/whatsnew\/fragments\/[^/]+\.json$/.test(file);
+// specEvidence looks for sibling Go specs in this list, so test files must be in it.
+const goTestFile = (file) => file.endsWith('_test.go');
+const goRoots = ['internal', 'cmd', 'tools']; // where named specs live; a root-package sibling would be missed (fails closed)
 const relevant = (file) => inputs.includes(file) || fragmentFile(file) || registrationFile(file)
   || consumerFile(file) || /(?:_test\.go$|^tools\/e2e\/specs\/[^/]+\.spec\.ts$)/.test(file);
 
@@ -104,15 +107,17 @@ export async function scan(options, dependencies = {}) {
   const previous = base ? repository(root, base) : undefined;
   try {
     const days = options.today ?? git(root, ['show', '-s', '--format=%cs', head === 'WORKTREE' ? 'HEAD' : head]).toString().trim();
-    const listed = repo.list([...new Set([...scanRoots, ...consumerRoots, FRAGMENTS])]);
+    const listed = repo.list([...new Set([...scanRoots, ...consumerRoots, FRAGMENTS, ...goRoots])]);
     const changedPaths = new Set(diff?.files);
-    const files = listed.filter((file) => (registrationFile(file) || consumerFile(file) || fragmentFile(file))
+    const files = listed.filter((file) => (registrationFile(file) || consumerFile(file) || fragmentFile(file) || goTestFile(file))
       && (head !== 'WORKTREE' || (diff && !changedPaths.has(file)) || repo.has(file)));
     const fragments = files.filter(fragmentFile);
     const changedFiles = diff?.files.filter(relevant) ?? [];
     const changed = diff ? diffLines(root, base, head, changedFiles, diff.untracked) : new Map();
     const previousFiles = changedFiles.some(registrationFile) ? previous.list(scanRoots).filter(registrationFile) : [];
-    repo.prefetch(files);
+    // Also what the rules open by name: one read for all of it, not one git process each.
+    const named = head === 'WORKTREE' ? [] : repo.list(['tools/e2e/specs', BASELINE, ...inputs]);
+    repo.prefetch([...files, ...named]);
     previous?.prefetch(previousFiles);
     const input = {
       mode, read: repo.read, files, changed, previousRead: previous?.read, previousFiles,
@@ -132,7 +137,7 @@ export async function scan(options, dependencies = {}) {
         },
       }, { ...dependencies, execute: mode === 'release' || (mode === 'pr' && options.runTests), useCache: mode === 'agent' });
     }
-    return { ...analyze(input), factory: input.factory.sources, factoryDocs: input.factory.docs };
+    return { ...analyze(input), factory: input.factory.sources, factoryDocs: input.factory.docs, specRuns: input.verdicts?.evidence };
   } finally {
     repo.dispose();
   }
@@ -166,6 +171,16 @@ export async function runCli(args, { env = process.env, out = console.log } = {}
   if (options.json) {
     const { items, ...json } = result;
     out(JSON.stringify(json, null, 2));
-  } else if (result.questions.length) out(formatQuestions(result));
+  } else {
+    if (result.questions.length) out(formatQuestions(result));
+    for (const flaky of result.specRuns?.passedOnRetry ?? []) {
+      out('Flaky spec ' + flaky.id + ': passed on retry (first run ' + flaky.firstFailure + '). First failure tail:\n'
+        + flaky.tail.split('\n').map((line) => '  | ' + line).join('\n'));
+    }
+    if (result.specRuns?.environmentSuspected) {
+      const { failed, commonFirstLine } = result.specRuns.environmentSuspected;
+      out('Environment suspected: ' + failed + ' specs failed in one run, not retried. Common first line: ' + commonFirstLine);
+    }
+  }
   return result.questions.length ? 1 : 0;
 }

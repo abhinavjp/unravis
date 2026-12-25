@@ -136,10 +136,10 @@
   </div>
 
   <div class="actions">
-    <button type="button" class={primary ? 'btn-primary' : 'btn'} disabled={busy !== ''} onclick={() => void save()}>{busy === 'save' ? CONN_TEXT.saving : CONN_TEXT.save}</button>
-    <button type="button" class="btn" disabled={busy !== ''} onclick={() => void test()}>{busy === 'test' ? CONN_TEXT.testing : CONN_TEXT.test}</button>
-    <button type="button" class="btn" disabled={busy !== ''} onclick={() => void checkAccess()}>{busy === 'access' ? ACCESS_TEXT.checking : ACCESS_TEXT.button}</button>
-    <button type="button" class="btn" onclick={() => onCancel?.()}>{CONN_TEXT.cancel}</button>
+    <button type="button" class={primary ? 'btn-primary' : 'btn'} data-sqlform-save disabled={busy !== ''} onclick={() => void save()}>{busy === 'save' ? CONN_TEXT.saving : CONN_TEXT.save}</button>
+    <button type="button" class="btn" data-sqlform-test disabled={busy !== ''} onclick={() => void test()}>{busy === 'test' ? CONN_TEXT.testing : CONN_TEXT.test}</button>
+    <button type="button" class="btn" data-sqlform-access disabled={busy !== ''} onclick={() => void checkAccess()}>{busy === 'access' ? ACCESS_TEXT.checking : ACCESS_TEXT.button}</button>
+    <button type="button" class="btn" data-sqlform-cancel onclick={() => onCancel?.()}>{CONN_TEXT.cancel}</button>
     {#if word !== ''}<StateSticker word={word} />{/if}
   </div>
   <p class="say" class:bad={failed} class:good={!failed && line !== ''} id="{uid}-line" role="status" hidden={line === ''}>{line}</p>

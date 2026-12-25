@@ -249,7 +249,7 @@
     <label for={id}>{label}</label>
     <div class="pwrow">
       <input {id} type={reveal ? 'text' : 'password'} {value} {placeholder} name={`db-cred-${id}`} autocomplete="new-password" spellcheck={false} aria-describedby={hint ? `${id}-h` : undefined} oninput={(e) => set(e.currentTarget.value)} />
-      <button type="button" class="quiet-button" aria-pressed={reveal} aria-controls={id} onclick={toggle}>{T.showPassword}</button>
+      <button type="button" class="quiet-button" data-redisx-show-password aria-pressed={reveal} aria-controls={id} onclick={toggle}>{T.showPassword}</button>
     </div>
     {#if hint}<p class="hint" id="{id}-h">{@render ticks(hint)}</p>{/if}
   </div>
@@ -279,7 +279,7 @@
     <h2 id={titleId} class="title" tabindex="-1">{mode === 'manage' ? T.manageTitle : T.title}</h2>
     <div class="subrow">
       <p class="sub">{serverLabel}</p>
-      {#if onTutorial}<button type="button" class="secondary-button tut" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" onclick={onTutorial}>{TT.start}</button>{/if}
+      {#if onTutorial}<button type="button" class="secondary-button tut" title={TT.startHint} disabled={busy !== ''} data-tour="tutorial-connect" data-redisx-tour onclick={onTutorial}>{TT.start}</button>{/if}
     </div>
     {#if mode === 'flow'}
       <p class="stepline">{T.stepLine(step, T.stepLabels[step - 1])}</p>
@@ -305,15 +305,15 @@
         <div class="confirm" role="group" aria-label={T.removeLabel}>
           <p>{T.removeAsk}</p>
           <div class="row">
-            <button type="button" class="secondary-button" bind:this={keepEl} onclick={() => { confirming = false; }}>{T.keep}</button>
-            <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void removeSaved()}>{T.remove}</button>
+            <button type="button" class="secondary-button" data-redisx-keep bind:this={keepEl} onclick={() => { confirming = false; }}>{T.keep}</button>
+            <button type="button" class="secondary-button" data-redisx-remove disabled={busy !== ''} onclick={() => void removeSaved()}>{T.remove}</button>
           </div>
         </div>
       {:else}
         <div class="row">
-          {#if section.hasCredential}<button type="button" class="secondary-button" onclick={replacePassword}>{T.replace}</button>{/if}
-          <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void check()}>{busy ? T.checking : T.checkAgain}</button>
-          {#if section.hasCredential}<button type="button" class="secondary-button" onclick={() => void askRemove()}>{T.remove}</button>{/if}
+          {#if section.hasCredential}<button type="button" class="secondary-button" data-redisx-replace onclick={replacePassword}>{T.replace}</button>{/if}
+          <button type="button" class="secondary-button" data-redisx-check-again disabled={busy !== ''} onclick={() => void check()}>{busy ? T.checking : T.checkAgain}</button>
+          {#if section.hasCredential}<button type="button" class="secondary-button" data-redisx-remove-ask onclick={() => void askRemove()}>{T.remove}</button>{/if}
         </div>
       {/if}
       {@render resultPanel(shown)}
@@ -355,7 +355,7 @@
         {@render pwField(`${uid}-pw`, T.passwordLabel, password, (v) => { password = v; }, showPassword, () => { showPassword = !showPassword; }, section.hasUserStep ? '' : T.passwordHintOld, T.passwordPlaceholder)}
       </div>
       <div class="row">
-        <button type="button" class="secondary-button" disabled={busy !== ''} onclick={() => void check()}>{checkWord}</button>
+        <button type="button" class="secondary-button" data-redisx-check disabled={busy !== ''} onclick={() => void check()}>{checkWord}</button>
       </div>
       {#if plan.note}<p class="note">{plan.note}</p>{/if}
       {@render resultPanel(shown, result === '' && section.kind === 'old')}
@@ -369,14 +369,14 @@
       <p class="note">{T.userFixed(READ_ONLY_USER)}</p>
       {@render pwField(`${uid}-newpw`, T.newPasswordLabel, newPassword, (v) => { newPassword = v; }, showNew, () => { showNew = !showNew; }, T.newPasswordHint, '')}
       <div class="row">
-        <button type="button" class="secondary-button" aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
+        <button type="button" class="secondary-button" data-redisx-script-toggle aria-expanded={scriptShown} aria-controls="{uid}-script" onclick={() => { scriptShown = !scriptShown; }}>{scriptShown ? T.hideScript : T.showScript}</button>
       </div>
       <div class="script" id="{uid}-script" hidden={!scriptShown}>
         <p class="note">{T.scriptNote}</p>
         <label for="{uid}-script-text">{T.scriptLabel}</label>
         <textarea id="{uid}-script-text" readonly spellcheck={false} rows={Math.max(3, Math.min(10, acl.split('\n').length + 1))} value={acl}></textarea>
         <div class="row">
-          <button type="button" class="secondary-button" onclick={async () => { await copy(await scriptForCopy(), null, (n) => { copyNote = n; }); }}>{T.copyScript}</button>
+          <button type="button" class="secondary-button" data-redisx-copy-script onclick={async () => { await copy(await scriptForCopy(), null, (n) => { copyNote = n; }); }}>{T.copyScript}</button>
           <span class="note" role="status">{copyNote}</span>
         </div>
       </div>
@@ -387,7 +387,7 @@
             <label for="{uid}-undo-text">{T.undoLabel}</label>
             <textarea id="{uid}-undo-text" readonly spellcheck={false} rows={Math.min(4, undo.split('\n').length)} value={undo} bind:this={undoArea}></textarea>
             <div class="row">
-              <button type="button" class="secondary-button" onclick={() => void copy(undo, undoArea, (n) => { undoNote = n; })}>{T.copyUndo}</button>
+              <button type="button" class="secondary-button" data-redisx-copy-undo onclick={() => void copy(undo, undoArea, (n) => { undoNote = n; })}>{T.copyUndo}</button>
               <span class="note" role="status">{undoNote}</span>
             </div>
           </div>
@@ -406,16 +406,16 @@
         <h3 class="h">{T.whereHeading}</h3>
         <div class="row">
           <span>{T.chartsRow}</span>
-          <button type="button" class="secondary-button" onclick={onOpenCharts}>{T.openCharts}</button>
+          <button type="button" class="secondary-button" data-redisx-open-charts onclick={onOpenCharts}>{T.openCharts}</button>
         </div>
       {/if}
     {/if}
   {/snippet}
 
   {#snippet footer()}
-    {#if primary.back}<button type="button" class="quiet-button" disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
-    <button type="button" class="secondary-button" onclick={() => dialog?.requestLeave()}>{T.close}</button>
-    <button type="button" class="primary-button" disabled={primary.disabled} onclick={primary.act}>{primary.label}</button>
+    {#if primary.back}<button type="button" class="quiet-button" data-redisx-back disabled={busy !== ''} onclick={() => void go(primary.back)}>{T.back}</button>{/if}
+    <button type="button" data-redisx-close class="secondary-button" onclick={() => dialog?.requestLeave()}>{T.close}</button>
+    <button type="button" class="primary-button" data-redisx-primary disabled={primary.disabled} onclick={primary.act}>{primary.label}</button>
   {/snippet}
 </WizardDialog>
 

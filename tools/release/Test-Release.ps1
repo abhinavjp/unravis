@@ -188,6 +188,21 @@ try {
     Assert-That 'malformed line: smoke fails' ($r.Code -ne 0) "(exit $($r.Code))"
     Assert-That 'malformed line: says so' ($r.Log -match 'Malformed SHA256SUMS\.txt line') $r.Log
 
+    # 6b. The app is gone, not only told to go, before the uninstall starts (rc.100 stopped on this race).
+    $smokeAst = [System.Management.Automation.Language.Parser]::ParseFile($smokeScript, [ref]$null, [ref]$null)
+    $stopApp = $smokeAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Stop-SmokeApp' }, $true)
+    . ([scriptblock]::Create($stopApp.Extent.Text))
+    $child = Start-Process -FilePath $hostExe -ArgumentList '-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 120' -PassThru -WindowStyle Hidden
+    Stop-SmokeApp $child
+    Assert-That 'stop app: the process has exited when it returns' ($child.HasExited -and -not (Get-Process -Id $child.Id -ErrorAction SilentlyContinue))
+    $stuck = [pscustomobject]@{ Id = 0; HasExited = $true }
+    $stuck | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $false }
+    $said = ''
+    try { Stop-SmokeApp $stuck -TimeoutSeconds 1 } catch { $said = $_.Exception.Message }
+    Assert-That 'stop app: a process that will not go is a failure' ($said -match 'was still running 1 seconds after') $said
+    $smokeText = Get-Content -LiteralPath $smokeScript -Raw
+    Assert-That 'stop app: the smoke test uses it before the uninstall' ($smokeText -match '(?s)try \{ Stop-SmokeApp \$proc \} catch \{.*if \(\$startFault\) \{ throw \$startFault \}.*Uninstalling silently')
+
     # 7. The file New-Sha256Sums.ps1 writes: one lower-case hash, two spaces and a bare name per line, LF endings, no byte order mark.
     $dir = New-AssetFolder 'format'
     $bytes = [System.IO.File]::ReadAllBytes((Join-Path $dir 'SHA256SUMS.txt'))
@@ -365,6 +380,15 @@ try {
     & $setFake 2 '{}' 'bad base ref'
     $v = Get-CompletenessVerdict $cvRoot
     Assert-That 'completeness: exit 2 is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'exit 2' -and $v.Message -match 'bad base ref' -and $v.Message -match 'fail closed') $v.Message
+    # The notes step asks only the rules that need no test run; promotion and release always run the tests.
+    Set-Content -LiteralPath $fake -Encoding utf8 -Value "const a=process.argv.slice(2).join(' ');process.stdout.write(JSON.stringify({questions:[{id:'args',question:a,close:'-'}]}));process.exit(1);"
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: the static check judges the named commit and runs no tests' ($v.Ok -eq $false -and $v.Message -match '--mode release --json --static --head abc123 --root ' -and $v.Message -notmatch '--run-tests') $v.Message
+    $v = Get-CompletenessVerdict $cvRoot
+    Assert-That 'completeness: the release verdict always runs the tests' ($v.Message -match '--mode release --json --run-tests --root ' -and $v.Message -notmatch '--static') $v.Message
+    & $setFake 2 '{}' 'bad base ref'
+    $v = Invoke-CompletenessCheck $cvRoot -StaticHead 'abc123'
+    Assert-That 'completeness: a static check that cannot run is not ok' ($v.Ok -eq $false -and $v.Message -match 'exit 2') $v.Message
     $v = Get-CompletenessVerdict $cvRoot 'no-such-node-command-for-selftest'
     Assert-That 'completeness: node missing is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'node is not installed') $v.Message
     $v = Get-CompletenessVerdict (Join-Path $cvRoot 'nowhere')
@@ -384,7 +408,7 @@ try {
     finally { if ($null -eq $savedUe) { Remove-Item Env:UNRAVIS_EXE -ErrorAction SilentlyContinue } else { $env:UNRAVIS_EXE = $savedUe } }
     foreach ($f in 'Promote-Develop.ps1', 'Release.ps1', 'Prepare-WhatsNew.ps1', 'Invoke-RcSlot.ps1') {
         $text = Get-Content -LiteralPath (Join-Path $PSScriptRoot $f) -Raw
-        $hit = if ($f -eq 'Invoke-RcSlot.ps1') { $text -match 'PromoteCompletenessExit' } else { $text -match 'Get-CompletenessVerdict' }
+        $hit = switch ($f) { 'Invoke-RcSlot.ps1' { $text -match 'PromoteCompletenessExit' } 'Prepare-WhatsNew.ps1' { $text -match 'Invoke-CompletenessCheck \$repoRoot -StaticHead \$baseSha' } default { $text -match 'Get-CompletenessVerdict' -and $text -notmatch '-StaticHead' } }
         Assert-That "completeness: $f is wired" $hit
     }
 }
@@ -399,6 +423,21 @@ Assert-That 'verify-ahead: another commit runs' ((Get-VerifyAheadDecision $va 'd
 $va.click.ok = $false
 Assert-That 'verify-ahead: a failed check runs again' ((Get-VerifyAheadDecision $va 'abc' $false) -eq 'run')
 Assert-That 'verify-ahead: no record runs' ((Get-VerifyAheadDecision $null 'abc' $false) -eq 'run')
+# The factory calls it with its runtime folder, a real sparse checkout: the work tree must still hold every file (web/ is what the build needs).
+$vaTmp = Join-Path ([IO.Path]::GetTempPath()) ('va-sparse-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+try {
+    $vaSrc = Join-Path $vaTmp 'src'; $vaRun = Join-Path $vaTmp 'runtime'; $vaWt = Join-Path $vaTmp 'wt'
+    New-Item -ItemType Directory -Force -Path (Join-Path $vaSrc 'tools'), (Join-Path $vaSrc 'web') | Out-Null
+    Set-Content -LiteralPath (Join-Path $vaSrc 'tools/a.txt') -Value 'a'; Set-Content -LiteralPath (Join-Path $vaSrc 'web/package.json') -Value '{}'
+    git -C $vaSrc init -q 2>&1 | Out-Null; git -C $vaSrc add -A 2>&1 | Out-Null
+    git -C $vaSrc -c user.name=t -c user.email=t@localhost -c commit.gpgsign=false commit -q -m one 2>&1 | Out-Null
+    git -C $vaSrc worktree add --detach $vaRun HEAD 2>&1 | Out-Null
+    git -C $vaRun sparse-checkout set tools 2>&1 | Out-Null
+    Assert-That 'verify-ahead: the test runtime folder really is sparse' (-not (Test-Path -LiteralPath (Join-Path $vaRun 'web/package.json')))
+    New-VerifyAheadWorkTree $vaRun $vaWt "$(git -C $vaSrc rev-parse HEAD)".Trim()
+    Assert-That 'verify-ahead: a work tree made from a sparse folder holds every file' (Test-Path -LiteralPath (Join-Path $vaWt 'web/package.json'))
+    Assert-That 'verify-ahead: the sparse folder itself stays sparse' (-not (Test-Path -LiteralPath (Join-Path $vaRun 'web/package.json')))
+} finally { Remove-Item -LiteralPath $vaTmp -Recurse -Force -ErrorAction SilentlyContinue }
 $vaText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Invoke-VerifyAhead.ps1')
 Assert-That 'verify-ahead: it pushes, merges, tags and promotes nothing' ($vaText -notmatch 'git[^\n]* push|pr merge|git[^\n]* tag |Promote-Develop\.ps1 -')
 $rlText = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
@@ -485,6 +524,25 @@ try {
     Assert-That 'click matrix cache: the same tree is checked once' ($m1.Ok -and $m2.Ok -and $m2.Cached -eq $true -and (& $ccRuns) -eq ($before + 1) -and $m2.Message -match '^Click matrix: passed earlier') $m2.Message
     $c1 = Get-CompletenessVerdict $ccRepo
     Assert-That 'click matrix cache: its pass does not stand in for the completeness check' ($c1.Ok -and -not $c1.Cached) $c1.Message
+    # Checker identity: a pass made by another checker is not reused when the gates run with a checker checkout of their own (ToolRoot), but the frozen promote still accepts it.
+    $ccTool = Join-Path $ccRoot 'tool'
+    New-Item -ItemType Directory -Force -Path (Join-Path $ccTool 'tools/completeness') | Out-Null
+    $ccToolGit = { param([string[]]$a) & git -C $ccTool -c user.email=t@example.invalid -c user.name=t -c commit.gpgsign=false -c core.autocrlf=false @a 2>&1 | Out-Null }
+    $ccToolWrite = { param($code) Set-Content -LiteralPath (Join-Path $ccTool 'tools/completeness/check.mjs') -Encoding utf8 -Value "import fs from 'node:fs';fs.appendFileSync(process.env.CC_SELFTEST_COUNT,'t');process.stdout.write(JSON.stringify({questions:$(if ($code -eq 1) { '[{id:"R1",question:"tight",close:"c"}]' } else { '[]' })}));process.exit($code);" }
+    & $ccToolGit @('init', '-q', '-b', 'main'); & $ccToolWrite 0; & $ccToolGit @('add', '-A'); & $ccToolGit @('commit', '-q', '-m', 'tool one')
+    Set-Content -LiteralPath (Join-Path $ccRepo 'note.txt') -Value 'identity'; & $ccGit @('add', '-A'); & $ccGit @('commit', '-q', '-m', 'identity tree')
+    $before = & $ccRuns
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'checker identity: the frozen tree''s own checker runs and its pass is remembered' ($v.Ok -and (& $ccRuns) -eq ($before + 1) -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: another checker does not take over the first one''s pass' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and -not $v.Cached) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: the same checker reuses its own pass' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and $v.Cached -eq $true) $v.Message
+    $v = Get-CompletenessVerdict $ccRepo
+    Assert-That 'checker identity: the frozen promote still accepts a pass another checker made (a repaired checker is not undone)' ($v.Ok -and (& $ccRuns) -eq ($before + 2) -and $v.Cached -eq $true) $v.Message
+    & $ccToolWrite 1; & $ccToolGit @('add', '-A'); & $ccToolGit @('commit', '-q', '-m', 'tightened')
+    $v = Get-CompletenessVerdict $ccRepo 'node' $ccTool
+    Assert-That 'checker identity: a tightened checker is not answered from the pass a looser one recorded' (-not $v.Ok -and (& $ccRuns) -eq ($before + 3)) $v.Message
     $nodeGit = Join-Path $ccRoot 'not-a-repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $nodeGit 'tools/completeness') | Out-Null
     Copy-Item (Join-Path $ccRepo 'tools/completeness/check.mjs') (Join-Path $nodeGit 'tools/completeness/check.mjs')
@@ -593,9 +651,11 @@ try {
     . (Join-Path $PSScriptRoot 'ReleaseLib.ps1')
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/requirements/lib') | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'docs/requirements') | Out-Null
-    foreach ($rel in 'tools/requirements/check.mjs', 'tools/requirements/proto-coverage.mjs', 'tools/requirements/lib/sources.mjs') {
-        Copy-Item -LiteralPath (Join-Path $PSScriptRoot (Join-Path '../..' $rel)) -Destination (Join-Path $smRoot $rel) -Force
-    }
+    New-Item -ItemType Directory -Force -Path (Join-Path $smRoot 'tools/release') | Out-Null
+    # Whole folders, not a list of files: a list went stale on 20 Dec 2026 when sources.mjs got a new import, and develop stayed red for 21 hours.
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements')
+    Copy-Item -Path (Join-Path $PSScriptRoot '../requirements/lib/*.mjs') -Destination (Join-Path $smRoot 'tools/requirements/lib')
+    Copy-Item -Path (Join-Path $PSScriptRoot '*.mjs') -Destination (Join-Path $smRoot 'tools/release')
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/BACKLOG.md') -Encoding utf8 -Value ''
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/screens.json') -Encoding utf8 -Value '{"screens":[]}'
     Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
@@ -693,6 +753,22 @@ try {
     Assert-That 'preflight: the static completeness gate judges the Ref and passes a clean one' ($ok.Status -eq 'OK') "$($ok.Status) $($ok.Detail)"
     Assert-That 'preflight: a static completeness question fails the gate with its text' ($bad.Status -eq 'FAIL' -and $bad.Detail -match 'Why is BL-9 in the notes') "$($bad.Status) $($bad.Detail)"
 
+    # A frozen tree judged by the runtime's checkers: the runtime is a sparse checkout (tools, docs), so markers and drift must read the JUDGED tree, never the runtime.
+    $judged = Join-Path $rpRoot 'judged'; $tool = Join-Path $rpRoot 'toolsparse'
+    New-Item -ItemType Directory -Force -Path (Join-Path $judged 'internal/x'), (Join-Path $judged 'docs/prototypes/drift'), (Join-Path $tool 'tools/release') | Out-Null
+    Set-Content -LiteralPath (Join-Path $judged 'internal/x/x.go') -Value 'package x // Marker sentence for rc 93'
+    $pfScope = Join-Path $rpRoot 'pf-scope.json'
+    Set-Content -LiteralPath $pfScope -Value '{"rc.93":{"items":[{"id":"BL-1","title":"t","markers":["Marker sentence for rc 93"]}]}}'
+    & git -C $judged init -q; & git -C $judged add -A
+    Copy-Item -Recurse -LiteralPath (Join-Path $PSScriptRoot '../requirements') -Destination (Join-Path $tool 'tools/requirements')
+    Copy-Item -Path (Join-Path $PSScriptRoot '*.mjs') -Destination (Join-Path $tool 'tools/release')
+    & git -C $tool init -q
+    $mk = Test-PreflightMarkersInSources $tool '0.1.0-rc.93' $pfScope 60
+    $mkJudged = Test-PreflightMarkersInSources $tool '0.1.0-rc.93' $pfScope 60 $judged
+    Assert-That 'preflight: markers are read from the judged tree, not the sparse runtime' ($mk.Status -eq 'FAIL' -and $mkJudged.Status -eq 'OK') "runtime-only: $($mk.Status) $($mk.Detail); judged: $($mkJudged.Status) $($mkJudged.Detail)"
+    $dr = Test-PreflightDrift $tool 60 $judged
+    Assert-That 'preflight: the drift gate reads the judged tree' ($dr.Status -eq 'OK') "$($dr.Status) $($dr.Detail)"
+    foreach ($f in 'Preflight-Release.ps1', 'Promote-Develop.ps1') { $t = Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot $f); Assert-That "preflight: $f judges the tree it was given" ($t -match 'JudgedRoot|judgedRoot') }
     $repo = Join-Path $rpRoot 'repo'
     New-Item -ItemType Directory -Force -Path (Join-Path $repo 'cmd/audit-explorer'), (Join-Path $repo 'web/dist') | Out-Null
     Set-Content -LiteralPath (Join-Path $repo 'cmd/audit-explorer/main.go') -Value 'package main'
@@ -740,7 +816,7 @@ try {
     & git -C $pfRoot tag v0.1.0-rc.1
 
     $okMap = @{}
-    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
         $name = $g
         $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
     }
@@ -749,7 +825,7 @@ try {
     $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
     Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
     $parsed = $jsonOut | ConvertFrom-Json
-    Assert-That 'preflight: json reports 16 gates' (@($parsed.checks).Count -eq 16 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+    Assert-That 'preflight: json reports 17 gates' (@($parsed.checks).Count -eq 17 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
 
     # 2. Two checks fail -> both appear in ONE table, exit 1
     $twoFail = $okMap.Clone()
@@ -788,6 +864,17 @@ try {
     $oneWaiting = @(Get-WaitingWhatsNewFragments "docs/whatsnew/fragments/.gitkeep`ndocs/whatsnew/fragments/README.md`ndocs/whatsnew/fragments/x.json")
     Assert-That 'preflight: fragments listing with x.json gives one waiting note' ($oneWaiting.Count -eq 1 -and (Split-Path -Leaf $oneWaiting[0]) -eq 'x.json') "got=$($oneWaiting -join ',')"
 
+    # 6b. Owner words: a check that could not run is a refusal, never an OK
+    $owDir = Join-Path $pfRoot 'tools/requirements'
+    $noScript = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when its check script is missing' ($noScript.Status -eq 'FAIL' -and $noScript.Detail -match 'check-approved-edits') $noScript.Detail
+    New-Item -ItemType Directory -Force -Path $owDir | Out-Null
+    Set-Content -LiteralPath (Join-Path $owDir 'check-approved-edits.mjs') -Value 'process.exit(0)' -Encoding utf8
+    $noBase = Test-PreflightOwnerWords $pfRoot 'HEAD' '' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words fails when there is no earlier release to compare with' ($noBase.Status -eq 'FAIL' -and $noBase.Detail -match 'no earlier release tag') $noBase.Detail
+    $owOk = Test-PreflightOwnerWords $pfRoot 'HEAD' 'v0.1.0-rc.1' '0.1.0-rc.2' '' 60 'x/y'
+    Assert-That 'preflight: owner words passes when the check ran and passed' ($owOk.Status -eq 'OK') $owOk.Detail
+
     # 7. Markers in sources: crash without missing markers and timeout report exit/timeout, never "1 missing marker(s):"
     $msDir = Join-Path $pfRoot 'tools/requirements'
     New-Item -ItemType Directory -Force -Path $msDir | Out-Null
@@ -806,6 +893,12 @@ try {
     Assert-That 'preflight: markers-sources timeout exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
     $toGate = ($toOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
     Assert-That 'preflight: markers-sources timeout reports timed out message, not missing markers' ($toGate.Status -eq 'FAIL' -and $toGate.Detail -match 'timed out after 1 s on a busy machine; rerun' -and $toGate.Detail -notmatch 'missing marker') $toGate.Detail
+
+    # The first run ran out of time, the second answered: the answer counts.
+    Set-Content -LiteralPath $msScript -Value "import fs from 'node:fs'; if (!fs.existsSync(process.argv[1] + '.once')) { fs.writeFileSync(process.argv[1] + '.once', ''); setTimeout(() => {}, 20000); } else process.exit(2);" -Encoding utf8
+    $againOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $msMap -TimeoutSeconds 2 -Json 2>&1 | Out-String)
+    $againGate = ($againOut | ConvertFrom-Json).checks | Where-Object { $_.Name -eq 'Markers in sources' } | Select-Object -First 1
+    Assert-That 'preflight: a check that ran out of time once is asked again, with a longer limit' ($againGate.Status -eq 'FAIL' -and $againGate.Detail -match 'exit 2' -and $againGate.Detail -notmatch 'timed out') $againGate.Detail
 
     # 8. Release lock free + -LockId
     $lockDataDir = Join-Path $pfRoot 'release-data'

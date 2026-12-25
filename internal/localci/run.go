@@ -24,7 +24,7 @@ import (
 // limits need both headroom and a minimum local budget.
 const (
 	localTimeoutFactor = 4
-	localTimeoutFloor  = 30 * time.Minute
+	localTimeoutFloor  = 45 * time.Minute
 )
 
 func localDeadline(minutes int) time.Duration {
@@ -48,6 +48,8 @@ func localDeadlineDescription(minutes int, kind string) string {
 
 // RunOptions configures Run.
 type RunOptions struct {
+	// Untrusted is set for a run of someone else's code: its containers share nothing with the owner's runs and are limited.
+	Untrusted bool
 	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
 	EngineCommand       []string
 	ExclusiveCommandEnv string // environment key consumed by a package test runner; empty disables injection
@@ -85,6 +87,8 @@ type RunOptions struct {
 	jobTimeoutOverride time.Duration
 	// waitDelayOverride replaces how long a step's output pipes are drained after it exits (test hook).
 	waitDelayOverride time.Duration
+	// stepCmdHook may change the command of a step before it starts (test hook).
+	stepCmdHook func(step string, attempt int, cmd *exec.Cmd)
 }
 
 // StepResult is the result of one step. Index is 1-based.
@@ -127,6 +131,17 @@ type RunResult struct {
 	Jobs          []*JobResult `json:"jobs"`
 	Start         time.Time    `json:"start"`
 	End           time.Time    `json:"end"`
+	// ToolingPending are the pull request's own changes under the protected paths: the run used the base
+	// branch's files instead (BL-1180).
+	ToolingPending []string `json:"tooling_pending,omitempty"`
+}
+
+// PendingNote says which of the pull request's own tooling changes were not applied to the run, or "".
+func (r *RunResult) PendingNote() string {
+	if len(r.ToolingPending) == 0 {
+		return ""
+	}
+	return toolingPendingNote + logNames(r.ToolingPending)
 }
 
 // WriteRunRecord writes StateDir/run.json.
@@ -1269,22 +1284,45 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		}
 		return in.runScriptInDocker(ctx, ds, script, dir, env, n, lw)
 	}
+	marker := ""
+	// Bash runs the file named by BASH_ENV before the script's first line. That is the change's own code, so such a
+	// step is never repeated.
+	if startup, _ := env.get("BASH_ENV"); shell == "bash" && startup == "" {
+		if marker = newBeganMarker(in.tmpDir, n); marker != "" {
+			script = beganPrefix(marker) + script
+		}
+	}
 	sc, err := writeScript(shell, script, in.tmpDir, fmt.Sprintf("step-%02d", n))
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(sc.Path, sc.Args...) //nolint:gosec // running the workflow command is the point of the runner
-	winhide.Hide(cmd)
-	cmd.Dir = dir
-	cmd.Env = env.items
-	cmd.Stdout, cmd.Stderr = lw, lw
-	cmd.WaitDelay = 3 * time.Second
-	if r.o.waitDelayOverride > 0 {
-		cmd.WaitDelay = r.o.waitDelayOverride
-	}
-	started, werr := runTree(ctx, cmd, sc.RawLine)
-	if !started {
-		return fmt.Errorf("cannot start %s: %w", shell, werr)
+	var werr error
+	for attempt := 1; ; attempt++ {
+		cmd := exec.Command(sc.Path, sc.Args...) //nolint:gosec // running the workflow command is the point of the runner
+		if r.o.stepCmdHook != nil {
+			r.o.stepCmdHook(st.Name, attempt, cmd)
+		}
+		winhide.Hide(cmd)
+		cmd.Dir = dir
+		cmd.Env = env.items
+		cmd.Stdout, cmd.Stderr = lw, lw
+		cmd.WaitDelay = 3 * time.Second
+		if r.o.waitDelayOverride > 0 {
+			cmd.WaitDelay = r.o.waitDelayOverride
+		}
+		var started bool
+		started, werr = runTree(ctx, cmd, sc.RawLine)
+		if !started {
+			return fmt.Errorf("cannot start %s: %w", shell, werr)
+		}
+		if werr == nil || ctx.Err() != nil || lw.Wrote() || !neverBegan(marker) {
+			break
+		}
+		if attempt == 2 {
+			return fmt.Errorf("%s ended twice before the step's script began (%w): a fault of this PC, not of the change", shell, werr)
+		}
+		_, _ = fmt.Fprintf(lw, "[ci] %s ended before the step's script began (%v): a fault of this PC, not of the change. Starting it once more\n", shell, werr)
+		lw.ForgetWrites()
 	}
 	if werr != nil {
 		var ee *exec.ExitError
@@ -1294,6 +1332,40 @@ func (in *instance) runScript(ctx context.Context, st *Step, ec *ExprContext, n 
 		return werr
 	}
 	return nil
+}
+
+// notBegan is what the marker file of a step holds until the step's script runs.
+const notBegan = "not begun"
+
+// newBeganMarker writes the marker file of a step, under a name the step cannot guess. It returns "" when that
+// fails: then nothing can be proven, so the step is never repeated.
+func newBeganMarker(dir string, n int) string {
+	f, err := os.CreateTemp(dir, fmt.Sprintf("step-%02d-*.began", n))
+	if err != nil {
+		return ""
+	}
+	_, werr := f.WriteString(notBegan)
+	if cerr := f.Close(); werr != nil || cerr != nil {
+		return ""
+	}
+	return f.Name()
+}
+
+// beganPrefix is put in front of a bash step's script, on its first line so that line numbers in messages stay
+// right. It empties the marker file as the very first thing the script does. If that fails, bash says so, and a
+// step with output is never repeated.
+func beganPrefix(marker string) string {
+	return "true > '" + strings.ReplaceAll(filepath.ToSlash(marker), "'", `'\''`) + "' || true; "
+}
+
+// neverBegan is true only when the marker is still untouched. A missing or unreadable marker counts as begun: the
+// script may have cleaned its temp folder.
+func neverBegan(marker string) bool {
+	if marker == "" {
+		return false
+	}
+	b, err := os.ReadFile(marker) //nolint:gosec // the runner made this file itself, in its own temp folder
+	return err == nil && string(b) == notBegan
 }
 
 func (in *instance) addDesktopExclusiveEnv(st *Step, shell string, env *envList) {

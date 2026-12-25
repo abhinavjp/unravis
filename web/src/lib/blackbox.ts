@@ -261,7 +261,8 @@ export interface FolderCandidate { path: string; drive: string; recordings: numb
 export interface FoldersAnswer { folders: FolderCandidate[]; complete: boolean }
 
 /** The three owner-run admin texts, as the recorder words them (one source: the Go side). Shown for a Blackbox on another server. */
-export interface HelpScripts { sql: string; redis: string; mongo: string }
+/** `sqlLogin` (FID-24) is the grant for a recorder that signs in with a SQL login: `{{login}}` marks where the login goes (sqlGrantForLogin). */
+export interface HelpScripts { sql: string; redis: string; mongo: string; sqlLogin?: string }
 
 export interface BlackboxList { items: BlackboxItem[]; thisPc: ThisPc; canPack: boolean; helpScripts?: HelpScripts }
 
@@ -635,6 +636,8 @@ export const blackboxApi = {
    * SQL service's own Windows account and prints a grant script first. A login that is not ready is refused with 409 and its access report.
    */
   sqlSetup: (body: SqlSetupRequest) => call<SqlSetupAnswer>('POST', '/this-pc/sql/setup', body),
+  /** Is this typed SQL server this PC? The server's own rule answers (name, own addresses, aliases): the one flag, nothing else (HOTFIX-TRUST, BL-1208). */
+  sqlThisPc: (server: string) => call<{ thisPc: boolean }>('POST', '/this-pc/sql/this-pc', { server }),
   /** A fresh look at Redis through the recorder on this PC. */
   redisCheck: () => call<ThisPc>('POST', '/this-pc/redis/check', {}),
   /** Hands the typed Redis password to the recorder on this PC, which seals it. Nothing here keeps the body. */

@@ -29,7 +29,9 @@ if (out && root) {
   const wrap = (obj, name, set, treeIfRecursive) => {
     const orig = obj[name];
     if (typeof orig !== 'function') return;
-    obj[name] = function (p, ...rest) { rec(treeIfRecursive && recursive(rest) ? trees : set, p); return orig.call(this, p, ...rest); };
+    const wrapped = function (p, ...rest) { rec(treeIfRecursive && recursive(rest) ? trees : set, p); return orig.call(this, p, ...rest); };
+    if (orig.native) { wrapped.native = orig.native; wrap(wrapped, 'native', set); } // fs.realpathSync.native and fs.realpath.native are reads too
+    obj[name] = wrapped;
   };
   for (const n of ['readFileSync', 'openSync', 'statSync', 'lstatSync', 'existsSync', 'accessSync', 'createReadStream', 'realpathSync', 'readlinkSync', 'openAsBlob', 'copyFileSync',
     'readFile', 'open', 'stat', 'lstat', 'access', 'exists', 'realpath', 'readlink', 'copyFile']) wrap(fs, n, reads);

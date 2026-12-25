@@ -74,7 +74,7 @@ func newBBDash() *bbDash {
 		"id": bbCLIID, "name": "Recorder A", "kind": "url", "location": "http://10.1.2.3:7788", "thisPc": true, "hasKey": true, "addedAt": "2026-11-01T08:00:00Z",
 		"state": map[string]any{"state": "running", "label": "Running", "detail": "key ubk-PLANTEDSECRET"}, "stateReason": "",
 		"facts": map[string]any{"name": "Recorder A", "host": "SRV01", "version": "1.4.2", "intervalSeconds": 10, "state": "running", "files": 3, "samples": 900, "gaps": 1,
-			"lastSample": "2026-12-01T10:59:50Z", "freePercent": 41.5, "bytes": 123456},
+			"firstSample": "2026-11-27T00:00:00Z", "lastSample": "2026-12-01T10:59:50Z", "freePercent": 41.5, "bytes": 123456},
 	}}
 	d.serie = map[string]any{
 		"start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z", "bucketSeconds": 60, "intervalSeconds": 10, "samples": 360,
@@ -89,9 +89,10 @@ func newBBDash() *bbDash {
 		"dumps":      []any{map[string]any{"name": "a.dmp", "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": "w3wp"}},
 		"gaps":       []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": "stopped"}},
 		"hostBreaks": []any{},
-		"markers":    []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": "restart", "detail": "ubk-PLANTEDSECRET"}},
-		"read":       map[string]any{"files": 3, "samples": 360, "torn": 0},
-		"state":      map[string]any{"state": "running", "label": "Running"},
+		"markers": []any{map[string]any{"t": "2026-12-01T10:05:00Z", "kind": "restart", "detail": "ubk-PLANTEDSECRET"},
+			map[string]any{"t": "2026-12-01T10:06:00Z", "kind": "restart", "detail": "after-crash"}},
+		"read":  map[string]any{"files": 3, "samples": 360, "torn": 0},
+		"state": map[string]any{"state": "running", "label": "Running"},
 	}
 	return d
 }
@@ -267,7 +268,7 @@ func TestBlackboxEventsReads(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("%+v", r)
 	}
-	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart"} {
+	for _, want := range []string{"Event ids", "1000", "Crash dumps", "a.dmp", "Gaps in the recording", "stopped", "Markers", "restart", "MEANING", "The earlier run did not stop cleanly"} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("table lacks %q:\n%s", want, r.out)
 		}
@@ -310,7 +311,6 @@ func TestBlackboxReadErrors(t *testing.T) {
 		{"unknown id", t0("blackbox", "status", "--id", "bb-ffffffffffffffffffffffff"), 5, "NOT_FOUND"},
 		{"end before start", t0("blackbox", "events", "--id", bbCLIID, "--start", bbEnd, "--end", bbStart), 2, "INVALID_ARGUMENT"},
 		{"window over 24 hours", t0("blackbox", "events", "--id", bbCLIID, "--start", "2026-12-01T00:00:00Z", "--end", "2026-12-02T00:00:01Z"), 2, "INVALID_ARGUMENT"},
-		{"series window over 24 hours", t0("blackbox", "series", "--id", bbCLIID, "--start", "2026-11-01T00:00:00Z", "--end", "2026-12-01T00:00:00Z", "--group", "host"), 2, "INVALID_ARGUMENT"},
 		{"unknown group", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "nope"), 2, "INVALID_ARGUMENT"},
 		{"five groups", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "host", "--group", "http", "--group", "iis", "--group", "tcp", "--group", "vm"), 2, "INVALID_ARGUMENT"},
 		{"points over 120", t0("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "host", "--points", "121"), 2, "INVALID_ARGUMENT"},

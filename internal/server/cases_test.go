@@ -1192,8 +1192,8 @@ func TestEventFilters(t *testing.T) {
 	}{
 		{"all", "", []string{"a", "b", "c", "d", "e"}, false},
 		{"from", "?from=" + at(3), []string{"c", "d", "e"}, false},
-		{"to", "?to=" + at(2), []string{"a", "b"}, false},
-		{"window", "?from=" + at(2) + "&to=" + at(4), []string{"b", "c", "d"}, false},
+		{"to", "?to=" + at(2), []string{"a"}, false},
+		{"window", "?from=" + at(2) + "&to=" + at(4), []string{"b", "c"}, false},
 		{"kind", "?kind=toy-slow", []string{"b", "d"}, false},
 		{"kinds comma", "?kind=toy-slow,toy", []string{"a", "b", "c", "d", "e"}, false},
 		{"kinds repeated", "?kind=toy-slow&kind=toy", []string{"a", "b", "c", "d", "e"}, false},

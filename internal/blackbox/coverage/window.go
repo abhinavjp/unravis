@@ -9,6 +9,8 @@ import (
 type Span struct {
 	From time.Time `json:"from"`
 	To   time.Time `json:"to"`
+	// Why says why the stretch has no record, in a closed word (Reason*). Empty when the evidence does not say.
+	Why string `json:"why,omitempty"`
 }
 
 // WindowState is what a window says about one kind of data.
@@ -34,7 +36,26 @@ type WindowInput struct {
 	Truncated, ClockAhead bool
 	// Unread names the kinds that have their own files and could not be read (SQL: only an administrator may open them).
 	Unread map[string]bool
+	// SampleTimes holds the time in milliseconds of every sample the recorder wrote in the window, whatever it carried: proof the recorder
+	// was running. Failed holds, per kind, the times of samples whose Missing words name that kind's group: proof it was tried and failed.
+	// Removed is the ledger of hours housekeeping removed. They only choose the reason word of a missing stretch; they never change a state.
+	SampleTimes []int64
+	Failed      map[string][]int64
+	// Absent holds, per kind, the times of samples whose absent list names that kind's group: the recorder said it does not apply on this PC.
+	// A file written before the list existed gives none, so its stretches are judged as they always were.
+	Absent  map[string][]int64
+	Removed []Span
 }
+
+// Reasons a stretch or a kind has no record, in the closed words of history.v1.
+const (
+	ReasonNeverRecorded    = "never_recorded"
+	ReasonExpired          = "expired"
+	ReasonCollectorOff     = "collector_off"
+	ReasonCollectionFailed = "collection_failed"
+	// ReasonNotApplicable: the recorder said this kind does not apply on this PC (for example no IIS). Not a failure and not lost data.
+	ReasonNotApplicable = "not_applicable"
+)
 
 // WindowKind is the answer for one kind of data in one window.
 type WindowKind struct {
@@ -44,10 +65,12 @@ type WindowKind struct {
 	TotalMinutes    int         `json:"totalMinutes"`
 	Missing         []Span      `json:"missing,omitempty"`
 	MissingMore     int         `json:"missingMore,omitempty"`
-	Say             string      `json:"say"`
+	// Reason is the one Reason* word that every missing stretch shares; empty when they differ or there is none.
+	Reason string `json:"reason,omitempty"`
+	Say    string `json:"say"`
 }
 
-// WindowResult is the answer for one window: the window actually judged and the seven kinds of Order.
+// WindowResult is the answer for one window: the window actually judged and the kinds of WindowKinds.
 type WindowResult struct {
 	From            time.Time    `json:"from"`
 	To              time.Time    `json:"to"`
@@ -66,11 +89,30 @@ const minSlowLimit = 5 * time.Minute
 func holeLimit(typ string, interval int) int64 {
 	limit := 2 * int64(interval) * 1000
 	switch typ {
-	case TypeSQL, TypeIISLog, TypeQueue, TypeServices:
+	case TypeSQL, TypeIISLog, TypeQueue, TypeServices, TypeRedis, TypeMongo:
 		limit = max(limit, minSlowLimit.Milliseconds())
+	case TypeHostConfig, TypePaths:
+		limit = factsHoleLimit.Milliseconds()
 	}
 	return limit
 }
+
+// HoleLimit is the longest stretch between two records of typ that still counts as recorded, for a recorder writing every
+// intervalSeconds (the default interval when it is not above 0). It is the limit JudgeWindow uses; `unravis ops coverage` counts its gaps
+// with it too, so the two cannot call the same stretch a hole in one place and not in the other (BL-1187).
+func HoleLimit(typ string, intervalSeconds int) time.Duration {
+	if intervalSeconds <= 0 {
+		intervalSeconds = defaultIntervalSeconds
+	}
+	return time.Duration(holeLimit(typ, intervalSeconds)) * time.Millisecond
+}
+
+// factsHoleLimit is the longest hole tolerated for the facts and the files list: the recorder reads each once an hour (DefaultEverySec 3600),
+// so 75 minutes is one hourly reading late (the same figure the suspect rules use).
+// hourlyShortSay is the sentence for that case; the shared window sentences do not cover it.
+const hourlyShortSay = "This data is read once an hour, so a window this short may hold no reading. Choose a window of at least 75 minutes to tell."
+
+const factsHoleLimit = 75 * time.Minute
 
 const defaultIntervalSeconds = 15
 
@@ -93,7 +135,7 @@ func JudgeWindow(in WindowInput) WindowResult {
 	if !to.After(from) {
 		res.From, res.To = from, from
 		res.TotalMinutes = 0
-		for _, typ := range Order {
+		for _, typ := range WindowKinds {
 			res.Kinds = append(res.Kinds, WindowKind{Type: typ, State: WindowNotRecorded, Say: sentences.States[WindowNotRecorded]})
 		}
 		return res
@@ -101,8 +143,14 @@ func JudgeWindow(in WindowInput) WindowResult {
 	fromMs, toMs := from.UnixMilli(), to.UnixMilli()
 	res.TotalMinutes = int((toMs - fromMs) / 60000)
 	step := int64(interval) * 1000
-	for _, typ := range Order {
-		k := judgeKind(typ, in.Times[typ], fromMs, toMs, step, holeLimit(typ, interval), in.Truncated || in.Unread[typ], in.ClockAhead)
+	for _, typ := range WindowKinds {
+		limit := holeLimit(typ, interval)
+		k := judgeKind(typ, in.Times[typ], fromMs, toMs, step, limit, in.Truncated || in.Unread[typ], in.ClockAhead)
+		// The facts and the files list are read once an hour: a window shorter than that, with no reading, proves nothing either way.
+		if (typ == TypeHostConfig || typ == TypePaths) && k.State == WindowNotRecorded && toMs-fromMs < limit {
+			k.State, k.Say = WindowCannotTell, hourlyShortSay
+		}
+		annotate(&k, in, fromMs, toMs)
 		k.TotalMinutes = res.TotalMinutes
 		res.Kinds = append(res.Kinds, k)
 	}
@@ -163,7 +211,7 @@ func judgeKind(typ string, times []int64, fromMs, toMs, step, limit int64, trunc
 	var missing []Span
 	add := func(a, b int64) {
 		if b > a {
-			missing = append(missing, Span{time.UnixMilli(a).UTC(), time.UnixMilli(b).UTC()})
+			missing = append(missing, Span{From: time.UnixMilli(a).UTC(), To: time.UnixMilli(b).UTC()})
 		}
 	}
 	if len(in) == 0 {
@@ -228,4 +276,71 @@ func capMissing(m []Span) ([]Span, int) {
 		return m, 0
 	}
 	return m[:MaxMissingListed], len(m) - MaxMissingListed
+}
+
+// annotate gives each missing stretch of k its reason word and k the word they share. It never changes a state or a count. The first proof
+// wins: a stretch ending before the recording began was never recorded; one over a removed hour has expired; one where the recorder wrote
+// samples and none named the kind failed, or was off when no sample ever named it; a stretch with no sample at all is a failure to record.
+func annotate(k *WindowKind, in WindowInput, fromMs, toMs int64) {
+	if len(k.Missing) == 0 || k.State == WindowCannotTell {
+		return
+	}
+	samples := sortedIn(in.SampleTimes, fromMs, toMs)
+	failed := sortedIn(in.Failed[k.Type], fromMs, toMs)
+	absent := sortedIn(in.Absent[k.Type], fromMs, toMs)
+	same := ""
+	for i := range k.Missing {
+		m := &k.Missing[i]
+		m.Why = reasonOf(*m, in, samples, failed, absent)
+		if i == 0 {
+			same = m.Why
+		} else if m.Why != same {
+			same = ""
+		}
+	}
+	k.Reason = same
+}
+
+func reasonOf(m Span, in WindowInput, samples, failed, absent []int64) string {
+	from, to := m.From, m.To
+	if in.Earliest != nil {
+		if !to.After(*in.Earliest) {
+			return ReasonNeverRecorded
+		}
+		if from.Before(*in.Earliest) {
+			from = *in.Earliest // only the part inside the recording is judged here
+		}
+	}
+	for _, r := range in.Removed {
+		if from.Before(r.To) && to.After(r.From) {
+			return ReasonExpired
+		}
+	}
+	if in.SampleTimes == nil {
+		return "" // the caller gave no proof the recorder was running: say nothing more
+	}
+	fm, tm := from.UnixMilli(), to.UnixMilli()
+	if !anyIn(failed, fm, tm) {
+		if anyIn(absent, fm, tm) {
+			return ReasonNotApplicable // the recorder said it does not apply here: never a failure
+		}
+		if anyIn(samples, fm, tm) {
+			return ReasonCollectorOff
+		}
+		if in.Earliest == nil {
+			return ""
+		}
+		return ReasonCollectionFailed
+	}
+	return ReasonCollectionFailed
+}
+
+func sortedIn(times []int64, fromMs, toMs int64) []int64 {
+	out := make([]int64, 0, len(times))
+	for _, t := range times {
+		if t >= fromMs && t < toMs {
+			out = append(out, t)
+		}
+	}
+	return out
 }

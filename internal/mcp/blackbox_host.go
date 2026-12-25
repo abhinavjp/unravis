@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"api-audit-explorer/internal/timewin"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -26,18 +27,37 @@ const bbUTCNote = "Every time in the answer is RFC3339 UTC (ends in Z)."
 // bbParseStamp reads one window edge. A time without a zone is refused, never read as UTC: the person and the host may be in different
 // zones, and a silent guess would move the window. An offset is accepted and converted to UTC.
 func bbParseStamp(name, v string) (time.Time, error) {
-	v = strings.TrimSpace(v)
 	if v == "" {
 		return time.Time{}, coded(CodeInvalidArguments, name+" is required: an RFC3339 time with a zone, for example 2026-12-01T09:00:00Z")
 	}
-	t, err := time.Parse(time.RFC3339, v)
-	if err != nil {
+	t, ok := timewin.ParseStamp(v)
+	if !ok {
 		return time.Time{}, coded(CodeInvalidArguments, name+" must be an RFC3339 time with a zone, for example 2026-12-01T09:00:00Z (Z means UTC; +04:00 style offsets are converted to UTC). A time without a zone is refused, not read as UTC")
 	}
-	return t.UTC(), nil
+	return t, nil
 }
 
 // bbParseWindow reads and checks a start and end given as text.
+// bbParseRange is bbParseWindow without the 24 hour cap, for blackbox_get_series: the app bounds each read and says in coveredFrom
+// how far it got.
+func bbParseRange(start, end string) (time.Time, time.Time, error) {
+	s, err := bbParseStamp("start", start)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	e, err := bbParseStamp("end", end)
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	if !e.After(s) || s.Year() < 1970 || e.Year() > 9999 {
+		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start and end are required RFC3339 times, from 1970 on, with end after start")
+	}
+	if s.After(time.Now()) {
+		return time.Time{}, time.Time{}, coded(CodeInvalidArguments, "start is in the future: nothing is recorded there yet")
+	}
+	return s, e, nil
+}
+
 func bbParseWindow(start, end string) (time.Time, time.Time, error) {
 	s, err := bbParseStamp("start", start)
 	if err != nil {

@@ -1,0 +1,144 @@
+{
+  "schema": 1,
+  "item": "bl-1057",
+  "title": "BL-1057 Operation table tooltips name the twin",
+  "stage": "prototype",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T20:25:00.180Z"
+    },
+    "prototype": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "clarify": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "spec": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "plan": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "implement": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "review": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    },
+    "merge": {
+      "status": "invalidated",
+      "gates": [],
+      "updatedAt": "2026-12-16T23:59:42.664Z"
+    }
+  },
+  "handoff": {
+    "summary": "Prototype of the Operation table tooltips that name their CLI sort and MCP tool, marked waiting for approval; no product code. Stage reopened at prototype (it had been marked not-needed).",
+    "next": "The owner approved the prototype on 22 Dec (decision page R3, cmsg_01DwkXosespyiK2P96Piv7XHASL5noKHKrfkpQJxG8RH96) and it merged in PR 1297. Next: goldfish review and fidelity gate, then build the tooltips in web/src.",
+    "updatedAt": "2026-12-16T23:59:50.345Z"
+  },
+  "blockers": [
+    {
+      "id": "B1",
+      "text": "Waiting for the owner: approve the Operation table twin prototype (docs/prototypes/operation-table-twin) and decide how a tooltip names --result-id, which the screen does not show.",
+      "since": "2026-12-16T23:59:50.260Z",
+      "resolvedAt": "2026-12-22T09:16:49.000Z"
+    }
+  ],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1057 Operation table tooltips name the twin"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T20:25:00.180Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-1057\",\"thread\":null,\"backlog\":[\"BL-1057\"]}"
+    },
+    {
+      "at": "2026-12-16T21:50:12.910Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T21:50:25.734Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:59:42.664Z",
+      "event": "invalidated",
+      "stage": "prototype",
+      "detail": "{\"reason\":\"The deliverable of BL-1057 is a prototype (docs/prototypes/operation-table-twin, waiting for approval) and no product code; prototype was marked not-needed by start --stage implement. Reopened so the item waits at prototype for the review and the owner's approval. The prepush fail at a9e3754 is archived here: it was not this item's code (the item adds no product code).\",\"stages\":{\"prototype\":[],\"clarify\":[],\"spec\":[],\"plan\":[],\"implement\":[{\"name\":\"prepush\",\"result\":\"fail\",\"evidence\":[\"prepush:a9e3754\"],\"rev\":\"a9e375425a9afc83e8a9c9bf396a41d8ce65a93e\",\"at\":\"2026-12-16T21:50:12.910Z\",\"note\":\"recorded by tools/ci/prepush.sh\",\"manual\":false},{\"name\":\"packets-verified\",\"result\":\"pass\",\"evidence\":[\"completeness:a9e3754\"],\"rev\":\"a9e375425a9afc83e8a9c9bf396a41d8ce65a93e\",\"at\":\"2026-12-16T21:50:25.734Z\",\"note\":\"recorded by tools/factory/sync.mjs from tools/completeness/check.mjs\",\"manual\":false}],\"review\":[],\"merge\":[]}}"
+    },
+    {
+      "at": "2026-12-16T23:59:50.260Z",
+      "event": "blocked",
+      "stage": "prototype",
+      "detail": "B1"
+    },
+    {
+      "at": "2026-12-16T23:59:50.345Z",
+      "event": "handoff",
+      "stage": "prototype",
+      "detail": "Prototype of the Operation table tooltips that name their CLI sort and MCP tool, marked waiting for approval; no product code. Stage reopened at prototype (it had been marked not-needed)."
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-1057",
+    "thread": null,
+    "backlog": [
+      "BL-1057"
+    ]
+  }
+}

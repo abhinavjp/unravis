@@ -57,8 +57,8 @@ func collectMemPressure(t *testing.T, g *memPressureGroup, now time.Time) *MemPr
 
 // Every valid counter lands in its own field; the rate is already per-second
 // (no delta) and the byte gauges stay exact uint64 values. Machine-wide: a
-// target selection must not filter anything.
-func TestMemPressureMapsFields(t *testing.T) {
+// target selection must not filter anything (BL-115).
+func TestBL115MemPressureMapsFields(t *testing.T) {
 	src := &memPressureFakeSource{readings: []CounterReading{
 		memReading(memHardFaultsPath, 6),
 		memReading(memPoolPagedPath, 300<<20),

@@ -176,7 +176,7 @@ func (h *handler) heldMongo(w http.ResponseWriter, in audit.ConnectionInput) (ke
 }
 
 func writeSavedMongoError(w http.ResponseWriter, err error) {
-	if errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrUnavailable) {
+	if errors.Is(err, history.ErrCorrupt) || errors.Is(err, history.ErrNewer) || errors.Is(err, history.ErrUnavailable) {
 		writeError(w, http.StatusServiceUnavailable, "Saved connections could not be read. The saved file was left unchanged.")
 		return
 	}
@@ -191,7 +191,7 @@ func (h *handler) testHeldMongo(w http.ResponseWriter, r *http.Request, k keeper
 	if err != nil {
 		switch {
 		case writeKeeperError(w, err), writeConnectionError(w, err):
-		case errors.Is(err, history.ErrNotFound), errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrUnavailable):
+		case errors.Is(err, history.ErrNotFound), errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrNewer), errors.Is(err, history.ErrUnavailable):
 			writeSavedMongoError(w, err)
 		case errors.Is(err, audit.ErrInvalidInput):
 			writeError(w, http.StatusBadRequest, "Could not connect or list databases. Check the URI, credentials, authentication database, and permissions.")
@@ -285,7 +285,7 @@ func writeHeldSourceError(w http.ResponseWriter, err error) {
 func writeHeldMongoFailure(w http.ResponseWriter, err error) {
 	switch {
 	case writeKeeperError(w, err), writeConnectionError(w, err):
-	case errors.Is(err, history.ErrNotFound), errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrUnavailable), errors.Is(err, audit.ErrInvalidInput):
+	case errors.Is(err, history.ErrNotFound), errors.Is(err, history.ErrCorrupt), errors.Is(err, history.ErrNewer), errors.Is(err, history.ErrUnavailable), errors.Is(err, audit.ErrInvalidInput):
 		writeSavedMongoError(w, err)
 	default:
 		writeError(w, http.StatusBadRequest, "Could not connect to MongoDB. Check the connection details and permissions.")

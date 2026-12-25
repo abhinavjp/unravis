@@ -133,7 +133,7 @@ func TestBL1005WindowMaxDays(t *testing.T) {
 
 func TestBL1005WindowComparisonMissing(t *testing.T) {
 	earliest := time.Date(2026, 12, 2, 9, 10, 0, 0, time.UTC)
-	span := func(from time.Time) Span { return Span{from, from.Add(time.Hour)} }
+	span := func(from time.Time) Span { return Span{From: from, To: from.Add(time.Hour)} }
 	if !ComparisonMissing(span(earliest.Add(-time.Minute)), &earliest) {
 		t.Fatal("starts before the earliest record")
 	}

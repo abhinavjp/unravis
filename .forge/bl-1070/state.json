@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "bl-1070",
+  "title": "SQL grant script and access check by CLI, MCP, Code Mode",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:4ff8188"
+          ],
+          "rev": "4ff8188c8175f719462bdc5573ead3b18284aabf",
+          "at": "2026-12-22T19:53:54.735Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4ff8188"
+          ],
+          "rev": "4ff8188c8175f719462bdc5573ead3b18284aabf",
+          "at": "2026-12-22T19:54:04.460Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2ce256f"
+          ],
+          "rev": "2ce256f7eb8fa03e213dafc14faa70c4845e3ee3",
+          "at": "2026-12-22T20:47:51.180Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2ce256f"
+          ],
+          "rev": "2ce256f7eb8fa03e213dafc14faa70c4845e3ee3",
+          "at": "2026-12-22T20:47:59.454Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:e6a9fe2"
+          ],
+          "rev": "e6a9fe2aab34873831d4a1b060b1fb55b3335901",
+          "at": "2026-12-22T21:43:25.975Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:e6a9fe2"
+          ],
+          "rev": "e6a9fe2aab34873831d4a1b060b1fb55b3335901",
+          "at": "2026-12-22T21:43:33.649Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:06cc482"
+          ],
+          "rev": "06cc48225100e61e3a4c4cb3d84c71a39de884c5",
+          "at": "2026-12-22T21:58:58.095Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:06cc482"
+          ],
+          "rev": "06cc48225100e61e3a4c4cb3d84c71a39de884c5",
+          "at": "2026-12-22T21:59:06.115Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-22T21:59:06.115Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-22T18:20:12.516Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SQL grant script and access check by CLI, MCP, Code Mode"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-22T18:20:12.516Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1070\",\"thread\":null,\"backlog\":[\"BL-1070\"]}"
+    },
+    {
+      "at": "2026-12-22T19:53:54.735Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T19:54:04.460Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T20:47:51.180Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T20:47:59.454Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T21:43:25.975Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T21:43:33.649Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-22T21:58:58.095Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-22T21:59:06.115Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/bl-1070",
+    "thread": null,
+    "backlog": [
+      "BL-1070"
+    ]
+  }
+}

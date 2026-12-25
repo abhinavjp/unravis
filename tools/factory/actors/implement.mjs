@@ -5,7 +5,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dispatchWithRecovery } from '../dispatch/checkpoint.mjs';
 import { createStore } from '../dispatch/store.mjs';
-import { effectiveLevel, isPaused } from '../lib/control.mjs';
+import { actorAllowed, effectiveLevel, isPaused } from '../lib/control.mjs';
 import { requiredSteps, validate as validateGate } from '../lib/gate-result.mjs';
 
 const sha = (value) => typeof value === 'string' && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(value);
@@ -37,7 +37,9 @@ function command(run, cwd, name, args, options) {
 function untrustedCommand(run, cwd, worktreeRoot, env, args) {
   const home = fs.mkdtempSync(path.join(worktreeRoot, '.actor-home-'));
   try {
-    const childEnv = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, CI: '1' };
+    const childEnv = { HOME: home, USERPROFILE: home, TEMP: home, TMP: home, CI: '1',
+      // This command is stopped after 30 minutes, so the gate must give up on the desktop lock (45 minutes by default) well before that and say why.
+      PREPUSH_LOCK_WAIT_SECS: '600' };
     for (const key of ['PATH', 'SystemRoot', 'LANG', 'NODE_ENV', 'NODE_NO_WARNINGS', 'NODE_DISABLE_COLORS']) {
       const actual = Object.keys(env).find((name) => name.toUpperCase() === key.toUpperCase());
       if (actual && typeof env[actual] === 'string') childEnv[key] = env[actual];
@@ -83,7 +85,7 @@ function factoryDir(env) {
 }
 
 function authority(root, env, run) {
-  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && !isPaused(env);
+  return !isPaused(env) && effectiveLevel({ root, run }) >= 2 && actorAllowed(env, 'implement') && !isPaused(env);
 }
 
 function requestFacts(request, env) {

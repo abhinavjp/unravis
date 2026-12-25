@@ -47,6 +47,17 @@ export function allLongFields(body, name) {
   return out;
 }
 
+/**
+ * The rc an item is promised to: the first "rc.N" token anywhere in its leading [...] tag block, also after a "label:" inside it
+ * ("owner thread: ..., rc.97"). Never from the free text after the block ("what holds rc.97" is not a promise). One rule for the release
+ * scope gates and the requirements chain (tools/requirements/lib/sources.mjs), so they cannot disagree on what an rc holds.
+ */
+export function rcOf(body) {
+  const block = /^\s*\[([^\]]*)\]/.exec(String(body ?? ''))?.[1] ?? '';
+  const m = /(?:^|[\s,(])rc\.(\d+)(?!\d)/i.exec(block);
+  return m ? Number(m[1]) : null;
+}
+
 /** Parse raw backlog items, folding indented continuation lines and skipping fenced code blocks. */
 export function parseRawBacklogItems(text) {
   const raw = [];
@@ -72,7 +83,6 @@ export function parseScopeItems(text) {
   return parseRawBacklogItems(text).map((it) => {
     const tags = tagsOf(it.body);
     const f = fieldsOf(it.body);
-    const rcTag = tags.map((t) => /(?:^|[\s(])rc\.(\d+)(?!\d)/.exec(t)).find(Boolean);
     const movedList = allLongFields(it.body, 'Moved');
     const dependsRaw = longField(it.body, 'Depends');
     const depends = dependsRaw ? (dependsRaw.match(/\b[A-Z][A-Z0-9]*(?:-[0-9A-Za-z]+)+\b/g) ?? []) : [];
@@ -86,7 +96,7 @@ export function parseScopeItems(text) {
       merged: it.mark === 'x' || Boolean(f.Merged),
       dropped: it.mark === '~',
       hasLifecycleField,
-      rc: rcTag ? Number(rcTag[1]) : null,
+      rc: rcOf(it.body),
       must: tags.includes('must'),
       ownerAsk: tags.some((t) => t.startsWith('owner ask')),
       moved: movedList[0] ?? '',

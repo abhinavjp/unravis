@@ -22,7 +22,7 @@ import (
 const logsScopeRefused = "The log and diagnostics tools are not available to this host. They work only for an AI tool the person runs on this PC."
 
 var (
-	logKinds   = []string{"app", "crash", "setup", "blackbox"}
+	logKinds   = []string{"app", "crash", "setup", "blackbox", "factory"}
 	logLevels  = []string{"error", "warn", "info", "debug", "all"}
 	logPattern = struct{ min, max int }{2, 128}
 )
@@ -70,7 +70,7 @@ type logsSelect struct {
 
 func (in logsSelect) flags() ([]string, error) {
 	if !containsString(logKinds, in.Kind) {
-		return nil, opBadArg("kind must be app, crash, setup or blackbox (logs_list says which exist).")
+		return nil, opBadArg("kind must be app, crash, setup, blackbox or factory (logs_list says which exist).")
 	}
 	args := []string{"--kind", in.Kind}
 	if in.File != nil {
@@ -178,7 +178,7 @@ func opTextOK(s string) bool {
 }
 
 func logsTools() []map[string]any {
-	kind := map[string]any{"type": "string", "enum": logKinds, "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs) or blackbox (the recorder's diagnostics log). logs_list says which exist on this PC."}
+	kind := map[string]any{"type": "string", "enum": logKinds, "description": "Which log: app (the app's journey and error log), crash (finished crash reports), setup (the installer's logs), blackbox (the recorder's diagnostics log) or factory (the unattended factory tasks, one file per task: logs_list gives the task names and the file numbers). logs_list says which exist on this PC."}
 	sel := map[string]any{
 		"kind":  kind,
 		"file":  map[string]any{"type": "integer", "minimum": 0, "maximum": 63, "description": "Which file of the log to start from: 0 (default) is the newest, 1 the one before it. A number, never a name."},
@@ -201,7 +201,7 @@ func logsTools() []map[string]any {
 		name, description string
 		schema            map[string]any
 	}{
-		{"logs_list", "Live query. Says which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox): for each its kind, what it holds, whether it has files, the files (number 0 is the newest, size, time) and the total size. Reads no line. Use it first to know what is there." + common,
+		{"logs_list", "Live query. Says which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory): for each its kind, what it holds, whether it has files, the files (number 0 is the newest, size, time) and the total size. Reads no line. Use it first to know what is there." + common,
 			object(map[string]any{})},
 		{"logs_tail", "Live query. The newest lines of one Unravis log, oldest first, optionally from one level up (app only) or a time range, so an AI that is helping can read what the app or the installer just did without asking the person to open a file. Default 100 lines, at most 500." + common,
 			object(cp(), "kind")},

@@ -24,32 +24,9 @@ import (
 // longest). Severity, state, database id and the slow I/O limit are identities or details, not measurements: they are not
 // lines. Kind words come from a fixed set (anything else reads "other"), so a hostile file cannot invent a key shape.
 
-// bbSQLLogKinds are the ERRORLOG kinds the recorder writes, and whether their rows carry a number.
-var bbSQLLogKinds = map[string]bool{
-	blackbox.SQLLogKindError: true, blackbox.SQLLogKindMessage: true,
-	blackbox.SQLLogKindStartup: false, blackbox.SQLLogKindShutdown: false, blackbox.SQLLogKindSlowIO: false,
-}
-
 var bbSQLHealthKinds = map[string]string{
 	blackbox.SQLHealthDeadlock: "deadlocks", blackbox.SQLHealthLongWait: "long waits", blackbox.SQLHealthNonYield: "non-yielding schedulers",
 	blackbox.SQLHealthSlowIO: "slow I/O reports", blackbox.SQLHealthError: "errors",
-}
-
-// bbSQLLogMessageWords say in plain words what each allowlisted message number means (sqllog_errorlog.go, sqlLogMessages).
-var bbSQLLogMessageWords = map[uint32]string{
-	17890: "SQL Server memory paged out",
-	3197:  "I/O frozen for a snapshot backup",
-	3198:  "I/O resumed after a snapshot backup",
-	17883: "non-yielding worker",
-	17884: "new queries not picked up by a worker",
-	17887: "non-yielding I/O completion listener",
-	17888: "all schedulers appear deadlocked",
-	17891: "non-yielding resource monitor",
-	844:   "buffer latch wait timed out",
-	5144:  "file autogrow cancelled or timed out",
-	5145:  "file autogrow completed",
-	18264: "database backed up",
-	18265: "log backed up",
 }
 
 // addSQLLogSeries adds the error log and system_health rows of one sample at time t, and the plain label of each line.

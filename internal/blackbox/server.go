@@ -90,6 +90,8 @@ type SQLStatus struct {
 	// Note is the fixed rights warning (a bbsql.RightsWarning sentence) while the login is wider than the recorder needs; recording
 	// goes on. Read for `sql-status` and `status` only, like Reason, and kept only when it is one of the fixed sentences.
 	Note string `json:"-"`
+	// SettingsFallback says the SQL service started on the last-known-good settings (BL-1104). Local readers only, like Reason.
+	SettingsFallback bool `json:"-"`
 	// LOCAL diagnostic only: never part of fixed public HTTP /status.
 	CrashReport *bbsql.CrashReport `json:"-"`
 }

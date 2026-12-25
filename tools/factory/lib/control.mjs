@@ -23,6 +23,23 @@ export function runCommand(command, args, root, spawn = spawnSync) {
   });
 }
 
+/**
+ * The owner's per-actor switches for what autonomy level 2 allows (continuity.json "levelTwo"). Level 2 itself is the policy
+ * (docs/factory/vision/SPEC.md 2.6); these only narrow it, so replenishment (its own switch) can run at L2 while every other L2
+ * actor stays asleep. An absent file or key keeps today's behaviour (on); an unreadable file switches every actor off.
+ */
+export const LEVEL_TWO_ACTORS = ['claudeRequests', 'implement', 'check', 'verify', 'dispatch', 'merge'];
+export function levelTwoSwitches(env = process.env) {
+  const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const file = path.join(path.resolve(env.WATCHDOG_STATE_DIR ?? path.join(local, 'Unravis', 'factory')), 'continuity.json');
+  let l2 = {};
+  try { l2 = JSON.parse(fs.readFileSync(file, 'utf8'))?.levelTwo ?? {}; } catch (error) {
+    if (error.code !== 'ENOENT') return Object.fromEntries(LEVEL_TWO_ACTORS.map((name) => [name, false]));
+  }
+  return Object.fromEntries(LEVEL_TWO_ACTORS.map((name) => [name, l2?.[name] !== false]));
+}
+export const actorAllowed = (env, actor) => levelTwoSwitches(env)[actor] === true;
+
 export function isPaused(env = process.env) {
   const local = env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
   try {

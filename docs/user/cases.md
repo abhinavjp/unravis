@@ -13,7 +13,7 @@ The case list pictures show made-up cases from the capture demo. They are not re
 
 ## Create a case
 
-Press Create a new case. The guide walks you through the steps. Step 1 asks what you are looking at.
+On the start screen, the card Start with your logs has the button Create a new case. Press it. The guide walks you through the steps. Step 1 asks what you are looking at.
 
 ![Create a case, step 1, dark](screenshots/P1/p1-create-1-dark.png)
 ![Create a case, step 1, light](screenshots/P1/p1-create-1-light.png)
@@ -237,3 +237,17 @@ The first picture is the dialog when it opens. The second is the same dialog wit
 ![The case list with Erased lines, light](screenshots/P4/p4-erased-home-light.png)
 ![A legacy case that cannot be opened, light, narrow](screenshots/P4/p4-untrusted-home-light-narrow.png)
 
+## Command line and AI tools
+
+| On screen | Command | AI tool |
+|---|---|---|
+| The case list and one case | `unravis cases list`, `unravis cases show` | `cases_list`, `cases_show` |
+| Tracing paper and its lanes | `unravis cases lanes`, `unravis cases tracing`, `unravis cases timeline` | `cases_lanes`, `cases_timeline` |
+| Suspects | `unravis cases suspects` | `cases_timeline` |
+| Resource panel | `unravis cases resource` | `cases_resource` |
+| The checklist and the written theories | `unravis cases show CASE --section checklist --section theories` | `cases_show` with those sections |
+| Saved health results and file check state | `unravis cases health`, `unravis cases verify` | `cases_health` |
+
+The checklist and theories hold text you typed, so they come back only when you name them; secrets in them are masked and the records behind a theory are only counted.
+
+These only read. Creating a case, adding files, changing theories and running a check are done in the app. A command that reads one case takes its id from `unravis cases list`. The AI tools for cases are for an AI tool you run yourself on this PC. An AI host that was given limited access cannot use them.

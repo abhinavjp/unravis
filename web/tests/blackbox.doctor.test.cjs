@@ -4,7 +4,8 @@ const { loadTypeScript } = require('./helpers/loadTs.cjs');
 
 // "Check this PC" (the doctor): the client of the doctor routes, the pure rules, the copy. The store has its own file (blackbox.doctor.run.test.cjs).
 const api = { NO_SESSION_MESSAGE: 'Open Unravis again.', forgetSession: () => {}, readSessionToken: () => 'tok' };
-const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': api });
+const C = loadTypeScript('src/lib/blackboxDoctorCollections.ts', { './copy/blackboxDoctorCopy': loadTypeScript('src/lib/copy/blackboxDoctorCopy.ts') });
+const D = loadTypeScript('src/lib/blackboxDoctor.ts', { './api': api, './blackboxDoctorCollections': C });
 const W = loadTypeScript('src/lib/copy/blackboxDoctorCopy.ts');
 const { lintCopy } = loadTypeScript('src/lib/copy/copylint.ts');
 

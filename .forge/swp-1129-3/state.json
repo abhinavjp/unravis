@@ -1,0 +1,240 @@
+{
+  "schema": 1,
+  "item": "swp-1129-3",
+  "title": "SWP-1129-3 SQL listener proof before password or certificate",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:41dd07c"
+          ],
+          "rev": "41dd07c58946a557e1b32de931a9a2e05d0c18db",
+          "at": "2026-12-16T20:40:14.537Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:41dd07c"
+          ],
+          "rev": "41dd07c58946a557e1b32de931a9a2e05d0c18db",
+          "at": "2026-12-16T20:40:33.448Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:38a857f"
+          ],
+          "rev": "38a857f16770681e7577b0a71c5a99ee0fc937bc",
+          "at": "2026-12-16T23:45:21.412Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:38a857f"
+          ],
+          "rev": "38a857f16770681e7577b0a71c5a99ee0fc937bc",
+          "at": "2026-12-16T23:45:25.746Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:ab5f910"
+          ],
+          "rev": "ab5f910b325c81624b02b5bd7a8483909b34ddfb",
+          "at": "2026-12-17T00:39:56.758Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:ab5f910"
+          ],
+          "rev": "ab5f910b325c81624b02b5bd7a8483909b34ddfb",
+          "at": "2026-12-17T00:40:01.310Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0a02835"
+          ],
+          "rev": "0a028351db326f8eb553f32d6466b8e109ae2d22",
+          "at": "2026-12-17T03:59:05.286Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0a02835"
+          ],
+          "rev": "0a028351db326f8eb553f32d6466b8e109ae2d22",
+          "at": "2026-12-17T03:59:09.743Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-17T03:59:09.743Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-16T19:30:13.940Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "SWP-1129-3 SQL listener proof before password or certificate"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-16T19:30:13.940Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/swp-1129-3\",\"thread\":null,\"backlog\":[\"SWP-1129-3\"]}"
+    },
+    {
+      "at": "2026-12-16T20:40:14.537Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T20:40:33.448Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-16T23:45:21.412Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-16T23:45:25.746Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T00:39:56.758Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T00:40:01.310Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-17T03:59:05.286Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-17T03:59:09.743Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/swp-1129-3",
+    "thread": null,
+    "backlog": [
+      "SWP-1129-3"
+    ]
+  }
+}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/mongoversion"
 )
 
 const maxSources = 8
@@ -38,6 +39,9 @@ type Store struct {
 	now func() time.Time
 	// allowBroadScans permits census scans against live sources (dashboard only).
 	allowBroadScans bool
+	// versions remembers each server's MongoDB generation and driver path (WithMongoVersionBook); nil remembers nothing.
+	versions         *mongoversion.Book
+	holdDriverChange bool
 	// docsExaminedBudget caps docsExamined on a query; 0 means unset.
 	docsExaminedBudget int64
 	// margins caches calibrated _id margins per source, guarded by marginMu.

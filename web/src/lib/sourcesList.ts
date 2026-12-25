@@ -1,6 +1,7 @@
 import { fileKindLabel } from './copy/fileKindsCopy';
 import { isCatalogKind, timeZoneRule } from './fileKinds';
 import { cleanTag, LABEL_MAX } from './wizardSources';
+import { findListedHost } from './zoneChoice';
 import type { HostRef } from './zoneChoice';
 
 /**
@@ -43,7 +44,7 @@ export function tzOfImport(rec: Pick<ListImport, 'importer' | 'tzRule' | 'hostLa
     default: {
       if (host === '') return { state: 'needs-check', why: 'no-host', zone: '', host };
       if (hosts === null) return { state: 'known', why: 'host', zone: '', host };
-      const entry = hosts.find((item) => item.label === host);
+      const entry = findListedHost(host, hosts);
       if (!entry) return { state: 'needs-check', why: 'host-gone', zone: '', host };
       if (entry.tz.trim() === '') return { state: 'needs-check', why: 'no-zone', zone: '', host };
       return { state: 'known', why: 'host', zone: entry.tz.trim(), host };
@@ -66,7 +67,7 @@ export function stickerOfTag(tag: Pick<ListTag, 'kind' | 'classification'>): Lan
   if (kind === 'sql-server' || kind.startsWith('sql-')) return 'SQL';
   if (kind === 'iis-logs' || kind.startsWith('iis-')) return 'IIS';
   if (kind === 'win-events') return 'Windows events';
-  if (kind === 'app-log' || kind === 'hangfire-csv' || kind === 'redis-slowlog-csv') return 'App data';
+  if (kind === 'app-log' || kind === 'hangfire-csv' || kind === 'redis-slowlog-csv' || kind === 'redis-log') return 'App data';
   return '';
 }
 
@@ -98,7 +99,7 @@ export interface ListedSource {
 
 /** True when a tag kind fits an import: the same name, or an app-log tag against the importer the server detected in the file (any name that is not a catalog kind itself, such as 'serilog-clef'). */
 export function kindMatches(tagKind: string, importer: string): boolean {
-  return tagKind === importer || (tagKind === 'app-log' && !isCatalogKind(importer));
+  return tagKind === importer || (tagKind === 'app-log' && (importer === 'redis-log' || !isCatalogKind(importer)));
 }
 
 const TAG_KIND_TEXT: Readonly<Record<string, string>> = {

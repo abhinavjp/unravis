@@ -292,6 +292,7 @@ func TestExclusiveWaitLimitReportsTheHolderAndGivesUp(t *testing.T) {
 	}
 	t.Cleanup(func() { exclusiveNow, exclusiveAfter = oldNow, oldAfter })
 
+	setHolderStarted(t, now.Add(-2*time.Minute))
 	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), now.Add(-90*time.Second).Unix())), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -391,6 +392,7 @@ func TestExclusiveKeepStaleKeepsAnOldButLiveHoldersLock(t *testing.T) {
 	dir := t.TempDir()
 	path := dir + "/res.lock"
 	old := time.Now().Add(-exclusiveMaxHold - time.Hour).Unix()
+	setHolderStarted(t, time.Unix(old, 0))
 	if err := os.WriteFile(path, []byte(fmt.Sprintf("%d %d", os.Getpid(), old)), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -446,5 +448,42 @@ func TestExclusiveOnWaitOnceByDefault(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("%d calls, want 1", calls)
+	}
+}
+
+func setHolderStarted(t *testing.T, at time.Time) {
+	t.Helper()
+	t.Cleanup(SetHolderStartForTest(at))
+}
+
+// Windows gives the id of an ended holder to a new program. That program began after the lock was taken, so it is not the holder and
+// must not keep the resource blocked for ever.
+func TestExclusiveReusedHolderIDDoesNotBlock(t *testing.T) {
+	for _, age := range []time.Duration{time.Minute, exclusiveMaxHold + time.Hour} {
+		dir := t.TempDir()
+		taken := time.Now().Add(-age)
+		if err := os.WriteFile(dir+"/res.lock", []byte(fmt.Sprintf("%d %d", os.Getpid(), taken.Unix())), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		setHolderStarted(t, taken.Add(30*time.Second))
+		oldTree := holderTreeAlive
+		holderTreeAlive = func(int, time.Time) bool { return false }
+		release, err := acquireExclusiveOpts(context.Background(), "res", dir, ExclusiveOptions{KeepStale: true, MaxWait: time.Second})
+		holderTreeAlive = oldTree
+		if err != nil {
+			t.Fatalf("age %s: a reused id blocked the resource: %v", age, err)
+		}
+		release()
+	}
+}
+
+// The process that took the lock began before it did: it is the holder, whatever the rounding to whole seconds says.
+func TestHolderAliveKeepsTheRealHolder(t *testing.T) {
+	if !holderAlive(os.Getpid(), time.Now()) {
+		t.Fatal("this process holds the lock and runs")
+	}
+	setHolderStarted(t, time.Now())
+	if !holderAlive(os.Getpid(), time.Unix(time.Now().Unix(), 0)) {
+		t.Fatal("a holder that took the lock in the second it began was called gone")
 	}
 }

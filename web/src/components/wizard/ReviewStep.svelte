@@ -133,12 +133,12 @@
         <p class="hint" role="status">{HOSTS_TEXT.picking}</p>
       {:else if hostsAuto.failed}
         <p class="problem" role="alert">{HOSTS_TEXT.failed}</p>
-        <div class="actions"><button type="button" class="secondary-button" onclick={() => void autoPickHosts()}>{HOSTS_TEXT.retry}</button></div>
+        <div class="actions"><button type="button" class="secondary-button" data-hosts-retry onclick={() => void autoPickHosts()}>{HOSTS_TEXT.retry}</button></div>
       {:else if summary.length > 0}
         <p class="summary" data-hosts-summary>{hostSummaryText(summary)}</p>
         <p class="hint">{HOSTS_TEXT.help}</p>
         <div class="actions">
-          <button type="button" class="quiet-button" aria-expanded={changing} onclick={() => (changing = !changing)}>{changing ? HOSTS_TEXT.done : HOSTS_TEXT.change}</button>
+          <button type="button" class="quiet-button" data-hosts-change aria-expanded={changing} onclick={() => (changing = !changing)}>{changing ? HOSTS_TEXT.done : HOSTS_TEXT.change}</button>
         </div>
       {/if}
       {#if changing && (hostsView.entries ?? []).length > 0}

@@ -2,8 +2,13 @@ package mcp
 
 import (
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/statuscards"
+	"api-audit-explorer/internal/blackboxwords"
+	"api-audit-explorer/internal/dbhealth"
+	"api-audit-explorer/internal/glossary"
+	"api-audit-explorer/internal/sqlaccess"
 	"encoding/json"
 	"fmt"
 	"reflect"
@@ -164,11 +169,15 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"nextStep": of(bbcNextStep{})}
 	case "connections_list":
 		return map[string]any{"connections": array(of(BlackboxConnection{})), "unreadable": array(stringSchema())}
+	case "connections_grant_script":
+		return map[string]any{"checks": map[string]any{"type": "object", "additionalProperties": of(dbhealth.GrantFix{})}, "guide": nullable(of(dbhealth.ProfilerGuide{}))}
+	case "connections_check_access":
+		return map[string]any{"checks": array(of(sqlaccess.Check{}))}
 	case "blackbox_doctor":
 		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
-			"processStarts": array(of(BlackboxProcessStart{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+			"processStarts": array(of(BlackboxProcessStart{})), "targetStates": array(of(BlackboxTargetState{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}), "sql": of(BlackboxSeriesSQL{}), "checks": array(of(blackbox.SQLCheckDoor{}))}
 	case "blackbox_get_coverage":
 		return map[string]any{"items": array(of(BlackboxCoverageItem{}))}
 	case "blackbox_list_items":
@@ -188,6 +197,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"files": array(of(ServerFile{}))}
 	case "update_status":
 		return map[string]any{"install": nullable(of(UpdateInstall{})), "result": nullable(of(UpdateResult{}))}
+	case "audit_get_mongo_versions":
+		return map[string]any{"servers": array(of(MongoVersionServer{}))}
 	case "servers_check":
 		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":
@@ -199,7 +210,7 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"cases": array(of(CaseItem{})), "erased": array(of(CaseErased{}))}
 	case "cases_show":
 		return map[string]any{"history": array(of(CaseHistory{})), "sourceTags": array(of(CaseSourceTag{})), "importList": array(of(CaseImportFile{})), "environmentNames": array(stringSchema()),
-			"sampler": of(CaseSampler{}), "sections": array(stringSchema()), "sectionErrors": array(of(SourceSectionError{}))}
+			"sampler": of(CaseSampler{}), "checklistItems": array(of(CaseChecklistItem{})), "theories": array(of(CaseTheory{})), "sections": array(stringSchema()), "sectionErrors": array(of(SourceSectionError{}))}
 	case "cases_lanes":
 		return map[string]any{"lanes": array(of(LaneRow{})), "sources": array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")), "sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
 	case "audit_get_call_trace":
@@ -209,10 +220,14 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"counts": nullable(of(SuspectCounts{})), "timeline": nullable(of(TimelineInfo{})), "rows": array(of(TimelineRow{})),
 			"sources":     array(strictObject(map[string]any{"sourceId": stringSchema(), "label": stringSchema(), "noFile": map[string]any{"type": "boolean"}, "capped": map[string]any{"type": "boolean"}}, "sourceId", "label", "noFile", "capped")),
 			"sourceNotes": array(of(LaneSourceNote{})), "warnings": array(stringSchema())}
+	case "cases_plan":
+		return map[string]any{}
 	case "cases_resource":
 		return map[string]any{"hosts": array(of(ResourceHost{})), "rules": array(of(ResourceRule{})), "markers": array(of(ResourceMarker{})), "episodes": array(of(ResourceEpisode{})), "gaps": array(stringSchema())}
 	case "discover_scan":
 		return map[string]any{"findings": array(of(DiscoverFinding{})), "gaps": array(of(DiscoverGap{})), "progress": array(map[string]any{"type": "object", "properties": map[string]any{"detector": stringSchema(), "state": stringSchema()}})}
+	case "glossary_get":
+		return map[string]any{"terms": array(of(glossary.Term{}))}
 	case "hosts_list":
 		return map[string]any{"hosts": array(of(HostMapEntry{}))}
 	case "cases_health":
@@ -224,12 +239,16 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
 	case "blackbox_get_facts":
 		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
+	case "blackbox_get_history":
+		return map[string]any{"range": of(bbhistory.RangeOut{}), "servers": array(of(bbhistory.ServerResult{})), "timeline": array(of(bbhistory.Row{})), "page": of(bbhistory.PageOut{})}
+	case "blackbox_get_happened":
+		return map[string]any{"screen": of(blackboxwords.Text{})}
 	case "blackbox_get_suspects":
 		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":
 		return map[string]any{"eventIds": array(of(BlackboxEventID{})), "dumps": array(of(BlackboxDump{})), "gaps": array(of(BlackboxGap{})),
 			"markers": array(of(BlackboxMarker{})), "hostBreaks": array(of(BlackboxGap{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}),
-			"slowCommands": array(of(BlackboxSlowCommand{})), "latencySpikes": array(of(BlackboxLatencySpike{})), "mongoOperations": array(of(BlackboxMongoOperation{})), "rowCounts": of(BlackboxRowCounts{})}
+			"errorLog": array(of(BlackboxErrorLogRow{})), "slowCommands": array(of(BlackboxSlowCommand{})), "latencySpikes": array(of(BlackboxLatencySpike{})), "mongoOperations": array(of(BlackboxMongoOperation{})), "rowCounts": of(BlackboxRowCounts{})}
 	}
 	return nil
 }

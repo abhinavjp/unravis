@@ -95,6 +95,18 @@ func TestOpsSaltConsumerMatchesRealReader(t *testing.T) {
 		}
 	})
 
+	t.Run("doctor", func(t *testing.T) {
+		_ = newOpsEnv(t)
+		stubOpsDoctor(t)
+		ok, argv, code := saltCommandArgv(t, py, modPath, "doctor", map[string]any{})
+		if !ok {
+			t.Fatalf("salt refused doctor: %s", code)
+		}
+		if m := assertSaltReaderOK(t, argv); m["operation"] != "ops.doctor" {
+			t.Errorf("operation = %v, want ops.doctor", m["operation"])
+		}
+	})
+
 	t.Run("coverage", func(t *testing.T) {
 		e := newOpsEnv(t)
 		e.useRecording(fx.dir)

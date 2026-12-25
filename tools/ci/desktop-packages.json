@@ -25,16 +25,34 @@
       "why": "Tests create real Global named mutexes (the two reader slots) and start a helper process; keep with desktop-sidecar so they run one at a time."
     },
     {
+      "package": "api-audit-explorer/internal/shelllink",
+      "why": "Conservative process/desktop-exe marker: Windows shortcut tests invoke PowerShell and name desktop executable paths (currently fixtures)."
+    }
+  ],
+  "runsUnlocked": [
+    {
       "package": "api-audit-explorer/internal/setup",
-      "why": "Conservative: imports instance and exercises activation/quit events; currently uses private test names."
+      "why": "BL-1257: checked by hand and by running two copies side by side. The quit-event tests make a random name for each test, the registry tests use a key with the process id, and the process test stops its own child. No test opens the machine-wide setup mutex.",
+      "files": [
+        "askquit_windows_test.go",
+        "terminateif_windows_test.go"
+      ]
     },
     {
       "package": "api-audit-explorer/internal/clicore/cmdtree",
-      "why": "Conservative: tests import locator and pipesec to exercise desktop attachment and shutdown; most use fake owners."
-    },
-    {
-      "package": "api-audit-explorer/internal/shelllink",
-      "why": "Conservative process/desktop-exe marker: Windows shortcut tests invoke PowerShell and name desktop executable paths (currently fixtures)."
+      "why": "BL-1257: checked by hand and by running two copies side by side. The app-control tests use fake owners, the locator tests write to a temporary folder, and the reader-slot test makes a random mutex name.",
+      "files": [
+        "appctl_test.go",
+        "cases_health_test.go",
+        "cases_test.go",
+        "cases_timeline_test.go",
+        "doctor_review_test.go",
+        "doctor_test.go",
+        "online_review_test.go",
+        "online_test.go",
+        "ops_busy_windows_test.go",
+        "servers_check_test.go"
+      ]
     }
   ]
 }

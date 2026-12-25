@@ -18,9 +18,9 @@ import (
 // instance, optionally lpc:) is accepted; everything else is "remote-target".
 func TestCheckLocalTarget(t *testing.T) {
 	accept := []string{
-		".", "(local)", "localhost", "LOCALHOST", "LocalHost", "127.0.0.1", "::1",
-		"lpc:", "lpc:.", "lpc:(local)", "lpc:localhost", "LPC:127.0.0.1", "lpc:::1",
-		`.\SQL2022`, `(local)\INST`, `localhost\SQLEXPRESS`, `127.0.0.1\inst`, `::1\inst`,
+		".", "(local)", "localhost", "LOCALHOST", "LocalHost", "127.0.0.1",
+		"lpc:", "lpc:.", "lpc:(local)", "lpc:localhost", "LPC:127.0.0.1",
+		`.\SQL2022`, `(local)\INST`, `localhost\SQLEXPRESS`, `127.0.0.1\inst`,
 		`lpc:.\SQL2022`, `LPC:LOCALHOST\INST`, "  localhost  ",
 	}
 	for _, s := range accept {
@@ -221,7 +221,7 @@ func TestQueryTimeout(t *testing.T) {
 // TestAppNameAndEncrypt proves the built DSN carries the C5 app name, encrypt
 // on, the C4 5 s timeouts, and NO credentials, and that the driver parses it.
 func TestAppNameAndEncrypt(t *testing.T) {
-	for _, server := range []string{".", "(local)", "localhost", "127.0.0.1", "::1", `.\SQL2022`, "lpc:."} {
+	for _, server := range []string{".", "(local)", "localhost", "127.0.0.1", `.\SQL2022`, "lpc:."} {
 		dsn, err := connDSN(ConnConfig{Server: server})
 		if err != nil {
 			t.Fatalf("connDSN(%q): %v", server, err)
@@ -272,5 +272,48 @@ func TestAppNameAndEncrypt(t *testing.T) {
 	}
 	if _, err := connDSN(ConnConfig{Server: "sqlserver.prod"}); err == nil {
 		t.Fatal("connDSN built a DSN for a remote target")
+	}
+}
+
+// SWP-1129-3 review (medium): a typed "::1" is refused before any connection with a reason that names the fix, with or without a
+// login, and with the lpc: hint too (connDSN drops the hint and dials TCP). "." and "localhost" stay accepted. (It was added while
+// the listener check read the IPv4 table only; the check now reads both tables, and a connection over ::1 reached through
+// "localhost" is judged by the trust rule: TestSWP11262IPv6LoopbackConnectionIsJudgedByTheTrustRule.)
+func TestIPv6LoopbackRefusedWithItsOwnReason(t *testing.T) {
+	login := &Login{User: "bb", Password: "x"}
+	for _, s := range []string{"::1", "lpc:::1", `::1\inst`, " ::1 ", "0:0:0:0:0:0:0:1", "::0001", "::0:1"} {
+		if !ThisPCServer(s) {
+			t.Errorf("ThisPCServer(%q) = false; ::1 is this PC (the health check can still use it)", s)
+		}
+		if err := (StoredLogin{Server: s, Login: Login{User: "bb", Password: "x"}}).Validate(); err != errIPv6ThisPC {
+			t.Errorf("StoredLogin{%q}.Validate() = %v; want the IPv4-only refusal", s, err)
+		}
+		for _, cfg := range []ConnConfig{{Server: s}, {Server: s, Login: login}, {Server: s, Login: login, TrustServerCertificate: true}} {
+			err := CheckTarget(cfg)
+			var e *Error
+			if !errors.As(err, &e) || e != errIPv6ThisPC {
+				t.Errorf("CheckTarget(%q, login %v) = %v; want the IPv4-only refusal", s, cfg.Login != nil, err)
+				continue
+			}
+			if e.Code != CodeRemoteTarget || !strings.Contains(e.Message, "localhost") || !ValidCode(e.Code) {
+				t.Errorf("refusal for %q = %q %q", s, e.Code, e.Message)
+			}
+			if _, err := connDSN(cfg); err != errIPv6ThisPC {
+				t.Errorf("connDSN(%q) = %v; want the refusal before any DSN is built", s, err)
+			}
+		}
+	}
+	for _, s := range []string{"[::1]", `[::1]\inst`, "[::1", "::1]"} {
+		if CheckLocalTarget(s) == errIPv6ThisPC || ThisPCServer(s) {
+			t.Errorf("%q is not a SQL Server name: it must not count as this PC", s)
+		}
+	}
+	if err := CheckLocalTarget("::ffff:127.0.0.1"); err == nil || err == errIPv6ThisPC {
+		t.Errorf("CheckLocalTarget(::ffff:127.0.0.1) = %v; an IPv4-mapped address is not the IPv6 loopback", err)
+	}
+	for _, s := range []string{".", "localhost", "127.0.0.1", "lpc:localhost"} {
+		if err := CheckTarget(ConnConfig{Server: s}); err != nil {
+			t.Errorf("CheckTarget(%q) = %v; want accept", s, err)
+		}
 	}
 }

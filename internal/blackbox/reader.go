@@ -74,9 +74,83 @@ const (
 	maxLineBytes     = 4 << 20
 	// MaxReadFiles bounds how many hourly files one read opens (7 days is 168).
 	MaxReadFiles = 24 * 8
-	// RequestTimeout bounds one request to a recorder.
+	// RequestTimeout bounds opening a connection to a recorder. It is a connect guard only: how long an
+	// answer takes depends on the recorder's load, so a slow answer is not a failure (BL-814,
+	// docs/blackbox/LOAD-NOT-DURATION.md).
 	RequestTimeout = 15 * time.Second
 )
+
+// StallTimeout ends a read from a recorder only after this long with nothing at all: no answer, or no further
+// byte of one. A read that keeps sending, however slowly, is not cut by it (the caller's own deadline still
+// applies). It is shorter than the server's multi-file read deadline (40 s), so one silent file is dropped and
+// the files already read are kept, and it is as long as the key keeper held a silent recorder before, so eight
+// silent reads do not fill the keeper's connections for longer. A variable so a test can shorten it.
+var StallTimeout = 30 * time.Second
+
+// ErrStalled is the cause of a read ended because the recorder sent nothing for StallTimeout.
+var ErrStalled = errors.New("the recorder sent nothing for too long")
+
+// stallGuard cancels a request after StallTimeout without progress.
+type stallGuard struct {
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	timer  *time.Timer
+	idle   time.Duration
+}
+
+func newStallGuard(ctx context.Context) *stallGuard {
+	g := &stallGuard{idle: StallTimeout}
+	g.ctx, g.cancel = context.WithCancelCause(ctx)
+	g.timer = time.AfterFunc(g.idle, func() { g.cancel(ErrStalled) })
+	return g
+}
+
+func (g *stallGuard) stop() {
+	g.timer.Stop()
+	g.cancel(nil)
+}
+
+// Stalled is true when this guard ended the request.
+func (g *stallGuard) stalled() bool { return errors.Is(context.Cause(g.ctx), ErrStalled) }
+
+// stallBody restarts the guard's clock on every byte of the body.
+type stallBody struct {
+	io.ReadCloser
+	g *stallGuard
+}
+
+func (b stallBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.g.timer.Reset(b.g.idle)
+	}
+	if err != nil && err != io.EOF && b.g.stalled() {
+		err = fmt.Errorf("%w: %w", ErrStalled, err)
+	}
+	return n, err
+}
+
+func (b stallBody) Close() error {
+	err := b.ReadCloser.Close()
+	b.g.stop()
+	return err
+}
+
+// DoGuarded sends req and ends it only when nothing arrives for StallTimeout. The answer's body must be closed.
+func DoGuarded(client *http.Client, req *http.Request) (*http.Response, error) {
+	g := newStallGuard(req.Context())
+	resp, err := client.Do(req.WithContext(g.ctx)) //nolint:gosec // G704: the address is the recorder the person saved; callers build it from a parsed Location
+	if err != nil {
+		if g.stalled() {
+			err = fmt.Errorf("%w: %w", ErrStalled, err)
+		}
+		g.stop()
+		return nil, err
+	}
+	g.timer.Reset(g.idle)
+	resp.Body = stallBody{ReadCloser: resp.Body, g: g}
+	return resp, nil
+}
 
 // Cumulative read budgets (W12-04). The per-line cap alone does not bound a
 // read: one validly named hourly file can hold many individually legal lines.
@@ -90,6 +164,17 @@ var (
 	// call (every decoded line counts, even one outside the window: decoding is
 	// the cost being bounded).
 	maxReadTotalSamples = 100000
+	// maxReadTotalChecks bounds the lines ONE ReadSamplesWith call checks without decoding (ReadOptions.Groups): about 25 times a
+	// 7-day window at the shortest interval.
+	maxReadTotalChecks = 1000000
+	// maxReadCheckBytes bounds the input bytes of the lines ONE ReadSamplesWith call only checks (ReadOptions.Groups). Those lines do
+	// not spend maxReadTotalBytes (SWP-1213-3: a 7-day window of a busy recorder is far more than 128 MB, but its hourly facts are
+	// a few MB). It is sized to fit the read's time, not a week of the largest recording (about 550 MB a day): the facts route reads
+	// under the 40 s read timeout and stops 8 s before it (ReadOptions.StopBefore), so the read has about 32 s, and at a slow
+	// share's 32 MiB/s that is 32 s x 32 MiB/s = 1 GiB (in memory the check runs at about 185 MB/s, so 1 GiB costs about 6 s).
+	// A week of a typical recording fits; a week of the largest is cut here or, on a slower share, at StopBefore, and both keep
+	// the newest hours.
+	maxReadCheckBytes int64 = 1 << 30
 )
 
 // Read admission (W12-04). A folder read runs its file-system calls on helper
@@ -149,6 +234,18 @@ var errReadLimited = errors.New("the read reached its byte or sample budget")
 type readBudget struct {
 	bytesLeft   int64
 	samplesLeft int
+	// checksLeft bounds the lines that are only checked, not decoded (ReadOptions.Groups): cheaper than a sample, so a larger budget,
+	// but a recording of millions of tiny lines still stops (Limited) instead of costing one parse each until the timeout.
+	checksLeft int
+	// checkBytesLeft bounds the input bytes of those checked lines; they do not spend bytesLeft (SWP-1213-3).
+	checkBytesLeft int64
+	// stopAt, when not zero, is when the read stops as Limited (ReadOptions.StopBefore before the ctx deadline).
+	stopAt time.Time
+}
+
+// timeUp says whether the read has reached its stopAt.
+func (b *readBudget) timeUp() bool {
+	return !b.stopAt.IsZero() && !readNow().Before(b.stopAt)
 }
 
 // budgetReader counts input bytes against the budget and stops one byte past
@@ -555,6 +652,11 @@ type ctxReadCloser struct {
 	abandoned bool
 	failed    error
 	closeOnce sync.Once
+	// spare is the helper buffer handed back by the last finished read, used again
+	// by the next one so a file is not one fresh 64 KiB buffer per Read
+	// (BL-AUD-075). After an abandoned read the helper still owns its buffer, but
+	// failed is set then and Read never starts another helper.
+	spare []byte
 }
 
 func (c *ctxReadCloser) closeRC() { c.closeOnce.Do(func() { c.rc.Close() }) }
@@ -574,7 +676,12 @@ func (c *ctxReadCloser) Read(p []byte) (int, error) {
 		err error
 	}
 	ch := make(chan res, 1)
-	buf := make([]byte, len(p)) // the helper owns buf; p is touched only here
+	buf := c.spare // the helper owns buf until it answers; p is touched only here
+	c.spare = nil
+	if cap(buf) < len(p) {
+		buf = make([]byte, len(p))
+	}
+	buf = buf[:len(p)]
 	go func() {
 		defer release()
 		n, err := c.rc.Read(buf)
@@ -587,7 +694,9 @@ func (c *ctxReadCloser) Read(p []byte) (int, error) {
 	}()
 	select {
 	case r := <-ch:
-		return copy(p, r.buf), r.err
+		n := copy(p, r.buf)
+		c.spare = r.buf[:0]
+		return n, r.err
 	case <-c.ctx.Done():
 		c.mu.Lock()
 		c.abandoned = true
@@ -652,6 +761,7 @@ func NewSharedTransport() *http.Transport {
 		t = &http.Transport{}
 	}
 	t.Proxy = nil
+	t.DialContext = (&net.Dialer{Timeout: RequestTimeout, KeepAlive: 30 * time.Second}).DialContext
 	t.MaxIdleConns = 8
 	t.MaxIdleConnsPerHost = 2
 	t.MaxConnsPerHost = 4
@@ -688,9 +798,8 @@ func NewHTTPSource(loc Location, key string, client *http.Client) *HTTPSource {
 		c.Transport = nt
 	}
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	if c.Timeout == 0 {
-		c.Timeout = RequestTimeout
-	}
+	// No client Timeout of our own: it would count the whole body, so a slow read of a large file would fail.
+	// DoGuarded ends a read that stops sending; a caller that set a Timeout keeps it.
 	return &HTTPSource{Loc: loc, Key: key, Client: &c}
 }
 
@@ -717,7 +826,7 @@ func (s *HTTPSource) open(ctx context.Context, path string) (io.ReadCloser, http
 	}
 	req.Header.Set(KeyHeader, s.Key)
 	req.Header.Set("Accept", "application/json, application/x-ndjson")
-	resp, err := s.Client.Do(req)
+	resp, err := DoGuarded(s.Client, req)
 	if err != nil {
 		return nil, nil, s.netErr(err)
 	}
@@ -746,7 +855,7 @@ func (s *HTTPSource) open(ctx context.Context, path string) (io.ReadCloser, http
 // key in its header) or the URL.
 func (s *HTTPSource) netErr(err error) *ReadError {
 	var ne net.Error
-	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
+	if errors.Is(err, ErrStalled) || errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout()) {
 		return readErr(ReadUnreachable, "The Blackbox did not answer in time. Check that the server is on, that Listens on is the server address, and that the port is open to this PC.", err)
 	}
 	return readErr(ReadUnreachable, "Nothing answered at that address. Check the name and port, that the Blackbox is running, that Listens on lets other PCs in, and that the port is open to this PC.", err)
@@ -871,6 +980,8 @@ type ReadReport struct {
 	Corrupt []string
 	// Capped is true when the manifest listed more overlapping hourly files than
 	// MaxReadFiles and the oldest were left unread. OmittedFiles says how many
+	// files were left unread, by the cap or, oldest first, by the byte or sample
+	// budget (Limited)
 	// (W12-01: a cap is lost coverage, never a clean read).
 	Capped       bool
 	OmittedFiles int
@@ -878,6 +989,13 @@ type ReadReport struct {
 	// read before the window was covered. It is an incomplete read, not EOF
 	// (W12-04).
 	Limited bool
+	// CoveredFrom is the time from which the read is complete: every recording the
+	// manifest holds for [CoveredFrom, to) was read. It is from when nothing was
+	// left out by the file cap or the budget, else the end of the newest hourly
+	// file that was left out, so a next read of [from, CoveredFrom) neither
+	// repeats nor skips anything. It is to when not even the newest file fitted.
+	// Dropped and missing files are reported separately and do not move it.
+	CoveredFrom time.Time
 }
 
 // Incomplete is true when part of what the manifest holds was not read at all:
@@ -905,18 +1023,88 @@ func (r ReadReport) CoverageIncomplete() bool {
 //
 // Bounds (W12-01/W12-04): at most MaxReadFiles of the newest overlapping files
 // are opened and the omission is reported (Capped), the cumulative input bytes
-// and decoded-sample count are budgeted (Limited), cancellation is checked in
-// the decode loop, and each file's samples are merged into the running result
-// as they are read instead of accumulating every file first. Every one of these
-// limits makes CoverageIncomplete true: a limit is lost coverage, never EOF.
+// and decoded-sample count are budgeted (Limited), and cancellation is checked in
+// the decode loop. Every one of these limits makes CoverageIncomplete true: a
+// limit is lost coverage, never EOF.
+//
+// The files are read NEWEST first (BL-AUD-075), so when the budget runs out it
+// is the oldest hours that are left out, as with the file cap, never the newest:
+// a week read on a busy recorder used to stop days before now. A file the budget
+// stopped part way is dropped when a newer file was read (its kept head would be
+// a hole inside the window) and counted in OmittedFiles with every older file;
+// when it is the only file read, its head is kept as before. The parts are then
+// put together oldest first into one slice sized once.
 func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time) ([]Sample, ReadReport, error) {
-	var rep ReadReport
+	return ReadSamplesWith(ctx, src, m, from, to, ReadOptions{})
+}
+
+// ReadOptions narrows what a read decodes.
+type ReadOptions struct {
+	// Groups, when not empty, names the only sample groups the caller uses, by their JSON names ("facts", "paths"). A line that holds
+	// none of them is still checked (its version, its time, a torn or corrupt line are reported as for any read) and counted in
+	// ReadReport.Samples when it is inside the window, but it is not decoded into a Sample, not returned and does not spend the sample
+	// budget (SWP-1213-3: the hourly facts are about 168 lines in a 7-day window of about 40,000). The decoded lines spend the byte
+	// budget; the checked lines spend their own (maxReadTotalChecks lines, maxReadCheckBytes bytes), so a week of a busy recorder,
+	// far more than the 128 MB byte budget, still yields every hour's facts.
+	Groups []string
+	// StopBefore, when not zero and ctx has a deadline, stops the read as Limited once less than StopBefore is left before that
+	// deadline: what is kept is the newest hours read so far, as when a budget stops it (a file stopped part way is dropped when a
+	// newer one was read), instead of the whole read failing as cancelled when the deadline comes (SWP-1213-3 review: a 7-day facts
+	// read on a slow share). The margin covers what the caller still does after the read and the longest single wait inside it.
+	StopBefore time.Duration
+}
+
+// readNow is the reader's clock for StopBefore (a test seam).
+var readNow = time.Now
+
+// groupMarkers are the bytes a line holds when it carries one of groups: the recorder writes a group as `"name":` (encoding/json
+// writes no space after the colon). A line that only mentions the name inside a string value is decoded too, which is harmless.
+func (o ReadOptions) groupMarkers() [][]byte {
+	if len(o.Groups) == 0 {
+		return nil
+	}
+	out := make([][]byte, 0, len(o.Groups))
+	for _, g := range o.Groups {
+		out = append(out, []byte(`"`+g+`":`))
+	}
+	return out
+}
+
+// ReadSamplesWith is ReadSamples with options; ReadOptions{} reads everything.
+func ReadSamplesWith(ctx context.Context, src Source, m Manifest, from, to time.Time, opts ReadOptions) ([]Sample, ReadReport, error) {
+	var parts [][]Sample // newest file first
+	var cur []Sample
+	rep, skipped, err := readWindow(ctx, src, m, from, to, opts,
+		func(s Sample, _ []byte) { cur = append(cur, s) },
+		func(keep bool) {
+			if keep {
+				parts = append(parts, cur)
+			}
+			cur = nil
+		})
+	n := 0
+	for _, p := range parts {
+		n += len(p)
+	}
+	out := make([]Sample, 0, n)
+	for i := len(parts) - 1; i >= 0; i-- {
+		out = mergeSamples(out, parts[i])
+	}
+	rep.Samples = len(out) + skipped // lines only checked (opts.Groups) still count
+	return out, rep, err
+}
+
+// readWindow reads the window's files newest first under the cumulative budgets.
+// line is called for every sample of a file (with its raw line, valid only during
+// the call), then done says whether that file's samples are part of the read. opts.Groups, when set, limits decoding to the lines
+// that hold one of them; skipped counts the lines of the kept files that were only checked. opts.StopBefore stops the read early.
+func readWindow(ctx context.Context, src Source, m Manifest, from, to time.Time, opts ReadOptions, line func(Sample, []byte),
+	done func(keep bool)) (rep ReadReport, skipped int, err error) {
 	release, ok := acquireSlot(ctx, readAdmit)
 	if !ok {
-		return nil, rep, readErr(ReadBusy, "Too many Blackbox reads are running at once. Try again in a moment.", ctx.Err())
+		return rep, 0, readErr(ReadBusy, "Too many Blackbox reads are running at once. Try again in a moment.", ctx.Err())
 	}
 	defer release()
-	var out []Sample
 	var names []FileEntry
 	for _, f := range m.Files {
 		end := f.Hour.Add(time.Hour)
@@ -926,19 +1114,54 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		names = append(names, f)
 	}
 	sort.Slice(names, func(i, j int) bool { return names[i].Hour.Before(names[j].Hour) })
+	rep.CoveredFrom = from
+	// leftOut moves CoveredFrom past a file that was not (or not wholly) read.
+	leftOut := func(f FileEntry) {
+		end := f.Hour.Add(time.Hour)
+		if end.After(to) {
+			end = to
+		}
+		if end.After(rep.CoveredFrom) {
+			rep.CoveredFrom = end
+		}
+	}
 	if len(names) > MaxReadFiles {
+		leftOut(names[len(names)-MaxReadFiles-1])
 		rep.Capped = true
 		rep.OmittedFiles = len(names) - MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
-	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples}
-	for _, f := range names {
+	markers := opts.groupMarkers()
+	bud := &readBudget{bytesLeft: maxReadTotalBytes, samplesLeft: maxReadTotalSamples, checksLeft: maxReadTotalChecks, checkBytesLeft: maxReadCheckBytes}
+	if dl, ok := ctx.Deadline(); ok && opts.StopBefore > 0 {
+		bud.stopAt = dl.Add(-opts.StopBefore)
+	}
+	kept := 0
+	for i := len(names) - 1; i >= 0; i-- {
+		f := names[i]
 		if err := ctx.Err(); err != nil {
-			return out, rep, readErr(ReadUnreachable, "The read was cancelled.", err)
+			return rep, skipped, readErr(ReadUnreachable, "The read was cancelled.", err)
 		}
-		samples, st, err := readFile(ctx, src, f.Name, from, to, bud)
+		if bud.timeUp() {
+			// Out of time (StopBefore): keep the newer files read so far and leave this one and every older one out.
+			rep.Limited = true
+			rep.OmittedFiles += i + 1
+			break
+		}
+		st, err := readFile(ctx, src, f.Name, from, to, bud, markers, line)
 		rep.Files++
-		out = mergeSamples(out, samples)
+		if st.limited && kept > 0 {
+			done(false)
+			// The budget ran out inside this file: drop its head and leave it,
+			// with every older file, out (see above).
+			rep.Limited = true
+			rep.OmittedFiles += i + 1
+			leftOut(f)
+			break
+		}
+		kept++
+		skipped += st.skipped
+		done(true)
 		rep.Newer = rep.Newer || st.newer
 		if st.torn {
 			rep.Torn = append(rep.Torn, f.Name)
@@ -951,7 +1174,7 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 		}
 		if err != nil {
 			if ctx.Err() != nil {
-				return out, rep, readErr(ReadUnreachable, "The read was cancelled.", ctx.Err())
+				return rep, skipped, readErr(ReadUnreachable, "The read was cancelled.", ctx.Err())
 			}
 			if KindOf(err) == ReadNotFound {
 				rep.Missing = append(rep.Missing, f.Name)
@@ -960,11 +1183,12 @@ func ReadSamples(ctx context.Context, src Source, m Manifest, from, to time.Time
 			}
 		}
 		if rep.Limited {
-			break // the budget is spent: later files would only be refused too
+			rep.CoveredFrom = to  // only the newest file gets here, and only its head was read
+			rep.OmittedFiles += i // the budget is spent: older files would only be refused too
+			break
 		}
 	}
-	rep.Samples = len(out)
-	return out, rep, nil
+	return rep, skipped, nil
 }
 
 // mergeSamples merges one file's sorted samples into the running sorted result,
@@ -1024,31 +1248,107 @@ type fileReadStatus struct {
 	newer   bool // a line said it was written by a newer version
 	corrupt bool // a line in the MIDDLE did not parse
 	limited bool // a cumulative budget stopped this file
+	skipped int  // lines inside the window that held none of the asked groups (ReadOptions.Groups): checked, not decoded
+}
+
+// sampleHead is what a read checks of a line it does not decode (ReadOptions.Groups): the version and the time.
+type sampleHead struct {
+	V int       `json:"v"`
+	T time.Time `json:"t"`
+}
+
+func holdsAny(line []byte, markers [][]byte) bool {
+	for _, m := range markers {
+		if bytes.Contains(line, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // readFile reads one hourly file under the read's cumulative budgets. On a
 // failure after some lines were read the samples so far are returned with the
 // error; a budget stop is not an error but a limited status.
-func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget) (samples []Sample, st fileReadStatus, err error) {
+// markers, when not nil, limits decoding to the lines that hold one of them (ReadOptions.Groups).
+func readFile(ctx context.Context, src Source, name string, from, to time.Time, bud *readBudget, markers [][]byte,
+	emit func(Sample, []byte)) (st fileReadStatus, err error) {
 	rc, err := src.OpenFile(ctx, name)
 	if err != nil {
-		return nil, st, err
+		return st, err
 	}
 	defer rc.Close()
-	br := bufio.NewReaderSize(&budgetReader{r: rc, bud: bud}, 64<<10)
+	// A full read counts its input bytes as they come in (budgetReader). A read that decodes only some lines (markers) counts each
+	// line once it knows which kind it is: a decoded line spends the byte budget, a line that is only checked spends the check byte
+	// budget (SWP-1213-3), so the skipped samples of a long window cannot use up the budget meant for the lines it keeps. Such a
+	// read can go past a budget by at most one line (maxLineBytes) before it stops.
+	var in io.Reader = rc
+	if markers == nil {
+		in = &budgetReader{r: rc, bud: bud}
+	}
+	br := bufio.NewReaderSize(in, 64<<10)
 	pendingBad := false
 	lines := 0
+	var scratch []byte // one line buffer for the whole file (BL-AUD-075)
 	for {
 		// Cancellation is checked in the decode loop, not only between files: a
 		// large file must not hold a cancelled read (W12-04).
 		if lines%32 == 1 {
 			if cerr := ctx.Err(); cerr != nil {
-				return samples, st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+				return st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+			}
+			if bud.timeUp() {
+				st.limited = true // out of time (ReadOptions.StopBefore): stopped like a budget
+				st.torn = pendingBad
+				return st, nil
 			}
 		}
 		lines++
-		line, rerr := readLine(br)
-		if len(bytes.TrimSpace(line)) > 0 {
+		line, rerr := readLine(br, scratch[:0])
+		if cap(line) > cap(scratch) {
+			scratch = line
+		}
+		skip := markers != nil && len(bytes.TrimSpace(line)) > 0 && !holdsAny(line, markers)
+		if markers != nil && (len(line) > 0 || rerr == nil) {
+			n := int64(len(line)) + 1 // the line and its end
+			if skip {
+				bud.checkBytesLeft -= n
+			} else {
+				bud.bytesLeft -= n
+			}
+			if bud.checkBytesLeft < 0 || bud.bytesLeft < 0 {
+				st.limited = true
+				st.torn = pendingBad
+				return st, nil
+			}
+		}
+		if skip {
+			// A line the caller does not need: check it as any line is checked (torn, corrupt, newer), count it when it is inside
+			// the window, but decode only its version and time and keep nothing. Such a line spends the check budgets, not the
+			// sample or byte budget. Only v and t are checked, so a line whose other fields have the wrong type counts as good
+			// here where a full read would call it corrupt.
+			bud.checksLeft--
+			if bud.checksLeft < 0 {
+				st.limited = true
+				return st, nil
+			}
+			var h sampleHead
+			if jerr := json.Unmarshal(line, &h); jerr != nil {
+				if pendingBad {
+					st.corrupt = true
+				}
+				pendingBad = true
+			} else {
+				if pendingBad {
+					st.corrupt = true
+					pendingBad = false
+				}
+				if h.V > FormatVersion {
+					st.newer = true
+				} else if !h.T.Before(from) && h.T.Before(to) {
+					st.skipped++
+				}
+			}
+		} else if len(bytes.TrimSpace(line)) > 0 {
 			var s Sample
 			if jerr := json.Unmarshal(line, &s); jerr != nil {
 				// A line that does not parse is the cut end of a file being
@@ -1070,41 +1370,41 @@ func readFile(ctx context.Context, src Source, name string, from, to time.Time, 
 				bud.samplesLeft--
 				if bud.samplesLeft < 0 {
 					st.limited = true
-					return samples, st, nil
+					return st, nil
 				}
 				if s.V > FormatVersion {
 					st.newer = true
 				} else if !s.T.Before(from) && s.T.Before(to) {
 					s.T = s.T.UTC()
-					samples = append(samples, s)
+					emit(s, line)
 				}
 			}
 		}
 		if rerr == io.EOF {
 			st.torn = pendingBad
-			return samples, st, nil
+			return st, nil
 		}
 		if rerr != nil {
 			if errors.Is(rerr, errReadLimited) {
 				st.limited = true
 				st.torn = pendingBad
-				return samples, st, nil
+				return st, nil
 			}
 			if cerr := ctx.Err(); cerr != nil {
-				return samples, st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
+				return st, readErr(ReadUnreachable, "The read was cancelled.", cerr)
 			}
 			var re *ReadError
 			if errors.As(rerr, &re) {
-				return samples, st, rerr
+				return st, rerr
 			}
-			return samples, st, readErr(ReadUnreachable, "The connection dropped while reading "+name+".", rerr)
+			return st, readErr(ReadUnreachable, "The connection dropped while reading "+name+".", rerr)
 		}
 	}
 }
 
-// readLine reads one line of any length up to maxLineBytes.
-func readLine(br *bufio.Reader) ([]byte, error) {
-	var buf []byte
+// readLine reads one line of any length up to maxLineBytes into buf (reused by
+// the caller: the decoder copies what it keeps, so a line is never retained).
+func readLine(br *bufio.Reader, buf []byte) ([]byte, error) {
 	for {
 		part, isPrefix, err := br.ReadLine()
 		if err != nil {

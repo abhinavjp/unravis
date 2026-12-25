@@ -180,7 +180,7 @@
   <div class="rows">
     {#each CHECK_KINDS as k (k)}
       {@const r = src[k]}
-      <CheckConnection scope={item.id} kind={k} set={canAsk(r)} addr={r.addr} server={item.name} sqlThisPc={r.thisPc}
+      <CheckConnection scope={item.id} kind={k} set={canAsk(r)} addr={r.addr} server={item.name} sqlThisPc={r.thisPc} thisPcRow={!!item.thisPc}
         body={(pw) => requestFor(r, password(k, pw))} onSetIt={() => edit(k)} onEdit={(el) => edit(k, el)}
         fixText={() => (k === 'sql' ? thisPc?.sqlGrantScript : k === 'redis' ? thisPc?.redisAclScript : thisPc?.mongoAclScript) ?? ''}>
         {#if (k === 'sql' || k === 'mongo') && !r.thisPc && r.candidates.length}

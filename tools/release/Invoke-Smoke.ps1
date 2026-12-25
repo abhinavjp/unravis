@@ -46,6 +46,14 @@ function Write-Step {
 
 function Save-Log { $script:LogLines | Set-Content -Encoding utf8 -LiteralPath $LogPath }
 
+# Ends the app this test started and returns only once it is really gone. Stop-Process only asks Windows to end it: the uninstall
+# that follows looks for a running Unravis and rightly refuses while the old one is still listed (this stopped rc.100).
+function Stop-SmokeApp {
+    param([Parameter(Mandatory)] $Process, [int]$TimeoutSeconds = 60)
+    if (-not $Process.HasExited) { Stop-Process -Id $Process.Id -Force -ErrorAction SilentlyContinue }
+    if (-not $Process.WaitForExit($TimeoutSeconds * 1000)) { throw "unravis.exe (process $($Process.Id)) was still running $TimeoutSeconds seconds after it was told to stop" }
+}
+
 function Get-SetupExitMeaning {
     param([int]$Code)
     switch ($Code) {
@@ -135,6 +143,7 @@ try {
     $outLog = Join-Path $Work 'unravis.out.log'
     $errLog = Join-Path $Work 'unravis.err.log'
     $proc = Start-Process -FilePath $exePath -ArgumentList '--no-browser', '--port', '0' -RedirectStandardOutput $outLog -RedirectStandardError $errLog -PassThru -WindowStyle Hidden
+    $startFault = $null
     try {
         $deadline = (Get-Date).AddSeconds(20)
         $listening = $false
@@ -146,9 +155,13 @@ try {
         }
         if (-not $listening) { throw 'unravis.exe did not log a listening line within 20 seconds' }
         Write-Step 'unravis.exe started and is listening'
-    } finally {
-        if (-not $proc.HasExited) { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }
+    } catch { $startFault = $_ }
+    try { Stop-SmokeApp $proc } catch {
+        if (-not $startFault) { throw }
+        Write-Step "Also: $($_.Exception.Message)"
     }
+    if ($startFault) { throw $startFault }   # the first fault is the one to report
+    Write-Step 'unravis.exe was stopped and has exited'
 
     Write-Step 'Uninstalling silently, keeping data'
     $uninstallConfig = Join-Path $Work 'uninstall.json'

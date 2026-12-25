@@ -33,6 +33,7 @@ Judge bundle boundaries and quoting reduce delimiter injection but cannot guaran
 
 ## Follow-ups from wave 8 (liveness workflow, hash check, verifier, merge guard)
 - F-06.2-1: the off-PC liveness workflow only runs when the repository variable FACTORY_LIVENESS_WATCH is `on`; it must be turned on when the scheduled conductor is installed (otherwise it stays skipped).
+- BL-1342: on the PC, the one-minute pulse restarts a quiet watchdog and tells the owner; the watchdog reports a quiet pulse. Still open: a PC that is off, asleep or logged out, and damage to node or the installed folder both tasks share. The owner decided on 25 Dec 2026 that GitHub Actions is not the way to close this, and that nothing may cost money.
 - F-06.3-1: the installed-copy hash check does not cover the runtime worktree's code (it moves with origin/develop by design); the runtime HEAD commit is recorded, not alarmed.
 - F-11.2-1: the verifier request and its independence check exist (different lane and model family than the implementer, unknown refuses) but dispatch does not call them yet and `factory attest` on a verifier request is not blocked; wiring and lane selection by the transport are TSK-18.4.
 - F-13.1-1: the merge guard is a deny list (strict, fail closed) and is not called by anything yet; a future change should consider flipping to an allow list of known-safe paths before level 2 merges are switched on. The caller must supply the autonomy level from autonomy.verify().

@@ -67,7 +67,7 @@
           {#if list.length > 0}
             <ul class="chips" aria-label="{item.field === 'env' ? SOURCES_TEXT.chipsEnv : SOURCES_TEXT.chipsSuggested}: {item.label}">
               {#each list as text (text.toLocaleLowerCase())}
-                <li><button type="button" class="chip" aria-label="Use {text} as the {item.label.toLocaleLowerCase()}" onclick={() => useChip(item.field, text)}>{text}</button></li>
+                <li><button type="button" class="chip" data-tag-chip aria-label="Use {text} as the {item.label.toLocaleLowerCase()}" onclick={() => useChip(item.field, text)}>{text}</button></li>
               {/each}
             </ul>
           {/if}
@@ -87,9 +87,9 @@
 
     <div class="actions">
       {#if address !== '' && reach?.state === 'failed'}
-        <button type="button" class="secondary-button" disabled={checking} onclick={() => void checkReach(key)}>{SOURCES_TEXT.addrCheckAgain}</button>
+        <button type="button" class="secondary-button" data-reach-again disabled={checking} onclick={() => void checkReach(key)}>{SOURCES_TEXT.addrCheckAgain}</button>
       {/if}
-      <button type="button" class="quiet-button" aria-label="{SOURCES_TEXT.removeSource} {source.label || kindLabel(source.kind)}" onclick={() => { removeChosen(key); onRemoved?.(); }}>{SOURCES_TEXT.removeSource}</button>
+      <button type="button" class="quiet-button" data-source-remove aria-label="{SOURCES_TEXT.removeSource} {source.label || kindLabel(source.kind)}" onclick={() => { removeChosen(key); onRemoved?.(); }}>{SOURCES_TEXT.removeSource}</button>
     </div>
   </fieldset>
 </li>

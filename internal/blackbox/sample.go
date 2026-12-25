@@ -105,8 +105,27 @@ type Sample struct {
 	// Mongo is the MongoDB on this PC: server figures; MongoOps its optional operation and slow counts.
 	Mongo    *MongoGroup    `json:"mongo,omitempty"`
 	MongoOps *MongoOpsGroup `json:"mongoOps,omitempty"`
+	// Services is the state of the watched Windows services this round: names, states, change times, restart counts and
+	// exit codes only (BL-1008, services_model.go).
+	Services *ServicesGroup `json:"services,omitempty"`
+	// HTTPErr counts the requests HTTP.sys refused or dropped itself since the reading before (BL-798, httperr.go).
+	HTTPErr *HTTPErrGroup `json:"httpErr,omitempty"`
+	// RedisLog and MongoLog count the server log lines by kind since the reading before (BL-796, BL-797, dblog.go).
+	RedisLog *DBLogGroup `json:"redisLog,omitempty"`
+	MongoLog *DBLogGroup `json:"mongoLog,omitempty"`
+	// NetCore is the runtime counters of each watched .NET program (BL-799, netcore.go).
+	NetCore *NetCoreGroup `json:"netCore,omitempty"`
+	// IISSites is the Web Service counters of each IIS site (row 71, iissites.go).
+	IISSites *IISSitesGroup `json:"iisSites,omitempty"`
 
 	Missing []string `json:"missing,omitempty"`
+	// TargetStates are the selected app pools and services that had no single live process this round, each with a fixed
+	// word; their figures are left out, never written as 0. Absent when every selected target resolved.
+	TargetStates []TargetState `json:"targetStates,omitempty"`
+	// Absent names the groups that do not apply on this PC (no IIS, no VMware Tools): a fixed group name each, never free text. A group named
+	// here is not tried and failed, so history and coverage say "not applicable" for it and not collection_failed. A file written before
+	// this field existed has no list and is read as it always was (BL-1230).
+	Absent []string `json:"absent,omitempty"`
 }
 
 // MissingHostSlow and MissingHostBusy are the Missing words for a round whose host read
