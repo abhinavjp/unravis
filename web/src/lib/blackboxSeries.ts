@@ -262,7 +262,16 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   rdb_last_bgsave_time_sec: 'Redis last save took', rdb_last_cow_size: 'Redis memory copied by last save',
   aof_current_size: 'Redis write log size', aof_base_size: 'Redis write log size after rewrite', aof_last_rewrite_time_sec: 'Redis last log rewrite took',
   aof_delayed_fsync: 'Redis delayed disk writes', total_error_replies: 'Redis errors returned', total_forks: 'Redis process copies made',
-  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on'
+  sync_full: 'Redis full copy resyncs', sync_partial_err: 'Redis failed partial resyncs', cluster_enabled: 'Redis cluster mode on',
+  cfg_maxmemory: 'Redis memory limit (setting)', cfg_maxclients: 'Redis client limit (setting)', cfg_timeout: 'Redis idle client timeout', cfg_tcp_keepalive: 'Redis keep-alive time',
+  cfg_hz: 'Redis background task rate', cfg_databases: 'Redis databases', cfg_slowlog_log_slower_than: 'Redis slow command threshold', cfg_latency_monitor_threshold: 'Redis latency threshold',
+  cfg_repl_backlog_size: 'Redis copy backlog size', cfg_appendonly: 'Redis write log setting on', cfg_stop_writes_on_bgsave_error: 'Redis stops writes when a save fails',
+  cfg_save_rules: 'Redis save rules', cfg_save_shortest_sec: 'Redis shortest save rule', rdb_file_bytes: 'Redis snapshot file size', rdb_file_age_sec: 'Redis snapshot file age',
+  aof_file_bytes: 'Redis write log files size', aof_file_age_sec: 'Redis write log files age', errors_other: 'Redis other errors', errors_ERR: 'Redis command errors',
+  errors_OOM: 'Redis out of memory errors', errors_WRONGTYPE: 'Redis wrong type errors', cluster_state_ok: 'Redis cluster working', cluster_slots_assigned: 'Redis cluster slots assigned',
+  cluster_slots_ok: 'Redis cluster slots working', cluster_slots_pfail: 'Redis cluster slots doubtful', cluster_slots_fail: 'Redis cluster slots failed',
+  cluster_known_nodes: 'Redis cluster nodes known', cluster_size: 'Redis cluster primaries', sentinel_masters: 'Sentinel watched servers',
+  sentinel_masters_not_ok: 'Sentinel watched servers not ok', sentinel_replicas: 'Sentinel replicas', sentinel_sentinels: 'Sentinels watching', sentinel_tilt: 'Sentinel tilt mode'
 
 };
 const SERVICE_GROUPS = ['redis', 'mongo', 'mongoOps'];

@@ -14,10 +14,6 @@ type PlannedInfo struct {
 // plannedCollections is the hand-kept list. It is the only hand-kept input of the matrix, and a test ties it to the status table.
 var plannedCollections = []PlannedInfo{
 	{Row: 56, Title: "SQL missing index counts", Source: "SQL Server"},
-	{Row: 59, Title: "SQL trace flags", Source: "SQL Server"},
-	{Row: 60, Title: "Redis settings (CONFIG GET)", Source: "Redis"},
-	{Row: 62, Title: "Redis data file size and age", Source: "Redis"},
-	{Row: 63, Title: "Redis cluster, Sentinel and error counts", Source: "Redis"},
 	{Row: 64, Title: "Redis on another machine", Source: "Redis"},
 	{Row: 68, Title: "MongoDB on another machine", Source: "MongoDB"},
 	{Row: 72, Title: "API timing per route", Source: "IIS"},

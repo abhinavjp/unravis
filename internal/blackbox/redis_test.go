@@ -26,12 +26,13 @@ type redisFake struct {
 	password  string // "" = no password needed
 	user      string // "" = the default user (one-argument AUTH); otherwise AUTH must carry this name
 	authed    map[net.Conn]bool
-	unknown   map[string]bool // commands answered with -ERR unknown command
-	noperm    map[string]bool // commands answered with -NOPERM
-	delay     time.Duration   // every answer after PING waits this long
-	info      string          // the INFO answer; "" = fakeInfo
-	slowSince int             // when set, SLOWLOG times are this number, as Garnet answers
-	slowNewID int             // when set, SLOWLOG also holds a newer entry with this id
+	unknown   map[string]bool   // commands answered with -ERR unknown command
+	noperm    map[string]bool   // commands answered with -NOPERM
+	delay     time.Duration     // every answer after PING waits this long
+	info      string            // the INFO answer; "" = fakeInfo
+	slowSince int               // when set, SLOWLOG times are this number, as Garnet answers
+	slowNewID int               // when set, SLOWLOG also holds a newer entry with this id
+	config    map[string]string // the CONFIG GET answers; a name that is absent answers an empty array
 }
 
 func redisBulk(s string) string { return fmt.Sprintf("$%d\r\n%s\r\n", len(s), s) }
@@ -141,6 +142,16 @@ func (f *redisFake) serve(c net.Conn) {
 			resp = redisBulk(info)
 		case cmd == "INFO" && len(args) == 2 && args[1] == "commandstats":
 			resp = redisBulk(fakeCmdstats)
+		case cmd == "INFO" && len(args) == 2 && args[1] == "errorstats":
+			resp = redisBulk("# Errorstats\r\nerrorstat_WRONGTYPE:count=3\r\nerrorstat_SECRETNAME:count=2\r\n")
+		case cmd == "CONFIG":
+			f.mu.Lock()
+			v, ok := f.config[args[2]]
+			f.mu.Unlock()
+			resp = "*0\r\n"
+			if ok {
+				resp = "*2\r\n" + redisBulk(args[2]) + redisBulk(v)
+			}
 		case cmd == "SLOWLOG":
 			f.mu.Lock()
 			count, newer := 2, ""

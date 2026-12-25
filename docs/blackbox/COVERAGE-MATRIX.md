@@ -42,7 +42,7 @@ Two parts record SQL data. The host recorder reads 13 Windows counters with no S
 | Database settings (auto-shrink, auto-close, RCSI, compat level) | partly (opt-in) | daily visible-db state, page verification, auto-close/shrink/create/update stats, compatibility and RCSI/snapshot-isolation flags; no async stats, forced parameterization, database-snapshot identity or most other/scoped options. Offline DBs may be invisible to restricted login; not recent shrink history (catalogue 53-61, 92-93) | `bbsql/extras_facts.go:60-76` |
 | Error log events | partly (opt-in) | errors with severity (every "Error: N, Severity: S, State: T" line: number, severity, state, count; 18456 as a count only), startup, shutdown, slow I/O (833, both the older "(db id)" and the current "database id N" shape), and since BL-1161 a fixed allowlist of informational messages by number only (17890 memory paged out, 3197/3198 VSS I/O frozen/resumed, 17883/17884/17887/17888/17891 non-yielding or deadlocked schedulers, 844 buffer latch wait, 5144/5145 autogrow, 18264/18265 backup completed; built, NOT live-verified, numbers checked on Microsoft Learn); 845, 9002, 701 come through their Error line; read back as one series line per kind and number (`sqlLog.<instance>.message.<number>.count`), counts summed per bucket; starts at end of file, no backfill; none on Std | `blackbox/sqllog_errorlog.go`, `sqllog.go:193`, `importer/bbsource/logs.go`, `server/blackbox_series_sqllog.go` |
 | Availability groups | recorded | sync state (Std); health, queues and rates (opt-in) | `bbsql/filestats.go:123`, `extras_agdetail.go` |
-| Trace flags | missing | none | none |
+| Trace flags | recorded | global flags that are on, hourly, numbers only; not seen on a real server | `bbsql/extras_traceflags.go` |
 | Version, edition, patch level | recorded | facts per instance (hourly, registry) and opt-in `facts` (daily) | `blackbox/facts.go`, `bbsql/extras_facts.go:190` |
 
 The main app's 13-step SQL health report (`dbhealth/sql.go`, not read for this matrix) covers query text, missing indexes, backups, Agent jobs and Query Store as one-off checks. The Blackbox keeps no history of them.
@@ -59,11 +59,11 @@ Local only (`127.0.0.1`, port from settings, default 6379). Own RESP client with
 | LATENCY LATEST | recorded (opt-in) | event, latest and max ms | `bbredis/parse.go:220` |
 | CLIENT LIST | recorded (opt-in) | counts only | `bbredis/parse.go:244` |
 | Sealed password and sign-in | recorded | `set-redis-password`, machine-scope sealed file; states ok, password-needed, password-refused, down, not-trusted, denied | `bbredis/password.go`, `blackbox/redis.go:93` |
-| CONFIG GET (maxmemory, eviction policy, persistence) | missing | not in the allowlist | `bbredis/allow.go:35` |
+| CONFIG GET (maxmemory, eviction policy, persistence) | recorded | fixed names only, hourly; needs a user that may run CONFIG GET; not seen on a real server | `blackbox/redis_settings.go` |
 | Redis log content | partly | path catalogued, content not read | `blackbox/paths.go:81` |
-| RDB and AOF file size and age | missing | none | none |
+| RDB and AOF file size and age | recorded | Redis on this machine only; not seen on a real server | `blackbox/redis_settings.go` |
 | Keyspace per database | partly | totals of keys and expires only (keys never read, by design) | `bbredis/parse.go` |
-| Cluster, Sentinel, error stats | missing | INFO sections allowed stop at server, clients, memory, stats, replication, persistence, commandstats, keyspace, cpu | `bbredis/allow.go:35` |
+| Cluster, Sentinel, error stats | recorded | totals and fixed error kinds only; not seen on a real server | `bbredis/settings.go` |
 | Redis on another host | missing | local only | `bbredis/resp.go:92` |
 | Server flavour and absent fields (Garnet, research C25/F5) | built, NOT live-verified (BL-1162) | `flavour` word (redis, garnet, valkey, unknown) from the INFO server section (garnet_version, valkey_version or server_name, redis_version); `garnet_version`/`valkey_version` kept as words. An INFO field that is absent is missing, never 0 (already true of `Numbers`); on Garnet the figures it has no data for (fork time, evictions, expirations, CPU, blocked clients, allocator memory, RDB changes, replica down time; Netdata's Garnet collector limits) are also dropped when sent as 0. Read back: raw sample, importer gap note for Garnet. Garnet's field names are unverified against a live Garnet | `bbredis/parse.go`, `blackbox/redis.go`, `importer/bbsource/redis.go` |
 

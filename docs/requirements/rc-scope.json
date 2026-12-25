@@ -5723,5 +5723,24 @@
     "reason": "from rc.106: rolled at the rc.106 freeze on 2026-12-25, not merged then"
    }
   ]
+ },
+ "rc.107": {
+  "items": [
+   {
+    "id": "BL-1381",
+    "title": "Collect SQL trace flags, Redis settings, data files, errors, cluster and Sentinel figures",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcJzKGs2aSpPQY8qiCasMg6M",
+    "approvedWords": "complete remaining collectors",
+    "markers": [
+     "Which SQL Server trace flags are switched on for every session.",
+     "cfg_save_shortest_sec",
+     "rdb_file_age_sec",
+     "sentinel_masters_not_ok",
+     "cluster_slots_pfail"
+    ]
+   }
+  ],
+  "deferrals": []
  }
 }
