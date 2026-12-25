@@ -56,6 +56,9 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
 const outboxJson = (iso, file) => readJsonBelow(path.join(iso.root, 'outbox'), file);
 const out = (r) => (r && r.status === 0 && !r.error && typeof r.stdout === 'string' ? r.stdout : null);
 
+/** Windows' own tools by full path: a bare name is looked up in the current folder first, which could hold a planted copy. */
+export const systemTool = (...parts) => path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...parts);
+
 export function runCommand(command, args, cwd, input) {
   return spawnSync(command, args, { cwd, input, encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024,
     env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } });
@@ -82,7 +85,7 @@ $deny = foreach ($p in $w.denied) {
 
 export function staticFacts(worker) {
   const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied });
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', STATIC_PS],
+  const r = spawnSync(systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', STATIC_PS],
     { encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, UNRAVIS_WORKER: env } });
   try { return JSON.parse(out(r)); } catch { return null; }
 }
@@ -206,7 +209,7 @@ export function parseSymlinkEvaluation(text) {
  */
 export function linkProblem(run = runCommand) {
   let parsed = null;
-  try { parsed = parseSymlinkEvaluation(out(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
+  try { parsed = parseSymlinkEvaluation(out(run(systemTool('fsutil.exe'), ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
   if (!parsed) return 'local-to-remote symbolic link evaluation cannot be read (fsutil behavior query SymlinkEvaluation)';
   return parsed.l2r ? 'local-to-remote symbolic link evaluation is enabled (run the installer with -HardenLinks, elevated)' : null;
 }
@@ -215,7 +218,7 @@ export function linkProblem(run = runCommand) {
 export function hardeningInfo(run = runCommand) {
   let web = 'unknown';
   try {
-    const q = (out(run('sc.exe', ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
+    const q = (out(run(systemTool('sc.exe'), ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
     if (/RUNNING/u.test(q)) web = 'running'; else if (/STOPPED/u.test(q)) web = 'stopped'; else if (/1060/u.test(q)) web = 'not installed';
   } catch { /* informational */ }
   return [`WebClient service: ${web} (left alone: it may serve other things)`];
@@ -258,7 +261,7 @@ export function submit(iso, request, { run = runCommand } = {}) {
   fs.writeFileSync(temp, `${JSON.stringify(request, null, 2)}\n`, { flag: 'wx' });
   fs.renameSync(temp, file);
   // The task also repeats every five minutes, so a missed wake only delays the job.
-  const woke = run('schtasks.exe', ['/Run', '/TN', `${TASK.path}${TASK.name}`], iso.root);
+  const woke = run(systemTool('schtasks.exe'), ['/Run', '/TN', `${TASK.path}${TASK.name}`], iso.root);
   return { jobId: request.jobId, woke: woke?.status === 0 };
 }
 

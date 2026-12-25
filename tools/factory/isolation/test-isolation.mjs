@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
-import { hardeningInfo, linkProblem, parseSymlinkEvaluation } from './isolation.mjs';
+import { hardeningInfo, linkProblem, parseSymlinkEvaluation, systemTool } from './isolation.mjs';
 import { programProblems } from './isolation.mjs';
 import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
 import { ciAgentProblem } from './ci-agent.mjs';
@@ -228,7 +228,7 @@ test('isolation status fails closed until every check passes', () => {
     const tree = 't'.repeat(40);
     let l2r = 'DISABLED';
     const run = (cmd, args) => {
-      if (cmd === 'fsutil') return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
+      if (cmd === systemTool('fsutil.exe')) return { status: 0, stdout: `Local-to-local symbolic link evaluation is: ENABLED\nLocal-to-remote symbolic link evaluation is: ${l2r}\nRemote-to-local symbolic link evaluation is: DISABLED\nRemote-to-remote symbolic link evaluation is: DISABLED\n` };
       if (args[0] === 'hash-object') return { status: 0, stdout: `h-${path.basename(args.at(-1))}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:tools/factory/isolation/')) return { status: 0, stdout: `h-${path.basename(args[1])}\n` };
       if (args[0] === 'rev-parse' && args[1].startsWith('HEAD:')) return { status: 0, stdout: `${tree}\n` };
@@ -350,7 +350,7 @@ test('submit writes the request and wakes the task; job state never trusts a pid
     const calls = [];
     const r = submit(iso, { jobId: 'probe.1', kind: 'probe' }, { run: (c, a) => { calls.push([c, ...a]); return { status: 0 }; } });
     assert.deepEqual(r, { jobId: 'probe.1', woke: true });
-    assert.deepEqual(calls, [['schtasks.exe', '/Run', '/TN', '\\Unravis\\Unravis-Worker']]);
+    assert.deepEqual(calls, [[systemTool('schtasks.exe'), '/Run', '/TN', '\\Unravis\\Unravis-Worker']]);
     assert.equal(jobState(iso, 'probe.1', Date.now()).state, 'queued');
     assert.equal(jobState(iso, 'probe.1', Date.now() + 16 * 60_000).state, 'stale');
     assert.equal(jobState(iso, 'probe.2', Date.now()).state, 'missing');
@@ -422,7 +422,7 @@ test('status requires link hardening: a machine that passes everything else stil
   const calls = [];
   const info = hardeningInfo((cmd) => { calls.push(cmd); return { status: 0, stdout: 'STATE : 4  RUNNING' }; });
   assert.match(info[0], /WebClient service: running .*left alone/u);
-  assert.deepEqual(calls, ['sc.exe']); // informational: only a query, nothing changed
+  assert.deepEqual(calls, [systemTool('sc.exe')]); // informational: only a query, nothing changed
   assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
   assert.match(hardeningInfo(() => { throw new Error('x'); })[0], /unknown/u);
 });
