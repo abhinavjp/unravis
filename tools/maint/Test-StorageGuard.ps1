@@ -48,6 +48,10 @@ try {
     Set-Content "$s\repo\.gitignore" 'out/'
     New-Run "$s\repo\out" 80
     New-Run "$s\newest" 1
+    New-Run "$s\full" 100 -Gate part
+    Set-Content "$s\full\verdicts.json" '{ "a|dark": { "verdict": "matches" }, "b|dark": { "verdict": "matches" } }'
+    (Get-Item "$s\full\verdicts.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-100)
+    New-Run "$s\one-screen-rerun" 1 -Gate part
     New-Item -ItemType Directory -Force "$root\clean\state" | Out-Null
     Set-Content "$root\clean\state\storage-keep.txt" "$s\kept"
     New-File "$root\clean\go\ab\old-a" 48
@@ -58,8 +62,8 @@ try {
     Check 'heavy work is held' ($state.admitHeavy -eq $false)
     Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
     Check 'reports kept' (Test-Path "$s\done\report.json")
-    Check 'replaced unreviewed run goes after 7 days' (-not (Test-Path "$s\unreviewed-old\shots\p.png"))
-    Check 'unreviewed run (empty verdicts) kept before 7 days' (Test-Path "$s\unreviewed\shots\p.png")
+    Check 'unreviewed run (empty verdicts) never removed' ((Test-Path "$s\unreviewed-old\shots\p.png") -and (Test-Path "$s\unreviewed\shots\p.png"))
+    Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
     Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
     Check 'run on the keep list untouched' (Test-Path "$s\kept\shots\p.png")
     Check 'latest run of a gate kept however old' (Test-Path "$s\latest-of-other-gate\shots\p.png")
@@ -103,6 +107,17 @@ try {
     $written = (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc
     $null = Invoke-Guard slow -FreeD 60 -Extra '-DryRun'
     Check 'dry run deletes nothing and writes no state' ((Test-Path "$s\g\shots\p.png") -and (Get-Item "$root\slow\state\storage-state.json").LastWriteTimeUtc -eq $written)
+
+    $s = "$root\keep\scratch"
+    New-Run "$s\g" 100
+    New-Run "$s\n" 1
+    New-Item -ItemType Directory -Force "$root\keep\state" | Out-Null
+    Set-Content "$root\keep\state\storage-keep.txt" 'relative\path'
+    $state = Invoke-Guard keep -FreeD 60
+    Check 'unreadable keep list removes no screenshots and says so' ((Test-Path "$s\g\shots\p.png") -and $state.cleanup.result -eq 'failed')
+    Set-Content "$root\keep\state\storage-keep.txt" ('"' + ("$s\g" -replace '\\', '/') + '"')
+    $null = Invoke-Guard keep -FreeD 60
+    Check 'quoted forward-slash keep line protects' (Test-Path "$s\g\shots\p.png")
 
     Set-Content "$root\locked\state\storage-state.json" '{ broken'
     $state = Invoke-Guard locked

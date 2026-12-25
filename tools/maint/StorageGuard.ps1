@@ -5,7 +5,7 @@
     Runs every 5 minutes as the user task Unravis-StorageGuard (registered by Housekeeping.ps1 -Install).
     Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
     Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
-    of a run that a newer finished run of the same gate has replaced, idle 3 days if fully reviewed and 7 days if not,
+    of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours).
     Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
 .PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
@@ -100,19 +100,19 @@ function Get-Gate {
     foreach ($name in 'report.json', 'journal.jsonl') {
         $file = Join-Path $Run $name
         if (-not (Test-Path -LiteralPath $file)) { continue }
-        $reader = [IO.StreamReader]::new($file)
-        try { $head = [char[]]::new(2000); $n = $reader.Read($head, 0, 2000) } finally { $reader.Dispose() }
+        # A running gate appends to its journal: never open it in a way that blocks the writer.
+        try {
+            $reader = [IO.StreamReader]::new([IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete'))
+            try { $head = [char[]]::new(2000); $n = $reader.Read($head, 0, 2000) } finally { $reader.Dispose() }
+        } catch { return }
         if ([string]::new($head, 0, $n) -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
     }
 }
 
-# The gate writes verdicts.json itself with empty verdicts, so only a file with every verdict filled counts as reviewed.
-function Test-Reviewed {
+# States of a run, from verdicts.json; $null when unreadable.
+function Get-Verdicts {
     param([string]$Run)
-    try {
-        $all = @((Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw | ConvertFrom-Json -AsHashtable).Values)
-        return $all.Count -gt 0 -and -not @($all | Where-Object { -not $_.verdict }).Count
-    } catch { $false }
+    try { Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { }
 }
 
 function Remove-OldShots {
@@ -121,7 +121,15 @@ function Remove-OldShots {
     $root = [IO.Path]::GetFullPath($ScratchRoot).TrimEnd('\')
     $keepFile = Join-Path $StateDir 'storage-keep.txt'
     $keep = @()
-    if (Test-Path -LiteralPath $keepFile) { $keep = @(Get-Content -LiteralPath $keepFile | ForEach-Object { $_.Trim().TrimEnd('\') } | Where-Object { $_ -and $_ -notmatch '^#' }) }
+    # A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
+    if (Test-Path -LiteralPath $keepFile) {
+        $keep = @(foreach ($line in Get-Content -LiteralPath $keepFile) {
+                $path = $line.Trim().Trim('"', "'")
+                if (-not $path -or $path.StartsWith('#')) { continue }
+                if (-not [IO.Path]::IsPathFullyQualified($path)) { throw "storage-keep.txt: not a full path: $line" }
+                [IO.Path]::GetFullPath($path).TrimEnd('\')
+            })
+    }
     $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 6 }
     $runs = foreach ($shots in [IO.DirectoryInfo]::new($root).EnumerateDirectories('shots', $options)) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
@@ -141,10 +149,17 @@ function Remove-OldShots {
         foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
         if (-not $newest) { continue }
-        # Kept while it is the latest of its gate: later runs, resume and attestation read its pictures.
-        if (-not ($runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest })) { continue }
-        $hold = if (Test-Reviewed $r.run) { 72 } else { 168 }
-        if (($Now - $newest).TotalHours -lt $hold) { continue }
+        # Only finished-with pictures: every state reviewed, and all of them covered again by a newer finished run.
+        # The gate writes verdicts.json itself with empty verdicts, so the file alone proves nothing.
+        if (($Now - $newest).TotalHours -lt 72) { continue }
+        $mine = Get-Verdicts $r.run
+        if (-not $mine -or -not $mine.Count -or @($mine.Values | Where-Object { -not $_.verdict }).Count) { continue }
+        $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
+            $theirs = Get-Verdicts $_.run
+            $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
+            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
+        }
+        if (-not $covered) { continue }
         if (-not (Test-Disposable $r.shots $root)) { continue }
         foreach ($f in Get-Files $r.shots $Deadline) {
             if ($f.Extension -ne '.png') { continue }
