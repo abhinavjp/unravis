@@ -105,12 +105,12 @@ func TestRedisDataFilesAreNotLookedAtWhenTheListenerIsNotTrusted(t *testing.T) {
 
 func TestRedisPathsFromTheServerAreChecked(t *testing.T) {
 	for _, bad := range []string{"", "data", `\\attacker\share`, "//attacker/share", "a\x00b"} {
-		if _, ok := localDir(bad); ok {
+		if _, state := localDir(bad); state == redisFilesOK {
 			t.Errorf("folder %q accepted", bad)
 		}
 	}
 	for _, bad := range []string{"", ".", "..", "a/b", `a\b`, `c:x`, "../x"} {
-		if plainName(bad) {
+		if fileName(bad) != "" {
 			t.Errorf("file name %q accepted", bad)
 		}
 	}
@@ -122,8 +122,17 @@ func TestRedisPathsFromTheServerAreChecked(t *testing.T) {
 	if err := os.Symlink(real, link); err != nil {
 		t.Skip("no symlinks here")
 	}
-	if _, ok := localDir(link); ok {
-		t.Error("a linked folder was accepted")
+	for _, p := range []string{link, filepath.Join(link, "below")} {
+		if _, state := localDir(p); state == redisFilesOK {
+			t.Errorf("linked folder %q accepted", p)
+		}
+	}
+}
+
+func TestRedisSettingWordsAreOnlyRedisOwn(t *testing.T) {
+	_, words := bbredis.ConfigFigures(map[string]string{"maxmemory-policy": "Customer-Acme", "appendfsync": "everysec"})
+	if words["cfg_maxmemory_policy"] != "other" || words["cfg_appendfsync"] != "everysec" {
+		t.Errorf("%v", words)
 	}
 }
 

@@ -2,14 +2,15 @@ package blackbox
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/iislog"
 )
 
 // The slower Redis reads of BL-1381, run after the ones of extra(): at most one per sample, so the older reads keep their
@@ -18,8 +19,8 @@ import (
 // figures are.
 
 const (
-	redisConfigGap = time.Hour
-	redisMaxAOF    = 200 // entries looked at in an appendonly folder
+	redisConfigGap  = time.Hour
+	redisMaxEntries = 1000 // entries looked at in a data or appendonly folder
 )
 
 // The data_files word: what became of looking at the files.
@@ -151,8 +152,9 @@ func (g *redisGroup) readConfig(c *bbredis.Client, now time.Time, out *RedisGrou
 //
 // The paths come from the server, so they are not trusted: a program that is not the Redis service gets nothing looked at
 // (the same check that guards the password), another machine's Redis has no files here, and a path that is not a plain
-// local one (a network share, a device path, a link on the way) is never touched, since touching a share would sign the
-// recorder's account in to whoever named it.
+// folder on a local hard drive (a network share or mapped drive, a device path, a link on the way) is never touched, since
+// touching a share would sign the recorder's account in to whoever named it. Files are read out of the folder's listing,
+// never stat'ed by a path the server chose.
 func (g *redisGroup) dataFiles(c *bbredis.Client, now time.Time, out *RedisGroup) {
 	v := g.config.values
 	say := func(state string) { out.Words["data_files"] = state }
@@ -160,98 +162,98 @@ func (g *redisGroup) dataFiles(c *bbredis.Client, now time.Time, out *RedisGroup
 		say(redisFilesSkipped)
 		return
 	}
-	dir, ok := localDir(v["dir"])
-	if !ok {
-		say(redisFilesSkipped)
+	dir, state := localDir(v["dir"])
+	if state != redisFilesOK {
+		say(state)
 		return
 	}
-	state := redisFilesNotFound
-	note := func(err error) {
-		if errors.Is(err, fs.ErrPermission) {
-			state = redisFilesDenied
+	rdb, aofFile, aofDir := fileName(v["dbfilename"]), "", ""
+	if v["appendonly"] == "yes" {
+		// Redis 7 keeps a folder of files; older servers one file.
+		if aofDir = fileName(v["appenddirname"]); aofDir == "" {
+			aofFile = fileName(v["appendfilename"])
 		}
 	}
+	state = redisFilesNotFound
 	add := func(kind string, size int64, mod time.Time) {
 		out.Numbers[kind+"_file_bytes"] = float64(size)
 		out.Numbers[kind+"_file_age_sec"] = max(0, now.Sub(mod).Seconds())
 		state = redisFilesOK
 	}
-	if name := v["dbfilename"]; plainName(name) {
-		if fi, err := os.Lstat(filepath.Join(dir, name)); err != nil {
-			note(err)
-		} else if fi.Mode().IsRegular() {
-			add("rdb", fi.Size(), fi.ModTime())
+	hasAofDir := false
+	err := listNoFollow(dir, func(e fs.DirEntry) {
+		switch name := e.Name(); {
+		case name == rdb || name == aofFile:
+			if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+				kind := "rdb"
+				if name == aofFile {
+					kind = "aof"
+				}
+				add(kind, info.Size(), info.ModTime())
+			}
+		case name == aofDir:
+			hasAofDir = e.Type() == fs.ModeDir
 		}
-	}
-	if v["appendonly"] == "yes" {
-		// Redis 7 keeps a folder of files; older servers one file.
-		if sub := v["appenddirname"]; plainName(sub) {
-			aofDir := filepath.Join(dir, sub)
-			if fi, err := os.Lstat(aofDir); err != nil {
-				note(err)
-			} else if fi.IsDir() {
-				var size int64
-				var newest time.Time
-				if err := eachEntry(aofDir, redisMaxAOF, func(e fs.DirEntry) {
-					if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
-						size += info.Size()
-						if info.ModTime().After(newest) {
-							newest = info.ModTime()
-						}
-					}
-				}); err != nil {
-					note(err)
-				} else if !newest.IsZero() {
-					add("aof", size, newest)
+	})
+	if err == nil && hasAofDir {
+		var size int64
+		var newest time.Time
+		err = listNoFollow(filepath.Join(dir, aofDir), func(e fs.DirEntry) {
+			if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+				size += info.Size()
+				if info.ModTime().After(newest) {
+					newest = info.ModTime()
 				}
 			}
-		} else if name := v["appendfilename"]; plainName(name) {
-			if fi, err := os.Lstat(filepath.Join(dir, name)); err != nil {
-				note(err)
-			} else if fi.Mode().IsRegular() {
-				add("aof", fi.Size(), fi.ModTime())
-			}
+		})
+		if err == nil && !newest.IsZero() {
+			add("aof", size, newest)
 		}
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		state = redisFilesDenied
 	}
 	say(state)
 }
 
-func eachEntry(dir string, most int, f func(fs.DirEntry)) error {
-	d, err := os.Open(dir) //nolint:gosec // a folder checked by localDir; only its listing is read
+// listNoFollow gives f the entries of a folder, opened as itself (a link at its name is refused), up to redisMaxEntries.
+func listNoFollow(dir string, f func(fs.DirEntry)) error {
+	d, err := iislog.OpenDirShared(dir)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = d.Close() }()
-	entries, err := d.ReadDir(most)
+	entries, err := d.ReadDir(redisMaxEntries)
 	for _, e := range entries {
 		f(e)
 	}
-	if len(entries) > 0 {
+	if len(entries) > 0 || errors.Is(err, io.EOF) {
 		return nil
 	}
-	if errors.Is(err, fs.ErrPermission) {
-		return err
+	return err
+}
+
+// fileName is s when it is one plain file name (no folder, no device name such as NUL or COM1), else "".
+func fileName(s string) string {
+	if s == "." || s == ".." || strings.ContainsAny(s, "/\\:\x00") || !filepath.IsLocal(s) {
+		return ""
 	}
-	return nil
+	return s
 }
 
-// plainName says whether a setting is one file name, with no folder in it.
-func plainName(s string) bool {
-	return s != "" && s != "." && s != ".." && !strings.ContainsAny(s, "/\\:\x00")
-}
-
-// localDir accepts an absolute folder of this machine with no link anywhere on the way. On Windows that is a drive-letter
-// path: a share (\\server\...), a device path and a relative path are refused.
-func localDir(s string) (string, bool) {
+// localDir accepts an absolute folder on a local hard drive of this machine with no link anywhere on the way. The state it
+// answers is redisFilesOK, or why the folder is not looked at. A step that cannot be checked ends it: nothing below is touched.
+func localDir(s string) (string, string) {
 	if s == "" || strings.ContainsRune(s, 0) || strings.HasPrefix(s, `\\`) || strings.HasPrefix(s, "//") || !filepath.IsAbs(s) {
-		return "", false
+		return "", redisFilesSkipped
 	}
 	p := filepath.Clean(s)
-	if runtime.GOOS == "windows" && len(filepath.VolumeName(p)) != 2 {
-		return "", false
+	vol := filepath.VolumeName(p)
+	if !onLocalDisk(vol) {
+		return "", redisFilesSkipped
 	}
 	// Each step from the root down, so no link is ever followed.
-	root := filepath.VolumeName(p) + string(filepath.Separator)
+	root := vol + string(filepath.Separator)
 	at := root
 	for _, part := range strings.Split(strings.TrimPrefix(p, root), string(filepath.Separator)) {
 		if part == "" {
@@ -259,12 +261,14 @@ func localDir(s string) (string, bool) {
 		}
 		at = filepath.Join(at, part)
 		fi, err := os.Lstat(at)
-		if errors.Is(err, fs.ErrPermission) {
-			return p, true // the file check that follows reports it
-		}
-		if err != nil || !fi.IsDir() {
-			return "", false
+		switch {
+		case errors.Is(err, fs.ErrPermission):
+			return "", redisFilesDenied
+		case errors.Is(err, fs.ErrNotExist):
+			return "", redisFilesNotFound
+		case err != nil || !fi.IsDir():
+			return "", redisFilesSkipped
 		}
 	}
-	return p, true
+	return p, redisFilesOK
 }

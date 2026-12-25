@@ -1,6 +1,7 @@
 package bbredis
 
 import (
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -34,7 +35,13 @@ var configNumbers = []string{
 
 var configYesNo = []string{"appendonly", "stop-writes-on-bgsave-error"}
 
-var configWords = []string{"maxmemory-policy", "appendfsync"}
+// configWords are the settings kept as a word, each with the values Redis itself has; anything else a server answers is its own
+// text and is kept as "other".
+var configWords = map[string][]string{
+	"maxmemory-policy": {"noeviction", "allkeys-lru", "allkeys-lfu", "allkeys-lrm", "allkeys-random", "volatile-lru", "volatile-lfu",
+		"volatile-lrm", "volatile-random", "volatile-ttl"},
+	"appendfsync": {"always", "everysec", "no"},
+}
 
 // ConfigValue reads the answer of CONFIG GET name: a flat array of the name and its value. An empty array (a server that
 // does not have the setting) is not found.
@@ -65,8 +72,11 @@ func ConfigFigures(values map[string]string) (map[string]float64, map[string]str
 			nums[key(n)] = 0
 		}
 	}
-	for _, n := range configWords {
-		if v, ok := values[n]; ok && wordRe.MatchString(v) {
+	for n, known := range configWords {
+		if v, ok := values[n]; ok && v != "" {
+			if !slices.Contains(known, v) {
+				v = "other"
+			}
 			words[key(n)] = v
 		}
 	}
