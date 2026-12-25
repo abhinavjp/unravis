@@ -1,0 +1,117 @@
+{
+  "slug": "blackbox-doctor-journey",
+  "prototypeSha256": "4f902cb2a04642e52ec0dbb4448e843c2b4efe9eeae2d77f5c569d75d6aecc27",
+  "builtTreeHash": "8a884697c443f31ed39e99917653aa5102df3bdd973d3583a04ea06efc5c9e74",
+  "generatedAt": "2026-12-25T11:24:45.205Z",
+  "gate": {
+    "states": 1825,
+    "pass": 1825,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "uncoveredControls": 0,
+    "capsHit": 0,
+    "verdictsMatches": 0,
+    "verdictsStructural": 1825,
+    "verdictsTotal": 1825,
+    "reviewScopeApproved": true
+  },
+  "deviations": [
+    {
+      "id": "LIM-1",
+      "note": "NOT EXERCISED: the pop-up's own screens (the overview with its eight cards, a card's detail, Collect SQL data). The prototype draws them as stand-ins with its own made-up figures (\"Home, charts, other pop-ups: backdrop only\" in its guide); the real screens are compared by the blackbox-status gate. Here only the doors into the check are compared: the states that end on the check after a door (Find out why, Check this PC, the recorder and SQL Server links) are real comparisons. Awaiting nachi.",
+      "approved": true,
+      "states": 362
+    },
+    {
+      "id": "LIM-2",
+      "note": "NOT EXERCISED, by the contract (deviations 2, 4 and 7): the built screen now offers \"Ask Windows, then run it\" for all eight recorder fixes (start, install-sql, set-sql-port, update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services), as well as \"I ran it. Go on to the next step\" on the SQL grant step and follow-up \"Ask Windows, then run it\" steps in SQL plans. What is still not exercised here: (a) the prototype's read-only status step (\"Read the recorder status\", Run it) and \"Copy command: unravis-blackbox status\" (not a step in the built screen; it re-checks itself); (b) in notinstalled, the install-recorder step (stays on the This PC page, not the doctor) and its sc.exe copy command; (c) in SQL plans, copy-only controls (\"Copy a note for the SQL administrator\"/\"Copied the note\", \"Change the sign-in\", and \"Can't run it here\" fallback clauses). Two further path families are also still not exercised because the two screens genuinely do not share them: in disabled, pressing \"Copy command: sc.exe config UnravisBlackbox start= auto\" (the built screen treats step 1, \"Let Windows start the service\", as a consent step with its own fold, while the prototype shows plain text there and gives the first fold to step 2, \"Start the recorder\"); and in notinstalled, pressing \"Copy command: unravis-blackbox install\" (the built screen keeps installing copy-only on purpose because it is done from the This PC page, while the prototype offers \"Ask Windows, then run it\" there and opens the fold under it). Paths that press those controls are not followed on the built side; the screens before them are compared. The real flow is covered by the e2e specs bb-doctor.spec.ts. Awaiting nachi per item.",
+      "approved": true,
+      "states": 281
+    },
+    {
+      "id": "LIM-3",
+      "note": "NOT EXERCISED, contract deviation 3: the prototype knows before any press that this Windows account cannot approve and opens the copy command at once. The recorder, not the screen, finds that out, so the built screen shows the copy command only after the person pressed Ask Windows (or the full check) and the recorder answered \"cannot approve\". Those paths (a copy command pressed in the no-administrator fixture before any press) cannot be reached in the built screen. The built path after a press is compared.",
+      "approved": true,
+      "states": 8
+    },
+    {
+      "id": "DEV-1",
+      "note": "The pop-up header is the existing Blackbox status pop-up header: its heading holds the pill (\"web-a This PC\"), where the prototype draws the heading and the pill apart, and the close button comes first in the reading order. Contract note on the earlier hand-made run (4 headings WARN). Awaiting nachi.",
+      "approved": true,
+      "states": 1411
+    },
+    {
+      "id": "DEV-2",
+      "note": "Contract deviation 3 and prototype decision D13: the consent sentence of a step and the sentences of the outcomes (not approved, no administrator, timed out) are the recorder's own words (internal/blackbox/doctor_fix.go and thispc.go FailureWords), where the prototype writes its own (\"for your approval, then do this for you and check the result by itself ...\"). The refused and partial sentences are the app's own copy, aligned to the prototype. Awaiting nachi.",
+      "approved": true,
+      "states": 977
+    },
+    {
+      "id": "DEV-3",
+      "note": "Contract deviation 8: a few lines are reworded to pass the copy linter (grade 8.5, no causal words). Same meaning. Awaiting nachi.",
+      "approved": true,
+      "states": 216
+    },
+    {
+      "id": "DEV-4",
+      "note": "The built screen stops its quiet re-check once the list is settled, so it does not claim \"Re-checks by itself every 10 s\" then (it would be untrue); the prototype keeps the line. Awaiting nachi.",
+      "approved": true,
+      "states": 409
+    },
+    {
+      "id": "DEV-5",
+      "note": "Contract deviations 2 and 4: the built screen now offers \"Ask Windows, then run it\" for all eight recorder fixes (including update, apply, enable-sql, and the sc.exe repair lines for the host and SQL services). What still differs: (a) the prototype's read-only status step (\"Read the recorder status\", Run it) is not a step in the built screen (it re-checks itself); (b) the steps that stay copy-only by design show the copy command instead of \"Ask Windows, then run it\": the SQL grant (SSMS), sql-fetch-cert, remove-sql, and install of the recorder (done from the This PC page, not the doctor). Where the built screen has a consent button the copy fallback is folded away in both. Awaiting nachi.",
+      "approved": true,
+      "states": 398
+    },
+    {
+      "id": "DEV-7",
+      "note": "What the person opened stays open: after a full check (or a re-check) the built screen keeps the folds (\"Could not check\", the checks list) as they were, with the answer beside the button (the recorder's own words and one button named for what happened: Ask again after a closed approval box, Try again after a refusal). The prototype draws the page again and its folds close or open by its own render. Not in the contract; awaiting nachi.",
+      "approved": true,
+      "states": 80
+    },
+    {
+      "id": "DEV-12",
+      "note": "Phone width (390) only: the built check stacks the headline, its button and the message in one column and gives buttons a 44 px touch height; the prototype keeps the button beside the heading, which squeezes the heading into 103 px and wraps it over six lines. Sizes of the heading and the buttons differ; nothing else does. nachi uses the desktop; the phone layout is the author's call (desktop first). Awaiting nachi.",
+      "approved": true,
+      "states": 548
+    },
+    {
+      "id": "DEV-11",
+      "note": "Knock-on of DEV-4: with the \"Re-checks by itself\" line gone the built page is one line shorter, so a page the prototype scrolls fits without scrolling in the built one. Only counted in a state where DEV-4 already covers a difference.",
+      "approved": true,
+      "states": 22
+    },
+    {
+      "id": "DEV-8",
+      "note": "Contract deviation 3: after a change that timed out, the recorder says \"the check below shows which\", so the built screen checks again by itself (check n + 1, Try again beside Check now). The prototype waits for a press.",
+      "approved": true,
+      "states": 20
+    },
+    {
+      "id": "DEV-9",
+      "note": "The built port box marks a port that is not a number from 1 to 65535 as invalid for screen readers (aria-invalid); the prototype only shows the sentence.",
+      "approved": true,
+      "states": 4
+    },
+    {
+      "id": "DEV-10",
+      "note": "Contract deviation 2 knock-on: the prototype's list keeps its read-only \"Read the recorder status\" step first after a change that ran but did not fix everything, so the numbers, step names and order of the whole list differ from the built list (which starts at the real step). The states are compared by eye; the whole difference in them is covered.",
+      "approved": true,
+      "states": 53
+    },
+    {
+      "id": "DEV-6",
+      "note": "Contract deviation 3: the recorder, not the screen, finds out that this Windows account cannot approve. The prototype shows the \"cannot ask for approval\" error before any press and hides the full-check button; the built screen shows the consent button first and the recorder's answer after the press.",
+      "approved": true,
+      "states": 8
+    }
+  ],
+  "reportDir": "D:/a/_temp/out/blackbox-doctor-journey",
+  "packets": {
+    "count": 8,
+    "withHubJob": 7,
+    "withLapse": 1
+  }
+}

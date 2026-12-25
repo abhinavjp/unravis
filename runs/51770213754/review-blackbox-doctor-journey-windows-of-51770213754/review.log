@@ -1,0 +1,103 @@
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet no-problems-found-in-what-could-be-checked --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet no-problems-found-in-what-could-be-checked
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet nothing-wrong-found-on-this-pc --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet nothing-wrong-found-on-this-pc
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet nothing-needs-you-now --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet nothing-needs-you-now
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet recorder-recording --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet recorder-recording
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-server-off --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-server-off
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet collect-sql-data --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet collect-sql-data
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-is-working-one-thing-to-know --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-is-working-one-thing-to-know
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-is-not-running --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-is-not-running
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet fixed-everything-that-could-be-checked-is-fine --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet fixed-everything-that-could-be-checked-is-fine
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet recording-is-stopped --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet recording-is-stopped
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet fixed-nothing-wrong-found-on-this-pc --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet fixed-nothing-wrong-found-on-this-pc
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet recorder-stopped --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet recorder-stopped
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-has-stopped-recording --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-has-stopped-recording
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-is-not-installed-on-this-pc --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-is-not-installed-on-this-pc
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet recorder-not-placed --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet recorder-not-placed
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-is-switched-off-in-windows --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-is-switched-off-in-windows
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-s-settings-file-is-damaged --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-s-settings-file-is-damaged
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-needs-you --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-needs-you
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet recorder-needs-you --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet recorder-needs-you
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recordings-folder-is-missing --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recordings-folder-is-missing
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-recording-is-not-set-up-on-this-pc --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-recording-is-not-set-up-on-this-pc
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-recording-is-switched-off --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-recording-is-switched-off
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet set-up-sql-recording --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet set-up-sql-recording
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-recording-needs-you --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-recording-needs-you
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-server-refused-the-recorder --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-server-refused-the-recorder
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-server-needs-you --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-server-needs-you
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-server-refused --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-server-refused
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-recorder-cannot-find-sql-server --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-recorder-cannot-find-sql-server
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet sql-server-recording --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet sql-server-recording
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-sheet the-check-could-not-be-done --note Reviewed by the external2 engineer on 25 Dec 2026: every picture of this sheet (dark and light, 1440 and 390) opened and compared with the prototype, Windows run 51770213754, built from ba4515bdb.
+Accepted 0 state verdicts from sheet the-check-could-not-be-done
+ 
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --accept-structural --note Structure matches the prototype (gate PASS, no FAIL diffs); pictures not individually reviewed, under the review scope nachi approved on 5 Dec 2026.
+Recorded 1825 structural-only verdicts
+
+> tools/prototypes/fidelity-gate.mjs --gate blackbox-doctor-journey --out D:/a/_temp/out/blackbox-doctor-journey --check-verdicts
+1825 states | PASS 1825 | FAIL 0 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 0 checked / 0 fail / 1825 skipped | pairs 1825 | sheets 30 | not exercised 1359 | reused 0 | recaptured 1825 | retried 0 | retried recovered 0
+Timing: enumerate 143.917 s | prototype capture 1222.821 s | built capture 8877.487 s | diff 671.574 s | report 0.045 s | total 2643.252 s (capture and diff are summed over lanes)
+Report: D:\a\_temp\out\blackbox-doctor-journey\report.html
+
+review of blackbox-doctor-journey: 0 sheets accepted, 0 refused, check-verdicts exit 0
+> tools/prototypes/attest.mjs --slug blackbox-doctor-journey --report-dir D:/a/_temp/out/blackbox-doctor-journey
+wrote docs/prototypes/fidelity/blackbox-doctor-journey.attest.json
+
+attest exit 0
