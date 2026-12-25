@@ -50,7 +50,7 @@ function describeTree(rootPid) {
   const win = process.platform === 'win32'
   const listed = win
     ? spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
-    : spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8', timeout: 30_000, maxBuffer: 16 << 20 })
+    : spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
   const rows = String(listed.stdout ?? '').split('\n').map(line => /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(line)).filter(Boolean)
   const tree = new Set([rootPid])
   for (let before = 0; before !== tree.size;) { before = tree.size; for (const [, pid, parent] of rows) if (tree.has(Number(parent))) tree.add(Number(pid)) }
