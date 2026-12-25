@@ -64,10 +64,24 @@ test('a recorder text is never excused by a screen that shows it', () => {
   assert.equal(judge(texts, { app: TEXT.toLowerCase(), blackbox: 'other' }, () => TEXT.toLowerCase()).missing.length, 1);
 });
 
-test('delivered text of earlier releases is checked too, and documents are not', () => {
+test('delivered text of earlier releases is checked too, and so is the text of a document item', () => {
   const texts = promisedTexts({ 'rc.106': { items: [{ id: 'BL-1', kind: 'doc', markers: ['x'] }] } }, { items: [{ id: 'BL-2', markers: ['Export bundle'] }] }, 106);
-  assert.deepEqual(texts.map((x) => [x.rule, x.id]), [['S8', 'BL-2']]);
+  assert.deepEqual(texts.map((x) => [x.rule, x.id]), [['S3', 'BL-1'], ['S8', 'BL-2']]);
   assert.throws(() => promisedTexts(scope({ artifact: 'recorder' }), null, 106), /unknown artifact/);
+});
+
+test('an item that names no text is refused, as the release refuses it; a document may name none', (t) => {
+  const r = repo(t, { ...base, 'docs/requirements/rc-scope.json': { 'rc.106': { items: [{ id: 'BL-1', kind: 'ui', markers: [] }, { id: 'BL-2', kind: 'doc' }] } } });
+  const got = checkBuilt({ rc: 106, ref: r.sha, root: r.dir, build: fakeBuild });
+  assert.deepEqual(got.missing.map((m) => [m.id, m.marker]), [['BL-1', null]]);
+});
+
+test('recorder text that the app\'s own source also holds is refused, as the release refuses it; a test file does not count', (t) => {
+  const files = { ...base, 'docs/requirements/rc-scope.json': scope({ artifact: 'blackbox' }) };
+  const both = repo(t, { ...files, 'internal/server/a.go': `const a = "${TEXT}"` });
+  assert.match(checkBuilt({ rc: 106, ref: both.sha, root: both.dir, build: fakeBuild }).missing[0].why, /app's source/);
+  const only = repo(t, { ...files, 'internal/server/a_test.go': `const a = "${TEXT}"` });
+  assert.deepEqual(checkBuilt({ rc: 106, ref: only.sha, root: only.dir, build: fakeBuild }).missing, []);
 });
 
 test('a check that cannot run exits 2 and says so, never 0', (t) => {

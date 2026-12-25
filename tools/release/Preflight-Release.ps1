@@ -3,8 +3,9 @@
   One-pass deterministic pre-flight for a release (Q19).
 
 .DESCRIPTION
-  Runs all release-readiness checks WITHOUT stopping at the first failure, never builds anything,
-  never starts Playwright or a test run, never writes outside a temp directory, and finishes in under 60s.
+  Runs all release-readiness checks WITHOUT stopping at the first failure, never starts Playwright or a test run,
+  and never writes outside a temp directory. Every check but one only reads and is quick. 'Markers in the programs' builds the two
+  programs of the exact commit in a temp directory (about 15 s, up to 19 minutes with an empty build cache).
   Prints ONE summary table (GATE | OK/FAIL/INFO | what is wrong | exact action).
   Exit 0 when no check is FAIL; exit 1 when any check is FAIL; exit 2 when preflight itself could not run.
 #>
@@ -378,7 +379,7 @@ function Test-PreflightMarkersBuilt {
     $limit = $BuildTimeoutSec + 2 * $TimeoutSec
     $r = Invoke-BoundedProcess -Step 'preflight' -FilePath 'node' -Arguments @($script, '--rc', $rcN, '--ref', $Sha, '--root', $RepoRoot, '--build-timeout', "$BuildTimeoutSec", '--json') -WorkingDirectory $RepoRoot -TimeoutSeconds $limit
     if ($r.TimedOut) {
-        return New-GateResult $name 'FAIL' "could not run: no answer after $limit s on a busy machine" $again
+        return New-GateResult $name 'FAIL' "timed out after $limit s on a busy machine; rerun" $again
     }
     $answer = $null
     try { $answer = $r.StdOut | ConvertFrom-Json -ErrorAction Stop } catch { $answer = $null }
@@ -389,10 +390,14 @@ function Test-PreflightMarkersBuilt {
         return New-GateResult $name 'OK' "$($answer.checked) promised text(s) checked in programs built from $($Sha.Substring(0, 9))$tail" ''
     }
     if ($complete -and $r.ExitCode -eq 1 -and @($answer.missing).Count -gt 0) {
-        $sample = (@($answer.missing) | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker) (not in the $($_.program) program)" }) -join '; '
+        $sample = (@($answer.missing) | Select-Object -First 4 | ForEach-Object { "$($_.id): $($_.marker) ($(if ($_.why) { $_.why } else { "not in the $($_.program) program" }))" }) -join '; '
         return New-GateResult $name 'FAIL' "$(@($answer.missing).Count) promised text(s) missing: $sample" "Correct the marker or its artifact in docs/requirements/rc-scope.json, or ship the text; then $again"
     }
     $why = (($r.StdErr + ' ' + $r.StdOut).Trim() -replace '\s+', ' ')
+    # The same words as any other timeout: release-stall.mjs gives such a commit one more try, a refusal gets none.
+    if ($r.ExitCode -eq 2 -and $why -match 'did not finish in (\d+) s') {
+        return New-GateResult $name 'FAIL' "timed out after $($Matches[1]) s on a busy machine; rerun" $again
+    }
     if ($why.Length -gt 220) { $why = $why.Substring(0, 220) + '...' }
     return New-GateResult $name 'FAIL' "could not run (exit $($r.ExitCode)): $why" $again
 }

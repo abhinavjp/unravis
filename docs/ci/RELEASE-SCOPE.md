@@ -44,7 +44,7 @@ Run all release-readiness checks together in one pass before starting a promotio
 pwsh tools/release/Preflight-Release.ps1 [-Version 0.1.0-rc.N] [-Ref origin/develop] [-Json]
 ```
 
-- **Never builds, never runs Playwright or test suites, never writes outside a temp directory**, and enforces per-call timeouts on read-only `git`/`gh` reads.
+- **Never runs Playwright or test suites, never writes outside a temp directory.** Only `Markers in the programs` builds: the app and the recorder of the exact commit, in a temp directory (about 15 s, up to 19 minutes with an empty build cache). It enforces per-call timeouts on read-only `git`/`gh` reads.
 - **Runs every check without stopping at the first failure** and prints one table (`GATE | STATUS | WHAT IS WRONG | EXACT ACTION`), exiting `0` (no `FAIL`), `1` (one or more `FAIL`), or `2` (preflight itself could not run):
   1. Tools present (`node`, `go` >= `go.mod` first on `PATH`, `gh` logged in)
   2. Release lock free (local/remote lock read-only, no unfinished release for another version)

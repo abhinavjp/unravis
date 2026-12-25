@@ -886,7 +886,9 @@ try {
     }
     Set-Content -LiteralPath $mbScript -Value 'setInterval(() => {}, 1000)' -Encoding utf8
     $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0-rc.106' 1 1
-    Assert-That 'markers built: a timeout is a FAIL that says so' ($mb.Status -eq 'FAIL' -and $mb.Detail -match 'could not run: no answer after 3 s') $mb.Detail
+    Assert-That 'markers built: a timeout is a FAIL that says so' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 3 s on a busy machine; rerun') $mb.Detail
+    $mb = & $mbAsk "console.error('could not run: go build did not finish in 900 s'); process.exit(2);"
+    Assert-That 'markers built: a build that ran out of time uses the wording of a timeout, so the commit gets its second try' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 900 s on a busy machine; rerun') $mb.Detail
     $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0' 1 1
     Assert-That 'markers built: a stable version is skipped' ($mb.Status -eq 'INFO') $mb.Detail
 
