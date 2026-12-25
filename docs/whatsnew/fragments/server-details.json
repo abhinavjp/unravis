@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "See what changed on a server",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A new Server details button shows how a server is set up and what changed on it in the last day or week."
+    }
+  ]
+}

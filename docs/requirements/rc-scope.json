@@ -3813,6 +3813,18 @@
  "rc.104": {
   "items": [
    {
+    "id": "BL-1325",
+    "title": "Server details screen: a button next to Open charts, current setup first, then what changed in the last 24 hours or 7 days",
+    "owner": "Build remaining Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc3xjCVwh7NCryzRNNTRjsNx",
+    "approvedWords": "We should show the current setup and then, below, have a scalable changes section.",
+    "markers": [
+     "Server details",
+     "Current setup",
+     "What changed"
+    ]
+   },
+    {
     "id": "BL-1330",
     "title": "Charts shows the new SQL Server readings as five cards, and says why a reading is missing",
     "owner": "Blackbox charts",

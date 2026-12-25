@@ -17,6 +17,11 @@ export function shouldComparePictures({ protoResult, builtResult, limit, deviati
     !builtResult.unreproducible && !limit && deviations.length === 0;
 }
 
+// A deviation that covers one whole named area (`everything`) and lists 'picture' covers that area's picture too. The structural snapshot can show
+// no difference there (a window stacked over the screen), so without this the picture check would still compare what the deviation says differs.
+export const wholeAreaPictures = (gate, state) => (gate.deviations ?? []).filter((deviation) => !deviation.limit && deviation.kinds?.includes('picture') &&
+  (!deviation.scope || deviation.scope(state)) && deviation.everything?.(state)).map(({ id }) => id);
+
 // A missing snapshot must never pass silently: each side's snapshot is excused only by its own explanation (the prototype by a missing step; the built page by a limit, a missing step, a failed entry or an unreproducible fixture).
 export function missingSnapshotFailure({ protoResult, builtResult, limit, protoSnapshot, builtSnapshot }) {
   const protoGone = !protoSnapshot && !protoResult.missing;
@@ -154,7 +159,7 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
   // The build must not contradict itself, whatever the prototype says (D-2026-12-05-1).
   diffs.push(...consistencyDiffs(built.snapshot?.rawLines));
   const deviations = coverDeviations(gate, common, diffs);
-  for (const id of built.result.aliases ?? []) if (!deviations.includes(id)) deviations.push(id);
+  for (const id of [...(built.result.aliases ?? []), ...wholeAreaPictures(gate, common)]) if (!deviations.includes(id)) deviations.push(id);
   const limit = built.result.unreproducible && (gate.deviations ?? []).find(({ id, limit: isLimit }) => isLimit && id === built.result.unreproducible);
   if (limit) {
     // The built screen could not be driven to the same place, so its differences say nothing: they stay listed as information.
