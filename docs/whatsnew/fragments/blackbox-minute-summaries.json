@@ -7,6 +7,6 @@
     }
   ],
   "changes": [
-    "Per-minute summaries, on unless blackbox.json says \"summaries\": {\"minute\": false}; unravis blackbox series --resolution raw|auto|1-60 (minute = 1); blackbox_get_series resolution, also in Code mode. Raw stays the default; auto reads the summaries on a window over 2 hours. An hour with no summary is named with the reason and worked out from the raw recording (slow-sampling: read every 30 s or slower; over-quarter: the summary would pass a quarter of the recording). summary.busiestProcesses lists the top 8 programs by peak CPU and top 5 by memory of the hours read."
+    "Per-minute summaries, on unless blackbox.json says \"summaries\": {\"minute\": false}; unravis blackbox series --resolution raw|auto|1-60 (minute = 1); the same resolution choice in the MCP series tool and in Code mode. Raw stays the default; auto reads the summaries on a window over 2 hours. An hour with no summary is named with the reason and worked out from the raw recording (slow-sampling: read every 30 s or slower; over-quarter: the summary would pass a quarter of the recording). summary.busiestProcesses lists the top 8 programs by peak CPU and top 5 by memory of the hours read."
   ]
 }
