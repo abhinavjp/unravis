@@ -35,7 +35,7 @@ operation blackbox.record.get | What the Blackbox on this PC records now for one
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for any window (past 24 hours, coveredFrom and next say which...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
-operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
+operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each of 16 susp...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.close | Close an open case (apply false is a dry run).
@@ -118,7 +118,7 @@ native blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 native blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
-native blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
+native blackbox.events | 4759d99f8588139c192349426e591c13ed0466c4bb52ab792071393e94f4645d
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
@@ -130,7 +130,7 @@ native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00
 native blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
 native blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
 native blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
-native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
+native blackbox.suspects | e6765a8237a197a874a03f5dd1a9e2a6ff6d070620b93d4e6645006f27a7ddcd
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
 native cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
@@ -169,7 +169,7 @@ native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
-native ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
+native ops.suspects | 069d53307bff8eb16d9a411bd97c45f8375f7f478f00bae5cf1386f6b5820f11
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -217,7 +217,7 @@ schema blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 schema blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
-schema blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
+schema blackbox.events | 4759d99f8588139c192349426e591c13ed0466c4bb52ab792071393e94f4645d
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
@@ -229,7 +229,7 @@ schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00
 schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
 schema blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
 schema blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
-schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
+schema blackbox.suspects | e6765a8237a197a874a03f5dd1a9e2a6ff6d070620b93d4e6645006f27a7ddcd
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
@@ -277,7 +277,7 @@ schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
-schema ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
+schema ops.suspects | 069d53307bff8eb16d9a411bd97c45f8375f7f478f00bae5cf1386f6b5820f11
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955

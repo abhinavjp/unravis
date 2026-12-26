@@ -4,6 +4,8 @@ import (
 	"context"
 	"regexp"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -24,11 +26,14 @@ import (
 // around the incident that the server facts need.
 const opsSuspectsMaxWindow = 6 * time.Hour
 
-const opsSuspectsNote = "A named suspect is a place to look, never a proven cause. ruled_out means what the suspect needs was read in full and showed nothing; missing or partial data is cannot_tell. links are named suspects seen in the same minute."
+const opsSuspectsNote = "A named suspect is a place to look, never a proven cause. ruled_out means what the suspect needs was read in full and showed nothing; missing or partial data is cannot_tell, with a reason code. links are named suspects seen in the same minute. evidence lists at most 8 readings: the first and the highest (evidenceCut, evidenceTotal)."
 
 // A key this program shapes (a query fingerprint, a number, an event id) is printed whatever it is; a name the host wrote
 // (correlate's HostKey and HostSay) needs --include-text.
 var opsSuspectKeyRe = regexp.MustCompile(`^(0x[0-9A-Fa-f]{1,32}|[0-9]{1,10}|slowio|WAS [0-9]{1,5})$`)
+
+// opsSuspectsReasons is the closed list of reason codes, in the words of the help.
+var opsSuspectsReasons = strings.Join(correlate.Reasons(), ", ")
 
 type opsSuspectEvidence struct {
 	T          string    `json:"t"`
@@ -44,11 +49,14 @@ type opsSuspect struct {
 	Title             string               `json:"title"`
 	Verdict           string               `json:"verdict"`
 	Why               string               `json:"why"`
+	Reason            string               `json:"reason,omitempty"`
 	Key               string               `json:"key,omitempty"`
 	KeyText           *ops.Text            `json:"keyText,omitempty"`
 	FirstSeen         string               `json:"firstSeen,omitempty"`
 	AfterOnsetSeconds *int                 `json:"afterOnsetSeconds,omitempty"`
 	Evidence          []opsSuspectEvidence `json:"evidence"`
+	EvidenceTotal     int                  `json:"evidenceTotal"`
+	EvidenceCut       bool                 `json:"evidenceCut"`
 	Collections       []string             `json:"collections"`
 }
 
@@ -81,7 +89,7 @@ func (st *state) opsSuspectsCmd() *cobra.Command {
 		Run: opsSuspectsRun}
 	c, f := st.opsVerb(spec, "suspects",
 		"Line up this server's Blackbox recording by time for an incident window and name, rule out or cannot-tell each suspect (one JSON answer, read only)",
-		`Reads the Blackbox recording FILES on this server (you never give a path) around the incident --from to --to (UTC, at most 6 hours) and prints one answer, then exits. It is the answer of 'unravis blackbox suspects' for this one server, made on the server itself: processor, memory, disk, network, application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis and MongoDB, each named, ruled_out or cannot_tell with the reason and the readings behind it, plus links between named suspects seen in the same minute.
+		`Reads the Blackbox recording FILES on this server (you never give a path) around the incident --from to --to (UTC, at most 6 hours) and prints one answer, then exits. It is the answer of 'unravis blackbox suspects' for this one server, made on the server itself: processor, memory, disk, network, web requests (queued, refused or slow), application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis and MongoDB (`+strconv.Itoa(len(correlate.IDs()))+` suspects), each named, ruled_out or cannot_tell with the reason and the readings behind it, plus links between named suspects seen in the same minute. A cannot_tell suspect has a reason code (`+opsSuspectsReasons+`). A suspect lists at most 8 readings, the first and the highest; evidenceCut and evidenceTotal say when there were more.
 
 Each window is compared with the same length just before it; --compare-from and --compare-to (both, not overlapping the incident) choose another. A named suspect is a place to look, never a proven cause. A collection that was not recorded, or could not be read in full, is never ruled out. The SQL suspects read the files of the SQL service, which only administrators and SYSTEM may open (run the reader as one of them, as Salt does). Numbers, query fingerprints and fixed words are printed; names written by this server (processes, pools, dump files, services) are left out unless --include-text, and then they are scrubbed and marked untrusted.
 
@@ -224,7 +232,8 @@ func opsSuspectText(v string, safe, includeText bool, untrusted, left *bool) (st
 }
 
 func opsSuspectOut(s correlate.Suspect, includeText bool, untrusted, left *bool) opsSuspect {
-	o := opsSuspect{ID: s.ID, Title: s.Title, Verdict: s.Verdict, Why: s.Why, AfterOnsetSeconds: s.AfterOnsetSeconds,
+	o := opsSuspect{ID: s.ID, Title: s.Title, Verdict: s.Verdict, Why: s.Why, Reason: s.Reason, AfterOnsetSeconds: s.AfterOnsetSeconds,
+		EvidenceTotal: s.EvidenceTotal, EvidenceCut: s.EvidenceCut,
 		Evidence: []opsSuspectEvidence{}, Collections: s.Collections}
 	if s.FirstSeen != nil {
 		o.FirstSeen = s.FirstSeen.UTC().Format(time.RFC3339)

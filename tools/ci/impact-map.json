@@ -306,6 +306,17 @@
   },
   {
    "paths": [
+    "web/src/components/ServerDetails.svelte",
+    "web/src/lib/serverDetails.ts"
+   ],
+   "dirs": [
+    "internal/blackbox/matrix"
+   ],
+   "web": true,
+   "why": "internal/blackbox/matrix/synthetic_charts_test.go holds the hand-asserted chart doors of group:facts and group:paths to the screen that reads them (BL-1325, BL-1178)"
+  },
+  {
+   "paths": [
     "internal/importer/wincounters/testdata/**",
     "internal/importer/dotnetcounters/testdata/**",
     "internal/importer/accesslog/testdata/**"
@@ -1157,6 +1168,7 @@
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
+    "bl1178-server-paths.spec.ts": ["blackbox"],
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],

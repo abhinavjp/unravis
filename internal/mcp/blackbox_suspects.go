@@ -3,11 +3,30 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
+
+	"api-audit-explorer/internal/correlate"
 )
 
 // blackbox_get_suspects (BL-1178): one Blackbox recording lined up by time and key for an incident window. The app route has done the
 // reading and the judging (internal/correlate); this reader keeps only what it names, cleans every string again and caps every list.
+// bbSuspectReasons says each reason code of a suspect that cannot be told, for the tool description. The codes are the engine's
+// closed list (the state package's words where it has one).
+var bbSuspectReasons = func() string {
+	say := map[string]string{
+		correlate.ReasonNotRecorded: "nothing of it was recorded in the window", correlate.ReasonDisabled: "the read is switched off",
+		correlate.ReasonNoPermission: "the reader or the recorder is not allowed to read it", correlate.ReasonServiceUnavailable: "the server behind it is not installed or did not answer",
+		correlate.ReasonStale: "the recording stops before the window ends", correlate.ReasonPartial: "recorded, but with holes or a part cut or unreadable",
+		correlate.ReasonInconclusive: "read through, neither over the mark nor provably quiet", correlate.ReasonNoComparison: "the comparison window was not read",
+	}
+	var parts []string
+	for _, code := range correlate.Reasons() {
+		parts = append(parts, code+" ("+say[code]+")")
+	}
+	return strings.Join(parts, ", ")
+}()
+
 const (
 	bbSuspectsMax         = 32
 	bbSuspectsMaxEvidence = 8
@@ -27,10 +46,13 @@ type BlackboxSuspect struct {
 	Title             string                    `json:"title"`
 	Verdict           string                    `json:"verdict"`
 	Why               string                    `json:"why"`
+	Reason            string                    `json:"reason,omitempty"`
 	Key               string                    `json:"key,omitempty"`
 	FirstSeen         *time.Time                `json:"firstSeen,omitempty"`
 	AfterOnsetSeconds *int                      `json:"afterOnsetSeconds,omitempty"`
 	Evidence          []BlackboxSuspectEvidence `json:"evidence"`
+	EvidenceTotal     int                       `json:"evidenceTotal"`
+	EvidenceCut       bool                      `json:"evidenceCut"`
 	Collections       []string                  `json:"collections"`
 }
 
@@ -104,7 +126,10 @@ func (b *Bridge) blackboxSuspects(ctx context.Context, raw json.RawMessage) (any
 	out := append([]BlackboxSuspect{}, capSlice(in.Suspects, bbSuspectsMax)...)
 	for i := range out {
 		s := &out[i]
-		s.ID, s.Title, s.Verdict, s.Why, s.Key = cleanText(s.ID), cleanText(s.Title), cleanText(s.Verdict), cleanText(s.Why), cleanText(s.Key)
+		s.ID, s.Title, s.Verdict, s.Why, s.Key, s.Reason = cleanText(s.ID), cleanText(s.Title), cleanText(s.Verdict), cleanText(s.Why), cleanText(s.Key), cleanText(s.Reason)
+		// An older app sends no count; a list this reader cuts is said to be cut.
+		s.EvidenceTotal = max(s.EvidenceTotal, len(s.Evidence))
+		s.EvidenceCut = s.EvidenceCut || len(s.Evidence) > bbSuspectsMaxEvidence
 		s.Evidence = append([]BlackboxSuspectEvidence{}, capSlice(s.Evidence, bbSuspectsMaxEvidence)...)
 		for j := range s.Evidence {
 			e := &s.Evidence[j]
