@@ -1,19 +1,19 @@
-package server
+package figures
 
 import "strings"
 
-// bbSeriesFieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>, iis.<pool>.<field>,
+// FieldLabels name per-pool and per-instance lines whose key holds a name (http.<pool>.<field>, iis.<pool>.<field>,
 // sqlHost.<instance>.<field>), so they are not charted under the raw key (review R-06). The line's label is the short text,
 // the pool or instance in brackets, then the detail: a chart that cuts a long title keeps the name. An http label holds
 // "(pool ", which is what the charts screen already takes as the server's own title for an http line.
-var bbSeriesFieldLabels = map[string]struct {
-	who    string // "pool" or "instance"
-	fields map[string][2]string
+var FieldLabels = map[string]struct {
+	Who    string // "pool" or "instance"
+	Fields map[string][2]string
 }{
 	// APP_POOL_WAS (PK-COUNTERS C18, BL-1153). The four totals count since the pool manager (WAS) started, so a flat 37 is
 	// 37 since then, not 37 now; a step up is a new event. The state is a code, not a count. The code table is commonly
 	// published but not documented by Microsoft: UNVERIFIED on a live server.
-	"http": {who: "pool", fields: map[string][2]string{
+	"http": {Who: "pool", Fields: map[string][2]string{
 		"poolState":             {"App pool state code", "a code, not a count: 1 uninitialized, 2 initialized, 3 running, 4 disabling, 5 disabled (stopped), 6 shutdown pending, 7 delete pending; the table is unverified (Current Application Pool State)"},
 		"workerProcesses":       {"Worker processes running", "how many worker processes the pool has now (Current Worker Processes)"},
 		"workerFailures":        {"Worker process failures", "total since the pool manager started, so a step up is a new failure (Total Worker Process Failures)"},
@@ -22,7 +22,7 @@ var bbSeriesFieldLabels = map[string]struct {
 		"workerPingFailures":    {"Worker health ping failures", "total since the pool manager started, so a step up is a worker that did not answer (Total Worker Process Ping Failures)"},
 	}},
 	// The runtime counters of each watched .NET Core program (BL-799).
-	"netCore": {who: "program", fields: map[string][2]string{
+	"netCore": {Who: "program", Fields: map[string][2]string{
 		"cpuPct":              {"Processor busy", "(cpu-usage)"},
 		"workingSet":          {"Memory in use", "(working-set)"},
 		"gcHeapBytes":         {"Managed heap size", "(gc-heap-size)"},
@@ -43,7 +43,7 @@ var bbSeriesFieldLabels = map[string]struct {
 		"requestsQueued":      {"Requests queued", "(Kestrel request-queue-length)"},
 	}},
 	// The Web Service counters of each IIS site (row 71).
-	"iisSites": {who: "site", fields: map[string][2]string{
+	"iisSites": {Who: "site", Fields: map[string][2]string{
 		"currentConnections":  {"Connections open", "(Current Connections)"},
 		"requestsPerSec":      {"Requests", "(Total Method Requests/sec)"},
 		"receivedBytesPerSec": {"Data received", "(Bytes Received/sec)"},
@@ -52,13 +52,13 @@ var bbSeriesFieldLabels = map[string]struct {
 		"uptimeSec":           {"Site running time", "(Service Uptime); a drop means the site was restarted"},
 	}},
 	// IIS worker processes of a pool; with several workers requests and threads are summed and the ping is the slowest.
-	"iis": {who: "pool", fields: map[string][2]string{
+	"iis": {Who: "pool", Fields: map[string][2]string{
 		"activeRequests": {"Requests running", "(Active Requests)"},
 		"activeThreads":  {"Threads busy", "(Active Threads Count)"},
 		"pingLatencyMs":  {"Health ping time", "(Health Ping Reply Latency)"},
 	}},
 	// SQL Server counters read with no SQL login (PK-COUNTERS C22, BL-1154).
-	"sqlHost": {who: "instance", fields: map[string][2]string{
+	"sqlHost": {Who: "instance", Fields: map[string][2]string{
 		"batchRequestsPerSec":     {"Batches", "(Batch Requests/sec)"},
 		"userConnections":         {"Connections", "(User Connections)"},
 		"lockWaitsPerSec":         {"Lock waits", "(Lock Waits/sec)"},
@@ -86,8 +86,8 @@ var bbSeriesFieldLabels = map[string]struct {
 	}},
 }
 
-// bbSeriesFieldLabel is the label of a <group>.<name>.<field> line from bbSeriesFieldLabels; ok is false for any other key.
-func bbSeriesFieldLabel(key string) (string, bool) {
+// FieldLabel is the label of a <group>.<name>.<field> line from FieldLabels; ok is false for any other key.
+func FieldLabel(key string) (string, bool) {
 	group, rest, ok := strings.Cut(key, ".")
 	if !ok {
 		return "", false
@@ -97,13 +97,13 @@ func bbSeriesFieldLabel(key string) (string, bool) {
 		return "", false
 	}
 	name, field := rest[:i], rest[i+1:]
-	g, ok := bbSeriesFieldLabels[group]
+	g, ok := FieldLabels[group]
 	if !ok {
 		return "", false
 	}
-	l, ok := g.fields[field]
+	l, ok := g.Fields[field]
 	if !ok {
 		return "", false
 	}
-	return l[0] + " (" + g.who + " " + name + "): " + l[1], true
+	return l[0] + " (" + g.Who + " " + name + "): " + l[1], true
 }

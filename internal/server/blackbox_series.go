@@ -13,8 +13,10 @@ import (
 	"time"
 	"unicode"
 
+	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/blackbox/figures"
 	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/casestore"
 )
@@ -100,6 +102,11 @@ type bbSeriesBody struct {
 	// minutes 1 to 60 ("minute" is 1): the lines come from the recorder's per-minute summaries (blackbox_series_minute.go).
 	// The screen never sets it.
 	Resolution string `json:"resolution,omitempty"`
+	// Rank asks for the ranked part of the answer (BL-1012, blackbox_series_rank.go). CompareFrom and CompareTo name the time that counts
+	// as normal for it; without them it is the same length of time just before the window. The screen never sets them.
+	Rank        bool      `json:"rank,omitempty"`
+	CompareFrom time.Time `json:"compareFrom,omitzero"`
+	CompareTo   time.Time `json:"compareTo,omitzero"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -339,6 +346,8 @@ type bbSeriesAnswer struct {
 	Resolution        string           `json:"resolution,omitempty"`
 	ResolutionMinutes int              `json:"resolutionMinutes,omitempty"`
 	Summary           *bbSeriesSummary `json:"summary,omitempty"`
+	// Ranked says which figures changed first and which changed most: only when asked for (BL-1012).
+	Ranked *bbrank.Ranked `json:"ranked,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -796,7 +805,7 @@ func bbHTTPPoolNames(keys []string) map[string]string {
 }
 
 // bbHTTPPoolLabel is the label of a per-pool http line: "<plain name> (<Perfmon name>), pool <pool>. <detail>" for a queue
-// counter, and the pool manager's own labels (bbSeriesFieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
+// counter, and the pool manager's own labels (figures.FieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
 // When the recorder knows the sites of a pool, its size line keeps BL-1045's label exactly, "Requests waiting in queue (pool P,
 // used by site S)": the charts screen shows that label (an http label holding "(pool ") cut at 120 characters and reads the
 // sites back from its end, so a longer start would cut the site off. It is the one exception to BL-1003 REQ-005 (notes.md).
@@ -813,9 +822,9 @@ func bbHTTPPoolLabel(field, pool string, sites *blackbox.HTTPQueue) (string, boo
 		}
 		return label, true
 	}
-	g := bbSeriesFieldLabels["http"]
-	if l, ok := g.fields[field]; ok {
-		return l[0] + " (" + g.who + " " + pool + "): " + l[1], true
+	g := figures.FieldLabels["http"]
+	if l, ok := g.Fields[field]; ok {
+		return l[0] + " (" + g.Who + " " + pool + "): " + l[1], true
 	}
 	return "", false
 }
@@ -838,58 +847,8 @@ func bbVolumeLabel(key string) (string, bool) {
 	return "", false
 }
 
-func bbSeriesUnit(key string) string {
-	last := key[strings.LastIndex(key, ".")+1:]
-	if strings.HasPrefix(key, bbVolumesGroup+".") {
-		switch last {
-		case "p":
-			return "pct"
-		case "f":
-			return "bytes"
-		}
-	}
-	l := strings.ToLower(last)
-	// Fields whose name does not say their unit (BL-146).
-	switch last {
-	case "arrivalRate": // a PDH per-second rate whose name does not say so
-		return "perSec"
-	case "pctTimeInGC":
-		return "pct"
-	case "maxQueueItemAge":
-		return "ms"
-	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
-		return "us"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
-		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec", "uptime_in_seconds":
-		return "sec"
-	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size",
-		"used_memory", "used_memory_rss", "used_memory_peak", "maxmemory": // the Redis INFO memory figures are bytes; their names do not say so
-		return "bytes"
-	case "instantaneous_ops_per_sec": // a Redis INFO rate, spelled with underscores
-		return "perSec"
-	}
-	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
-	switch {
-	case strings.HasSuffix(l, "bytespersec"):
-		return "bytesPerSec"
-	case strings.HasSuffix(l, "persec"):
-		return "perSec"
-	case strings.HasSuffix(l, "pct") || l == "cpu" || l == "diskfreepct":
-		return "pct"
-	// A Windows counter such as "Available MBytes" counts megabytes: its number is not a number of bytes.
-	case strings.HasSuffix(l, " kbytes") || strings.HasSuffix(l, " mbytes"):
-		return "count"
-	case strings.HasSuffix(l, "bytes") || l == "memavail" || l == "memcommit" || l == "memcommitlimit" || l == "workingset":
-		return "bytes"
-	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
-		return "ms"
-	case strings.HasSuffix(last, "Sec"): // a duration in seconds (runningSec, lastRunAgeSec, siteUptimeSec); the rates ("...PerSec") are taken above
-		return "sec"
-	case l == "netinbps" || l == "netoutbps":
-		return "bytesPerSec"
-	}
-	return "count"
-}
+// bbSeriesUnit is the unit of a line, from the table every door shares.
+func bbSeriesUnit(key string) string { return figures.Unit(key) }
 
 func bbSeriesGroupOf(key string) string {
 	i := strings.Index(key, ".")
@@ -916,6 +875,10 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	if words := bbRankRefusal(body); words != "" {
+		writeError(w, http.StatusBadRequest, words)
 		return
 	}
 	asked, err := blackbox.ParseResolution(body.Resolution)
@@ -1011,6 +974,14 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.ViewLines {
 		bbKeepViewLines(&ans)
+	}
+	if body.Rank {
+		src, err := b.source(e)
+		if err != nil {
+			bbStoreFailure(w, err)
+			return
+		}
+		ans.Ranked = b.bbRank(r.Context(), src, rd.Manifest, id, body, win)
 	}
 	if body.Shape == "m4" && strings.Contains(r.Header.Get("Accept"), bbSeriesBinaryType) {
 		writeBBSeriesBinary(w, ans)
@@ -1399,7 +1370,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 				label = v
 			} else if w := blackbox.SQLLineLabel(k); w != "" { // the SQL extras say in plain words what each number is
 				label = w
-			} else if l, ok := bbSeriesFieldLabel(k); ok {
+			} else if l, ok := figures.FieldLabel(k); ok {
 				label = l
 			}
 		}

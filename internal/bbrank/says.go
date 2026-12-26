@@ -27,32 +27,76 @@ var emptySentences = map[string]string{
 	ReasonNoReadings:     "No readings were recorded in this window. Choose a window in which the recorder was running.",
 	ReasonNothingChanged: "No figure moved far from its normal level in this window. If you expected a change, choose a window that includes it.",
 	ReasonNoQuietStart:   "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running.",
+	ReasonUnfinished:     "The read stopped before it held the whole of this window and of the time it is compared with, so nothing was ranked. Choose a window that is shorter.",
 	ReasonNothingJudged:  "No figure in this window could be judged: each had too few minutes with readings, or describes the recording rather than the server. Choose a window that is longer, or one in which the recorder was running throughout.",
 }
 
+// normalWords names, in the middle of a sentence, the time the normal level was taken from.
+var normalWords = map[string]string{
+	NormalBefore: "the same length of time just before this window",
+	NormalChosen: "the comparison time you chose",
+	NormalStart:  "the quiet start of this window",
+}
+
 // ruleSentence is basis.rule: how a figure is judged, in plain words.
-const ruleSentence = "The normal level of a figure is the median of its minute averages in the quiet start of this window. " +
-	"A figure counts as changed when, for at least 3 minutes in a row after the quiet start, its minute average was " +
-	"at least twice its normal level and higher by at least the step for its unit, or at most half its normal level " +
-	"and lower by at least that step. A minute without readings ends the run."
+func ruleSentence(normalIs string) string {
+	where := "in this window"
+	if normalIs == NormalStart {
+		where = "after the quiet start"
+	}
+	return "The normal level of a figure is the median of its minute averages in " + normalWords[normalIs] + ". " +
+		"A figure counts as changed when, for at least 3 minutes in a row " + where + ", its minute average was " +
+		"at least twice its normal level and higher by at least the step for its unit, or at most half its normal level " +
+		"and lower by at least that step. A minute without readings ends the run. " +
+		"A percentile has no average, so the highest reading of each minute is used."
+}
+
+// noQuietElsewhere is the sentence of ReasonNoQuietStart when the normal level was not taken from the window's own start.
+const noQuietElsewhere = "No figure had enough readings in the time this window is compared with to set a normal level. Choose a window, or a comparison time, in which the recorder was running."
 
 // emptyNote is the note of an answer with no item.
 func emptyNote(reason string) string {
 	return emptySentences[reason] + " " + closingSentence
 }
 
+// emptyNoteFor is emptyNote for a normal level taken from normalIs, saying so when some readings could not be read.
+func emptyNoteFor(reason, normalIs string, partlyRead bool) string {
+	say := emptySentences[reason]
+	if reason == ReasonNoQuietStart && normalIs != NormalStart {
+		say = noQuietElsewhere
+	}
+	if partlyRead {
+		say += " " + partlyReadSentence
+	}
+	return say + " " + closingSentence
+}
+
+// partlyReadSentence is added when some recorded readings could not be read.
+const partlyReadSentence = "Some recorded readings could not be read, so a change in them may be missing here."
+
 // listNote is the note of an answer with items.
-func listNote(total int, normalMinutes int) string {
+func listNote(total int, b Basis, partlyRead bool) string {
 	head := fmt.Sprintf("%d figures moved far from their normal level in this window.", total)
 	if total == 1 {
 		head = "1 figure moved far from its normal level in this window."
 	}
-	return head + " " + normalSentence(normalMinutes) + " " + closingSentence
+	if partlyRead {
+		head += " " + partlyReadSentence
+	}
+	return head + " " + normalSentence(b) + " " + closingSentence
 }
 
-// normalSentence says what "normal" means (REQ-020).
-func normalSentence(n int) string {
-	return fmt.Sprintf("Normal here means the first %d minutes of the window you chose. "+
+// normalSentence says what "normal" means (REQ-020, decision D-2).
+func normalSentence(b Basis) string {
+	n := int(b.NormalTo.Sub(b.NormalFrom) / time.Minute)
+	switch b.NormalIs {
+	case NormalBefore:
+		return fmt.Sprintf("Normal here means the %d minutes just before the window you chose. "+
+			"If the problem was already under way, choose a window that starts earlier.", n)
+	case NormalChosen:
+		return fmt.Sprintf("Normal here means the comparison time you chose, %d minutes from %s.", n, clockText(b.NormalFrom, false))
+	}
+	return fmt.Sprintf("Too little was recorded just before this window to compare with. Normal here means the first %d minutes of the window you chose. "+
 		"If the problem was already under way, choose a window that starts earlier.", n)
 }
 

@@ -431,10 +431,10 @@ func TestBL1012Words(t *testing.T) {
 	}
 }
 
-// TestBL1012EmptyReasonSentences checks the six fixed sentences of REQ-021: each names an action and holds no code word.
+// TestBL1012EmptyReasonSentences checks the seven fixed sentences of REQ-021: each names an action and holds no code word.
 func TestBL1012EmptyReasonSentences(t *testing.T) {
 	reasons := []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged, ReasonNoQuietStart,
-		ReasonNothingJudged}
+		ReasonNothingJudged, ReasonUnfinished}
 	if len(emptySentences) != len(reasons) {
 		t.Fatalf("want %d fixed sentences, have %d", len(reasons), len(emptySentences))
 	}
@@ -610,5 +610,62 @@ func TestBL1012UnitWithoutName(t *testing.T) {
 	}
 	if s := r.ChangedFirst.Items[0].Says; !strings.Contains(s, "host.queue (a number with no unit) changed first: rose to 30 from") {
 		t.Errorf("unit not named: %q", s)
+	}
+}
+
+// TestBL1012ComparisonTime checks owner decision D-2 (2026-12-23): the normal level comes from the time just before the
+// window, or from a time the caller chose, and only without one from the window's own first quarter; the note says which.
+func TestBL1012ComparisonTime(t *testing.T) {
+	// The window opens in the middle of the trouble: busy from its first minute.
+	busy := series("cpu", "pct", stepValues(30, 90, 90, 0, 0))
+	in := window(30, busy)
+	if r := Rank(in); r.Total != 0 || r.Basis.NormalIs != NormalStart {
+		t.Fatalf("without a time before: total %d, basis %q", r.Total, r.Basis.NormalIs)
+	}
+	for m := -30; m < 0; m++ {
+		in.Figures[0].Before = append(in.Figures[0].Before, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 2, Sum: 40})
+	}
+	in.NormalFrom, in.NormalTo = t0.Add(-30*time.Minute), t0
+	r := Rank(in)
+	if r.Total != 1 || r.ChangedFirst.Items[0].Normal != 20 || r.ChangedFirst.Items[0].At != t0.Format(time.RFC3339) || r.Basis.NormalIs != NormalBefore {
+		t.Fatalf("with the time before: %+v", r)
+	}
+	if !strings.Contains(r.Note, "the 30 minutes just before the window you chose") || !strings.Contains(r.Basis.Rule, "just before this window") {
+		t.Errorf("the answer does not say what normal is: %q %q", r.Note, r.Basis.Rule)
+	}
+	in.Chosen, in.PartlyRead = true, true
+	if r = Rank(in); r.Basis.NormalIs != NormalChosen || !strings.Contains(r.Note, "the comparison time you chose, 30 minutes from 01:30 UTC on 5 Jan") || !strings.Contains(r.Note, partlyReadSentence) {
+		t.Errorf("chosen: %q", r.Note)
+	}
+	in.Figures[0].Before = in.Figures[0].Before[:4]
+	if r = Rank(in); r.EmptyReason != ReasonNoQuietStart || !strings.HasPrefix(r.Note, noQuietElsewhere) {
+		t.Errorf("a thin comparison time: %q %q", r.EmptyReason, r.Note)
+	}
+	in.Unfinished = true
+	if r = Rank(in); r.EmptyReason != ReasonUnfinished || r.Total != 0 {
+		t.Errorf("an unfinished read was ranked: %+v", r)
+	}
+	for _, w := range forbiddenWords {
+		for _, s := range []string{noQuietElsewhere, partlyReadSentence, ruleSentence(NormalBefore), ruleSentence(NormalChosen), normalSentence(Basis{NormalIs: NormalBefore})} {
+			if strings.Contains(strings.ToLower(s), w) {
+				t.Errorf("forbidden word %q in %q", w, s)
+			}
+		}
+	}
+}
+
+func TestBL1012CheckComparison(t *testing.T) {
+	at := func(m int) time.Time { return t0.Add(time.Duration(m) * time.Minute) }
+	for name, c := range map[string]struct {
+		from, to time.Time
+		ok       bool
+	}{
+		"none": {time.Time{}, time.Time{}, true}, "just before": {at(-60), at(0), true}, "yesterday": {at(-1440), at(-1380), true}, "after": {at(60), at(90), true},
+		"half given": {at(-60), time.Time{}, false}, "backwards": {at(0), at(-60), false}, "short": {at(-9), at(0), false},
+		"too long": {at(-1500), at(0), false}, "overlap": {at(-60), at(1), false}, "inside": {at(10), at(30), false},
+	} {
+		if words := CheckComparison(at(0), at(60), c.from, c.to); (words == "") != c.ok {
+			t.Errorf("%s: %q", name, words)
+		}
 	}
 }
