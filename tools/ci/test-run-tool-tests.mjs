@@ -192,6 +192,7 @@ process.exitCode = Number(code);
   assert.ok(Date.now() - hangStart < 40_000, 'a hung command must not be waited for')
   assert.match(hung.stdout, /\[FAILED\] .*hang\.mjs/)
   assert.match(hung.stdout, /hang-began[\s\S]*stopped after 5 s/)
+  assert.match(hung.stdout, /still running at the limit:[\s\S]*hang\.mjs/, 'the processes of the hung command are named')
   assert.match(hung.stdout, /tool tests: 1 ok, 1 failed/)
   const childPid = Number(fs.readFileSync(hangChild, 'utf8'))
   assert.ok(childPid > 0)

@@ -44,6 +44,19 @@ function stopTree(child) {
   else try { process.kill(-child.pid, 'SIGKILL') } catch { /* it ended */ }
 }
 
+// What still runs under a command that is about to be stopped: a test that blocks synchronously prints nothing, so this is
+// the only thing that says what it was waiting for. Best effort, never a reason not to stop it.
+function describeTree(rootPid) {
+  const win = process.platform === 'win32'
+  const listed = win
+    ? spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
+    : spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
+  const rows = String(listed.stdout ?? '').split('\n').map(line => /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(line)).filter(Boolean)
+  const tree = new Set([rootPid])
+  for (let before = 0; before !== tree.size;) { before = tree.size; for (const [, pid, parent] of rows) if (tree.has(Number(parent))) tree.add(Number(pid)) }
+  return rows.filter(([, pid]) => tree.has(Number(pid))).map(([, pid, , args]) => `  ${pid} ${args.slice(0, 200)}`).join('\n')
+}
+
 // limitSecs (0 = none): a command that runs longer is stopped and fails by name. Without it one hanging test uses up the whole CI job,
 // and the job's log does not say which test it was (PR 1345, BL-1250).
 export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null, limitSecs = 0) {
@@ -69,7 +82,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     const result = await new Promise(resolve => {
       const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: traced ? { ...process.env, ...traced.env } : process.env, stdio: ['ignore', 'pipe', 'pipe'], detached: limitSecs > 0 && process.platform !== 'win32' })
       let timedOut = false
-      const timer = limitSecs > 0 ? setTimeout(() => { timedOut = true; stopTree(child); setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 2000).unref() }, limitSecs * 1000) : null
+      const timer = limitSecs > 0 ? setTimeout(() => { timedOut = true; chunks.push(Buffer.from(`\nrun-tool-tests: still running at the limit:\n${describeTree(child.pid)}\n`)); stopTree(child); setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 2000).unref() }, limitSecs * 1000) : null
       // nice: below-normal priority, so a pool on a shared PC yields to the person and to other threads (best effort)
       if (nice && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed: run at normal priority */ } }
       child.stdout.on('data', chunk => chunks.push(chunk))
