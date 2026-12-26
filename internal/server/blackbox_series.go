@@ -95,6 +95,9 @@ type bbSeriesBody struct {
 	// ViewLines keeps only the lines the What happened and Latest compared views read, and no programs, so the JSON answer of a busy
 	// server stays inside the reply limit (BL-1067). The screen never sets it.
 	ViewLines bool `json:"viewLines,omitempty"`
+	// Resolution is "" or "raw" (the answer as before) or "minute": the lines come from the recorder's per-minute summaries
+	// (BL-1009, blackbox_series_minute.go). The screen never sets it.
+	Resolution string `json:"resolution,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -294,6 +297,9 @@ type bbSeriesAnswer struct {
 	ServiceChanges          []bbServiceChange `json:"serviceChanges,omitempty"`
 	ServiceChangesTruncated bool              `json:"serviceChangesTruncated,omitempty"`
 	ServiceNotes            *bbServiceNotes   `json:"serviceNotes,omitempty"`
+	// Resolution and Summary are set only by a minute-resolution answer (BL-1009, blackbox_series_minute.go).
+	Resolution string           `json:"resolution,omitempty"`
+	Summary    *bbSeriesSummary `json:"summary,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -864,8 +870,12 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
-	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
+	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) || !bbValidResolution(body.Resolution) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	if body.Resolution == bbResolutionMinute {
+		h.bbSeriesMinute(w, r, id, body, win) // BL-1009: its own read and answer; nothing below runs
 		return
 	}
 	points := bbSeriesPointCount(body.Points, body.Width)

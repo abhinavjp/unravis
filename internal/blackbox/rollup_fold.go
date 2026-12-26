@@ -24,6 +24,7 @@ var rollupSkip = map[string]bool{
 	"missing": true, "events": true, "dumps": true, "pid": true, "startTicks": true,
 	"start": true, "channel": true, "eventId": true, "level": true,
 	"outboundQueueInterfaces": true, "discardedInterfaces": true, "outErrorsInterfaces": true,
+	"targetStates": true, "sites": true, "sitesMore": true, "rowsMore": true, "procStartNames": true, "procStartNamesMore": true,
 }
 
 // FoldRollup summarizes samples in UTC minutes. Equal timestamps retain input
@@ -55,6 +56,8 @@ type rollupSeed struct {
 type rollupFolder struct {
 	rollup   Rollup
 	previous *rollupSeed
+	// poolSpell is the one spelling of each application pool name, compared without letter case (the first seen wins).
+	poolSpell map[string]string
 }
 
 // newRollupFolder starts a fold. seed is the sample before the first one (nil when there is none).
@@ -64,7 +67,12 @@ func newRollupFolder(seed *rollupSeed) *rollupFolder {
 
 func (f *rollupFolder) add(sample *Sample) {
 	seed := &rollupSeed{T: sample.T, Run: sample.Run, NetIn: sample.NetIn, NetOut: sample.NetOut}
-	raw, err := json.Marshal(sample)
+	// What the walk never reads is left out of the round trip (the process rows alone are most of a sample), and what has
+	// its own typed rule below is taken out of the tree.
+	lean := *sample
+	lean.Procs, lean.Logs, lean.ProcStartNames, lean.Missing, lean.TargetStates = nil, nil, nil, nil, nil
+	lean.Events, lean.Dumps, lean.IISLog, lean.Volumes, lean.NetIn, lean.NetOut = nil, nil, nil, nil, nil, nil
+	raw, err := json.Marshal(&lean)
 	if err != nil {
 		return
 	}
@@ -82,11 +90,105 @@ func (f *rollupFolder) add(sample *Sample) {
 		}
 	}
 	f.previous = seed
-	delete(tree, "netIn")
-	delete(tree, "netOut")
-	delete(tree, "iisLog")
 	rollup.addIISLog(minute, sample.IISLog)
+	for _, v := range sample.Volumes {
+		// The drive letter is written by the monitored host: one letter and nothing else, as the series route reads it.
+		if len(v.D) != 1 || !(v.D[0] >= 'A' && v.D[0] <= 'Z' || v.D[0] >= 'a' && v.D[0] <= 'z') {
+			continue
+		}
+		letter := strings.ToUpper(v.D)
+		rollup.add("volumes."+letter+".p", minute, v.P)
+		rollup.add("volumes."+letter+".f", minute, float64(v.F))
+	}
+	if sample.Events != nil {
+		// The counts per level are placed at each event's own time, which can lie in an earlier hour: they are not folded.
+		rollup.add("events.lost", minute, float64(sample.Events.Lost))
+		rollup.add("events.unreadable", minute, float64(sample.Events.Unreadable))
+	}
+	if iis, ok := tree["iis"].(map[string]any); ok {
+		tree["iis"] = rollupSumIISWorkers(iis)
+	}
+	if http, ok := tree["http"].(map[string]any); ok {
+		if f.poolSpell == nil {
+			f.poolSpell = map[string]string{}
+		}
+		rollupFoldPoolNames(http, f.poolSpell)
+	}
+	if sqlLog, ok := tree["sqlLog"].(map[string]any); ok {
+		// The ERRORLOG and system_health rows are counted per number and kind by the series route, never walked.
+		delete(sqlLog, "errors")
+		delete(sqlLog, "health")
+	}
 	rollup.walk("", minute, tree)
+}
+
+// rollupSumIISWorkers gives one iis row per pool in one sample, as the series route does (bbSumIISWorkers): with several
+// workers (a web garden, an overlapped recycle) the running requests and busy threads are summed and the ping time is the
+// slowest, never an average. The tree is the fold's own copy, so it is changed in place.
+func rollupSumIISWorkers(x map[string]any) map[string]any {
+	rows, _ := x["workers"].([]any)
+	byPool := map[string]map[string]any{}
+	var out []any
+	for _, r := range rows {
+		o, ok := r.(map[string]any)
+		if !ok {
+			continue
+		}
+		name, _ := o["pool"].(string)
+		into, seen := byPool[strings.ToLower(name)]
+		if !seen {
+			byPool[strings.ToLower(name)] = o
+			out = append(out, o)
+			continue
+		}
+		for _, field := range []string{"activeRequests", "activeThreads", "pingLatencyMs"} {
+			v, ok := o[field].(float64)
+			if !ok {
+				continue
+			}
+			was, had := into[field].(float64)
+			switch {
+			case !had:
+				into[field] = v
+			case field == "pingLatencyMs":
+				into[field] = max(was, v)
+			default:
+				into[field] = was + v
+			}
+		}
+	}
+	if len(out) != len(rows) {
+		x["workers"] = out
+	}
+	return x
+}
+
+// rollupFoldPoolNames gives each HTTP.sys queue row and pool row one spelling per pool name compared without letter case,
+// as the series route does (bbFoldHTTPPoolNames): the first spelling seen wins, a sample's queue rows before its pool rows.
+func rollupFoldPoolNames(x map[string]any, spell map[string]string) {
+	for pass := range 2 {
+		for _, key := range []string{"queues", "pools"} {
+			rows, _ := x[key].([]any)
+			for _, r := range rows {
+				o, ok := r.(map[string]any)
+				if !ok {
+					continue
+				}
+				n, _ := o["pool"].(string)
+				if n == "" {
+					continue
+				}
+				low := strings.ToLower(n)
+				if pass == 0 {
+					if _, seen := spell[low]; !seen {
+						spell[low] = n
+					}
+				} else if want := spell[low]; want != n {
+					o["pool"] = want
+				}
+			}
+		}
+	}
 }
 
 func (r Rollup) addRate(key string, minute time.Time, cur, was *uint64, seconds float64) {
@@ -198,12 +300,20 @@ func (r Rollup) addIISLog(minute time.Time, group *IISLogGroup) {
 		prefix := "iisLog." + site.Name + "."
 		if site.IISLogCounts != nil {
 			r.add(prefix+"requests", minute, float64(site.Requests))
+			r.add(prefix+"status2xx", minute, float64(site.Status2xx))
+			r.add(prefix+"status3xx", minute, float64(site.Status3xx))
 			r.add(prefix+"status4xx", minute, float64(site.Status4xx))
 			r.add(prefix+"status5xx", minute, float64(site.Status5xx))
+			r.add(prefix+"status500", minute, float64(site.Status500))
+			r.add(prefix+"status502", minute, float64(site.Status502))
+			r.add(prefix+"status503", minute, float64(site.Status503))
+			r.add(prefix+"status504", minute, float64(site.Status504))
 			r.add(prefix+"skipped", minute, float64(site.Skipped))
 			r.add(prefix+"behindBytes", minute, float64(site.BehindBytes))
 		}
 		if site.IISLogTimes != nil {
+			r.add(prefix+"timed", minute, float64(site.Timed))
+			r.add(prefix+"p50Ms", minute, float64(site.P50Ms))
 			r.add(prefix+"p95Ms", minute, float64(site.P95Ms))
 			r.add(prefix+"p99Ms", minute, float64(site.P99Ms))
 			r.add(prefix+"maxMs", minute, float64(site.MaxMs))

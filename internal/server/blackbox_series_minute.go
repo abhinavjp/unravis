@@ -1,0 +1,308 @@
+package server
+
+import (
+	"context"
+	"math"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"api-audit-explorer/internal/blackbox"
+)
+
+// Minute resolution of the series route (BL-1009). Asked with "resolution": "minute", the lines are built from the
+// per-minute summaries the recorder keeps beside its hourly recordings (blackbox.ReadMinuteRollup), merged to whole-minute
+// buckets that fit the asked points. An hour with no usable summary is folded from its raw samples by the same fold, and the
+// answer names it with the reason: the numbers are the same either way, only the cost differs. Without "resolution" (or with
+// "raw") the route answers exactly as before; this file is not reached.
+//
+// A minute answer carries the lines, the gaps and the recorder's markers. It carries no process list, event counts, crash
+// dumps, group cover or SQL service part: those are read from the raw samples (ask with resolution raw). The answer says so
+// in summary.notIncluded, so an empty list here is never read as "nothing happened".
+
+const (
+	bbResolutionRaw    = "raw"
+	bbResolutionMinute = "minute"
+)
+
+// bbMinuteNotIncluded is what a minute answer does not carry (see above). Fixed words.
+// The three "lines" entries are the lines only the raw answer has: the event counts per level (each is placed at its event's
+// own time), the summed SQL Server log counts, and the SQL service's own lines.
+var bbMinuteNotIncluded = []string{"groups", "processes", "processStarts", "targetStates", "eventIds", "dumps", "hostBreaks", "sql", "rows", "serviceChanges", "first", "last",
+	"lines events.level*", "lines sqlLog.*.count", "lines sqlLog.*.health.*", "lines sqlDmv.*"}
+
+// bbSeriesSummary says what a minute-resolution answer rests on.
+type bbSeriesSummary struct {
+	// Source is "summary" (every hour came from a stored summary), "raw" (none did), "mixed", or "none" (no recording in the window).
+	Source       string `json:"source"`
+	SummaryHours int    `json:"summaryHours"`
+	// RawHours are the hours folded from the raw samples, oldest first, each with why its stored summary was not used:
+	// missing, not-finished (the hour is still being written), damaged, stale, unordered, too-many-figures, too-large,
+	// source-damaged, source-newer or unreadable.
+	RawHours []blackbox.MinuteHour `json:"rawHours"`
+	// Limited is true when the oldest hours were left out (too many hours had to be folded from raw samples): the answer is
+	// complete from coveredFrom, and a call with end = coveredFrom reads the rest.
+	Limited     bool     `json:"limited,omitempty"`
+	NotIncluded []string `json:"notIncluded"`
+	Say         string   `json:"say"`
+}
+
+func bbValidResolution(s string) bool {
+	return s == "" || s == bbResolutionRaw || s == bbResolutionMinute
+}
+
+// bbSeriesMinute answers the series route at minute resolution.
+func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id string, body bbSeriesBody, win bbWindow) {
+	b := h.bb
+	// What a minute answer cannot hold is refused, not silently left out of a call that asked for it.
+	if body.Rows || len(body.SQLGroups) > 0 || body.SQLChecks || body.Shape != "" || body.ViewLines {
+		writeError(w, http.StatusBadRequest, "Minute resolution answers lines and gaps only: ask without rows, sqlGroups, sqlChecks, shape and viewLines, or with resolution raw.")
+		return
+	}
+	e, err := b.deps.Store.Get(id)
+	if err != nil {
+		bbStoreFailure(w, err)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), bbReadTimeout)
+	defer cancel()
+	fail := func(err error) {
+		failFromLook(w, bbLook{Err: err, State: blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})})
+	}
+	src, err := b.source(e)
+	if err != nil {
+		fail(err)
+		return
+	}
+	rd, err := blackbox.ProbeSource(ctx, src, b.now)
+	if err != nil {
+		fail(err)
+		return
+	}
+	// The end is cut to now as the raw read does it (a recorder whose clock runs ahead still counts).
+	end := b.now().UTC()
+	if newest := bbNewestSaved(rd.Manifest); newest != nil && newest.After(end) {
+		end = newest.Add(time.Second)
+	}
+	if win.End.After(end) && end.After(win.Start) {
+		win.End = end
+	}
+	rollup, rep, err := blackbox.ReadMinuteRollup(ctx, src, rd.Manifest, win.Start, win.End, b.now().UTC())
+	if err != nil {
+		fail(err)
+		return
+	}
+	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, bbSeriesPointCount(body.Points, body.Width))
+	ans.State = blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep.Raw})
+	covered := rep.CoveredFrom.UTC()
+	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
+	if rd.Status != nil {
+		ans.KeepDays = rd.Status.KeepDays
+	}
+	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
+}
+
+// buildBBSeriesMinute turns a minute rollup into the series answer: buckets of a whole number of minutes, at most points of
+// them over the window, a bucket with no reading absent.
+func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackbox.MinuteReport, points int) bbSeriesAnswer {
+	from := rep.CoveredFrom
+	if from.Before(rep.From) {
+		from = rep.From
+	}
+	step := 1
+	if minutes := int(rep.To.Sub(from) / time.Minute); points > 0 && minutes > points {
+		step = (minutes + points - 1) / points
+	}
+	if step > 1 {
+		rollup = blackbox.MergeRollup(rollup, step)
+	}
+	keys := make([]string, 0, len(rollup))
+	for k := range rollup {
+		keys = append(keys, k)
+	}
+	// The host's own figures first, then by name, so the line limit never takes the machine totals.
+	sort.Slice(keys, func(i, j int) bool {
+		a, c := keys[i], keys[j]
+		if ha, hc := !strings.Contains(a, "."), !strings.Contains(c, "."); ha != hc {
+			return ha
+		}
+		if strings.HasPrefix(a, "http.") && strings.HasPrefix(c, "http.") {
+			return bbHTTPLess(a, c)
+		}
+		return a < c
+	})
+	dropped := map[string]int{}
+	if len(keys) > bbSeriesMaxKeys {
+		for _, k := range keys[bbSeriesMaxKeys:] {
+			dropped[bbSeriesGroupOf(k)]++
+		}
+		keys = keys[:bbSeriesMaxKeys]
+	}
+	poolNames := bbHTTPPoolNames(keys)
+	lines := make([]bbSeriesLine, 0, len(keys))
+	for _, k := range keys {
+		fig := rollup[k]
+		line := bbSeriesLine{Key: k, Group: bbSeriesGroupOf(k), Label: bbMinuteLabel(k, poolNames), Unit: bbSeriesUnit(k), Points: make([]bbSeriesPoint, 0, len(fig.Bins))}
+		if fig.Percentile {
+			line.Label += ", highest in the bucket (a percentile is not averaged)"
+		}
+		state := line.Group == bbServicesGroup && strings.HasSuffix(k, ".state")
+		if state {
+			// A service state is a code, not a size: the point shows the last one read, as the raw answer does.
+			name := strings.TrimSuffix(strings.TrimPrefix(k, bbServicesGroup+"."), ".state")
+			line.Unit = "state"
+			line.Label = bbServiceLabel(name) + ": state, the last one read in each point (" + bbServiceStateWords() + "); no point means no reading, never stopped"
+		}
+		for _, bin := range fig.Bins {
+			mid := bin.Max // a percentile has no sum: the bucket shows its highest
+			switch {
+			case state:
+				mid = bin.Last
+			case !fig.Percentile:
+				mid = bin.Sum / float64(bin.Count)
+			}
+			if math.IsNaN(mid) || math.IsInf(mid, 0) {
+				continue
+			}
+			line.Points = append(line.Points, bbSeriesPoint{float64(bin.T.UnixMilli()), mid, bin.Min, bin.Max})
+		}
+		lines = append(lines, line)
+	}
+	ans := bbSeriesAnswer{
+		Start: rep.From, End: rep.To, BucketSeconds: step * 60, IntervalSeconds: m.CadenceSeconds(),
+		Lines: lines, Groups: []bbSeriesGroupCover{}, Processes: []bbSeriesProc{}, EventIDs: []bbSeriesEventID{}, EventProviders: []bbSeriesEventID{},
+		Dumps: []bbSeriesDump{}, Gaps: bbMinuteGaps(m, rep), Markers: []bbSeriesMarker{}, Read: summarize(rep.Raw), Truncated: len(dropped) > 0,
+		Resolution: bbResolutionMinute,
+	}
+	for _, s := range rep.Samples {
+		ans.Samples += int(s.Count) //nolint:gosec // a count of samples in one minute
+	}
+	for g, n := range dropped {
+		ans.Dropped = append(ans.Dropped, bbSeriesDropped{Group: g, Lines: n})
+	}
+	sort.Slice(ans.Dropped, func(i, j int) bool { return ans.Dropped[i].Group < ans.Dropped[j].Group })
+	for _, ev := range m.Events {
+		if ev.T.Before(rep.From) || ev.T.After(rep.To) {
+			continue
+		}
+		ans.Markers = append(ans.Markers, bbSeriesMarker{T: ev.T.UTC(), Kind: ev.Kind, Detail: ev.Detail})
+	}
+	sum := &bbSeriesSummary{SummaryHours: rep.SummaryHours, RawHours: rep.RawHours, Limited: rep.Limited, NotIncluded: bbMinuteNotIncluded}
+	if sum.RawHours == nil {
+		sum.RawHours = []blackbox.MinuteHour{}
+	}
+	switch {
+	case rep.SummaryHours > 0 && len(rep.RawHours) > 0:
+		sum.Source = "mixed"
+	case rep.SummaryHours > 0:
+		sum.Source = "summary"
+	case len(rep.RawHours) > 0:
+		sum.Source = "raw"
+	default:
+		sum.Source = "none"
+	}
+	sum.Say = bbMinuteSay(sum)
+	ans.Summary = sum
+	return ans
+}
+
+// bbMinuteSay is the one sentence a door prints about where the numbers came from.
+func bbMinuteSay(s *bbSeriesSummary) string {
+	var say string
+	switch s.Source {
+	case "summary":
+		say = "Per-minute summary: every hour was read from the stored summaries."
+	case "mixed":
+		say = "Per-minute summary: some hours had no usable stored summary and were worked out from the raw samples (same numbers, slower); rawHours lists them with the reason."
+	case "raw":
+		say = "Per-minute summary: no stored summary could be used, so every hour was worked out from the raw samples (same numbers, slower); rawHours lists them with the reason."
+	default:
+		say = "Per-minute summary: the recording holds nothing in this window."
+	}
+	if s.Limited {
+		say += " The oldest hours were left out: the answer is complete from coveredFrom."
+	}
+	return say
+}
+
+// bbMinuteLabel is the plain label of a line, from the same tables the raw answer uses.
+func bbMinuteLabel(k string, poolNames map[string]string) string {
+	if l, ok := bbSeriesLabels[k]; ok {
+		return l
+	}
+	if pool, field, isPool := bbHTTPPoolKey(k); isPool {
+		if l, ok := bbHTTPPoolLabel(field, poolNames[pool], nil); ok {
+			return l
+		}
+		return k
+	}
+	if v, ok := bbVolumeLabel(k); ok {
+		return v
+	}
+	if rest, ok := strings.CutPrefix(k, bbIISLogPrefix+"."); ok {
+		// The summary holds the site's number (W3SVC1), not the name the configuration gave it, so the label has only that.
+		site, field, perSite := strings.Cut(rest, ".")
+		if !perSite {
+			for _, g := range bbIISLogGroupLines {
+				if g.suffix == rest {
+					return g.label
+				}
+			}
+			return k
+		}
+		for _, f := range bbIISLogFields {
+			if f.suffix == field {
+				return bbIISLogLabel(f.label, site, "")
+			}
+		}
+		return k
+	}
+	if rest, ok := strings.CutPrefix(k, bbServicesGroup+"."); ok {
+		if name, isRestarts := strings.CutSuffix(rest, ".restarts"); isRestarts {
+			return bbServiceLabel(name) + ": times it came up again since the recorder started (a pause and resume is not one; the count starts again at every recorder start)"
+		}
+	}
+	if w := blackbox.SQLLineLabel(k); w != "" {
+		return w
+	}
+	if l, ok := bbSeriesFieldLabel(k); ok {
+		return l
+	}
+	return k
+}
+
+// bbMinuteGaps are the gaps the recorder wrote down plus every stretch of the answered window in which no minute holds a
+// sample. At this resolution the edges of such a stretch are whole minutes; the recorder's own gaps keep their exact times.
+func bbMinuteGaps(m blackbox.Manifest, rep blackbox.MinuteReport) []bbSeriesGap {
+	gaps := []bbSeriesGap{}
+	from := rep.CoveredFrom
+	if from.Before(rep.From) {
+		from = rep.From
+	}
+	for _, g := range m.Gaps {
+		if g.To.Before(from) || g.From.After(rep.To) {
+			continue
+		}
+		gaps = append(gaps, bbSeriesGap{From: g.From.UTC(), To: g.To.UTC(), Seconds: g.Seconds, Cause: g.Cause})
+	}
+	known := len(gaps)
+	cadence := max(m.CadenceSeconds(), 60)
+	for i := 1; i < len(rep.Samples); i++ {
+		prev, next := rep.Samples[i-1].T, rep.Samples[i].T
+		if _, isGap := blackbox.GapBetween(prev, next, cadence, blackbox.CauseLate); !isGap {
+			continue
+		}
+		hole := bbSeriesGap{From: prev.Add(time.Minute).UTC(), To: next.UTC(), Cause: blackbox.CauseLate}
+		hole.Seconds = int(hole.To.Sub(hole.From) / time.Second)
+		covered := false
+		for _, g := range gaps[:known] {
+			covered = covered || (g.From.Before(hole.To) && g.To.After(hole.From))
+		}
+		if !covered && hole.Seconds > 0 {
+			gaps = append(gaps, hole)
+		}
+	}
+	sort.Slice(gaps, func(i, j int) bool { return gaps[i].From.Before(gaps[j].From) })
+	return gaps
+}
