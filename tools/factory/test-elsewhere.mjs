@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { answered, heldElsewhere, names, readElsewhere } from './lib/elsewhere.mjs';
+import { claimsDir, readClaims } from './lib/claims.mjs';
+
+const FACTORY = fileURLToPath(new URL('./factory.mjs', import.meta.url));
+const pull = (number, headRefName, title, body = '') => ({ number, headRefName, title, body });
+const seen = (more) => ({ open: [], merged: [], branches: [], ...more });
+
+test('an id is found in titles and branch names, never inside a longer id', () => {
+  for (const text of ['BL-12: fix', 'external2/bl-12-r2', 'x-BL-12', 'fix (BL-12)']) assert.ok(names(text, 'BL-12'), text);
+  for (const text of ['BL-123', 'bl-12a', 'SBL-12', '', undefined]) assert.ok(!names(text, 'BL-12'), String(text));
+});
+
+test('another open or merged pull request holds the item; the own branch does not', () => {
+  const all = seen({ open: [pull(5, 'external/bl-1', 'work'), pull(6, 'mine', 'BL-1 mine')], merged: [pull(4, 'old', 'BL-1: first part')] });
+  const { holders } = heldElsewhere(all, 'BL-1', 'mine');
+  assert.equal(holders.length, 2);
+  assert.match(holders[0].text, /pull request 5 \(open, external\/bl-1\)/);
+  assert.match(holders[1].text, /pull request 4 \(merged, old\)/);
+  assert.deepEqual(heldElsewhere(all, 'BL-2', 'mine'), { holders: [], notes: [] });
+  assert.ok(!answered(holders, 'the owner asked for it'), 'a reason about something else does not hide the other work');
+  assert.ok(!answered(holders, '4 left the chart open'), 'an open pull request must be named');
+  assert.ok(!answered(holders, 'after 15'));
+  assert.ok(answered(holders, 'agreed with 5: the chart is mine'));
+  assert.ok(answered(holders.slice(1), '4 left the chart open') && !answered(holders.slice(1), undefined) && answered([], undefined));
+});
+
+test('a mention in a body and a branch without a pull request are notes only', () => {
+  const all = seen({ open: [pull(7, 'other', 'Something', 'follow-up: BL-1')], branches: ['cloud/bl-1', 'other', 'mine'] });
+  const { holders, notes } = heldElsewhere(all, 'BL-1', 'mine');
+  assert.deepEqual(holders, []);
+  assert.equal(notes.length, 2);
+});
+
+test('an unreadable or cut-off answer is unknown, never "nobody has it"', () => {
+  const answer = (open, heads = 'a\trefs/heads/x\n') => (cmd, args) => cmd === 'git' ? heads : args.includes('open') ? open : '[]';
+  assert.deepEqual(readElsewhere('.', answer('[]')).branches, ['x']);
+  assert.equal(readElsewhere('.', () => null), null);
+  assert.equal(readElsewhere('.', answer('{}')), null);
+  assert.equal(readElsewhere('.', answer('[]', null)), null);
+  assert.equal(readElsewhere('.', answer(JSON.stringify(Array(1000).fill(pull(1, 'a', 'b'))))), null);
+});
+
+test('claim, start and link refuse a new claim while GitHub cannot be read, unless the reason is given and kept', (t) => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'elsewhere-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1', GH_CONFIG_DIR: path.join(dir, 'no-login'), GH_TOKEN: '', GITHUB_TOKEN: '' };
+  for (const key of Object.keys(env)) if (/^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|FACTORY_ROOT)$/u.test(key)) delete env[key];
+  const run = (command, ...args) => { const r = spawnSync(command, args, { cwd: dir, encoding: 'utf8', env, windowsHide: true }); return { status: r.status, out: r.stdout + r.stderr }; };
+  const factory = (...args) => run(process.execPath, FACTORY, ...args);
+  run('git', 'init', '-b', 'feat/a');
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.mkdirSync(path.join(dir, '.forge'));
+  fs.writeFileSync(path.join(dir, 'docs', 'BACKLOG.md'), '## Planned now\n- [ ] **BL-1** [Must, urgent] one\n- [ ] **BL-2** [Must, urgent] two\n');
+  run('git', 'add', '-A');
+  assert.equal(run('git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', 'x').status, 0);
+  run('git', 'remote', 'add', 'origin', 'https://github.com/example/example.git');
+  assert.ok(claimsDir(dir));
+  for (const args of [['claim', 'add', '--bl', 'BL-1'], ['start', 'x', '--title', 'X', '--bl', 'BL-1']]) {
+    const r = factory(...args);
+    assert.equal(r.status, 1, r.out);
+    assert.match(r.out, /GitHub could not be read/);
+  }
+  assert.deepEqual(readClaims(dir), []);
+  assert.equal(factory('claim', 'add', '--bl', 'BL-1', '--reason', 'GitHub is down').status, 0);
+  assert.equal(readClaims(dir)[0].priorityReason, 'GitHub is down');
+  assert.equal(factory('claim', 'add', '--bl', 'BL-1').status, 0, 'a claim this branch holds is renewed without a question');
+  assert.equal(factory('start', 'y', '--title', 'Y', '--branch', 'feat/a').status, 0, 'no backlog id, nothing to look up');
+  assert.match(factory('link', 'y', '--bl', 'BL-2').out, /GitHub could not be read/);
+});
