@@ -95,7 +95,7 @@ func series(key, unit string, values []float64) Figure {
 		if v != v { // NaN: no readings
 			continue
 		}
-		f.Minutes = append(f.Minutes, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 4, Sum: 4 * v, Min: v, Max: v})
+		f.Minutes = append(f.Minutes, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 4, Sum: 4 * v})
 	}
 	return f
 }
@@ -194,7 +194,7 @@ func TestBL1012Rules(t *testing.T) {
 			t.Errorf("got %q", r.EmptyReason)
 		}
 	})
-	t.Run("window over 24 hours or 1,200 figures is too long", func(t *testing.T) {
+	t.Run("window over 24 hours is too long, over 1,200 figures is too many", func(t *testing.T) {
 		if r := Rank(window(1441)); r.EmptyReason != ReasonWindowTooLong {
 			t.Errorf("1441 minutes: got %q", r.EmptyReason)
 		}
@@ -202,7 +202,7 @@ func TestBL1012Rules(t *testing.T) {
 		for i := range figs {
 			figs[i] = Figure{Key: fmt.Sprintf("host.f%d", i), Unit: "pct"}
 		}
-		if r := Rank(window(60, figs...)); r.EmptyReason != ReasonWindowTooLong {
+		if r := Rank(window(60, figs...)); r.EmptyReason != ReasonTooManyFigures {
 			t.Errorf("1201 figures: got %q", r.EmptyReason)
 		}
 	})
@@ -365,7 +365,7 @@ func TestBL1012Rules(t *testing.T) {
 // place words on the first entry of each list only, the unit named, UTC, and the note of REQ-020 with N from basis.
 func TestBL1012Words(t *testing.T) {
 	for _, code := range []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged,
-		ReasonNoQuietStart, ReasonNothingJudged, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal} {
+		ReasonNoQuietStart, ReasonNothingJudged, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal, ReasonHighNormal, ReasonTooManyFigures, ReasonBusy} {
 		for _, w := range forbiddenWords {
 			if strings.Contains(code, strings.ReplaceAll(w, " ", "-")) {
 				t.Errorf("the code %q holds the forbidden word %q", code, w)
@@ -401,7 +401,7 @@ func TestBL1012Words(t *testing.T) {
 		}
 		if r.Total > 0 {
 			n := int(r.Basis.NormalTo.Sub(r.Basis.NormalFrom) / time.Minute)
-			if want := fmt.Sprintf("Normal here means the first %d minutes of the window you chose.", n); !strings.Contains(r.Note, want) || !strings.Contains(r.Note, "starts earlier") {
+			if want := fmt.Sprintf("Normal here means the first %d minutes of the window you chose; %d of the %d minutes had readings.", n, r.Basis.NormalMinutesWithReadings, n); !strings.Contains(r.Note, want) || !strings.Contains(r.Note, "starts earlier") {
 				t.Errorf("%s: note lacks %q: %q", in, want, r.Note)
 			}
 		}
@@ -431,20 +431,28 @@ func TestBL1012Words(t *testing.T) {
 	}
 }
 
-// TestBL1012EmptyReasonSentences checks the seven fixed sentences of REQ-021: each names an action and holds no code word.
+// TestBL1012EmptyReasonSentences checks the nine fixed sentences of REQ-021: each names an action and holds no code word.
 func TestBL1012EmptyReasonSentences(t *testing.T) {
 	reasons := []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged, ReasonNoQuietStart,
-		ReasonNothingJudged, ReasonUnfinished}
+		ReasonNothingJudged, ReasonUnfinished, ReasonTooManyFigures, ReasonBusy}
 	if len(emptySentences) != len(reasons) {
 		t.Fatalf("want %d fixed sentences, have %d", len(reasons), len(emptySentences))
 	}
-	codeWords := append([]string{ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal}, reasons...)
+	codeWords := append([]string{ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal, ReasonHighNormal}, reasons...)
+	// What to do, where another window would not help.
+	action := map[string]string{ReasonTooManyFigures: "read the groups you suspect", ReasonBusy: "ask again in a moment"}
 	for _, reason := range reasons {
 		s := emptyNote(reason)
 		if !strings.HasPrefix(s, emptySentences[reason]) || emptySentences[reason] == "" {
 			t.Errorf("%s: no fixed sentence", reason)
 		}
-		if !strings.Contains(strings.ToLower(s), "choose a window") {
+		want := action[reason]
+		if want == "" {
+			want = "choose a window"
+		} else if strings.Contains(strings.ToLower(s), "choose a window") {
+			t.Errorf("%s: another window does not help: %q", reason, s)
+		}
+		if !strings.Contains(strings.ToLower(s), want) {
 			t.Errorf("%s: no action phrase: %q", reason, s)
 		}
 		for _, c := range codeWords {
@@ -503,7 +511,7 @@ func bigInput() Input {
 			if f%10 == 0 && m > 600+f {
 				v = 90
 			}
-			fig.Minutes = append(fig.Minutes, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 4, Sum: 4 * v, Min: v, Max: v})
+			fig.Minutes = append(fig.Minutes, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 4, Sum: 4 * v})
 		}
 		in.Figures = append(in.Figures, fig)
 	}
@@ -556,8 +564,8 @@ func TestBL1012MergedMinuteNotFinite(t *testing.T) {
 	for _, m := range []int{30, 31, 32} {
 		at := t0.Add(time.Duration(m) * time.Minute)
 		f.Minutes = append(f.Minutes,
-			Minute{T: at, Count: 1, Sum: math.MaxFloat64, Min: math.MaxFloat64, Max: math.MaxFloat64},
-			Minute{T: at, Count: 1, Sum: math.MaxFloat64, Min: math.MaxFloat64, Max: math.MaxFloat64})
+			Minute{T: at, Count: 1, Sum: math.MaxFloat64},
+			Minute{T: at, Count: 1, Sum: math.MaxFloat64})
 	}
 	r := Rank(window(60, f))
 	for _, l := range []List{r.ChangedFirst, r.ChangedMost} {
@@ -666,6 +674,64 @@ func TestBL1012CheckComparison(t *testing.T) {
 	} {
 		if words := CheckComparison(at(0), at(60), c.from, c.to); (words == "") != c.ok {
 			t.Errorf("%s: %q", name, words)
+		}
+	}
+}
+
+// TestBL1012NotTestable: a figure that changed but that the rule has no way to count is never passed off as one that did not change.
+func TestBL1012NotTestable(t *testing.T) {
+	high := series("host.memPct", "pct", stepValues(60, 60, 99, 30, 60))
+	low := series("host.lowPct", "pct", stepValues(60, 15, 0, 30, 60))
+	steady := series("host.steadyPct", "pct", stepValues(60, 60, 64, 30, 60))
+	over := series("host.utilityPct", "pct", stepValues(60, 80, 110, 30, 60)) // not a percentage of a whole: it could double
+	r := Rank(window(60, high, low, steady, over))
+	if r.EmptyReason != ReasonNothingChanged || r.NotTestable != 2 || strings.Contains(r.Note, "No figure moved far") ||
+		!strings.Contains(r.Note, "2 figures changed but could not be judged by this rule") {
+		t.Errorf("%d %q", r.NotTestable, r.Note)
+	}
+	if got := fmt.Sprint(r.Unranked); got != "[{host.lowPct not-testable-low-normal} {host.memPct not-testable-high-normal}]" {
+		t.Errorf("unranked %s", got)
+	}
+	r = Rank(window(60, high, series("host.cpuPct", "pct", stepValues(60, 10, 90, 30, 60))))
+	if r.Total != 1 || !strings.Contains(r.Note, "1 figure changed but could not be judged by this rule") {
+		t.Errorf("beside a list: %q", r.Note)
+	}
+	if r = Rank(window(60, steady)); r.NotTestable != 0 || !strings.HasPrefix(r.Note, emptySentences[ReasonNothingChanged]) {
+		t.Errorf("a steady figure: %d %q", r.NotTestable, r.Note)
+	}
+	for _, w := range forbiddenWords {
+		if strings.Contains(strings.ToLower(notTestableSentence(2)), w) {
+			t.Errorf("forbidden word %q", w)
+		}
+	}
+}
+
+// TestBL1012BasisCountsReadings: the answer says how many minutes of the comparison time hold readings, not only how long it is.
+func TestBL1012BasisCountsReadings(t *testing.T) {
+	f := series("cpu", "pct", stepValues(230, 90, 90, 0, 0))
+	for m := -6; m < 0; m++ {
+		f.Before = append(f.Before, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 2, Sum: 40})
+	}
+	in := window(230, f)
+	in.NormalFrom, in.NormalTo = t0.Add(-230*time.Minute), t0
+	r := Rank(in)
+	if r.Total != 1 || r.Basis.NormalMinutesWithReadings != 6 || !strings.Contains(r.Note, "the 230 minutes just before the window you chose; 6 of the 230 minutes had readings.") {
+		t.Errorf("%d %q", r.Basis.NormalMinutesWithReadings, r.Note)
+	}
+	if in.Chosen = true; !strings.Contains(Rank(in).Note, "6 of the 230 minutes had readings.") {
+		t.Errorf("chosen: %q", Rank(in).Note)
+	}
+	if r = Rank(window(60, series("cpu", "pct", stepValues(60, 10, 90, 30, 60)))); r.Basis.NormalMinutesWithReadings != 15 {
+		t.Errorf("own start: %d", r.Basis.NormalMinutesWithReadings)
+	}
+}
+
+// TestBL1012BusyAndTooMany: each has its own reason, before a read that did not finish.
+func TestBL1012BusyAndTooMany(t *testing.T) {
+	for want, in := range map[string]Input{ReasonBusy: {Busy: true}, ReasonTooManyFigures: {TooMany: true, Busy: true}} {
+		in.From, in.To, in.Unfinished = t0, t0.Add(time.Hour), true
+		if r := Rank(in); r.EmptyReason != want || !strings.HasPrefix(r.Note, emptySentences[want]) {
+			t.Errorf("want %s: %q %q", want, r.EmptyReason, r.Note)
 		}
 	}
 }

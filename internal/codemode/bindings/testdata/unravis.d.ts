@@ -1,4 +1,4 @@
-// schema_sha256: 24024c3de184932bc8d16dc5da7376eeda34fbd5c7689b33b056849df4c3f702
+// schema_sha256: ba67737d4048842c2f6d63750003425781e57db4053c85c82f54dbad4c1d2a6a
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3607,10 +3607,12 @@ declare namespace unravis {
      * order and size, not cause. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says
      * what normal is: before-window (the same length of time just before the window), chosen-window
      * (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded
-     * before). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
-     * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of
-     * the answer whatever groups says, and does not depend on points or resolution; ask for a figure's
-     * group to get its line. Default false.
+     * before). ranked.basis.normalMinutesWithReadings says how many minutes of that time hold readings.
+     * ranked.notTestable counts figures that changed but that the rule cannot judge (a percentage with a
+     * normal level above 50 cannot double; ranked.unranked names them). ranked.notLookedAt says what the
+     * lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap
+     * stopped is never ranked in part. It looks at every group of the answer whatever groups says, and
+     * does not depend on points or resolution; ask for a figure's group to get its line. Default false.
      */
     rank?: boolean;
     /**
@@ -6595,11 +6597,14 @@ declare namespace unravis {
      * order and size, not cause. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says
      * what normal is: before-window (the same length of time just before the window), chosen-window
      * (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded
-     * before). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
-     * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of
-     * machine figures whatever groups says, and not at figures of one named app pool, program or instance.
-     * Use it with summary true, which leaves room in the answer: with rows a long window can pass the
-     * output cap. Default false.
+     * before). ranked.basis.normalMinutesWithReadings says how many minutes of that time hold readings.
+     * ranked.notTestable counts figures that changed but that the rule cannot judge (a percentage with a
+     * normal level above 50 cannot double; ranked.unranked names them). ranked.notLookedAt says what the
+     * lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap
+     * stopped is never ranked in part. It looks at every group of machine figures whatever groups says,
+     * and not at figures of one named app pool, program, service or instance. Use it with summary true,
+     * which leaves room in the answer: when rows pass the output cap they are left out and the lists stay.
+     * Default false.
      */
     rank?: boolean;
     /**

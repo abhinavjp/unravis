@@ -17,14 +17,13 @@ import (
 	"time"
 )
 
-// Minute is one UTC minute of one figure: how many readings it held, their sum, lowest and highest. It mirrors
-// blackbox.MinuteBin (BL-1009) without importing it; the doors convert. A minute with Count 0 holds no readings.
+// Minute is one UTC minute of one figure: how many readings it held and their sum. It is the part of blackbox.MinuteBin (BL-1009)
+// that the rules use, without importing it; the doors convert, and hold two days of these for up to 1,200 figures, so it stays small.
+// A minute with Count 0 holds no readings.
 type Minute struct {
 	T     time.Time `json:"t"`
 	Count uint64    `json:"count"`
 	Sum   float64   `json:"sum"`
-	Min   float64   `json:"min"`
-	Max   float64   `json:"max"`
 }
 
 // Figure is one measured number over the window. RecordID is the id a reader cites the figure by; the door builds
@@ -55,6 +54,9 @@ type Input struct {
 	Chosen     bool      `json:"chosen,omitempty"`
 	// Unfinished: the read stopped before it held both times in full, so nothing is ranked.
 	Unfinished bool `json:"unfinished,omitempty"`
+	// TooMany: the door stopped the read when it had met more than MaxFigures figures. Busy: other reads took every place there is.
+	TooMany bool `json:"tooMany,omitempty"`
+	Busy    bool `json:"busy,omitempty"`
 	// PartlyRead: some hours hold readings that could not be read; the lists stand and the note says so.
 	PartlyRead bool `json:"partlyRead,omitempty"`
 	// NotLookedAt names, in plain words, what the candidates do not hold.
@@ -114,7 +116,7 @@ const (
 	DirDown = "down"
 )
 
-// Empty reasons (REQ-012, a closed set of seven) and unranked reasons (REQ-006). These codes are for programs; the note carries the plain
+// Empty reasons (REQ-012, a closed set of nine) and unranked reasons (REQ-006). These codes are for programs; the note carries the plain
 // sentence.
 const (
 	ReasonWindowTooShort = "window-too-short"
@@ -127,11 +129,18 @@ const (
 	// ReasonUnfinished: a limit or a failed read stopped the read, and a part of a window is never ranked.
 	ReasonUnfinished = "read-not-finished"
 
+	// ReasonTooManyFigures: more figures than MaxFigures. ReasonBusy: the reader was serving as many reads as it allows.
+	ReasonTooManyFigures = "too-many-figures"
+	ReasonBusy           = "reader-busy"
+
 	// ReasonNoBaseline is spelled with the answer's own words (REQ-003, REQ-006): the packet's word check (Eval 4)
 	// forbids "baseline" anywhere in an answer, codes included.
 	ReasonNoBaseline    = "no-normal-level"
 	ReasonTooFewMinutes = "too-few-minutes"
-	ReasonLowNormal     = "not-testable-low-normal"
+	// The two reasons of a figure that did change, but that the rule of REQ-005 has no way to count: from a low normal level it cannot
+	// fall by the step, and a percentage whose normal level is above 50 cannot double.
+	ReasonLowNormal  = "not-testable-low-normal"
+	ReasonHighNormal = "not-testable-high-normal"
 )
 
 // Limits of the rules (spec REQ-003 to REQ-006, REQ-018).
@@ -139,7 +148,6 @@ const (
 	minWindowMinutes   = 20
 	minQuietMinutes    = 10
 	maxWindowMinutes   = 1440
-	maxFigures         = 1200
 	minQuietReadings   = 5
 	minAfterReadings   = 3
 	runLength          = 3
@@ -150,6 +158,9 @@ const (
 	downTestableFactor = 2.0
 )
 
+// MaxFigures is the most figures one call ranks (REQ-018). A door that meets more stops reading.
+const MaxFigures = 1200
+
 // notRanked are figures that describe the reading, not the server (REQ-006).
 var notRanked = map[string]bool{"iisLog.coverSec": true, "events.lost": true, "events.unreadable": true}
 
@@ -159,8 +170,11 @@ type Basis struct {
 	NormalIs   string    `json:"normalIs"`
 	NormalFrom time.Time `json:"normalFrom"`
 	NormalTo   time.Time `json:"normalTo"`
-	AfterFrom  time.Time `json:"afterFrom"`
-	AfterTo    time.Time `json:"afterTo"`
+	// NormalMinutesWithReadings is how many of the minutes from NormalFrom to NormalTo hold a reading: the normal level rests on these.
+	NormalMinutesWithReadings int `json:"normalMinutesWithReadings"`
+
+	AfterFrom time.Time `json:"afterFrom"`
+	AfterTo   time.Time `json:"afterTo"`
 	// MinutesWithoutReadings counts the window minutes in which no figure had a reading (recorder gaps, REQ-007).
 	MinutesWithoutReadings int    `json:"quietMinutesWithoutReadings"`
 	Rule                   string `json:"rule"`
@@ -215,9 +229,11 @@ type Ranked struct {
 	ChangedMost  List       `json:"changedMost"`
 	Unranked     []Unranked `json:"unranked"`
 	// UnrankedOmitted counts the unranked figures cut from Unranked by its cap of 20, as List.Omitted does for a list.
-	UnrankedOmitted int    `json:"unrankedOmitted"`
-	EmptyReason     string `json:"emptyReason,omitempty"`
-	Note            string `json:"note"`
+	UnrankedOmitted int `json:"unrankedOmitted"`
+	// NotTestable counts the figures that changed but that the rule has no way to count (ReasonLowNormal, ReasonHighNormal).
+	NotTestable int    `json:"notTestable"`
+	EmptyReason string `json:"emptyReason,omitempty"`
+	Note        string `json:"note"`
 }
 
 // minuteAvg is one minute with readings, as a minute number from the window start and its average.
@@ -256,14 +272,20 @@ func Rank(in Input) Ranked {
 	if n < minWindowMinutes {
 		return empty(out, ReasonWindowTooShort, in.PartlyRead)
 	}
-	if n > maxWindowMinutes || len(in.Figures) > maxFigures {
+	if n > maxWindowMinutes {
 		return empty(out, ReasonWindowTooLong, in.PartlyRead)
+	}
+	if in.TooMany || len(in.Figures) > MaxFigures {
+		return empty(out, ReasonTooManyFigures, in.PartlyRead)
+	}
+	if in.Busy {
+		return empty(out, ReasonBusy, in.PartlyRead)
 	}
 	if in.Unfinished {
 		return empty(out, ReasonUnfinished, in.PartlyRead)
 	}
 
-	r := ranker{n: n, quiet: quiet, from: from, before: before, beforeFrom: basis.NormalFrom, seen: make([]bool, n)}
+	r := ranker{n: n, quiet: quiet, from: from, before: before, beforeFrom: basis.NormalFrom, seen: make([]bool, n), seenBefore: make([]bool, before)}
 	var moved []Item
 	anyBaseline, anyJudged, anyNoBaseline := false, false, false
 	for i := range in.Figures {
@@ -275,16 +297,16 @@ func Rank(in Input) Ranked {
 		case res.item != nil:
 			moved = append(moved, *res.item)
 		}
+		if res.reason == ReasonLowNormal || res.reason == ReasonHighNormal {
+			out.NotTestable++
+		}
 		anyBaseline = anyBaseline || res.hasNormal
 		// A figure is judged when it reached the change test: it had a normal level and enough minutes after it.
 		anyJudged = anyJudged || (res.hasNormal && res.reason != ReasonTooFewMinutes)
 		anyNoBaseline = anyNoBaseline || res.reason == ReasonNoBaseline
 	}
-	for _, s := range r.seen {
-		if !s {
-			out.Basis.MinutesWithoutReadings++
-		}
-	}
+	out.Basis.MinutesWithoutReadings = n - held(r.seen)
+	out.Basis.NormalMinutesWithReadings = held(r.seen[:quiet]) + held(r.seenBefore)
 	sort.SliceStable(out.Unranked, func(i, j int) bool { return out.Unranked[i].Key < out.Unranked[j].Key })
 	if len(out.Unranked) > unrankedCap {
 		out.UnrankedOmitted = len(out.Unranked) - unrankedCap
@@ -307,14 +329,24 @@ func Rank(in Input) Ranked {
 		}
 	}
 	out.ChangedFirst, out.ChangedMost = lists(moved, from.Format("2006-01-02") == to.Add(-time.Minute).Format("2006-01-02"))
-	out.Note = listNote(len(moved), out.Basis, in.PartlyRead)
+	out.Note = listNote(len(moved), out.NotTestable, out.Basis, in.PartlyRead)
 	return out
 }
 
 func empty(r Ranked, reason string, partlyRead bool) Ranked {
 	r.EmptyReason = reason
-	r.Note = emptyNoteFor(reason, r.Basis.NormalIs, partlyRead)
+	r.Note = emptyNoteFor(reason, r.Basis.NormalIs, r.NotTestable, partlyRead)
 	return r
+}
+
+func held(minutes []bool) int {
+	n := 0
+	for _, h := range minutes {
+		if h {
+			n++
+		}
+	}
+	return n
 }
 
 func ceilMinute(t time.Time) time.Time {
@@ -399,6 +431,7 @@ type ranker struct {
 	before     int // minutes of the comparison time, which starts at beforeFrom; 0 when there is none
 	beforeFrom time.Time
 	seen       []bool // window minutes with at least one reading of any figure
+	seenBefore []bool // the same for the comparison time
 	buf        []minuteAvg
 	avgs       []float64
 }
@@ -464,6 +497,7 @@ func (r *ranker) judge(f *Figure) verdict {
 	if r.before > 0 {
 		for _, x := range r.minutes(f.Before, r.beforeFrom, r.before) {
 			r.avgs = append(r.avgs, x.avg())
+			r.seenBefore[x.m] = true
 		}
 	}
 	mins := r.minutes(f.Minutes, r.from, r.n)
@@ -497,15 +531,18 @@ func (r *ranker) judge(f *Figure) verdict {
 	isDown := func(v float64) bool { return downTestable && v <= downAt }
 	isLow := func(v float64) bool { return !downTestable && normal > 0 && v <= downFactor*normal }
 
+	// A percentage that stays within 100 cannot double from a normal level above 50: a clear rise is then reported as not testable.
+	isHigh := func(v float64) bool { return f.Unit == "pct" && upAt > 100 && v >= normal+step && v <= 100 }
+
 	// Walk the minutes after the quiet start. A missing minute ends every run: it is neither quiet nor moved.
-	var upRun, downRun, lowRun int
-	startIdx, dir, lowSeen := -1, "", false
+	var upRun, downRun, lowRun, highRun int
+	startIdx, dir, lowSeen, highSeen := -1, "", false, false
 	for k, x := range after {
 		if k > 0 && x.m != after[k-1].m+1 {
-			upRun, downRun, lowRun = 0, 0, 0
+			upRun, downRun, lowRun, highRun = 0, 0, 0, 0
 		}
 		v := x.avg()
-		upRun, downRun, lowRun = next(upRun, isUp(v)), next(downRun, isDown(v)), next(lowRun, isLow(v))
+		upRun, downRun, lowRun, highRun = next(upRun, isUp(v)), next(downRun, isDown(v)), next(lowRun, isLow(v)), next(highRun, isHigh(v))
 		if startIdx < 0 && upRun == runLength {
 			startIdx, dir = k-runLength+1, DirUp
 		}
@@ -515,10 +552,16 @@ func (r *ranker) judge(f *Figure) verdict {
 		if lowRun >= runLength {
 			lowSeen = true
 		}
+		if highRun >= runLength {
+			highSeen = true
+		}
 	}
 	if startIdx < 0 {
 		if lowSeen {
 			return verdict{reason: ReasonLowNormal, hasNormal: true}
+		}
+		if highSeen {
+			return verdict{reason: ReasonHighNormal, hasNormal: true}
 		}
 		return verdict{hasNormal: true}
 	}

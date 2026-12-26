@@ -91,4 +91,6 @@ P-02 to P-07 are built. Differences from the packets:
 - P-07: the module's flag kind takes "true" as text for every flag, so `rank="true"` is accepted.
 - The fragments are `docs/mcp/contract-fragments/BL-1012-series-rank.md` and `BL-1012-ops-rank.md`.
 
-Left of this item: P-08 (live tuning), and the SQL Server service's figures of REQ-002 (decision D-3), which need their own packet.
+An independent review of 2026-12-26 led to the kinds of figures of REQ-006, the counts in REQ-003 and REQ-006, two more empty reasons (REQ-012) and REQ-022.
+
+Left of this item: decision D-5 (the rule for a percentage), P-08 (live tuning), and the SQL Server service's figures of REQ-002 (decision D-3), which need their own packet.

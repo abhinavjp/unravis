@@ -367,6 +367,8 @@ def _command(name, values, limits):
         if reader.get("summary_window_hours") and validated.get("summary"):
             hours = hours * reader["summary_window_hours"] / _LIMITS["max_window_hours"][1]
         window = _window(values, hours)
+        if compare:  # the comparison time is read as the window is, so the same limit holds for it
+            _window({key: validated["compare_" + key] for key in ("from_utc", "to_utc")}, hours)
         for flag, value in zip(_READERS["window_flags"], window.values()):
             args.extend((flag, value))
         validated.update(from_utc=window["from"], to_utc=window["to"])

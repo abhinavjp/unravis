@@ -50,6 +50,9 @@ var siteNames = map[string]string{
 	"behindBytes": "Log bytes not read yet",
 }
 
+// serviceNames are the short names of the figures of one watched Windows service (services.<name>.<field>). The charts have their own.
+var serviceNames = map[string]string{"restarts": "Restarts", "exitCode": "Exit code of the last stop", "state": "State code"}
+
 // SafeName matches a name that may be printed as it is. It is the rule of the ops doors: letters, digits, dot, underscore and dash, so
 // no path, address or free text passes.
 var SafeName = regexp.MustCompile(`^[A-Za-z0-9_.\-]{1,100}$`)
@@ -102,7 +105,10 @@ func Short(key string, named bool) string {
 	case group == "diskCpu":
 		return "Disk " + field + ofItem("drive", strings.TrimSuffix(name, ":"))
 	case group == "services":
-		return "Restarts (one Windows service)"
+		if l, ok := serviceNames[field]; ok {
+			return l + " (one Windows service)"
+		}
+		return "A figure of the group services (one Windows service)"
 	default:
 		switch FieldLabels[group].Who {
 		case "pool":

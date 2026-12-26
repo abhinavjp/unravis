@@ -3,6 +3,7 @@
     "normalIs": "start-of-window",
     "normalFrom": "2026-01-05T02:00:00Z",
     "normalTo": "2026-01-05T02:15:00Z",
+    "normalMinutesWithReadings": 0,
     "afterFrom": "2026-01-05T02:15:00Z",
     "afterTo": "2026-01-05T03:00:00Z",
     "quietMinutesWithoutReadings": 60,
@@ -24,6 +25,7 @@
   },
   "unranked": [],
   "unrankedOmitted": 0,
+  "notTestable": 0,
   "emptyReason": "no-readings",
   "note": "No readings were recorded in this window. Choose a window in which the recorder was running. This is the order in which figures changed, not proof of what started the problem."
 }

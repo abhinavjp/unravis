@@ -42,7 +42,7 @@ func (b *blackboxHub) bbRank(ctx context.Context, src blackbox.Source, m blackbo
 			}
 			return kept, leftOut
 		},
-		RecordID: func(key string) string { return id + ":line:" + key },
+		RecordID: func(key string, _ time.Time) string { return id + ":line:" + key },
 	})
 	return &r
 }

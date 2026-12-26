@@ -19,6 +19,8 @@ func TestBL1012ShortNamesNoHostileText(t *testing.T) {
 		{"http.SELECT planted FROM x.currentQueueSize", true, "Requests waiting in the queue (one app pool)"},
 		{"iisLog.W3SVC1.status503", true, "Service unavailable errors (503) (IIS site W3SVC1)"},
 		{"volumes.C.f", true, "Free space (drive C)"},
+		{"services.W3SVC.restarts", true, "Restarts (one Windows service)"},
+		{"services.W3SVC.exitCode", true, "Exit code of the last stop (one Windows service)"},
 	} {
 		if got := Short(c.key, c.named); got != c.want {
 			t.Errorf("Short(%q) = %q, want %q", c.key, got, c.want)

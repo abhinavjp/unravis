@@ -40,6 +40,21 @@ func bbRankTables(w io.Writer, r *bbrank.Ranked) error {
 			}
 		}
 	}
+	if r.NotTestable > 0 {
+		var names []string
+		for _, u := range r.Unranked {
+			if u.Reason == bbrank.ReasonLowNormal || u.Reason == bbrank.ReasonHighNormal {
+				names = append(names, u.Key)
+			}
+		}
+		line := "\nChanged, but could not be judged by this rule: " + itoa(r.NotTestable)
+		if len(names) > 0 {
+			line += " (" + strings.Join(names, ", ") + ")"
+		}
+		if err := writeLine(w, line+"."); err != nil {
+			return err
+		}
+	}
 	if len(r.NotLookedAt) > 0 {
 		if err := writeLine(w, "\nNot looked at: "+strings.Join(r.NotLookedAt, "; ")+"."); err != nil {
 			return err

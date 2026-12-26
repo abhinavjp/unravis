@@ -6,8 +6,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/bbrank"
+	"api-audit-explorer/internal/mcp"
 )
 
 const (
@@ -49,7 +51,7 @@ func TestBL1012OpsRank(t *testing.T) {
 				}
 			}
 			i := slices.IndexFunc(r.ChangedFirst.Items, func(it bbrank.Item) bool { return it.Key == "cpu" })
-			if i < 0 || r.ChangedFirst.Items[i].At != "2026-12-01T11:30:00Z" || !strings.HasPrefix(r.ChangedFirst.Items[i].RecordID, "SYNTH-WEB01:line:") {
+			if i < 0 || r.ChangedFirst.Items[i].At != "2026-12-01T11:30:00Z" || r.ChangedFirst.Items[i].RecordID != mcp.BlackboxRecordID("SYNTH-WEB01", "line", time.Date(2026, 12, 1, 11, 30, 0, 0, time.UTC), "cpu") {
 				t.Errorf("no figure moved in the hour of the planted processor spike: %s", raw)
 			}
 			for _, name := range []string{"ShopPool", "sqlservr", "w3wp"} {
@@ -82,6 +84,33 @@ func TestBL1012OpsRankLimits(t *testing.T) {
 		}
 		if cov := decode(t, r.out)["meta"].(map[string]any)["coverage"]; (cov == "partial") != (name == "byte cap") {
 			t.Errorf("%s: coverage %v", name, cov)
+		}
+	}
+}
+
+// TestBL1012OpsRankOutputCap: over the output cap the rows go and the ranked lists stay whole; without rank the answer is as before.
+func TestBL1012OpsRankOutputCap(t *testing.T) {
+	e := newOpsEnv(t)
+	e.useRecording(bl1009Recording(t))
+	const small = "60000" // the rows of the hour are far larger, the ranked lists far smaller
+	whole, _ := opsRankedOf(t, bbData(t, e.bbRun("blackbox", rankFrom, rankTo, "--group", "cpu", "--summary", "--rank")))
+	r := e.bbRun("blackbox", rankFrom, rankTo, "--group", "cpu", "--group", "memory", "--rank", "--max-bytes-out", small)
+	d := bbData(t, r)
+	raw, _ := opsRankedOf(t, d)
+	caps, _ := json.Marshal(d["caps"])
+	warnings, _ := json.Marshal(d["warnings"])
+	if raw != whole || len(d["rows"].([]any)) != 0 || d["truncated"] != true || !strings.Contains(string(caps), "bytesOut") || !strings.Contains(string(warnings), "output cap") {
+		t.Errorf("rows %d, truncated %v, caps %s, warnings %s, same lists %t", len(d["rows"].([]any)), d["truncated"], caps, warnings, raw == whole)
+	}
+	if cov := decode(t, r.out)["meta"].(map[string]any)["coverage"]; cov != "partial" || len(r.out) > 60000 {
+		t.Errorf("coverage %v, %d bytes", cov, len(r.out))
+	}
+	for name, args := range map[string][]string{
+		"without rank":        {"--group", "cpu", "--group", "memory", "--max-bytes-out", small},
+		"lists do not fit it": {"--group", "cpu", "--rank", "--max-bytes-out", "2000"},
+	} {
+		if data := decode(t, e.bbRun("blackbox", rankFrom, rankTo, args...).out)["data"]; data != nil {
+			t.Errorf("%s: %.200v", name, data)
 		}
 	}
 }
@@ -124,9 +153,9 @@ func TestBL1012CLISeriesRank(t *testing.T) {
 	item := map[string]any{"key": "cpu", "group": "host", "label": "Processor busy", "unit": "%", "direction": "up", "at": "2026-12-01T10:30:00Z", "peakAt": "2026-12-01T10:31:00Z", "normal": 20.5, "peak": 95, "says": "Processor busy went up."}
 	list := map[string]any{"items": []any{item}, "omitted": 2}
 	d.serie["ranked"] = map[string]any{"basis": map[string]any{"normalIs": "chosen-window", "rule": "r"}, "changedFirst": list, "changedMost": map[string]any{"items": []any{}}, "lookedAt": []string{"host"},
-		"notLookedAt": []string{"single processes"}, "note": "This is order and size, not cause.", "unranked": []any{}}
+		"notLookedAt": []string{"single processes"}, "notTestable": 1, "note": "This is order and size, not cause.", "unranked": []any{map[string]any{"key": "memCommitPct", "reason": "not-testable-high-normal"}}}
 	r := o.run(append(args, "--rank", "--compare-from", "2026-12-01T08:00:00Z", "--compare-to", "2026-12-01T09:00:00Z")...)
-	for _, want := range []string{"changed first", "SINCE", "FURTHEST", "Processor busy went up.", "20.5", "2 more figures changed", "Not looked at: single processes.", "This is order and size, not cause."} {
+	for _, want := range []string{"changed first", "SINCE", "FURTHEST", "Processor busy went up.", "20.5", "2 more figures changed", "Not looked at: single processes.", "Changed, but could not be judged by this rule: 1 (memCommitPct).", "This is order and size, not cause."} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("the table lacks %q:\n%s", want, r.out)
 		}

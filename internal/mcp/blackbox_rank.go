@@ -10,7 +10,7 @@ import (
 const (
 	bbRankDoc = "true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started to change earliest) and changedMost (which changed most against their own normal level), each with at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). " +
 		"They show order and size, not cause. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says what normal is: before-window (the same length of time just before the window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded before). " +
-		"ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap stopped is never ranked in part."
+		"ranked.basis.normalMinutesWithReadings says how many minutes of that time hold readings. ranked.notTestable counts figures that changed but that the rule cannot judge (a percentage with a normal level above 50 cannot double; ranked.unranked names them). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap stopped is never ranked in part."
 	bbCompareFromDoc = "With rank: start of the time that counts as normal, for example a quiet hour or the same hour yesterday. RFC3339 with a zone, goes with compareTo. Left out: the same length of time just before the window."
 	bbCompareToDoc   = "With rank: end of the time that counts as normal. RFC3339 with a zone, 10 minutes to 24 hours after compareFrom, and not inside the window."
 )

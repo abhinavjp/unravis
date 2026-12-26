@@ -2,6 +2,8 @@ package cmdtree
 
 import (
 	"context"
+	"slices"
+	"sort"
 	"time"
 
 	"api-audit-explorer/internal/bbrank"
@@ -46,13 +48,23 @@ func (r opsRankFlags) args(f *opsFlags) (map[string]string, string) {
 	return out, ""
 }
 
+// opsRankedOnly is the answer of a rank call whose rows do not fit the output cap: the ranked lists stay whole and the rows go.
+func opsRankedOnly(data opsBlackboxData, b *ops.Budget) opsResult {
+	data.Rows, data.Events, data.Summary = []opsBBRow{}, []opsBBEvent{}, []opsBBSummary{}
+	data.Warnings = append(slices.Clone(data.Warnings), "The answer was larger than the output cap, so its rows, events and summary figures were left out. The ranked lists are whole. "+
+		"Use --summary, fewer groups or a shorter window for the rest.")
+	sort.Strings(data.Warnings)
+	data.Truncated, data.Caps = true, b.Hit()
+	return opsResult{Data: data, BytesRead: b.Read()}
+}
+
 // opsRank ranks the machine figures of the window, whatever groups the call reads (decision D-3), within what the call's budget has left.
 // The second result says that the time ran out.
 func opsRank(ctx context.Context, rec *opsRecording, req opsReq) (*bbrank.Ranked, bool) {
 	w := req.Window
 	opt := clioffline.RankOptions{WindowOptions: clioffline.WindowOptions{From: w.From, To: w.To, AddRead: req.Budget.AddRead}, Now: opsNow(), MachineOnly: true,
 		Key:      opsKeyName,
-		RecordID: func(key string) string { return mcp.BlackboxRecordID(rec.host, "line", w.From, key) }}
+		RecordID: func(key string, at time.Time) string { return mcp.BlackboxRecordID(rec.host, "line", at, key) }}
 	if req.Args["compareFrom"] != "" {
 		opt.CompareFrom, _ = time.Parse(time.RFC3339, req.Args["compareFrom"])
 		opt.CompareTo, _ = time.Parse(time.RFC3339, req.Args["compareTo"])

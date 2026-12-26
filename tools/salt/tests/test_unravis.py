@@ -1213,6 +1213,16 @@ def test_blackbox_rank_hostile(reader, params):
     assert reader.calls == []
 
 
+def test_blackbox_rank_compare_limit(reader):
+    # The operator's window limit holds for the comparison time too, with the same code.
+    reader.config["max_window_hours"] = 2
+    long = {"compare_from_utc": "2026-12-05T10:00:00Z", "compare_to_utc": "2026-12-05T12:00:01Z"}
+    _error(reader.mod.blackbox(**WINDOW, rank=True, **long), "window_too_large")
+    _error(reader.mod.blackbox(**WINDOW, rank=True, compare_from_utc=long["compare_to_utc"], compare_to_utc=long["compare_from_utc"]), "bad_window")
+    assert reader.calls == []
+    assert reader.mod.blackbox(**WINDOW, rank=True, **dict(long, compare_to_utc="2026-12-05T12:00:00Z"))["ok"]
+
+
 def test_blackbox_rank_list_args(reader):
     reader.mod.blackbox(**WINDOW, group=["cpu"], rank=True, **COMPARE)
     argv = reader.calls[-1][0]

@@ -23,7 +23,9 @@ var hedgeWords = []string{"maybe", "might", "possibly", "probably", "perhaps", "
 // emptySentences holds the one fixed sentence of each empty reason (REQ-021): what happened and what to do.
 var emptySentences = map[string]string{
 	ReasonWindowTooShort: "This window is shorter than 20 minutes, so there is no quiet start to compare with. Choose a window of at least 20 minutes.",
-	ReasonWindowTooLong:  "This window is longer than 24 hours or holds more than 1,200 figures, so nothing was ranked. Choose a window of 24 hours or less.",
+	ReasonWindowTooLong:  "This window is longer than 24 hours, so nothing was ranked. Choose a window of 24 hours or less.",
+	ReasonTooManyFigures: "More than 1,200 figures were recorded in this window, which is more than are ranked at once, so nothing was ranked. Read the groups you suspect instead.",
+	ReasonBusy:           "Unravis was already reading as many recordings as it reads at once, so nothing was ranked. Ask again in a moment.",
 	ReasonNoReadings:     "No readings were recorded in this window. Choose a window in which the recorder was running.",
 	ReasonNothingChanged: "No figure moved far from its normal level in this window. If you expected a change, choose a window that includes it.",
 	ReasonNoQuietStart:   "No figure had enough readings at the start of this window to set a normal level. Choose a window that starts earlier, while the recorder was running.",
@@ -60,10 +62,13 @@ func emptyNote(reason string) string {
 }
 
 // emptyNoteFor is emptyNote for a normal level taken from normalIs, saying so when some readings could not be read.
-func emptyNoteFor(reason, normalIs string, partlyRead bool) string {
+func emptyNoteFor(reason, normalIs string, notTestable int, partlyRead bool) string {
 	say := emptySentences[reason]
 	if reason == ReasonNoQuietStart && normalIs != NormalStart {
 		say = noQuietElsewhere
+	}
+	if reason == ReasonNothingChanged && notTestable > 0 {
+		say = "No figure that this rule can judge moved far from its normal level in this window. " + notTestableSentence(notTestable)
 	}
 	if partlyRead {
 		say += " " + partlyReadSentence
@@ -74,11 +79,23 @@ func emptyNoteFor(reason, normalIs string, partlyRead bool) string {
 // partlyReadSentence is added when some recorded readings could not be read.
 const partlyReadSentence = "Some recorded readings could not be read, so a change in them may be missing here."
 
+// notTestableSentence says that some figures changed and are in no list, for the rule of REQ-005 has no way to count them.
+func notTestableSentence(n int) string {
+	head := fmt.Sprintf("%d figures changed but could not be judged by this rule", n)
+	if n == 1 {
+		head = "1 figure changed but could not be judged by this rule"
+	}
+	return head + ": a percentage with a normal level above 50 cannot double, and a figure with a small normal level cannot fall far enough to count. Read the lines of those figures."
+}
+
 // listNote is the note of an answer with items.
-func listNote(total int, b Basis, partlyRead bool) string {
+func listNote(total, notTestable int, b Basis, partlyRead bool) string {
 	head := fmt.Sprintf("%d figures moved far from their normal level in this window.", total)
 	if total == 1 {
 		head = "1 figure moved far from its normal level in this window."
+	}
+	if notTestable > 0 {
+		head += " " + notTestableSentence(notTestable)
 	}
 	if partlyRead {
 		head += " " + partlyReadSentence
@@ -89,15 +106,16 @@ func listNote(total int, b Basis, partlyRead bool) string {
 // normalSentence says what "normal" means (REQ-020, decision D-2).
 func normalSentence(b Basis) string {
 	n := int(b.NormalTo.Sub(b.NormalFrom) / time.Minute)
+	held := fmt.Sprintf("%d of the %d minutes had readings.", b.NormalMinutesWithReadings, n)
 	switch b.NormalIs {
 	case NormalBefore:
-		return fmt.Sprintf("Normal here means the %d minutes just before the window you chose. "+
-			"If the problem was already under way, choose a window that starts earlier.", n)
+		return fmt.Sprintf("Normal here means the %d minutes just before the window you chose; %s "+
+			"If the problem was already under way, choose a window that starts earlier.", n, held)
 	case NormalChosen:
-		return fmt.Sprintf("Normal here means the comparison time you chose, %d minutes from %s.", n, clockText(b.NormalFrom, false))
+		return fmt.Sprintf("Normal here means the comparison time you chose, %d minutes from %s; %s", n, clockText(b.NormalFrom, false), held)
 	}
-	return fmt.Sprintf("Too little was recorded just before this window to compare with. Normal here means the first %d minutes of the window you chose. "+
-		"If the problem was already under way, choose a window that starts earlier.", n)
+	return fmt.Sprintf("Too little was recorded just before this window to compare with. Normal here means the first %d minutes of the window you chose; %s "+
+		"If the problem was already under way, choose a window that starts earlier.", n, held)
 }
 
 // saysText is the sentence of one list entry. place is "changed first", "changed most" or "also changed".
