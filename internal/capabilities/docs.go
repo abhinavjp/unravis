@@ -48,7 +48,7 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
 		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":0},"limit":20,"sort":"impact"}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "at most 8 sources a call; 9 to 40 are only planned into groups of 8 to run one call at a time, and nothing is read", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
@@ -173,10 +173,10 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a host with a limited source grant", "SQL statement text (the qtext collector is restricted)", "paths, addresses and read keys"},
 	},
 	"blackbox_get_suspects": {
-		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
+		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 16 suspects cover the machine, web requests, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}`,
-		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect", "at most 6 Blackbox calls a minute, one at a time"},
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect: the first and the highest (evidenceCut and evidenceTotal say when there were more)", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "query text, command arguments, message text, paths, addresses and read keys"},
 	},
 	"blackbox_get_iis_routes": {
@@ -662,7 +662,7 @@ var cmdDocs = map[string]cmdDoc{
 	"audit compare": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit compare --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T12:00:00Z --baseline-start 2026-11-30T09:00:00Z --baseline-end 2026-11-30T12:00:00Z -o json",
-		Limits:  []string{"one comparison at a time", "can take up to five minutes; its own timeout is 5m30s"},
+		Limits:  []string{"one comparison at a time", "at most 8 --source; 9 to 40 are only planned into groups of 8 to run one at a time, and nothing is read", "can take up to five minutes; its own timeout is 5m30s"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit groups": {

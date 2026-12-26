@@ -44,11 +44,14 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- serve(ctx, h.d, dir, pipe, logf) }()
-	status <- svc.Status{State: svc.Running, Accepts: accepted}
+	done, ready := make(chan error, 1), make(chan struct{})
+	go func() { done <- serveService(ctx, h.d, dir, pipe, logf, func() { close(ready) }) }()
 	for {
 		select {
+		case <-ready:
+			// Only now: setup takes "running" as proof that this keeper works, and puts the previous one back without it (BL-1552).
+			status <- svc.Status{State: svc.Running, Accepts: accepted}
+			ready = nil
 		case err := <-done:
 			if err != nil {
 				if logf != nil {

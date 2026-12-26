@@ -29,18 +29,31 @@ const updateSettle = 2 * time.Second
 // recordings first, which can take many seconds on a busy server. One probe
 // lasts only about 4 seconds where a refused connection answers at once, so the
 // probe is repeated: up to answerRounds times, and no longer than answerWindow.
+//
+// BL-1190: a recorder with a lot of recordings on a slow disk can need more than
+// that minute. A person waits at most that long, but nobody waits for the
+// recorder's own updater, whose rollback also puts the version on the list that
+// is never offered again: that update waits selfAnswerMinutes windows. A program
+// that stops still ends the wait at once.
 const (
-	answerRounds = 15
-	answerWindow = time.Minute
+	answerRounds      = 15
+	answerWindow      = time.Minute
+	selfAnswerMinutes = 10
 )
 
+// selfUpdateConfirm is how long the new program stays up before its own updater
+// drops the pending marker. It must be longer than the helper can wait and roll
+// back: a rollback that finds no marker records nothing, and the same version
+// would be offered and rolled back again and again.
+const selfUpdateConfirm = selfAnswerMinutes*answerWindow + 2*time.Minute
+
 // waitAnswer repeats probe until it succeeds, the service is no longer running,
-// or the window is over. It returns the last probe error.
-func (m *Manager) waitAnswer(probe func() error) error {
+// or the given number of answer windows is over. It returns the last probe error.
+func (m *Manager) waitAnswer(windows int, probe func() error) error {
 	start := time.Now()
 	for round := 1; ; round++ {
 		err := probe()
-		if err == nil || round >= answerRounds || time.Since(start) >= answerWindow {
+		if err == nil || round >= windows*answerRounds || time.Since(start) >= time.Duration(windows)*answerWindow {
 			return err
 		}
 		if st, serr := m.Svc.State(ServiceName); serr != nil || st != SvcRunning {
@@ -170,11 +183,13 @@ func (m *Manager) swapIn(staged, dst string) error {
 }
 
 // writeProgram writes data to dst through a staged file and a retried rename.
-func (m *Manager) writeProgram(dst string, data []byte) error {
+// prepare gets the staged file just before the rename.
+func (m *Manager) writeProgram(dst string, data []byte, prepare func(staged string)) error {
 	tmp, err := stageProgram(dst, data)
 	if err != nil {
 		return err
 	}
+	prepare(tmp)
 	if err := m.swapIn(tmp, dst); err != nil {
 		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
 		return err
@@ -193,6 +208,9 @@ type UpdateResult struct {
 	Restarted    bool
 	SQLRestarted bool
 	SQLNote      string
+	// StatusSilent says the status page answered neither before nor after the update (BL-1541): the update was judged by the
+	// service staying up, because the silence is not the new program's doing.
+	StatusSilent bool
 	// OldHash and NewHash are the full SHA-256 of the program before and after.
 	// OldHash is empty when the installed program was missing.
 	OldHash string
@@ -243,6 +261,35 @@ func stageProgram(dst string, data []byte) (string, error) {
 	return name, nil
 }
 
+// stagedLeftoverAge is how old a staged program must be before an update takes it for the leftover of a killed helper (BL-1563). An
+// update is done within minutes, so a younger one may belong to another helper that is still running.
+const stagedLeftoverAge = time.Hour
+
+// removeStagedPrograms removes the staged programs (stageProgram: the program name, ".new-" and digits) in progDir that are at least
+// olderThan old. Best effort: a file that is in use stays for the next time.
+func removeStagedPrograms(progDir string, olderThan time.Duration) {
+	ents, err := os.ReadDir(progDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		digits, ok := strings.CutPrefix(e.Name(), InstalledExeName+".new-")
+		if !ok || digits == "" || strings.Trim(digits, "0123456789") != "" || !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) >= olderThan {
+			_ = os.Remove(filepath.Join(progDir, e.Name())) //nolint:gosec // a staged copy an update made, by its exact name
+		}
+	}
+}
+
+// RemoveProgramCopies removes the copies of the program that updates left in progDir: the previous program and any staged one. It is
+// for removing the Blackbox (BL-1563): with a copy left there its program folder never goes.
+func RemoveProgramCopies(progDir string) {
+	_ = os.Remove(filepath.Join(progDir, InstalledExeName+OldProgramSuffix)) //nolint:gosec // the previous program an update kept
+	removeStagedPrograms(progDir, 0)
+}
+
 // Update replaces the installed recorder program with the one this process is
 // (the Unravis-shipped program the helper was started from: the guard checked
 // it before the prompt, exactly as for install). Only the program file changes:
@@ -258,14 +305,14 @@ func stageProgram(dst string, data []byte) (string, error) {
 func (m *Manager) Update() (UpdateResult, error) {
 	res, err := m.update()
 	var ue *UpdateError
-	if errors.As(err, &ue) || res.SQLNote != "" {
-		m.logUpdateIssue(ue, res.SQLNote)
+	if errors.As(err, &ue) || res.SQLNote != "" || res.StatusSilent {
+		m.logUpdateIssue(ue, res.SQLNote, res.StatusSilent)
 	}
 	return res, err
 }
 
 // logUpdateIssue records an update failure or SQL warning in the recordings folder.
-func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
+func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string, statusSilent bool) {
 	progDir, err := m.Env.ProgramDir()
 	if err != nil {
 		return
@@ -280,6 +327,9 @@ func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
 	dl := OpenDiagLog(cfg.Folder, nil)
 	defer dl.Close()
 	fields := []any{"result", "updated"}
+	if statusSilent {
+		fields = append(fields, "statusPage", "silent-before-and-after")
+	}
 	if ue != nil {
 		fields = []any{"result", "failed", "rolledBack", ue.RolledBack, "running", ue.Running, "detail", ue.Detail()}
 	}
@@ -344,6 +394,13 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	wasRunning := st == SvcRunning || st == SvcStartPending || st == SvcStopPending
 	res.WasRunning = wasRunning
+	// BL-1541: look at the status page once BEFORE anything is stopped. A recorder whose port is taken by another program
+	// goes on recording without a status page, so when the page was silent with the previous program, silence with the new
+	// one is not the new program's doing and must not roll the update back (a rollback also means this version is never
+	// offered again). Only a running recorder is asked; one that is still starting keeps the strict check.
+	ap, canAsk := m.Env.(AliveProber)
+	canAsk = canAsk && port != 0
+	silentBefore := canAsk && st == SvcRunning && ap.ProbeAlive(host, port) != nil
 	sqlState, e := m.Svc.State(SQLServiceName)
 	if e != nil {
 		return res, updateFailed("Could not check the SQL service, so nothing was changed.", e, false, st == SvcRunning)
@@ -365,6 +422,14 @@ func (m *Manager) update() (res UpdateResult, err error) {
 				ue.Message += " " + res.SQLNote
 			}
 		}()
+	}
+	// BL-1562: a rename keeps the access list of the file moved in, so the SQL service gets its launch entry on the staged program
+	// BEFORE the swap: a helper killed at any later point leaves a program the service can start at the next boot. Best effort: a
+	// grant that fails here is tried again, and reported, by finishSQLUpdate.
+	grantStaged := func(staged string) {
+		if sqlInstalled {
+			_, _ = m.grantSQLLaunch(progDir, staged)
+		}
 	}
 	if sqlWasRunning {
 		if e := m.waitForSQLUpdateStop(); e != nil {
@@ -408,7 +473,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := m.writeProgram(exe, prev); e == nil {
+				if e := m.writeProgram(exe, prev, grantStaged); e == nil {
 					programReplaced = true
 					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
@@ -446,6 +511,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	// Stage and check the new program beside the old one, then keep a copy of the
 	// old one and swap.
+	removeStagedPrograms(progDir, stagedLeftoverAge)
 	staged, e := stageProgram(exe, data)
 	if e != nil {
 		return res, m.afterNoChange(wasRunning, updateFailed("The new recorder program could not be written, so nothing was changed. Antivirus may block it: allow unravis-blackbox.exe, then retry.", e, false, false))
@@ -469,6 +535,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		haveOld = true
 	}
+	grantStaged(staged)
 	if e := m.swapIn(staged, exe); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld, false)
 	}
@@ -492,9 +559,17 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	if e := m.waitFor(SvcRunning, updateStartTimeout); e != nil {
 		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
-	if ap, ok := m.Env.(AliveProber); ok && port != 0 {
-		if e := m.waitAnswer(func() error { return ap.ProbeAlive(host, port) }); e != nil {
-			return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
+	if canAsk {
+		windows := 1
+		if m.ForMarker != "" && !silentBefore { // the recorder's own updater; a page that was silent before is not worth the longer wait
+			windows = selfAnswerMinutes
+		}
+		if e := m.waitAnswer(windows, func() error { return ap.ProbeAlive(host, port) }); e != nil {
+			if !silentBefore {
+				return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
+			}
+			// The whole window passed in silence, as before the update: the state check below decides.
+			res.StatusSilent = true
 		}
 	} else {
 		m.Env.Sleep(updateSettle)
@@ -555,6 +630,12 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 }
 
 func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err error) {
+	return m.grantSQLLaunch(progDir, filepath.Join(progDir, InstalledExeName))
+}
+
+// grantSQLLaunch gives the SQL service its launch entries for the program file
+// exe: the installed program, or the staged one that is about to replace it.
+func (m *Manager) grantSQLLaunch(progDir, exe string) (granted bool, err error) {
 	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
 	if err != nil {
 		return false, nil //nolint:nilerr // a missing record means install-sql never finished; nothing to restore
@@ -570,7 +651,7 @@ func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err erro
 	if err != nil {
 		return false, err
 	}
-	err = granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	err = granter.GrantSQLLaunchAccess(exe, installedPaths(progDir).ConfigPath, sid)
 	return err == nil, err
 }
 

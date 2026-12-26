@@ -5,6 +5,15 @@ import (
 	"strings"
 )
 
+// MaxPlanSources is the most source names one plan takes.
+const MaxPlanSources = 40
+
+// The codes of a BatchIssue.
+const (
+	BatchUnknownName   = "unknown-name"
+	BatchAmbiguousName = "ambiguous-name"
+)
+
 // BatchIssue identifies an input that could not be resolved. Position is zero-based.
 type BatchIssue struct {
 	Position int    `json:"position"`
@@ -12,18 +21,18 @@ type BatchIssue struct {
 	Code     string `json:"code"`
 }
 
-// BatchPlan contains ordered source ID batches and unresolved inputs.
+// BatchPlan contains ordered source ID batches and unresolved inputs. Its JSON is the "plan" of a refused call on every door (BL-1009 D-5).
 type BatchPlan struct {
-	Batches [][]string   `json:"batches"`
+	Batches [][]string   `json:"groups"`
 	Issues  []BatchIssue `json:"issues"`
 }
 
 // PlanBatches resolves IDs first, then unambiguous labels, without making queries.
 func PlanBatches(names []string, sources []Source) (BatchPlan, error) {
-	if len(names) == 0 || len(names) > 40 {
+	if len(names) == 0 || len(names) > MaxPlanSources {
 		return BatchPlan{}, errors.New("Give between 1 and 40 sources at a time; split the list.") //nolint:staticcheck // ST1005: this sentence is shown to a person as written
 	}
-	var plan BatchPlan
+	plan := BatchPlan{Batches: [][]string{}, Issues: []BatchIssue{}}
 	seen := make(map[string]bool)
 	for pos, raw := range names {
 		name := strings.TrimSpace(raw)
@@ -41,9 +50,9 @@ func PlanBatches(names []string, sources []Source) (BatchPlan, error) {
 			}
 		}
 		if len(matches) != 1 {
-			code := "unknown-name"
+			code := BatchUnknownName
 			if len(matches) > 1 {
-				code = "ambiguous-name"
+				code = BatchAmbiguousName
 			}
 			plan.Issues = append(plan.Issues, BatchIssue{Position: pos, Name: name, Code: code})
 			continue

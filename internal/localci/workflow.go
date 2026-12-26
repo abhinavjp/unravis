@@ -272,6 +272,10 @@ func timeoutExprFallback(s string) (int, bool) {
 	return v, err == nil
 }
 
+// developPushParallelPattern is ci.yml's cap on the develop push run, which only saves GitHub runner slots (BL-1370).
+// A local run limits its own parallelism, so it takes the value for every other event.
+var developPushParallelPattern = regexp.MustCompile(`^\$\{\{\s*github\.event_name == 'push' && github\.ref == 'refs/heads/develop' && [1-9] \|\| ([1-9])\s*\}\}$`)
+
 func (p *wfParser) intVal(n *yaml.Node, ctx string) int {
 	n = deref(n)
 	if isNull(n) || n.Kind != yaml.ScalarNode {
@@ -281,6 +285,12 @@ func (p *wfParser) intVal(n *yaml.Node, ctx string) int {
 	if strings.Contains(n.Value, "${{") {
 		if strings.HasSuffix(ctx, ".timeout-minutes") || ctx == "step timeout-minutes" {
 			if v, ok := timeoutExprFallback(n.Value); ok {
+				return v
+			}
+		}
+		if ctx == "max-parallel" {
+			if m := developPushParallelPattern.FindStringSubmatch(strings.TrimSpace(n.Value)); m != nil {
+				v, _ := strconv.Atoi(m[1])
 				return v
 			}
 		}

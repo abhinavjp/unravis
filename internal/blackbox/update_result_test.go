@@ -143,12 +143,12 @@ func TestBL710DoneResultOnTheOldVersionSkips(t *testing.T) {
 	}
 }
 
-// A result for another version, or one written before the marker it would belong to, is not this attempt's result: the age rule applies.
-func TestBL710AResultForAnotherVersionOrOlderThanTheMarkerIsIgnored(t *testing.T) {
+// A result for another version is not this attempt's result: the age rule applies. (A result dated before its own marker does count, by
+// the marker's word: TestBL717ARolledBackVersionIsNotRetriedWhenTheRecorderWasLeftStopped.)
+func TestBL710AResultForAnotherVersionIsIgnored(t *testing.T) {
 	for name, res := range map[string]bl710Result{
-		"another version":   {From: "1.1.0", To: "1.3.0", Outcome: "rolled-back", At: time.Date(2026, 11, 26, 10, 1, 0, 0, time.UTC)},
-		"another start":     {From: "1.0.9", To: "1.2.0", Outcome: "rolled-back", At: time.Date(2026, 11, 26, 10, 1, 0, 0, time.UTC)},
-		"older than marker": {From: "1.1.0", To: "1.2.0", Outcome: "rolled-back", At: time.Date(2026, 11, 26, 9, 0, 0, 0, time.UTC)},
+		"another version": {From: "1.1.0", To: "1.3.0", Outcome: "rolled-back", At: time.Date(2026, 11, 26, 10, 1, 0, 0, time.UTC)},
+		"another start":   {From: "1.0.9", To: "1.2.0", Outcome: "rolled-back", At: time.Date(2026, 11, 26, 10, 1, 0, 0, time.UTC)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			// An old marker: by age alone the version is offered once more, and that must not change.

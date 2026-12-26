@@ -540,7 +540,7 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
 		Apply:   applyUpdateHelper(dir, update.StartVerified),
-		Confirm: 2 * time.Minute,
+		Confirm: selfUpdateConfirm,
 	}
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
 	if src != "" && logf != nil {

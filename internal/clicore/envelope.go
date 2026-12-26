@@ -10,6 +10,8 @@ import (
 	"io"
 	"regexp"
 	"strings"
+
+	"api-audit-explorer/internal/audit"
 )
 
 // SchemaVersion is the version of the output contract. It is a string on purpose (spec D9).
@@ -22,6 +24,9 @@ type Error struct {
 	Message   string `json:"message"`
 	Retryable bool   `json:"retryable"`
 	Action    string `json:"action,omitempty"`
+	// Plan is the source groups of an audit command that named more sources than one read takes (BL-1009 D-5): the same object the MCP
+	// tools answer in error.plan. nil for every other failure.
+	Plan *audit.BatchPlan `json:"plan,omitempty"`
 
 	local bool // made by this program before it sent anything (NewError); an error read back from the owner never has it
 }
@@ -171,6 +176,7 @@ func WriteError(stderr io.Writer, mode Mode, operation, requestID string, e *Err
 	}
 	var sb strings.Builder
 	sb.WriteString("unravis: " + Printable(e.Message) + "\n")
+	writePlan(&sb, e.Plan)
 	if e.Action != "" {
 		sb.WriteString("Action: " + Printable(e.Action) + "\n")
 	}
@@ -180,6 +186,27 @@ func WriteError(stderr io.Writer, mode Mode, operation, requestID string, e *Err
 	}
 	_, _ = io.WriteString(stderr, sb.String())
 	return ExitCode(e.Code)
+}
+
+// writePlan adds one line for each group of a source plan, as the flags to repeat, and one for each name that is in no group.
+func writePlan(sb *strings.Builder, p *audit.BatchPlan) {
+	if p == nil {
+		return
+	}
+	for i, group := range p.Batches {
+		fmt.Fprintf(sb, "Group %d:", i+1)
+		for _, id := range group {
+			sb.WriteString(" --source " + Printable(id))
+		}
+		sb.WriteString("\n")
+	}
+	for _, issue := range p.Issues {
+		why := "no connected source has that id or label"
+		if issue.Code == audit.BatchAmbiguousName {
+			why = "two or more sources have that label; use the id"
+		}
+		fmt.Fprintf(sb, "Not in a group: source %d %q: %s\n", issue.Position+1, Printable(issue.Name), why)
+	}
 }
 
 // Protocol version of the command line against the app (spec D28). A change of major breaks; the owner's minor must be at least ours.

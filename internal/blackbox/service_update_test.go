@@ -56,6 +56,17 @@ func (s *updateSQLControl) Stop(name string) error {
 	return s.twoSvc.Stop(name)
 }
 
+// installedGrants are the launch grants made on the installed program itself, without those made on a staged copy before the swap (BL-1562).
+func installedGrants(g *svcRig, env *fakeSQLEnv) []string {
+	var out []string
+	for _, call := range env.sqlGranted {
+		if strings.HasPrefix(call, g.installedExe()+" ") {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
 func TestUpdateSQLService(t *testing.T) {
 	const skippedGrantNote = "The SQL service could not be restarted because its launch permission was not restored (custom or missing install record). Run install-sql again."
 	for _, tc := range []struct {
@@ -101,7 +112,7 @@ func TestUpdateSQLService(t *testing.T) {
 			}
 			sql.onStart = func() {
 				if g.svc.state != SvcRunning || (tc.updated && g.env.alive != 1) ||
-					updText(t, g.installedExe()) != wantProgram || len(env.sqlGranted) != tc.grants {
+					updText(t, g.installedExe()) != wantProgram || len(installedGrants(g, env)) != tc.grants {
 					t.Fatal("SQL start preceded recorder recovery, verification, or its launch grant")
 				}
 			}
@@ -156,16 +167,16 @@ func TestUpdateSQLService(t *testing.T) {
 			if g.svc.state != SvcRunning || sql.state != tc.final || updText(t, g.installedExe()) != wantProgram {
 				t.Fatalf("recorder %s, SQL %s, program %q", g.svc.state, sql.state, updText(t, g.installedExe()))
 			}
-			if svc.stateCalls != tc.states || sql.did("stop") != tc.stops || sql.did("start") != tc.starts || len(env.sqlGranted) != tc.grants {
-				t.Fatalf("SQL calls: state %d, stop %d, start %d, grant %d", svc.stateCalls, sql.did("stop"), sql.did("start"), len(env.sqlGranted))
+			if svc.stateCalls != tc.states || sql.did("stop") != tc.stops || sql.did("start") != tc.starts || len(installedGrants(g, env)) != tc.grants {
+				t.Fatalf("SQL calls: state %d, stop %d, start %d, grant %d", svc.stateCalls, sql.did("stop"), sql.did("start"), len(installedGrants(g, env)))
 			}
 			if tc.grants != 0 {
 				sid, err := sqlServiceSID(SQLServiceName)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if want := strings.Join([]string{g.installedExe(), g.p.ConfigPath, sid}, " "); env.sqlGranted[0] != want {
-					t.Fatalf("grant = %q, want %q", env.sqlGranted[0], want)
+				if want := strings.Join([]string{g.installedExe(), g.p.ConfigPath, sid}, " "); installedGrants(g, env)[0] != want {
+					t.Fatalf("grant = %q, want %q", installedGrants(g, env)[0], want)
 				}
 			}
 			if tc.note == "" {
@@ -433,6 +444,9 @@ type stoppingEnv struct {
 }
 
 func (e *stoppingEnv) ProbeAlive(h string, p int) error {
+	if !e.baseSeen { // the look before the update: the previous program answers
+		return e.fakeEnv.ProbeAlive(h, p)
+	}
 	e.svc.state = SvcStopped
 	return e.fakeEnv.ProbeAlive(h, p)
 }
@@ -663,5 +677,42 @@ func TestUpdateFailureCauseIsPlainAndHasNoFolders(t *testing.T) {
 	}
 	if (&UpdateError{}).Detail() != "" {
 		t.Fatal("a failure with no cause has no detail")
+	}
+}
+
+// BL-1541: a recorder whose status port is taken by another program still records ("still recording, will try again"). Its
+// status page was silent before the update, so a silent page after it says nothing about the new program: the update must
+// stay, not be rolled back (a rollback also puts the version on the list of versions that are never offered again).
+func TestUpdateIsNotRolledBackWhenTheStatusPageWasSilentBefore(t *testing.T) {
+	g := updateRig(t)
+	g.env.silentBefore = true
+	g.env.aliveFails = answerRounds // and it stays silent with the new program
+	res, err := g.m.Update()
+	if err != nil {
+		t.Fatalf("rolled back: %v", err)
+	}
+	if !res.Updated || !res.Restarted || !res.StatusSilent {
+		t.Fatalf("%+v", res)
+	}
+	if updText(t, g.installedExe()) != "MZ program, newer" || g.svc.state != SvcRunning {
+		t.Fatal("the new program is not the one running")
+	}
+}
+
+// BL-1541: silence before the update forgives silence after it, never a recorder that stops.
+func TestUpdateSilentBeforeStillRollsBackAStoppedRecorder(t *testing.T) {
+	g := updateRig(t)
+	g.env.silentBefore = true
+	g.env.aliveFails = answerRounds
+	probe := &stoppingEnv{fakeEnv: g.env, svc: g.svc}
+	m := *g.m
+	m.Env = probe
+	_, err := m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if updText(t, g.installedExe()) != "MZ program" {
+		t.Fatal("not rolled back")
 	}
 }

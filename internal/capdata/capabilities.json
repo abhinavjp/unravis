@@ -83,9 +83,9 @@
           },
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "The connected sources to read activity from; one to eight, each different."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "start",
@@ -181,7 +181,7 @@
             "name": "query",
             "type": "object",
             "required": true,
-            "description": "The comparison to run: one to eight sources, the current period and the reference period and optional filters. bucketSeconds 0 picks the chart slot width from the window."
+            "description": "The comparison to run: one to eight sources (more are only planned into groups), the current period and the reference period and optional filters. bucketSeconds 0 picks the chart slot width from the window."
           },
           {
             "name": "query.baselineEnd",
@@ -224,8 +224,9 @@
           },
           {
             "name": "query.sourceIds",
-            "type": "string[] 1-8 items",
-            "required": true
+            "type": "string[] 1-40 items",
+            "required": true,
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "query.start",
@@ -380,6 +381,7 @@
         "limits": [
           "one comparison at a time: a second one is refused, not queued",
           "can take up to five minutes; give the client a timeout of at least 310 seconds",
+          "at most 8 sources a call; 9 to 40 are only planned into groups of 8 to run one call at a time, and nothing is read",
           "each source is queried once per period",
           "only the latest result is kept, for ten minutes",
           "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"
@@ -786,6 +788,12 @@
             "type": "integer 1-120",
             "required": false,
             "description": "Number of points per line, 1 to 120 (default 60)."
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "description": "How fine the answer is: raw, auto, minute, or a whole number of minutes from 1 to 60 given as text (\"5\"); minute is 1. raw (the default when left out) answers from every recorded reading, as this tool always did. auto lets Unravis choose: the per-minute summaries when the window is longer than 2 hours, every reading otherwise or when a group asked for is not in the summaries; use auto on long windows. A number answers from the per-minute summaries in steps of that many minutes (wider when the asked points do not fit the window; resolutionMinutes says the step used). The recorder builds the summaries itself beside its hourly recordings (on unless blackbox.json says summaries.minute false). start and end are widened to whole minutes. An hour with no usable summary is worked out from its raw readings and summary.rawHours names it with the reason (slow-sampling: the server is sampled every 30 s or slower, so it keeps no summaries; over-quarter: the summary would take more than a quarter of the recording), so the answer is never silently different. A number or minute is refused with the groups sqlDmv and sqlDmv.* (auto reads those raw). Any other value is refused with: resolution: raw, auto, or 1 to 60 minutes."
           }
         ],
         "example": {
@@ -917,7 +925,7 @@
       },
       {
         "name": "blackbox_get_suspects",
-        "summary": "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
+        "summary": "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 16 suspects cover the machine, web requests, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -971,7 +979,7 @@
           "read-only: nothing new is collected, it reads the recording",
           "id or host, not both",
           "incident and comparison windows of at most 24 hours each, not overlapping",
-          "at most 8 readings for each suspect",
+          "at most 8 readings for each suspect: the first and the highest (evidenceCut and evidenceTotal say when there were more)",
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [
@@ -2383,9 +2391,9 @@
           },
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "Connected source IDs from audit_list_sources, 1 to 8."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "start",
@@ -2467,9 +2475,9 @@
           },
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "Connected source IDs from audit_list_sources, 1 to 8."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "start",
@@ -2520,9 +2528,9 @@
           },
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "Connected source IDs from audit_list_sources, 1 to 8."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "start",
@@ -2586,9 +2594,9 @@
           },
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "Connected source IDs from audit_list_sources, 1 to 8."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8. With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "start",
@@ -2690,9 +2698,9 @@
         "args": [
           {
             "name": "sourceIds",
-            "type": "string[] 1-8 items",
+            "type": "string[] 1-40 items",
             "required": true,
-            "description": "Connected source IDs from audit_list_sources, 1 to 8 (exactly 1 with aroundRecordId)."
+            "description": "Connected source IDs from audit_list_sources, 1 to 8 (exactly 1 with aroundRecordId). With 9 to 40 nothing is read: the call is refused and error.plan.groups holds the ids in groups of at most 8, each ready to send as the sourceIds of one call (a label is accepted there too), and error.plan.issues the names it could not place."
           },
           {
             "name": "aroundRecordId",
@@ -2877,6 +2885,12 @@
             "type": "string[] at most 4 items",
             "required": false,
             "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with the oldest age in seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about the last hour: longest and average run and processor time, runs, how many plans the query had, whether the plan is forced; a database, plan and query are numbers, and a database that could not be read says why; recorded only when sql.queryStore is on, which it is not by default). Counters that count things (batch requests, lock waits) give the count in each interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."
+          },
+          {
+            "name": "resolution",
+            "type": "string",
+            "required": false,
+            "description": "With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's per-minute summaries when the window is over 2 hours, which is much less to read for a long window; minute, or 1 to 60 minutes as text, always uses them and refuses the SQL Server groups. The answer then has minuteSummary with where the hours came from; gaps are whole minutes and a percentile has no avg."
           },
           {
             "name": "summary",
@@ -3463,7 +3477,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--start",
@@ -3570,7 +3584,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--action",
@@ -3757,6 +3771,7 @@
         "limits": [
           "its own timeout is 5m30s (the global --timeout is 30s)",
           "one comparison at a time",
+          "at most 8 --source; 9 to 40 are only planned into groups of 8 to run one at a time, and nothing is read",
           "can take up to five minutes; its own timeout is 5m30s"
         ],
         "refuses": [
@@ -3784,7 +3799,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--start",
@@ -3831,7 +3846,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--start",
@@ -3934,7 +3949,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--start",
@@ -4028,7 +4043,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)"
           },
           {
             "name": "--start",
@@ -4240,7 +4255,7 @@
             "name": "--source",
             "type": "string (repeat the option for more)",
             "required": true,
-            "description": "source id (repeat for more, 1 to 8; exactly one with --around)"
+            "description": "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read; exactly one with --around)"
           },
           {
             "name": "--around",
@@ -5092,7 +5107,7 @@
       },
       {
         "path": "blackbox series",
-        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME]",
+        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60]",
         "summary": "Host measurements of one Blackbox over a window, downsampled (a live read)",
         "readOnly": true,
         "needs": [
@@ -5135,6 +5150,12 @@
             "type": "integer",
             "required": false,
             "description": "values per line, 1 to 120 (60 unless set)"
+          },
+          {
+            "name": "--resolution",
+            "type": "string",
+            "required": false,
+            "description": "raw (the default: read every recorded reading), auto (the per-minute summaries when the window is longer than 2 hours, every reading otherwise: use it on long windows), minute, or a whole number of minutes 1 to 60 (read the recorder's per-minute summaries in steps of that many minutes: the same numbers, far cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw readings, and why; a number is refused with the groups sqlDmv and sqlDmv.*, auto reads those raw)"
           }
         ],
         "example": "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
@@ -6426,6 +6447,12 @@
             "type": "duration",
             "required": false,
             "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--resolution",
+            "type": "string",
+            "required": false,
+            "description": "with --summary: raw (default, every reading), auto (the recorder's per-minute summaries when the window is over 2 hours), minute, or 1 to 60 minutes"
           },
           {
             "name": "--summary",

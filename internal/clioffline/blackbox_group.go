@@ -20,6 +20,8 @@ type Figure struct {
 	Min   float64 `json:"min"`
 	Max   float64 `json:"max"`
 	Avg   float64 `json:"avg"`
+	// NoAvg: the figure is a percentile read from the per-minute summaries, which have no average for it (Avg is 0 and means nothing).
+	NoAvg bool `json:"-"`
 }
 
 // groupCopiers says, per group name, how to copy that group's figures from one sample to another.
@@ -103,6 +105,7 @@ func onlyGroup(in []blackbox.Sample, group string) []blackbox.Sample {
 type acc struct {
 	count         int
 	min, max, sum float64
+	noAvg         bool // the parts have no sum (a percentile of the per-minute summaries)
 }
 
 // summarizer adds up the numeric figures of samples that arrive in several batches (one hourly file at a time).
@@ -168,7 +171,7 @@ func netRates(doc map[string]any, prev, cur *blackbox.Sample) {
 func (z *summarizer) figures() []Figure {
 	out := make([]Figure, 0, len(z.figs))
 	for n, a := range z.figs {
-		out = append(out, Figure{Name: n, Count: a.count, Min: a.min, Max: a.max, Avg: a.sum / float64(a.count)})
+		out = append(out, Figure{Name: n, Count: a.count, Min: a.min, Max: a.max, Avg: a.sum / float64(a.count), NoAvg: a.noAvg})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

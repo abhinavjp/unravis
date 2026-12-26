@@ -422,6 +422,8 @@ type errorBody struct {
 	Message   string `json:"message"`
 	Action    string `json:"action"`
 	Retryable bool   `json:"retryable"`
+	// Plan is set only when a call named more sources than one read takes (sourceplan.go).
+	Plan *audit.BatchPlan `json:"plan,omitempty"`
 }
 
 // costOf is what one envelope takes on the wire: its structured copy, and the text copy as a JSON string.
@@ -643,16 +645,24 @@ func encodeError(tool string, err error) []byte {
 			message = message[:len(message)-1]
 		}
 	}
-	return errorEnvelope(tool, code, message, errorActions[code])
+	action := errorActions[code]
+	var ce *CodedError
+	if !errors.As(err, &ce) {
+		return errorEnvelope(tool, code, message, action, nil)
+	}
+	if ce.Action != "" {
+		action = ce.Action
+	}
+	return errorEnvelope(tool, code, message, action, ce.Plan)
 }
 
 // errorEnvelope is the one place an error answer is built: encodeError (a call that failed in this process) and ErrorEnvelope (a refusal
 // the backend makes before or after the tool ran) both end here, so the two shapes cannot differ.
-func errorEnvelope(tool, code, message, action string) []byte {
+func errorEnvelope(tool, code, message, action string, plan *audit.BatchPlan) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"schemaVersion": SchemaVersion, "tool": tool, "partial": false, "truncation": nil,
 		"untrusted": untrusted{Paths: []string{}, Note: untrustedNote},
-		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable},
+		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable, Plan: plan},
 	})
 	return body
 }

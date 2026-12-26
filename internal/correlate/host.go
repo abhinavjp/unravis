@@ -20,6 +20,17 @@ const (
 	netRetransmits = 10.0 // TCP segments sent again per second
 	diskNetRise    = 2.0  // times the comparison median
 	netRise        = 3.0
+	// Web requests. A request queue is empty on a healthy server, so ten requests waiting in one pool's queue, reading after
+	// reading, is a build-up; under five is quiet. Ten 503 answers in the window is more than a stray one, and the slowest twentieth
+	// of the requests taking 5 seconds or more is slow by the recorder's own buckets (over 1 s, 5 s, 30 s); under 2 seconds is quiet.
+	// Each mark also rises to twice the comparison window's level, like the disk mark, so a site that always runs so is not named.
+	webQueueDepth  = 10.0
+	webQueueQuiet  = 5.0
+	webRefused     = 10.0
+	webSlowP95Ms   = 5000.0
+	webQuietP95Ms  = 2000.0
+	webTimedFloor  = 20 // requests with a duration in one reading before its percentile counts
+	webRise        = 2.0
 	repeatReadings = 3 // readings over a mark before a spiky figure names a suspect
 	dumpLead       = 15 * time.Minute
 )
@@ -53,17 +64,23 @@ func (c *ctx) hostCPU() Suspect {
 			}
 			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "processes", Key: key, HostKey: true, Say: say})
 		}
-		return decide(s, false, "Processor time stayed busy in the incident window. The key is the busiest process over the busy minutes.", "", "")
-	case investigate.No:
-		return decide(s, everyMinute(c.sampled(func(x blackbox.Sample) bool { return x.CPU != nil && !x.HostSkipped() }), c.in.Incident), "",
-			"Every minute of the incident window was well under the busy mark.",
-			"The processor readings that exist were quiet, but some minutes of the incident window have none.")
+		return decide(s, false, "Processor time stayed busy in the incident window. The key is the busiest process over the busy minutes.", "", "", "")
 	}
-	why := c.host.Note
+	times := c.sampled(func(x blackbox.Sample) bool { return x.CPU != nil && !x.HostSkipped() })
+	through := everyMinute(times, c.in.Incident)
+	if c.host.Lanes["H1"] == investigate.No {
+		return decide(s, through, "",
+			"Every minute of the incident window was well under the busy mark.",
+			"The processor readings that exist were quiet, but some minutes of the incident window have none.", ReasonPartial)
+	}
+	why, reason := c.host.Note, ReasonInconclusive
 	if why == "" {
 		why = "The processor readings are neither clearly busy nor clearly quiet in this window."
 	}
-	return decide(s, false, "", "", why)
+	if !through {
+		reason = unreadReason(inWindow(times, c.in.Incident))
+	}
+	return decide(s, false, "", "", why, reason)
 }
 
 func median(v []float64) (float64, bool) {
@@ -90,7 +107,8 @@ func (c *ctx) mark(floor, rise float64, value func(blackbox.Sample) (float64, bo
 }
 
 // spiky reads one figure: the incident readings at or over mark, how many reached quiet, and whether it was read all the way through.
-func (c *ctx) spiky(value func(blackbox.Sample) (float64, bool), mark, quiet float64) (over []blackbox.Sample, loud int, through bool) {
+// reason is the code for a figure that is not ruled out: not recorded, read with holes, or read through and raised.
+func (c *ctx) spiky(value func(blackbox.Sample) (float64, bool), mark, quiet float64) (over []blackbox.Sample, loud int, through bool, reason string) {
 	var times []time.Time
 	for _, s := range c.in.Samples {
 		v, ok := value(s)
@@ -108,7 +126,12 @@ func (c *ctx) spiky(value func(blackbox.Sample) (float64, bool), mark, quiet flo
 			loud++
 		}
 	}
-	return over, loud, everyMinute(times, c.in.Incident)
+	through = everyMinute(times, c.in.Incident)
+	reason = ReasonInconclusive
+	if !through {
+		reason = unreadReason(inWindow(times, c.in.Incident))
+	}
+	return over, loud, through, reason
 }
 
 func (c *ctx) hostMemory() Suspect {
@@ -119,7 +142,7 @@ func (c *ctx) hostMemory() Suspect {
 		}
 		return *x.MemCommitPct, true
 	}
-	over, loud, through := c.spiky(value, memHighPct, memQuietPct)
+	over, loud, through, reason := c.spiky(value, memHighPct, memQuietPct)
 	if len(over) > 0 {
 		s.Key, s.HostKey = c.grewMost(), true
 		first, peak := over[0], over[0]
@@ -130,13 +153,13 @@ func (c *ctx) hostMemory() Suspect {
 		}
 		s.Evidence = append(s.Evidence, Evidence{T: first.T.UTC(), Collection: "host", Key: s.Key, HostKey: true, Say: fmt.Sprintf("Committed memory reached %.0f%% of what the machine can promise.", *first.MemCommitPct)})
 		if peak.T != first.T {
-			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "host", Say: fmt.Sprintf("Highest committed memory: %.0f%%.", *peak.MemCommitPct)})
+			s.Evidence = append(s.Evidence, Evidence{T: peak.T.UTC(), Collection: "host", Say: fmt.Sprintf("Highest committed memory: %.0f%%.", *peak.MemCommitPct), Weight: *peak.MemCommitPct})
 		}
 	}
 	return decide(s, through && loud == 0,
 		"Committed memory came close to the limit. The key is the process whose private memory grew most in the incident window.",
 		"Committed memory stayed well under the limit for the whole incident window.",
-		"Committed memory was not read through the whole window, or was high without reaching the mark (this needs memCommitPct, which older recorders do not write).")
+		"Committed memory was not read through the whole window, or was high without reaching the mark (this needs memCommitPct, which older recorders do not write).", reason)
 }
 
 // grewMost names the process whose private bytes grew most between the first and last process reading of the incident.
@@ -168,8 +191,60 @@ func (c *ctx) grewMost() string {
 	return best
 }
 
+// diskStallIDs are the System-log events of the Windows disk driver that say a request to a disk stalled: it did not answer in
+// time (9), the controller reported an error (11), the disk was not ready (15), a paging request failed (51), the device was reset
+// (129) or a request timed out and was sent again (153). A reset is logged under the storage controller driver's own name, which
+// the recorder marks (HostEvent.StorageDriver). Damage to a file system (Ntfs, volmgr, disk 7) is not a stall and is left out.
+var diskStallIDs = map[uint32]bool{9: true, 11: true, 15: true, 51: true, 129: true, 153: true}
+
+const diskProvider = "disk"
+
+// diskStalls are the storage stall events Windows logged in the incident window, one reading for each source and event id: how
+// often and when first.
+func (c *ctx) diskStalls() []Evidence {
+	type stall struct {
+		source, meaning string
+		id              uint32
+		n               float64
+		first           time.Time
+	}
+	var order []string
+	found := map[string]*stall{}
+	for _, e := range c.in.hostEvents() {
+		stalled := e.ID == 129 && e.StorageDriver || e.Provider == diskProvider && diskStallIDs[e.ID]
+		if !stalled || !c.inIncident(e.T) || !(e.Count > 0) {
+			continue
+		}
+		source := e.Provider
+		if source == "" {
+			source = "storage driver" // a reset from a driver the recorder's table does not list
+		}
+		key := fmt.Sprintf("%s %d", source, e.ID)
+		st := found[key]
+		if st == nil {
+			st = &stall{source: source, id: e.ID, first: e.T, meaning: blackbox.EventMeaning(e.Code, e.ID)}
+			found[key] = st
+			order = append(order, key)
+		}
+		st.n += e.Count
+		if e.T.Before(st.first) {
+			st.first = e.T
+		}
+	}
+	var out []Evidence
+	for _, key := range order {
+		st := found[key]
+		say := fmt.Sprintf("Windows logged event %d from %s %.0f time(s) in the incident window, first at %s UTC.", st.id, st.source, st.n, st.first.UTC().Format("15:04:05"))
+		if st.meaning != "" {
+			say += " It means: " + strings.ToLower(st.meaning[:1]) + st.meaning[1:] + "."
+		}
+		out = append(out, Evidence{T: st.first.UTC(), Collection: "events", Key: key, Say: say, Weight: st.n, Pin: true})
+	}
+	return out
+}
+
 func (c *ctx) hostDisk() Suspect {
-	s := Suspect{ID: "hostDisk", Title: "The disks answered slowly", Collections: []string{"host", "procIO"}}
+	s := Suspect{ID: "hostDisk", Title: "The disks answered slowly", Collections: []string{"host", "procIO", "events"}}
 	value := func(x blackbox.Sample) (float64, bool) {
 		if x.DiskMs == nil {
 			return 0, false
@@ -177,7 +252,7 @@ func (c *ctx) hostDisk() Suspect {
 		return *x.DiskMs, true
 	}
 	mark := c.mark(diskSlowMs, diskNetRise, value)
-	over, loud, through := c.spiky(value, mark, diskQuietMs)
+	over, loud, through, reason := c.spiky(value, mark, diskQuietMs)
 	if len(over) >= repeatReadings {
 		busy := map[string]float64{}
 		for _, x := range over {
@@ -195,17 +270,33 @@ func (c *ctx) hostDisk() Suspect {
 		best := 0.0
 		for n, v := range busy {
 			if v > best || (v == best && v > 0 && n < s.Key) {
-				s.Key, best = n, v
+				s.Key, s.HostKey, best = n, true, v
 			}
 		}
 		for _, x := range over {
-			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "host", Key: s.Key, HostKey: true, Say: fmt.Sprintf("A disk transfer took %.0f ms on average.", *x.DiskMs)})
+			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "host", Key: s.Key, HostKey: true, Say: fmt.Sprintf("A disk transfer took %.0f ms on average.", *x.DiskMs), Weight: *x.DiskMs})
 		}
 	}
-	return decide(s, through && loud == 0,
-		"Disk transfers were slow several times in the incident window. The key, when there is one, is the watched program that moved the most bytes then.",
-		"Disk transfers stayed quick for the whole incident window.",
-		"Disk time was not read through the whole window, or was raised without reaching the mark.")
+	// A storage stall event names the disks by itself, as a pool event names the application pool and a dump file names a crash:
+	// Windows logs one only after a request to a disk went unanswered for many seconds or the device was reset, and that is the
+	// slowdown this suspect asks about. The transfer time is an average over the reading's interval and over every disk, so one
+	// stalled device can leave it under the mark; quiet counters therefore never outweigh the event. Like the pool and network
+	// suspects, the disks are ruled out only when the event log was read too: in full, and with at least one event on record.
+	stalls := c.diskStalls()
+	if s.Key == "" && len(stalls) > 0 {
+		s.Key = stalls[0].Key
+	}
+	s.Evidence = append(s.Evidence, stalls...)
+	unread := "Disk time was not read through the whole window, or was raised without reaching the mark."
+	if quiet := through && loud == 0; quiet && !c.eventsSeen() {
+		unread, reason = "Disk transfers stayed quick."+eventsUnseen, ReasonNotRecorded
+	} else if quiet {
+		unread, reason = "Disk transfers stayed quick, but the Windows event log was not read in full, so a storage stall event may be missing.", ReasonPartial
+	}
+	return decide(s, through && loud == 0 && !c.eventsPartial() && c.eventsSeen(),
+		"Disk transfers were slow several times in the incident window, or Windows logged that a disk stalled or was reset. The key is the watched program that moved the most bytes then, or else the event.",
+		"Disk transfers stayed quick for the whole incident window, and Windows logged no disk stall or reset.",
+		unread, reason)
 }
 
 func (c *ctx) network() Suspect {
@@ -217,26 +308,28 @@ func (c *ctx) network() Suspect {
 		return *x.TCP.RetransmitsPerSec, true
 	}
 	mark := c.mark(netRetransmits, netRise, value)
-	over, loud, through := c.spiky(value, mark, netRetransmits)
+	over, loud, through, reason := c.spiky(value, mark, netRetransmits)
 	if len(over) >= repeatReadings {
 		for _, x := range over {
-			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "tcp", Say: fmt.Sprintf("%.0f TCP segments were sent again per second.", *x.TCP.RetransmitsPerSec)})
+			s.Evidence = append(s.Evidence, Evidence{T: x.T.UTC(), Collection: "tcp", Say: fmt.Sprintf("%.0f TCP segments were sent again per second.", *x.TCP.RetransmitsPerSec), Weight: *x.TCP.RetransmitsPerSec})
 		}
 	}
 	for _, e := range c.in.hostEvents() {
 		if c.inIncident(e.T) && ((e.Provider == "Tcpip" && (e.ID == 4227 || e.ID == 4231)) || (e.Provider == "Microsoft-Windows-DNS-Client" && e.ID == 1014)) {
 			s.Key = fmt.Sprintf("%s %d", e.Provider, e.ID)
-			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: s.Key, Say: "Windows logged that it ran short of ports, or that a name lookup timed out."})
+			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: s.Key, Say: "Windows logged that it ran short of ports, or that a name lookup timed out.", Weight: e.Count})
 		}
 	}
 	unread := "The TCP figures or the Windows event log were not read through the whole window, or the figures were raised without reaching the mark."
-	if through && loud == 0 && !c.eventsSeen() {
-		unread = "Few TCP segments were sent again." + eventsUnseen
+	if quiet := through && loud == 0; quiet && !c.eventsSeen() {
+		unread, reason = "Few TCP segments were sent again."+eventsUnseen, ReasonNotRecorded
+	} else if quiet {
+		reason = ReasonPartial
 	}
 	return decide(s, through && loud == 0 && !c.eventsPartial() && c.eventsSeen(),
 		"The network figures or the Windows event log show trouble in the incident window.",
 		"Few segments were sent again for the whole incident window, and no port or name-lookup event was logged.",
-		unread)
+		unread, reason)
 }
 
 func (in Input) hostEvents() []investigate.HostEvent {
@@ -291,23 +384,23 @@ func (c *ctx) appPool() Suspect {
 	}
 	for _, e := range c.in.hostEvents() {
 		if e.Provider == "Microsoft-Windows-WAS" && appPoolEvents[e.ID] && c.inIncident(e.T) {
-			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: fmt.Sprintf("WAS %d", e.ID), Say: "Windows logged an application-pool recycle, failure or stop."})
+			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: fmt.Sprintf("WAS %d", e.ID), Say: "Windows logged an application-pool recycle, failure or stop.", Weight: e.Count})
 		}
 	}
 	if s.Key == "" && len(s.Evidence) > 0 {
 		s.Key = s.Evidence[0].Key
 	}
 	counted := covered(times, c.in.Incident, holeGroup)
-	unread := "The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older)."
+	unread, reason := "The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older).", unreadReason(inWindow(times, c.in.Incident))
 	if counted && !c.eventsSeen() {
-		unread = "The pool counters did not go up." + eventsUnseen
+		unread, reason = "The pool counters did not go up."+eventsUnseen, ReasonNotRecorded
 	} else if counted {
-		unread = "The pool counters did not go up, but the Windows event log was not read in full."
+		unread, reason = "The pool counters did not go up, but the Windows event log was not read in full.", ReasonPartial
 	}
 	return decide(s, counted && !c.eventsPartial() && c.eventsSeen(),
 		"An application pool recycled, lost a worker process or was stopped in the incident window.",
 		"The pool counters were read through the whole incident window and none went up, and no pool event was logged.",
-		unread)
+		unread, reason)
 }
 
 func (c *ctx) crashDump() Suspect {
@@ -342,7 +435,8 @@ func (c *ctx) crashDump() Suspect {
 	return decide(s, covered(times, c.in.Incident, holeGroup) && scannedAfter && !partial,
 		"A memory dump was written in the incident window or just before it.",
 		"The dump folders were read through the whole incident window and no new dump appeared.",
-		"The dump folders were not scanned in full through the window and just after it (the recorder writes nothing when it finds no dump file at all), so this cannot tell no dump from no scan.")
+		"The dump folders were not scanned in full through the window and just after it (the recorder writes nothing when it finds no dump file at all), so this cannot tell no dump from no scan.",
+		unreadReason(inWindow(times, investigate.Window{Start: c.in.Incident.Start, End: c.in.Incident.End.Add(holeGroup)})))
 }
 
 func (c *ctx) serverChange() Suspect {
@@ -379,5 +473,172 @@ func (c *ctx) serverChange() Suspect {
 	return decide(s, through,
 		"A restart, service, certificate, version or time-zone change was seen around the incident window. The facts are read once an hour, so the order against the slowdown is approximate.",
 		"The server facts were read before and after the incident window and nothing changed.",
-		"The facts are read once an hour: there is not a complete reading close on both sides of the incident window, or a question could not be answered.")
+		"The facts are read once an hour: there is not a complete reading close on both sides of the incident window, or a question could not be answered.",
+		unreadReason(len(times)))
+}
+
+// webQueue is the deepest request queue of one reading and the pool that has it.
+func webQueue(x blackbox.Sample) (depth float64, pool string, ok bool) {
+	if x.HTTP == nil {
+		return 0, "", false
+	}
+	for _, q := range x.HTTP.Queues {
+		if q.CurrentQueueSize != nil && (!ok || *q.CurrentQueueSize > depth) {
+			depth, pool, ok = *q.CurrentQueueSize, q.Pool, true
+		}
+	}
+	return depth, pool, ok
+}
+
+// webLogReading is what the IIS request logs say in one reading: the site with the most 503 answers and the site whose slowest twentieth
+// took longest. counted is false when no site counted anything; whole is false when a site's log was not read in full or has no
+// durations, so quiet cannot be said from it.
+type webLogReading struct {
+	refused, requests float64
+	refusedSite       string
+	p95               float64
+	slowSite          string
+	timed, counted    bool
+	whole             bool
+}
+
+func webLog(x blackbox.Sample) webLogReading {
+	r := webLogReading{whole: true}
+	if x.IISLog == nil {
+		return r
+	}
+	r.whole = !x.IISLog.ReadCapped && x.IISLog.Omitted == 0
+	for _, site := range x.IISLog.Sites {
+		name := site.SiteName
+		if name == "" {
+			name = site.Name
+		}
+		r.whole = r.whole && len(site.Flags) == 0 && site.Skipped == 0
+		if site.IISLogCounts == nil {
+			continue
+		}
+		r.counted = true
+		r.requests += float64(site.Requests)
+		if n := float64(site.Status503); n > r.refused || r.refusedSite == "" {
+			r.refused, r.refusedSite = n, name
+		}
+		if t := site.IISLogTimes; t != nil && t.Timed >= webTimedFloor {
+			if v := float64(t.P95Ms); !r.timed || v > r.p95 {
+				r.p95, r.slowSite, r.timed = v, name, true
+			}
+		}
+	}
+	return r
+}
+
+// webRequests names a build-up of web requests from what IIS itself counted: requests waiting in a pool's queue (the http group),
+// and 503 answers and slow answers in the request logs (the iisLog group). Either group names it; it is ruled out only when both
+// were read through the incident window and both were quiet.
+func (c *ctx) webRequests() Suspect {
+	s := Suspect{ID: "webRequests", Title: "Web requests queued up, were refused or were answered slowly", Collections: []string{"http", "iisLog"}}
+	depth := func(x blackbox.Sample) (float64, bool) {
+		v, _, ok := webQueue(x)
+		return v, ok
+	}
+	slow := func(x blackbox.Sample) (float64, bool) {
+		r := webLog(x)
+		return r.p95, r.timed
+	}
+	queueMark, slowMark := c.mark(webQueueDepth, webRise, depth), c.mark(webSlowP95Ms, webRise, slow)
+	var queueTimes, logTimes []time.Time
+	var queued, slowed, refusedAt []Evidence
+	queueLoud, slowLoud, logWhole := 0, 0, true
+	refused, refRefused, deepest, deepPool := 0.0, 0.0, -1.0, ""
+	for _, x := range c.in.Samples {
+		t := x.T.UTC()
+		if v, pool, ok := webQueue(x); ok {
+			queueTimes = append(queueTimes, t)
+			if c.inIncident(t) && v >= webQueueQuiet {
+				queueLoud++
+			}
+			if c.inIncident(t) && v >= queueMark {
+				if v > deepest {
+					deepest, deepPool = v, pool
+				}
+				queued = append(queued, Evidence{T: t, Collection: "http", Key: pool, HostKey: true, Say: fmt.Sprintf("%.0f requests were waiting in the pool's queue.", v), Weight: v})
+			}
+		}
+		r := webLog(x)
+		if !r.counted {
+			logWhole = logWhole && (r.whole || !c.inIncident(t))
+			continue
+		}
+		logTimes = append(logTimes, t)
+		if c.in.Reference.Valid() && c.in.Reference.Contains(t) {
+			refRefused += r.refused
+		}
+		if !c.inIncident(t) {
+			continue
+		}
+		logWhole = logWhole && r.whole
+		if r.refused > 0 {
+			refused += r.refused
+			refusedAt = append(refusedAt, Evidence{T: t, Collection: "iisLog", Key: r.refusedSite, HostKey: true,
+				Say: fmt.Sprintf("%.0f of %.0f requests since the reading before were answered 503 (service unavailable).", r.refused, r.requests), Weight: r.refused})
+		}
+		if r.timed && r.p95 >= webQuietP95Ms {
+			slowLoud++
+		}
+		if r.timed && r.p95 >= slowMark {
+			slowed = append(slowed, Evidence{T: t, Collection: "iisLog", Key: r.slowSite, HostKey: true,
+				Say: fmt.Sprintf("The slowest twentieth of the site's requests took up to %.1f s or longer.", r.p95/1000), Weight: r.p95 / 1000})
+		}
+	}
+	// One raised reading is a blip; a figure names the suspect when it repeats. The 503 answers are counted over the whole window.
+	// The three figures have different units, so the highest reading of each is pinned: the cut list shows the peak of every one.
+	add := func(list []Evidence) {
+		top := 0
+		for i := range list {
+			if list[i].Weight > list[top].Weight {
+				top = i
+			}
+		}
+		if len(list) > 0 {
+			list[top].Pin = true
+		}
+		s.Evidence = append(s.Evidence, list...)
+	}
+	if len(queued) >= repeatReadings {
+		add(queued)
+	}
+	refusedMark := webRefused
+	if c.in.Reference.Valid() && inWindow(logTimes, c.in.Reference) > 0 {
+		scale := c.in.Incident.End.Sub(c.in.Incident.Start).Minutes() / c.in.Reference.End.Sub(c.in.Reference.Start).Minutes()
+		refusedMark = math.Max(webRefused, webRise*refRefused*scale)
+	}
+	if refused >= refusedMark {
+		add(refusedAt)
+	}
+	if len(slowed) >= repeatReadings {
+		add(slowed)
+	}
+	if len(queued) >= repeatReadings {
+		s.Key, s.HostKey = deepPool, true
+	} else if len(s.Evidence) > 0 {
+		s.Key, s.HostKey = s.Evidence[0].Key, true
+	}
+	queueRead, logRead := covered(queueTimes, c.in.Incident, holeGroup), covered(logTimes, c.in.Incident, holeGroup)
+	queueSeen, logSeen := inWindow(queueTimes, c.in.Incident), inWindow(logTimes, c.in.Incident)
+	unread, reason := "The request queues and the IIS request logs were both read through the window; a figure was raised without reaching its mark.", ReasonInconclusive
+	switch {
+	case queueSeen == 0 && logSeen == 0:
+		unread, reason = "Neither the request queues nor the IIS request logs were recorded in the incident window: IIS may be absent, or the readings are switched off. Blackbox coverage says which.", ReasonNotRecorded
+	case queueSeen == 0:
+		unread, reason = "The request queues were not recorded in the incident window, so a build-up cannot be told from the request logs alone. Blackbox coverage says why.", ReasonNotRecorded
+	case logSeen == 0:
+		unread, reason = "The request queues stayed short, but the IIS request logs were not recorded in the incident window, so refused or slow requests cannot be told. Blackbox coverage says why.", ReasonNotRecorded
+	case !queueRead || !logRead:
+		unread, reason = "The request queues or the IIS request logs were not read through the whole window.", ReasonPartial
+	case !logWhole:
+		unread, reason = "The IIS request logs were not read in full (a backlog, unreadable lines or no time-taken column), so slow or refused requests cannot be ruled out.", ReasonPartial
+	}
+	return decide(s, queueRead && logRead && logWhole && queueLoud == 0 && slowLoud == 0 && refused < webRefused,
+		"IIS itself counted requests waiting in a queue, answered 503 or answered slowly in the incident window. The key is the pool with the deepest queue, or else the site.",
+		"The request queues and the IIS request logs were read through the whole incident window: no queue built up, few requests were refused and answers stayed quick.",
+		unread, reason)
 }

@@ -64,7 +64,7 @@ func TestBL1009Fold(t *testing.T) {
 		map[string]any{"pool": "", "instance": "I", "target": "T", "name": "N", "value": float64(2)},
 		map[string]any{"target": "T", "name": "N", "value": float64(3)},
 		map[string]any{"name": "N", "value": float64(4)},
-	}})
+	}}, false)
 	wantKeys = []string{"group.I.value", "group.N.value", "group.P.value", "group.T.value"}
 	if keys := slices.Sorted(maps.Keys(named)); !slices.Equal(keys, wantKeys) {
 		t.Fatalf("named keys = %v, want %v", keys, wantKeys)
@@ -98,8 +98,10 @@ func TestBL1009FoldPercentiles(t *testing.T) {
 	}
 	wantKeys := []string{
 		"iisLog.W3SVC1.behindBytes", "iisLog.W3SVC1.maxMs", "iisLog.W3SVC1.over1s", "iisLog.W3SVC1.over30s",
-		"iisLog.W3SVC1.over5s", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.p99Ms", "iisLog.W3SVC1.requests",
-		"iisLog.W3SVC1.skipped", "iisLog.W3SVC1.status4xx", "iisLog.W3SVC1.status5xx", "iisLog.coverSec",
+		"iisLog.W3SVC1.over5s", "iisLog.W3SVC1.p50Ms", "iisLog.W3SVC1.p95Ms", "iisLog.W3SVC1.p99Ms", "iisLog.W3SVC1.requests",
+		"iisLog.W3SVC1.skipped", "iisLog.W3SVC1.status2xx", "iisLog.W3SVC1.status3xx", "iisLog.W3SVC1.status4xx",
+		"iisLog.W3SVC1.status500", "iisLog.W3SVC1.status502", "iisLog.W3SVC1.status503", "iisLog.W3SVC1.status504",
+		"iisLog.W3SVC1.status5xx", "iisLog.W3SVC1.timed", "iisLog.coverSec",
 		"redis.numbers.p50", "redis.numbers.p95", "redis.numbers.p99",
 	}
 	if keys := slices.Sorted(maps.Keys(folded)); !slices.Equal(keys, wantKeys) {

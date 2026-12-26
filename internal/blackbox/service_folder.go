@@ -111,7 +111,8 @@ func newFolderProblem(folder string) string {
 // isBlackboxFile says whether name is something the recorder writes.
 func isBlackboxFile(folder, name string) bool {
 	return ValidFileName(name) || name == ManifestName || strings.HasPrefix(name, ManifestName+".") ||
-		name == SnapshotsDir || name == filepath.Base(SQLDataDir(folder)) || isStoreTemp(name)
+		name == SnapshotsDir || name == filepath.Base(SQLDataDir(folder)) || isStoreTemp(name) ||
+		ValidSummaryName(name) || isSummaryTemp(name)
 }
 
 // folderVerdict is the rule for a folder that was inspected. It returns the

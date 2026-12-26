@@ -53,7 +53,7 @@ func want(t *testing.T, r Result, id, verdict, key string) Suspect {
 func TestACollectionThatWasNotRecordedIsNeverRuledOut(t *testing.T) {
 	r := Run(input(nil))
 	want(t, r, "hostCpu", RuledOut, "")
-	for _, id := range []string{"hostMemory", "hostDisk", "network", "appPool", "crashDump", "serverChange", "sqlBlocking", "sqlPlanChange",
+	for _, id := range []string{"hostMemory", "hostDisk", "network", "webRequests", "appPool", "crashDump", "serverChange", "sqlBlocking", "sqlPlanChange",
 		"sqlQueryCost", "sqlDeadlock", "sqlLogin", "sqlErrors", "redis", "mongo"} {
 		want(t, r, id, CannotTell, "")
 	}
@@ -63,7 +63,9 @@ func TestQuietReadingsRuleOut(t *testing.T) {
 	in := input(func(m int, s *blackbox.Sample) {
 		s.MemCommitPct, s.DiskMs = f(40), f(2)
 		s.TCP = &blackbox.TCPGroup{RetransmitsPerSec: f(0)}
-		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3), WorkerFailures: f(0)}}}
+		s.HTTP = &blackbox.HTTPGroup{Pools: []blackbox.AppPoolWAS{{Pool: "api", Recycles: f(3), WorkerFailures: f(0)}},
+			Queues: []blackbox.HTTPQueue{{Pool: "api", CurrentQueueSize: f(0)}}}
+		s.IISLog = quietLog()
 		s.Dumps = &blackbox.DumpsGroup{}
 		s.SQLLog = &blackbox.SQLLogGroup{Errors: []blackbox.SQLLogEvent{{Kind: "error", Number: 8957, Severity: 10, Count: 1, T: s.T}}}
 		s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}

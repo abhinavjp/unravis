@@ -108,6 +108,9 @@ func TestOpToolsBuildTheArgumentListOfTheCommandLine(t *testing.T) {
 		{"blackbox plain", "ops_blackbox", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `"}`, append([]string{"ops", "blackbox"}, win...)},
 		{"blackbox all", "ops_blackbox", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `","groups":["cpu","memory","cpu"],"events":true,"summary":true}`,
 			append(append([]string{"ops", "blackbox"}, win...), "--group", "cpu", "--group", "memory", "--events", "--summary")},
+		{"blackbox resolution", "ops_blackbox", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `","summary":true,"resolution":" Auto "}`, append(append([]string{"ops", "blackbox"}, win...), "--summary", "--resolution", "auto")},
+		{"blackbox resolution minutes", "ops_blackbox", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `","summary":true,"resolution":"15"}`, append(append([]string{"ops", "blackbox"}, win...), "--summary", "--resolution", "15")},
+		{"blackbox resolution raw", "ops_blackbox", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `","resolution":"raw"}`, append([]string{"ops", "blackbox"}, win...)},
 		{"blackbox offset time", "ops_blackbox", `{"from":"2026-12-06T13:00:00+04:00","to":"2026-12-06T14:00:00+04:00"}`, append([]string{"ops", "blackbox"}, win...)},
 		{"coverage", "ops_coverage", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `"}`, append([]string{"ops", "coverage"}, win...)},
 		{"audit", "ops_audit", `{"from":"` + opTestFrom + `","to":"` + opTestTo + `","source":"iis-w3c","kind":"request"}`, append(append([]string{"ops", "audit"}, win...), "--source", "iis-w3c", "--kind", "request")},
@@ -539,5 +542,20 @@ func TestOpRunnerTimeoutIsNamed(t *testing.T) {
 	opCallTimeout = time.Minute
 	if _, _, err = runOpReader(ctx, self, []string{"-test.run=TestOpHelperProcess", "sleep", "ops-helper"}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancel = %v", err)
+	}
+}
+
+// A resolution that is not accepted is refused before the reader starts.
+func TestBL1009OpsMCPResolution(t *testing.T) {
+	f := newOpFake(t)
+	f.out = opOK("ops.x", `{"k":1}`, "")
+	win := `{"from":"` + opTestFrom + `","to":"` + opTestTo + `",`
+	for _, args := range []string{`"summary":true,"resolution":"0"}`, `"summary":true,"resolution":"61"}`, `"summary":true,"resolution":"--out"}`, `"resolution":"minute"}`, `"events":true,"resolution":"5"}`} {
+		if _, err := opCall(f.bridge(), "ops_blackbox", win+args); err == nil || !strings.Contains(err.Error(), "resolution") {
+			t.Errorf("%s: err = %v", args, err)
+		}
+	}
+	if f.count() != 0 {
+		t.Errorf("the reader was started %d times", f.count())
 	}
 }

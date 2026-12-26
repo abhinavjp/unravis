@@ -35,7 +35,7 @@ operation blackbox.record.get | What the Blackbox on this PC records now for one
 operation blackbox.record.plan | Plans a change to what the Blackbox on this PC records for one area, and says what it would do.
 operation blackbox.series | Downsampled host measurements of one Blackbox for any window (past 24 hours, coveredFrom and next say which...
 operation blackbox.status | Status and recorder facts of every saved Blackbox, or of one when id or host is given (one check of that Bl...
-operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect wh...
+operation blackbox.suspects | Lines up the recording of one Blackbox by time and key for one incident window and says for each of 16 susp...
 operation call.trace | Live query.
 operation capabilities | Print what an AI tool can use: the MCP tools, the command line commands and the code mode functions, each w...
 operation cases.close | Close an open case (apply false is a dry run).
@@ -118,7 +118,7 @@ native blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 native blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
-native blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
+native blackbox.events | 4759d99f8588139c192349426e591c13ed0466c4bb52ab792071393e94f4645d
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
@@ -128,9 +128,9 @@ native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 native blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-native blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
+native blackbox.series | c24c85db03e1c039486de0df7cf0450cce91d79f2f581d596c834d095ccc45c9
 native blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
-native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
+native blackbox.suspects | e6765a8237a197a874a03f5dd1a9e2a6ff6d070620b93d4e6645006f27a7ddcd
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
 native cases.create | 3731b2887faebcad17468bf20e71ed6df93b5d9c5635a9c69ba6a22d43363649
@@ -155,7 +155,7 @@ native logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241
 native logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 native logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
 native ops.audit | 99ef734656272927decdea19f0a8ebb529491e8554610162f5e0df4f77d06e11
-native ops.blackbox | 6953b9b2c7dedf832a0da9e18f58a3dbdd53dfba24ea0874ce81549e3ac4fd4c
+native ops.blackbox | 5c8e91514689d8fa568951133efe49e655c6e4963739a012888b8c8c1b026799
 native ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657deee78c928
 native ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d8fa13b1
 native ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
@@ -169,7 +169,7 @@ native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
-native ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
+native ops.suspects | 069d53307bff8eb16d9a411bd97c45f8375f7f478f00bae5cf1386f6b5820f11
 native ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 native schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 native servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -195,19 +195,19 @@ native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 schema app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 schema app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
-schema audit.activity | 83ae69edf2542397b4677cc96090efe91ccfaf7d0ee6c2e671d988244fadf252
+schema audit.activity | 79fbe7bd1f228ad9e099e063cd844a326cd52f849b2e774cfbad54931ec0177a
 schema audit.breakdown | d924d3eb0f00aa643bd0dbf371102105b6017ea8aad4d54a4a6c221007425848
-schema audit.compare | eb4dbf552210a0c7c5803707dbe031c81178d9247da9983fb45c987ebf2b22ee
-schema audit.daily | 2e468a473bc7e80810f696d346453eb4dab2e3cd811340ee141f441c87e47c1d
-schema audit.endpointdaily | 3b0106db379bcd486fd4cbef22977bda3adc7cc7df116faf9126d61c39e1e011
+schema audit.compare | 7e95726c9a5793edeee135eacc26f4b44ee5d2fb2ada815539f0827ea632f885
+schema audit.daily | a31f4896d39d6f9424ee7481878bf81e087c47398a91e171276607255fb452e7
+schema audit.endpointdaily | ac26f2b900fb8660eccd7703fee5bb255a0e09f0ba826f13af54a187d47547f1
 schema audit.groups | 4362c2b0eb99ec228133aadc5ee1eba9d14f61109cc0d62cef1f145f5777f38d
 schema audit.guide | 55efa9942d65a17fa93231bb641fdd7c570a6aec682015ded604305c17a9ba52
-schema audit.hourgrid | 27b9bd5117766361dc589715c8da9aab7704b469eff73be5d46b0882dbb198b5
+schema audit.hourgrid | f1528522ecbd716b09ca78d78729154fc5f2f506478c5f9e574c0fd42eee3798
 schema audit.operations | ed52a48c72751263662b36cc8d093ccb5e6a7fb655f919bea3a6322e36197562
-schema audit.patterns | 8338ba9c9c114155bdcbaabe34b913f36fd00e4737f4ca05eacee880bbd86a88
+schema audit.patterns | fb032b8c9fd5e25656eaa44c803efe9a2e9c385db80963127479e7c61d27d607
 schema audit.requests | 5843b1ea5efce7921b8fc08473c8c6682d7fe1872402441c218c6269ad0205f6
 schema audit.slowest | 2c8967f226fecb9e2c92da1145ba2789cb7a7f65471e975be259e0c3ac8bedb0
-schema audit.stallminutes | daaa35ffdbd3d1e3f334a3c6f2c3d6f1548a9e7e4ce12f377c3f03c8eb43f641
+schema audit.stallminutes | b8de1669ec39fa139b63682e3973b9998e5cd50ac54ee6bcd5eaaf35e4a67fb3
 schema audit.timeline | f8ddad30f983e059d370d609e5918cdbcc42d2856b7e507a8c5183203d2bfdef
 schema audit.timelines.compare | 950dd07592525adc28faea3029b3d65b5d237e2a43f010d0d9a0b6c9b9ad2fb7
 schema blackbox.captures | e0c4cd35ff010adb268e7192e6c799730c53c698148692368c580025dba0a194
@@ -217,7 +217,7 @@ schema blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
 schema blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
-schema blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
+schema blackbox.events | 4759d99f8588139c192349426e591c13ed0466c4bb52ab792071393e94f4645d
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
@@ -227,9 +227,9 @@ schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e3531
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
-schema blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
+schema blackbox.series | c24c85db03e1c039486de0df7cf0450cce91d79f2f581d596c834d095ccc45c9
 schema blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
-schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
+schema blackbox.suspects | e6765a8237a197a874a03f5dd1a9e2a6ff6d070620b93d4e6645006f27a7ddcd
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 schema cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
@@ -263,7 +263,7 @@ schema logs.list | 04572cff66e6ab00a2416846e0a78bb76e72aee685a0fd4cdb045744d1241
 schema logs.search | 6fad35ea208c3532dd3ed9ee4a6053bcd476bd83504afaf0543e8c9502bf3774
 schema logs.tail | 2c39f742dcacc24fe345f77fff448fb0b3b9e7bb4a6e16c6d15f09032725a212
 schema ops.audit | 99ef734656272927decdea19f0a8ebb529491e8554610162f5e0df4f77d06e11
-schema ops.blackbox | 6953b9b2c7dedf832a0da9e18f58a3dbdd53dfba24ea0874ce81549e3ac4fd4c
+schema ops.blackbox | 5c8e91514689d8fa568951133efe49e655c6e4963739a012888b8c8c1b026799
 schema ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657deee78c928
 schema ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d8fa13b1
 schema ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
@@ -277,7 +277,7 @@ schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
-schema ops.suspects | 7bb93ee7490cb5f857196373ebcdf29b045066b6e265a72411d8926bf8f48912
+schema ops.suspects | 069d53307bff8eb16d9a411bd97c45f8375f7f478f00bae5cf1386f6b5820f11
 schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e536c6b0
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
@@ -302,10 +302,10 @@ schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c
 schema update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
 schema update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
-mcp audit_get_activity | 810dc44b5f1f7f7055cc298f9660d6fd7476a920c906011eb686b5127cabae81
+mcp audit_get_activity | eaaae33ce5f5fef408960bcfaa82930017fac83299571ddb137f8d77c56033fb
 mcp audit_get_guide | 540436cc1dc47abe082e8648943a42a10de714713a6b529cb2e0482413eac124
 mcp audit_list_sources | f7a35478474f751b229197efb64076c5b2b94a2441b54c564cf2945277edb122
-mcp audit_compare | 141b24a057e10d072dd94888f382978bbdc7165337842b9429a61a45754e63a3
+mcp audit_compare | e92ec586e70dda2140b998e2c90939fdc691244d89fa24fc6ac1601e7c0db06b
 mcp audit_get_groups | 79564738e1a06dfbaaa1cddc0e954cb90c4402ca9294db9f3dcc8de68b3cd575
 mcp audit_get_timeline | 9070e5f7ce87012215e1575317f98b5f2e79dfa1578609bc05de98d1d64e8cf9
 mcp audit_compare_timelines | 91887d7ea058f6994c5346402f35dbd98beb87f1ebe9f60f81192264fcf40a72

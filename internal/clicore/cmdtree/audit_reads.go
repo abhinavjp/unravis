@@ -86,7 +86,7 @@ var readSpecs = []readSpec{
 		table: breakdownTable},
 	{op: "audit.activity", use: "activity --source ID --start T --end T", example: "  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --limit 50\n  unravis audit activity --source demo-west --source demo-east --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json\n  unravis audit activity --source demo-west --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --operation Payroll.Run",
 		short: "Activity of the sources around a time, across their APIs and jobs (a live read, at most 24 hours)",
-		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
+		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"cursor", "cursor", "the nextCursor of the last page", kString, false},
 			{"limit", "limit", "rows on the page, 1 to 100", kInt, false},
 			{"operation", "operation", "only calls to one API, written Controller.Action (not for a host that hides small counts)", kString, false},
@@ -107,7 +107,7 @@ var readSpecs = []readSpec{
 			"Example:\n" +
 			"  unravis audit patterns --source demo-east --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --stall-ms 30000\n" +
 			"  unravis audit patterns --source demo-east --start 2026-12-01T06:00:00Z --end 2026-12-02T06:00:00Z --step-start 2026-10-01T00:00:00Z --step-end 2026-12-01T00:00:00Z --time-zone Europe/London -o json",
-		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339), at most 7 days before --end", kTime, true},
+		flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)", kStrings, true}, {"start", "start", "start of the window (RFC 3339), at most 7 days before --end", kTime, true},
 			{"end", "end", "end of the window (RFC 3339)", kTime, true}, {"stall-ms", "stallMs", "a request at or above this many milliseconds is a stall (0 or unset: 45000)", kFloat, false},
 			{"episode-gap-seconds", "episodeGapSeconds", "stalls closer than this are one episode (0 or unset: 600)", kInt, false},
 			{"idle-gaps", "idleGaps", "also read the quiet-gap bands (reads every request: not on a live source)", kBool, false},
