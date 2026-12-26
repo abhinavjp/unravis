@@ -224,6 +224,9 @@ func TestBBCK7OtherAreasMatchRecorderSettings(t *testing.T) {
 		}
 	}
 	wantRec = append(wantRec, "counters")
+	for row := range autoRows {
+		wantRec = append(wantRec, row)
+	}
 	sort.Strings(wantRec)
 	if got := idsOf(rec, func(i Item) bool { return i.Kind != KindAlways }); !slices.Equal(got, wantRec) {
 		t.Errorf("Recorder rows in the catalog %v differ from the recorder's switches and collectors %v", got, wantRec)

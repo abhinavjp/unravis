@@ -1,7 +1,8 @@
 /**
  * Which "Pick items one by one" disclosure and which SQL check groups the person opened (BL-1089, prototype `ui.capList`).
  * Kept per picker and for the whole visit, like the other folds, so a save, a discard or a repaint does not close them.
- * Keys: the area ("sql"), or "sql.<n>" for the n-th check group.
+ * Keys: the area ("sql"), or "sql.<n>" for the n-th check group. No entry means the person has not touched it, so the screen's own
+ * default applies (Custom opens the list); an entry, true or false, is the person's last choice and wins over that default.
  */
 export const capList = $state<Record<string, boolean>>({});
 
@@ -17,7 +18,7 @@ export function listFold(el: HTMLDetailsElement, args: { key: string; initial: b
   if (args.initial && !el.open) { skip = true; el.open = true; }
   const onToggle = () => {
     if (skip) { skip = false; if (el.open) return; }
-    if (!!capList[args.key] !== el.open) capList[args.key] = el.open;
+    if (capList[args.key] !== el.open) capList[args.key] = el.open;
   };
   el.addEventListener('toggle', onToggle);
   return {

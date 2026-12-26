@@ -67,8 +67,12 @@ type Item struct {
 	// RecorderIDs are the recorder ids one tick stands for, when it is more than its own id.
 	RecorderIDs []string `json:"recorderIds,omitempty"`
 	// Collector is the recorder collector a Recorder row switches (for example "web.iislog"). Only Recorder rows carry one; an absent
-	// collector entry in the saved settings is on. Every door reads the row-to-collector map from here, never from its own list.
+	// collector entry in the saved settings is on, unless DefaultOff. Every door reads the row-to-collector map from here, never from its own list.
 	Collector string `json:"collector,omitempty"`
+	// DefaultOff marks a collector row the recorder leaves off until the saved settings name it on.
+	DefaultOff bool `json:"defaultOff,omitempty"`
+	// AutoTrigger is the automatic-snapshot trigger a Recorder row switches in "autoSnapshot" (one of blackbox.AutoTriggers).
+	AutoTrigger string `json:"autoTrigger,omitempty"`
 }
 
 // StartingPoint is a named set of ticks (Standard, Everything, Deep, Recommended, Light).

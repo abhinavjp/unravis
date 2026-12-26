@@ -35,6 +35,12 @@ import (
 // CapAutoSnapshot is the capability of a recorder that reads "autoSnapshot" from blackbox.json.
 const CapAutoSnapshot = "auto.snapshot"
 
+// SupportsAutoSnapshot says whether a recorder that reported these capabilities reads "autoSnapshot". The default-off collectors
+// web.iisroutes and host.tcpports came with it.
+func SupportsAutoSnapshot(capabilities []string) bool {
+	return slices.Contains(capabilities, CapAutoSnapshot)
+}
+
 // Trigger words, a closed set.
 const (
 	AutoCrashDump      = "crash-dump"
