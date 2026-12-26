@@ -241,6 +241,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               2h, up to 7d), the settings, the newest server facts and a list of
               every file with its SHA-256, in <folder>\snapshots\. A second copy
               of the list, with the zip's own SHA-256, is written beside it.
+              The end of the SQL Server, Redis and MongoDB logs is in it as
+              times, fixed words and numbers only: a line of any other kind is
+              counted, and no log text is copied. The recorder can also make a
+              small one by itself (config set autoSnapshot...); status lists those.
               Options: --since 2h --out <name>`,
 	"snapshot": `  snapshot    Copy the recordings into <folder>\snapshots\<name>-<date>-<time>.`,
 	"run":      `  run         Record in this window instead of as a service (Ctrl+C to stop).`,

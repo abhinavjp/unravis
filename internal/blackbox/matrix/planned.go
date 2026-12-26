@@ -19,8 +19,6 @@ var plannedCollections = []PlannedInfo{
 	{Row: 92, Title: "Windows Defender performance", Source: "Machine"},
 	{Row: 93, Title: "Network bytes per program (ETW)", Source: "Network"},
 	{Row: 94, Title: "Per-minute summaries", Source: "Recorder"},
-	{Row: 107, Title: "Scrubbed log tails in the bundle", Source: "Files and logs"},
-	{Row: 108, Title: "Automatic snapshots on a trigger", Source: "Files and logs"},
 }
 
 func realPlanned() []PlannedInfo { return plannedCollections }

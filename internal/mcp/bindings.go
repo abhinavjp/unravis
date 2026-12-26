@@ -174,7 +174,7 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 	case "connections_check_access":
 		return map[string]any{"checks": array(of(sqlaccess.Check{}))}
 	case "blackbox_doctor":
-		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
+		return map[string]any{"checks": array(of(BlackboxDoctorCheck{})), "plan": array(of(blackbox.PlanItem{})), "collections": array(of(blackbox.DoctorCollection{})), "autoSnapshots": of(blackbox.DoctorAutoSnapshots{}), "only": array(stringSchema()), "sqlPort": of(BlackboxDoctorSQLPort{})}
 	case "blackbox_get_series":
 		return map[string]any{"lines": array(of(BlackboxLine{})), "groups": array(of(BlackboxCover{})), "processes": array(of(BlackboxProcess{})),
 			"processStarts": array(of(BlackboxProcessStart{})), "targetStates": array(of(BlackboxTargetState{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{}), "sql": of(BlackboxSeriesSQL{}), "checks": array(of(blackbox.SQLCheckDoor{}))}

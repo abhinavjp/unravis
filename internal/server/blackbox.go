@@ -378,6 +378,8 @@ type bbItem struct {
 	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
 	// tools follow the same rule as the window (BL-1083).
 	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
+	// AutoSnapshots is the bundles the recorder made by itself, rebuilt from closed words (BL-697).
+	AutoSnapshots *blackbox.AutoSnapshotStatus `json:"autoSnapshots,omitempty"`
 }
 
 // localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
@@ -685,6 +687,7 @@ func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
 	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
 	if l.Reading != nil && l.Reading.Status != nil {
 		it.Disks = l.Reading.Status.Disks
+		it.AutoSnapshots = blackbox.CleanAutoSnapshots(l.Reading.Status.AutoSnapshots)
 	}
 	return it
 }

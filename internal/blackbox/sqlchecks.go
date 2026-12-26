@@ -28,7 +28,7 @@ const CapSQLTextPurge = "sql.textPurge"
 // RecorderCapabilities is what this build can do beyond the base recorder. It is carried in /status as "capabilities", so a caller
 // can tell a recorder that reads the new settings from an older one that would refuse them.
 func RecorderCapabilities() []string {
-	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives, CapProcessScope}
+	return []string{CapSQLPerItemChecks, CapSQLSignInFacts, CapSQLTextAnyBase, CapSQLTextPurge, CapDiskDrives, CapProcessScope, CapAutoSnapshot}
 }
 
 // KnownCapabilityWords returns the reported capability words that this build knows, in the order they were reported. A word this build

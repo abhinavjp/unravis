@@ -51,6 +51,7 @@ const (
 	OpSQLQueryStore = "sql-query-store" // BL-1172: switch the Query Store reader on or off
 	OpKeepDays      = "keep-days"       // D8: how many days of history housekeeping keeps (keepDays)
 	OpKeepMaxGB     = "keep-maxgb"      // D8: the size cap of the history in GB (maxGB)
+	OpAutoSnapshot  = "auto-snapshot"   // BL-697: switch one trigger of the automatic snapshots on or off
 	OpProcessScope  = "process-scope"   // BL-1018: record the busiest processes (top10, default) or every process (all)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
@@ -120,6 +121,9 @@ type ChangeOp struct {
 	QueryText  string // OpSQLQueryText: on or off
 	QueryStore string // OpSQLQueryStore: on or off
 
+	Trigger string // OpAutoSnapshot: one of AutoTriggers, with On
+	Minutes int    // OpAutoSnapshot, sql-blocking: how long; 0 leaves it as it is
+
 	KeepDays int     // OpKeepDays: 1-365 (0 is refused, never "leave as is")
 	MaxGB    float64 // OpKeepMaxGB: 0.1-10000
 	Scope    string  // OpProcessScope: top5, top10, top20, top50, top100, all (or legacy "top")
@@ -183,6 +187,15 @@ func (op ChangeOp) Describe() string {
 		return "sql.queryText " + op.QueryText
 	case OpSQLQueryStore:
 		return "sql.queryStore " + op.QueryStore
+	case OpAutoSnapshot:
+		word := "off"
+		if op.On != nil && *op.On {
+			word = "on"
+			if op.Minutes > 0 {
+				word += " after " + strconv.Itoa(op.Minutes) + " minutes"
+			}
+		}
+		return "autoSnapshot " + op.Trigger + " " + word
 	case OpKeepDays:
 		return "keep.days " + strconv.Itoa(op.KeepDays)
 	case OpKeepMaxGB:
@@ -339,6 +352,23 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 			slices.Sort(extras)
 		}
 		out.setSQLExtras(extras)
+	case OpAutoSnapshot:
+		var set AutoSnapshotSettings
+		if out.AutoSnapshot != nil {
+			set = *out.AutoSnapshot
+		}
+		flag := set.flag(op.Trigger)
+		if flag == nil || op.On == nil {
+			return cfg, refused("Say which trigger (" + strings.Join(AutoTriggers(), ", ") + ") and on or off.")
+		}
+		*flag = *op.On
+		if op.Trigger == AutoSQLBlocking && (op.Minutes != 0 || !*op.On) {
+			set.SQLBlockingMinutes = op.Minutes // off forgets the minutes
+		}
+		out.AutoSnapshot = &set
+		if set == (AutoSnapshotSettings{}) {
+			out.AutoSnapshot = nil
+		}
 	case OpKeepDays:
 		out.KeepDays = op.KeepDays // 0 or out of range: Validate refuses it
 	case OpKeepMaxGB:
@@ -1064,6 +1094,7 @@ func tunables(cur, from Config) (Config, error) {
 	}
 	out.Collectors, out.Counters = src.Collectors, src.Counters
 	out.KeepDays, out.MaxGB = src.KeepDays, src.MaxGB // D8: keep.days and keep.maxGB roll back too
+	out.AutoSnapshot = src.AutoSnapshot
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	if src.SQL != nil {
 		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)

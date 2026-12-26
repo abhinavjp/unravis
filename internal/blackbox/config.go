@@ -322,6 +322,9 @@ type Config struct {
 	// Services lists the Windows services the owner added to the services recorder's default list (BL-1008). Absent or
 	// empty means the default list only; an empty block is not written. An older recorder refuses the key.
 	Services *ServicesSettings `json:"services,omitempty"`
+	// AutoSnapshot says on which triggers the recorder makes a small bundle by itself (autosnapshot.go). Absent means never. An
+	// older recorder refuses the key (CapAutoSnapshot says whether this one reads it).
+	AutoSnapshot *AutoSnapshotSettings `json:"autoSnapshot,omitempty"`
 }
 
 // ServicesSettings is the "services" block of blackbox.json.
@@ -564,6 +567,11 @@ func (c Config) Validate() error {
 			return err
 		}
 	}
+	if c.AutoSnapshot != nil {
+		if err := c.AutoSnapshot.validate(); err != nil {
+			return err
+		}
+	}
 	if err := c.Probe.validateTrust(); err != nil {
 		return err
 	}
@@ -660,6 +668,9 @@ func (c Config) Marshal() ([]byte, error) {
 	}
 	if c.Services != nil && len(c.Services.Watch) == 0 {
 		c.Services = nil
+	}
+	if c.AutoSnapshot != nil && *c.AutoSnapshot == (AutoSnapshotSettings{}) {
+		c.AutoSnapshot = nil
 	}
 	out, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {

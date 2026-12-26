@@ -236,30 +236,82 @@ func (g *dbLogGroup) read(out *DBLogGroup, t *logTail) error {
 	return nil
 }
 
-// countRedisLine counts one line of "pid:role DD Mon YYYY HH:MM:SS.mmm <mark> message"; the mark # is a warning.
-func countRedisLine(out *DBLogGroup, line []byte) {
-	out.Lines++
+// Kinds of a server log line, a closed set. The counters above and the log tail of a bundle (bundle_logs.go) use the same
+// recognisers, so both agree on what a line is.
+const (
+	logKindSaveFailed = "save-failed"
+	logKindOutOfMem   = "out-of-memory"
+	logKindSlowDisk   = "slow-disk"
+	logKindRestart    = "restart"
+	logKindSlowOp     = "slow-operation"
+	logKindElection   = "election"
+)
+
+// redisLogLine is what is kept of one Redis log line: whether it carries the warning mark and its fixed kind ("" when it is
+// none of them). mark is the index of the mark among the fields of the line, 0 when the line has none.
+func redisLogLine(f [][]byte, line []byte) (warning bool, kind string, mark int) {
 	// The mark follows the time, which Linux builds put after a year and Windows builds do not.
-	f := bytes.Fields(line)
 	for i := 1; i+1 < len(f) && i < 6; i++ {
 		if bytes.Count(f[i], []byte(":")) == 2 {
-			if string(f[i+1]) == "#" {
-				out.Warnings++
-			}
+			warning, mark = string(f[i+1]) == "#", i+1
 			break
 		}
 	}
 	has := func(s string) bool { return bytes.Contains(line, []byte(s)) }
 	switch {
 	case has("Background saving error"), has("MISCONF"), has("Can't save in background"), has("Error saving"), has("Error writing to the AOF file"):
-		out.SaveFailed++
+		kind = logKindSaveFailed
 	case has("Out Of Memory"), has("OOM command not allowed"):
-		out.OutOfMem++
+		kind = logKindOutOfMem
 	case has("Asynchronous AOF fsync is taking too long"):
-		out.SlowDisk++
+		kind = logKindSlowDisk
 	case has("Server started"), has("Server initialized"):
+		kind = logKindRestart
+	}
+	return warning, kind, mark
+}
+
+// countRedisLine counts one line of "pid:role DD Mon YYYY HH:MM:SS.mmm <mark> message"; the mark # is a warning.
+func countRedisLine(out *DBLogGroup, line []byte) {
+	out.Lines++
+	warning, kind, _ := redisLogLine(bytes.Fields(line), line)
+	if warning {
+		out.Warnings++
+	}
+	switch kind {
+	case logKindSaveFailed:
+		out.SaveFailed++
+	case logKindOutOfMem:
+		out.OutOfMem++
+	case logKindSlowDisk:
+		out.SlowDisk++
+	case logKindRestart:
 		out.Restarts++
 	}
+}
+
+// mongoLine is the part of one JSON log line of MongoDB 4.4 and later that is read: severity s, component c, message msg, and
+// for the bundle the log message number and the time. attr, which holds the data, is never decoded.
+type mongoLine struct {
+	S   string `json:"s"`
+	C   string `json:"c"`
+	Msg string `json:"msg"`
+	ID  uint32 `json:"id"`
+	T   struct {
+		Date time.Time `json:"$date"`
+	} `json:"t"`
+}
+
+func (l mongoLine) kind() string {
+	switch {
+	case l.Msg == "Slow query":
+		return logKindSlowOp
+	case l.C == "ELECTION" && strings.HasPrefix(l.Msg, "Starting an election"):
+		return logKindElection
+	case l.Msg == "Waiting for connections":
+		return logKindRestart
+	}
+	return ""
 }
 
 // countMongoLine counts one line of the JSON log of MongoDB 4.4 and later: severity s, component c, message msg.
@@ -281,12 +333,12 @@ func countMongoLine(out *DBLogGroup, line []byte) {
 	case "W":
 		out.Warnings++
 	}
-	switch {
-	case l.Msg == "Slow query":
+	switch (mongoLine{C: l.C, Msg: l.Msg}).kind() {
+	case logKindSlowOp:
 		out.SlowOps++
-	case l.C == "ELECTION" && strings.HasPrefix(l.Msg, "Starting an election"):
+	case logKindElection:
 		out.Elections++
-	case l.Msg == "Waiting for connections":
+	case logKindRestart:
 		out.Restarts++
 	}
 }
