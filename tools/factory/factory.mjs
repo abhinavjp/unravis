@@ -10,6 +10,7 @@ import * as state from './lib/state.mjs';
 import { addEntry, readLedger, reportLedger } from './lib/ledger.mjs';
 import { listTasks, logFile, readIndex, resolveLogDir, sanitizeTaskName, tailFile } from './tasklog/lib/tasklog.mjs';
 import { readReservations, refuseReserved, release, reserve, reservedIds } from './lib/reservations.mjs';
+import { answered, heldElsewhere, onGitHub, readElsewhere } from './lib/elsewhere.mjs';
 import { canClaim, checkedOutElsewhere, claim, claimedByOthers, claimsDir, currentBranch, describe, heldIds, readClaims, releaseClaims, tickedIds, withClaims } from './lib/claims.mjs';
 
 // Standalone scripts that own their arguments: `factory queue`, `factory sync`, `factory auto-start`, `factory sweep`.
@@ -104,6 +105,31 @@ function requirePriority(root, ids, branch, reason, movedFrom = null) {
   return reason.trim();
 }
 
+// Owner order, 26 Dec 2026: look across every session, developer and handler before work is taken (BL-1397). A new claim on an item that
+// another pull request builds or built needs a reason, and so does one made while GitHub cannot be read. Returns the reason to keep.
+function requireNobodyElse(root, ids, branch, reason, movedFrom = null) {
+  if (!ids.length || !claimsDir(root) || !onGitHub(root)) return undefined;
+  const mine = new Set(readClaims(root, { ids }).filter((c) => c.state !== 'done' && (c.branch === branch || (movedFrom && c.branch === movedFrom))).map((c) => c.id));
+  const fresh = ids.filter((id) => !mine.has(id));
+  if (!fresh.length) return undefined;
+  const why = reason?.trim();
+  const seen = readElsewhere(root);
+  if (!seen) {
+    requireAllowed(why, `GitHub could not be read, so nobody knows whether ${fresh.join(', ')} is already being built elsewhere. Try again, or say why it cannot wait: --reason "..."`);
+    console.error(`note: ${fresh.join(', ')} taken without looking at GitHub: ${why}`);
+    return why;
+  }
+  const found = fresh.map((id) => [id, heldElsewhere(seen, id, branch)]);
+  for (const [id, { notes }] of found) for (const n of notes) console.error(`note: ${id}: ${n}`);
+  const held = found.filter(([, f]) => f.holders.length);
+  if (!held.length) return undefined;
+  const text = held.map(([id, { holders }]) => `${id}: ${holders.map((h) => h.text).join('; ')}`).join('\n');
+  requireAllowed(held.every(([, { holders }]) => answered(holders, why)),
+    `Already taken or built elsewhere:\n${text}\nRead it first and continue it there. If something is left to build, say what, and name the pull request: --reason "${held[0][1].holders[0].number} left ... open"`);
+  console.error(`note: taken anyway (${why}):\n${text}`);
+  return why;
+}
+
 const commands = {
   init: [[1], { title: 'value' }, ([item], values, root) => state.init(root, item, values.title)],
   start: [[1], { title: 'value', pr: 'value', branch: 'value', thread: 'value', bl: 'value', stage: 'value', executor: 'value', reason: 'value' },
@@ -111,7 +137,8 @@ const commands = {
       const links = state.parseLinks(values);
       refuseReserved(root, links?.backlog ?? [], values.executor);
       const priorityReason = requirePriority(root, links.backlog ?? [], links.branch ?? currentBranch(root), values.reason);
-      return claimed(root, item, { ...links, priorityReason }, null, () => state.init(root, item, values.title, { links, stage: values.stage }));
+      const other = requireNobodyElse(root, links.backlog ?? [], links.branch ?? currentBranch(root), values.reason);
+      return claimed(root, item, { ...links, priorityReason: priorityReason ?? other }, null, () => state.init(root, item, values.title, { links, stage: values.stage }));
     }],
   link: [[1], { pr: 'value', branch: 'value', thread: 'value', bl: 'value', executor: 'value', reason: 'value' },
     ([item], values, root) => {
@@ -119,7 +146,8 @@ const commands = {
       refuseReserved(root, links?.backlog ?? [], values.executor);
       const old = linksOf(root, item);
       const priorityReason = requirePriority(root, links?.backlog ?? [], links?.branch ?? old?.branch ?? currentBranch(root), values.reason, old ? old.branch ?? currentBranch(root) : null);
-      return claimed(root, item, { ...links, priorityReason }, old, () => state.link(root, item, links));
+      const other = requireNobodyElse(root, links?.backlog ?? [], links?.branch ?? old?.branch ?? currentBranch(root), values.reason, old ? old.branch ?? currentBranch(root) : null);
+      return claimed(root, item, { ...links, priorityReason: priorityReason ?? other }, old, () => state.link(root, item, links));
     }],
   gate: [[3], { evidence: 'repeat', rev: 'value', note: 'value', manual: 'flag' }, (args, values, root) => state.gate(root, ...args, values)],
   advance: [[1], {}, ([item], _, root) => state.advance(root, item)],
@@ -241,7 +269,8 @@ function claimCommand(command, args) {
     const branch = links.branch ?? currentBranch(root);
     requireValid(canClaim(branch), `claim add needs --branch (${branch || 'no branch'} belongs to nobody)`);
     const priorityReason = requirePriority(root, links.backlog, branch, values.reason);
-    claim(root, links.backlog, { branch, thread: links.thread, pr: links.pr, priorityReason });
+    const other = requireNobodyElse(root, links.backlog, branch, values.reason);
+    claim(root, links.backlog, { branch, thread: links.thread, pr: links.pr, priorityReason: priorityReason ?? other });
   } else if (command === 'release') releaseClaims(root, state.parseLinks({ bl: values.bl }).backlog ?? [], values.reason);
   else requireValid(command === 'list', 'Usage: factory claim list [--json] | add --bl BL-1,BL-2 [--branch B] [--thread T] [--pr N] [--reason "why it cannot wait"] | release --bl BL-1 --reason "why"');
   const claims = readClaims(root);
