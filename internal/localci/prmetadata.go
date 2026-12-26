@@ -12,39 +12,40 @@ import (
 
 // PRMetadataHost optionally supplies mutable PR text without changing checkout or trust data.
 type PRMetadataHost interface {
-	PRMetadata(context.Context, string, int) (string, []PRLabel, error)
+	PRMetadata(context.Context, string, int) (title, body string, labels []PRLabel, err error)
 }
 
-func (h *GHHost) PRMetadata(ctx context.Context, repo string, number int) (string, []PRLabel, error) {
-	b, err := h.gh(ctx, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "body,labels")
+func (h *GHHost) PRMetadata(ctx context.Context, repo string, number int) (string, string, []PRLabel, error) {
+	b, err := h.gh(ctx, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json", "title,body,labels")
 	if err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
 	var v struct {
+		Title  string
 		Body   string
 		Labels []PRLabel
 	}
 	if err := json.Unmarshal(b, &v); err != nil {
-		return "", nil, err
+		return "", "", nil, err
 	}
-	return v.Body, v.Labels, nil
+	return v.Title, v.Body, v.Labels, nil
 }
 
-func refreshPRMetadata(ctx context.Context, host Host, repo string, number int, body string, labels []PRLabel, logf func(string, ...any)) (string, []PRLabel) {
+func refreshPRMetadata(ctx context.Context, host Host, repo string, number int, title, body string, labels []PRLabel, logf func(string, ...any)) (string, string, []PRLabel) {
 	var err error
 	if h, ok := host.(PRMetadataHost); ok {
 		c, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		freshBody, freshLabels, fetchErr := h.PRMetadata(c, repo, number)
+		freshTitle, freshBody, freshLabels, fetchErr := h.PRMetadata(c, repo, number)
 		if fetchErr == nil {
-			return freshBody, freshLabels
+			return freshTitle, freshBody, freshLabels
 		}
 		err = fetchErr
 	} else {
 		err = fmt.Errorf("host does not support PR metadata")
 	}
-	logf("cannot refresh pull request body and labels; using queued copy: %v", err)
-	return body, labels
+	logf("cannot refresh pull request title, body and labels; using queued copy: %v", err)
+	return title, body, labels
 }
 
 // logTailBytes is how much of the end of a step log is read to find its last line. A line is at most

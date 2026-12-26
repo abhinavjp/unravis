@@ -12,6 +12,7 @@ type PRLabel struct {
 
 // PullRequest is what the checkout and trust code need to know about a pull request, whatever hosts it.
 type PullRequest struct {
+	Title         string
 	Body          string
 	Labels        []PRLabel
 	Number        int
