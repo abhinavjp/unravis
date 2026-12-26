@@ -1289,6 +1289,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
+	b.WriteString(autoSnapshotShowText(cfg))
 	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {
 		state := "on"

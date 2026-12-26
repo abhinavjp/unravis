@@ -146,6 +146,7 @@ type Recorder struct {
 	vols          volumeCache // tick goroutine only (its rows have their own lock)
 	sel           diskSel     // what Config.DiskDrives selects; fixed at start
 	shares        *shareWatch // nil without shares to read
+	auto          *autoSnap   // nil unless a trigger of Config.AutoSnapshot is on
 	resumedFlag   bool        // next sample follows a disk-low pause
 	forceHK       bool
 	lastSkipMsg   string
@@ -191,6 +192,7 @@ func NewRecorder(o RecorderOptions) *Recorder {
 		r.shares = newShareWatch(o.Shares, r.sel.shares, o.Now)
 	}
 	if o.Store != nil {
+		r.auto = newAutoSnap(o.Config, o.Disk, o.Diag)
 		// A restart while the drive is still full stays paused until the first
 		// housekeeping pass (which runs before the first sample) reads the free
 		// space. Without this the stored pause would never be cleared by a
@@ -300,6 +302,7 @@ func (r *Recorder) stop(reason string) error {
 		// Ends the catalogue walk at its next batch or folder boundary; it never waits for it.
 		r.walk.close()
 	}
+	r.auto.close()
 	if r.o.Diag != nil {
 		r.diagBeat(r.now().UTC())
 		r.o.Diag.Line("stop", "reason", reason)
@@ -332,8 +335,9 @@ func (r *Recorder) Tick(now time.Time) {
 		rd.HK = time.Since(hkStart)
 	}
 	r.mu.Lock()
-	paused := r.paused
+	paused, free, freeKnown := r.paused, r.freePct, r.freeKnown
 	r.mu.Unlock()
+	r.auto.tick(now, free, freeKnown)
 	if paused {
 		r.diagRound(now, rd, roundStart, true)
 		return
@@ -487,6 +491,7 @@ func (r *Recorder) Tick(now time.Time) {
 	appendStart := time.Now()
 	err = r.o.Store.Append(s, hint)
 	appendDur = time.Since(appendStart)
+	r.auto.sample(now, &s) // only looks and remembers; a bundle is made on a goroutine of its own
 	if err != nil {
 		r.mu.Lock()
 		r.writeOK = false

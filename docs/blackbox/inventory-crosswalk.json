@@ -624,15 +624,13 @@
     },
     "107": {
       "name": "Scrubbed log tails in the bundle",
-      "matrix": [
-        "planned:107"
-      ]
+      "matrix": [],
+      "excluded": "a part of the support bundle command: it reads the end of logs that group:sqlLog, group:redisLog and group:mongoLog already count, and records nothing itself"
     },
     "108": {
       "name": "Automatic snapshots on a trigger",
-      "matrix": [
-        "planned:108"
-      ]
+      "matrix": [],
+      "excluded": "the recorder packs existing recordings into a bundle on a trigger, it records nothing new; the list is in the status of every door"
     },
     "109": {
       "name": "SQL blocking chain (bb:blocking)",

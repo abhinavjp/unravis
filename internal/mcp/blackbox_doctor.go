@@ -95,7 +95,9 @@ type BlackboxDoctorResult struct {
 	SQLPort       *BlackboxDoctorSQLPort `json:"sqlPort,omitempty"`
 	// Collections is one entry per recorded collection: its state, why, and the lines to copy to recover it. Text only.
 	Collections []blackbox.DoctorCollection `json:"collections,omitempty"`
-	Text        string                      `json:"text"`
+	// AutoSnapshots says whether the automatic snapshots that are switched on can and do work (BL-697); believed for its reason only.
+	AutoSnapshots *blackbox.DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
+	Text          string                        `json:"text"`
 }
 
 // bbDoctorIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor.
@@ -110,6 +112,8 @@ type bbDoctorIn struct {
 	Checks    []BlackboxDoctorCheck `json:"checks"`
 	// Collections is believed for (group, reason) only; blackbox.RebuildCollection writes every text.
 	Collections []blackbox.DoctorCollection `json:"collections"`
+	// AutoSnapshots says whether the automatic snapshots that are switched on can and do work (BL-697); believed for its reason only.
+	AutoSnapshots *blackbox.DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
 }
 
 // bbSQLPortIn is the raw JSON decoded from GET /api/blackbox/this-pc/doctor/sql-port.
@@ -230,6 +234,7 @@ func bbDocFormatText(res BlackboxDoctorResult) string {
 		}
 	}
 	lines = append(lines, blackbox.CollectionLines(res.Collections)...)
+	lines = append(lines, blackbox.AutoDoctorLines(res.AutoSnapshots)...)
 	if len(res.Plan) > 0 {
 		titles := make([]string, len(res.Plan))
 		for i, p := range res.Plan {
@@ -441,6 +446,7 @@ func (b *Bridge) blackboxDoctor(ctx context.Context, raw json.RawMessage) (any, 
 	}
 	// A re-check of named checks carries no collections, whatever the app sent.
 	if len(only) == 0 {
+		res.AutoSnapshots = blackbox.RebuildAutoDoctor(in.AutoSnapshots)
 		for _, c := range capSlice(in.Collections, blackbox.MaxDoctorCollections) {
 			if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {
 				res.Collections = append(res.Collections, col)

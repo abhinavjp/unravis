@@ -1066,6 +1066,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 		}
 		switch {
 		case e.IsDir() && name == SnapshotsDir:
+			n += removeAutoSnapshots(path) // the bundles the recorder made by itself; a person's own bundles stay
 			sub, serr := os.ReadDir(path)
 			if serr != nil {
 				continue
