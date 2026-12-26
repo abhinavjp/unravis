@@ -913,7 +913,9 @@ function Invoke-SlotAct {
         if (Test-Path -LiteralPath $preflightPath -PathType Leaf) {
             $pfRun = Invoke-RcScript $wt $preflightPath @('-Ref', $g, '-Repo', $script:Cfg.Repo)
             Save-LastOutput 'preflight' $pfRun
-            if ($pfRun.Code -ne 0) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
+            # Only the What's new notes missing: Promote-Develop.ps1 below refuses that itself, and it is recorded as a skip.
+            $noNotesOnly = $pfRun.Code -eq $script:PromoteNoNotesExit -and -not $Ctx.ReleaseOnly
+            if ($pfRun.Code -ne 0 -and -not $noNotesOnly) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
         }
         if (-not $Ctx.ReleaseOnly) {
             $dev = Get-RefSha 'origin/develop'

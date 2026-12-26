@@ -842,6 +842,19 @@ try {
     Assert-That 'preflight: two failures exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
     Assert-That 'preflight: both failures appear in ONE table' ($tableOut -match 'Drift gate\s*\|\s*FAIL' -and $tableOut -match 'Release scope\s*\|\s*FAIL' -and $tableOut -match 'Passphrase logging\s*\|\s*OK') $tableOut
 
+    # 2b. Only the What's new notes are missing -> exit 6 (Promote-Develop and the rc slot read it as "nothing to release"); anything else -> 1
+    $noNotes = $okMap.Clone()
+    $noNotes["What's new"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "There are no What's new notes for the release this promotion leads to (the newest entry is none)."; Action = 'write notes' } }
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
+    Assert-That 'preflight: only the notes missing exits 6' ($LASTEXITCODE -eq 6) "exit=$LASTEXITCODE"
+    $noNotes['Drift gate'] = $twoFail['Drift gate']
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
+    Assert-That 'preflight: notes missing plus another failure exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $waitingMap = $okMap.Clone()
+    $waitingMap["What's new"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "1 What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json)."; Action = 'prepare' } }
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $waitingMap -Json | Out-String)
+    Assert-That 'preflight: waiting note files exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+
     # 3. Throwing check -> becomes FAIL, not a crash, exit 1
     $throwMap = $okMap.Clone()
     $throwMap['Markers in sources'] = { throw 'boom in marker scan' }
@@ -856,6 +869,7 @@ try {
     Assert-That 'preflight: bad ref exits 2' ($LASTEXITCODE -eq 2) "exit=$LASTEXITCODE"
 
     # 5. Wiring checks
+    Assert-That 'preflight: Promote-Develop carries exit 6 to its own notes check and never promotes past it' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1')) -match '(?s)\$LASTEXITCODE -eq 6\) \{ \$preflightNoNotes = \$true \}.*\$notesVerdict\.State -eq ''missing''.*if \(\$preflightNoNotes\) \{ Stop-Here')
     foreach ($caller in 'Promote-Develop.ps1', 'Invoke-RcSlot.ps1', 'Release.ps1') {
         $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
         Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
