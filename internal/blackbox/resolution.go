@@ -34,8 +34,8 @@ type Resolution struct {
 }
 
 // ParseResolution reads a resolution argument: "raw", "auto", "minute" (1), or a whole number of minutes from 1 to 60.
-// Absent ("") is raw: every reading stays the default. Letter case and spaces around the word do not matter. Anything else
-// ("0", "61", "5m", "1.5") is refused with ErrResolution.
+// Absent ("") is raw: every reading stays the default. Letter case and spaces around the word do not matter (the Salt
+// module is stricter: it takes the exact word). Anything else ("0", "61", "5m", "1.5") is refused with ErrResolution.
 func ParseResolution(s string) (Resolution, error) {
 	switch v := strings.ToLower(strings.TrimSpace(s)); v {
 	case "", ResolutionRaw:

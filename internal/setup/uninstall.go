@@ -215,6 +215,7 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 				p.leftf("File %s (could not be removed)", f)
 			}
 		}
+		blackbox.RemoveProgramCopies(p.Layout.BlackboxDir)
 		removeIfEmpty(p.Layout.BlackboxDir)
 	}
 	if haveCfg && !del {

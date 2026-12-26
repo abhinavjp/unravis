@@ -987,6 +987,15 @@ try {
     $st = Invoke-SimRun
     Check ($script:S.Frozen.Count -eq 0) 'starvation: automatic rc switched off during the wait freezes nothing'
 
+    # A fetch that fails once is tried again; other git commands are not.
+    . $script:RcSlotPath
+    $script:Tries = 0
+    function Wait-RcSeconds { param([int]$Seconds) }
+    function Invoke-RcNative { param([string]$Exe, [string[]]$CmdArgs, [string]$Dir = '') $script:Tries++; if ($script:Tries -eq 1) { return (Bad) }; return (Ok) }
+    Check ((Invoke-RcGit 'x' @('fetch', 'origin')).Code -eq 0 -and $script:Tries -eq 2) 'a fetch that fails once is tried again'
+    $script:Tries = 0
+    Check ((Invoke-RcGit 'x' @('rev-parse', 'HEAD')).Code -ne 0 -and $script:Tries -eq 1) 'another git command is not tried again'
+
     $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
     Check ($src -match [regex]::Escape('if ($MyInvocation.InvocationName -ne ''.'')')) 'Invoke-RcSlot.ps1 has the dot-source guard'
     Check ($src -notmatch "'PUT'|'POST'|Write-RemoteLock|--method|-X'") 'Invoke-RcSlot.ps1 has no write call to GitHub (the lock branch is only read)'

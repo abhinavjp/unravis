@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/figures"
 )
 
 // Minute resolution of the series route (BL-1009). Asked with "resolution": "minute" or a number of minutes 1 to 60, or with
@@ -109,6 +110,9 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
 	if rd.Status != nil {
 		ans.KeepDays = rd.Status.KeepDays
+	}
+	if body.Rank {
+		ans.Ranked = b.bbRank(r.Context(), src, rd.Manifest, id, body, win)
 	}
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
 }
@@ -366,7 +370,7 @@ func bbMinuteLabel(k string, poolNames map[string]string) string {
 	if w := blackbox.SQLLineLabel(k); w != "" {
 		return w
 	}
-	if l, ok := bbSeriesFieldLabel(k); ok {
+	if l, ok := figures.FieldLabel(k); ok {
 		return l
 	}
 	return k

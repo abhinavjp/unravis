@@ -60,6 +60,22 @@ Blocks: the tool text and the contract wording ([REQ-010], [REQ-011]).
 Your answer: A: ranked lists appear only when the caller sets the rank switch. Status: answered (2026-12-23, owner message cmsg_01DwkXosespyiK2P96Piv7XHVR4Cu1v4sHBBMNM1NSnRDp, decision page ws3 round 4, after an independent re-research the owner asked for).
 If you do not answer: A is built. Changing later costs a new build and a new contract section.
 
+## D-5 Should a percentage be judged by its step alone?
+
+Kind: Choice.
+
+The rule says that a figure changed when it is at least twice its normal level, or at most half of it, and has also moved by at least the step for its unit (10 points for a percentage). A percentage cannot pass 100. So memory in use that is normally 60% can never be "twice as high", even when it goes to 99%, and one that is normally 15% can never fall enough to count. An independent review found this on 2026-12-26. Today such a figure is in neither list; the answer counts it and says that it could not be judged by this rule.
+
+| Option | What the agent sees |
+|---|---|
+| A. Judge a percentage that cannot pass 100 by its step alone (recommended) | A rise from 60% to 99% is listed, and so is a fall from 15% to 2%. A percentage that often swings by 10 points can appear in the lists more often. |
+| B. Keep the rule | Such a figure is never listed. The answer says how many there were and names up to 20 figures it could not judge. |
+
+Recommendation: A. A full processor or full memory is often the first thing to look for, and a step of 10 points already keeps small swings out. The step can be tuned on real data with the others (P-08).
+Blocks: how a percentage is measured ([REQ-005]) and the saved example answers. Nothing else waits for it.
+Your answer: none yet. Status: open (asked 2026-12-26).
+If you do not answer: B stays, which is what is built. Changing later costs a new build and new saved example answers.
+
 ## I will proceed on these unless you object
 
 These were decided in the spec because each is an obvious default. Reply "object" with the item if you want to discuss one.
