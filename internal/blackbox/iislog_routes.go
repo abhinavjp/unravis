@@ -252,6 +252,33 @@ var iisRouteFlags = map[string]bool{IISLogFlagReset: true, IISLogFlagRollover: t
 
 var iisRouteMethods = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true, "OTHER": true, "ANY": true}
 
+// WithShownRoutes returns the group as a reader that repeats raw samples may show it: every recorded route is held to the recorder's
+// rules (iislog.ShownRoute, with no named templates), and an unknown method is OTHER. The group given is not changed.
+func (g *IISLogGroup) WithShownRoutes() *IISLogGroup {
+	if g == nil {
+		return nil
+	}
+	out := *g
+	out.Sites = append([]IISLogSite(nil), g.Sites...)
+	for i := range out.Sites {
+		r := out.Sites[i].Routes
+		if r == nil {
+			continue
+		}
+		cp := *r
+		cp.List = append([]IISLogRoute(nil), r.List...)
+		for j := range cp.List {
+			row := &cp.List[j]
+			row.Route = iislog.ShownRoute(row.Route, nil)
+			if !iisRouteMethods[row.Method] {
+				row.Method = "OTHER"
+			}
+		}
+		out.Sites[i].Routes = &cp
+	}
+	return &out
+}
+
 func (k *IISRouteRanker) add(id iisRouteID, f *IISLogRouteFigures) {
 	switch {
 	case id.route == "":

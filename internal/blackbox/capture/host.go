@@ -109,14 +109,25 @@ func cancelMeaning(ran bool, code uint32) leftover {
 	return leftUnknown
 }
 
-// clearRuns removes the folders of runs that did not end properly, and cancels their recording first. A run folder is the sign that a
-// Defender capture of ours was cut off: without one nothing is cancelled, because another person may be recording Defender too.
+// recordingFile is the file in a run folder that says our own recording began there.
+const recordingFile = "recording"
+
+// markRecording writes that file. It has no content.
+func markRecording(runDir string) {
+	_ = os.WriteFile(filepath.Join(runDir, recordingFile), nil, 0o600)
+}
+
+// clearRuns removes the folders of runs that did not end properly, and cancels their recording first. A marked run folder is the sign
+// that a recording of ours was cut off: without one nothing is cancelled, because another person may be recording Defender too.
 func clearRuns(base string, cancel func(base string) leftover) leftover {
 	runs, _ := filepath.Glob(filepath.Join(base, runPrefix+"*"))
-	if len(runs) == 0 {
-		return leftNothing
+	out := leftNothing
+	for _, r := range runs {
+		if _, err := os.Lstat(filepath.Join(r, recordingFile)); err == nil {
+			out = cancel(base)
+			break
+		}
 	}
-	out := cancel(base)
 	for _, r := range runs {
 		_ = os.RemoveAll(r)
 	}

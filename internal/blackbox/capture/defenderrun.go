@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"sync/atomic"
 	"time"
 )
 
@@ -24,7 +25,7 @@ type defenderSteps struct {
 }
 
 // record runs one Defender recording: one at a time, in a folder only administrators can open, and with the recorder cancelled after
-// any end but the script's own.
+// any end but the script's own. Before our recording began nothing is cancelled: a recording that runs then is another person's.
 func (s defenderSteps) record(stop context.Context, seconds int, started func()) ([]byte, error) {
 	if err := ValidSeconds(seconds); err != nil {
 		return nil, &ReasonError{Word: "seconds", Err: err}
@@ -50,7 +51,12 @@ func (s defenderSteps) record(stop context.Context, seconds int, started func())
 	}
 	ctx, cancel := context.WithTimeout(stop, limit)
 	defer cancel()
-	out := &scriptOutput{limit: maxDefenderOutput + 1, started: started}
+	var begun atomic.Bool
+	out := &scriptOutput{limit: maxDefenderOutput + 1, started: func() {
+		begun.Store(true)
+		markRecording(dir)
+		started()
+	}}
 	runErr := s.script(ctx, dir, seconds, out)
 	raw := out.bytes()
 	if _, ok := lastObject(raw); ok && ctx.Err() == nil {
@@ -58,10 +64,14 @@ func (s defenderSteps) record(stop context.Context, seconds int, started func())
 		_ = os.RemoveAll(dir)
 		return raw, nil
 	}
-	left := s.cancel(base)
+	left := leftNothing
+	if begun.Load() {
+		left = s.cancel(base)
+	}
 	_ = os.RemoveAll(dir)
 	if left == leftUnknown {
-		_ = os.Mkdir(dir, 0o700) // an empty run folder tells the next capture and the watchdog to cancel again
+		_ = os.Mkdir(dir, 0o700) // a marked run folder tells the next capture and the watchdog to cancel again
+		markRecording(dir)
 	}
 	fail := &ReasonError{Word: "no-answer", Err: runErr, MayRemain: left == leftUnknown}
 	switch {

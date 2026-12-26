@@ -25,7 +25,8 @@ var routeExtensions = map[string]uint8{
 // one rule: a segment is text only when all of it is made of these words. So a word may be added only when it is not a plausible given
 // name, surname, nickname, company word, place or month, alone or joined to another listed word: TestBL800RouteWordsHoldNoNames checks
 // the list, and every way to join its words, against testdata/names.txt and fails on any overlap. When in doubt, leave the word out:
-// an administrator can name the route instead.
+// an administrator can name the route instead. Two listed words can still make a company's name (office and team, people and hr): no
+// list can rule that out, which is why the first segment, where a client's own name stands, shows only routeRoots.
 var routeWords = wordSet(routeWordList)
 
 // routeRoots are the only first segments shown. Anything else there is {app}: the first segment is often the name of a client's
@@ -33,6 +34,9 @@ var routeWords = wordSet(routeWordList)
 var routeRoots = wordSet(`api apis rest rpc soap graphql odata signalr hub hubs swagger health healthcheck auth oauth account login logout
 signin signout scripts content static assets images css js fonts bundles dist lib app admin portal webhooks service services reports
 docs public internal default index`)
+
+// routeVersioned are the segments that a version such as v2 may follow. Anywhere else v12 can be a value.
+var routeVersioned = wordSet(`api apis rest rpc soap graphql odata service services`)
 
 // routeVerbs are the only words shown at a closed place: one directly after a collection noun, or one that has taken a value.
 var routeVerbs = wordSet(`search export import list lookup filter query find create add update delete remove save bulk batch
@@ -80,7 +84,7 @@ calculate calculation calculations calculator recalculate accrual accruals entit
 absence absences sickness attendance timesheet timesheets shift shifts roster rosters schedule schedules
 scheduler scheduling calendar calendars date dates period periods month months year years daily weekly monthly yearly annual
 invoice invoices invoicing billing order orders product products item items category categories basket checkout quote quotes contract
-contracts subscription subscriptions transaction transactions journal journals budget budgets finance financial
+contracts subscription subscriptions transaction transactions journal journals finance financial
 report reports reporting dashboard dashboards widget widgets chart charts statistics stats metric metrics analytics analysis summary summaries
 detail details overview history histories log logs logging event events activity activities notification notifications alert alerts message
 messages messaging email emails sms reminder reminders inbox outbox template templates comment comments
@@ -101,7 +105,7 @@ objects model models type types enum enums code codes value values name names nu
 labels attribute attributes property properties parameter parameters metadata schema schemas definition definitions mapping mappings
 address addresses postcode phone telephone iban survey surveys question questions answer answers feedback rating ratings review reviews
 training course courses skill skills qualification qualifications appraisal appraisals objective objectives performance
-visa visas passport passports sponsorship certificate certificates compliance declaration declarations submission submissions return returns hmrc rti
+passport passports sponsorship certificate certificates compliance declaration declarations submission submissions return returns hmrc rti
 fps eps statutory maternity paternity parental unauthorised unauthorized forbidden handler controller cache caches
 swagger docs documentation spec signature signatures esign consent consents gdpr terms privacy cookie cookies browser mobile device devices ios android
 selfservice hr hrms crm cms autodiscover autocomplete typeahead suggest suggestion suggestions scriptresource webresource

@@ -189,18 +189,25 @@ type Session interface {
 	Run(ctx context.Context, started func(), event func(id uint16, payload []byte), skip func(why string)) (SessionStats, error)
 }
 
-// RunNetwork runs one network capture of the given length and returns its result. stop ends it early (a person pressed Ctrl+C).
-// started (may be nil) is called when recording begins.
+// setupTime is how long the steps before the recording may take on a slow server. They do not eat into the asked time.
+const setupTime = 45 * time.Second
+
+// RunNetwork runs one network capture of the given length, counted from the moment recording begins, and returns its
+// result. stop ends it early (a person pressed Ctrl+C). started (may be nil) is called when recording begins.
 func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now func() time.Time, started func()) SavedCapture {
 	start := now()
 	res := SavedCapture{Schema: 1, Kind: KindNetwork, ID: NewID(KindNetwork, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
-	ctx, cancel := context.WithTimeout(stop, time.Duration(seconds)*time.Second)
+	length := time.Duration(seconds) * time.Second
+	ctx, cancel := context.WithTimeout(stop, length+setupTime) // the end whatever happens; the watchdog waits a little longer
 	defer cancel()
 	agg := NewAggregator(id, now)
-	if started == nil {
-		started = func() {}
+	begin := func() {
+		time.AfterFunc(length, cancel)
+		if started != nil {
+			started()
+		}
 	}
-	stats, err := s.Run(ctx, started, agg.Feed, agg.Skip)
+	stats, err := s.Run(ctx, begin, agg.Feed, agg.Skip)
 	if err != nil {
 		return refused(res, err)
 	}
@@ -221,7 +228,8 @@ func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now f
 	if stats.LostEvents > 0 || stats.LostBuffers > 0 {
 		why = addWhy(why, WhyLostEvents)
 	}
-	if stop.Err() != nil {
+	short := stats.Recorded > 0 && stats.Recorded < length-time.Second
+	if stop.Err() != nil || short || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		why = addWhy(why, WhyStoppedEarly)
 	}
 	res.Network, res.Incomplete = net, why

@@ -179,7 +179,11 @@ func ShownRoute(route string, named []string) string {
 		case seg == routeFile:
 			ok = last
 		case len(seg) <= routeMaxText && seg == strings.ToLower(seg):
-			ok = classify([]byte(seg), i, closed) == segWord
+			parent := ""
+			if i > 0 {
+				parent = segs[i-1]
+			}
+			ok = classify([]byte(seg), i, parent, closed) == segWord
 		}
 		switch {
 		case ok:

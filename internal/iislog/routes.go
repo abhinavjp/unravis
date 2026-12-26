@@ -13,7 +13,7 @@ import (
 //   - A segment is text only when all of it is made of words from one list in this program (routewords.go), which holds no plausible
 //     name. Anything else is {id}, however often it is requested. Unknown product words are hidden too.
 //   - The first segment is text only when it is one of routeRoots or a version; else it is {app}.
-//   - A version (v1 to v99) is text only in the first three segments.
+//   - A version (v1 to v99) is text only as the first segment or directly after one of routeVersioned, such as api.
 //   - A place directly after a collection noun (employees, clients, ...) is closed: it shows only routeVerbs, else {id}.
 //   - A place that has taken one value that is not made of listed words (a number, an encoded value, an email, an unknown word) is closed
 //     in the same way, for as long as the process lives.
@@ -37,7 +37,6 @@ const (
 	routeMinPlace  = 60
 	routeMaxText   = 48  // bytes of one segment written as text
 	routeIdleTakes = 240 // one hour at 15 s: a place idle this long may be forgotten when the table is full
-	routeVersionTo = 2   // the deepest segment (from 0) that may be a version
 
 	routeHidden = "{id}"
 	routeApp    = "{app}"
@@ -200,7 +199,7 @@ func (t *RouteTable) step(n *routeNode, seg []byte, depth int, last, teach bool)
 		if kid := n.kids[string(low)]; kid != nil && !kid.fixed {
 			return kid
 		}
-		switch kind = classify(low, depth, n.closed); {
+		switch kind = classify(low, depth, n.key, n.closed); {
 		case kind == segFile && last:
 			return t.placeholder(n, routeFile, teach)
 		case kind == segWord && teach:
@@ -420,13 +419,14 @@ const (
 	segFile
 )
 
-// classify judges one lower-case segment at a depth. closed says its place shows only routeVerbs.
-func classify(low []byte, depth int, closed bool) segKind {
+// classify judges one lower-case segment at a depth. parent is the text of the segment before it, and closed
+// says its place shows only routeVerbs.
+func classify(low []byte, depth int, parent string, closed bool) segKind {
 	if depth == 0 {
 		closed = false
 	}
 	if len(low) >= 2 && len(low) <= 3 && low[0] == 'v' && digits(low[1:]) {
-		if depth <= routeVersionTo && !closed {
+		if depth == 0 || (routeVersioned[parent] && !closed) {
 			return segWord // an API version
 		}
 		return segData
