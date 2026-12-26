@@ -284,7 +284,9 @@
         "BL-1012"
       ],
       "reservedAt": "2026-12-22",
-      "expiresAt": "2027-01-05"
+      "expiresAt": "2027-01-05",
+      "releasedAt": "2026-12-26",
+      "reason": "Taken over by the collectors thread (claude/project-thread-i6i24r): no work since P-01 on 22 Dec and the answers of 23 Dec; BL-1009, which P-02 waited for, merged in PR 1520 on 26 Dec from that branch"
     },
     {
       "package": "h3-16",
