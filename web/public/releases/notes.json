@@ -26,6 +26,14 @@
         {
           "label": "Blackbox",
           "text": "You can now find which part of a web server is slow or failing, not only which site. The recorder can split its IIS request counts by route. It shows only a short list of technical words and hides everything else, so names, numbers and searches in an address are never kept; you can name your own routes in blackbox.json to see them. It is off until you switch it on, it uses more disk so the history gets shorter, there is no chart yet, and it has not been tried on a real server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now tell whether something was quiet, turned off, not allowed or simply not running when a Blackbox reading is missing. The answer names the setting or the right that is needed."
+        },
+        {
+          "label": "Suspects",
+          "text": "You are no longer told that a cause was ruled out when the Blackbox had not recorded what is needed to check it."
         }
       ],
       "changes": [
@@ -46,7 +54,14 @@
         "isolation: record the independent review of 48ec7054d",
         "isolation: name the reviewer by role in the review record",
         "factory: start project-thread-i6i24r",
-        "Roll rc.109 scope forward: 112 unfinished item(s) to rc.110"
+        "Roll rc.109 scope forward: 112 unfinished item(s) to rc.110",
+        "The coverage answers of the command line and of AI tools give a state, a reason and a row count for every kind of data, also when a service is down.",
+        "A Blackbox that cannot be read, or an id that is not saved, now comes with the next step to take.",
+        "factory: start project-thread-9tz08v",
+        "Lint: the error is the last result; bound a conversion in the synthetic recording",
+        "factory: sync gates for project-thread-9tz08v",
+        "Coverage answer lists all twelve data types; regenerate the Code Mode typings",
+        "Fix the red checks: Windows line ends in the evidence compare, impact map entry for the journey's files, three lint findings"
       ]
     },
     {
