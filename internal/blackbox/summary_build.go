@@ -401,13 +401,13 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 	if f.Bytes > summaryMaxSourceBytes {
 		h.Skipped = SummaryTooLarge
 	} else {
-		file, oerr := os.Open(filepath.Join(s.dir, f.Name)) //nolint:gosec // G304: a recording file of the store's own folder
+		file, oerr := os.Open(filepath.Join(s.dir, f.Name))
 		if oerr != nil {
 			return false, oerr
 		}
 		in := &summaryCountReader{r: io.LimitReader(file, f.Bytes)}
 		r, samples, h.Procs, h.Samples, h.Tail, h.Skipped, err = foldHourBusy(in, f.Hour, seed, o.rest, o.Stop)
-		file.Close()
+		file.Close() //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
 		if err != nil {
 			return false, err
 		}
@@ -458,14 +458,14 @@ func (s *Store) summarySeed(prev FileEntry, o SummaryOptions) (*rollupSeed, erro
 	if h, ok := s.summaryHeaderOf(prev.Name, s.summaryFiles()); ok && h.Src.Name == prev.Name && h.Src.Bytes == prev.Bytes && h.Tail != nil {
 		return h.Tail, nil
 	}
-	file, err := os.Open(filepath.Join(s.dir, prev.Name)) //nolint:gosec // G304: a recording file of the store's own folder
+	file, err := os.Open(filepath.Join(s.dir, prev.Name))
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return nil, nil
 		}
 		return nil, err
 	}
-	defer file.Close()
+	defer file.Close() //nolint:errcheck // a file opened for reading: nothing to lose on close
 	return tailSeed(io.LimitReader(file, prev.Bytes), o.rest, o.Stop)
 }
 

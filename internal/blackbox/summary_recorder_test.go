@@ -42,6 +42,7 @@ func countSummaries(t *testing.T, dir string) int {
 // recorder builds the summary of a finished hour on its own goroutine, not at its start, not while its own cost is over the
 // light budget and not while it is paused for a full drive.
 func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
+	realSummaryRunner(t)
 	if !Default().MinuteSummaries() || !(Config{Summaries: &SummarySettings{}}).MinuteSummaries() || !(Config{Summaries: SummariesOnOff(true)}).MinuteSummaries() {
 		t.Fatal("summaries are not on by default")
 	}
@@ -49,14 +50,14 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 		t.Fatal("\"minute\": false does not switch the summaries off")
 	}
 	offCfg := Default()
-	offCfg.Name, offCfg.Folder, offCfg.LogPaths = "box", t.TempDir(), []string{t.TempDir()}
+	offCfg.Name, offCfg.Folder, offCfg.LogPaths = "box", logTempDir(t), []string{logTempDir(t)}
 	offCfg.Summaries = SummariesOnOff(false)
 	offData, _ := json.Marshal(offCfg)
 	if cfg, err := ParseConfig(offData); err != nil || cfg.MinuteSummaries() {
 		t.Fatalf("the switch-off is not read from blackbox.json: %v", err)
 	}
 	asked := Default()
-	asked.Name, asked.Folder, asked.LogPaths = "box", t.TempDir(), []string{t.TempDir()}
+	asked.Name, asked.Folder, asked.LogPaths = "box", logTempDir(t), []string{logTempDir(t)}
 	asked.Summaries = SummariesOnOff(true)
 	data, _ := json.Marshal(asked)
 	if cfg, err := ParseConfig(data); err != nil || !cfg.MinuteSummaries() {
@@ -141,6 +142,7 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 // TestBL1009SummaryOverTheRecorderURL: the recorder serves a summary under the same key guard as a recording and under its
 // own name only; a recorder that has none (an older one, or summaries off) answers not found and the reader folds raw.
 func TestBL1009SummaryOverTheRecorderURL(t *testing.T) {
+	realSummaryRunner(t)
 	g := newSrvRig(t)
 	for range 60*4 + 12 {
 		g.tick(15 * time.Second)
@@ -159,14 +161,14 @@ func TestBL1009SummaryOverTheRecorderURL(t *testing.T) {
 		t.Fatalf("pass = %+v", res)
 	}
 	name := SummaryNameFor(t0)
-	if resp, _ := g.get(t, "/files/"+name, ""); resp.StatusCode != http.StatusUnauthorized {
+	if resp, _ := g.get(t, "/files/"+name, ""); resp.StatusCode != http.StatusUnauthorized { //nolint:bodyclose // the get helper reads and closes the body
 		t.Fatalf("a summary without the key: %d", resp.StatusCode)
 	}
-	if resp, body := g.get(t, "/files/"+name, g.key); resp.StatusCode != 200 || len(body) == 0 {
+	if resp, body := g.get(t, "/files/"+name, g.key); resp.StatusCode != 200 || len(body) == 0 { //nolint:bodyclose // the get helper reads and closes the body
 		t.Fatalf("a summary with the key: %d", resp.StatusCode)
 	}
 	for _, bad := range []string{"/files/" + name + ".tmp-1", "/files/x" + name, "/files/..%2F" + name, "/files/" + SummaryNameFor(t0.Add(-time.Hour))} {
-		if resp, _ := g.get(t, bad, g.key); resp.StatusCode != http.StatusNotFound {
+		if resp, _ := g.get(t, bad, g.key); resp.StatusCode != http.StatusNotFound { //nolint:bodyclose // the get helper reads and closes the body
 			t.Fatalf("%s: %d", bad, resp.StatusCode)
 		}
 	}
@@ -179,3 +181,5 @@ func TestBL1009SummaryOverTheRecorderURL(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.

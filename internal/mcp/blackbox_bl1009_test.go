@@ -210,3 +210,5 @@ func TestBL1009SeriesMCPResolution(t *testing.T) {
 		}
 	}
 }
+
+// These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.

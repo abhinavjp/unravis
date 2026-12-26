@@ -248,7 +248,7 @@ func TestBL1009SeriesMinuteResolution(t *testing.T) {
 	}
 	bl1009SameLines(t, "no summary", none.Lines, min.Lines)
 	// A damaged summary is not used and the answer says so.
-	if err := os.WriteFile(sums[0], saved[:len(saved)-40], 0o600); err != nil {
+	if err := os.WriteFile(sums[0], saved[:len(saved)-40], 0o600); err != nil { //nolint:gosec // test data in a temp folder made by this test
 		t.Fatal(err)
 	}
 	bad, _ := bl1009Read(t, b, path, with(map[string]any{"points": 180, "resolution": "minute"}))

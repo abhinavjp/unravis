@@ -96,7 +96,7 @@ func (f *rollupFolder) add(sample *Sample) {
 	rollup.addIISLog(minute, sample.IISLog)
 	for _, v := range sample.Volumes {
 		// The drive letter is written by the monitored host: one letter and nothing else, as the series route reads it.
-		if len(v.D) != 1 || !(v.D[0] >= 'A' && v.D[0] <= 'Z' || v.D[0] >= 'a' && v.D[0] <= 'z') {
+		if len(v.D) != 1 || (v.D[0] < 'A' || v.D[0] > 'Z') && (v.D[0] < 'a' || v.D[0] > 'z') {
 			continue
 		}
 		letter := strings.ToUpper(v.D)

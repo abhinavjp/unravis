@@ -98,7 +98,6 @@ func TestBL1009RollupsGoBeforeRaw(t *testing.T) {
 	// 3. The free-space rule: the same drive, short by the same amount of other files.
 	with, without = newSumRig(t, hours), newSumRig(t, hours)
 	with.pass(1000)
-	sumBytes = with.s.SummaryBytes()
 	total := recBytes * 20
 	for _, short := range []int64{recBytes / 20, recBytes / 3} {
 		// other leaves the drive `short` bytes under 10 % free once every summary is gone.
@@ -169,16 +168,16 @@ func TestBL1009BackfillSkipsWhenOverSize(t *testing.T) {
 // the highest CPU reading and the 5 with the most memory, by image name, with numbers only. The list read from stored
 // summaries equals the one folded from the raw readings.
 func TestBL1009BusiestProcesses(t *testing.T) {
-	g := &sumRig{t: t, dir: t.TempDir(), clk: &clock{t: t0}, start: t0}
+	g := &sumRig{t: t, dir: logTempDir(t), clk: &clock{t: t0}, start: t0}
 	g.s = openT(t, g.dir, "store", g.clk)
 	rng := rand.New(rand.NewSource(5)) //nolint:gosec // synthetic
 	for i := range 2 * 240 {           // two hours at 15 s
 		at := t0.Add(time.Duration(i) * 15 * time.Second)
-		s := sumSample(rng, at, "r", uint64(i+1), uint64(i), uint64(i)) //nolint:gosec // test counter
+		s := sumSample(rng, at, "r", uint64(i+1), uint64(i), uint64(i))
 		s.Procs = nil
 		for p := range 20 { // 20 programs; cpu rises with p, memory falls with p
-			s.Procs = append(s.Procs, ProcRow{PID: uint32(100 + p), Name: fmt.Sprintf("svc%02d.exe", p), CPUPct: sumF(float64(p) + rng.Float64()), //nolint:gosec // test id
-				WS: sumU(uint64(40-p) << 20), Private: sumU(uint64(40-p) << 19)}) //nolint:gosec // test size
+			s.Procs = append(s.Procs, ProcRow{PID: uint32(100 + p), Name: fmt.Sprintf("svc%02d.exe", p), CPUPct: sumF(float64(p) + rng.Float64()),
+				WS: sumU(uint64(40-p) << 20), Private: sumU(uint64(40-p) << 19)})
 		}
 		// Two processes of one program count together; in the second hour the pool has a spike.
 		cpu := 1.5

@@ -87,7 +87,7 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		switch {
 		case err == nil:
 			data, rerr := io.ReadAll(io.LimitReader(rc, summaryMaxBytes+1))
-			rc.Close()
+			rc.Close() //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
 			if rerr != nil {
 				l.reason = SummaryUnreadable
 			} else if l.sum, err = decodeSummary(data); err != nil {

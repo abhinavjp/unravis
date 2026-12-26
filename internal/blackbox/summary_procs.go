@@ -146,10 +146,10 @@ func busyTop(all []BusyProcess) []BusyProcess {
 	slices.SortFunc(byMem, func(x, y BusyProcess) int {
 		var xm, ym int64 = -1, -1
 		if x.PeakWorkingSet != nil {
-			xm = int64(min(*x.PeakWorkingSet, 1<<62)) //nolint:gosec // capped below the int64 range
+			xm = int64(min(*x.PeakWorkingSet, 1<<62))
 		}
 		if y.PeakWorkingSet != nil {
-			ym = int64(min(*y.PeakWorkingSet, 1<<62)) //nolint:gosec // capped below the int64 range
+			ym = int64(min(*y.PeakWorkingSet, 1<<62))
 		}
 		if c := cmp.Compare(ym, xm); c != 0 {
 			return c

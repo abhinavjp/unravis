@@ -21,33 +21,33 @@ func TestBL1009Measure(t *testing.T) {
 		t.Skip("set UNRAVIS_BL1009_MEASURE=1 to measure")
 	}
 	const hours = 7 * 24
-	dir := t.TempDir()
+	dir := logTempDir(t)
 	start := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	rng := rand.New(rand.NewSource(1009)) //nolint:gosec // a fixed synthetic workload
 	var netIn, netOut uint64
 	var rawBytes int64
 	seq := uint64(0)
 	for h := range hours {
-		f, err := os.Create(filepath.Join(dir, FileNameFor(start.Add(time.Duration(h)*time.Hour))))
+		f, err := os.Create(filepath.Join(dir, FileNameFor(start.Add(time.Duration(h)*time.Hour)))) //nolint:gosec // test data in a temp folder made by this test
 		if err != nil {
 			t.Fatal(err)
 		}
 		w := bufio.NewWriter(f)
 		for i := range 240 {
 			seq++
-			netIn += uint64(20000 + rng.Intn(60000))
-			netOut += uint64(40000 + rng.Intn(90000))
+			netIn += uint64(20000 + rng.Intn(60000))  //nolint:gosec // test data in a temp folder made by this test
+			netOut += uint64(40000 + rng.Intn(90000)) //nolint:gosec // test data in a temp folder made by this test
 			s := sumSample(rng, start.Add(time.Duration(h)*time.Hour+time.Duration(i)*15*time.Second), "run", seq, netIn, netOut)
 			// A busy server's process rows: most of a real sample's bytes, and never part of a summary.
 			for p := range 15 {
-				s.Procs = append(s.Procs, ProcRow{PID: uint32(1000 + p), Name: "worker" + string(rune('a'+p)), CPUPct: sumF(rng.Float64() * 10), WS: sumU(uint64(rng.Intn(1 << 30))), Private: sumU(uint64(rng.Intn(1 << 30)))})
+				s.Procs = append(s.Procs, ProcRow{PID: uint32(1000 + p), Name: "worker" + string(rune('a'+p)), CPUPct: sumF(rng.Float64() * 10), WS: sumU(uint64(rng.Intn(1 << 30))), Private: sumU(uint64(rng.Intn(1 << 30)))}) //nolint:gosec // test data in a temp folder made by this test
 			}
 			line, _ := json.Marshal(s)
 			n, _ := w.Write(append(line, '\n'))
 			rawBytes += int64(n)
 		}
-		w.Flush()
-		f.Close()
+		w.Flush() //nolint:errcheck,gosec // a measurement file of this test
+		f.Close() //nolint:errcheck,gosec // a measurement file of this test
 	}
 	end := start.Add(hours * time.Hour)
 	clk := &clock{t: end.Add(time.Hour)}
@@ -71,12 +71,23 @@ func TestBL1009Measure(t *testing.T) {
 	t.Logf("build: %d summaries in %s without rests = %.0f ms an hour of recording (with the load limit: about %.1f s an hour, at most a fifth of one core); %.1f MiB allocated an hour",
 		res.Built, build.Round(time.Millisecond), float64(build.Milliseconds())/hours, float64(build.Milliseconds())/hours*(1+summaryRestFactor)/1000, float64(after.TotalAlloc-before.TotalAlloc)/hours/(1<<20))
 	t.Logf("disk: summaries %.2f MiB = %.0f KiB an hour = %.2f%% of the raw bytes", float64(res.Bytes)/(1<<20), float64(res.Bytes)/hours/1024, 100*float64(res.Bytes)/float64(rawBytes))
-	one, _ := os.ReadFile(filepath.Join(dir, SummaryNameFor(start)))
+	one, _ := os.ReadFile(filepath.Join(dir, SummaryNameFor(start))) //nolint:gosec // test data in a temp folder made by this test
 	sum, err := decodeSummary(one)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("one summary: %d figures, %d bytes", len(sum.Rollup), len(one))
+	// The busiest-processes list (decision D-6) is part of each summary: its share of the summary and of the raw hour.
+	var procBytes int64
+	for h := range hours {
+		data, _ := os.ReadFile(filepath.Join(dir, SummaryNameFor(start.Add(time.Duration(h)*time.Hour)))) //nolint:gosec // test data in a temp folder made by this test
+		if hd, err := readSummaryHeader(data); err == nil {
+			enc, _ := json.Marshal(hd.Procs)
+			procBytes += int64(len(enc))
+		}
+	}
+	t.Logf("busiest-processes list: %d programs in the first hour, %.0f bytes an hour = %.2f%% of a summary = %.3f%% of the raw bytes; summaries without it %.2f%% of raw",
+		len(sum.Header.Procs), float64(procBytes)/hours, 100*float64(procBytes)/float64(res.Bytes), 100*float64(procBytes)/float64(rawBytes), 100*float64(res.Bytes-procBytes)/float64(rawBytes))
 
 	src := NewFolderSource(Location{Kind: LocFolder, Path: dir})
 	ctx := context.Background()

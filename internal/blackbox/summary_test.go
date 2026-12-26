@@ -25,11 +25,11 @@ func sumSample(rng *rand.Rand, t time.Time, run string, seq uint64, netIn, netOu
 	}
 	s := Sample{
 		V: FormatVersion, Run: run, Seq: seq, T: t,
-		CPU: j(35, 20), MemAvail: sumU(uint64(6<<30) + uint64(rng.Intn(1<<28))), MemCommit: sumU(uint64(20<<30) + uint64(rng.Intn(1<<28))),
+		CPU: j(35, 20), MemAvail: sumU(uint64(6<<30) + uint64(rng.Intn(1<<28))), MemCommit: sumU(uint64(20<<30) + uint64(rng.Intn(1<<28))), //nolint:gosec // test data in a temp folder made by this test
 		DiskQueue: j(1, 0.8), DiskMs: j(6, 3), DiskFreePct: sumF(41.5), NetIn: sumU(netIn), NetOut: sumU(netOut),
-		SysHandles: sumU(uint64(90000 + rng.Intn(500))), SysProcesses: sumU(uint64(180 + rng.Intn(4))), SysThreads: sumU(uint64(2900 + rng.Intn(40))),
+		SysHandles: sumU(uint64(90000 + rng.Intn(500))), SysProcesses: sumU(uint64(180 + rng.Intn(4))), SysThreads: sumU(uint64(2900 + rng.Intn(40))), //nolint:gosec // test data in a temp folder made by this test
 		Procs:         []ProcRow{{PID: 4012, Name: "sqlservr", CPUPct: j(20, 10), WS: sumU(9 << 30)}, {PID: 7, Name: "w3wp", CPUPct: j(8, 5)}},
-		TCP:           &TCPGroup{RetransmitsPerSec: j(1, 1), States: []TCPStateCount{{State: 5, Count: uint32(200 + rng.Intn(50))}, {State: 11, Count: uint32(rng.Intn(30))}}},
+		TCP:           &TCPGroup{RetransmitsPerSec: j(1, 1), States: []TCPStateCount{{State: 5, Count: uint32(200 + rng.Intn(50))}, {State: 11, Count: uint32(rng.Intn(30))}}}, //nolint:gosec // test data in a temp folder made by this test
 		ASPNET:        &ASPNETGroup{RequestsQueued: sumF(float64(rng.Intn(3))), RequestWaitTimeMs: j(8, 6)},
 		MemPressure:   &MemPressureGroup{HardFaultsPerSec: j(3, 2), PoolPagedBytes: sumU(4 << 20)},
 		Volumes:       []VolumeFree{{D: "C", P: 41.5, F: 50 << 30}, {D: "D", P: 70, F: 300 << 30}},
@@ -48,8 +48,8 @@ func sumSample(rng *rand.Rand, t time.Time, run string, seq uint64, netIn, netOu
 	}
 	if seq%2 == 0 { // the request log is read every other round
 		s.IISLog = &IISLogGroup{CoverSec: 30, Sites: []IISLogSite{{Name: "W3SVC1", SiteName: "Default Web Site",
-			IISLogCounts: &IISLogCounts{Requests: uint64(100 + rng.Intn(80)), Status5xx: uint64(rng.Intn(3))},
-			IISLogTimes:  &IISLogTimes{Timed: 100, P95Ms: uint32(80 + rng.Intn(40)), P99Ms: uint32(200 + rng.Intn(100)), MaxMs: uint32(900 + rng.Intn(2000)), Over1s: uint64(rng.Intn(4))}}}}
+			IISLogCounts: &IISLogCounts{Requests: uint64(100 + rng.Intn(80)), Status5xx: uint64(rng.Intn(3))},                                                                                //nolint:gosec // test data in a temp folder made by this test
+			IISLogTimes:  &IISLogTimes{Timed: 100, P95Ms: uint32(80 + rng.Intn(40)), P99Ms: uint32(200 + rng.Intn(100)), MaxMs: uint32(900 + rng.Intn(2000)), Over1s: uint64(rng.Intn(4))}}}} //nolint:gosec // test data in a temp folder made by this test
 	}
 	return s
 }
@@ -79,8 +79,8 @@ func sumRecording(start time.Time, hours int) []Sample {
 			restart("run-c") // exactly on an hour boundary
 		}
 		seq++
-		netIn += uint64(20000 + rng.Intn(60000))
-		netOut += uint64(40000 + rng.Intn(90000))
+		netIn += uint64(20000 + rng.Intn(60000))  //nolint:gosec // test data in a temp folder made by this test
+		netOut += uint64(40000 + rng.Intn(90000)) //nolint:gosec // test data in a temp folder made by this test
 		out = append(out, sumSample(rng, t, run, seq, netIn, netOut))
 	}
 	return out
@@ -98,7 +98,7 @@ type sumRig struct {
 func newSumRig(t *testing.T, hours int) *sumRig {
 	t.Helper()
 	start := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
-	g := &sumRig{t: t, dir: t.TempDir(), clk: &clock{t: start}, start: start}
+	g := &sumRig{t: t, dir: logTempDir(t), clk: &clock{t: start}, start: start}
 	g.s = openT(t, g.dir, "store", g.clk)
 	for _, smp := range sumRecording(start, hours) {
 		g.clk.t = smp.T
@@ -277,7 +277,7 @@ func TestBL1009StoredSummariesEqualTheRawFold(t *testing.T) {
 		kept := map[string][]byte{}
 		for _, i := range drop {
 			p := filepath.Join(g.dir, names[i])
-			kept[p], _ = os.ReadFile(p)
+			kept[p], _ = os.ReadFile(p) //nolint:gosec // test data in a temp folder made by this test
 			if err := os.Remove(p); err != nil {
 				t.Fatal(err)
 			}
@@ -293,7 +293,7 @@ func TestBL1009StoredSummariesEqualTheRawFold(t *testing.T) {
 			}
 		}
 		for p, b := range kept {
-			if err := os.WriteFile(p, b, 0o644); err != nil {
+			if err := os.WriteFile(p, b, 0o644); err != nil { //nolint:gosec // test data in a temp folder made by this test
 				t.Fatal(err)
 			}
 		}
@@ -329,7 +329,7 @@ func TestBL1009SummaryIsRebuiltWhenMissingDamagedOrOlderThanItsRecording(t *test
 
 	// Damaged: one byte changed, a file cut short, an empty file, a file that is not a summary at all.
 	path := filepath.Join(g.dir, names[1])
-	good, _ := os.ReadFile(path)
+	good, _ := os.ReadFile(path) //nolint:gosec // test data in a temp folder made by this test
 	for name, bad := range map[string][]byte{
 		"a changed byte": bytes.Replace(good, []byte(`"cpu"`), []byte(`"cpv"`), 1),
 		"cut short":      good[:len(good)/2],
@@ -339,14 +339,14 @@ func TestBL1009SummaryIsRebuiltWhenMissingDamagedOrOlderThanItsRecording(t *test
 		if bytes.Equal(bad, good) {
 			t.Fatalf("%s: the damage changed nothing", name)
 		}
-		if err := os.WriteFile(path, bad, 0o644); err != nil {
+		if err := os.WriteFile(path, bad, 0o644); err != nil { //nolint:gosec // test data in a temp folder made by this test
 			t.Fatal(err)
 		}
 		check(name, map[time.Time]string{g.start.Add(time.Hour): SummaryDamaged})
 		if res := g.pass(100); res.Built != 1 || res.Rebuilt != 1 {
 			t.Fatalf("%s: pass = %+v, want the one summary rebuilt", name, res)
 		}
-		if now, _ := os.ReadFile(path); !bytes.Equal(now, good) {
+		if now, _ := os.ReadFile(path); !bytes.Equal(now, good) { //nolint:gosec // test data in a temp folder made by this test
 			t.Fatalf("%s: the rebuilt summary is not the same bytes as the first build", name)
 		}
 		check(name+", rebuilt", map[time.Time]string{})
@@ -382,7 +382,7 @@ func TestBL1009SummaryIsRebuiltWhenMissingDamagedOrOlderThanItsRecording(t *test
 	// A crash between the temporary file and the rename leaves a stray temporary file: no reader takes it for anything, and
 	// the next start removes it.
 	stray := filepath.Join(g.dir, names[0]+".tmp-123")
-	if err := os.WriteFile(stray, good[:100], 0o644); err != nil {
+	if err := os.WriteFile(stray, good[:100], 0o644); err != nil { //nolint:gosec // test data in a temp folder made by this test
 		t.Fatal(err)
 	}
 	check("a stray temporary file", map[time.Time]string{})
@@ -536,7 +536,7 @@ func TestBL1009HousekeepingAndTheSizeLimitKnowTheSummaries(t *testing.T) {
 	}
 	// A summary with no recording (it could not be deleted then: a reader held it) goes at the next pass.
 	orphan := filepath.Join(g.dir, SummaryNameFor(g.start.Add(-48*time.Hour)))
-	if err := os.WriteFile(orphan, []byte("x"), 0o644); err != nil {
+	if err := os.WriteFile(orphan, []byte("x"), 0o644); err != nil { //nolint:gosec // test data in a temp folder made by this test
 		t.Fatal(err)
 	}
 	// Removing the two oldest hours left the summary of the next one as it is: its first rate was worked out while the hour
@@ -602,7 +602,7 @@ func TestBL1009APassIsBounded(t *testing.T) {
 // start names and anything else that is text in a sample but not a figure's name never reach the file; nor does a process id.
 func TestBL1009NoTextReachesASummary(t *testing.T) {
 	const sentinel = "SELECT-secret-7f3a"
-	g := &sumRig{t: t, dir: t.TempDir(), clk: &clock{t: t0}, start: t0}
+	g := &sumRig{t: t, dir: logTempDir(t), clk: &clock{t: t0}, start: t0}
 	g.s = openT(t, g.dir, "store", g.clk)
 	rng := rand.New(rand.NewSource(11)) //nolint:gosec // synthetic
 	for i := range 8 {
@@ -639,3 +639,5 @@ func TestBL1009NoTextReachesASummary(t *testing.T) {
 		t.Fatal("the busiest-processes list does not hold the plain image name, so the test proves nothing about it")
 	}
 }
+
+// These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.

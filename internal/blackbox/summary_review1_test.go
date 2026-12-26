@@ -14,7 +14,7 @@ import (
 // rv1Store is a store holding the given samples (oldest first) as finished hours.
 func rv1Store(t *testing.T, samples []Sample) (*Store, *clock, string) {
 	t.Helper()
-	dir, clk := t.TempDir(), &clock{t: samples[0].T}
+	dir, clk := logTempDir(t), &clock{t: samples[0].T}
 	s := openT(t, dir, "store", clk)
 	for _, smp := range samples {
 		clk.t = smp.T
@@ -57,6 +57,7 @@ func rv1Pools(start time.Time, hours int, pools func(hour int) []string) []Sampl
 // M1: a build that panics is a failed build of that hour (written to the diag line, not built again while the recording
 // is as it was); the other hours are built and the pass, and so the recorder, goes on.
 func TestBL1009ReviewAPanicInOneHoursBuildFailsThatHourOnly(t *testing.T) {
+	realSummaryRunner(t)
 	g := newSumRig(t, 5)
 	bad := g.s.Manifest().Files[1].Name
 	builds := 0
@@ -83,7 +84,8 @@ func TestBL1009ReviewAPanicInOneHoursBuildFailsThatHourOnly(t *testing.T) {
 
 // M1: a panic anywhere else in the pass ends that pass with a diag line; it never leaves the goroutine.
 func TestBL1009ReviewAPanicInThePassNeverLeavesItsGoroutine(t *testing.T) {
-	dir := t.TempDir()
+	realSummaryRunner(t)
+	dir := logTempDir(t)
 	r := &Recorder{}
 	r.o.Diag = OpenDiagLog(dir, nil)
 	r.summaryPass(func() SummaryPass { panic("the_pass_fell_over") })
@@ -291,3 +293,5 @@ func TestBL1009ReviewHousekeepingSweepsASummaryWithNoRecording(t *testing.T) {
 		t.Fatalf("housekeeping took a summary that has its recording: %d of %d left", len(g.summaries()), kept)
 	}
 }
+
+// These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.

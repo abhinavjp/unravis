@@ -116,3 +116,5 @@ func TestBL1009CLIResolutionAutoAndMinutes(t *testing.T) {
 		t.Fatalf("15 minutes: exit %d, request %s", code, d.body[seriesKey])
 	}
 }
+
+// These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.
