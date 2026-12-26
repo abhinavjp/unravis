@@ -276,7 +276,7 @@ function Invoke-RcNative {
     return [pscustomobject]@{ Code = $code; Lines = $lines }
 }
 
-# A fetch is tried three times: it failed once beside another git run (26 Dec) and cost a two hour slot.
+# A fetch is tried three times: one failed on 26 Dec, cause unknown (git's text was not recorded), and cost a two hour slot.
 function Invoke-RcGit {
     param([string]$Dir, [string[]]$GitArgs)
     $all = @('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs
