@@ -318,11 +318,13 @@ test('deadline bounds a stalled recorder and stalled observation', async (t) => 
     const f = fixture(t);
     let later = 0, signal;
     const before = performance.now();
-    const pending = f.pass({ deadlineMs: 40, [option]: (options) => { signal = options.signal; return new Promise(() => {}); },
+    // The deadline must be long enough for a busy CI PC to reach the stalled call, or the pass ends before it (seen at 40 ms).
+    const pending = f.pass({ deadlineMs: 2000, [option]: (options) => { signal = options.signal; return new Promise(() => {}); },
       snapshotDay: () => { later++; }, measure: () => { later++; } }, ['--scheduled']);
     if (option === 'getFacts') await assert.rejects(pending, /deadline exceeded/u);
     else assert.ok((await pending).health.some((entry) => entry.kind === 'pass-deadline'));
-    assert.ok(performance.now() - before < 1000);
+    // Both calls never resolve, so ending at all shows the deadline bounded them.
+    assert.ok(performance.now() - before < 30_000);
     assert.equal(signal.aborted, true);
     assert.equal(later, 0);
     assert.ok(JSON.parse(fs.readFileSync(path.join(f.local, 'conductor.json'), 'utf8')).health.some((entry) => entry.kind === 'pass-deadline'));

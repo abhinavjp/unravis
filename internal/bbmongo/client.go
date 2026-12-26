@@ -182,6 +182,8 @@ func (c *Client) ProfileCount(ctx context.Context, database string, since time.T
 	if !ValidAuthDB(database) || since.IsZero() {
 		return nil, ErrBadArgument
 	}
+	ctx, cancel := context.WithTimeout(ctx, profileMaxTimeMS*time.Millisecond)
+	defer cancel()
 	return c.send(ctx, database, profileCount(since))
 }
 

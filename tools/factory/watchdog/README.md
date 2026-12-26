@@ -60,7 +60,9 @@ The installer refuses Node older than 22.1.
 `escalation.json` lists open problems, including local and cloud thread IDs
 when available. `watchdog.log` keeps the last 300 lines within 32 KiB.
 Each file is replaced atomically. A contending run skips while the state lock
-is held. A lock older than 10 minutes can be reclaimed.
+is held. A lock older than 9 minutes can be reclaimed, and one whose process
+is gone (a pass that ran out of time and ended itself) at once, by one process
+at a time (`<lock>.takeover`).
 
 ## Windows task
 
@@ -219,9 +221,11 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
   job ended (`packet.mjs retry`). Residual: machine steps keep their bounded retry after an unexplained stop, and a worker killed by
   hand without a packet stop, while its supervisor lives on, is recorded as an ordinary failure (retried only up to `maxAttempts`, 1 for AI).
 - **Dependencies** (`--deps docker,homestretch-agent,homestretch-app,factory-dashboard`, `lib/deps.mjs`): Docker and the Home Stretch agent
-  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). The Factory dashboard is
+  are restarted through `Homestretch-AutoRedeploy` (one start per run, 3 tries per episode, then the reason). When that task is disabled or
+  missing, the watchdog runs the installed `auto-redeploy.ps1` itself and leaves the task's setting alone. The Factory dashboard is
   restarted through `Unravis-FactoryDashboard` (`Start-Dashboard.ps1 -Install`) and must answer `/api/version`, so an older process left on
-  the port counts as down; the Home Stretch app is reported only. A step's `requires` holds it, without using attempts, while a dependency is down.
+  the port counts as down; the Home Stretch app is reported only. Every packet step that starts a command or AI worker also
+  waits for `storage-capacity`, without using attempts, while a fresh storage state says heavy work is not admitted. A step's `requires` holds it, without using attempts, while a dependency is down.
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 
@@ -245,3 +249,19 @@ The offline suite uses a temporary fixture directory and an injected remote hub 
 On Windows, run `node tools/factory/watchdog/test-watchdog-real.mjs` manually
 to exercise Task Scheduler recovery and process creation times. The manual
 test temporarily registers `Unravis-FactoryWatchdog-Test`.
+
+## When the disk cleanup stops (BL-1380)
+
+The storage guard (`tools/maint/StorageGuard.ps1`, task `Unravis-StorageGuard`, every 5 minutes) writes `maint/storage-state.json` at each run. Every
+watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never deletes anything itself.
+
+- Class `cleanup-stopped`: the file is older than 20 minutes, gone, unreadable, or the last cleanup failed. The watchdog starts the task, at most three
+  times (5, 15 and 45 minutes apart). It tells the owner only when the third start did not help either.
+- Also when readings go on but no cleanup finished for 150 minutes (each one was cut off).
+- Only a newer file from a real run closes the problem, and a failing cleanup only by a good one or two in a row that did not fail. A start that
+  "worked" proves nothing.
+- Class `cleanup-ineffective`: a drive is critical and six cleanups in a row freed too little. Nothing is started; the owner is told at once, because
+  what is left is protected or unknown. It stays one problem until a cleanup succeeds or no drive is under pressure.
+- Time the PC slept or was off does not count, and it closes nothing. No file yet means not installed, which is not a problem.
+
+Memory: `storage-watch.json` in the state folder. A dry run does not write it.

@@ -164,7 +164,10 @@ function Get-SessionVerdict {
     if ($newest -ge $Cutoff) { $v.Why = 'written recently (' + $newest.ToString('yyyy-MM-dd HH:mm') + ' UTC)'; return [pscustomobject]$v }
     if ($gitFiles.Count -gt 0 -and -not $WithWorktrees) { $v.Why = 'holds a git worktree'; return [pscustomobject]$v }
     # A linked worktree (.git file) is only deleted with -IncludeWorktrees, and then only when it holds nothing unsaved.
-    foreach ($g in @($gitDirs) + @($gitFiles)) {
+    # Except the board-evidence test's own fixture (tools/factory/board/test-live.mjs): a killed run leaves a half-made clone of
+    # a local checkout, which git cannot judge, so it would otherwise be kept for ever. Age, link and in-use rules still apply.
+    $throwaway = $v.Id -cmatch '^board-rev-test-[A-Za-z0-9]{6}$'
+    foreach ($g in @(if (-not $throwaway) { @($gitDirs) + @($gitFiles) })) {
         $risk = Test-CloneAtRisk -GitDir $g
         if ($risk) { $v.Why = $risk + ' (' + $g + ')'; return [pscustomobject]$v }
     }

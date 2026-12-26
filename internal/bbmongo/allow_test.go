@@ -1,6 +1,7 @@
 package bbmongo
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -120,13 +121,17 @@ func TestCurrentOpProjectsAllowListOnly(t *testing.T) {
 	}
 }
 
-func TestProfileCountIsCountsOnlyWithMaxTime(t *testing.T) {
+// BL-1386: counts only, and no maxTimeMS of its own.
+func TestBL1386ProfileCountIsCountsOnlyWithoutItsOwnMaxTime(t *testing.T) {
 	d := profileCount(time.Unix(1700000000, 0))
 	if d[0].Value != "system.profile" {
 		t.Fatalf("target %v", d[0].Value)
 	}
-	if last := d[len(d)-1]; last.Key != "maxTimeMS" || last.Value != profileMaxTimeMS {
-		t.Errorf("last key %v", last)
+	// BL-797: the driver adds maxTimeMS from the deadline; one in the command makes the server refuse the whole count.
+	for _, e := range d {
+		if e.Key == "maxTimeMS" {
+			t.Errorf("the command carries its own %s", e.Key)
+		}
 	}
 	if len(d[1].Value.(bson.A)) != 2 {
 		t.Errorf("pipeline must be match and group only")
@@ -144,5 +149,25 @@ func TestServerStatusSections(t *testing.T) {
 		if want[e.Key] != e.Value {
 			t.Errorf("%s = %v", e.Key, e.Value)
 		}
+	}
+}
+
+func TestBL797ProfileCountIsBoundedByItsDeadline(t *testing.T) {
+	c := &Client{ceiling: 1 << 20}
+	var left time.Duration
+	c.exec = func(ctx context.Context, _ string, _ bson.D) (bson.Raw, error) {
+		end, ok := ctx.Deadline()
+		if ok {
+			left = time.Until(end)
+		}
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := c.ProfileCount(ctx, "verify", time.Unix(1700000000, 0)); err != nil {
+		t.Fatal(err)
+	}
+	if left <= 0 || left > profileMaxTimeMS*time.Millisecond {
+		t.Errorf("deadline %v, want at most %d ms", left, profileMaxTimeMS)
 	}
 }

@@ -2701,7 +2701,8 @@ function Get-ScopeMarkerVerdict(
     [string]$Version,
     [string]$NodeCommand = 'node',
     [string]$GoCommand = 'go',
-    [string]$ExePath = ''
+    [string]$ExePath = '',
+    [string]$BlackboxExePath = ''
 ) {
     $result = { param($ok, $msg) [pscustomobject]@{ Ok = $ok; Message = $msg } }
     if ($Version -notmatch 'rc\.(\d+)$') {
@@ -2745,13 +2746,46 @@ function Get-ScopeMarkerVerdict(
             $exeToScan = $tempExe
         }
 
+        # Items marked "artifact": "blackbox" are read in the recorder's own program, so it is built too.
+        $bbArgs = @()
+        $needsBb = @($scopeFile, (Join-Path $Root 'docs/requirements/shipped-markers.json')) | Where-Object { (Test-Path -LiteralPath $_ -PathType Leaf) -and (Get-Content -LiteralPath $_ -Raw) -match '"artifact"\s*:\s*"blackbox"' }
+        if ($needsBb) {
+            $bbExe = $BlackboxExePath
+            if (-not $bbExe) {
+                $go = Get-Command $GoCommand -ErrorAction SilentlyContinue
+                if (-not $go) { return (& $result $false 'Scope marker check could not run: go is not installed or not on PATH. A release is refused when the check cannot run (fail closed).') }
+                if (-not $tempDir) {
+                    $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ('unravis-scope-scan-' + [guid]::NewGuid().ToString('N'))
+                    New-Item -ItemType Directory -Force -Path $tempDir | Out-Null
+                }
+                $bbExe = Join-Path $tempDir 'unravis-blackbox-scan.exe'
+                $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+                $buildCode = 1
+                $buildRaw = @()
+                try {
+                    Push-Location -LiteralPath $Root
+                    try {
+                        $goRun = if ($go.Source) { $go.Source } else { $go }
+                        $buildRaw = @(& $goRun build -mod=readonly -o $bbExe ./cmd/unravis-blackbox 2>&1)
+                        $buildCode = $LASTEXITCODE
+                    } finally { Pop-Location }
+                } catch { $buildRaw = @("$_"); $buildCode = 1 } finally { $ErrorActionPreference = $prevPref }
+                if ($buildCode -ne 0 -or -not (Test-Path -LiteralPath $bbExe -PathType Leaf)) {
+                    $why = (($buildRaw | ForEach-Object { "$_" }) -join ' ').Trim() -replace '\s+', ' '
+                    if ($why.Length -gt 300) { $why = $why.Substring(0, 300) }
+                    return (& $result $false "Scope marker check could not build ./cmd/unravis-blackbox (exit $buildCode): $why A release is refused when the build fails (fail closed).")
+                }
+            }
+            $bbArgs = @('--blackbox-exe', $bbExe)
+        }
+
         $prevPref = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
         $code = 2
         $raw = @()
         try {
             Push-Location -LiteralPath $Root
             try {
-                $raw = @(& $node.Source $script --rc $rcN --exe $exeToScan --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens $screensFile --backlog $backlogFile 2>&1)
+                $raw = @(& $node.Source $script --rc $rcN --exe $exeToScan @bbArgs --require-artifact --only S0,S3,S5,S7,S8 --scope $scopeFile --screens $screensFile --backlog $backlogFile 2>&1)
                 $code = $LASTEXITCODE
             } finally { Pop-Location }
         } catch { $raw = @("$_"); $code = 2 } finally { $ErrorActionPreference = $prevPref }

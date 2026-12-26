@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('./Update-LiveCiAgent.ps1', import.meta.url));
@@ -41,4 +41,50 @@ test('BL-1271: only a change the agent is built from asks for a swap', { skip },
     const broken = commit();
     assert.equal(plan(broken, broken), 'swap', 'the package list cannot be read');
   } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
+});
+
+test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothing else is', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-beat-'));
+  const file = path.join(dir, 'local.json');
+  const ago = (min) => new Date(Date.now() - min * 60_000).toISOString();
+  const health = (beat, startedMin) => {
+    if (beat === null) fs.rmSync(file, { force: true });
+    else fs.writeFileSync(file, beat);
+    return execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-HealthFile', file, '-HealthStarted', ago(startedMin)], { encoding: 'utf8', windowsHide: true }).trim();
+  };
+  try {
+    assert.equal(health(JSON.stringify({ lastSeen: ago(1) }), 600), 'ok');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40) }), 600), 'hung');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40).replace('Z', '+00:00') }), 600), 'hung');
+    assert.equal(health(JSON.stringify({ lastSeen: ago(40) }), 5), 'ok', 'just started: the file is the last run\'s');
+    assert.equal(health(null, 600), 'ok');
+    assert.equal(health('{half', 600), 'ok');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('BL-1370: a redeploy lock left by a killed pass blocks nothing', { skip }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-lock-'));
+  const file = path.join(dir, 'redeploy.lock');
+  const state = () => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-LockFile', file], { encoding: 'utf8', windowsHide: true }).trim();
+  const holder = spawn(shell, ['-NoProfile', '-Command', 'Start-Sleep -Seconds 60'], { windowsHide: true, stdio: 'ignore' });
+  try {
+    assert.equal(state(), 'free', 'no file');
+    fs.writeFileSync(file, `${holder.pid}\n`);
+    assert.equal(state(), 'held', 'its pass is running');
+    const gone = new Promise((done) => holder.once('exit', done));
+    holder.kill();
+    await gone;
+    assert.equal(state(), 'free', 'its pass was killed');
+    fs.writeFileSync(file, '2026-12-25T20:00:00.0000000+04:00\n');
+    assert.equal(state(), 'held', 'a time from an older pass is held by age');
+    fs.utimesSync(file, new Date(Date.now() - 3 * 3600_000), new Date(Date.now() - 3 * 3600_000));
+    assert.equal(state(), 'free', 'two hours is the limit');
+  } finally { holder.kill(); fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('BL-1370: a command that never answers cannot hold up the redeploy pass', { skip }, () => {
+  const probe = (args, seconds) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-ProbeExe', process.execPath, '-ProbeArgs', args, '-ProbeSeconds', String(seconds)], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).trim();
+  assert.equal(probe('-e "process.stdout.write(\'x\'.repeat(100000))"', 30), 'answers', 'long output does not block it');
+  assert.equal(probe('-e "process.exit(1)"', 30), 'silent');
+  assert.equal(probe('-e "setTimeout(()=>{},600000)"', 2), 'silent', 'killed at the limit');
 });

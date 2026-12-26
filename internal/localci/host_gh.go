@@ -47,12 +47,13 @@ func ghExec(ctx context.Context, env []string, args ...string) ([]byte, error) {
 // PullRequest implements Host with `gh pr view`.
 func (h *GHHost) PullRequest(ctx context.Context, repo string, number int) (PullRequest, error) {
 	out, err := h.gh(ctx, "pr", "view", fmt.Sprint(number), "--repo", repo, "--json",
-		"number,state,baseRefName,headRefName,headRefOid,author,headRepositoryOwner,isCrossRepository")
+		"number,title,state,baseRefName,headRefName,headRefOid,author,headRepositoryOwner,isCrossRepository")
 	if err != nil {
 		return PullRequest{}, err
 	}
 	var v struct {
 		Number              int    `json:"number"`
+		Title               string `json:"title"`
 		State               string `json:"state"`
 		BaseRefName         string `json:"baseRefName"`
 		HeadRefName         string `json:"headRefName"`
@@ -64,7 +65,7 @@ func (h *GHHost) PullRequest(ctx context.Context, repo string, number int) (Pull
 	if err := json.Unmarshal(out, &v); err != nil {
 		return PullRequest{}, fmt.Errorf("gh pr view: %w", err)
 	}
-	return PullRequest{Number: v.Number, State: strings.ToUpper(v.State), BaseRef: v.BaseRefName, HeadRef: v.HeadRefName,
+	return PullRequest{Number: v.Number, Title: v.Title, State: strings.ToUpper(v.State), BaseRef: v.BaseRefName, HeadRef: v.HeadRefName,
 		HeadSHA: v.HeadRefOid, Author: v.Author.Login, HeadRepoOwner: v.HeadRepositoryOwner.Login, IsFork: v.IsCrossRepository}, nil
 }
 

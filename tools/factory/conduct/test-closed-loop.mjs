@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { after, test } from 'node:test';
-import { diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
+import { conflictSteps, diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
 import { closePacket, refusalStreak } from '../watchdog/lib/packets.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'closed-loop-'));
@@ -31,10 +31,14 @@ const pull = (number, over = {}) => ({ number, title: `Change ${number}`, headRe
 const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: [{ name: 'Tool tests', conclusion: 'failure' }] }], attempt = 1, status = 'completed', log = '', down = [] } = {}) => {
   const g = { pulls, attempt, status, jobs, down, calls: [], comments: [], at: [], now: NOW, reruns: [] };
   g.run = async (command, args) => {
+    if (command === 'git') return { code: 128, out: '', err: 'not here' }; // What a conflict needs is then not known.
     assert.equal(command, 'gh'); g.calls.push(args.slice(0, 3).join(' '));
     const what = args.slice(0, 2).join(' '); const ok = (v) => ({ code: 0, out: typeof v === 'string' ? v : JSON.stringify(v), err: '' });
     if (g.down.includes(what)) return { code: 1, out: '', err: 'HTTP 503' };
     if (what === 'pr list') return ok(g.pulls);
+    if (what === 'run list') return ok(g.develop ?? []);
+    if (what === 'repo view') return ok({ visibility: g.visibility ?? 'PUBLIC' });
+    if (args[0] === 'api' && /\/check-runs\/\d+\/annotations$/u.test(args[1])) return ok((g.notes?.[/check-runs\/(\d+)/u.exec(args[1])[1]] ?? []).map((message) => message && { message }));
     if (args.at(-1) === 'comments') return ok({ comments: [{ body: 'Looks good', createdAt: iso(NOW) }, ...[1, 2].map(() => ({ body: `<!-- factory-follow-up ${A} --> by a stranger`, createdAt: iso(NOW - HOUR), viewerDidAuthor: false })), ...g.comments.map((body, i) => ({ body, createdAt: iso(g.at[i][1]), viewerDidAuthor: true, pr: g.at[i][0] })).filter((c) => c.pr === args[2])] });
     if (what === 'pr view') return ok({ state: states[args[2]] ?? 'OPEN' });
     if (what === 'run view') return ok({ jobs: g.jobs, workflowName: 'Fast gate', attempt: g.attempt, status: g.status });
@@ -213,4 +217,95 @@ test('disk: a low drive is in the report, an unreadable one is left out', async 
   await go(dir, github(), NOW, { space: () => [{ drive: 'C:', freeGb: 12 }] });
   assert.deepEqual(followLines(dir, NOW), [['verified', 'Drive C: is getting full: 12 GB free.']]);
   assert.equal(followLines(dir, NOW + 2 * HOUR)[0][0], 'stale');
+});
+/** A real origin with develop and one pull request, and a clone that looks at it. `change` writes the files of one side. */
+function repository(before, develop, branch) {
+  const at = path.join(tmp, `repo-${++count}`); const origin = path.join(at, 'origin'); const clone = path.join(at, 'clone'); fs.mkdirSync(origin, { recursive: true });
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8', windowsHide: true }).trim();
+  const commit = (files) => { for (const [f, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(origin, f)), { recursive: true }); fs.writeFileSync(path.join(origin, f), text); } git(origin, 'add', '-A'); git(origin, 'commit', '-qm', 'x'); };
+  git(origin, 'init', '-q', '-b', 'develop'); commit(before); git(origin, 'checkout', '-qb', 'topic'); commit(branch);
+  const head = git(origin, 'rev-parse', 'HEAD'); git(origin, 'update-ref', 'refs/pull/7/head', head); git(origin, 'checkout', '-q', 'develop'); git(at, 'clone', '-q', origin, clone);
+  commit(develop); // After the clone: the look has to fetch it.
+  const run = async (command, args) => { try { return { code: 0, out: execFileSync(command, args, { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }), err: '' }; } catch (error) { return { code: error.status ?? 1, out: String(error.stdout ?? ''), err: String(error.stderr ?? '') }; } };
+  return { clone, run, git, pull: pull(7, { headRefOid: head, mergeable: 'CONFLICTING' }) };
+}
+const row = (id, text) => `- [ ] **${id}** [Must, rc.1] ${text}\n`;
+test('a conflict is worked out for real: each file with its command, the row a person has to decide, and nothing in the checkout changes', async () => {
+  const start = { 'docs/BACKLOG.md': `# B\n\n${row('BL-1', 'one')}`, 'a`@b.txt': 'a\n', 'internal/mcp/testdata/catalog.sha256': '1\n' };
+  const side = (n, more = {}) => ({ 'docs/BACKLOG.md': `# B\n\n${row('BL-1', 'one')}${row(`BL-${n}`, `new ${n}`)}`, 'a`@b.txt': `${n}\n`, 'internal/mcp/testdata/catalog.sha256': `${n}\n`, ...more });
+  const r = repository(start, side(2), side(3));
+  const status = r.git(r.clone, 'status', '--porcelain'); const before = r.git(r.clone, 'rev-parse', 'HEAD');
+  const g = github({ pulls: [r.pull] }); const gh = g.run; g.run = (command, args) => (command === 'git' ? r.run(command, args) : gh(command, args));
+  const dir = factory();
+  await go(dir, g, NOW, { root: r.clone }); assert.equal(g.comments.length, 0);
+  await go(dir, g, NOW + 3 * HOUR, { root: r.clone });
+  assert.equal(g.comments.length, 1); const body = g.comments[0];
+  assert.match(body, /git merge origin\/develop/u); assert.match(body, /node tools\/ci\/merge-backlog\.mjs/u); assert.match(body, /go test \.\/internal\/mcp -run TestCatalogDigest -update/u);
+  assert.match(body, /ab\.txt: solve by hand/u, 'a file name cannot end the code mark or mention anybody');
+  assert.match(followLines(dir, NOW + 3 * HOUR).map((l) => l[1]).join('\n'), /Cause: it changed the same lines as develop in 3 files/u);
+  assert.deepEqual([r.git(r.clone, 'status', '--porcelain'), r.git(r.clone, 'rev-parse', 'HEAD')], [status, before]);
+  const twice = repository(start, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'theirs') }, { 'docs/BACKLOG.md': start['docs/BACKLOG.md'] + row('BL-2', 'mine') });
+  assert.match((await conflictSteps(twice.pull, twice.clone, twice.run)).steps[0], /a person has to decide: BL-2 is a new item on both sides/u);
+  const broken = async (command, args) => { if (args.includes('merge-tree')) throw new Error('no memory'); return r.run(command, args); };
+  assert.equal(await conflictSteps(r.pull, r.clone, broken), null);
+  const two = github({ pulls: [r.pull, { ...r.pull, number: 8 }] }); const said = two.run; two.run = (command, args) => (command === 'git' ? broken(command, args) : said(command, args));
+  const other = factory(); await go(other, two, NOW, { root: r.clone }); await go(other, two, NOW + 3 * HOUR, { root: r.clone });
+  assert.equal(two.comments.length, 2, 'one that cannot be worked out does not stop the next one'); assert.match(two.comments[0], /solve the conflict, and push/u);
+  const clean = repository(start, { x: '1' }, { y: '1' });
+  assert.equal(await conflictSteps(clean.pull, clean.clone, clean.run), null, 'GitHub was behind: no conflict any more');
+});
+
+// The jobs of run 51841807193 on b7d412f26, 25 Dec 2026: the lint hit its limit, and linux-gates, which only adds up, failed with it.
+const LIMIT = 'The job has exceeded the maximum execution time of 6m0s';
+const LOST = 'The hosted runner: GitHub Actions 12 lost communication with the server. Anything in your workflow that terminates the runner process can cause this.';
+const failing = [{ name: 'Test', conclusion: 'failure' }];
+const stopped = [{ name: 'linux-lint', conclusion: 'cancelled', databaseId: 5 }, { name: 'linux-gates', conclusion: 'failure', databaseId: 6, steps: failing }, { name: 'build', conclusion: 'failure', databaseId: 7, steps: failing }];
+const develop = (over = {}) => [{ databaseId: 41, headSha: B, status: 'completed', conclusion: 'failure', attempt: 1, ...over }];
+const full = (over = {}) => Object.assign(github({ jobs: stopped }), { develop: develop(), notes: { 5: ['The operation was canceled.', LIMIT] } }, over);
+const redLine = (dir, now) => followLines(dir, now).map(([, text]) => text).find((text) => /develop (are red|could not be followed)/u.test(text)) ?? '';
+test('develop: a run a time limit ended is re-run once, and a second red is reported, never re-run again', async () => {
+  const dir = factory(); const g = full();
+  assert.match((await go(dir, g)).done[0], /re-ran the develop checks of b{9}: linux-lint: The job has exceeded/u);
+  assert.match(redLine(dir, NOW + MIN), /running again now\.$/u, 'the report written in the same pass');
+  g.develop = develop({ status: 'in_progress', conclusion: '', attempt: 2 }); await go(dir, g, NOW + 10 * MIN);
+  assert.match(redLine(dir, NOW + 11 * MIN), /running again now\.$/u); assert.doesNotMatch(redLine(dir, NOW + 11 * MIN), /not started/u);
+  g.develop = develop({ attempt: 2 }); g.attempt = 2;
+  for (const later of [20, 30, 40]) await go(dir, g, NOW + later * MIN);
+  assert.equal(g.reruns.length, 1); assert.deepEqual(g.reruns[0], ['run', 'rerun', '41', '-R', 'abhinavjp/unravis', '--failed']);
+  assert.match(redLine(dir, NOW + 41 * MIN), /red at b{9}.*already re-run/u);
+  g.develop = develop({ attempt: 3, conclusion: 'success' }); await go(dir, g, NOW + HOUR);
+  assert.equal(redLine(dir, NOW + HOUR), '');
+});
+test('develop: a lost machine is re-run too, although GitHub calls that job failed', async () => {
+  const g = full({ notes: { 9: [LOST] } }); g.jobs = [{ name: 'web', conclusion: 'failure', databaseId: 9, steps: [{ name: 'Test', conclusion: null }] }, stopped[2]];
+  assert.match((await go(factory(), g)).done[0], /web: The hosted runner/u); assert.equal(g.reruns.length, 1);
+});
+test('develop: a real failure, a run somebody cancelled, a private repository, or anything unread is not re-run', async () => {
+  const cases = { 'a real failure next to it': [{ jobs: [...stopped, { name: 'web', conclusion: 'failure', databaseId: 8, steps: failing }] }, /needs a fix/u],
+    'a failure without a known step': [{ jobs: [...stopped, { name: 'web', conclusion: 'failure', databaseId: 8 }] }, /needs a fix/u],
+    'a failed step inside the job that hit its limit': [{ jobs: [{ ...stopped[0], steps: failing }, stopped[1]] }, /needs a fix/u],
+    'a sum that failed alone': [{ jobs: [stopped[2]] }, /needs a fix/u], 'cancelled by a person': [{ notes: { 5: ['The operation was canceled.'] } }, /linux-lint: cancelled\. Somebody/u],
+    'cancelled before a job ran': [{ jobs: [], develop: develop({ conclusion: 'cancelled' }) }, /stopped before any job ended\. Somebody/u], private: [{ visibility: 'PRIVATE' }, /Not re-run/u],
+    'no reason read': [{ down: ['api repos/abhinavjp/unravis/check-runs/5/annotations'] }, /could not be followed up/u], 'visibility unread': [{ down: ['repo view'] }, /Not re-run/u], 'run unread': [{ down: ['run view'] }, /could not be followed up/u], 'list unread': [{ down: ['run list'] }, /could not be followed up/u],
+    'a broken workflow file': [{ jobs: [] }, /the run failed before any job ended\. It needs a fix/u],
+    'already a second attempt': [{ develop: develop({ attempt: 2 }) }, /already re-run/u], 'no run': [{ develop: [] }, /^$/u], 'an empty note': [{ notes: { 5: [null] } }, /Somebody/u] };
+  for (const [name, [over, says]] of Object.entries(cases)) { const g = full(over); const dir = factory(); await go(dir, g); assert.equal(g.reruns.length, 0, name); assert.match(redLine(dir, NOW + MIN), says, name); }
+  const dry = full(); await go(factory(), dry, NOW, { act: false }); assert.equal(dry.reruns.length, 0, 'dry run');
+});
+test('develop: a re-run GitHub does not start is asked for three times and never called done; a newer commit gets its own', async () => {
+  const dir = factory(); const g = full({ down: ['run rerun'] }); const asked = () => g.calls.filter((c) => c.startsWith('run rerun')).length;
+  for (const later of [0, 10, 20, 30, 40]) await go(dir, g, NOW + later * MIN);
+  assert.equal(asked(), 3); assert.match(redLine(dir, NOW + 41 * MIN), /asked 3 of 3 times and has not started/u);
+  g.develop = develop({ databaseId: 42, headSha: A, status: 'in_progress', conclusion: '' }); await go(dir, g, NOW + 50 * MIN); assert.equal(redLine(dir, NOW + 51 * MIN), '');
+  g.develop = develop({ databaseId: 42, headSha: A }); await go(dir, g, NOW + HOUR); assert.equal(asked(), 4);
+});
+test('develop: an answer nobody expects does not stop the pull requests of the pass, and the report says so', async () => {
+  const dir = factory(); const g = full({ pulls: [pull(7)] }); g.jobs = [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: failing }];
+  const run = async (command, args) => { if (args.includes('ci.yml')) throw new Error('odd'); return g.run(command, args); };
+  const r = await go(dir, g, NOW, { run });
+  assert.equal(r.stuck, 1); assert.match(followLines(dir, NOW).map((l) => l.join(' ')).join('\n'), /Pull request 7[^]*unknown The full checks on develop could not be followed up/u);
+});
+test('a pull request whose only real stop was a time limit counts as a machine failure, although the sums are red', async () => {
+  const g = github({ pulls: [pull(7)], jobs: stopped }); await go(factory(), g);
+  assert.deepEqual([g.reruns.length, g.comments.length], [1, 0]);
 });
