@@ -7,6 +7,7 @@
     "group": {"type": "array", "maxItems": 4, "items": {"type": "string"}, "description": "Groups of the sample to read, for example cpu, memory, disk, network, procs, sqlHost. At most 4. An unknown name is refused with the list of valid ones. Without it: cpu, memory, disk and network. Not with events."},
     "events": {"type": "boolean", "default": false, "description": "List the events recorded in the window (counts of Windows event ids and notes of the recorder) instead of samples. No message text unless includeText. Not with summary or group."},
     "summary": {"type": "boolean", "default": false, "description": "Count, min, max and average of each numeric figure of each group over the window, no rows. Allows a window of up to 7 days. Not with events."},
+    "resolution": {"type": "string", "default": "raw", "pattern": "^(raw|auto|minute|[1-9]|[1-5][0-9]|60)$", "description": "With summary, for the host groups: raw (the default) opens every reading; auto uses the per-minute summaries the recorder keeps when the window is over 2 hours, which is much less to read for a long window; minute, or 1 to 60 minutes, always uses them (a summary has one figure for the whole window, so every number gives the same figures). auto reads rows, events and the SQL Server groups from every reading; minute and a number refuse them."},
     "includeText": {"type": "boolean", "default": false, "description": "Also print text fields (process names, event details). Each text is scrubbed of secrets, paths and addresses, and sits in an object with untrusted true. Off by default."},
     "maxRows": {"type": "integer", "minimum": 1, "maximum": 5000, "description": "Lowers the row cap of 5000. Cannot raise it."},
     "maxGroups": {"type": "integer", "minimum": 1, "maximum": 4, "description": "Lowers the group cap of 4. Cannot raise it."},
@@ -25,7 +26,15 @@
       "detail": {"type": "object", "required": ["text", "untrusted"], "properties": {"text": {"type": "string"}, "untrusted": {"type": "boolean"}}}}}},
     "checks": {"type": "array", "description": "BL-1330, only with the groups sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs or sqlDmv.queryStore: the SQL Server cards of the Charts screen. Each is the latest reading in the window and what it means (say, tone good, warn, bad or idle), or in state why there is none: notTicked, noPermission (fix is the SQL an administrator runs), refused, off, failing, notSupported, noDatabases, noReading, unknown. Not with summary, and left out when the read was cut before its end. Numbers, job labels and query fingerprints only.", "items": {"type": "object", "required": ["id", "title", "say", "state", "tone"], "properties": {"id": {"enum": ["cpu", "backups", "checks", "jobs", "queryStore"]}, "title": {"type": "string"}, "say": {"type": "string"}, "state": {"type": "string"}, "tone": {"enum": ["good", "warn", "bad", "idle"]}, "readAt": {"type": "string", "format": "date-time"}, "without": {"type": "array", "items": {"type": "object", "properties": {"check": {"type": "string"}, "state": {"type": "string"}}}}, "fix": {"type": "string"}, "cpu": {"type": "object"}, "backups": {"type": "object"}, "checks": {"type": "object"}, "jobs": {"type": "object"}, "queryStore": {"type": "object"}}}},
     "summary": {"type": "array", "items": {"type": "object", "required": ["group", "figures", "capped"], "properties": {"group": {"type": "string"}, "capped": {"type": "boolean"},
-      "figures": {"type": "array", "items": {"type": "object", "required": ["name", "count", "min", "max", "avg"], "properties": {"name": {"type": "string"}, "count": {"type": "integer"}, "min": {"type": "number"}, "max": {"type": "number"}, "avg": {"type": "number"}}}}}}},
+      "figures": {"type": "array", "items": {"type": "object", "required": ["name", "count", "min", "max"], "properties": {"name": {"type": "string"}, "count": {"type": "integer"}, "min": {"type": "number"}, "max": {"type": "number"}, "avg": {"type": "number", "description": "Absent only for a percentile read from the per-minute summaries: the average of percentiles says nothing."}}}}}}},
+    "resolution": {"enum": ["raw", "minute"], "description": "Only when resolution was asked and is not raw: minute when the host figures came from the per-minute summaries, raw when auto read every reading."},
+    "resolutionMinutes": {"type": "integer", "description": "Only with resolution minute: the asked step, 1 to 60."},
+    "minuteSummary": {"type": "object", "description": "Only with resolution minute: what the host figures rest on.", "required": ["source", "summaryHours", "rawHours", "coveredFrom", "say"], "properties": {
+      "source": {"enum": ["summary", "raw", "mixed", "none"], "description": "Where the hours came from: summary (all from stored summaries), raw (all worked out from every reading), mixed, or none (no recording in the window)."},
+      "summaryHours": {"type": "integer"},
+      "rawHours": {"type": "array", "description": "The hours worked out from every reading, oldest first, with why.", "items": {"type": "object"}},
+      "coveredFrom": {"type": "string", "description": "The figures are complete from this time. Later than the start of the window when a cap cut the read, because the newest hours are read first."},
+      "say": {"type": "string"}}},
     "gaps": {"type": "array", "items": {"type": "object", "required": ["recordId", "from", "to", "seconds"], "properties": {"recordId": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "seconds": {"type": "integer"}}}},
     "gapCount": {"type": "integer"},
     "warnings": {"type": "array", "items": {"type": "string"}},
@@ -34,5 +43,6 @@
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "PERMISSION_DENIED", "VERSION_INCOMPATIBLE", "INCOMPLETE", "INTERNAL", "TIMEOUT", "CANCELED"],
   "examples": [{"command": "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json"},
     {"command": "unravis ops blackbox --from 2026-12-05T10:00:00Z --to 2026-12-06T10:00:00Z --group cpu --summary --json"},
+    {"command": "unravis ops blackbox --from 2026-11-29T10:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --summary --resolution auto --json"},
     {"command": "unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json"}]
 }

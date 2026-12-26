@@ -1,4 +1,4 @@
-// schema_sha256: c042150f8457cd4770fcdfbedcdd4e7dda81ecdbf5b8b9e97dd5dd883f5413a9
+// schema_sha256: ce5b0cb22d6391721cc18a6cb8b864f122cc413cc574261aca8cae9225bbece3
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6538,6 +6538,15 @@ declare namespace unravis {
      * [maxItems 4]
      */
     groups?: string[];
+    /**
+     * With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's
+     * per-minute summaries when the window is over 2 hours, which is much less to read for a long window;
+     * minute, or 1 to 60 minutes as text, always uses them and refuses the SQL Server groups. The answer
+     * then has minuteSummary with where the hours came from; gaps are whole minutes and a percentile has
+     * no avg.
+     * [maxLength 8]
+     */
+    resolution?: string;
     /**
      * true gives count, min, max and average per figure over the window instead of rows; the window may
      * then be up to 7 days. Default false.
