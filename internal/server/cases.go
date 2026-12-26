@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -462,6 +463,19 @@ func caseIDOf(w http.ResponseWriter, raw string) (casestore.CaseID, bool) {
 	return id, true
 }
 
+// casesFolderMissingText is the answer while the folder that holds the cases is gone (BL-1332).
+const casesFolderMissingText = "The folder that holds the cases is missing. It was moved or deleted while Unravis was running. Put it back, then try again."
+
+// logListFailure leaves the operating system's own reason of a failed case
+// listing in the log, never the path. The reply says only "store-error", which
+// left BL-1332 (a list that kept answering 500) without a cause.
+func (h *handler) logListFailure(err error) {
+	var errno syscall.Errno
+	if errors.As(err, &errno) {
+		h.log().Error("case list failed", "error_class", "internal", "os_error", errno.Error(), "os_code", int(errno))
+	}
+}
+
 // writeStoreError maps a store failure outside an import.
 func writeStoreError(w http.ResponseWriter, err error) {
 	switch {
@@ -505,6 +519,8 @@ func writeStoreError(w http.ResponseWriter, err error) {
 		writeCaseFailure(w, http.StatusConflict, "case-already-made", caseAlreadyMadeText)
 	case errors.Is(err, casestore.ErrAckTooLong):
 		writeCaseFailure(w, http.StatusBadRequest, "ack-too-long", ackTooLongText)
+	case errors.Is(err, casestore.ErrRootMissing):
+		writeCaseFailure(w, http.StatusServiceUnavailable, "cases-folder-missing", casesFolderMissingText)
 	case errors.Is(err, context.Canceled):
 		writeCaseFailure(w, http.StatusBadRequest, "canceled", "The request was canceled.")
 	case errors.Is(err, context.DeadlineExceeded):
@@ -686,6 +702,7 @@ func (h *handler) listCases(w http.ResponseWriter, r *http.Request) {
 	}
 	items, err := h.cases.List(r.Context())
 	if err != nil {
+		h.logListFailure(err)
 		writeStoreError(w, err)
 		return
 	}
