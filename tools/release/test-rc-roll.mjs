@@ -176,6 +176,7 @@ function fakeGh(s) {
       st.mergeArgs = args;
       git(s.merger, 'fetch', '-q', 'origin');
       if (args.includes('--match-head-commit') && git(s.merger, 'rev-parse', `origin/${pr.headRefName}`) !== val('--match-head-commit')) return { code: 1, out: '', err: 'Head branch was modified. Review and try the merge again.' };
+      if (st.baseMoves > 0) { st.baseMoves -= 1; return { code: 1, out: '', err: 'GraphQL: Base branch was modified. Review and try the merge again. (mergePullRequest)' }; }
       if (st.mergeFails > 0) { st.mergeFails -= 1; merge(pr); return { code: 1, out: '', err: 'killed after the merge' }; }
       merge(pr); pr.state = 'merged'; pr.mergedAt = st.clock().toISOString();
       return { code: 0, out: '', err: '' };
@@ -320,6 +321,7 @@ test('e2e: release notes pull request (whatsnew/<version>) is merged only when i
     const stray = mergeGreen(o, deps);
     assert.equal(stray.state, 'failed', 'a file outside the notes paths is never merged automatically'); assert.match(stray.reason, /internal\/app\/x\.go/);
     delete pr.files;
+    fake.st.baseMoves = 1; // develop moved between the check and the merge: tried again
     assert.equal(mergeGreen(o, deps).state, 'merged');
     assert.equal(JSON.parse(atDevelop(s, 'web/public/releases/notes.json')).releases[0].version, '0.1.0-rc.6');
   } finally { fs.rmSync(s.root, { recursive: true, force: true }); }
