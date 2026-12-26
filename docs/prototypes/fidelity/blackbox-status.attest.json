@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "3a9cc6649dfe171bf79faafae40c7bd41da477e3e8264e8fcc973e2db5a2614f",
-  "builtTreeHash": "8845c7981fffb448e7a6f409f1257f799322aa2c4ff7393c8f14e186a457b1bb",
-  "generatedAt": "2026-12-25T19:47:56.596Z",
+  "prototypeSha256": "1363a6ca7f4e20507e2e588d1fef45fc6200385e955f5a30e8a2e87859f79b25",
+  "builtTreeHash": "b997ac7f0648c846002daf720ce9d98b1790cc7fb038fb6bf156494090856519",
+  "generatedAt": "2026-12-26T20:21:44.580Z",
   "gate": {
-    "states": 11145,
-    "pass": 11145,
+    "states": 12027,
+    "pass": 12027,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 6,
-    "verdictsStructural": 11139,
-    "verdictsTotal": 11145,
+    "verdictsMatches": 8,
+    "verdictsStructural": 12019,
+    "verdictsTotal": 12027,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -39,13 +39,13 @@
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 1705
+      "states": 1975
     },
     {
       "id": "DEV-21",
       "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 1585
+      "states": 1855
     },
     {
       "id": "DEV-21b",
@@ -141,7 +141,7 @@
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 869
+      "states": 941
     },
     {
       "id": "LIM-4",
@@ -150,7 +150,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/bl1381/out2",
+  "reportDir": "D:\\Scratch\\bl1381\\out6m",
   "packets": {
     "count": 16,
     "withHubJob": 5,

@@ -38,6 +38,8 @@ Key states (one prototype selector per state. Fidelity screenshots at 1440×900 
 
 Primary buttons: Open status, Check connection, Change the whole connection, Save and check, Save anyway, Copy the fix, Done, Back, Close.
 
+Recorder rows off until switched on (26 Dec 2026, under the owner's standing authority for small reversible UI additions, cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L): after the file paths row come IIS requests by page pattern (needs IIS request logs), outgoing port use, and four automatic snapshot triggers. None is in Recommended or Light. Saving one of them on a recorder that does not know it is refused with a plain sentence.
+
 Data: status, settings and available fixes come from the recorder. The prototype's switches set up the equivalent browser fixtures for comparison.
 
 Amendments approved by nachi 13 Dec 2026 (the prototype now matches the built app):
