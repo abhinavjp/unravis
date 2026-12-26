@@ -435,3 +435,52 @@ func TestAgentRunKeepNegativeStillRunsTheSizeRule(t *testing.T) {
 	rig.start()
 	waitFor(t, "the size rule to remove the old run", func() bool { return !pathExists(filepath.Join(s.RunsPath(), oldID)) })
 }
+
+// A killed run leaves its worktrees, profile and temp folder behind. They go after a day; its logs stay until the
+// age rule takes them.
+func TestTrimRunsRemovesWhatAKilledRunLeftBehind(t *testing.T) {
+	s := newTrimStore(t)
+	now := time.Now()
+	tempEnv := []string{"TEMP=" + t.TempDir()}
+	killed := idAt(now.Add(-30*time.Hour), "pr1-ci")
+	young := idAt(now.Add(-20*time.Hour), "pr2-ci")
+	running := idAt(now.Add(-30*time.Hour), "pr3-ci")
+	mkHome := func(id string) (home, tmp string) {
+		home, tmp = filepath.Join(s.HomesPath(), id), shortTempDir(tempEnv, id)
+		writeCacheFile(t, filepath.Join(home, "gitconfig"), 3, now)
+		writeCacheFile(t, filepath.Join(tmp, "x"), 4, now)
+		return home, tmp
+	}
+	gone := map[string]bool{}
+	for id, want := range map[string]bool{killed: true, young: false} {
+		mkRun(t, s, id, 10, time.Time{})
+		mkWork(t, s, id, 5, now)
+		home, tmp := mkHome(id)
+		gone[home], gone[tmp], gone[filepath.Join(s.WorkPath(), id)] = want, want, want
+		gone[filepath.Join(s.RunsPath(), id)] = false
+	}
+	res, err := s.TrimRuns(context.Background(), TrimRunsOptions{Now: now, TempEnv: tempEnv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Work != 1 || res.Homes != 1 || res.Runs != 0 || res.Freed != 12 {
+		t.Fatalf("result %+v, want 1 work folder, 1 home, 12 bytes", res)
+	}
+	for p, want := range gone {
+		if pathExists(p) == want {
+			t.Errorf("%s: exists=%v, want %v", p, want, !want)
+		}
+	}
+
+	// A request claimed before the run began may be running it: nothing of it goes.
+	mkRun(t, s, running, 10, time.Time{})
+	mkWork(t, s, running, 5, now)
+	home, tmp := mkHome(running)
+	res, err = s.TrimRuns(context.Background(), TrimRunsOptions{Now: now, TempEnv: tempEnv, ActiveSince: now.Add(-40 * time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Work != 0 || res.Homes != 0 || !pathExists(home) || !pathExists(tmp) || !pathExists(filepath.Join(s.WorkPath(), running)) {
+		t.Fatalf("result %+v touched a running run", res)
+	}
+}

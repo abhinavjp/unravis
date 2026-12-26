@@ -23,6 +23,10 @@ const (
 	// runMinAge keeps the folders of a run that ended a moment ago whatever the size rule says: its logs are
 	// being read, its worktree is being removed.
 	runMinAge = 2 * time.Hour
+
+	// leftoverAge is how old a run must be before what only a running job needs is removed: its throw-away profile
+	// and temp folder, and, when the run never finished, its worktrees. A run that was killed never removes them.
+	leftoverAge = 24 * time.Hour
 )
 
 // TrimRunsOptions say what TrimRuns may remove.
@@ -46,12 +50,15 @@ type TrimRunsOptions struct {
 	// RemoveAll removes a file or folder tree inside a run folder (it has been checked to be inside runs/<id>).
 	// Nil: os.RemoveAll.
 	RemoveAll func(path string) error
+	// TempEnv is the environment that names the temp folder the runs' own temp folders are in. Nil: os.Environ.
+	TempEnv []string
 }
 
 // TrimRunsResult is what one TrimRuns did.
 type TrimRunsResult struct {
 	Runs    int      // run folders removed
 	Work    int      // work folders removed
+	Homes   int      // left-behind profile folders removed
 	Freed   int64    // bytes freed
 	Skipped []string // folders left alone and why (a link, a name that is not a run id, a folder that would not go)
 }
@@ -61,6 +68,7 @@ type trimUnit struct {
 	runPath  string // runs/<id>, or "" when only a work folder is left
 	workDirs []string
 	size     int64
+	workSize int64
 	ended    time.Time // run.json time; zero for a run that has none
 	started  time.Time // from the id
 	recorded bool
@@ -169,6 +177,7 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 		}
 		u.workDirs = append(u.workDirs, p)
 		u.size += n
+		u.workSize += n
 		total += n
 	}
 
@@ -180,6 +189,37 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 	activeCut := time.Time{}
 	if !o.ActiveSince.IsZero() {
 		activeCut = o.ActiveSince.Add(-time.Minute)
+	}
+	// stale says that a run began long enough ago, and before every running request, for its leftovers to go.
+	stale := func(started time.Time) bool {
+		return !started.IsZero() && started.Before(now.Add(-leftoverAge)) && (activeCut.IsZero() || started.Before(activeCut))
+	}
+	// A run that never finished keeps its logs under the age rule below, but its worktrees go now.
+	for _, u := range units {
+		if u.recorded || len(u.workDirs) == 0 || !stale(u.started) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return res, err
+		}
+		kept := u.workDirs[:0:0]
+		for _, w := range u.workDirs {
+			if err := removeWork(context.WithoutCancel(ctx), w); err != nil {
+				res.Skipped = append(res.Skipped, "work/"+filepath.Base(w)+": "+err.Error())
+				kept = append(kept, w)
+				continue
+			}
+			res.Work++
+		}
+		if len(kept) == 0 {
+			res.Freed += u.workSize
+			total -= u.workSize
+			u.size -= u.workSize
+		}
+		u.workDirs = kept
+	}
+	if err := s.trimHomes(ctx, o.TempEnv, stale, removeAll, &res); err != nil {
+		return res, err
 	}
 	// eligible says whether a unit may go at all; byAge whether the age rule alone removes it.
 	eligible := func(u *trimUnit) bool {
@@ -269,6 +309,51 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 		}
 	}
 	return res, nil
+}
+
+// trimHomes removes the throw-away profile and temp folder of runs that are stale: a killed job or agent leaves
+// both behind, and nothing reads them once the run is over.
+func (s *Store) trimHomes(ctx context.Context, tempEnv []string, stale func(time.Time) bool, removeAll func(string) error, res *TrimRunsResult) error {
+	ents, err := os.ReadDir(s.HomesPath())
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	if tempEnv == nil {
+		tempEnv = os.Environ()
+	}
+	for _, e := range ents {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		started, ok := IDTime(e.Name())
+		if !ok || !stale(started) {
+			continue
+		}
+		p, why := safeChild(s, s.HomesPath(), e.Name())
+		if why != "" {
+			res.Skipped = append(res.Skipped, "homes/"+e.Name()+": "+why)
+			continue
+		}
+		// The temp folder first: the profile is what says it has to be looked for again if this fails.
+		tmp := shortTempDir(tempEnv, e.Name())
+		n, _ := dirSize(ctx, tmp)
+		if err := removeAll(tmp); err != nil {
+			res.Skipped = append(res.Skipped, "temp of "+e.Name()+": "+err.Error())
+			continue
+		}
+		res.Freed += n
+		n, _ = dirSize(ctx, p)
+		if err := removeAll(p); err != nil {
+			res.Skipped = append(res.Skipped, "homes/"+e.Name()+": "+err.Error())
+			continue
+		}
+		res.Freed += n
+		res.Homes++
+	}
+	return nil
 }
 
 // removeRunFolder removes a run folder with run.json going last. A file that is held open (a dashboard reading a
