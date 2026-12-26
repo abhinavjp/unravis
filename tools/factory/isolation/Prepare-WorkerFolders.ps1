@@ -71,17 +71,25 @@ function Get-OpenFolders([string]$Drive, [string[]]$Except = @()) {
   if (Test-Path -LiteralPath $public) { $public }
 }
 
-# Everything at the top of the drive that this account owns: it made them, and as the owner it can always change their rights.
+# Everything at the top of the drive, in ProgramData and directly in its folders that this account owns: it made them, and as the owner
+# it can always change their rights. Without an account: what is owned by accounts of this PC that no longer exist.
 function Get-WorkerMade([string]$Drive, [string]$Sid) {
-  foreach ($e in @(Get-ChildItem -LiteralPath $Drive -Force)) {
-    if ($SystemFolders -contains $e.Name) { continue }
-    $owner = try { (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
-    if ($owner -eq $Sid) { $e.FullName }
+  $places = @($Drive)
+  $data = Join-Path $Drive 'ProgramData'
+  if (Test-Path -LiteralPath $data) { $places += $data; $places += @(Get-ChildItem -LiteralPath $data -Directory -Force | Where-Object { -not ([int]$_.Attributes -band 0x400) } | ForEach-Object FullName) }
+  if (-not $Sid) { $pc = (Get-LocalUser | Select-Object -First 1).SID.AccountDomainSid.Value; $known = @((Get-LocalUser).SID.Value) + @((Get-LocalGroup).SID.Value) }
+  foreach ($place in $places) {
+    # Some programs' own folders cannot be listed without administrator rights; the installer, which has them, sees all.
+    foreach ($e in @(Get-ChildItem -LiteralPath $place -Force -ErrorAction $(if ($place -eq $Drive) { 'Stop' } else { 'SilentlyContinue' }))) {
+      $owner = try { (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
+      if (($Sid -and $owner -eq $Sid) -or (-not $Sid -and $owner.StartsWith("$pc-") -and $known -notcontains $owner)) { $e.FullName }
+    }
   }
 }
 
 # Windows lets every signed-in account make folders at the top of the system drive, and programs look there (Node reads C:\node_modules).
-# This entry stops one account from doing so. It is for the drive's top folder only and is written without walking the drive:
+# The same goes for ProgramData (pip reads C:\ProgramData\pip\pip.ini). This entry stops one account from doing so. It is for that one
+# folder only, not those below, and is written without walking the drive:
 # icacls and Set-Acl would visit every folder below.
 $CreateRights = [Security.AccessControl.FileSystemRights]'CreateFiles, CreateDirectories'
 function Set-CreateDeny([string]$Folder, [string]$Sid, [switch]$Remove) {

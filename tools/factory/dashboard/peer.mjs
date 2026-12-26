@@ -32,6 +32,25 @@ export function taskIsListed(text, pid) {
   return rows.length === 1 && new RegExp(`^"[^"]*","${pid}",`, 'u').test(rows[0]);
 }
 
+/** Pure: the process ids that listen on this port, on any address. */
+export function listenerPids(text, port) {
+  const cells = String(text).split(/\r?\n/u).map((line) => line.trim().split(/\s+/u));
+  return [...new Set(cells.filter((c) => c[0] === 'TCP' && c[1]?.endsWith(`:${port}`) && /:0$/u.test(c[2] ?? '')).map((c) => c.at(-1)))];
+}
+
+/** True only when every program listening on the port runs as this account. Any account may take a free port. Not Windows: not checked. */
+export async function listenerIsMine(port, { run = runSystem, platform = process.platform, account = process.env.USERDOMAIN && process.env.USERNAME ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : null } = {}) {
+  if (platform !== 'win32') return true;
+  try {
+    const pids = listenerPids(await run('netstat.exe', ['-ano']), port);
+    if (!account || !pids.length) return false;
+    for (const pid of pids) {
+      if (!taskIsListed(await run('tasklist.exe', ['/fi', `PID eq ${pid}`, '/fi', `USERNAME eq ${account}`, '/fo', 'csv', '/nh']), pid)) return false;
+    }
+    return true;
+  } catch { return false; }
+}
+
 export function createPeerCheck({ run = runSystem, platform = process.platform, account = process.env.USERDOMAIN && process.env.USERNAME ? `${process.env.USERDOMAIN}\\${process.env.USERNAME}` : null } = {}) {
   let running = 0; const waiting = [];
   const slot = () => {

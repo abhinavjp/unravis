@@ -34,7 +34,8 @@ export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/r
   'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
   'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go',
   'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs',
-  'tools/factory/dashboard/Start-Dashboard.ps1'];
+  'tools/factory/dashboard/Start-Dashboard.ps1', 'tools/factory/watchdog/lib/deps.mjs', 'tools/factory/sweep/hub-jobs.mjs', 'tools/factory/sweep/sweep.mjs',
+  'tools/factory/observe/index.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -85,7 +86,7 @@ $deny = foreach ($p in $w.denied) {
     allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }).Count -gt 0 } }
 [pscustomobject]@{ sid = $sid; enabled = $u.Enabled; admin = $admin; principal = $t.Principal.UserId; logon = [string]$t.Principal.LogonType
   instances = [string]$t.Settings.MultipleInstances; runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
-  open = $open; made = @(Get-WorkerMade "$env:SystemDrive\" $sid); createDeny = (Test-CreateDeny "$env:SystemDrive\" $sid); tasks = $tasks; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
+  open = $open; made = @(Get-WorkerMade "$env:SystemDrive\" $sid); createDeny = ((Test-CreateDeny "$env:SystemDrive\" $sid) -and (Test-CreateDeny $env:ProgramData $sid)); tasks = $tasks; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
 
 export function staticFacts(worker, script = STATIC_PS) {
   const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied, root: worker.root,
@@ -106,8 +107,8 @@ export function staticProblems(facts, worker, runtimeDir) {
   if (principal !== String(worker.account).toLowerCase()) problems.push('the worker task does not run as the worker account');
   if (facts.logon !== 'Password') problems.push('the worker task does not use password logon');
   if (facts.runLevel !== 'Limited') problems.push('the worker task runs elevated');
-  if (facts.createDeny !== true) problems.push('the worker account may create folders at the top of the system drive');
-  for (const p of [].concat(facts.made ?? 'unknown')) problems.push(`the worker made ${p} at the top of the system drive`);
+  if (facts.createDeny !== true) problems.push('the worker account may create folders at the top of the system drive or in ProgramData');
+  for (const p of [].concat(facts.made ?? 'unknown')) problems.push(`the worker made ${p}, where other programs could pick it up`);
   for (const t of [].concat(facts.tasks ?? 'unknown')) problems.push(`another scheduled task runs as the worker: ${t}`);
   // The launcher ends every other program of the account before a job, so a second launcher beside it would end a job in progress.
   if (facts.instances !== 'Queue') problems.push('the worker task may run more than one launcher at a time');

@@ -190,7 +190,7 @@ function Remove-Worker([string]$Sid) {
       if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$Sid" | Out-Null; if (Test-WorkerDeny $p $Sid) { $p } }
     }
     if ($kept) { throw "the deny entries on these paths are still there: $($kept -join ', '). The account was kept (disabled); run -Uninstall again." }
-    if (Test-CreateDeny "$env:SystemDrive\" $Sid) { Set-CreateDeny "$env:SystemDrive\" $Sid -Remove }
+    foreach ($d in "$env:SystemDrive\", $env:ProgramData) { if (Test-CreateDeny $d $Sid) { Set-CreateDeny $d $Sid -Remove } }
     foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $Sid -Remove }
     $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$Sid'"
     if ($userProfile) { try { $userProfile | Remove-CimInstance } catch { Write-Warning "Windows kept the profile folder $($userProfile.LocalPath): $_" } }
@@ -226,6 +226,8 @@ if (-not (Test-Path $bash)) { throw "bash not found next to git ($bash)" }
 $old = Get-WorkerSid
 if (-not (Test-SafeToRemove $old)) { return }
 if ($old) { Remove-Worker $old }
+$left = @(Get-WorkerMade "$env:SystemDrive\" '')
+if ($left) { throw "an account that no longer exists, possibly an earlier worker, made these, and programs could pick them up: $($left -join ', '). Look at them, delete them or give them another owner, then run this again." }
 
 # 1. Account. The first password is a throwaway; step 7 sets the one the task uses. Nobody is meant to sign in.
 $sid = Get-WorkerSid
@@ -255,7 +257,7 @@ Invoke-Icacls (Join-Path $Root 'inbox') @base '/grant:r' "*${OwnerSid}:(OI)(CI)M
 foreach ($d in 'outbox', 'workspace', 'home') { Invoke-Icacls (Join-Path $Root $d) @base }
 
 # 4. Deny entries (applied with inheritance; a large profile takes a few minutes).
-Set-CreateDeny "$env:SystemDrive\" $sid
+foreach ($d in "$env:SystemDrive\", $env:ProgramData) { Set-CreateDeny $d $sid }
 $denied = @(Get-Denied)
 # A locked file below (NTUSER.DAT) can make icacls report errors; the probe and the status check verify the effect, not this exit code.
 # A path that already has the worker's deny is skipped (re-applying it walks the whole tree). After an interrupted run, -Uninstall first.

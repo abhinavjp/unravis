@@ -145,9 +145,12 @@ test('what the worker made at the top of the drive is found by its owner, whatev
   const { dir } = setup(t);
   const drive = path.join(dir, 'drive');
   fs.mkdirSync(path.join(drive, 'node_modules'), { recursive: true });
-  fs.mkdirSync(path.join(drive, 'Windows'));
+  const all = ['node_modules', 'ProgramData', 'Windows.old', 'ProgramData/pip', 'ProgramData/pip/pip.ini'].map((p) => path.join(drive, p));
+  for (const p of ['Windows.old', 'ProgramData/pip/pip.ini']) fs.mkdirSync(path.join(drive, p), { recursive: true });
   const r = pwsh(`$o = (Get-Acl -LiteralPath ${quoted(path.join(drive, 'node_modules'))}).GetOwner([Security.Principal.SecurityIdentifier]).Value
-    Get-WorkerMade ${quoted(drive)} $o; "none $(@(Get-WorkerMade ${quoted(drive)} 'S-1-5-32-546').Count)"`);
+    Get-WorkerMade ${quoted(drive)} $o; "none $(@(Get-WorkerMade ${quoted(drive)} 'S-1-5-32-546').Count) gone $(@(Get-WorkerMade ${quoted(drive)} '').Count)"
+    function Get-LocalUser { [pscustomobject]@{ SID = [pscustomobject]@{ Value = 'x'; AccountDomainSid = [pscustomobject]@{ Value = $o -replace '-\\d+$' } } } }
+    "left $(@(Get-WorkerMade ${quoted(drive)} '').Count)"`);
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(r.stdout.trim().split(/\r?\n/), [path.join(drive, 'node_modules'), 'none 0']);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), [...all, 'none 0 gone 0', `left ${all.length}`]);
 });

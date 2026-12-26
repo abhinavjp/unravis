@@ -580,7 +580,9 @@ beat(); setInterval(beat, 250);`);
   assert.equal((await get()).current, false); assert.equal(dash.changed(), true);
   assert.equal((await probeDashboard({ env: { UNRAVIS_DASHBOARD_PORT: String(port) } })).ok, true);
   await dash.close();
-  const old = await probeDashboard({ env: {}, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
+  const old = await probeDashboard({ env: {}, mine: async () => true, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
+  const foreign = await probeDashboard({ env: {}, mine: async () => false, http: async () => ({ ok: true }) });
+  assert.equal(foreign.ok, false); assert.match(foreign.reason, /not started by this Windows account/);
   assert.equal(old.ok, false); assert.match(old.reason, /older status page/);
   assert.deepEqual(recoveryFor({ class: 'dependency-down', recoveryTask: 'Unravis-FactoryDashboard' }), ['Start-ScheduledTask', ['-TaskName', 'Unravis-FactoryDashboard']]);
   // a linked worktree on a detached head, and one on a branch

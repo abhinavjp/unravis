@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { clientPid, createPeerCheck, taskIsListed } from './peer.mjs';
+import { clientPid, createPeerCheck, listenerIsMine, listenerPids, taskIsListed } from './peer.mjs';
 import { createDashboard } from './server.mjs';
 
 const SOCKET = { remoteAddress: '127.0.0.1', remotePort: 5000, localPort: 8791 };
@@ -88,4 +88,15 @@ test('on Windows the real lookup accepts this account and refuses another', { sk
     assert.equal(await createPeerCheck()(socket), true);
     assert.equal(await createPeerCheck({ account: 'NT AUTHORITY\\SYSTEM' })(socket), false);
   } finally { client.destroy(); server.close(); }
+});
+
+test('a program of another account that listens on the port is not ours, whatever address it took', { skip: process.platform !== 'win32' }, async (t) => {
+  const net = ['  TCP    127.0.0.1:8791   0.0.0.0:0   LISTENING   42', '  TCP    [::]:8791   [::]:0   LISTENING   43', '  TCP    127.0.0.1:8791   127.0.0.1:5000   ESTABLISHED   44'].join('\r\n');
+  assert.deepEqual(listenerPids(net, 8791), ['42', '43']);
+  const check = (mine) => listenerIsMine(8791, { account: 'PC\\owner', run: async (tool, args) => (tool === 'netstat.exe' ? net : mine.includes(args[1].slice(7)) ? `"node.exe","${args[1].slice(7)}","x"` : 'INFO: none')});
+  assert.equal(await check(['42', '43']), true);
+  assert.equal(await check(['42']), false);
+  const server = http.createServer(); await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
+  assert.equal(await listenerIsMine(server.address().port), true);
+  assert.equal(await listenerIsMine(server.address().port, { account: 'NT AUTHORITY\\SYSTEM' }), false);
 });
