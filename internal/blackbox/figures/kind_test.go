@@ -45,7 +45,8 @@ func TestBL1012KindOf(t *testing.T) {
 		"tcp.dynamicPorts.v4.rangePorts": Setting,
 		"iisLog.W3SVC1.skipped":          Reading, "iisLog.W3SVC1.behindBytes": Reading, "iisLog.omitted": Reading, "sqlLog.lost": Reading,
 		"sqlLog.unreadable": Reading, "procsMore": Reading, "mongo.serverStatusMs": Reading, "events.lost": Reading,
-		"iisLog.W3SVC1.requests": Gauge,
+		"iisLog.W3SVC1.requests":                 Gauge,
+		"sqlHost.MSSQLSERVER.pageLifeExpectancy": FallsOnly, "sqlHost.MSSQLSERVER.batchRequestsPerSec": Gauge,
 		// An app pool that is called like a field is still its own count.
 		"httpErr.pools.restarts": Gauge, "httpErr.pools.App.state": Gauge,
 	} {

@@ -103,6 +103,7 @@ var kinds = map[string]Kind{
 	"sqlDmv.rg.grantTimeouts": Gauge, "sqlDmv.rg.oomCount": Gauge,
 	"sqlDmv.agDetail.notHealthy": Gauge, "sqlDmv.agDetail.suspended": Gauge, "sqlDmv.agDetail.sendQueueBytes": Gauge,
 	"sqlDmv.agDetail.redoQueueBytes":       Gauge,
+	"sqlHost.pageLifeExpectancy":           FallsOnly, // the same counter, read by the host recorder
 	"sqlDmv.perfBuffer.pageLifeExpectancy": FallsOnly, // about 1 second more every second while nothing pushes pages out
 	"sqlDmv.perfBuffer.cacheHitPct":        Gauge, "sqlDmv.perfBuffer.pageReads": Gauge,
 	"sqlDmv.perfBuffer.pageWrites": Gauge, "sqlDmv.perfBuffer.pageLookups": Gauge, "sqlDmv.perfBuffer.lazyWrites": Gauge,
