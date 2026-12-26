@@ -89,7 +89,7 @@ func TestBL1009ReviewAPanicInThePassNeverLeavesItsGoroutine(t *testing.T) {
 	r.summaryPass(func() SummaryPass { panic("the_pass_fell_over") })
 	r.summaryPass(func() SummaryPass { return SummaryPass{Failed: 1, Panics: 1, Panic: "one hour fell over"} })
 	r.o.Diag.Close()
-	data, err := os.ReadFile(filepath.Join(dir, DiagFileName))
+	data, err := os.ReadFile(filepath.Join(dir, DiagFileName)) //nolint:gosec // G304: the test's own folder
 	if err != nil || !strings.Contains(string(data), "the_pass_fell_over") || !strings.Contains(string(data), "one_hour_fell_over") {
 		t.Fatalf("diag = %q, %v", data, err)
 	}
@@ -234,7 +234,7 @@ func TestBL1009ReviewAFailedWriteIsTriedAgainWithABackoff(t *testing.T) {
 	g := newSumRig(t, 3)
 	bad := g.s.Manifest().Files[0]
 	blocker := filepath.Join(g.dir, SummaryNameOf(bad.Name))
-	if err := os.MkdirAll(filepath.Join(blocker, "x"), 0o755); err != nil { // the rename onto a folder that is not empty fails
+	if err := os.MkdirAll(filepath.Join(blocker, "x"), 0o750); err != nil { // the rename onto a folder that is not empty fails
 		t.Fatal(err)
 	}
 	tries := 0
@@ -278,7 +278,7 @@ func TestBL1009ReviewHousekeepingSweepsASummaryWithNoRecording(t *testing.T) {
 	g.pass(100)
 	kept := len(g.summaries())
 	orphan := SummaryNameOf(FileNameFor(g.start.Add(-48 * time.Hour)))
-	if err := os.WriteFile(filepath.Join(g.dir, orphan), []byte("{}\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(g.dir, orphan), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := g.s.Housekeep(Limits{}, nil, g.clk.t); err != nil {

@@ -31,5 +31,5 @@ func currentThreadPriority() (int32, bool) {
 	if r == 0x7fffffff { // THREAD_PRIORITY_ERROR_RETURN
 		return 0, false
 	}
-	return int32(r), true
+	return int32(r), true //nolint:gosec // G115: a thread priority is a small signed number in the low 32 bits
 }

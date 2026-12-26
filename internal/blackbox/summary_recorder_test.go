@@ -60,6 +60,9 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 		}
 		g.disk.set(diskPct)
 		for range 4*5 + 8 { // past the next summary pass
+			// The clock here is the test's: a pass still in flight (slow under the race detector) would make the next one
+			// be skipped as busy, so each round waits for it.
+			waitSummaries(t, g.r)
 			g.tick(15 * time.Second)
 		}
 		waitSummaries(t, g.r)

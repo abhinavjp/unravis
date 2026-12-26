@@ -85,7 +85,7 @@ func TestBL697ReviewAHalfBundleThatCannotBeRemovedStaysOnRecord(t *testing.T) {
 	}
 	// The zip cannot be removed: here a folder that is not empty stands in for a file something holds open.
 	zip := filepath.Join(dir, st.Making+".zip")
-	if err := os.MkdirAll(filepath.Join(zip, "held"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(zip, "held"), 0o750); err != nil {
 		t.Fatal(err)
 	}
 	put(t, filepath.Join(dir, st.Making+".manifest.json"), nil)
