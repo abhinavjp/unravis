@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -192,11 +193,11 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 	}
 	// stale says that a run began long enough ago, and before every running request, for its leftovers to go.
 	stale := func(started time.Time) bool {
-		return !started.IsZero() && started.Before(now.Add(-leftoverAge)) && (activeCut.IsZero() || started.Before(activeCut))
+		return ageRule && !started.IsZero() && started.Before(now.Add(-leftoverAge)) && (activeCut.IsZero() || started.Before(activeCut))
 	}
 	// A run that never finished keeps its logs under the age rule below, but its worktrees go now.
 	for _, u := range units {
-		if u.recorded || len(u.workDirs) == 0 || !stale(u.started) {
+		if u.recorded || len(u.workDirs) == 0 || !stale(u.started) || s.ownedElsewhere(u.id) {
 			continue
 		}
 		if err := ctx.Err(); err != nil {
@@ -218,13 +219,27 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 		}
 		u.workDirs = kept
 	}
-	if err := s.trimHomes(ctx, o.TempEnv, stale, removeAll, &res); err != nil {
+	// A profile stays while its run may be going, or while its worktree would not go (something holds it open).
+	homeStale := func(id string, started time.Time) bool {
+		if !stale(started) {
+			return false
+		}
+		u := units[id]
+		if u == nil || u.recorded {
+			return true
+		}
+		return len(u.workDirs) == 0 && !s.ownedElsewhere(id)
+	}
+	if err := s.trimHomes(ctx, o.TempEnv, homeStale, removeAll, &res); err != nil {
 		return res, err
 	}
 	// eligible says whether a unit may go at all; byAge whether the age rule alone removes it.
 	eligible := func(u *trimUnit) bool {
 		if u.recorded {
 			return true
+		}
+		if s.ownedElsewhere(u.id) {
+			return false
 		}
 		// A run with no run.json is going or crashed: only a crashed one older than Keep that began before
 		// every running request can go.
@@ -313,7 +328,7 @@ func (s *Store) TrimRuns(ctx context.Context, o TrimRunsOptions) (TrimRunsResult
 
 // trimHomes removes the throw-away profile and temp folder of runs that are stale: a killed job or agent leaves
 // both behind, and nothing reads them once the run is over.
-func (s *Store) trimHomes(ctx context.Context, tempEnv []string, stale func(time.Time) bool, removeAll func(string) error, res *TrimRunsResult) error {
+func (s *Store) trimHomes(ctx context.Context, tempEnv []string, stale func(string, time.Time) bool, removeAll func(string) error, res *TrimRunsResult) error {
 	ents, err := os.ReadDir(s.HomesPath())
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -329,7 +344,7 @@ func (s *Store) trimHomes(ctx context.Context, tempEnv []string, stale func(time
 			return err
 		}
 		started, ok := IDTime(e.Name())
-		if !ok || !stale(started) {
+		if !ok || !stale(e.Name(), started) {
 			continue
 		}
 		p, why := safeChild(s, s.HomesPath(), e.Name())
@@ -471,5 +486,20 @@ func dirSize(ctx context.Context, dir string) (int64, time.Time) {
 
 // describe is the line the agent logs after a trim.
 func (r TrimRunsResult) describe() string {
-	return fmt.Sprintf("removed %d old run folders and %d work folders, freed %d MB", r.Runs, r.Work, r.Freed>>20)
+	return fmt.Sprintf("removed %d old run folders, %d work folders and %d left-behind profiles, freed %d MB", r.Runs, r.Work, r.Homes, r.Freed>>20)
+}
+
+// ownerFile names the process that made a run folder. A run started by hand is in no queue, so while that
+// process lives the run may be going (held, or the PC slept) however old it is.
+const ownerFile = "owner.pid"
+
+// ownedElsewhere says whether another process that is still running made the run. The agent's own runs are
+// covered by ActiveSince. A process id that was reused keeps the folders, which is the safe side.
+func (s *Store) ownedElsewhere(runID string) bool {
+	b, err := os.ReadFile(filepath.Join(s.RunsPath(), runID, ownerFile))
+	if err != nil {
+		return false
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(b)))
+	return err == nil && pid > 0 && pid != os.Getpid() && processAlive(pid)
 }

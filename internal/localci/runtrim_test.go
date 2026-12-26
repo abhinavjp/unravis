@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -482,5 +483,27 @@ func TestTrimRunsRemovesWhatAKilledRunLeftBehind(t *testing.T) {
 	}
 	if res.Work != 0 || res.Homes != 0 || !pathExists(home) || !pathExists(tmp) || !pathExists(filepath.Join(s.WorkPath(), running)) {
 		t.Fatalf("result %+v touched a running run", res)
+	}
+}
+
+// A run started by hand is in no queue: while the process that made it lives, nothing of it goes.
+func TestTrimRunsKeepsARunAnotherLiveProcessOwns(t *testing.T) {
+	s := newTrimStore(t)
+	now := time.Now()
+	tempEnv := []string{"TEMP=" + t.TempDir()}
+	id := idAt(now.Add(-9*dayDur), "pr1-ci")
+	mkRun(t, s, id, 10, time.Time{})
+	mkWork(t, s, id, 5, now)
+	home := filepath.Join(s.HomesPath(), id)
+	writeCacheFile(t, filepath.Join(home, "gitconfig"), 3, now)
+	if err := os.WriteFile(filepath.Join(s.RunsPath(), id, ownerFile), []byte(strconv.Itoa(os.Getppid())), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := s.TrimRuns(context.Background(), TrimRunsOptions{Now: now, TempEnv: tempEnv})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Runs+res.Work+res.Homes != 0 || !pathExists(home) || !pathExists(filepath.Join(s.WorkPath(), id)) {
+		t.Fatalf("result %+v touched a run that is going", res)
 	}
 }
