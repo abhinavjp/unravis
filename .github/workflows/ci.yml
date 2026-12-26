@@ -266,6 +266,9 @@ jobs:
     timeout-minutes: 18 # The slowest shard took 10 to 11.6 minutes on 23 Dec 2026; at 12 the limit cut off the rc.100 promotion run (BL-REV-08).
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -916,6 +919,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -1033,6 +1039,9 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
