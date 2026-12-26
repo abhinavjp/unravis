@@ -36,7 +36,8 @@ export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/r
   'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs',
   'tools/factory/dashboard/Start-Dashboard.ps1', 'tools/factory/watchdog/lib/deps.mjs', 'tools/factory/sweep/hub-jobs.mjs', 'tools/factory/sweep/sweep.mjs',
   'tools/factory/observe/index.mjs', 'tools/factory/board/server.mjs', 'tools/factory/board/actions.mjs', 'tools/decisions/lib/serve.mjs',
-  'internal/localci/docker.go', 'internal/localci/docker_pipe_windows.go'];
+  'internal/localci/docker.go', 'internal/localci/docker_pipe_windows.go', 'tools/ci/docker-owner.mjs', 'tools/ci/test-docker-owner.mjs', 'tools/ci/linux-tool-tests.mjs',
+  'tools/factory/watchdog/Install-Watchdog.ps1', 'tools/factory/dashboard/test-peer.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {

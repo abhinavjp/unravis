@@ -228,3 +228,4 @@ node --test tools/ci/test-merge-backlog.mjs
 node --test tools/factory/watchdog/test-storage-watch.mjs
 @1 node tools/requirements/test-markers-built.mjs
 node --test tools/factory/watchdog/test-redeploy-start.mjs
+node --test tools/ci/test-docker-owner.mjs

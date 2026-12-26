@@ -114,7 +114,8 @@ test('a guarded server asks once per connection and refuses another account', as
 });
 
 // Five reviews in a row found one more port that any account of this PC could reach. A new listener is refused here until it checks the account
-// or its reason not to is written down.
+// or its reason not to is written down. Limits: it reads the tools folder only, sees that a check is there and not that every route uses it, and
+// does not look at programs that connect to somebody else's port (Docker: tools/ci/test-docker-owner.mjs).
 const LISTENERS_WITHOUT_CHECK = {
   'tools/blackbox-reliability/Lib.ps1': 'finds a free port or stands in for a test target, records nothing for the owner',
   'tools/factory/conduct/cli-usage.mjs': 'one connection that must start with a random nonce',
