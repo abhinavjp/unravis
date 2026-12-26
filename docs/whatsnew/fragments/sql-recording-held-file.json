@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "headline": "SQL recording no longer stops over one file",
+  "highlights": [
+    {
+      "text": "You no longer lose SQL Server recordings because another program, such as a backup or a virus scan, has one old recording open. The Blackbox used to stop recording SQL Server until that file was let go. Now it goes on, and removes the old file later."
+    }
+  ]
+}

@@ -896,6 +896,11 @@ var errDiskSweep = &Error{CodeDiskLow, "The SQL sample folder could not be swept
 // guessed at. Age purging is bounded per pass and deferred when the wall clock
 // jumps relative to the steady clock; the byte cap is bounded too and drops
 // whole oldest hours first, never the current hour.
+//
+// A file that cannot be removed now (on Windows, one another program has open)
+// is passed over and tried again in the next sweep: it must not stop the
+// recording (BL-1565). Only when such files alone are over the byte cap is
+// the sweep an error, so the folder stays bounded.
 func (r *Runner) rotate(now time.Time) error {
 	entries, err := os.ReadDir(r.Dir)
 	if err != nil {
@@ -913,8 +918,10 @@ func (r *Runner) rotate(now time.Time) error {
 		name string
 		hour string
 		size int64
+		held bool // could not be removed in this pass
 	}
 	var kept []sampleFile
+	held, heldBytes := 0, int64(0)
 	var total int64
 	ageRemoved := 0
 	for _, e := range entries {
@@ -924,19 +931,25 @@ func (r *Runner) rotate(now time.Time) error {
 			continue
 		}
 		info, err := e.Info()
+		if os.IsNotExist(err) {
+			continue // gone since the folder was listed
+		}
 		if err != nil {
 			return err
 		}
+		f := sampleFile{name: name, hour: hh, size: info.Size()}
 		// Age purge: never the current writing hour, bounded per pass, deferred
 		// on a clock jump. Future-dated files (hh > now) are not age-expired.
 		if !skipAge && hh < cutoff && name != currentName && name != currentText && name != currentState && ageRemoved < maxAgeRemovalsPerPass {
-			if err := os.Remove(filepath.Join(r.Dir, name)); err != nil && !os.IsNotExist(err) {
-				return err
+			if err := removeSampleFile(filepath.Join(r.Dir, name)); err == nil || os.IsNotExist(err) {
+				ageRemoved++
+				continue
 			}
-			ageRemoved++
-			continue
+			f.held = true
+			held++
+			heldBytes += f.size
 		}
-		kept = append(kept, sampleFile{name: name, hour: hh, size: info.Size()})
+		kept = append(kept, f)
 		total += info.Size()
 	}
 	// Retention by age does not bound the folder: the measured worst case is
@@ -951,7 +964,7 @@ func (r *Runner) rotate(now time.Time) error {
 	for r.MaxBytes > 0 && total > r.MaxBytes && byteRemoved < maxByteRemovalsPerPass {
 		idx := -1
 		for i, f := range kept {
-			if f.name == currentName || f.name == currentText || f.name == currentState {
+			if f.held || f.name == currentName || f.name == currentText || f.name == currentState {
 				continue
 			}
 			if idx == -1 || f.hour < kept[idx].hour {
@@ -959,17 +972,34 @@ func (r *Runner) rotate(now time.Time) error {
 			}
 		}
 		if idx == -1 {
+			if heldBytes > r.MaxBytes {
+				return errSweepHeld
+			}
 			break // only the current hour remains: the cap may not empty the folder
 		}
-		if err := os.Remove(filepath.Join(r.Dir, kept[idx].name)); err != nil && !os.IsNotExist(err) {
-			return err
+		if err := removeSampleFile(filepath.Join(r.Dir, kept[idx].name)); err != nil && !os.IsNotExist(err) {
+			kept[idx].held = true
+			held++
+			heldBytes += kept[idx].size
+			continue
 		}
 		total -= kept[idx].size
 		kept = append(kept[:idx], kept[idx+1:]...)
 		byteRemoved++
 	}
+	if held > 0 {
+		r.logf("tick: %s (%d)", codeSweepHeld, held)
+	}
 	return nil
 }
+
+// codeSweepHeld is the fixed log token for old sample files that could not be removed in this sweep.
+const codeSweepHeld = "sweep-held"
+
+var errSweepHeld = errors.New("bbsql: files that cannot be removed are over the size limit of the folder")
+
+// removeSampleFile is os.Remove; tests make it fail to stand for a file another program holds open on Windows.
+var removeSampleFile = os.Remove
 
 // clockJumped reports whether the wall clock diverged from the steady clock
 // since the previous rotation pass, and records this pass's readings. On a jump
