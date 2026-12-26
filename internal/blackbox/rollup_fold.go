@@ -122,7 +122,7 @@ func (f *rollupFolder) add(sample *Sample) {
 		delete(sqlLog, "errors")
 		delete(sqlLog, "health")
 	}
-	rollup.walk("", minute, tree)
+	rollup.walk("", minute, tree, false)
 }
 
 // rollupSumIISWorkers gives one iis row per pool in one sample, as the series route does (bbSumIISWorkers): with several
@@ -231,10 +231,14 @@ func rollupJoin(prefix, name string) string {
 	return prefix + "." + name
 }
 
-func (r Rollup) walk(prefix string, minute time.Time, value any) {
+// walk adds every number under value. entity says the values are under a named list item (RollupFigure.Entity).
+func (r Rollup) walk(prefix string, minute time.Time, value any, entity bool) {
 	switch value := value.(type) {
 	case float64:
 		r.add(prefix, minute, value)
+		if entity {
+			r[prefix].Entity = true
+		}
 	case map[string]any:
 		// Sorted, so two paths that land on one figure key always add in the same order: a fold of the same samples gives the
 		// same sums, first and last every time (a stored summary must equal a fold of the raw samples exactly).
@@ -244,10 +248,10 @@ func (r Rollup) walk(prefix string, minute time.Time, value any) {
 				continue
 			}
 			if _, isList := child.([]any); isList && key != "states" {
-				r.walk(prefix, minute, child)
+				r.walk(prefix, minute, child, entity)
 				continue
 			}
-			r.walk(rollupJoin(prefix, key), minute, child)
+			r.walk(rollupJoin(prefix, key), minute, child, entity)
 		}
 	case []any:
 		for _, item := range value {
@@ -279,7 +283,7 @@ func (r Rollup) walk(prefix string, minute time.Time, value any) {
 				if slices.Contains(rollupNameFields, key) || rollupSkip[key] {
 					continue
 				}
-				r.walk(rollupJoin(rollupJoin(prefix, name), key), minute, child)
+				r.walk(rollupJoin(rollupJoin(prefix, name), key), minute, child, true)
 			}
 		}
 	}

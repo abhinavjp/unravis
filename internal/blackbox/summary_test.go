@@ -46,12 +46,23 @@ func sumSample(rng *rand.Rand, t time.Time, run string, seq uint64, netIn, netOu
 	for _, inst := range []string{"MSSQLSERVER", "REPORTING"} {
 		s.SQLHost.Instances = append(s.SQLHost.Instances, SQLHostInstance{Instance: inst, BatchRequestsPerSec: j(400, 150), PageLifeExpectancy: sumF(float64(900 + rng.Intn(300)))})
 	}
+	s.Procs = append(s.Procs, sumProcs(rng, 14)...)
 	if seq%2 == 0 { // the request log is read every other round
 		s.IISLog = &IISLogGroup{CoverSec: 30, Sites: []IISLogSite{{Name: "W3SVC1", SiteName: "Default Web Site",
 			IISLogCounts: &IISLogCounts{Requests: uint64(100 + rng.Intn(80)), Status5xx: uint64(rng.Intn(3))},                                                                                //nolint:gosec // test data in a temp folder made by this test
 			IISLogTimes:  &IISLogTimes{Timed: 100, P95Ms: uint32(80 + rng.Intn(40)), P99Ms: uint32(200 + rng.Intn(100)), MaxMs: uint32(900 + rng.Intn(2000)), Over1s: uint64(rng.Intn(4))}}}} //nolint:gosec // test data in a temp folder made by this test
 	}
 	return s
+}
+
+// sumProcs is n process rows with the fields the process collector fills: a good part of a real sample's bytes, and never
+// part of a summary's figures.
+func sumProcs(rng *rand.Rand, n int) []ProcRow {
+	rows := make([]ProcRow, 0, n)
+	for p := range n {
+		rows = append(rows, ProcRow{PID: uint32(1000 + p), Name: "worker" + string(rune('a'+p%26)), CPUPct: sumF(rng.Float64() * 5), WS: sumU(uint64(rng.Intn(1 << 30))), Private: sumU(uint64(rng.Intn(1 << 30)))}) //nolint:gosec // synthetic test data
+	}
+	return rows
 }
 
 // sumRecording is hours of synthetic recording at 15 s with what a real one has: a restart inside an hour (a new run, the
@@ -156,7 +167,7 @@ func sumEqual(t *testing.T, what string, got, want Rollup) {
 	}
 	for key, w := range want {
 		g := got[key]
-		if g == nil || g.Percentile != w.Percentile || len(g.Bins) != len(w.Bins) {
+		if g == nil || g.Percentile != w.Percentile || g.Entity != w.Entity || len(g.Bins) != len(w.Bins) {
 			t.Fatalf("%s: figure %q differs: %+v", what, key, g)
 		}
 		for i, wb := range w.Bins {
@@ -258,7 +269,7 @@ func TestBL1009StoredSummariesEqualTheRawFold(t *testing.T) {
 	}
 	clip := Rollup{}
 	for key, fig := range want {
-		c := &RollupFigure{Percentile: fig.Percentile}
+		c := &RollupFigure{Percentile: fig.Percentile, Entity: fig.Entity}
 		for _, b := range fig.Bins {
 			if !b.T.Before(prep.From) && b.T.Before(prep.To) {
 				c.Bins = append(c.Bins, b)
@@ -605,7 +616,7 @@ func TestBL1009NoTextReachesASummary(t *testing.T) {
 	g := &sumRig{t: t, dir: logTempDir(t), clk: &clock{t: t0}, start: t0}
 	g.s = openT(t, g.dir, "store", g.clk)
 	rng := rand.New(rand.NewSource(11)) //nolint:gosec // synthetic
-	for i := range 8 {
+	for i := range 60 {
 		s := sumSample(rng, t0.Add(time.Duration(i)*15*time.Second), "r", uint64(i+1), uint64(i), uint64(i))
 		s.Procs = append(s.Procs, ProcRow{PID: 987654321, Name: `C:\apps\` + sentinel + `.exe`, CPUPct: sumF(99)}, ProcRow{PID: 987654322, Name: "plain-image.exe", CPUPct: sumF(98)})
 		s.ProcStartNames = []string{sentinel}

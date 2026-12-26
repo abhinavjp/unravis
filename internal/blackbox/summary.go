@@ -33,8 +33,9 @@ const (
 	// its start the first look waits, so a start is never made heavier.
 	summaryPassEvery  = 5 * time.Minute
 	summaryFirstDelay = time.Minute
-	// summaryMaxPerPass is how many hours one pass builds, newest first. After a long stop or a first switch-on the backlog
-	// goes in steps: 7 days (168 hours) are caught up in about 3.5 hours.
+	// summaryMaxPerPass is how many hours one pass builds at most, newest first; summaryPassWork usually ends it sooner. After
+	// a long stop or a first switch-on the backlog goes in steps of 1 to 4 hours every 5 minutes: 30 days (720 hours) are
+	// caught up in 15 to 60 hours.
 	summaryMaxPerPass = 4
 	// summaryMaxFigures is how many figures one summary holds. An hour with more is not summarized (the file says why) and
 	// is read from the raw samples.
@@ -47,7 +48,17 @@ const (
 	// times as long, so a build uses at most about a fifth of one core however large the hour is. It has no timeout.
 	summaryWorkSlice  = 10 * time.Millisecond
 	summaryRestFactor = 4
-	// summaryMaxRest caps one rest, so a stop is noticed quickly.
+	// summaryPassWork is the work one pass does at the pace above. Past it the pass starts no further hour, and what is left
+	// of the one in hand goes at summarySlowRestFactor (0.4 % of one core). So in any 60 seconds a pass works at most about
+	// 0.4 seconds, 0.65 % of one core, and stays inside the recorder's own budget (budgetMaxCPUPct, 1 % over a window of 60 s).
+	summaryPassWork       = 150 * time.Millisecond
+	summarySlowRestFactor = 250
+	// summaryMaxShare: a summary larger than its recording divided by this (a quarter) is not kept (SummaryOverQuarter).
+	summaryMaxShare = 4
+	// summarySlowInterval: at this sampling interval or a slower one a minute holds one or two samples, so a summary saves
+	// little and would take a quarter to more than half of the recording. None is built (SummarySlow).
+	summarySlowInterval = 30 * time.Second
+	// summaryMaxRest caps one sleep, so a stop is noticed quickly.
 	summaryMaxRest = 200 * time.Millisecond
 	// summaryRetryFirst and summaryRetryMax: a build that failed on a read or a write is tried again after the first, then
 	// twice as long after each failure in a row, at most the last.
@@ -92,6 +103,8 @@ const (
 	SummaryTooLarge     = "too-large"        // the recording or the summary is over its size limit
 	SummarySourceBad    = "source-damaged"   // a line of the recording did not read
 	SummarySourceNewer  = "source-newer"     // a line was written by a newer recorder
+	SummarySlow         = "slow-sampling"    // sampled every 30 s or slower: no summary is kept (it would save little)
+	SummaryOverQuarter  = "over-quarter"     // the summary would take more than a quarter of its recording
 	SummaryUnreadable   = "unreadable"       // the summary could not be read (a share that dropped)
 	summarySamplesKey   = "#samples"         // the row that counts the samples of each minute; never a figure key
 	summaryNameTimeForm = "bb-20060102-15"
@@ -153,6 +166,7 @@ type summaryHeader struct {
 type summaryFigure struct {
 	K string `json:"k"`
 	P bool   `json:"p,omitempty"` // a percentile: no sum and no first
+	E bool   `json:"e,omitempty"` // RollupFigure.Entity
 	// C: every minute held one value only, so Hi, F and L equal Lo and are left out.
 	C  bool      `json:"c,omitempty"`
 	M  []int     `json:"m"` // minute of the hour, 0 to 59, ascending
@@ -203,7 +217,7 @@ func encodeSummary(h summaryHeader, r Rollup, samples []MinuteBin) ([]byte, erro
 		}
 		for _, k := range keys {
 			fig := r[k]
-			row := summaryFigure{K: k, P: fig.Percentile, C: true}
+			row := summaryFigure{K: k, P: fig.Percentile, E: fig.Entity, C: true}
 			for _, b := range fig.Bins {
 				if b.Min != b.Max || b.Last != b.Min || (!fig.Percentile && b.First != b.Min) {
 					row.C = false
@@ -309,7 +323,7 @@ func decodeSummary(data []byte) (*hourSummary, error) {
 		if len(row.Lo) != n || len(row.Hi) != wantHi || len(row.L) != wantHi || len(row.S) != wantS || len(row.F) != wantF || out.Rollup[row.K] != nil {
 			return nil, errSummaryDamaged
 		}
-		fig := &RollupFigure{Percentile: row.P, Bins: make([]MinuteBin, n)}
+		fig := &RollupFigure{Percentile: row.P, Entity: row.E, Bins: make([]MinuteBin, n)}
 		for i := range row.M {
 			b := MinuteBin{T: at(i), Count: row.N[i], Min: row.Lo[i], Max: row.Lo[i], Last: row.Lo[i]}
 			if !row.C {
@@ -331,6 +345,26 @@ func decodeSummary(data []byte) (*hourSummary, error) {
 	return out, nil
 }
 
+// sampleSpacing tells how densely an hour was sampled from the hour itself: the setting may have changed since.
+type sampleSpacing struct {
+	last       time.Time
+	gaps, slow int
+}
+
+func (g *sampleSpacing) add(t time.Time) {
+	if !g.last.IsZero() {
+		g.gaps++
+		if t.Sub(g.last) >= summarySlowInterval-time.Second { // a second for a tick that came a little early
+			g.slow++
+		}
+	}
+	g.last = t
+}
+
+// isSlow says whether most samples came summarySlowInterval or more after the one before. A hole is one gap, so a short stop
+// does not make an hour slow; an hour with one sample has no spacing and is not slow.
+func (g *sampleSpacing) isSlow() bool { return g.slow*2 > g.gaps }
+
 // summaryUsable says whether a summary speaks for the recording file f as the manifest has it now, with prev the recording
 // before it (nil when there is none). "" means yes; else the reason it does not.
 func summaryUsable(h summaryHeader, f FileEntry, prev *FileEntry) string {
@@ -341,7 +375,7 @@ func summaryUsable(h summaryHeader, f FileEntry, prev *FileEntry) string {
 		return SummaryStale
 	}
 	switch h.Skipped {
-	case "", SummaryUnordered, SummaryTooMany, SummaryTooLarge, SummarySourceBad, SummarySourceNewer:
+	case "", SummaryUnordered, SummaryTooMany, SummaryTooLarge, SummarySourceBad, SummarySourceNewer, SummarySlow, SummaryOverQuarter:
 		return h.Skipped
 	}
 	return SummaryDamaged // a reason this version does not write: the word in the file is never passed on
@@ -380,6 +414,7 @@ func foldHourBusy(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time
 	folder := newRollupFolder(seed)
 	var scratch []byte
 	var last *rollupSeed
+	var spacing sampleSpacing
 	skip := func(why string) {
 		if skipped == "" {
 			skipped, folder.rollup, samples = why, nil, nil
@@ -413,6 +448,7 @@ func foldHourBusy(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time
 					tail = &rollupSeed{T: s.T, Run: s.Run, NetIn: s.NetIn, NetOut: s.NetOut}
 				}
 				last = &rollupSeed{T: s.T, Run: s.Run}
+				spacing.add(s.T)
 				n++
 				if skipped == "" {
 					folder.add(&s)
@@ -429,6 +465,9 @@ func foldHourBusy(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time
 			}
 		}
 		if rerr == io.EOF {
+			if spacing.isSlow() {
+				skip(SummarySlow)
+			}
 			if skipped == "" {
 				busy = folder.busy.top()
 			}

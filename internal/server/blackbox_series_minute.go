@@ -2,8 +2,10 @@ package server
 
 import (
 	"context"
+	"maps"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -41,7 +43,8 @@ type bbSeriesSummary struct {
 	SummaryHours int    `json:"summaryHours"`
 	// RawHours are the hours folded from the raw samples, oldest first, each with why its stored summary was not used:
 	// missing, not-finished (the hour is still being written), damaged, stale, unordered, too-many-figures, too-large,
-	// source-damaged, source-newer or unreadable.
+	// source-damaged, source-newer, unreadable, slow-sampling (sampled every 30 s or slower: no summary is kept) or
+	// over-quarter (the summary would take more than a quarter of the recording).
 	RawHours []blackbox.MinuteHour `json:"rawHours"`
 	// Limited is true when the oldest hours were left out (too many hours had to be folded from raw samples): the answer is
 	// complete from coveredFrom, and a call with end = coveredFrom reads the rest.
@@ -128,7 +131,10 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 	for k := range rollup {
 		keys = append(keys, k)
 	}
-	// The host's own figures first, then by name, so the line limit never takes the machine totals.
+	dropped := map[string]int{}
+	over := func(k string) { dropped[bbSeriesGroupOf(k)]++ }
+	keys = bbMinuteKeep(keys, rollup, over)
+	// The host's own figures first, then by name.
 	sort.Slice(keys, func(i, j int) bool {
 		a, c := keys[i], keys[j]
 		if ha, hc := !strings.Contains(a, "."), !strings.Contains(c, "."); ha != hc {
@@ -139,13 +145,6 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 		}
 		return a < c
 	})
-	dropped := map[string]int{}
-	if len(keys) > bbSeriesMaxKeys {
-		for _, k := range keys[bbSeriesMaxKeys:] {
-			dropped[bbSeriesGroupOf(k)]++
-		}
-		keys = keys[:bbSeriesMaxKeys]
-	}
 	poolNames := bbHTTPPoolNames(keys)
 	lines := make([]bbSeriesLine, 0, len(keys))
 	for _, k := range keys {
@@ -176,6 +175,7 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 		}
 		lines = append(lines, line)
 	}
+	lines = bbMinuteIISLogBudget(lines, over)
 	ans := bbSeriesAnswer{
 		Start: rep.From, End: rep.To, BucketSeconds: step * 60, IntervalSeconds: m.CadenceSeconds(),
 		Lines: lines, Groups: []bbSeriesGroupCover{}, Processes: []bbSeriesProc{}, EventIDs: []bbSeriesEventID{}, EventProviders: []bbSeriesEventID{},
@@ -215,6 +215,96 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 	sum.Say = bbMinuteSay(sum)
 	ans.Summary = sum
 	return ans
+}
+
+// bbMinuteKeep picks the lines that fit, as the raw answer does: the ranking of blackbox_series_cap.go fills the
+// bbSeriesMaxKeys lines, and the IIS request log and the services have their own limits, so neither takes a line from the
+// other groups. over is told each key that does not fit.
+func bbMinuteKeep(keys []string, rollup blackbox.Rollup, over func(string)) []string {
+	var shared, iisLog, services []bbKeyRank
+	for _, k := range keys {
+		r := bbKeyRank{tier: bbKeyTier(k, rollup[k].Entity), key: k}
+		switch bbSeriesGroupOf(k) {
+		case bbIISLogPrefix:
+			iisLog = append(iisLog, r)
+		case bbServicesGroup:
+			services = append(services, r)
+		default:
+			shared = append(shared, r)
+		}
+	}
+	out := make([]string, 0, len(keys))
+	for _, part := range []struct {
+		ranks []bbKeyRank
+		limit int
+	}{{shared, bbSeriesMaxKeys}, {iisLog, bbIISLogMaxKeys}, {services, 2 * bbServicesMaxLines}} {
+		sort.Slice(part.ranks, func(i, j int) bool { return part.ranks[i].before(part.ranks[j]) })
+		for i, r := range part.ranks {
+			if i < part.limit {
+				out = append(out, r.key)
+			} else {
+				over(r.key)
+			}
+		}
+	}
+	return out
+}
+
+// bbMinuteIISLogBudget keeps the IIS request-log lines under the size the raw answer gives them (bbIISLogByteBudget): the
+// least important field of the last sites goes first, and the first bbIISLogFullSites sites keep every line.
+func bbMinuteIISLogBudget(lines []bbSeriesLine, over func(string)) []bbSeriesLine {
+	field := map[string]int{}
+	for i, f := range bbIISLogFields {
+		field[f.suffix] = i
+	}
+	type siteLine struct {
+		index, field, size int
+		site               uint64
+	}
+	var own []siteLine
+	numbers := map[uint64]bool{}
+	total := 0
+	for i, l := range lines {
+		if l.Group != bbIISLogPrefix {
+			continue
+		}
+		size := bbIISLogLineBytes(l)
+		total += size
+		site, suffix, perSite := strings.Cut(strings.TrimPrefix(l.Key, bbIISLogPrefix+"."), ".")
+		if n, ok := blackbox.IISLogSiteNumber(site); ok && perSite {
+			numbers[n] = true
+			own = append(own, siteLine{index: i, field: field[suffix], site: n, size: size})
+		}
+	}
+	if total <= bbIISLogByteBudget {
+		return lines
+	}
+	sites := slices.Sorted(maps.Keys(numbers))
+	sort.Slice(own, func(i, j int) bool {
+		if own[i].field != own[j].field {
+			return own[i].field > own[j].field
+		}
+		return own[i].site > own[j].site
+	})
+	gone := map[int]bool{}
+	for _, l := range own {
+		if total <= bbIISLogByteBudget {
+			break
+		}
+		if slices.Index(sites, l.site) < bbIISLogFullSites {
+			continue
+		}
+		total -= l.size
+		gone[l.index] = true
+		over(lines[l.index].Key)
+	}
+	out := make([]bbSeriesLine, 0, len(lines))
+	for i, l := range lines {
+		if !gone[i] {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 // bbMinuteSay is the one sentence a door prints about where the numbers came from.

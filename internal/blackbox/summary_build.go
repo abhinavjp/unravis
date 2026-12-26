@@ -95,16 +95,36 @@ type SummaryOptions struct {
 	MaxBytes int64
 	// SpaceShort says the drive is at or near its free-space limit: nothing is built.
 	SpaceShort bool
+	// passWork replaces summaryPassWork and sleep replaces time.Sleep. Only tests set them.
+	passWork time.Duration
+	sleep    func(time.Duration)
+	// meter counts the work of a pass.
+	meter *summaryMeter
 	// room is what is left under MaxBytes during a pass (nil: no limit).
 	room *int64
+}
+
+// summaryMeter counts what a pass worked: the time since it started less the time it rested.
+type summaryMeter struct {
+	started time.Time
+	rested  time.Duration
+}
+
+// spent says whether the pass has done its work for now (summaryPassWork). A pass without rests has no limit.
+func (o SummaryOptions) spent() bool {
+	limit := o.passWork
+	if limit == 0 {
+		limit = summaryPassWork
+	}
+	return o.meter != nil && (!o.NoRest || o.passWork > 0) && time.Since(o.meter.started)-o.meter.rested >= limit
 }
 
 // errSummaryNoRoom: the built summary does not fit under the size limit of the folder. Not a failure: the hour waits.
 var errSummaryNoRoom = errors.New("blackbox: no room for the per-minute summary under the size limit")
 
-// summaryEstimate is what the summary of a recording of n bytes is assumed to take before it is built: a quarter (the
-// measured share is lower, docs/blackbox/BL-1009-footprint.md), and never less than 64 KiB.
-func summaryEstimate(n int64) int64 { return max(n/4, 64<<10) }
+// summaryEstimate is what the summary of a recording of n bytes is assumed to take before it is built: a quarter (a larger
+// one is not kept, summaryMaxShare), and never less than 64 KiB.
+func summaryEstimate(n int64) int64 { return max(n/summaryMaxShare, 64<<10) }
 
 // SummaryPass is what one pass did.
 type SummaryPass struct {
@@ -166,11 +186,8 @@ func (s *Store) SummaryBytes() int64 {
 // removeSummary deletes the summary of a recording that is gone. A summary never outlives its recording: one that cannot be
 // deleted now (a reader holds it) goes at the next pass, as a summary with no recording.
 func (s *Store) removeSummary(recording string) {
-	if name := SummaryNameOf(recording); name != "" {
-		_ = os.Remove(filepath.Join(s.dir, name))
-	}
+	_ = s.dropSummaryFile(recording)
 	s.sum.mu.Lock()
-	delete(s.sum.known, recording)
 	delete(s.sum.failed, recording)
 	s.sum.mu.Unlock()
 }
@@ -208,6 +225,7 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 	if perPass <= 0 {
 		perPass = summaryMaxPerPass
 	}
+	o.meter = &summaryMeter{started: time.Now()}
 	files := s.fileEntries()
 	sortFiles(files)
 	cur := s.CurrentFile()
@@ -232,6 +250,8 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 	}
 	var jobs []job
 	var planned int64
+	// After a start every summary is read once to check it: that is paced like a build.
+	var checking time.Duration
 	for i := len(files) - 1; i >= 0 && !stopped(); i-- {
 		f := files[i]
 		if f.Name == cur || now.Before(f.Hour.Add(time.Hour+SummaryGrace)) {
@@ -241,7 +261,12 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 		if i > 0 {
 			prev = &files[i-1]
 		}
+		looked := time.Now()
 		h, have := s.summaryHeaderOf(f.Name, onDisk)
+		if checking += time.Since(looked); checking >= summaryWorkSlice {
+			o.rest(checking)
+			checking = 0
+		}
 		if have && summaryCurrent(h, f, prev) {
 			continue
 		}
@@ -264,10 +289,11 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 		_, there := onDisk[SummaryNameOf(f.Name)]
 		jobs = append(jobs, job{i: i, rebuilt: there})
 	}
+	o.rest(checking)
 	// Oldest of the chosen first: each then finds the seed of its first sample in the summary just written before it.
 	sort.Slice(jobs, func(a, b int) bool { return jobs[a].i < jobs[b].i })
-	for _, j := range jobs {
-		if stopped() {
+	for n, j := range jobs {
+		if stopped() || n > 0 && o.spent() { // one hour is always built, so a backlog always shrinks
 			res.Pending++
 			continue
 		}
@@ -356,16 +382,31 @@ func (s *Store) rememberSummary(recording string, h summaryHeader, info os.FileI
 	s.sum.mu.Unlock()
 }
 
-// rest is the load limit of a build: after worked it rests summaryRestFactor times as long, in pieces so a stop is seen.
+// rest is the load limit of a pass: after worked it rests summaryRestFactor times as long, or summarySlowRestFactor times
+// once the pass has done its work (spent), in pieces so a stop is seen.
 func (o SummaryOptions) rest(worked time.Duration) {
 	if o.NoRest {
 		return
 	}
-	for left := worked * summaryRestFactor; left > 0; left -= summaryMaxRest {
+	factor := time.Duration(summaryRestFactor)
+	if o.spent() {
+		factor = summarySlowRestFactor
+	}
+	sleep := o.sleep
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+	started := time.Now()
+	defer func() {
+		if o.meter != nil {
+			o.meter.rested += time.Since(started)
+		}
+	}()
+	for left := worked * factor; left > 0; left -= summaryMaxRest {
 		if o.Stop != nil && o.Stop() {
 			return
 		}
-		time.Sleep(min(left, summaryMaxRest))
+		sleep(min(left, summaryMaxRest))
 	}
 }
 
@@ -415,9 +456,14 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 			return false, io.ErrUnexpectedEOF // shorter than the manifest says: not a state to summarize
 		}
 	}
+	writing := time.Now()
 	data, err := encodeSummary(h, r, samples)
-	if err == nil && len(data) > summaryMaxBytes {
+	if err == nil && h.Skipped == "" && (len(data) > summaryMaxBytes || int64(len(data)) > f.Bytes/summaryMaxShare) {
+		// The share is the owner's target for the space (at most a quarter of the recording), kept hour by hour.
 		h.Skipped, h.Procs = SummaryTooLarge, nil
+		if len(data) <= summaryMaxBytes {
+			h.Skipped = SummaryOverQuarter
+		}
 		data, err = encodeSummary(h, nil, nil)
 	}
 	if err != nil {
@@ -449,6 +495,7 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 		h.Summary = summaryFormat
 		s.rememberSummary(f.Name, h, info)
 	}
+	o.rest(time.Since(writing))
 	return h.Skipped != "", nil
 }
 

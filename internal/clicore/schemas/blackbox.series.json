@@ -41,7 +41,7 @@
     "summary": {"type": "object", "description": "BL-1009, only with resolution minute: what the answer rests on", "properties": {
       "source": {"enum": ["summary", "raw", "mixed", "none"], "description": "summary: every hour came from a stored per-minute summary; raw: none did; mixed; none: no recording in the window"},
       "summaryHours": {"type": "integer"},
-      "rawHours": {"type": "array", "description": "the hours worked out from the raw samples, oldest first", "items": {"type": "object", "properties": {"hour": {"type": "string", "format": "date-time"}, "reason": {"enum": ["missing", "not-finished", "damaged", "stale", "unordered", "too-many-figures", "too-large", "source-damaged", "source-newer", "unreadable"]}}}},
+      "rawHours": {"type": "array", "description": "the hours worked out from the raw samples, oldest first. slow-sampling: sampled every 30 s or slower, so no summary is kept; over-quarter: the summary would take more than a quarter of the recording", "items": {"type": "object", "properties": {"hour": {"type": "string", "format": "date-time"}, "reason": {"enum": ["missing", "not-finished", "damaged", "stale", "unordered", "too-many-figures", "too-large", "source-damaged", "source-newer", "unreadable", "slow-sampling", "over-quarter"]}}}},
       "limited": {"type": "boolean", "description": "the oldest hours were left out; the answer is complete from coveredFrom"},
       "notIncluded": {"type": "array", "items": {"type": "string"}, "description": "what a per-minute answer does not carry; ask with resolution raw for it"},
       "say": {"type": "string"}}},

@@ -38,10 +38,6 @@ func TestBL1009Measure(t *testing.T) {
 			netIn += uint64(20000 + rng.Intn(60000))  //nolint:gosec // test data in a temp folder made by this test
 			netOut += uint64(40000 + rng.Intn(90000)) //nolint:gosec // test data in a temp folder made by this test
 			s := sumSample(rng, start.Add(time.Duration(h)*time.Hour+time.Duration(i)*15*time.Second), "run", seq, netIn, netOut)
-			// A busy server's process rows: most of a real sample's bytes, and never part of a summary.
-			for p := range 15 {
-				s.Procs = append(s.Procs, ProcRow{PID: uint32(1000 + p), Name: "worker" + string(rune('a'+p)), CPUPct: sumF(rng.Float64() * 10), WS: sumU(uint64(rng.Intn(1 << 30))), Private: sumU(uint64(rng.Intn(1 << 30)))}) //nolint:gosec // test data in a temp folder made by this test
-			}
 			line, _ := json.Marshal(s)
 			n, _ := w.Write(append(line, '\n'))
 			rawBytes += int64(n)

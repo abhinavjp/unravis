@@ -1,4 +1,4 @@
-// schema_sha256: 60e899928bf542627a5105827891b5753856a379c0a4967291cf71bd2878f9ee
+// schema_sha256: 35fa07eae877ebbeef75d2e99785b7dd46d4e3362292446c1ac0c601c2fe68e1
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3415,9 +3415,11 @@ declare namespace unravis {
      * the asked points do not fit the window; resolutionMinutes says the step used). The recorder builds
      * the summaries itself beside its hourly recordings (on unless blackbox.json says summaries.minute
      * false). start and end are widened to whole minutes. An hour with no usable summary is worked out
-     * from its raw readings and summary.rawHours names it with the reason, so the answer is never silently
-     * different. A number or minute is refused with the groups sqlDmv and sqlDmv.* (auto reads those raw).
-     * Any other value is refused with: resolution: raw, auto, or 1 to 60 minutes.
+     * from its raw readings and summary.rawHours names it with the reason (slow-sampling: the server is
+     * sampled every 30 s or slower, so it keeps no summaries; over-quarter: the summary would take more
+     * than a quarter of the recording), so the answer is never silently different. A number or minute is
+     * refused with the groups sqlDmv and sqlDmv.* (auto reads those raw). Any other value is refused with:
+     * resolution: raw, auto, or 1 to 60 minutes.
      */
     resolution?: string;
     /**

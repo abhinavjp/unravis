@@ -7,7 +7,7 @@
  "eventProviders": [],
  "gaps": [],
  "groups": [],
- "intervalSeconds": 30,
+ "intervalSeconds": 15,
  "lines": [
   {
    "group": "host",
@@ -1521,15 +1521,15 @@
   "dropped": [],
   "files": 1,
   "missing": [],
-  "samples": 120,
+  "samples": 240,
   "torn": 0
  },
  "resolution": "minute",
  "resolutionMinutes": 1,
- "samples": 60,
+ "samples": 120,
  "start": "2026-10-20T10:45:00Z",
  "state": {
-  "detail": "Recording every 30 seconds. The clock was not compared: a folder or share has no second clock.",
+  "detail": "Recording every 15 seconds. The clock was not compared: a folder or share has no second clock.",
   "label": "Running",
   "readiness": "Ready",
   "state": "running",
@@ -1543,13 +1543,13 @@
     "peakCpuPct": 389,
     "peakPrivateBytes": 268435456,
     "peakWorkingSet": 536870912,
-    "readings": 240
+    "readings": 480
    },
    {
     "name": "w3wp",
     "peakCpuHour": "2026-10-20T11:00:00Z",
     "peakCpuPct": 2,
-    "readings": 240
+    "readings": 480
    }
   ],
   "notIncluded": [

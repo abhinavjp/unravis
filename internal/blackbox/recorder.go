@@ -314,8 +314,8 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 // pass. On unless blackbox.json switches the summaries off ("summaries": {"minute": false}). A pass builds nothing the folder's
 // size limit or the drive's free-space limit has no room for (SummaryOptions.MaxBytes, SpaceShort).
 func (r *Recorder) summarize(now time.Time) {
-	if !r.o.Config.MinuteSummaries() {
-		return
+	if !r.o.Config.MinuteSummaries() || time.Duration(r.o.Config.IntervalSeconds)*time.Second >= summarySlowInterval {
+		return // at 30 s or slower a summary saves little; a reader names such hours slow-sampling
 	}
 	if r.lastSum.IsZero() || now.Before(r.lastSum) {
 		r.lastSum = now.Add(summaryFirstDelay - summaryPassEvery) // the first pass waits for the start to be over

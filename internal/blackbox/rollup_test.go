@@ -64,7 +64,7 @@ func TestBL1009Fold(t *testing.T) {
 		map[string]any{"pool": "", "instance": "I", "target": "T", "name": "N", "value": float64(2)},
 		map[string]any{"target": "T", "name": "N", "value": float64(3)},
 		map[string]any{"name": "N", "value": float64(4)},
-	}})
+	}}, false)
 	wantKeys = []string{"group.I.value", "group.N.value", "group.P.value", "group.T.value"}
 	if keys := slices.Sorted(maps.Keys(named)); !slices.Equal(keys, wantKeys) {
 		t.Fatalf("named keys = %v, want %v", keys, wantKeys)

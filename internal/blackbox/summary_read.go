@@ -122,7 +122,7 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 				}
 				if dst == nil {
 					if dst = out[key]; dst == nil {
-						dst = &RollupFigure{Percentile: fig.Percentile}
+						dst = &RollupFigure{Percentile: fig.Percentile, Entity: fig.Entity}
 						out[key] = dst
 					}
 				}
@@ -196,14 +196,21 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		rep.Raw.Newer = rep.Raw.Newer || rr.Newer
 		folder := newRollupFolder(seed)
 		var hourCounts []MinuteBin
+		var spacing sampleSpacing
 		for j := range samples {
 			folder.add(&samples[j])
+			spacing.add(samples[j].T)
 			minute := samples[j].T.UTC().Truncate(time.Minute)
 			if n := len(hourCounts); n > 0 && hourCounts[n-1].T.Equal(minute) {
 				hourCounts[n-1].Count++
 			} else {
 				hourCounts = append(hourCounts, MinuteBin{T: minute, Count: 1})
 			}
+		}
+		// A recorder that samples every 30 s or slower builds no summary and leaves no file that says so: the hour itself, or
+		// the interval the recorder is set to, tells it from a summary that is only missing.
+		if reason == SummaryMissing && (spacing.isSlow() || time.Duration(m.IntervalSeconds)*time.Second >= summarySlowInterval) {
+			reason = SummarySlow
 		}
 		rep.RawHours = append(rep.RawHours, MinuteHour{Hour: f.Hour, Reason: reason})
 		merge(folder.rollup, hourCounts)

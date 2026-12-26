@@ -15,24 +15,26 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// bl1009Folder records three hours of fullSample (every group the recorder writes) at 30 s into a real folder, with a hole of
+// bl1009Folder records three hours of fullSample (every group the recorder writes) at 15 s (at 30 s there are no summaries) into a real folder, with a hole of
 // nine minutes, and returns the store.
 func bl1009Folder(t *testing.T, summaries bool) (string, *blackbox.Store) {
 	t.Helper()
 	dir := t.TempDir()
 	now := invT0
-	st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "web-b", Version: "test", Host: "web-b", IntervalSeconds: 30, RunID: "r1", Now: func() time.Time { return now }})
+	st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "web-b", Version: "test", Host: "web-b", IntervalSeconds: 15, RunID: "r1", Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close("test") })
-	for i := 0; i < 3*120; i++ {
-		at := invT0.Add(time.Duration(i) * 30 * time.Second)
+	for i := 0; i < 3*240; i++ {
+		at := invT0.Add(time.Duration(i) * 15 * time.Second)
 		if off := at.Sub(invT0); off >= 40*time.Minute && off < 49*time.Minute {
 			continue
 		}
 		now = at
-		if err := st.Append(bl1009Sample(at, i), ""); err != nil {
+		smp := bl1009Sample(at, i/2)
+		smp.Seq, smp.NetIn, smp.NetOut = uint64(i+1), u64(uint64(500*(i+1))), u64(uint64(250*(i+1)))
+		if err := st.Append(smp, ""); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +147,7 @@ func TestBL1009SeriesMinuteResolution(t *testing.T) {
 		!slices.Contains(min.Summary.NotIncluded, "lines events.level*") || !slices.Contains(min.Summary.NotIncluded, "lines sqlLog.*.count") {
 		t.Fatalf("the answer does not say what it leaves out: %+v", min.Summary)
 	}
-	if min.Samples != rawAns.Samples || min.Samples != 3*120-18 {
+	if min.Samples != rawAns.Samples || min.Samples != 3*240-36 {
 		t.Fatalf("samples: minute %d, raw %d", min.Samples, rawAns.Samples)
 	}
 	// Every line of the minute answer is a line of the raw answer with the same points (both at one-minute buckets here).

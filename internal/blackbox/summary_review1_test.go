@@ -40,11 +40,12 @@ func rv1Minute(t *testing.T, s *Store, dir string, from, to, now time.Time) (Rol
 	return r, rep
 }
 
-// rv1Pools is hours of one sample a minute with the given application pools, each with a queue row and a pool row.
+// rv1Pools is hours of one sample every 15 s with the given application pools, each with a queue row and a pool row.
 func rv1Pools(start time.Time, hours int, pools func(hour int) []string) []Sample {
 	var out []Sample
-	for m := range hours * 60 {
-		s := Sample{V: FormatVersion, Run: "r1", Seq: uint64(m + 1), T: start.Add(time.Duration(m) * time.Minute), CPU: sumF(float64(m % 50)), HTTP: &HTTPGroup{}}
+	for i := range hours * 240 {
+		m := i / 4
+		s := Sample{V: FormatVersion, Run: "r1", Seq: uint64(i + 1), T: start.Add(time.Duration(i) * 15 * time.Second), CPU: sumF(float64(m % 50)), HTTP: &HTTPGroup{}}
 		for p, pool := range pools(m / 60) {
 			s.HTTP.Queues = append(s.HTTP.Queues, HTTPQueue{Pool: pool, CurrentQueueSize: sumF(float64((m + p) % 7)), MaxQueueItemAge: sumF(1), RejectedRequests: sumF(2), ArrivalRate: sumF(float64(m))})
 			s.HTTP.Pools = append(s.HTTP.Pools, AppPoolWAS{Pool: pool, State: sumF(3), WorkerProcesses: sumF(1), Recycles: sumF(float64(m / 30))})
