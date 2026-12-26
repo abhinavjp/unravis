@@ -95,6 +95,11 @@ type bbSeriesBody struct {
 	// ViewLines keeps only the lines the What happened and Latest compared views read, and no programs, so the JSON answer of a busy
 	// server stays inside the reply limit (BL-1067). The screen never sets it.
 	ViewLines bool `json:"viewLines,omitempty"`
+	// Resolution is read by blackbox.ParseResolution (BL-1009, decision D-2 C): "" or "raw" (every reading: the answer as
+	// before), "auto" (the per-minute summaries for a window over 2 hours, every reading otherwise), or a whole number of
+	// minutes 1 to 60 ("minute" is 1): the lines come from the recorder's per-minute summaries (blackbox_series_minute.go).
+	// The screen never sets it.
+	Resolution string `json:"resolution,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -294,6 +299,11 @@ type bbSeriesAnswer struct {
 	ServiceChanges          []bbServiceChange `json:"serviceChanges,omitempty"`
 	ServiceChangesTruncated bool              `json:"serviceChangesTruncated,omitempty"`
 	ServiceNotes            *bbServiceNotes   `json:"serviceNotes,omitempty"`
+	// Resolution, ResolutionMinutes and Summary are set only by a minute-resolution answer (BL-1009, blackbox_series_minute.go).
+	// ResolutionMinutes is the step that was used: the asked number, or more when the asked points did not fit the window.
+	Resolution        string           `json:"resolution,omitempty"`
+	ResolutionMinutes int              `json:"resolutionMinutes,omitempty"`
+	Summary           *bbSeriesSummary `json:"summary,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -815,10 +825,13 @@ func bbSeriesUnit(key string) string {
 	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
 		return "us"
 	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
-		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec":
+		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec", "uptime_in_seconds":
 		return "sec"
-	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size":
+	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size",
+		"used_memory", "used_memory_rss", "used_memory_peak", "maxmemory": // the Redis INFO memory figures are bytes; their names do not say so
 		return "bytes"
+	case "instantaneous_ops_per_sec": // a Redis INFO rate, spelled with underscores
+		return "perSec"
 	}
 	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
 	switch {
@@ -835,6 +848,8 @@ func bbSeriesUnit(key string) string {
 		return "bytes"
 	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
 		return "ms"
+	case strings.HasSuffix(last, "Sec"): // a duration in seconds (runningSec, lastRunAgeSec, siteUptimeSec); the rates ("...PerSec") are taken above
+		return "sec"
 	case l == "netinbps" || l == "netoutbps":
 		return "bytesPerSec"
 	}
@@ -866,6 +881,19 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	asked, err := blackbox.ParseResolution(body.Resolution)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Request validation failed. "+blackbox.ResolutionRefusal+".")
+		return
+	}
+	res := asked.For(win.End.Sub(win.Start))
+	if asked.Mode == blackbox.ResolutionAuto && bbMinuteCannotHold(body) {
+		res = blackbox.Resolution{Mode: blackbox.ResolutionRaw} // auto never refuses: what a summary cannot hold is read raw
+	}
+	if res.Mode == blackbox.ResolutionMinute {
+		h.bbSeriesMinute(w, r, id, body, win, res.Minutes) // BL-1009: its own read and answer; nothing below runs
 		return
 	}
 	points := bbSeriesPointCount(body.Points, body.Width)

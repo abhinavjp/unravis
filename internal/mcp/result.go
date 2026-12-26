@@ -166,7 +166,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin", "items[].autoSnapshots.items[].triggers[].subject"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -217,9 +217,16 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]", "autoSnapshots.say", "autoSnapshots.fix[]"},
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
+	},
+	"blackbox_get_captures": {
+		rows: "captures",
+		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
+			"defender.defender.processes[].name", "defender.defender.extensions[].name", "defender.defender.scanTypes[].name"},
+		stable: []string{"captures", "network", "defender", "howToStart"},
+		hint:   "run unravis-blackbox capture show <id> on the host for one result",
 	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
@@ -365,6 +372,12 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"hostName", "screen.verdict", "screen.items[].title", "screen.items[].detail", "screen.health[].value", "screen.latest.counters[].title", "screen.latest.counters[].sentence"},
 		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
 		hint:      "ask for a shorter window",
+	},
+	"blackbox_get_iis_routes": {
+		rows:      "routes",
+		untrusted: []string{"hostName", "routes[].siteName", "routes[].route", "other[].siteName", "sites[].siteName"},
+		stable:    []string{"id", "start", "end", "timeZone", "sort", "recorded", "partial", "routes", "totalRoutes", "other", "sites", "state", "read", "note"},
+		hint:      "ask for fewer routes with limit, or one site",
 	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",

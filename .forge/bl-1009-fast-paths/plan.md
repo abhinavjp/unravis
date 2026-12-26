@@ -91,13 +91,13 @@ Each decision has a `Your answer:` line (with its `Status:`) and an "If you do n
 
 | Decision | Blocks |
 |---|---|
-| D-1 where built | P-05 to P-08 (they may start on the recommendation) |
+| D-1 where built | answered: A; P-05 to P-08 |
 | D-1b disk number, approved after P-04 | P-05 to P-08 are merged only after the disk number is approved |
-| D-2 values and default of `resolution` | P-09 to P-12 |
-| D-3 still-running handle shape | P-13, P-14 |
+| D-2 values and default of `resolution` | answered: C (raw default); P-09 to P-12 |
+| D-3 still-running handle shape | answered: none; P-13, P-14 dropped |
 | D-4 audit side of R9 | nothing in W0; a new item after P-19 |
-| D-5 batch reader shape | P-15, P-16 |
-| D-6 per-process lists | P-03, P-11 |
+| D-5 batch reader shape | answered: plan, do not run; one new packet, open |
+| D-6 per-process lists | answered: busiest list per hourly summary; P-03, P-05, P-11, P-12 |
 
 ## Live-proof steps and who does them
 
@@ -121,6 +121,22 @@ Recorder: one fold per closed hour plus a few catch-up hours a pass, at below-no
 ## Honest status of what is checked
 
 Verified by reading code and docs: every path and line cited in `context.md`; the existing test names used in the Evals (checked against the tree by the R1 triage). Not verified: UK-01 sizes and timings, the figure count per sample, the exact name pattern of hourly files, the recorder hook position, source name uniqueness in audit. Each is marked UNVERIFIED in the packet that depends on it, with the grep to run.
+
+## Replan 2026-12-26 (owner answers of 2026-12-23)
+
+The answers in `decisions.md` win over the recommendations this plan assumed. What changes:
+
+| Decision | Answer | Effect on the packets |
+|---|---|---|
+| D-1 | A: the recorder builds, on by default, with a switch-off | P-05 to P-08 as planned; built 26 Dec. Each live server still needs the owner's typed message for its recorder update. |
+| D-1b | A: yes, use the extra space (26 Dec, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP) | Measured 4 to 10% of raw at 5 s and 12 to 27% at 15 s; a summary over a quarter of its recording is not kept. Summaries are removed before recordings and none is built into a full folder (P-06, P-07). |
+| D-2 | C: raw stays the default; `auto` and 1 to 60 minutes on request | P-08, P-11, P-12 built with raw as the default and one parser. P-09, P-10 (`ops blackbox`, Salt) not built yet. |
+| D-3 | none: no "still running" answer | **P-13 and P-14 are dropped.** The read says how far it got. No contract bump is needed for BL-1009 alone. |
+| D-4 | A: nothing for audit reads | No packet. |
+| D-5 | new option: plan the groups, refuse before any query | **P-15 and P-16 are replaced by one planner packet, open, not started.** It no longer depends on the handle. |
+| D-6 | new option: a busiest-processes list per hourly summary | Added to P-03 and P-05 (fold and file) and P-11, P-12 (doors); built 26 Dec. |
+
+Remaining: P-09, P-10; the D-5 planner packet; P-17 goldens with the other items; P-18 charts after the prototype (BL-1011); P-19 live proof.
 
 ## Replan 2026-12-08
 

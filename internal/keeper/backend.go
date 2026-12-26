@@ -763,7 +763,7 @@ func (b *Backend) bbImport(_ context.Context, c *Call) (any, error) {
 	return ImportResult{Imported: n}, err
 }
 
-// bbPathAllowed is the whole list of what the keeper GETs from a Blackbox: the manifest, the status, the diagnostics log, one recording file and one SQL sample file.
+// bbPathAllowed is the whole list of what the keeper GETs from a Blackbox: the manifest, the status, the diagnostics log, one recording file (or its per-minute summary) and one SQL sample file.
 func bbPathAllowed(p string) bool {
 	if p == "/manifest" || p == "/status" || p == "/diag" {
 		return true
@@ -772,7 +772,7 @@ func bbPathAllowed(p string) bool {
 		return blackbox.ValidSQLFileName(name)
 	}
 	name, ok := strings.CutPrefix(p, "/files/")
-	return ok && blackbox.ValidFileName(name)
+	return ok && (blackbox.ValidFileName(name) || blackbox.ValidSummaryName(name))
 }
 
 func (b *Backend) httpClient() *http.Client {

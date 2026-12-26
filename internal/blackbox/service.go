@@ -1066,6 +1066,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 		}
 		switch {
 		case e.IsDir() && name == SnapshotsDir:
+			n += removeAutoSnapshots(path) // the bundles the recorder made by itself; a person's own bundles stay
 			sub, serr := os.ReadDir(path)
 			if serr != nil {
 				continue
@@ -1087,7 +1088,7 @@ func removeRecordings(dir string, keep map[string]bool, removeDir bool) (int, er
 			if cerr != nil {
 				return n, cerr
 			}
-		case !e.IsDir() && (ValidFileName(name) || name == ManifestName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
+		case !e.IsDir() && (ValidFileName(name) || ValidSummaryName(name) || isSummaryTemp(name) || name == ManifestName || name == DiagFileName || name == diagOldName || strings.HasPrefix(name, ManifestName+".bad-") || isStoreTemp(name)):
 			if err := os.Remove(path); err != nil {
 				return n, err
 			}

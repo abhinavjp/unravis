@@ -25,8 +25,16 @@
         "targetFrom": {"type": "string", "format": "date-time", "description": "Now minus keepDays, UTC"},
         "limitedBy": {"enum": ["age", "size", "recording-started", "unknown"], "description": "age: the keep window is the limit; size: the size cap cuts history short; recording-started: the recording began later than targetFrom"}}},
       "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "gaps", "stale"], "properties": {
-        "type": {"enum": ["host_metrics", "processes", "events", "sql", "redis", "mongo", "iis_log"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
-        "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for a type with no record in the window: in fixed words, why it may be off. Untrusted text."}}}}}}},
+        "type": {"enum": ["host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo", "host_config", "paths", "extra_counters"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"], "format": "date-time"}, "last": {"type": ["string", "null"], "format": "date-time"},
+        "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer"}, "stale": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for a type with no record in the window: in fixed words, why it may be off. Untrusted text."},
+        "rows": {"type": "integer", "description": "How many readings of the type the last 24 hours hold; left out when the app does not count them"},
+        "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"], "description": "The one shared state word; on every row of a detail, and on sql in the overview"},
+        "stateReason": {"type": "string", "description": "Closed reason word that goes with state (for example not_installed, stopped, cannot_connect, partial)"},
+        "say": {"type": "string", "description": "One plain sentence for the state, with the next step when there is one"},
+        "setting": {"type": "string", "description": "Only when state is disabled: the recorder setting that is off"},
+        "missing": {"type": "string", "description": "Only when state is insufficient_permissions: a fixed word for the missing right, never a secret"},
+        "kinds": {"type": "array", "description": "sql row of a detail: one entry for every SQL kind, whatever the state of the SQL service", "items": {"type": "object", "required": ["kind", "state", "say"], "properties": {
+          "kind": {"type": "string"}, "rows": {"type": "integer"}, "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"]}, "stateReason": {"type": "string"}, "say": {"type": "string"}, "setting": {"type": "string"}, "missing": {"type": "string"}}}}}}}}}},
     "note": {"type": "string"}}},
   "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
   "examples": [{"command": "unravis blackbox coverage -o json"}, {"command": "unravis blackbox coverage --host UK-WEB-01 -o json"}, {"command": "unravis blackbox coverage --id bb-0123456789abcdef01234567 -o json"}]

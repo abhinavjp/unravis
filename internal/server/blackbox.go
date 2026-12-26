@@ -251,6 +251,8 @@ func init() {
 		bbRoute("/api/blackbox/pack", bbExact("/api/blackbox/pack"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbPack(w, r) })),
 		bbRoute("/api/blackbox/this-pc", bbExact("/api/blackbox/this-pc"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbThisPCScan(w, r) })),
 		bbRoute("/api/blackbox/this-pc/doctor", bbExact("/api/blackbox/this-pc/doctor"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbDoctor(w, r) })),
+		// BL-823, BL-824: the saved results of the on-demand captures. Read-only; nothing here starts a capture.
+		bbRoute("/api/blackbox/this-pc/captures", bbExact("/api/blackbox/this-pc/captures"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbCaptures(w, r) })),
 		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
 		bbRoute("/api/blackbox/this-pc/doctor/sql-port", bbExact("/api/blackbox/this-pc/doctor/sql-port"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSQLPort(w, r) })),
 		// API-only until the Check this PC screen lands in the next PR (BL-doctor-consent); the screen is its caller.
@@ -285,6 +287,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/iis-routes", bbEntryPath("/iis-routes"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbIISRoutes(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage", bbEntryPath("/coverage"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageScreen(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),
@@ -378,6 +381,8 @@ type bbItem struct {
 	// Disks is the recorder's rows of the watched drives and paths (FID-22), so the status cards of the command line and the AI
 	// tools follow the same rule as the window (BL-1083).
 	Disks *blackbox.DiskStatus `json:"disks,omitempty"`
+	// AutoSnapshots is the bundles the recorder made by itself, rebuilt from closed words (BL-697).
+	AutoSnapshots *blackbox.AutoSnapshotStatus `json:"autoSnapshots,omitempty"`
 }
 
 // localCertAuditor is what the this-PC helper offers for the administrator history line of a skipped certificate check
@@ -685,6 +690,7 @@ func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
 	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
 	if l.Reading != nil && l.Reading.Status != nil {
 		it.Disks = l.Reading.Status.Disks
+		it.AutoSnapshots = blackbox.CleanAutoSnapshots(l.Reading.Status.AutoSnapshots)
 	}
 	return it
 }
@@ -1860,6 +1866,12 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	// an explicit top10 turns it back. Without this, saving the interval would quietly undo an opt-in made through the command line.
 	if found != nil && found.Settings != nil && cfg.Record.ProcessScope == "" && found.Settings.Record.ProcessScope != "" {
 		cfg.Record.ProcessScope = found.Settings.Record.ProcessScope
+	}
+	// BL-1009: the same for the per-minute summaries. The page does not send the key, so a body without it keeps the saved choice; an explicit
+	// "summaries": {"minute": false} turns it off.
+	if found != nil && found.Settings != nil && cfg.Summaries == nil && found.Settings.Summaries != nil {
+		keep := *found.Settings.Summaries
+		cfg.Summaries = &keep
 	}
 	if f, locked := bbApplyReaches(found, cfg); locked {
 		writeJSON(w, http.StatusUnprocessableEntity, f, 4096)

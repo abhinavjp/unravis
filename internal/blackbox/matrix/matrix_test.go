@@ -148,8 +148,9 @@ func TestKnownDoorGapsAreListed(t *testing.T) {
 		}
 	}
 
+	// The server facts are shown by the Server details screen (groupDoorOverrides); the watched paths have no screen yet.
 	wantChart := map[string]bool{
-		"facts": true, "paths": true,
+		"paths": true,
 	}
 	wantMCP := map[string]bool{}
 

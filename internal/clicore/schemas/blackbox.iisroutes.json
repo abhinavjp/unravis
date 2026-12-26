@@ -1,0 +1,304 @@
+{
+  "operation": "blackbox.iisroutes",
+  "description": "Adds up the per-route counts one Blackbox recorded from the IIS request logs in one window and ranks them by slow time, errors or requests. A route is a method and a path pattern, never an address; {id} stands for any part that is not a common program word. Recorded only while the collector web.iisroutes is on. Read-only; nothing new is collected. It runs the tool blackbox_get_iis_routes of the MCP bridge, with the same limits: a window of at most 24 hours, at most 6 Blackbox calls a minute, one at a time. Site names are written by the monitored host: untrusted text.",
+  "input": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "start",
+      "end"
+    ],
+    "oneOf": [
+      {
+        "required": [
+          "id"
+        ]
+      },
+      {
+        "required": [
+          "host"
+        ]
+      }
+    ],
+    "properties": {
+      "id": {
+        "type": "string",
+        "pattern": "^bb-[0-9a-f]{24}$",
+        "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both"
+      },
+      "host": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100,
+        "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"
+      },
+      "start": {
+        "type": "string",
+        "format": "date-time",
+        "description": "Start of the window; RFC 3339 with Z or an offset (a time with no zone is refused); answered in UTC"
+      },
+      "end": {
+        "type": "string",
+        "format": "date-time",
+        "description": "RFC 3339 with Z or an offset; after start, at most 24 hours later"
+      },
+      "sort": {
+        "enum": [
+          "slow",
+          "errors",
+          "requests"
+        ],
+        "description": "slow (default): total time of the requests slower than one second; errors: 5xx answers; requests: how many"
+      },
+      "site": {
+        "type": "string",
+        "pattern": "^W3SVC[0-9]{1,10}$",
+        "description": "One IIS site, by its log folder name. Default: every site"
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 100,
+        "description": "Routes to return (default 20)"
+      }
+    }
+  },
+  "output": {
+    "type": "object",
+    "required": [
+      "id",
+      "start",
+      "end",
+      "timeZone",
+      "sort",
+      "recorded",
+      "partial",
+      "routes",
+      "totalRoutes",
+      "other",
+      "sites",
+      "state",
+      "read",
+      "note"
+    ],
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "hostName": {
+        "type": "string"
+      },
+      "timeZone": {
+        "const": "UTC"
+      },
+      "start": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "end": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "sort": {
+        "enum": [
+          "slow",
+          "errors",
+          "requests"
+        ]
+      },
+      "recorded": {
+        "type": "boolean",
+        "description": "False means no split by route was recorded in the window, not that the server was quiet"
+      },
+      "partial": {
+        "type": "boolean",
+        "description": "Part of the window could not be read"
+      },
+      "routes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            },
+            "siteName": {
+              "type": "string"
+            },
+            "method": {
+              "enum": [
+                "GET",
+                "POST",
+                "PUT",
+                "PATCH",
+                "DELETE",
+                "HEAD",
+                "OPTIONS",
+                "OTHER",
+                "ANY"
+              ],
+              "description": "OTHER is any other method; ANY means the log has no cs-method column"
+            },
+            "route": {
+              "type": "string",
+              "description": "The path pattern, for example /api/payslips/{id}"
+            },
+            "other": {
+              "type": "boolean"
+            },
+            "requests": {
+              "type": "integer"
+            },
+            "status2xx": {
+              "type": "integer"
+            },
+            "status3xx": {
+              "type": "integer"
+            },
+            "status4xx": {
+              "type": "integer"
+            },
+            "status5xx": {
+              "type": "integer"
+            },
+            "timed": {
+              "type": "integer",
+              "description": "Requests with a recorded duration; when 0 the times are absent, not zero"
+            },
+            "over1s": {
+              "type": "integer"
+            },
+            "over5s": {
+              "type": "integer"
+            },
+            "over30s": {
+              "type": "integer"
+            },
+            "slowMs": {
+              "type": "integer",
+              "description": "Total time of the requests slower than one second"
+            },
+            "p50Ms": {
+              "type": "integer",
+              "description": "Upper bound, worked out from the duration counts of the whole window; never an average"
+            },
+            "p95Ms": {
+              "type": "integer",
+              "description": "Upper bound, worked out from the duration counts of the whole window; never an average"
+            },
+            "p99Ms": {
+              "type": "integer",
+              "description": "Upper bound, worked out from the duration counts of the whole window; never an average"
+            },
+            "maxMs": {
+              "type": "integer"
+            }
+          }
+        }
+      },
+      "totalRoutes": {
+        "type": "integer"
+      },
+      "other": {
+        "type": "array",
+        "description": "Per site, the requests with no route of their own (same fields as routes, without method and route); routes and other add up to the site's requests",
+        "items": {
+          "type": "object"
+        }
+      },
+      "sites": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "site": {
+              "type": "string"
+            },
+            "siteName": {
+              "type": "string"
+            },
+            "requests": {
+              "type": "integer"
+            },
+            "samples": {
+              "type": "integer"
+            },
+            "quietSamples": {
+              "type": "integer"
+            },
+            "withoutRoutes": {
+              "type": "integer"
+            },
+            "notCounted": {
+              "type": "integer"
+            },
+            "noPath": {
+              "type": "boolean"
+            },
+            "flags": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      },
+      "state": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        }
+      },
+      "read": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "integer"
+          },
+          "samples": {
+            "type": "integer"
+          },
+          "torn": {
+            "type": "integer"
+          },
+          "droppedCount": {
+            "type": "integer"
+          },
+          "missingCount": {
+            "type": "integer"
+          }
+        }
+      },
+      "note": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    "INVALID_ARGUMENT",
+    "NOT_FOUND",
+    "OWNER_BUSY",
+    "UPSTREAM_UNAVAILABLE",
+    "CASE_LOCKED",
+    "ENDPOINT_UNAVAILABLE",
+    "APP_NOT_RUNNING",
+    "UPDATE_IN_PROGRESS",
+    "ENDPOINT_UNTRUSTED",
+    "VERSION_INCOMPATIBLE",
+    "RESULT_TOO_LARGE",
+    "CANCELED",
+    "TIMEOUT"
+  ],
+  "examples": [
+    {
+      "command": "unravis blackbox iis-routes --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --sort errors -o json"
+    }
+  ]
+}

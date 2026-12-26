@@ -171,6 +171,7 @@ func opsSuspectsRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		r := rd.Report
 		if rd.BytesCut || rd.Interrupted || r.Dropped > 0 || r.Corrupt > 0 || r.Torn > 0 || r.Newer || r.Locked || r.Limited || r.Unsupported {
 			in.PartialSQL = true
+			in.SQLLocked = in.SQLLocked || r.Locked
 		}
 		warnings = append(warnings, opsSQLWarnings(rd, 0, false)...)
 	}

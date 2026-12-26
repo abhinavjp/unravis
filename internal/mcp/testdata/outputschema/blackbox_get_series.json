@@ -118,6 +118,12 @@
     "read": {
       "type": "object"
     },
+    "resolution": {
+      "enum": [
+        "minute"
+      ],
+      "type": "string"
+    },
     "samples": {
       "type": "integer"
     },
@@ -133,6 +139,9 @@
       "type": "string"
     },
     "state": {
+      "type": "object"
+    },
+    "summary": {
       "type": "object"
     },
     "targetStates": {
