@@ -2,6 +2,8 @@
 // Why (24 Dec 2026): PR 1404 added new recordings and brought no note. It merged green, and the next release refused two hours later because
 // there were no notes: a stop that only a person or an AI could clear. The same gap is now found before the merge, by whoever knows the change.
 //   node tools/ci/check-whatsnew-note.mjs --base <ref> [--head <ref>] [--pr-body-file <file>]
+//   node tools/ci/check-whatsnew-note.mjs --release --base <release tag> --head <sha> --repo <owner/name>
+// --release is for a release with no notes at all: "nothing visible" must follow from what was merged, not from the missing notes alone.
 // Exit 0 fine, 1 no note and no reason, 2 could not run.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -50,10 +52,31 @@ export function noteProblems({ changes, body = '' }) {
     : `"No visible change" needs a reason of ${MIN_REASON}+ characters on the same line: why can nobody using the app see this (${shown})?`];
 }
 
+function run(cmd, args) {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
+  if (r.status !== 0) throw new Error(`${cmd} ${args[0]} failed: ${r.stderr || r.error?.message}`);
+  return r.stdout;
+}
+
+/** merges = [{ commit, subject, changes }]; bodyOf(number) gives a pull request's description. One problem line for each unexplained merge. */
+export function releaseProblems({ merges, bodyOf }) {
+  return merges.flatMap(({ commit, subject, changes }) => {
+    if (!noteProblems({ changes }).length) return [];
+    const number = /^Merge pull request #(\d+)\b|\(#(\d+)\)$/.exec(subject)?.slice(1).find(Boolean);
+    if (number && !noteProblems({ changes, body: bodyOf(number) }).length) return [];
+    return [`${number ? `pull request #${number}` : `commit ${commit.slice(0, 9)}`} changed the app and has neither a What's new note nor a "No visible change" reason`];
+  });
+}
+
+function mergesOf(base, head) {
+  return run('git', ['log', '--first-parent', '--format=%H%x09%s', `${base}..${head}`]).split('\n').filter(Boolean).map((line) => {
+    const [commit, ...rest] = line.split('\t');
+    return { commit, subject: rest.join('\t').trim(), changes: changesOf(`${commit}^1`, commit) };
+  });
+}
+
 function changesOf(base, head) {
-  const r = spawnSync('git', ['diff', '--name-status', '--no-renames', '-z', `${base}...${head}`], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-  if (r.status !== 0) throw new Error(`git diff failed: ${r.stderr}`);
-  const parts = r.stdout.split('\0').filter(Boolean);
+  const parts = run('git', ['diff', '--name-status', '--no-renames', '-z', `${base}...${head}`]).split('\0').filter(Boolean);
   return Array.from({ length: parts.length / 2 }, (_, i) => ({ status: parts[2 * i], file: parts[2 * i + 1] }));
 }
 
@@ -61,6 +84,13 @@ function main(argv) {
   const opt = (n) => { const i = argv.indexOf(n); return i < 0 ? '' : argv[i + 1]; };
   const base = opt('--base');
   if (!base) { console.error('usage: check-whatsnew-note.mjs --base <ref> [--head <ref>] [--pr-body-file <file>]'); return 2; }
+  if (argv.includes('--release')) {
+    let found;
+    try { found = releaseProblems({ merges: mergesOf(base, opt('--head') || 'HEAD'), bodyOf: (n) => run('gh', ['pr', 'view', n, '--repo', opt('--repo'), '--json', 'body', '--jq', '.body']) }); } catch (e) { console.error(e.message); return 2; }
+    for (const p of found) console.log(p);
+    if (!found.length) console.log('What\'s new since the last release: nothing unexplained');
+    return found.length ? 1 : 0;
+  }
   let changes;
   try { changes = changesOf(base, opt('--head') || 'HEAD'); } catch (e) { console.error(e.message); return 2; }
   const file = opt('--pr-body-file');
