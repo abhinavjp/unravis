@@ -160,7 +160,7 @@ func TestRollupDoorsRefuseBadInputBeforeAnyRequest(t *testing.T) {
 	b := f.bridge()
 	for name, c := range map[string][2]string{
 		"no sources":     {"audit_get_daily", `{"sourceIds":[],"start":"2026-11-01T00:00:00Z","end":"2026-11-02T00:00:00Z"}`},
-		"nine sources":   {"audit_get_daily", `{"sourceIds":["aa","bb","cc","dd","ee","ff","gg","hh","ii"],"start":"2026-11-01T00:00:00Z","end":"2026-11-02T00:00:00Z"}`},
+		"41 sources":     {"audit_get_daily", `{"sourceIds":["aa"` + strings.Repeat(`,"aa"`, 40) + `],"start":"2026-11-01T00:00:00Z","end":"2026-11-02T00:00:00Z"}`}, // 9 to 40: TestBL1009PlanInsteadOfARead
 		"odd id":         {"audit_get_hourgrid", `{"sourceIds":["../x"],"start":"2026-11-01T00:00:00Z","end":"2026-11-02T00:00:00Z"}`},
 		"121 days":       {"audit_get_daily", `{"sourceIds":["demo-east"],"start":"2026-01-01T00:00:00Z","end":"2026-05-03T00:00:00Z"}`},
 		"bad zone":       {"audit_get_daily", `{` + doorWindow + `,"zone":"Local"}`},

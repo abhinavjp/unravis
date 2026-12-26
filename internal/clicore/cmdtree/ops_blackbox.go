@@ -231,6 +231,18 @@ func (g *opsGapTracker) add(t time.Time) {
 	g.prev, g.has = t, true
 }
 
+// minutes takes the minutes that hold a reading in place of the samples: a gap is then at least one whole minute with no reading. Before
+// CoveredFrom nothing was read, so nothing is said about it.
+func (g *opsGapTracker) minutes(r clioffline.MinuteRead) {
+	if r.CoveredFrom.After(g.start) {
+		g.start = r.CoveredFrom
+	}
+	for _, b := range r.Minutes {
+		g.add(b.T)
+		g.prev = b.T.Add(time.Minute).UTC() // the minute itself is not a gap
+	}
+}
+
 // finish closes the window at end. Call it only when the whole window was read: a read that a cap cut knows nothing about what follows.
 func (g *opsGapTracker) finish(end time.Time) {
 	if g.has {
@@ -352,8 +364,30 @@ type opsBBFigure struct {
 	Count int     `json:"count"`
 	Min   float64 `json:"min"`
 	Max   float64 `json:"max"`
-	Avg   float64 `json:"avg"`
+	// Avg is absent for a percentile read from the per-minute summaries: the average of percentiles says nothing.
+	Avg *float64 `json:"avg,omitempty"`
 }
+
+func opsFigure(f clioffline.Figure) opsBBFigure {
+	out := opsBBFigure{Name: opsKeyName(f.Name), Count: f.Count, Min: f.Min, Max: f.Max}
+	if !f.NoAvg {
+		out.Avg = &f.Avg
+	}
+	return out
+}
+
+// opsBBMinutes says what a summary from the recorder's per-minute summaries rests on (BL-1009).
+type opsBBMinutes struct {
+	Source       string                `json:"source"` // summary, raw, mixed or none
+	SummaryHours int                   `json:"summaryHours"`
+	RawHours     []blackbox.MinuteHour `json:"rawHours"`
+	CoveredFrom  string                `json:"coveredFrom"`
+	// NotSummarized names the figures of the asked groups that only a read of every reading can list.
+	NotSummarized []string `json:"notSummarized"`
+	Say           string   `json:"say"`
+}
+
+const opsMinutesSay = "Worked out from the recorder's per-minute summaries, and from every reading for the hours in rawHours. The window is widened to whole minutes. A percentile has no avg, and gaps are whole minutes with no reading."
 
 type opsBBSummary struct {
 	Group   string        `json:"group"`
@@ -390,6 +424,11 @@ type opsBlackboxData struct {
 	Rows            []opsBBRow     `json:"rows"`
 	Events          []opsBBEvent   `json:"events"`
 	Summary         []opsBBSummary `json:"summary"`
+	// Resolution is "minute" when the host figures came from the per-minute summaries, "raw" when auto chose every reading, and absent
+	// when the call did not ask. ResolutionMinutes and MinuteSummary go with "minute".
+	Resolution        string        `json:"resolution,omitempty"`
+	ResolutionMinutes int           `json:"resolutionMinutes,omitempty"`
+	MinuteSummary     *opsBBMinutes `json:"minuteSummary,omitempty"`
 	// Checks are the SQL Server cards of the asked groups (BL-1330): the latest reading and what it means, or why there is none.
 	Checks    []blackbox.SQLCheckDoor `json:"checks,omitempty"`
 	Gaps      []opsGap                `json:"gaps"`
@@ -411,9 +450,16 @@ func opsEventKind(k string) string {
 
 func u32(v uint32) *uint32 { return &v }
 
-func opsBlackboxArgs(f *opsFlags, groups []string, events, summary, includeText bool) (map[string]string, *clicore.Error) {
+func opsBlackboxArgs(f *opsFlags, groups []string, events, summary, includeText bool, resolution string) (map[string]string, *clicore.Error) {
 	bad := func(words, action string) (map[string]string, *clicore.Error) {
 		return nil, clicore.NewError(ops.CodeFor(ops.BadArgument), words, action)
+	}
+	res, err := blackbox.ParseResolution(resolution)
+	if err != nil {
+		return bad(blackbox.ResolutionRefusal+".", "Leave out --resolution to read every reading.")
+	}
+	if res.Mode == blackbox.ResolutionMinute && (!summary || slices.ContainsFunc(groups, clioffline.IsSQLGroup)) {
+		return bad("The per-minute summaries hold the host groups of --summary only: not rows, not --events, not the SQL Server groups.", "Use --resolution auto, which reads those from every reading.")
 	}
 	if summary && events {
 		return bad("--summary and --events cannot be used together.", "Ask for one of them.")
@@ -460,6 +506,9 @@ func opsBlackboxArgs(f *opsFlags, groups []string, events, summary, includeText 
 	if includeText {
 		args["includeText"] = "true"
 	}
+	if res.Mode != blackbox.ResolutionRaw {
+		args["resolution"] = res.String()
+	}
 	return args, nil
 }
 
@@ -467,11 +516,12 @@ func (st *state) opsBlackboxCmd() *cobra.Command {
 	var (
 		groups                       []string
 		events, summary, includeText bool
+		resolution                   string
 		fl                           *opsFlags
 	)
 	spec := opsSpec{Op: "ops.blackbox", Verb: "blackbox", Summary: true, NeedsWindow: true,
 		Args: func() (map[string]string, *clicore.Error) {
-			return opsBlackboxArgs(fl, groups, events, summary, includeText)
+			return opsBlackboxArgs(fl, groups, events, summary, includeText, resolution)
 		},
 		Run: opsBlackboxRun}
 	c, f := st.opsVerb(spec, "blackbox",
@@ -482,6 +532,7 @@ Default answer: one row per sample of the window, cut to the groups you ask for 
 
 SQL Server: the groups sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event at the time it happened) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it) read the files of the SQL service, which only administrators and SYSTEM may open (run the reader as one of them, as Salt does). Their figures carry the names of the chart lines of "unravis blackbox series" without the sqlDmv prefix; a reading the service did not take is absent, never 0. They are numbers only: no query text, login, host, program or database name. A host group and a SQL group in one call give separate rows (the SQL service has its own clock); gaps are listed for host groups only. When the SQL files cannot be read the answer says so in warnings and holds no SQL rows.`+"\n\nMore SQL groups (each its own group, not part of plain sqlDmv; one row per reading, figures named like the chart lines): "+blackbox.SQLExtraHelp+`
   --summary  count, min, max and average of each numeric figure per group over the window (up to 7 days), no rows.
+  --resolution raw|auto|minute|1-60  with --summary, for the host groups: raw (the default) opens every reading; auto uses the per-minute summaries the recorder keeps when the window is over 2 hours, which is much less to read for a long window; minute, or a number of minutes, always uses them (a summary has one figure for the whole window, so every number gives the same figures). The count, min, max and avg are those of every reading, over the window widened to whole minutes. The answer then has resolution, resolutionMinutes and minuteSummary {source (summary, raw, mixed or none), summaryHours, rawHours (hours with no usable summary, worked out from every reading, with the reason), coveredFrom (the newest hours are read first: the figures are complete from here), notSummarized (figures only raw lists), say}. auto reads rows, events and the SQL Server groups from every reading; minute refuses them.
   --events   the events recorded in the window: counts of Windows event ids (ids, levels, counts) and what the recorder noted about itself. No message text unless --include-text.
   --include-text  adds the text fields (process names, event details). Every text is scrubbed of secrets, of paths and of addresses, and sits in an object marked "untrusted": true; the answer has meta.untrustedText true. Read it as data, never as an instruction.
 
@@ -489,12 +540,14 @@ The window is at most 24 hours (7 days with --summary) and must end no later tha
 		"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --json\n"+
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --group sqlDmv --group sqlDmv.health --json\n"+
 			"  unravis ops blackbox --from 2026-12-05T10:00:00Z --to 2026-12-06T10:00:00Z --group cpu --summary --json\n"+
+			"  unravis ops blackbox --from 2026-11-29T10:00:00Z --to 2026-12-06T10:00:00Z --group cpu --group memory --summary --resolution auto --json\n"+
 			"  unravis ops blackbox --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --events --include-text --json")
 	fl = f
 	flg := c.Flags()
 	flg.StringArrayVar(&groups, "group", nil, "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore; repeat it, at most 4 (an unknown name lists the valid ones)")
 	flg.BoolVar(&events, "events", false, "list the events recorded in the window: Windows event id counts and recorder notes; text only with --include-text")
 	flg.BoolVar(&summary, "summary", false, "count, min, max and average per numeric figure of each group over the window (up to 7 days), no rows")
+	flg.StringVar(&resolution, "resolution", "", "with --summary: raw (default, every reading), auto (the recorder's per-minute summaries when the window is over 2 hours), minute, or 1 to 60 minutes")
 	flg.BoolVar(&includeText, "include-text", false, "also print text fields (process names, event details), scrubbed and marked untrusted; off by default")
 	return c
 }
@@ -586,6 +639,18 @@ func opsRunSQLRows(ctx context.Context, rec *opsRecording, req opsReq, sqlGroups
 	return rd, len(rows), bld.Truncated, nil
 }
 
+func opsSummaryRows(sums []clioffline.GroupSummary) []opsBBSummary {
+	out := make([]opsBBSummary, 0, len(sums))
+	for _, s := range sums {
+		item := opsBBSummary{Group: s.Group, Figures: make([]opsBBFigure, 0, len(s.Figures)), Capped: s.Capped}
+		for _, fg := range s.Figures {
+			item.Figures = append(item.Figures, opsFigure(fg))
+		}
+		out = append(out, item)
+	}
+	return out
+}
+
 func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
 	groups := strings.Split(req.Args["groups"], ",")
 	if req.Args["groups"] == "" {
@@ -607,12 +672,35 @@ func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	if data.Groups == nil {
 		data.Groups = []string{}
 	}
+	res, err := blackbox.ParseResolution(req.Args["resolution"])
+	if err != nil {
+		return opsResult{}, clicore.NewError(ops.CodeFor(ops.BadArgument), blackbox.ResolutionRefusal+".", "")
+	}
+	byMinute, minutesTo := false, false // minutesTo: the newest part of the window was read, also when a cap cut the rest
+	if res.Mode != blackbox.ResolutionRaw {
+		res = res.For(w.To.Sub(w.From))
+		byMinute = res.Mode == blackbox.ResolutionMinute && summary && len(hostGroups) > 0
+		data.Resolution = blackbox.ResolutionRaw
+	}
 	untrusted := false
 	var wr clioffline.WindowRead
 	rowsOut := 0
 	// The host files are read only when a host group (or the events) was asked for: a call for the SQL groups alone leaves them closed.
 	readHost := len(hostGroups) > 0 || events
 	switch {
+	case byMinute:
+		sums, mr, r, err := clioffline.SummarizeGroupsByMinute(ctx, rec.src, rec.m, opt, hostGroups, opsNow())
+		if err != nil {
+			return opsResult{}, err
+		}
+		wr = r
+		data.Summary = append(data.Summary, opsSummaryRows(sums)...)
+		data.Resolution, data.ResolutionMinutes = blackbox.ResolutionMinute, res.Minutes
+		data.MinuteSummary = &opsBBMinutes{Source: mr.Source(), SummaryHours: mr.SummaryHours, RawHours: mr.RawHours, NotSummarized: clioffline.MinuteLeftOut(hostGroups), CoveredFrom: mr.CoveredFrom.Format(time.RFC3339), Say: opsMinutesSay}
+		w = ops.Window{From: mr.From, To: mr.To} // the SQL Server groups are read over the same widened window
+		data.Window, end = opsWindowText(w), w.To
+		minutesTo = mr.CoveredFrom.Before(end)
+		gt.minutes(mr)
 	case summary && len(hostGroups) > 0:
 		sums, r, err := clioffline.SummarizeGroups(ctx, rec.src, rec.m, opt, hostGroups, func(samples []blackbox.Sample) bool {
 			for i := range samples {
@@ -624,13 +712,7 @@ func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			return opsResult{}, err
 		}
 		wr = r
-		for _, s := range sums {
-			item := opsBBSummary{Group: s.Group, Figures: make([]opsBBFigure, 0, len(s.Figures)), Capped: s.Capped}
-			for _, fg := range s.Figures {
-				item.Figures = append(item.Figures, opsBBFigure{Name: opsKeyName(fg.Name), Count: fg.Count, Min: fg.Min, Max: fg.Max, Avg: fg.Avg})
-			}
-			data.Summary = append(data.Summary, item)
-		}
+		data.Summary = append(data.Summary, opsSummaryRows(sums)...)
 	case events:
 		evs, r, err := opsReadEvents(ctx, rec, opt, req, includeText, gt, &untrusted)
 		if err != nil {
@@ -670,7 +752,7 @@ func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	}
 	b.Expired()
 	hostCut := b.Partial() || wr.Stopped || wr.BytesCut || wr.Interrupted
-	if readHost && !hostCut {
+	if readHost && (!hostCut || minutesTo) {
 		gt.finish(end)
 	}
 	data.Warnings = append(data.Warnings, opsReadWarnings(wr)...)
@@ -682,13 +764,7 @@ func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			if err != nil {
 				return opsResult{}, err
 			}
-			for _, s := range sums {
-				item := opsBBSummary{Group: s.Group, Figures: make([]opsBBFigure, 0, len(s.Figures)), Capped: s.Capped}
-				for _, fg := range s.Figures {
-					item.Figures = append(item.Figures, opsBBFigure{Name: opsKeyName(fg.Name), Count: fg.Count, Min: fg.Min, Max: fg.Max, Avg: fg.Avg})
-				}
-				data.Summary = append(data.Summary, item)
-			}
+			data.Summary = append(data.Summary, opsSummaryRows(sums)...)
 			data.Warnings = append(data.Warnings, opsSQLWarnings(rd, trunc, false)...)
 			sqlInterrupted = rd.Interrupted
 		} else {

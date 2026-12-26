@@ -96,7 +96,7 @@ Each decision has a `Your answer:` line (with its `Status:`) and an "If you do n
 | D-2 values and default of `resolution` | answered: C (raw default); P-09 to P-12 |
 | D-3 still-running handle shape | answered: none; P-13, P-14 dropped |
 | D-4 audit side of R9 | nothing in W0; a new item after P-19 |
-| D-5 batch reader shape | answered: plan, do not run; one new packet, open |
+| D-5 batch reader shape | answered: plan, do not run; built 26 Dec |
 | D-6 per-process lists | answered: busiest list per hourly summary; P-03, P-05, P-11, P-12 |
 
 ## Live-proof steps and who does them
@@ -133,10 +133,10 @@ The answers in `decisions.md` win over the recommendations this plan assumed. Wh
 | D-2 | C: raw stays the default; `auto` and 1 to 60 minutes on request | P-08, P-11, P-12 built with raw as the default and one parser. P-09, P-10 (`ops blackbox`, Salt) not built yet. |
 | D-3 | none: no "still running" answer | **P-13 and P-14 are dropped.** The read says how far it got. No contract bump is needed for BL-1009 alone. |
 | D-4 | A: nothing for audit reads | No packet. |
-| D-5 | new option: plan the groups, refuse before any query | **P-15 and P-16 are replaced by one planner packet, open, not started.** It no longer depends on the handle. |
+| D-5 | new option: plan the groups, refuse before any query | **P-15 and P-16 are replaced by one planner packet, built 26 Dec** (REQ-024; no `batch` argument, no handle, no queue). |
 | D-6 | new option: a busiest-processes list per hourly summary | Added to P-03 and P-05 (fold and file) and P-11, P-12 (doors); built 26 Dec. |
 
-Remaining: P-09, P-10; the D-5 planner packet; P-17 goldens with the other items; P-18 charts after the prototype (BL-1011); P-19 live proof.
+Remaining: P-09, P-10; P-17 goldens with the other items; P-18 charts after the prototype (BL-1011); P-19 live proof.
 
 ## Replan 2026-12-08
 

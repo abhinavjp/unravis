@@ -48,7 +48,7 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
 		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":0},"limit":20,"sort":"impact"}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "at most 8 sources a call; 9 to 40 are only planned into groups of 8 to run one call at a time, and nothing is read", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
@@ -662,7 +662,7 @@ var cmdDocs = map[string]cmdDoc{
 	"audit compare": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit compare --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T12:00:00Z --baseline-start 2026-11-30T09:00:00Z --baseline-end 2026-11-30T12:00:00Z -o json",
-		Limits:  []string{"one comparison at a time", "can take up to five minutes; its own timeout is 5m30s"},
+		Limits:  []string{"one comparison at a time", "at most 8 --source; 9 to 40 are only planned into groups of 8 to run one at a time, and nothing is read", "can take up to five minutes; its own timeout is 5m30s"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit groups": {

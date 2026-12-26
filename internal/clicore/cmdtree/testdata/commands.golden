@@ -86,7 +86,7 @@ unravis logs search | --file int, --kind string, --level string, --lines int, --
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string
 unravis logs | 
 unravis ops audit | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
-unravis ops blackbox | --events bool, --from string, --group stringArray, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --summary bool, --to string
+unravis ops blackbox | --events bool, --from string, --group stringArray, --include-text bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --resolution string, --summary bool, --to string
 unravis ops case events | --from string, --include-text bool, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string
 unravis ops case list | --include-archived bool, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration
 unravis ops case series | --bucket string, --from string, --kind string, --max-bytes-out int64, --max-bytes-read int64, --max-groups int, --max-rows int, --max-wall duration, --source string, --to string

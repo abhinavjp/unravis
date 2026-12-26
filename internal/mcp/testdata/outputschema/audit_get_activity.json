@@ -45,6 +45,54 @@
         "message": {
           "type": "string"
         },
+        "plan": {
+          "description": "Present only when the call named more sources than one read takes. Nothing was read.",
+          "properties": {
+            "groups": {
+              "description": "Source ids in the order given, at most 8 a group. Send each group as the sourceIds of its own call, one at a time; do not add rates or ratios across groups.",
+              "items": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "array"
+            },
+            "issues": {
+              "description": "Names in no group.",
+              "items": {
+                "properties": {
+                  "code": {
+                    "enum": [
+                      "unknown-name",
+                      "ambiguous-name"
+                    ],
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "position": {
+                    "description": "Place in the list given, from 0.",
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "position",
+                  "name",
+                  "code"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            }
+          },
+          "required": [
+            "groups",
+            "issues"
+          ],
+          "type": "object"
+        },
         "retryable": {
           "type": "boolean"
         }

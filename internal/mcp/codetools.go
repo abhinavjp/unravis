@@ -67,7 +67,7 @@ func CodeCatalog() []map[string]any {
 // codeRefused is the answer of a bridge that does not run code: the loopback bridge speaks with the session token of the dashboard, which is
 // not a grant, so it never runs a script. The text is fixed.
 func codeRefused(tool string) []byte {
-	return errorEnvelope(tool, WirePermissionRequired, "Code mode needs a host that has its own access in Unravis > AI access.", "Open Unravis > AI access and approve this host.")
+	return errorEnvelope(tool, WirePermissionRequired, "Code mode needs a host that has its own access in Unravis > AI access.", "Open Unravis > AI access and approve this host.", nil)
 }
 
 // Caller is what the stdio server needs from its backend: one tool call, answered as the envelope and whether it is an error answer.

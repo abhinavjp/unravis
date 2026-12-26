@@ -53,7 +53,14 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		to = t
 	}
 	rep := MinuteReport{From: from, To: to, CoveredFrom: from}
-	all := slices.Clone(m.Files)
+	all := make([]FileEntry, 0, len(m.Files))
+	listed := make(map[string]bool, len(m.Files))
+	for _, f := range m.Files {
+		if !listed[f.Name] { // a file a damaged manifest lists twice is read once
+			listed[f.Name] = true
+			all = append(all, f)
+		}
+	}
 	sortFiles(all)
 	var names []int // indexes into all, oldest first
 	for i, f := range all {

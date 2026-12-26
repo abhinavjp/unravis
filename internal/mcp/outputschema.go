@@ -284,6 +284,9 @@ func outputSchema(tool string) map[string]any {
 	for name, typ := range stableTypes[tool] {
 		properties[name] = typ
 	}
+	if sourcePlanTools[tool] {
+		properties["error"].(map[string]any)["properties"].(map[string]any)["plan"] = sourcePlanSchema()
+	}
 	stable := make([]any, len(sh.stable))
 	for i, name := range sh.stable {
 		stable[i] = name
