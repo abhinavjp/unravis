@@ -114,3 +114,5 @@ You will need to: in the BL-1011 meeting, look at the prototype of the chart lab
 - Where the label sits and whether it is a chip or a line.
 - The shape of the "Show every reading" control and of the "still reading" state.
 - How an hour with no summary is drawn inside a summary window.
+
+Built ahead of that round on 26 December 2026 (packet P-18, under your rule of that day that small, reversible screen changes need no approval, cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L): on a range over 2 hours the charts draw the lines of the per-minute summary first, with one line of text in the place where "Reading the recording…" stands, and then load every reading as before. When the load is done the screen is the one you know; nothing was moved or added to it. The four points above are still open and nothing of them was built.
