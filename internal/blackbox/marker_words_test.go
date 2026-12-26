@@ -23,7 +23,16 @@ func TestMarkerWords(t *testing.T) {
 		{"diag-log-stopped", "diag-log-stuck", markerText.Text["diagStopped"]},
 		{"throttled", "still-running:host", "Held back: Machine. The recorder held back this reading while the previous one was still running. Nothing for you to do."},
 		{"recorder-crashed", "crashes=1 at=x", `A crash file was saved in the "crash" folder inside the recordings folder. Keep it: it shows what the recorder was doing when it stopped.`},
+		{"housekeeping", "removed 144 file(s), 140 of them to keep 10% of the drive free, oldest first: bb-20261215-00.ndjson to bb-20261220-23.ndjson",
+			"140 recording files were deleted to keep 10% of the drive free. Free some space on that drive to keep a longer history."},
+		{"housekeeping", "removed 1 file(s), 1 of them to keep 5% of the drive free, oldest first: bb-20261215-00.ndjson to bb-20261215-00.ndjson",
+			"1 recording file was deleted to keep 5% of the drive free. Free some space on that drive to keep a longer history."},
+		// files that went for their age or the size limit are the normal routine: no sentence
+		{"housekeeping", "removed 1 file(s), oldest first: bb-20261215-00.ndjson to bb-20261215-00.ndjson", ""},
+		{"housekeeping", FloorHeldMessage, ""},
 		// nothing from the host is ever repeated
+		{"housekeeping", `removed 1 file(s), 1 of them to keep 5% of the drive free, oldest first: C:\SECRET to b`, ""},
+		{"housekeeping", "removed 1 file(s), 1 of them to keep 5% of the drive free, oldest first: a to b SECRET", ""},
 		{"restart", "SECRET", ""},
 		{"restart", "after-stop\n", ""},
 		{"throttled", "SECRET:host", ""},
