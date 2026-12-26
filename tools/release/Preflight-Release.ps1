@@ -8,6 +8,8 @@
   programs of the exact commit in a temp directory (about 15 s, up to 19 minutes with an empty build cache).
   Prints ONE summary table (GATE | OK/FAIL/INFO | what is wrong | exact action).
   Exit 0 when no check is FAIL; exit 1 when any check is FAIL; exit 2 when preflight itself could not run.
+  Exit 6 when the ONLY FAIL is "there are no What's new notes" (nothing waiting, nothing newer than the newest release: nothing a person
+  can see changed). Still a refusal; Promote-Develop.ps1 reads it so the rc slot can record a skip instead of a failure.
 #>
 [CmdletBinding()]
 param(
@@ -800,7 +802,9 @@ try {
     )
 
     $hasFail = (@($results | Where-Object { $_.Status -eq 'FAIL' }).Count -gt 0)
-    $exitCode = if ($hasFail) { 1 } else { 0 }
+    $fails = @($results | Where-Object { $_.Status -eq 'FAIL' })
+    $onlyNoNotes = $fails.Count -eq 1 -and $fails[0].Name -eq "What's new" -and $fails[0].Detail -match "^There are no What's new notes"
+    $exitCode = if ($onlyNoNotes) { 6 } elseif ($hasFail) { 1 } else { 0 }
 
     if ($Json) {
         [pscustomobject]@{
