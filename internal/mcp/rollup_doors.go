@@ -185,6 +185,9 @@ func (b *Bridge) daily(ctx context.Context, raw json.RawMessage) (any, error) {
 	if err := strictArgs(raw, &args); err != nil {
 		return nil, err
 	}
+	if err := b.planSources(ctx, args.SourceIDs, "answer"); err != nil {
+		return nil, err
+	}
 	q, err := rollupQuery(args, 0)
 	if err != nil {
 		return nil, err
@@ -220,6 +223,9 @@ func (b *Bridge) hourgrid(ctx context.Context, raw json.RawMessage) (any, error)
 	}
 	var args hourArgs
 	if err := strictArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := b.planSources(ctx, args.SourceIDs, "answer"); err != nil {
 		return nil, err
 	}
 	q, err := rollupQuery(args.dailyArgs, args.SlowMs)
@@ -258,6 +264,9 @@ func (b *Bridge) endpointDaily(ctx context.Context, raw json.RawMessage) (any, e
 	}
 	var args endpointArgs
 	if err := strictArgs(raw, &args); err != nil {
+		return nil, err
+	}
+	if err := b.planSources(ctx, args.SourceIDs, "answer"); err != nil {
 		return nil, err
 	}
 	in := audit.EndpointDailyInput{SourceIDs: args.SourceIDs, Start: args.Start, End: args.End, TimeZone: args.Zone, Operation: args.Operation}
@@ -311,7 +320,7 @@ func rollupDoorsTools() []map[string]any {
 	stamp := func(description string) map[string]any {
 		return map[string]any{"type": "string", "format": "date-time", "description": description}
 	}
-	sourceIDs := map[string]any{"type": "array", "items": textSchema("Connected source ID"), "minItems": 1, "maxItems": 8, "uniqueItems": true, "description": "Connected source IDs from audit_list_sources, 1 to 8."}
+	sourceIDs := sourceIDsSchema("")
 	zone := map[string]any{"type": "string", "pattern": "^[A-Za-z0-9_/+-]{1,64}$", "description": "IANA time zone name such as Europe/Paris that cuts the days and hours. Default UTC. 'Local' and names that are not a real zone are refused."}
 	window := "RFC3339 with explicit UTC Z or offset; the window is at most 120 days."
 	annotations := map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false}

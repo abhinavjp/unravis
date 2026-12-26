@@ -66,7 +66,7 @@ Traced to `context.md` (Goal, PDF R9 lines 245-251, R2 line 168) and `decisions.
 
 ### Audit batch reader (D-5)
 
-**REQ-024 Audit source groups (D-5, changed by the owner): plan, do not run.** With more than 8 audit sources the tool plans the groups of at most 8 and refuses before any query, returning the groups for the agent to run one call at a time. **Open: it belongs to its own packet and is not built here.**
+**REQ-024 Audit source groups (D-5, changed by the owner): plan, do not run.** With more than 8 audit sources the tool plans the groups of at most 8 and refuses before any query, returning the groups for the agent to run one call at a time. Built 2026-12-26 in one place, `internal/mcp/sourceplan.go` (`planSources` over `audit.PlanBatches`), for the seven tools that take `sourceIds`: `audit_compare`, `audit_get_activity`, `audit_get_patterns`, `audit_get_daily`, `audit_get_hourgrid`, `audit_get_endpoint_daily`, `audit_get_stall_minutes` (not with `aroundRecordId`, which needs one source). The refusal is `invalid_arguments` with `error.plan`: `groups` (source ids in the order given, at most 8 each, each ready as the next call's `sourceIds`) and `issues` (position from 0, name, `unknown-name` or `ambiguous-name`). Only the list of connected sources is read. The CLI gives the same object with `-o json` and prints the flags of each group as text, exit 2; Code mode passes it on in `error.plan`. Each group is its own answer: rates and ratios are not added across groups. A label is accepted in a planned call; a call that runs takes ids only, as before. A bridge scoped to a host plans from its grant only: a source outside it reads like a name that does not exist. `sourceIds` now says `maxItems` 40, so a client that checks the schema can ask for a plan. No contract bump: such a call failed before with the same code, and `plan` is an added optional field. Check: `TestBL1009PlanInsteadOfARead`, `TestBL1009PlanNamesAndIssues`, `TestBL1009PlanStaysInTheGrant`, `TestBL1009PlanBounds` (`internal/mcp`), `TestBL1009ComparePlanIsTheSameOnEveryDoor` (`internal/clicore/cmdtree`), `TestBL1009ScriptGetsTheSourcePlan` (`internal/codemode`).
 
 **REQ-025 No new load.** Unchanged in intent (D-4 A: nothing new for audit reads, one audit comparison at a time); with D-5 as answered Unravis runs no batch at all.
 
@@ -78,7 +78,7 @@ Traced to `context.md` (Goal, PDF R9 lines 245-251, R2 line 168) and `decisions.
 
 **REQ-033** Withdrawn by D-3 (it described the handle of the "still running" answer, which is not built).
 
-**REQ-034 Source list limits.** Belongs to the D-5 packet (REQ-024); not built here.
+**REQ-034 Source list limits.** Built 2026-12-26 with REQ-024: names are trimmed and compared ignoring case; more than 40 is refused whole with "Give between 1 and 40 sources at a time; split the list."; none keeps the sentence it had; 8 or fewer behaves as before.
 
 **REQ-035 Refusals say what is accepted.** A refused `resolution` says "resolution: raw, auto, or 1 to 60 minutes" (`blackbox.ResolutionRefusal`), the same sentence in every door. Check: `TestBL1009ResolutionParse` (`0`, `61`, `5m`, `1.5` and more each refused with it), the door tests of REQ-010.
 
@@ -97,7 +97,7 @@ Traced to `context.md` (Goal, PDF R9 lines 245-251, R2 line 168) and `decisions.
 
 - New collectors; roll-ups of audit data; time limits; concurrency changes; per-minute lines of processes (the hourly busiest list of REQ-037 stands in); roll-ups over the recorder's HTTP source; changing the recorder's sampling.
 - A UI before the prototype is approved.
-- The "still running" answer and its handle (D-3); the audit source planner of D-5 (its own packet).
+- The "still running" answer and its handle (D-3).
 
 ## Plain-English copy rules
 

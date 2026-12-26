@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/codemode/privacy"
 	"api-audit-explorer/internal/codemode/wire"
@@ -983,9 +984,10 @@ func (r *run) answer(tool string, envelope []byte, isErr bool, den *denial) (rep
 	if isErr {
 		var e struct {
 			Error *struct {
-				Code    string `json:"code"`
-				Message string `json:"message"`
-				Action  string `json:"action"`
+				Code    string           `json:"code"`
+				Message string           `json:"message"`
+				Action  string           `json:"action"`
+				Plan    *audit.BatchPlan `json:"plan"`
 			} `json:"error"`
 		}
 		if json.Unmarshal(envelope, &e) != nil || e.Error == nil {
@@ -993,7 +995,17 @@ func (r *run) answer(tool string, envelope []byte, isErr bool, den *denial) (rep
 		}
 		msg := r.g("hosterror", r.guard.HostError(e.Error.Message, privacy.IDs{}))
 		action := r.g("hosterror", r.guard.HostError(e.Error.Action, privacy.IDs{}))
-		rebuilt := mcp.ErrorEnvelope(tool, e.Error.Code, msg, action)
+		if p := e.Error.Plan; p != nil { // the source groups of a call that named too many: swept like the message
+			for _, group := range p.Batches {
+				for i := range group {
+					group[i] = r.g("hosterror", r.guard.HostError(group[i], privacy.IDs{}))
+				}
+			}
+			for i := range p.Issues {
+				p.Issues[i].Name = r.g("hosterror", r.guard.HostError(p.Issues[i].Name, privacy.IDs{}))
+			}
+		}
+		rebuilt := mcp.ErrorEnvelopeWithPlan(tool, e.Error.Code, msg, action, e.Error.Plan)
 		if r.guard.Incomplete() || (!r.allow && privacy.ContainsIP(string(rebuilt))) {
 			return fixed(mcp.WireInternal, "The answer was withheld."), casestore.CallError, CodeIdentifierLimit
 		}
