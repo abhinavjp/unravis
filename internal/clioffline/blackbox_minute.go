@@ -70,9 +70,9 @@ func (s *reuseSource) OpenFile(ctx context.Context, name string) (io.ReadCloser,
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(data), rc), rc}, nil
 	}
-	rc.Close() //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
+	rc.Close()          //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
 	if readErr != nil { // told where the file is read, as an error of a source is
-		return io.NopCloser(io.MultiReader(bytes.NewReader(data), failingReader{readErr})), nil
+		return io.NopCloser(io.MultiReader(bytes.NewReader(data), failingReader{readErr})), nil //nolint:nilerr // the reader gives it
 	}
 	s.names[0], s.data[0], s.names[1], s.data[1] = s.names[1], s.data[1], name, data
 	return io.NopCloser(bytes.NewReader(data)), nil
