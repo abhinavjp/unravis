@@ -397,8 +397,8 @@ function landings(text) {
   return [...all.values()].filter((c) => c.landed && c.parents.length < 2);
 }
 
-// A subject says it builds an item with the number in front ("BL-1, BL-2: ...") or in brackets ("... (BL-1)"). Elsewhere it only mentions it.
-const builds = (subject, id) => names(/^(?:[A-Z]+-[\w-]+[,\s]*)+/u.exec(subject)?.[0], id) || (subject.match(/\([^()]*\)/gu) ?? []).some((group) => names(group, id));
+// A subject says it builds an item with the number in front ("BL-1, BL-2: ...") or first in brackets ("... (BL-1)"). Elsewhere it only mentions it.
+const builds = (subject, id) => (subject.match(/(?:^|\()(?:BL-[\w-]+[,\s]*)+/gu) ?? []).some((group) => names(group, id));
 
 // Days since anything last happened on an item that its own branch built and merged after it was reserved, or null when it still holds.
 // A commit that only touches docs/ (a backlog row) builds nothing. A commit that develop lacks keeps the item when it names it or names none.
@@ -410,7 +410,7 @@ function daysSinceMerged({ id, branch, at, renewedAt }, { built, left, now }) {
   const days = (now - Math.max(Date.parse(renewedAt) || 0, ...merged.map((c) => c.landed))) / 86_400_000;
   if (days <= STALE_DAYS) return null;
   const subjects = left(branch);
-  return !subjects || subjects.some((subject) => names(subject, id) || !/\b[A-Z]+-\w*\d/u.test(subject)) ? null : days;
+  return !subjects || subjects.some((subject) => names(subject, id) || !/\bBL-(?:[A-Z]+-)?\d/u.test(subject)) ? null : days;
 }
 
 /**

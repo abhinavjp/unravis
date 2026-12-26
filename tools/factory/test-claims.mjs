@@ -779,7 +779,7 @@ test('an item that was built and merged is given back although its branch goes o
   at(0.1, a, 'one.txt', 'Built it (BL-1)');
   at(0.1, a, 'docs/two.md', 'Backlog: a row for BL-2');
   at(0.1, a, 'three.txt', 'BL-3: first half');
-  at(0.1, a, 'four.txt', 'A helper that BL-4 will need (BL-9)');
+  at(0.1, a, 'four.txt', 'BL-9: a helper (needed by BL-4)');
   mergeAt(4, 'feat/a', 1); // committed on day 0, on develop from day 4
   git(main, 'branch', 'feat/other', 'develop');
   const other = path.join(base, 'other');
@@ -810,7 +810,7 @@ test('an item that was built and merged is given back although its branch goes o
   assert.deepEqual(run(9.5), [], 'the branch is gone');
   git(a, 'branch', '-m', 'feat/renamed', 'feat/a');
 
-  at(9, a, 'more.txt', 'Second part, still without a number');
+  at(9, a, 'more.txt', 'Second part reads UTF-8, still without a number');
   assert.deepEqual(run(9.5), [], 'work without a number may belong to it');
   git(a, 'reset', '-q', '--hard', 'HEAD~1');
 
