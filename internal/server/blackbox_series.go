@@ -95,6 +95,11 @@ type bbSeriesBody struct {
 	// ViewLines keeps only the lines the What happened and Latest compared views read, and no programs, so the JSON answer of a busy
 	// server stays inside the reply limit (BL-1067). The screen never sets it.
 	ViewLines bool `json:"viewLines,omitempty"`
+	// Resolution is read by blackbox.ParseResolution (BL-1009, decision D-2 C): "" or "raw" (every reading: the answer as
+	// before), "auto" (the per-minute summaries for a window over 2 hours, every reading otherwise), or a whole number of
+	// minutes 1 to 60 ("minute" is 1): the lines come from the recorder's per-minute summaries (blackbox_series_minute.go).
+	// The screen never sets it.
+	Resolution string `json:"resolution,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -329,6 +334,11 @@ type bbSeriesAnswer struct {
 	ServiceChanges          []bbServiceChange `json:"serviceChanges,omitempty"`
 	ServiceChangesTruncated bool              `json:"serviceChangesTruncated,omitempty"`
 	ServiceNotes            *bbServiceNotes   `json:"serviceNotes,omitempty"`
+	// Resolution, ResolutionMinutes and Summary are set only by a minute-resolution answer (BL-1009, blackbox_series_minute.go).
+	// ResolutionMinutes is the step that was used: the asked number, or more when the asked points did not fit the window.
+	Resolution        string           `json:"resolution,omitempty"`
+	ResolutionMinutes int              `json:"resolutionMinutes,omitempty"`
+	Summary           *bbSeriesSummary `json:"summary,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -906,6 +916,19 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	asked, err := blackbox.ParseResolution(body.Resolution)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Request validation failed. "+blackbox.ResolutionRefusal+".")
+		return
+	}
+	res := asked.For(win.End.Sub(win.Start))
+	if asked.Mode == blackbox.ResolutionAuto && bbMinuteCannotHold(body) {
+		res = blackbox.Resolution{Mode: blackbox.ResolutionRaw} // auto never refuses: what a summary cannot hold is read raw
+	}
+	if res.Mode == blackbox.ResolutionMinute {
+		h.bbSeriesMinute(w, r, id, body, win, res.Minutes) // BL-1009: its own read and answer; nothing below runs
 		return
 	}
 	points := bbSeriesPointCount(body.Points, body.Width)

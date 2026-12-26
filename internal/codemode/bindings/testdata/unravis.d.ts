@@ -1,4 +1,4 @@
-// schema_sha256: f4263a1855173386ba7bda027b90e76b59086223bf469f83764eef9d4cd0743b
+// schema_sha256: 641d85142f5a8aca744ea7667b69cd11cd455fe648485a40e356287433030b9b
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3418,6 +3418,22 @@ declare namespace unravis {
      */
     points?: number;
     /**
+     * How fine the answer is: raw, auto, minute, or a whole number of minutes from 1 to 60 given as text
+     * ("5"); minute is 1. raw (the default when left out) answers from every recorded reading, as this
+     * tool always did. auto lets Unravis choose: the per-minute summaries when the window is longer than 2
+     * hours, every reading otherwise or when a group asked for is not in the summaries; use auto on long
+     * windows. A number answers from the per-minute summaries in steps of that many minutes (wider when
+     * the asked points do not fit the window; resolutionMinutes says the step used). The recorder builds
+     * the summaries itself beside its hourly recordings (on unless blackbox.json says summaries.minute
+     * false). start and end are widened to whole minutes. An hour with no usable summary is worked out
+     * from its raw readings and summary.rawHours names it with the reason (slow-sampling: the server is
+     * sampled every 30 s or slower, so it keeps no summaries; over-quarter: the summary would take more
+     * than a quarter of the recording), so the answer is never silently different. A number or minute is
+     * refused with the groups sqlDmv and sqlDmv.* (auto reads those raw). Any other value is refused with:
+     * resolution: raw, auto, or 1 to 60 minutes.
+     */
+    resolution?: string;
+    /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is
      * refused. Any window with end after start.
      * [format date-time]
@@ -3456,6 +3472,7 @@ declare namespace unravis {
     processStarts?: BlackboxProcessStart[];
     processes?: BlackboxProcess[];
     read?: BlackboxRead;
+    resolution?: "minute";
     samples?: number;
     /**
      * Version of this envelope and schema. Changes only for a change that is not additive.
@@ -3464,6 +3481,7 @@ declare namespace unravis {
     sql?: BlackboxSeriesSQL;
     start?: string;
     state?: BlackboxState;
+    summary?: Record<string, never>;
     targetStates?: BlackboxTargetState[];
     timeZone?: string;
     tool: "blackbox_get_series";
@@ -8067,13 +8085,22 @@ declare namespace unravis {
    * (start before end; past 24 hours the answer may cover only its newest part: then call again with
    * next.start and next.end, and warning says when the window is older than the recording): 1 to 120
    * points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at
-   * most 40 lines. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples,
-   * first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest,
-   * highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy,
-   * partial counts, unread (parts that could not be read while the rest were, such as a SQL Server
-   * instance)}, targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several
-   * workers, only the iis group records it), samples, first, last} (selected app pools and services with
-   * no figures in part of the window; not-running also covers a name that does not exist), processes[],
+   * most 40 lines. On a window longer than 2 hours ask with resolution auto: the lines then come from
+   * the recorder's per-minute summaries (far less to read), and a window of 2 hours or less is still
+   * read from every reading. With auto on a long window, minute, or a number of minutes 1 to 60, the
+   * answer adds resolution (minute), resolutionMinutes (the step used) and summary {source (summary,
+   * raw, mixed or none), summaryHours, rawHours[] {hour, reason}, limited, notIncluded,
+   * busiestProcesses[] {name, peakCpuPct, peakWorkingSet, peakPrivateBytes (bytes), readings,
+   * peakCpuHour}, say}; a summary keeps the lowest and highest of each minute, so a short spike is still
+   * seen in lowest and highest but not as its own point. There is no still-running answer: a read that
+   * cannot cover the whole window answers its newest part and says in coveredFrom and next how far it
+   * got. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first,
+   * last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]],
+   * gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts,
+   * unread (parts that could not be read while the rest were, such as a SQL Server instance)},
+   * targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several workers, only the
+   * iis group records it), samples, first, last} (selected app pools and services with no figures in
+   * part of the window; not-running also covers a name that does not exist), processes[],
    * processStarts[] {name, samples, first, last} (image names seen starting since the previous process
    * read, with the processes group; a process that starts and ends between two reads is not seen),
    * gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, with sqlDmv.cpu,

@@ -46,7 +46,7 @@ The target (not a promise): summaries take at most a quarter of the raw size. Wi
 | B. You name a different number once you see the measurement | Same, with your number. |
 
 Blocks: whether the summary-building changes are merged and shipped ([P-05] to [P-08]); a builder may write them meanwhile.
-Your answer: ____ (type A or B and a number, after you see the measurement). Status: open (nothing to answer yet).
+Your answer: "Yes, use the extra space" (decision sheet, 26 December 2026, 12:48 UTC, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP). That is option A: an hour whose summary would pass a quarter of its recording keeps none. Status: answered.
 If you do not answer: nothing about disk is merged. The summary-building changes stay built but not merged, and the agent keeps reading raw readings as today.
 
 ## D-2 What can the caller ask for, and what happens when they ask for nothing?

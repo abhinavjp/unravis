@@ -20,7 +20,10 @@ type MinuteBin struct {
 // for percentile figures and their fields are left unset.
 type RollupFigure struct {
 	Percentile bool
-	Bins       []MinuteBin
+	// Entity: the figure belongs to a named list item (a pool, a site, a disk, an instance), not to the machine or the group.
+	// A reader with a line limit gives those up first.
+	Entity bool
+	Bins   []MinuteBin
 }
 
 // Rollup groups bins by series figure key.
@@ -35,7 +38,7 @@ func MergeRollup(minutes Rollup, stepMinutes int) Rollup {
 	}
 	step := time.Duration(stepMinutes) * time.Minute
 	for key, figure := range minutes {
-		out := RollupFigure{Percentile: figure.Percentile}
+		out := RollupFigure{Percentile: figure.Percentile, Entity: figure.Entity}
 		for _, bin := range figure.Bins {
 			if bin.Count == 0 {
 				continue

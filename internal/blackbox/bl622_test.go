@@ -382,6 +382,8 @@ func TestBL622HostThatStaysSlowDoesNotPushOtherEventsOut(t *testing.T) {
 	var mono time.Duration
 	r := NewRecorder(RecorderOptions{Config: cfg, Store: st, Collector: gc, Disk: &pctDisk{pct: 80}, RunID: "run1",
 		Now: clk.now, Mono: func() time.Duration { return mono }})
+	// The per-minute summaries are on by default (BL-1009): a pass in flight ends before the temp folder is removed.
+	t.Cleanup(func() { r.sumStop.Store(true); r.sumWG.Wait() })
 	tick := func(d time.Duration) {
 		clk.t = clk.t.Add(d)
 		mono += d
