@@ -22,6 +22,7 @@ const RELEASE_WAIT_MS = 4 * 3600_000;
 const PACKET_MINUTES = 720; // 4 h for a release to end, 3 h for a heavy-work slot, then the build and a run of about 2 hours on a busy PC.
 const KEEP_RUNS = 3;
 const OLD_LOOK_MS = 3600_000; // It looks every 10 minutes.
+const FULL_EVERY_MS = 24 * 3600_000; // Evidence is reused only this long after a full run of the screen (owner, 25 Dec).
 export const RELEASE_RUNS = 75;
 const git = (...args) => execFileSync('git', args, { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; } };
@@ -101,20 +102,35 @@ function pwsh(args) {
 
 // The pictures of a run are large: only the newest runs keep theirs, and every run a release still waits for. The result line of every run stays.
 // Finished and broken-off runs are counted apart, so finished ones never push out a run that can still be continued.
-export function dropOldRuns(stateDir, outRoot = path.join(stateDir, 'screen-check')) {
+// `keep` is a report folder the next run is about to reuse: it is never touched.
+export function dropOldRuns(stateDir, outRoot = path.join(stateDir, 'screen-check'), keep = null) {
   const root = path.join(stateDir, 'screen-check');
   const waiting = new Set((readJson(stateFile(stateDir))?.screens ?? []).map((s) => s.id));
   const runs = fs.readdirSync(root, { withFileTypes: true })
     .filter((e) => e.isDirectory() && e.name.startsWith(PREFIX) && !waiting.has(e.name) && fs.existsSync(path.join(outRoot, e.name, 'report')))
     .map((e) => ({ dir: path.join(outRoot, e.name, 'report'), at: fs.statSync(path.join(outRoot, e.name, 'report')).mtimeMs,
-      done: fs.existsSync(path.join(root, e.name, 'result.json')) })).sort((a, b) => b.at - a.at);
-  // Of the older clean runs only the reports stay: their pictures are gigabytes. The newest keeps its own.
-  for (const { dir } of runs.filter((r) => r.done).slice(1)) {
-    if (readJson(path.join(root, path.basename(path.dirname(dir)), 'result.json'))?.notPass === 0) fs.rmSync(path.join(dir, 'shots'), { recursive: true, force: true });
+      done: fs.existsSync(path.join(root, e.name, 'result.json')), result: readJson(path.join(root, e.name, 'result.json')) }))
+    .sort((a, b) => b.at - a.at).filter((r) => !keep || path.resolve(r.dir) !== path.resolve(keep));
+  // Of the older clean runs only the reports stay: their pictures are gigabytes. The newest of each screen keeps its own.
+  const newest = new Set();
+  for (const { dir, result } of runs.filter((r) => r.done)) {
+    if (newest.has(result?.slug) && result?.notPass === 0) fs.rmSync(path.join(dir, 'shots'), { recursive: true, force: true });
+    newest.add(result?.slug);
   }
   for (const done of [true, false]) {
     for (const { dir } of runs.filter((r) => r.done === done).slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// The newest finished run of this screen whose unchanged states the next one may reuse. The gate itself decides what is safe to reuse
+// (tools/prototypes/gate/incremental.mjs); this only offers a run, and none once the last full run is older than a day.
+export function pickBaseline(stateDir, slug, now = Date.now()) {
+  const root = path.join(stateDir, 'screen-check');
+  if (!fs.existsSync(root)) return null;
+  return fs.readdirSync(root).filter((name) => name.startsWith(PREFIX)).map((name) => readJson(path.join(root, name, 'result.json')))
+    .filter((r) => r?.outcome === 'finished' && r.slug === slug && now - Date.parse(r.fullAt) < FULL_EVERY_MS
+      && ['report.json', 'verdicts.json'].every((f) => fs.existsSync(path.join(r.report, f))))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
 }
 
 // What the gate can continue from after a try that broke off: its journal and the pictures the journal names. The rest is made again.
@@ -175,18 +191,24 @@ export async function run({ slug, id, stateDir, dataDir, cwd, range = releaseRan
   const commit = pinned && unchanged(pinned, head) ? pinned : head;
   writeJson(attempt, { head: commit });
   fs.mkdirSync(report, { recursive: true });
-  dropOldRuns(stateDir, outRoot);
-  dropOldRuns(stateDir); // Runs made before the pictures moved.
-  const code = await gate(['-RepoFolder', cwd, '-Commit', commit, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(stateDir, 'screen-check', 'cache', slug)]);
+  const baseline = pickBaseline(stateDir, slug);
+  dropOldRuns(stateDir, outRoot, baseline?.report);
+  dropOldRuns(stateDir, undefined, baseline?.report); // Runs made before the pictures moved.
+  const code = await gate(['-RepoFolder', cwd, '-Commit', commit, '-Slug', slug, '-OutDir', report, '-CacheDir', path.join(outRoot, 'cache', slug),
+    ...(baseline ? ['-Baseline', baseline.report] : [])]);
   const triage = readJson(path.join(report, 'triage.json'));
   if (code !== 0 || !(triage?.states > 0)) { out(`the screen check did not finish (exit ${code})`); return 1; }
   // A screen that could not be captured is not a result. The next try continues from the journal and captures only what is not clean.
-  const broken = readJson(path.join(report, 'report.json'))?.summary?.['tooling-error'] ?? 0;
+  const made = readJson(path.join(report, 'report.json'));
+  const broken = made?.summary?.['tooling-error'] ?? 0;
   if (broken > 0) { out(`the screen check could not capture ${broken} states; the next try repeats what is not clean`); return 1; }
   // Differences are the result of the check, not a failed try.
-  writeJson(file, { slug, outcome: 'finished', head: commit, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
-    look: triage.look, needsLook: triage.needsLook, report, at: new Date().toISOString() });
-  out(`${slug}: ${triage.states} states, ${triage.notPass} not PASS, ${triage.needsLook} groups to look at in ${report}`);
+  const reused = made?.summary?.reused ?? 0;
+  const at = new Date().toISOString();
+  writeJson(file, { slug, outcome: 'finished', reused, fullAt: reused > 0 ? baseline.fullAt : at, baseline: baseline?.report ?? null,
+    fullReason: reused > 0 ? null : made?.incremental?.reasons?.[0] ?? made?.incremental?.reason ?? null, head: commit, prototype: screen.prototype, built: screen.built, states: triage.states, notPass: triage.notPass,
+    look: triage.look, needsLook: triage.needsLook, report, at });
+  out(`${slug}: ${triage.states} states (${reused} reused), ${triage.notPass} not PASS, ${triage.needsLook} groups to look at in ${report}`);
   return 0;
 }
 

@@ -657,8 +657,11 @@ jobs:
         run: |
           set -euo pipefail
           # Only for these commands: `git config` would write the file that every job's checkout shares on Home Stretch.
-          git rm -rq --cached .
-          git -c core.autocrlf=true reset -q --hard
+          # From the index, never from HEAD: on Home Stretch the index and the folder hold the base branch's tooling (BL-1180), and
+          # a reset to HEAD would undo that. Staging what the folder has first keeps a file the runner rebuilt (impact-map.json).
+          git add -u
+          git ls-files -z | xargs -0 rm -f
+          git -c core.autocrlf=true checkout-index -a -f
           # Fail closed: if the conversion did not happen, this job would only repeat the LF run.
           # -U: on Windows (Home Stretch runs this in Git Bash) grep drops carriage returns first unless told to read bytes.
           if ! grep -qU $'\r' web/package.json; then echo "::error::web/package.json has no CRLF after the CRLF checkout"; exit 1; fi

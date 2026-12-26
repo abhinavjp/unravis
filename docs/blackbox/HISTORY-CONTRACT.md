@@ -8,7 +8,7 @@ Built (fixture-proven, see "Proof"): the contract types, the closed status words
 
 Built since: the removed-hours ledger in the manifest (H1: `removed`, `removedSince`; written by every file removal, `internal/blackbox/manifest.go`, `store.go`), multi-server fan-out with one merged timeline and record ids (H4: `RunMany`), and the server route (H5: `POST /api/blackbox/history`, below).
 
-Not built: the CLI, MCP, Code Mode, `ops` verb and UI doors (H6 to H9), serving SQL statement text (H10), MCP-rule record ids (the default id is `<server>:<collector>:<UTC time>:<collector>|<run>|<seq>`), the windowed coverage judge for redis, mongo, facts, paths, extras and diskCpu (H3). No live read of any real server has been made.
+Not built: the CLI, MCP, Code Mode, `ops` verb and UI doors (H6 to H9), enabling SQL statement text (H10 is built, off), MCP-rule record ids (the default id is `<server>:<collector>:<UTC time>:<collector>|<run>|<seq>`), the windowed coverage judge for redis, mongo, facts, paths, extras and diskCpu (H3). No live read of any real server has been made.
 
 ## Time
 
@@ -28,7 +28,7 @@ Every span of every collector carries exactly one: `data`, `no_events`, `never_r
 | collector_off | the recording ran, this collector was not in it | the samples never held the group; no SQL file for the hour; the source has no SQL; or the caller said so (`Options.Off`, evidence `config`). Reason `not-applicable` (evidence `sample`): the samples carry an `absent` list that names the collector, meaning the recorder found it does not apply on this PC (for example no IIS). Not a failure; a `Missing` word in the same hour still wins. Recordings written before the list existed have none and read as before (`not-in-recorded-samples`) |
 | collection_failed | the recording should hold it and does not | a `Missing` word on the samples; a manifest gap (reason carries the cause); a listed file that is missing or unreadable; no file for an hour after the oldest kept one. An hour the read never reached is NOT this word (see `coverageTo` below) |
 | expired | housekeeping removed it | a `housekeeping` manifest event naming a file range that covers the hour; else `inferred` (see below) |
-| restricted | not served to this caller | `Options.Restricted`; the SQL folder is locked to this account; statement text (always) |
+| restricted | not served to this caller | `Options.Restricted`; the SQL folder is locked to this account; statement text (unless every door of `STATEMENT-TEXT-PROTECTION.md` that applies is enabled; none is) |
 
 Collector status is `data` when it has readings anywhere in the range, otherwise the leading missing word (restricted, collection_failed, expired, never_recorded, collector_off, no_events). `complete` is true only when every span is `data` or `no_events`. Data with `complete:false` is partial and the spans say where. An hour is never healthy or zero because it is missing.
 
@@ -62,7 +62,7 @@ Older rule: the manifest's event list holds at most 200 events. When it is full 
 
 ## SQL statement text
 
-Never served. `sqlDmv.qtext` is always `restricted` (reason `statement-text-not-served`, evidence `policy`) and is never read. The hook for the future decision is `statementTextServed()` in `contract.go`: it returns false and nothing is built behind it. BL-1175 and BL-1066 still forbid statement text to the RC Agent, ops, MCP and Code Mode; packet H10 reconciles that with owner decision D3 and changes every guard together.
+Protected statement text (owner decision D3, packet H10) is built and **off on every interface** until an independent security review is recorded. The rules, the switch and the review checklist are `STATEMENT-TEXT-PROTECTION.md`. As shipped, `sqlDmv.qtext` is `restricted` (reason `statement-text-not-served`, evidence `policy`) and no statement file is read. With a door enabled, a request that names `sqlDmv.qtext` gets the answer's `untrustedStatementText` object (labelled, scrubbed, bounded, audited); a recording that is not a local folder stays `restricted` (`statement-text-local-only`).
 
 ## Proof
 
@@ -92,7 +92,7 @@ A server's `status` is one of the closed words and says whether the server could
 | Code Mode | `unravis.blackbox_get_history({...})` | Typed binding in `internal/codemode/bindings/testdata/unravis.d.ts`. |
 | Ops reader | `unravis ops history --from T --to T [--collector C ...] [--limit N] [--cursor C]` | One server (the local recording), no route. Inside the ops boundaries: a 24 hour window ending no later than now, the load guard, the Budget counts the bytes the engine reads, an audit line per call, no folder path or id, text values of rows left out. A missing hour is data (`complete:false`), not an exit code; only a cap gives exit 7. Salt: `unravis.history` (table revision 2026-12-18.1). |
 
-The statement text of SQL stays unserved on every door (D3). Recorded values are data fields only; no sentence of any door repeats a recorded string.
+The statement text of SQL stays unserved on every door until its review is recorded (`STATEMENT-TEXT-PROTECTION.md`). Recorded values are data fields only; no sentence of any door repeats a recorded string.
 
 ## Review fixes (BL-1211)
 

@@ -13,9 +13,11 @@ import {
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
 import { bundle, claimedThreads, episodeAlerts, isOver, keepShown, keepUnshown, openPulls, planAlerts, redPullAlerts, showToast, slotAlerts, withdrawToast } from './lib/alerts.mjs';
-import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
+import { detectReleaseStall, gitFacts, planSlotStart, rcRetriedSince, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
+import { quietPulse } from './lib/quiet-watch.mjs';
+import { storageRow } from './lib/storage-watch.mjs';
 import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
@@ -52,6 +54,9 @@ async function observe(paths, now, probes, known = {}) {
   if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
   if (hub.status === 'unknown') { unknown.push('unknown: remote Runner Hub unreachable'); unknownKinds.add('job'); }
   const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
+  let rcTask;
+  if (paths.rcslotDir) rcTask = tasks === null ? undefined : (tasks.find((t) => t?.name === RC_SLOT_TASK)?.state ?? null);
+  const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
   if (paths.releaseRepo) {
     try {
       // A pid counts as the release's holder only if it started no later than the bootstrap wrote lock-info.json (a reused pid starts later).
@@ -59,9 +64,12 @@ async function observe(paths, now, probes, known = {}) {
         const actual = info ? starts?.get(info.pid) : undefined;
         return filetime(actual) && fileTimeToMs(actual) <= info.started + 10_000;
       };
+      const retried = ({ version, stoppedAt }) => rcRetriedSince({
+        rcslotDir: paths.rcslotDir, packetsDir, jobsDir, version, stoppedAt, now, slotRunning: Boolean(paths.rcslotDir) && slotRunning(),
+      });
       const found = (probes.detectRelease ?? detectRelease)({
         dataDir: paths.releaseData, now, testScript: paths.testScript,
-        probes: { holderAlive, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
+        probes: { holderAlive, retried, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
       });
       for (const row of found.rows) rows.set(row.id, row);
       // A release that runs (or was only just cut off) leaves its open episode exactly as it was: no close, no new attempt.
@@ -91,7 +99,9 @@ async function observe(paths, now, probes, known = {}) {
   try {
     let ai = null;
     try { ai = JSON.parse(fs.readFileSync(path.join(paths.stateDir, 'continuity.json'), 'utf8')).ai ?? null; } catch { /* off by default */ }
-    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: deps.results, ai, ...probes.packets });
+    // Heavy-work capacity holds packet steps but is not a dependency row: a hold is normal, not a fault to recover.
+    const capacity = paths.deps?.length ? (await probeDependencies(['storage-capacity'], { now, probes: probes.deps, stateDir: paths.stateDir })).results : {};
+    packets = await advancePackets({ packetsDir, jobsDir, now, act: paths.act, starts: startMs, deps: { ...deps.results, ...capacity }, ai, ...probes.packets });
     // A packet another pass was working on was not read: its episode is kept, not closed.
     if (packets.skipped) unknownKinds.add('packet');
   } catch {
@@ -111,11 +121,7 @@ async function observe(paths, now, probes, known = {}) {
     });
   }
   // Release stalled (age, repeated slot failure, packet without progress): deterministic facts from the slot's own files and git.
-  let rcTask;
   if (paths.rcslotDir) {
-    const slotTask = (tasks ?? []).find((t) => t?.name === RC_SLOT_TASK);
-    rcTask = tasks === null ? undefined : (slotTask?.state ?? null);
-    const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
     try {
       const stall = await detectReleaseStall({
         rcslotDir: paths.rcslotDir, packetsDir, jobsDir, ciStore: paths.ciStore, now,
@@ -250,6 +256,10 @@ export async function runWatchdog(paths, options = {}) {
       evidence: [checked.drift[0] === 'manifest missing or invalid' ? checked.drift[0] : `${checked.drift.length} installed task file(s) differ or are unavailable`],
       suggestedAction: `the watchdog starts scheduled task ${REFRESH_TASK} (Install-Watchdog.ps1 -Install from the runtime) and checks the hashes again`,
       exhaustedAction: `Installed watchdog files still differ after 3 starts of ${REFRESH_TASK}: run tools/factory/watchdog/Install-Watchdog.ps1 -Status, then -Install from the runtime, and read its task log (watchdog-refresh).` });
+    const pulse = quietPulse(paths.stateDir, now);
+    if (pulse) rows.push(pulse);
+    const storage = storageRow(paths.stateDir, now, { remember: paths.act });
+    if (storage) rows.push(storage);
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);

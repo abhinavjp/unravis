@@ -113,6 +113,12 @@ func (s sanitizeWriter) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
+// AuditHandler writes records to the log file only, at any configured level, and Handle returns the file's write error. The logger's own
+// handler reports success when stderr alone took the line, so it cannot tell a caller that an audit line was kept.
+func (f *File) AuditHandler() slog.Handler {
+	return sanitizeHandler{inner: slog.NewTextHandler(f.writer, nil)}
+}
+
 func (f *File) Close() error {
 	if f == nil || f.writer == nil {
 		return nil

@@ -3,12 +3,15 @@ package server
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
+	"time"
 
 	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/bbsaved"
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -30,6 +33,9 @@ type bbHistoryBody struct {
 	bbhistory.Request
 	// Servers are the ids of saved Blackboxes ("bb-..."), one to sixteen.
 	Servers []string `json:"servers"`
+	// TextDoor names the interface behind this call ("cli", "mcp", "codemode"; empty is the app itself). It only ever narrows: statement text
+	// needs the app door and, when a door is named, that door too.
+	TextDoor bbtextgate.Door `json:"textDoor,omitempty"`
 }
 
 // bbHistoryGuard is one hub's budget and its one-at-a-time slot.
@@ -101,7 +107,12 @@ func (h *handler) bbHistory(w http.ResponseWriter, r *http.Request) {
 		}
 		servers = append(servers, srv)
 	}
-	resp, herr := bbhistory.RunMany(r.Context(), servers, body.Request, bbhistory.Options{Now: b.now})
+	doors := []bbtextgate.Door{bbtextgate.App}
+	if body.TextDoor != "" && body.TextDoor != bbtextgate.App {
+		doors = append(doors, body.TextDoor)
+	}
+	resp, herr := bbhistory.RunMany(r.Context(), servers, body.Request, bbhistory.Options{Now: b.now, TextDoors: doors,
+		TextAudit: func(ctx context.Context, a bbhistory.TextAudit) error { return h.auditStatementText(ctx, r, a) }})
 	if herr != nil {
 		h.eventWarn(r, "blackbox history refused", "code", herr.Code)
 		status := http.StatusBadRequest
@@ -124,6 +135,24 @@ func (h *handler) bbHistory(w http.ResponseWriter, r *http.Request) {
 	h.event(r, "blackbox history read", "servers", len(servers), "read", ok, "collectors", len(body.Collectors), "rows", resp.Page.Rows,
 		"from", resp.Range.From.Format("2006-01-02T15:04:05Z"), "to", resp.Range.To.Format("2006-01-02T15:04:05Z"), "paged", body.Page.Cursor != "", "stopped", stopped)
 	writeJSON(w, http.StatusOK, resp, maxResponseBytes)
+}
+
+// auditStatementText writes the audit line of one retrieval of SQL statement text (BL-1211 H10): the doors, counts and the range, never
+// text, a hash, a host name, a path or a key. Unlike h.event it reports whether the line was written: with no log, or a write that fails,
+// the text is withheld.
+func (h *handler) auditStatementText(ctx context.Context, r *http.Request, a bbhistory.TextAudit) error {
+	sink := h.textAudit
+	if sink == nil || !sink.Enabled(ctx, slog.LevelInfo) {
+		return errors.New("no audit log")
+	}
+	doors := make([]string, 0, len(a.Doors))
+	for _, d := range a.Doors {
+		doors = append(doors, string(d))
+	}
+	rec := slog.NewRecord(time.Now(), slog.LevelInfo, "blackbox statement text read", 0)
+	rec.Add("req_id", requestID(r), "doors", strings.Join(doors, "+"), "servers", a.Servers, "statements", a.Items, "truncated", a.Truncated,
+		"from", a.From.Format("2006-01-02T15:04:05Z"), "to", a.To.Format("2006-01-02T15:04:05Z"))
+	return sink.Handle(context.WithoutCancel(ctx), rec)
 }
 
 // bbHistoryServer opens one saved Blackbox for the engine. A Blackbox that is not listed or cannot be reached is answered as a failed server

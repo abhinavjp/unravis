@@ -104,6 +104,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	compareEvery := fs.Duration("compare-every", defaultCompareEvery, "how often the comparison with GitHub is saved for the Releases app's Overview (0 turns it off)")
 	cacheLimit := fs.Int64("cache-limit-gb", 8, "size the build cache is trimmed to, in GB (half of it for runs of code that is not the owner's); -1 never trims")
 	minFree := fs.Int64("min-free-gb", 10, "the agent claims no request while the drive of the store has less free space than this, in GB (a full disk makes tests fail for the wrong reason); -1 never checks")
+	storageState := fs.String("storage-state", "auto", "file in which the PC's cleanup job reports its drives; new runs wait while it says so. auto: the cleanup job's usual file; none: ignore it")
 	runKeepDays := fs.Int("run-keep-days", int(localci.DefaultRunKeep/(24*time.Hour)), "days the folders of a finished run (logs, work folder) are kept; -1 turns the age rule off (the size rule below still applies)")
 	runsLimit := fs.Int64("runs-limit-gb", localci.DefaultRunsLimit>>30, "size the run and work folders are cut down to after that, oldest finished run first, in GB; -1 turns the size rule off")
 	var wfFor, pushWf, protect, vars, labels, schedule, trustedBase, allowEnv, ctxFlag multiFlag
@@ -261,10 +262,11 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 			}
 		},
 		Name: *name, Dir: store.Dir, Queue: queue, Slots: *slots, Labels: labels, Runner: runner,
-		CacheLimit: cacheLimitBytes(*cacheLimit),
-		MinFree:    cacheLimitBytes(*minFree),
-		RunKeep:    runKeepDuration(*runKeepDays),
-		RunsLimit:  cacheLimitBytes(*runsLimit),
+		CacheLimit:   cacheLimitBytes(*cacheLimit),
+		MinFree:      cacheLimitBytes(*minFree),
+		StorageState: storageStatePath(*storageState),
+		RunKeep:      runKeepDuration(*runKeepDays),
+		RunsLimit:    cacheLimitBytes(*runsLimit),
 		Paused: func() bool {
 			why := pauseReason(pf, rdir, time.Now())
 			pauseMu.Lock()
@@ -476,6 +478,25 @@ func runKeepDuration(days int) time.Duration {
 		days = maxRunKeepDays
 	}
 	return time.Duration(days) * 24 * time.Hour
+}
+
+// storageStatePath turns --storage-state into the agent's StorageState.
+func storageStatePath(flag string) string {
+	switch flag {
+	case "none":
+		return ""
+	case "auto":
+		return usualStorageState()
+	}
+	return flag
+}
+
+// usualStorageState is the cleanup job's usual file. A variable, so that the tests never depend on how full this PC's drives are.
+var usualStorageState = func() string {
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		return filepath.Join(local, "Unravis", "maint", "storage-state.json")
+	}
+	return ""
 }
 
 // cacheLimitBytes turns --cache-limit-gb into the agent's CacheLimit: a negative number turns trimming off.

@@ -370,7 +370,7 @@
     "60": {
       "name": "Redis settings (CONFIG GET)",
       "matrix": [
-        "planned:60"
+        "group:redis"
       ]
     },
     "61": {
@@ -382,19 +382,19 @@
     "62": {
       "name": "Redis data file size and age",
       "matrix": [
-        "planned:62"
+        "group:redis"
       ]
     },
     "63": {
       "name": "Redis cluster, Sentinel and error counts",
       "matrix": [
-        "planned:63"
+        "group:redis"
       ]
     },
     "64": {
       "name": "Redis on another machine",
       "matrix": [
-        "planned:64"
+        "group:redis"
       ]
     },
     "65": {
@@ -418,7 +418,7 @@
     "68": {
       "name": "MongoDB on another machine",
       "matrix": [
-        "planned:68"
+        "group:mongo"
       ]
     },
     "69": {

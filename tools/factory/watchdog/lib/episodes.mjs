@@ -7,10 +7,21 @@ import { MINUTE } from './signals.mjs';
 import { readTail } from './transcript-tail.mjs';
 
 export const ATTEMPT_DELAYS = [5, 15, 45].map((minutes) => minutes * MINUTE);
-const STALE_LOCK = 10 * MINUTE;
+// Under the 10 minutes between two watchdog passes, so a lock left by one pass never costs the next one.
+const STALE_LOCK = 9 * MINUTE;
+const STALE_TAKEOVER = MINUTE;
 const LOG_BYTES = 32 * 1024;
 const validTime = (value) => Number.isFinite(value) && Math.abs(value) <= 8.64e15;
 const counter = (value) => Number.isSafeInteger(value) && value >= 0;
+
+const BUSY = ['EPERM', 'EBUSY', 'EACCES'];
+// Windows refuses a file for a moment while its delete is not finished, or while a virus scanner reads it. A refusal that lasts is thrown.
+async function patient(action, tries = 40) {
+  for (let left = tries; ; left--) {
+    try { return action(); } catch (error) { if (!left || !BUSY.includes(error.code)) throw error; }
+    await setTimeout(25);
+  }
+}
 
 export async function atomicWrite(file, text) {
   const temp = `${file}.${randomUUID()}.tmp`;
@@ -22,7 +33,7 @@ export async function atomicWrite(file, text) {
         fs.renameSync(temp, file);
         return;
       } catch (error) {
-        if (!wait || !['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) throw error;
+        if (!wait || !BUSY.includes(error.code)) throw error;
         await setTimeout(wait);
       }
     }
@@ -36,11 +47,11 @@ export async function withWatchdogLock(file, run) {
   const owner = JSON.stringify({ pid: process.pid, time: Date.now() });
   for (let attempt = 0; ; attempt++) {
     try {
-      const fd = fs.openSync(lock, 'wx');
+      const fd = await patient(() => fs.openSync(lock, 'wx'));
       try {
         try { fs.writeFileSync(fd, owner); } finally { fs.closeSync(fd); }
       } catch (error) {
-        fs.unlinkSync(lock);
+        await patient(() => fs.unlinkSync(lock));
         throw error;
       }
       break;
@@ -50,10 +61,7 @@ export async function withWatchdogLock(file, run) {
       if (attempt === 1 || (info && !info.isFile())) return null;
       if (info) {
         try {
-          const existing = fs.readFileSync(lock, 'utf8');
-          const created = lockTime(existing) ?? info.mtimeMs;
-          if (Date.now() - created <= STALE_LOCK) return null;
-          if (fs.lstatSync(lock).mtimeMs === info.mtimeMs && fs.readFileSync(lock, 'utf8') === existing) fs.unlinkSync(lock);
+          if (!await abandoned(lock) || !await removeAbandoned(lock)) return null;
         } catch (error) { if (error.code !== 'ENOENT') throw error; }
       }
     }
@@ -62,11 +70,49 @@ export async function withWatchdogLock(file, run) {
     return await run();
   } finally {
     try {
-      if (fs.readFileSync(lock, 'utf8') === owner) fs.unlinkSync(lock);
+      await patient(() => { if (fs.readFileSync(lock, 'utf8') === owner) fs.unlinkSync(lock); });
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
   }
+}
+
+async function abandoned(lock) {
+  const content = await patient(() => fs.readFileSync(lock, 'utf8'));
+  const created = lockTime(content) ?? fs.lstatSync(lock).mtimeMs;
+  return Date.now() - created > STALE_LOCK || holderGone(content);
+}
+
+// One process at a time may remove an abandoned lock, and it looks again first. Otherwise a second one that looked earlier
+// deletes the lock the first has just taken, and both run. False: another process is busy with it, so this one stands back.
+async function removeAbandoned(lock) {
+  const guard = `${lock}.takeover`;
+  try {
+    fs.closeSync(await patient(() => fs.openSync(guard, 'wx')));
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    // Left by a process that died in these few milliseconds: cleared for the next try, not used by this one.
+    // Clearing it can itself race, but only when a takeover was cut off and several processes then arrive in the same instant.
+    const info = fs.lstatSync(guard, { throwIfNoEntry: false });
+    if (info?.isFile() && Date.now() - info.mtimeMs > STALE_TAKEOVER) fs.rmSync(guard, { force: true });
+    return false;
+  }
+  try {
+    if (!await abandoned(lock)) return false;
+    await patient(() => fs.unlinkSync(lock));
+    return true;
+  } finally {
+    await patient(() => fs.rmSync(guard, { force: true }));
+  }
+}
+
+// A pass that ran out of time ends itself without giving the lock back. The next pass must not wait for the lock to get old.
+// Only a certain "no such process" counts: an unreadable lock, a refused question or a reused pid keeps the 9 minute wait.
+function holderGone(content) {
+  if (lockTime(content) === null) return false;
+  const { pid } = JSON.parse(content);
+  if (pid < 1) return false;
+  try { process.kill(pid, 0); return false; } catch (error) { return error.code === 'ESRCH'; }
 }
 
 function lockTime(content) {

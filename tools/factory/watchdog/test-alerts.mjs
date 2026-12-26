@@ -265,11 +265,11 @@ test('the real pass: nothing without --act, one notification per event, and a fa
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'alerts-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const p = (...x) => path.join(root, ...x);
-  for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo']) fs.mkdirSync(p(d));
+  for (const d of ['state', 'claude', 'desktop', 'rcslot', 'ci', 'repo', 'release']) fs.mkdirSync(p(d));
   const status = (s) => fs.writeFileSync(p('rcslot', 'status.json'), JSON.stringify(s));
   let now = T0; let pulls = []; const shown = []; const gone = [];
   const pass = ({ act = true, ...more } = {}) => runWatchdog(buildPaths([...(act ? ['--act'] : []), '--state-dir', p('state'), '--claude-home', p('claude'), '--desktop-root', p('desktop'),
-    '--temp-root', root, '--release-repo', p('repo'), '--rcslot-dir', p('rcslot'), '--ci-store', p('ci')], {}, () => now), {
+    '--temp-root', root, '--release-repo', p('repo'), '--release-data', p('release'), '--rcslot-dir', p('rcslot'), '--ci-store', p('ci')], {}, () => now), {
     checkHub: () => ({ status: 'ok', jobs: [] }), lookupWindows: () => ({ starts: new Map(), tasks: [] }), rcFacts: async () => null, slotLockHeld: () => false,
     execute: () => {}, allow: undefined, alertExec: (...a) => gh(pulls)(...a), notify: async (i) => { shown.push(i.id); return 'shown'; }, withdraw: async (id) => { gone.push(id); return 'withdrawn'; }, ...more });
   status(slot());

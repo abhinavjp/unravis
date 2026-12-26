@@ -60,7 +60,20 @@
    "on": "2026-12-23",
    "where": "owner development PC, recorder rc.99",
    "evidence": "docs/blackbox/LIVE-CHECK-2026-12-23-collections.md: 5583 samples, 9 figures read back"
-  }
+  },
+  {
+   "id": "group:httpErr",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: 4391 rows"
+  },
+  {
+   "id": "group:services",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: 4391 rows"
+  },
+  {"id": "group:extraCounters", "on": "2026-12-25", "where": "owner development PC, temporary source-built recorder (develop b7d412f26), unelevated, not the installed service", "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: 13 of 13 samples, one counter read back"}
  ],
  "blocked": [
   {
@@ -74,10 +87,6 @@
   {
    "id": "group:clr",
    "reason": "needs IIS"
-  },
-  {
-   "id": "group:extraCounters",
-   "reason": "no extra counters are configured on the checked PC"
   },
   {
    "id": "group:iis",
@@ -153,7 +162,7 @@
   },
   {
    "id": "sqlkind:health",
-   "reason": "needs a SQL Server; none on the checked PC"
+   "reason": "only old recordings have it; the hourly deadlocks reading replaced it"
   },
   {
    "id": "sqlkind:latches",
@@ -274,7 +283,22 @@
   {
    "id": "sqlselector:sqlDmv.qhash",
    "reason": "needs a SQL Server; none on the checked PC"
-  }
+  },
+  { "id": "group:iisSites", "reason": "needs IIS" },
+  { "id": "group:mongoLog", "reason": "needs MongoDB" },
+  { "id": "group:redisLog", "reason": "needs Redis" },
+  { "id": "group:netCore", "reason": "needs an elevated recorder or a watched .NET program it can read; an unelevated run on the owner PC recorded none" },
+  { "id": "sqlkind:backups", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:checkdb", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:cpusplit", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:jobfails", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:jobsrunning", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:querystore", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlkind:suspect", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlselector:sqlDmv.cpu", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlselector:sqlDmv.jobs", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlselector:sqlDmv.queryStore", "reason": "needs a SQL Server; none on the checked PC" },
+  { "id": "sqlselector:sqlDmv.upkeep", "reason": "needs a SQL Server; none on the checked PC" }
  ],
  "container": [
   {
@@ -528,6 +552,77 @@
    "on": "2026-12-23",
    "where": "container: Redis 7.0.15 binary, recorder group and store in a test, listener check bypassed",
    "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-23.md: 37 figures read back by blackbox inspect"
+  },
+  {"id": "sqlkind:backups", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:checkdb", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:cpusplit", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:jobfails", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:jobsrunning", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:querystore", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlkind:suspect", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlselector:sqlDmv.cpu", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlselector:sqlDmv.jobs", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlselector:sqlDmv.queryStore", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "sqlselector:sqlDmv.upkeep", "on": "2026-12-25", "where": "container: SQL Server 2022 on Linux, recorder SQL runner in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "catalogue:mongo.slow", "on": "2026-12-25", "where": "container: MongoDB 7, recorder mongo groups in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "group:mongoLog", "on": "2026-12-25", "where": "container: MongoDB 7 log lines, recorder log group in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "group:redisLog", "on": "2026-12-25", "where": "container: Redis 7 log lines, recorder log group in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"},
+  {"id": "group:sqlLog", "on": "2026-12-25", "where": "container: SQL Server 2022 ERRORLOG, recorder log group in a test, not the Windows service", "evidence": "docs/blackbox/CONTAINER-CHECK-2026-12-25.md"}
+ ],
+ "charts": [
+  {
+   "id": "group:diskCpu",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:http",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:httpErr",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:services",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:tcp",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:proc10",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:procIO",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:memPressure",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
+  },
+  {
+   "id": "group:events",
+   "on": "2026-12-25",
+   "where": "owner development PC, recorder rc.103",
+   "evidence": "docs/blackbox/LIVE-CHECK-2026-12-25-collections.md: chart drawn"
   }
  ]
 }

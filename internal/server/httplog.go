@@ -27,6 +27,12 @@ import (
 // logs a request or response body, audit payloads or row data; error lines
 // read only the small {"error","code"} body of an error reply, sanitized.
 
+// WithStatementAudit sets where the audit line of a statement text read goes (BL-1211 H10). Its Handle must report a failed write: use
+// applog.File.AuditHandler. Without it statement text is withheld.
+func WithStatementAudit(sink slog.Handler) Option {
+	return func(h *handler) { h.textAudit = sink }
+}
+
 // WithLogger sets the logger the server writes journey and error lines to.
 // Main wires the log file's logger through here; without one the server is
 // quiet, so tests and embedders see no log output unless they ask for it.

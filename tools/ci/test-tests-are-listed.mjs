@@ -32,8 +32,12 @@ test('every tools/**/test-*.mjs is started by the tool-test list, a workflow or 
   const git = (...a) => execFileSync('git', a, { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 }).split('\n').filter(Boolean);
   const files = git('ls-files', 'tools').filter((f) => /\/test-[^/]+\.mjs$/u.test(f));
   assert.ok(files.length > 100, 'the test files were found');
-  const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8').split('\n').filter((l) => !/^\s*#/u.test(l)).join('\n');
-  const starters = ['tools/ci/tool-tests.txt', 'tools/ci/prepush.sh', ...git('ls-files', '.github/workflows')].map(read).join('\n');
+  const uncommented = (text) => text.split('\n').filter((l) => !/^\s*#/u.test(l)).join('\n');
+  const read = (f) => uncommented(fs.readFileSync(path.join(ROOT, f), 'utf8'));
+  const listed = ['tools/ci/tool-tests.txt', 'tools/ci/prepush.sh'];
+  // Home Stretch reads tools/ci from the base of a pull request: a line the pull request adds is only in HEAD.
+  const committed = (f) => { try { return uncommented(execFileSync('git', ['show', `HEAD:${f}`], { cwd: ROOT, encoding: 'utf8', windowsHide: true, maxBuffer: 16 << 20 })); } catch { return ''; } };
+  const starters = [...[...listed, ...git('ls-files', '.github/workflows')].map(read), ...listed.map(committed)].join('\n');
   assert.deepEqual(unlisted(files, starters, BY_HAND), [], 'add these to tools/ci/tool-tests.txt, or to BY_HAND here with the reason');
   assert.deepEqual(Object.keys(BY_HAND).filter((f) => !files.includes(f)), [], 'BY_HAND names a file that is gone');
 });

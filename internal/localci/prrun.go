@@ -15,6 +15,7 @@ import (
 // PROptions configures RunPR. Nothing here is project specific: the repository, the workflow of each base
 // branch and the extra protected paths are the caller's.
 type PROptions struct {
+	QueuedTitle  string
 	QueuedBody   string
 	QueuedLabels []PRLabel
 	// EngineCommand is the executable plus any engine subcommand prefix, e.g. homestretch ci.
@@ -394,7 +395,7 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	defer cleanupHome()
 
 	// 4. run
-	pr.Body, pr.Labels = refreshPRMetadata(ctx, o.Host, o.Repo, pr.Number, o.QueuedBody, o.QueuedLabels, o.logf)
+	pr.Title, pr.Body, pr.Labels = refreshPRMetadata(ctx, o.Host, o.Repo, pr.Number, o.QueuedTitle, o.QueuedBody, o.QueuedLabels, o.logf)
 	o.logf("running %s on the merge of %s into %s (%s)", file, shortSHA(wt.HeadSHA), pr.BaseRef, shortSHA(wt.Commit))
 	run, err := Run(ctx, RunOptions{
 		Untrusted: trust.Untrusted, EngineCommand: o.EngineCommand, ExclusiveCommandEnv: o.ExclusiveCommandEnv, Workflow: wf, Config: cfg, Workdir: wt.Path, StateDir: runDir, LockDir: filepath.Join(o.Store.Dir, "locks"), GitHub: prGitHubContext(o.Repo, pr, wt, wf.Name, start),
@@ -466,6 +467,7 @@ func prGitHubContext(repo string, pr PullRequest, wt *Worktree, workflow string,
 		"event": map[string]any{
 			"number": pr.Number,
 			"pull_request": map[string]any{
+				"title":  pr.Title,
 				"body":   pr.Body,
 				"labels": labels,
 				"number": pr.Number,

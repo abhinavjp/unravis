@@ -7,6 +7,7 @@
 package bbhistory
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/clioffline"
 )
 
@@ -146,6 +148,8 @@ type Response struct {
 	Servers  []ServerResult `json:"servers"`
 	Timeline []Row          `json:"timeline,omitempty"`
 	Page     PageOut        `json:"page"`
+	// UntrustedStatementText is the one field that may carry SQL statement text, absent unless it was asked for by name through open doors.
+	UntrustedStatementText *StatementText `json:"untrustedStatementText,omitempty"`
 }
 
 // RangeOut echoes the range in UTC with the boundary rule.
@@ -282,15 +286,15 @@ type Options struct {
 	// RequestWall and RequestBytes bound the whole request over every server (defaults DefaultRequestWall and DefaultRequestBytes).
 	RequestWall  time.Duration
 	RequestBytes int64
+	// TextDoors are the interfaces this answer goes out through (BL-1211 H10). Statement text is read only when every one of them is open in
+	// internal/bbtextgate (none is, as shipped), the request names sqlDmv.qtext, and TextAudit is set. Empty means no statement text.
+	TextDoors []bbtextgate.Door
+	// TextAudit records one retrieval of statement text (counts only, never text or hashes) before it is handed out. An error withholds it.
+	TextAudit func(context.Context, TextAudit) error
 }
 
-// qtextCollector is the SQL statement text collector. It is always restricted: see statementTextServed.
+// qtextCollector is the SQL statement text collector. It is restricted unless the caller's doors are all open (statementtext.go).
 const qtextCollector = "sqlDmv.qtext"
-
-// statementTextServed is the hook for BL-1211 packet H10 and owner decision D3. It is false and nothing is built behind it: BL-1175 and
-// BL-1066 still forbid serving SQL statement text to the RC Agent, ops, MCP and Code Mode. When H10 reconciles the decision it changes
-// here, together with every "never served" guard it names (bbsql.NotServedKinds, the pull plan, ops untrusted rule, Code Mode scrub).
-func statementTextServed() bool { return false }
 
 // mainCollectors are the groups one hourly file's samples carry, as the reader names them.
 var mainCollectors = clioffline.GroupNames()
@@ -302,7 +306,7 @@ const sqlPrefix = "sqlDmv."
 const sqlAll = "sqlDmv"
 
 // AllCollectors lists every collector name the engine knows, sorted: the main groups, the SQL kinds the reader serves, and the
-// statement text collector (always restricted).
+// statement text collector (restricted unless its doors are open).
 func AllCollectors() []string {
 	out := append([]string(nil), mainCollectors...)
 	for k := range bbsql.SampleKinds {

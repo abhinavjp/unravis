@@ -44,7 +44,7 @@ Run all release-readiness checks together in one pass before starting a promotio
 pwsh tools/release/Preflight-Release.ps1 [-Version 0.1.0-rc.N] [-Ref origin/develop] [-Json]
 ```
 
-- **Never builds, never runs Playwright or test suites, never writes outside a temp directory**, and enforces per-call timeouts on read-only `git`/`gh` reads.
+- **Never runs Playwright or test suites, never writes outside a temp directory and Go's build cache.** Only `Markers in the programs` builds: the app and the recorder of the exact commit, in a temp directory (about 15 s, up to 19 minutes with an empty build cache). It enforces per-call timeouts on read-only `git`/`gh` reads.
 - **Runs every check without stopping at the first failure** and prints one table (`GATE | STATUS | WHAT IS WRONG | EXACT ACTION`), exiting `0` (no `FAIL`), `1` (one or more `FAIL`), or `2` (preflight itself could not run):
   1. Tools present (`node`, `go` >= `go.mod` first on `PATH`, `gh` logged in)
   2. Release lock free (local/remote lock read-only, no unfinished release for another version)
@@ -59,4 +59,5 @@ pwsh tools/release/Preflight-Release.ps1 [-Version 0.1.0-rc.N] [-Ref origin/deve
   11. What's new notes (`Get-WhatsNewPromoteVerdict`)
   12. Owner words (S6 `tools/requirements/check-approved-edits.mjs` and `Owner-ack: cmsg_...` on moved `Must`/`owner ask` items)
   13. Passphrase logging risks (`Get-PassphraseLoggingRisks`)
+  14. Markers in the programs (`tools/requirements/markers-built.mjs`: the text this release promises is in the built app and recorder)
 - `Promote-Develop.ps1`, `Invoke-RcSlot.ps1`, and `Release.ps1` call `Preflight-Release.ps1` first before any other gate.

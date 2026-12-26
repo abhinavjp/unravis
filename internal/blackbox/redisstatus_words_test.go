@@ -118,7 +118,7 @@ func TestRedisAclScriptMatchesAllowlist(t *testing.T) {
 			t.Errorf("unexpected text %q in the create line", f)
 		}
 	}
-	if got, want := strings.Join(rules, " "), "+ping +info +slowlog|get +latency|latest +client|list"; got != want {
+	if got, want := strings.Join(rules, " "), "+ping +info +slowlog|get +latency|latest +client|list +cluster|info"; got != want {
 		t.Errorf("rules = %q, want %q", got, want)
 	}
 	// The only ">" word is the placeholder; no real-looking secret text is anywhere else.

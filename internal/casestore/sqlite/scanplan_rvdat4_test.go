@@ -323,40 +323,43 @@ func TestRVDAT4ImportDoesNotHoldItsLocksWhileWaitingForTheCounts(t *testing.T) {
 		}
 	}()
 	imported := make(chan error, 2)
-	for _, label := range []string{"two", "three"} {
+	deadline := time.Now().Add(30 * time.Second)
+	for i, label := range []string{"two", "three"} {
 		go func() {
 			_, err := c.Import(context.Background(), tMeta(label+".csv"), tBody(label), tRun(seriesEvents(c, label, 9, 3)))
 			imported <- err
 		}()
+		want := gen + int64(i) + 1
+		for {
+			var now int64
+			if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&now); err != nil {
+				t.Fatal(err)
+			}
+			if now >= want {
+				break
+			}
+			select {
+			case err := <-imported:
+				t.Fatalf("an import returned while the counts lock was held: %v", err)
+			default:
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("with the counts lock held, the newest import is %d, want %d: an import holds its locks while it waits for the counts", now, want)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// The import may still be finishing after its commit; it then lets go of
+		// the import lock without waiting for the counts. Only then does the next
+		// one start: overlapping imports are refused after importWaitMax, so on a
+		// busy PC the second one failed for a reason this test is not about.
+		for !c.importMu.TryLock() {
+			if time.Now().After(deadline) {
+				t.Fatal("the import lock is held while an import waits for the counts lock")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		c.importMu.Unlock()
 	}
-	deadline := time.Now().Add(30 * time.Second)
-	for {
-		var now int64
-		if err := db.QueryRow(`SELECT COALESCE(MAX(id), 0) FROM imports`).Scan(&now); err != nil {
-			t.Fatal(err)
-		}
-		if now >= gen+2 {
-			break
-		}
-		select {
-		case err := <-imported:
-			t.Fatalf("an import returned while the counts lock was held: %v", err)
-		default:
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("with the counts lock held, the newest import is %d, want %d: an import holds its locks while it waits for the counts", now, gen+2)
-		}
-		time.Sleep(time.Millisecond)
-	}
-	// The second import may still be finishing after its commit; it then lets go
-	// of the import lock without waiting for the counts.
-	for !c.importMu.TryLock() {
-		if time.Now().After(deadline) {
-			t.Fatal("the import lock is held while both imports wait for the counts lock")
-		}
-		time.Sleep(time.Millisecond)
-	}
-	c.importMu.Unlock()
 	if c.stats != before {
 		t.Fatalf("the counts moved while their lock was held: %+v", c.stats)
 	}

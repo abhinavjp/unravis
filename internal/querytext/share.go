@@ -19,7 +19,10 @@ func Share(text string, key []byte) string {
 	if len(text) > maxInput {
 		text = text[:maxInput]
 	}
-	s := shape(strings.ToValidUTF8(text, " "))
+	s, continued := shape(strings.ToValidUTF8(text, " "))
+	if continued { // a hex value continued over a line: see Scrub
+		return Withheld
+	}
 	var b strings.Builder
 	token := func(word string) {
 		m := hmac.New(sha256.New, key)

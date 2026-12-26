@@ -220,3 +220,9 @@ node tools/requirements/test-reconcile-untagged.mjs
 @2 node --test tools/prototypes/test-screen-check.mjs
 @2 node --test tools/factory/conduct/test-closed-loop.mjs
 node --test tools/ci/test-linux-tool-tests.mjs
+@1 node tools/ci/test-check-actions-frozen.mjs
+node --test tools/factory/watchdog/test-quiet-watch.mjs
+node --test tools/ci/test-merge-backlog.mjs
+node --test tools/factory/watchdog/test-storage-watch.mjs
+@1 node tools/requirements/test-markers-built.mjs
+node --test tools/factory/watchdog/test-redeploy-start.mjs
