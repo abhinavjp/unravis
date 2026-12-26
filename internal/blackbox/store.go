@@ -597,6 +597,10 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 	}
 	before, err := s.cur.Seek(0, 2)
 	if err != nil {
+		// A handle whose drive went away stays dead after the drive is back. Kept, it would refuse every sample until the
+		// hour rolls; closed, the next sample opens the file again (BL-1560).
+		_ = s.cur.Close()
+		s.cur, s.curN = nil, ""
 		return err
 	}
 	if _, err := s.cur.Write(line); err != nil {
