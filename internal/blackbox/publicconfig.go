@@ -60,13 +60,19 @@ func TrustedPublicConfigPath() string {
 func ensurePublicDir(env interface {
 	SecureDir(dir string, usersRead bool) error
 }) (string, error) {
-	dir := PublicConfigDir()
+	return ensureSecureDir(env, PublicConfigDir(), true)
+}
+
+// ensureSecureDir makes dir when it is missing, already locked, and locks it again when it is there. usersRead lets every account read it.
+func ensureSecureDir(env interface {
+	SecureDir(dir string, usersRead bool) error
+}, dir string, usersRead bool) (string, error) {
 	if dir == "" {
 		return "", errors.New("this PC has no ProgramData folder")
 	}
 	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
 		if creator, ok := env.(SecureCreator); ok {
-			if err := creator.CreateSecureDir(dir, true); err != nil && !errors.Is(err, os.ErrExist) {
+			if err := creator.CreateSecureDir(dir, usersRead); err != nil && !errors.Is(err, os.ErrExist) {
 				return "", err
 			}
 		} else if err := os.MkdirAll(dir, 0o750); err != nil {
@@ -75,7 +81,7 @@ func ensurePublicDir(env interface {
 	} else if err != nil {
 		return "", err
 	}
-	if err := env.SecureDir(dir, true); err != nil {
+	if err := env.SecureDir(dir, usersRead); err != nil {
 		return "", err
 	}
 	return dir, nil

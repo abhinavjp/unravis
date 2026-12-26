@@ -35,10 +35,14 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | API timing per route | planned:72 | Factory queue, BL-800 | Keep as is; per-site timing exists in `iisLog` | Owner go and an IIS server; route names are sensitive | Nothing running |
 | Dynamic port range and TIME_WAIT share | planned:90 | Closed by decision 1 Dec (BL-818) | Nothing to build | None | Reopen only with a new owner message |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Read a real VMware guest's unit, then build | A VMware guest | Nothing running |
-| Windows Defender performance, ETW network bytes | planned:92, planned:93 | Built 26 Dec 2026 as on-demand captures (BL-823, BL-824); not recorder collections | A run on a real Windows server; how an on-demand capture is shown in the matrix | Live acceptance | Tests on Linux; Windows tests written, not run |
 | Per-minute summaries | planned:94 | Factory queue, BL-1009 | Measure sizes on UK-01, then fix numbers | Real timings from UK-01 | Raw recordings stay as they are |
 | Log tails in the bundle | planned:107 | Factory queue, BL-697 | Design what may leave the server: log lines can hold statement text | Owner decision on log text | Nothing running |
 | Automatic snapshots on a trigger | planned:108 | Factory queue, BL-697 | Ask which triggers | Owner decision | Nothing running |
+
+Rows 92 (Defender scan cost) and 93 (network bytes per program) were built on 26 December (BL-823, BL-824) and left this table: they are
+on-demand captures, not recorder collections, so the total falls with them. An administrator starts one on the server with
+`unravis-blackbox capture defender` or `unravis-blackbox capture network`; every door reads the saved results. Still owed: a run on a
+real Windows server, elevated, with Defender on (the Windows tests are written and have not run).
 
 ## Investigation stages (27 open: 9 collection classes, 3 stages)
 

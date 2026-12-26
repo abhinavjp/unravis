@@ -37,9 +37,10 @@ func TestBBCapturesReadsSavedResults(t *testing.T) {
 	}
 
 	at := time.Date(2026, 12, 26, 9, 30, 0, 0, time.UTC)
+	lost := uint64(3)
 	net := capture.SavedCapture{Schema: 1, Kind: capture.KindNetwork, ID: capture.NewID(capture.KindNetwork, at), StartedUTC: at.Format(time.RFC3339), Seconds: 30,
 		State: capture.StateIncomplete, Say: "lower bound", Incomplete: []string{capture.WhyLostEvents},
-		Network: &capture.NetworkBytes{Layout: "verified", LostEvents: 3, SentBytes: 10, Programs: []capture.ProgramBytes{{Name: "w3wp.exe", SentBytes: 10}}}}
+		Network: &capture.NetworkBytes{Layout: "verified", LostEvents: &lost, SentBytes: 10, Programs: []capture.ProgramBytes{{Name: "w3wp.exe", SentBytes: 10}}}}
 	def := capture.SavedCapture{Schema: 1, Kind: capture.KindDefender, ID: capture.NewID(capture.KindDefender, at), StartedUTC: at.Format(time.RFC3339), Seconds: 30,
 		State: capture.StateAbsent, Say: "Microsoft Defender Antivirus is not installed on this PC."}
 	for _, r := range []capture.SavedCapture{net, def} {
@@ -50,7 +51,7 @@ func TestBBCapturesReadsSavedResults(t *testing.T) {
 	rec = get(h)
 	o = capture.Overview{}
 	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &o) != nil || len(o.Captures) != 2 || o.Network == nil || o.Defender == nil ||
-		o.Network.Network.LostEvents != 3 || o.Network.Network.Programs[0].Name != "w3wp.exe" || o.Defender.State != capture.StateAbsent {
+		o.Network.Network.LostEvents == nil || *o.Network.Network.LostEvents != 3 || o.Network.Network.Programs[0].Name != "w3wp.exe" || o.Defender.State != capture.StateAbsent {
 		t.Fatalf("saved: %d %s", rec.Code, rec.Body)
 	}
 

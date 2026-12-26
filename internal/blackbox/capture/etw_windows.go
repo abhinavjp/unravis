@@ -5,6 +5,9 @@ package capture
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,9 +21,6 @@ import (
 
 const (
 	sessionName = "UnravisBlackboxCapture"
-	// lockName is a named event the running capture holds. It is how a second capture and the watchdog tell a live capture from a
-	// session a crashed one left behind: the event disappears with the process that made it.
-	lockName = `Global\UnravisBlackboxCapture`
 
 	wnodeFlagTracedGUID       = 0x00020000
 	eventTraceRealTimeMode    = 0x00000100
@@ -149,67 +149,127 @@ func stopByName() (found bool, stats SessionStats, err error) {
 	case windows.ERROR_ACCESS_DENIED:
 		return false, SessionStats{}, ErrNoAdmin
 	}
-	return false, SessionStats{}, &ReasonError{Word: "stop-session", Err: windows.Errno(r)}
+	return false, SessionStats{}, &ReasonError{Word: "stop-session", Err: windows.Errno(r), MayRemain: true}
 }
 
-// StopOrphan stops a capture session that a crashed capture left behind. It refuses while a capture is running.
-func StopOrphan() (bool, error) {
+// StopOrphan stops what a crashed capture left behind: the event session, and the recorder of a Defender capture. It refuses while a
+// capture is running. A person asks for this, so the recorder is cancelled whether or not a run folder shows it was ours.
+func StopOrphan(h Host) (bool, error) {
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return false, ErrNoAdmin
 	}
-	lock, err := takeLock()
+	base, unlock, err := lockCapture(h)
 	if err != nil {
 		return false, err
 	}
-	defer func() { _ = windows.CloseHandle(lock) }()
+	defer unlock()
 	found, _, err := stopByName()
-	return found, err
+	left := cancelRecorder(base)
+	clearRuns(base, func(string) leftover { return left })
+	if err == nil && left == leftUnknown {
+		err = &ReasonError{Word: "defender-recorder", Err: errors.New("the Windows Performance Recorder did not confirm that it stopped"), MayRemain: true}
+	}
+	return found || left == leftCancelled, err
 }
 
-// takeLock creates the named event, or says ErrBusy when a running capture holds it.
-func takeLock() (windows.Handle, error) {
-	name, _ := windows.UTF16PtrFromString(lockName)
-	h, err := windows.CreateEvent(nil, 1, 0, name)
-	if errors.Is(err, windows.ERROR_ALREADY_EXISTS) {
-		if h != 0 {
-			_ = windows.CloseHandle(h)
+// lockWait is how long a capture tries for the lock: the watchdog of the capture before it holds it for a moment.
+const lockWait = 2 * time.Second
+
+// lockCapture takes the capture lock: a file in the administrator-only folder, held open for writing with no other writer allowed.
+// Only an administrator can open it, so nobody else can block a capture, and Windows closes it with the process whatever ends it. The
+// file holds the process id of its holder, which the watchdog reads.
+func lockCapture(h Host) (base string, unlock func(), err error) {
+	base, err = privateFolder(h)
+	if err != nil {
+		return "", nil, err
+	}
+	name, err := windows.UTF16PtrFromString(filepath.Join(base, lockFileName))
+	if err != nil {
+		return "", nil, &ReasonError{Word: "lock", Err: err}
+	}
+	for end := time.Now().Add(lockWait); ; time.Sleep(50 * time.Millisecond) {
+		f, err := windows.CreateFile(name, windows.GENERIC_READ|windows.GENERIC_WRITE, windows.FILE_SHARE_READ, nil, windows.OPEN_ALWAYS,
+			windows.FILE_ATTRIBUTE_NORMAL|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+		if err == nil {
+			file := os.NewFile(uintptr(f), lockFileName)
+			if err := file.Truncate(0); err == nil {
+				_, err = file.WriteAt([]byte(strconv.Itoa(os.Getpid())), 0)
+				if err == nil {
+					return base, func() { _ = file.Close() }, nil
+				}
+			}
+			_ = file.Close()
+			return "", nil, &ReasonError{Word: "lock", Err: errors.New("the lock file could not be written")}
 		}
-		return 0, ErrBusy
+		if !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
+			return "", nil, &ReasonError{Word: "lock", Err: err}
+		}
+		if time.Now().After(end) {
+			return base, nil, ErrBusy
+		}
 	}
-	if err != nil {
-		return 0, &ReasonError{Word: "lock", Err: err}
-	}
-	return h, nil
 }
 
-// lockHeld reports whether some process holds the capture lock.
-func lockHeld() bool {
-	name, _ := windows.UTF16PtrFromString(lockName)
-	h, err := windows.OpenEvent(windows.SYNCHRONIZE, false, name)
-	if err != nil {
-		return false
+func privateFolder(h Host) (string, error) {
+	if h.Private == nil {
+		return "", &ReasonError{Word: "private-folder", Err: errors.New("no folder was given")}
 	}
-	_ = windows.CloseHandle(h)
-	return true
+	base, err := h.Private()
+	if err != nil {
+		return "", &ReasonError{Word: "private-folder", Err: err}
+	}
+	return base, nil
 }
+
+// lockHolder is the process id written in the lock file, 0 when it cannot be read.
+func lockHolder(base string) uint32 {
+	name, err := windows.UTF16PtrFromString(filepath.Join(base, lockFileName))
+	if err != nil {
+		return 0
+	}
+	h, err := windows.CreateFile(name, windows.GENERIC_READ, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return 0
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	buf := make([]byte, 16)
+	var n uint32
+	if windows.ReadFile(h, buf, &n, nil) != nil {
+		return 0
+	}
+	pid, _ := strconv.ParseUint(string(buf[:n]), 10, 32)
+	return uint32(pid)
+}
+
+// watchdogMax is the longest a watchdog waits: the longest Defender capture, its report and a margin.
+const watchdogMax = MaxSeconds + int(defenderReportTime/time.Second) + 60
 
 // RunWatchdog is the body of the small helper process a capture starts beside itself. It waits until the capture process ends or
-// until seconds have passed, whichever is first, and then stops the session if it is still there: so a capture whose process was
-// killed, or hangs, still ends on time. When the capture ended by itself and a new one already runs, it touches nothing.
-func RunWatchdog(pid uint32, seconds int) {
-	if seconds < 1 || seconds > MaxSeconds+60 {
-		seconds = MaxSeconds + 60
+// until seconds have passed, whichever is first, and then stops what is still there: so a capture whose process was killed, or hangs,
+// still ends. It takes the capture lock before it stops anything, so it never touches a newer capture (watchdogActs).
+func RunWatchdog(h Host, pid uint32, seconds int) {
+	if seconds < 1 || seconds > watchdogMax {
+		seconds = watchdogMax
 	}
 	parentGone := true
-	if h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid); err == nil {
-		ev, _ := windows.WaitForSingleObject(h, uint32(seconds)*1000)
+	if p, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid); err == nil {
+		ev, _ := windows.WaitForSingleObject(p, uint32(seconds)*1000)
 		parentGone = ev != uint32(windows.WAIT_TIMEOUT)
-		_ = windows.CloseHandle(h)
+		_ = windows.CloseHandle(p)
 	}
-	if parentGone && lockHeld() {
-		return // another capture runs now: the session is its own
+	base, unlock, err := lockCapture(h)
+	if err == nil {
+		defer unlock()
+	}
+	holder := uint32(0)
+	if errors.Is(err, ErrBusy) {
+		holder = lockHolder(base)
+	}
+	if !watchdogActs(parentGone, err, holder, pid) {
+		return
 	}
 	_, _, _ = stopByName()
+	clearRuns(base, cancelRecorder)
 }
 
 type layoutState uint8
@@ -279,26 +339,25 @@ func readLayout(rec *eventRecord) layoutState {
 	return layoutVerified
 }
 
-type etwSession struct {
-	watchdog func(seconds int) error
-}
+type etwSession struct{ host Host }
 
-// NewSession returns the real event session. watchdog starts the helper process that stops the session when this process dies
-// (see RunWatchdog); a capture refuses to start without it. Only a test passes nil.
-func NewSession(watchdog func(seconds int) error) Session { return etwSession{watchdog: watchdog} }
+// NewSession returns the real event session. Its host's watchdog stops the session when this process dies (RunWatchdog); a capture
+// refuses to start when it cannot be started.
+func NewSession(h Host) Session { return etwSession{host: h} }
 
-func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip func(string)) (SessionStats, error) {
+func (s etwSession) Run(ctx context.Context, started func(), event func(uint16, []byte), skip func(string)) (SessionStats, error) {
 	if !structSizesOK() || procTdhGetEventInformation.Find() != nil || procEnableTraceEx2.Find() != nil {
 		return SessionStats{}, ErrUnsupported
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return SessionStats{}, ErrNoAdmin
 	}
-	lock, err := takeLock()
+	base, unlock, err := lockCapture(s.host)
 	if err != nil {
 		return SessionStats{}, err
 	}
-	defer func() { _ = windows.CloseHandle(lock) }()
+	defer unlock()
+	clearRuns(base, cancelRecorder)
 
 	// A session with our name and nobody holding the lock is what a crashed capture left behind.
 	orphan, _, err := stopByName()
@@ -309,8 +368,8 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	if dl, ok := ctx.Deadline(); ok {
 		left = int(time.Until(dl)/time.Second) + 1
 	}
-	if s.watchdog != nil {
-		if err := s.watchdog(left + 15); err != nil {
+	if s.host.Watchdog != nil {
+		if err := s.host.Watchdog(left + 15); err != nil {
 			return SessionStats{}, &ReasonError{Word: "watchdog", Err: err}
 		}
 	}
@@ -325,26 +384,28 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	default:
 		return SessionStats{}, &ReasonError{Word: "start-session", Err: windows.Errno(r)}
 	}
-	stopped := false
-	var stats SessionStats
-	stop := func() {
-		if stopped {
-			return
-		}
-		stopped = true
-		b := newProperties()
-		b.P.LogFileNameOffset = uint32(unsafe.Offsetof(b.LogFile))
-		if r, _, _ := procControlTrace.Call(session, 0, uintptr(unsafe.Pointer(b)), eventTraceControlStop); r == 0 { //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
-			stats.LostEvents = uint64(b.P.EventsLost)
-			stats.LostBuffers = uint64(b.P.RealTimeBuffersLost) + uint64(b.P.LogBuffersLost)
-		}
+	// stop runs once; its answer is kept.
+	stop := sync.OnceValues(func() (SessionStats, error) {
+		return settleStop(func() (SessionStats, error) {
+			b := newProperties()
+			b.P.LogFileNameOffset = uint32(unsafe.Offsetof(b.LogFile))
+			if r, _, _ := procControlTrace.Call(session, 0, uintptr(unsafe.Pointer(b)), eventTraceControlStop); r != 0 { //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
+				return SessionStats{}, windows.Errno(r)
+			}
+			return SessionStats{LostEvents: uint64(b.P.EventsLost), LostBuffers: uint64(b.P.RealTimeBuffersLost) + uint64(b.P.LogBuffersLost)}, nil
+		}, stopByName)
+	})
+	defer func() { _, _ = stop() }()
+	// failed ends a capture that did not get going, and says so when the session could not be stopped.
+	failed := func(word string, err error) (SessionStats, error) {
+		_, serr := stop()
+		return SessionStats{}, &ReasonError{Word: word, Err: err, MayRemain: serr != nil}
 	}
-	defer stop()
 
 	r, _, _ = procEnableTraceEx2.Call(session, uintptr(unsafe.Pointer(&providerGUID)), eventControlCodeEnable, traceLevelVerbose, //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 		KernelNetworkKeywords, 0, 0, 0)
 	if r != 0 {
-		return SessionStats{}, &ReasonError{Word: "enable-provider", Err: windows.Errno(r)}
+		return failed("enable-provider", windows.Errno(r))
 	}
 
 	st := &runState{event: event, skip: skip, layout: map[uint16]layoutState{}}
@@ -354,7 +415,7 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	logfile := &eventTraceLogfile{LoggerName: sessionNamePtr, ProcessTraceMode: processTraceModeRealTime | processTraceModeEventRec, EventRecordCallback: callbackPtr}
 	reader, _, lerr := procOpenTrace.Call(uintptr(unsafe.Pointer(logfile))) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	if reader == invalidProcessTraceHandle {
-		return SessionStats{}, &ReasonError{Word: "open-session", Err: lerr}
+		return failed("open-session", lerr)
 	}
 	closed := false
 	closeReader := func() {
@@ -371,6 +432,8 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 		r, _, _ := procProcessTrace.Call(uintptr(unsafe.Pointer(&h)), 1, 0, 0) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 		done <- r
 	}()
+	begun := time.Now()
+	started()
 	early := false
 	select {
 	case <-ctx.Done():
@@ -378,12 +441,18 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 		early = true // somebody else stopped the session
 	}
 	// The stop does not wait for the reader: it happens at the deadline whatever the reader does.
-	stop()
+	recorded := time.Since(begun)
+	stats, err := stop()
+	if err != nil {
+		return SessionStats{}, err // the deferred close ends the reader
+	}
 	if !early {
 		select {
 		case <-done:
 		case <-time.After(10 * time.Second):
+			// The reader is too far behind. What it has not read is missing from the totals.
 			closeReader()
+			stats.Why = addWhy(stats.Why, WhyReaderCut)
 			select {
 			case <-done:
 			case <-time.After(5 * time.Second):
@@ -394,7 +463,7 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	if early {
 		return SessionStats{}, &ReasonError{Word: "session-ended", Err: errors.New("the session was stopped from outside before its time")}
 	}
-	stats.OrphanStopped = orphan
+	stats.OrphanStopped, stats.Recorded = orphan, recorded
 	stats.LayoutVerified = len(st.layout) > 0
 	for _, l := range st.layout {
 		if l == layoutDocumented {

@@ -35,7 +35,8 @@ defender  Administrator only. Records Microsoft Defender's scan cost for --secon
           Never records a file path. Says so when Defender is not installed, is off or runs in passive mode.
 list      The saved results, newest first. No administrator rights needed.
 show      One saved result.
-cleanup   Administrator only. Stops a capture session that a crashed capture left behind. A new capture does this by itself.
+cleanup   Administrator only. Stops what a crashed capture left behind: the network session, and any Defender performance
+          recording on this PC, also one that somebody started by hand. A new capture clears its own leftovers by itself.
 
 Results are kept in %ProgramData%\Unravis Blackbox: the newest 20 of each kind, none older than 30 days.
 `
@@ -58,26 +59,36 @@ func startCaptureWatchdog(seconds int) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(exe, "capture", "watchdog", "--pid", strconv.Itoa(os.Getpid()), "--seconds", strconv.Itoa(seconds)) //nolint:gosec // this program, fixed arguments
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return err
+	return capture.StartOutsideJob(func(breakaway bool) error {
+		cmd := exec.Command(exe, "capture", "watchdog", "--pid", strconv.Itoa(os.Getpid()), "--seconds", strconv.Itoa(seconds)) //nolint:gosec // this program, fixed arguments
+		detach(cmd, breakaway)
+		if err := cmd.Start(); err != nil {
+			return err
+		}
+		return cmd.Process.Release()
+	})
+}
+
+// captureHost is what the captures need of this program.
+func captureHost() capture.Host {
+	return capture.Host{
+		Private:  func() (string, error) { return blackbox.PrepareCapturePrivateDir(blackbox.OSEnv{}) },
+		Watchdog: startCaptureWatchdog,
 	}
-	return cmd.Process.Release()
 }
 
 func realCaptureDeps() captureDeps {
 	return captureDeps{
-		session:  capture.NewSession(startCaptureWatchdog),
+		session:  capture.NewSession(captureHost()),
 		identity: capture.NewIdentity(),
-		defender: capture.NewDefenderRunner(),
+		defender: capture.NewDefenderRunner(captureHost()),
 		store: func(write bool) (capture.Store, error) {
 			if write {
 				return blackbox.PrepareCaptureStore(blackbox.OSEnv{})
 			}
 			return blackbox.CaptureStore(), nil
 		},
-		cleanup: capture.StopOrphan,
+		cleanup: func() (bool, error) { return capture.StopOrphan(captureHost()) },
 		now:     time.Now,
 	}
 }
@@ -136,7 +147,7 @@ func runCapture(args []string, stdout, stderr io.Writer, d *captureDeps) int {
 		if *pid == 0 || *pid > 1<<32-1 {
 			return exitUsage
 		}
-		capture.RunWatchdog(uint32(*pid), *seconds)
+		capture.RunWatchdog(captureHost(), uint32(*pid), *seconds)
 		return exitOK
 	case "list":
 		st, _ := d.store(false)
@@ -187,17 +198,19 @@ func runCapture(args []string, stdout, stderr io.Writer, d *captureDeps) int {
 	if err := capture.ValidSeconds(*seconds); err != nil {
 		return usage(err.Error())
 	}
-	// Ctrl+C and a closed console end a network capture early; its session is stopped on the way out.
+	// Ctrl+C and a closed console end a capture early; its session or recording is stopped on the way out.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if !*asJSON {
-		_, _ = fmt.Fprintf(stderr, "Capturing for %d seconds...\n", *seconds)
+	started := func() {
+		if !*asJSON {
+			_, _ = fmt.Fprintf(stderr, "Capturing for %d seconds...\n", *seconds)
+		}
 	}
 	var res capture.SavedCapture
 	if sub == "network" {
-		res = capture.RunNetwork(ctx, d.session, d.identity, *seconds, d.now)
+		res = capture.RunNetwork(ctx, d.session, d.identity, *seconds, d.now, started)
 	} else {
-		res = capture.RunDefender(ctx, d.defender, *seconds, d.now)
+		res = capture.RunDefender(ctx, d.defender, *seconds, d.now, started)
 	}
 	saved := false
 	switch res.State {

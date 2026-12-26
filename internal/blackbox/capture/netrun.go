@@ -175,29 +175,45 @@ type SessionStats struct {
 	OrphanStopped           bool
 	// LayoutVerified is true when every counted event id had its layout read from the provider's manifest.
 	LayoutVerified bool
+	// Recorded is the time from the moment the provider was on to the stop. Zero when not known.
+	Recorded time.Duration
+	// Why holds reasons the totals are a lower bound that only the session knows (WhyLossUnknown, WhyReaderCut).
+	Why []string
 }
 
 // Session is one real-time event session of the network provider. Run blocks until ctx ends, then stops the session and returns.
 // It calls event from one goroutine at a time, and skip for an event whose layout is not the expected one. The session must stop by
-// itself at the deadline of ctx even when nothing reads its return value.
+// itself at the deadline of ctx even when nothing reads its return value. started is called once, when recording begins: never before
+// a refusal.
 type Session interface {
-	Run(ctx context.Context, event func(id uint16, payload []byte), skip func(why string)) (SessionStats, error)
+	Run(ctx context.Context, started func(), event func(id uint16, payload []byte), skip func(why string)) (SessionStats, error)
 }
 
 // RunNetwork runs one network capture of the given length and returns its result. stop ends it early (a person pressed Ctrl+C).
-func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now func() time.Time) SavedCapture {
+// started (may be nil) is called when recording begins.
+func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now func() time.Time, started func()) SavedCapture {
 	start := now()
 	res := SavedCapture{Schema: 1, Kind: KindNetwork, ID: NewID(KindNetwork, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
 	ctx, cancel := context.WithTimeout(stop, time.Duration(seconds)*time.Second)
 	defer cancel()
 	agg := NewAggregator(id, now)
-	stats, err := s.Run(ctx, agg.Feed, agg.Skip)
-	res.MeasuredMs = now().Sub(start).Milliseconds()
+	if started == nil {
+		started = func() {}
+	}
+	stats, err := s.Run(ctx, started, agg.Feed, agg.Skip)
 	if err != nil {
 		return refused(res, err)
 	}
+	res.MeasuredMs = stats.Recorded.Milliseconds()
 	net, why := agg.Network()
-	net.LostEvents, net.LostBuffers, net.OrphanStopped = stats.LostEvents, stats.LostBuffers, stats.OrphanStopped
+	net.OrphanStopped = stats.OrphanStopped
+	net.LostEvents, net.LostBuffers = &stats.LostEvents, &stats.LostBuffers
+	for _, w := range stats.Why {
+		why = addWhy(why, w)
+		if w == WhyLossUnknown {
+			net.LostEvents, net.LostBuffers = nil, nil
+		}
+	}
 	net.Layout = "documented"
 	if stats.LayoutVerified {
 		net.Layout = "verified"
@@ -226,8 +242,9 @@ func refused(res SavedCapture, err error) SavedCapture {
 	case errors.Is(err, ErrUnsupported):
 		res.State, res.Say = StateUnsupported, "Captures run on 64-bit Windows only."
 	default:
+		var r *ReasonError
 		res.State, res.Reason = StateFailed, reasonWord(err)
-		res.Say = "The capture could not run (" + res.Reason + "). Nothing was left running."
+		res.Say = failedSay(res.Reason, errors.As(err, &r) && r.MayRemain)
 	}
 	return res
 }
@@ -236,6 +253,8 @@ func refused(res SavedCapture, err error) SavedCapture {
 type ReasonError struct {
 	Word string
 	Err  error
+	// MayRemain is true when a session or a recording may still be running.
+	MayRemain bool
 }
 
 func (e *ReasonError) Error() string { return e.Word + ": " + e.Err.Error() }
@@ -256,6 +275,10 @@ var whyWords = map[string]string{
 	WhyStoppedEarly:  "it was stopped before its time",
 	WhyProgramCap:    "there were more programs than a result holds",
 	WhyScanCap:       "there were more scans than the report lists",
+	WhyScansUnread:   "the list of scans could not be read, so there are no totals by scan type",
+	WhyRowsCut:       "a list had more than 50 rows and shows only the most costly ones",
+	WhyLossUnknown:   "Windows did not say whether it dropped events",
+	WhyReaderCut:     "the last events were not read in time",
 	WhyDurationUnit:  "this Defender version gave durations with no known unit, so they are left out",
 	WhyPassive:       "Defender runs in passive mode, so another antivirus product is the active one and its cost is not in this result",
 	WhyRealtimeOff:   "Defender's real-time protection is off",

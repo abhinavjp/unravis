@@ -18,8 +18,6 @@ var plannedCollections = []PlannedInfo{
 	{Row: 72, Title: "API timing per route", Source: "IIS"},
 	{Row: 90, Title: "Dynamic port range and TIME_WAIT share", Source: "Network"},
 	{Row: 91, Title: "Virtual machine CPU steal", Source: "Machine"},
-	{Row: 92, Title: "Windows Defender performance", Source: "Machine"},
-	{Row: 93, Title: "Network bytes per program (ETW)", Source: "Network"},
 	{Row: 94, Title: "Per-minute summaries", Source: "Recorder"},
 	{Row: 107, Title: "Scrubbed log tails in the bundle", Source: "Files and logs"},
 	{Row: 108, Title: "Automatic snapshots on a trigger", Source: "Files and logs"},

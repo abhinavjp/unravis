@@ -3,26 +3,26 @@
 package capture
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/binary"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"syscall"
 	"time"
 	"unicode/utf16"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
 
-type winDefender struct{}
+type winDefender struct{ host Host }
 
 // NewDefenderRunner returns the real Defender side.
-func NewDefenderRunner() DefenderRunner { return winDefender{} }
+func NewDefenderRunner(h Host) DefenderRunner { return winDefender{host: h} }
 
 func (winDefender) Service() (string, error) {
 	if !windows.GetCurrentProcessToken().IsElevated() {
@@ -52,67 +52,121 @@ func (winDefender) Service() (string, error) {
 	return ServiceStopped, nil
 }
 
-// limitedBuffer keeps at most max bytes and drops the rest.
-type limitedBuffer struct {
-	b   bytes.Buffer
-	max int
+// readSystemFolders asks Windows for its folders. An environment variable can be set by the person's own programs; these cannot.
+func readSystemFolders() (systemFolders, error) {
+	var f systemFolders
+	var err error
+	if f.System, err = windows.GetSystemDirectory(); err != nil {
+		return f, err
+	}
+	if f.Windows, err = windows.GetSystemWindowsDirectory(); err != nil {
+		return f, err
+	}
+	if f.ProgramData, err = windows.KnownFolderPath(windows.FOLDERID_ProgramData, 0); err != nil {
+		return f, err
+	}
+	f.ProgramFiles, err = windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	return f, err
 }
 
-func (l *limitedBuffer) Write(p []byte) (int, error) {
-	if room := l.max - l.b.Len(); room > 0 {
-		l.b.Write(p[:min(room, len(p))])
-	}
-	return len(p), nil
-}
-
-// Record starts Windows PowerShell from the system folder with a fixed argument list: the constant script, encoded. The recording
-// goes to a folder made for this run in the administrator's own temporary folder (it holds file paths, so it must not be in a folder
-// other accounts read) and is deleted before this returns. It is not stopped early: a recording cut off in the middle could leave
-// Defender's own recorder running.
-func (winDefender) Record(_ context.Context, seconds int) ([]byte, error) {
-	if err := ValidSeconds(seconds); err != nil {
-		return nil, &ReasonError{Word: "seconds", Err: err}
-	}
-	lock, err := takeLock()
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = windows.CloseHandle(lock) }()
-	sys, err := windows.GetSystemDirectory()
+func (w winDefender) Record(ctx context.Context, seconds int, started func()) ([]byte, error) {
+	folders, err := readSystemFolders()
 	if err != nil {
 		return nil, &ReasonError{Word: "system-folder", Err: err}
 	}
-	// What a crashed run left behind goes first.
-	if old, _ := filepath.Glob(filepath.Join(os.TempDir(), "unravis-capture-*")); len(old) > 0 {
-		for _, d := range old {
-			_ = os.RemoveAll(d)
-		}
-	}
-	dir, err := os.MkdirTemp("", "unravis-capture-")
-	if err != nil {
-		return nil, &ReasonError{Word: "temp-folder", Err: err}
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
+	return defenderSteps{
+		lock:     func() (string, func(), error) { return lockCapture(w.host) },
+		present:  func() bool { return recorderPresent(folders) },
+		watchdog: w.host.Watchdog,
+		script: func(ctx context.Context, dir string, seconds int, out io.Writer) error {
+			return runScript(ctx, folders, dir, seconds, out)
+		},
+		cancel: cancelRecorder,
+	}.record(ctx, seconds, started)
+}
 
-	u := utf16.Encode([]rune(DefenderScript))
+func recorderPresent(f systemFolders) bool {
+	st, err := os.Stat(filepath.Join(f.System, "wpr.exe"))
+	return err == nil && st.Mode().IsRegular()
+}
+
+// encodeScript is the script in the form -EncodedCommand takes.
+func encodeScript(text string) string {
+	u := utf16.Encode([]rune(text))
 	raw := make([]byte, 2*len(u))
 	for i, c := range u {
 		binary.LittleEndian.PutUint16(raw[2*i:], c)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(seconds)*time.Second+3*time.Minute)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, filepath.Join(sys, "WindowsPowerShell", "v1.0", "powershell.exe"), //nolint:gosec // fixed program, fixed arguments
-		"-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", base64.StdEncoding.EncodeToString(raw))
-	cmd.Env = append(os.Environ(), "UNRAVIS_CAPTURE_SECONDS="+strconv.Itoa(seconds), "UNRAVIS_CAPTURE_DIR="+dir)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
-	out := &limitedBuffer{max: maxDefenderOutput}
+	return base64.StdEncoding.EncodeToString(raw)
+}
+
+// runScript starts Windows PowerShell from the system folder with a fixed argument list (the constant script, encoded), the
+// environment of recorderEnv and a console of its own that has no window, so Ctrl+C and the closing of the person's console do not
+// reach it half way. It and everything it starts are in a job object that ends with this process.
+func runScript(ctx context.Context, f systemFolders, dir string, seconds int, out io.Writer) error {
+	return runInJob(ctx, f, dir, seconds, out, filepath.Join(f.System, "WindowsPowerShell", "v1.0", "powershell.exe"),
+		"-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encodeScript(DefenderScript))
+}
+
+func runInJob(ctx context.Context, f systemFolders, dir string, seconds int, out io.Writer, program string, args ...string) error {
+	job, err := windows.CreateJobObject(nil, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = windows.CloseHandle(job) }()
+	var lim windows.JOBOBJECT_EXTENDED_LIMIT_INFORMATION
+	lim.BasicLimitInformation.LimitFlags = windows.JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+	if _, err := windows.SetInformationJobObject(job, windows.JobObjectExtendedLimitInformation, uintptr(unsafe.Pointer(&lim)), uint32(unsafe.Sizeof(lim))); err != nil { //nolint:gosec // the documented call shape
+		return err
+	}
+	cmd := exec.CommandContext(ctx, program, args...) //nolint:gosec // a program of the system folder, fixed arguments
+	cmd.Env = recorderEnv(f, dir, seconds)
+	cmd.Dir = f.System
 	cmd.Stdout = out
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP}
+	cmd.Cancel = func() error {
+		_ = windows.TerminateJobObject(job, 1)
+		return cmd.Process.Kill()
+	}
+	cmd.WaitDelay = 10 * time.Second // a grandchild that keeps the output open does not keep this waiting
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// PowerShell needs far longer to load than this takes, so nothing it starts is outside the job.
+	h, err := windows.OpenProcess(windows.PROCESS_SET_QUOTA|windows.PROCESS_TERMINATE, false, uint32(cmd.Process.Pid)) //nolint:gosec // a process id
+	if err == nil {
+		err = windows.AssignProcessToJobObject(job, h)
+		_ = windows.CloseHandle(h)
+	}
+	if err != nil {
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		return err
+	}
+	return cmd.Wait()
+}
+
+// cancelRecorder throws away the recording Defender's cmdlet started, if one is running. The recording belongs to Windows, not to the
+// process that started it, so killing PowerShell does not end it.
+func cancelRecorder(base string) leftover {
+	f, err := readSystemFolders()
+	if err != nil {
+		return leftUnknown
+	}
+	if !recorderPresent(f) {
+		return leftNothing
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, filepath.Join(f.System, "wpr.exe"), "-cancel", "-instancename", recorderInstance) //nolint:gosec // fixed program and arguments
+	cmd.Env = recorderEnv(f, base, 0)
+	cmd.Dir = f.System
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP}
+	cmd.WaitDelay = 5 * time.Second
 	err = cmd.Run()
-	if ctx.Err() != nil {
-		return nil, &ReasonError{Word: "timeout", Err: ErrDefenderTimeout}
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) || ctx.Err() != nil {
+		return leftUnknown
 	}
-	if err != nil && out.b.Len() == 0 {
-		return nil, &ReasonError{Word: "powershell", Err: err}
-	}
-	return out.b.Bytes(), nil
+	return cancelMeaning(true, uint32(cmd.ProcessState.ExitCode())) //nolint:gosec // Windows exit codes are 32 bits
 }

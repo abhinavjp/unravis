@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"errors"
+	"path/filepath"
 
 	"api-audit-explorer/internal/blackbox/capture"
 )
@@ -33,4 +34,24 @@ func PrepareCaptureStore(env interface {
 		return capture.Store{}, err
 	}
 	return CaptureStore(), nil
+}
+
+// capturePrivateName is the folder of a running capture, inside the public folder.
+const capturePrivateName = "capture-private"
+
+// PrepareCapturePrivateDir makes and locks the folder a running capture works in: only administrators and the system may open it, since
+// Defender's recording names files. Its place comes from Windows (captureProgramData), not from an environment variable, and its parent
+// is locked first, so nobody else can put a folder or a link in its place. It needs administrator rights.
+func PrepareCapturePrivateDir(env interface {
+	SecureDir(dir string, usersRead bool) error
+}) (string, error) {
+	pd, err := captureProgramData()
+	if err != nil {
+		return "", err
+	}
+	parent, err := ensureSecureDir(env, filepath.Join(pd, "Unravis Blackbox"), true)
+	if err != nil {
+		return "", err
+	}
+	return ensureSecureDir(env, filepath.Join(parent, capturePrivateName), false)
 }

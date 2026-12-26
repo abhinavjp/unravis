@@ -84,7 +84,7 @@ func (b *Bridge) blackboxGetCaptures(ctx context.Context, raw json.RawMessage) (
 func blackboxCaptureTools() []map[string]any {
 	return []map[string]any{{
 		"name": "blackbox_get_captures",
-		"description": "Live query. The saved results of the on-demand captures on the machine the app runs on. network: bytes sent and received per program (TCP and UDP, IPv4 and IPv6) over a short capture, largest first, with lostEvents (above 0 means the totals are a lower bound). " +
+		"description": "Live query. The saved results of the on-demand captures on the machine the app runs on. network: bytes sent and received per program (TCP and UDP, IPv4 and IPv6) over a short capture, largest first, with lostEvents (absent means Windows did not say how many it dropped, above 0 means the totals are a lower bound). " +
 			"defender: Microsoft Defender scan cost per program, per file extension and per scan type (count and totalMs), or a state that says Defender is absent, off or in passive mode because another antivirus product is the active one. " +
 			"captures lists every saved result (id, kind, startedUtc, seconds, state, say); network and defender hold the newest result of each kind in full, or null when none was saved. state is ok, incomplete (read the incomplete list), failed, absent or off. " +
 			"A result never holds an address, a port, a file path or a command line: only program file names, extensions and scan type words. " +

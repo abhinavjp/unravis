@@ -19,20 +19,28 @@ func HumanBytes(n uint64) string {
 	return fmt.Sprintf("%.1f %s", f, units[i])
 }
 
+// known writes a number, or "unknown" for one that was not told.
+func known[T int | uint64](n *T) string {
+	if n == nil {
+		return "unknown"
+	}
+	return fmt.Sprint(*n)
+}
+
 // FormatText is the console form of a result.
 func FormatText(r SavedCapture) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Capture %s (%s, asked for %d s)\nState: %s\n%s\n", r.ID, r.StartedUTC, r.Seconds, r.State, r.Say)
 	if n := r.Network; n != nil {
-		fmt.Fprintf(&b, "\nSent %s, received %s in %d events (layout %s). Lost events: %d, lost buffers: %d, not counted: %d.\n",
-			HumanBytes(n.SentBytes), HumanBytes(n.ReceivedBytes), n.Events, n.Layout, n.LostEvents, n.LostBuffers, n.NotCounted)
+		fmt.Fprintf(&b, "\nSent %s, received %s in %d events (layout %s). Lost events: %s, lost buffers: %s, not counted: %d.\n",
+			HumanBytes(n.SentBytes), HumanBytes(n.ReceivedBytes), n.Events, n.Layout, known(n.LostEvents), known(n.LostBuffers), n.NotCounted)
 		if n.OrphanStopped {
 			b.WriteString("A capture session left behind by an earlier run was stopped first.\n")
 		}
 		if len(n.Programs) == 0 {
 			b.WriteString("No program sent or received anything in this time.\n")
 		} else {
-			fmt.Fprintf(&b, "\n%-40s %12s %12s %12s %12s\n", "ProgramBytes", "Sent", "Received", "TCP", "UDP")
+			fmt.Fprintf(&b, "\n%-40s %12s %12s %12s %12s\n", "Program", "Sent", "Received", "TCP", "UDP")
 		}
 		for _, p := range n.Programs {
 			fmt.Fprintf(&b, "%-40s %12s %12s %12s %12s\n", p.Name, HumanBytes(p.SentBytes), HumanBytes(p.ReceivedBytes), HumanBytes(p.TCPBytes), HumanBytes(p.UDPBytes))
@@ -40,14 +48,16 @@ func FormatText(r SavedCapture) string {
 	}
 	if d := r.Defender; d != nil && (r.State == StateOK || r.State == StateIncomplete) {
 		if d.RunningMode != "" {
-			fmt.Fprintf(&b, "\nDefender running mode: %s. Scans listed: %d.\n", d.RunningMode, d.Scans)
+			fmt.Fprintf(&b, "\nDefender running mode: %s. Scans listed: %s.\n", d.RunningMode, known(d.Scans))
 		}
 		for _, sec := range []struct {
 			title string
 			rows  []ScanCost
 		}{{"By program", d.Processes}, {"By file extension", d.Extensions}, {"By scan type", d.ScanTypes}} {
 			fmt.Fprintf(&b, "\n%-40s %10s %14s\n", sec.title, "Scans", "Total ms")
-			if len(sec.rows) == 0 {
+			if len(sec.rows) == 0 && sec.title == "By scan type" && d.Scans == nil {
+				b.WriteString("(could not be read)\n")
+			} else if len(sec.rows) == 0 {
 				b.WriteString("(nothing was scanned in this time)\n")
 			}
 			for _, c := range sec.rows {

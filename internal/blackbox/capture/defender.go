@@ -15,9 +15,10 @@ const (
 	ServiceAbsent  = "absent"
 )
 
-// DefenderScanCap is the most scans the report is asked to list; scan type totals are added up from that list. DefenderScript carries
-// the same number (a test holds them together).
-const DefenderScanCap = 20000
+// DefenderScanCap is the most scans the report is asked to list; scan type totals are added up from that list. It is small because the
+// report cmdlet reads its own answer with ConvertFrom-Json, which in Windows PowerShell 5.1 refuses more than about 2 million
+// characters, and one scan carries whole file paths. DefenderScript carries the same number (a test holds them together).
+const DefenderScanCap = 1000
 
 // DefenderScript is the whole PowerShell text of a Defender capture. It is a constant: the only two values that vary, the number of
 // seconds and the folder of the temporary recording, reach it through environment variables that this program sets (an integer it
@@ -25,32 +26,46 @@ const DefenderScanCap = 20000
 //
 // It uses the two documented cmdlets of the Defender module, New-MpPerformanceRecording and Get-MpPerformanceReport, and prints one
 // JSON object. File paths stay inside PowerShell: a process is reduced to its file name and scans are added up by scan type before
-// anything is printed. Durations are printed only when PowerShell holds them as a TimeSpan, whose unit is certain.
+// anything is printed. Modules are loaded by full path from the system folder, never by searching. Programs and extensions are asked for
+// before the scans, in a report of their own, so a scan list that cannot be read costs only the scan types. One row more than a result
+// keeps is asked for, to know when a list was cut. Durations are printed only when PowerShell holds them as a TimeSpan, whose unit is certain.
 const DefenderScript = `$ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$modules = $PSHOME + '\Modules'
+$env:PSModulePath = $modules
 $seconds = [int]$env:UNRAVIS_CAPTURE_SECONDS
-$etl = Join-Path $env:UNRAVIS_CAPTURE_DIR 'defender.etl'
+$etl = $env:UNRAVIS_CAPTURE_DIR + '\defender.etl'
 function Ms($v) { if ($v -is [timespan]) { [math]::Round($v.TotalMilliseconds, 3) } else { $null } }
-$out = @{ stage = 'status'; cap = 20000 }
+$out = @{ stage = 'status'; cap = 1000 }
 try {
+  foreach ($m in 'Microsoft.PowerShell.Management', 'Microsoft.PowerShell.Utility') { Import-Module ($modules + '\' + $m + '\' + $m + '.psd1') }
+  Import-Module ($modules + '\Defender\Defender.psd1')
   $s = Get-MpComputerStatus
   $out.runningMode = [string]$s.AMRunningMode
   $out.serviceEnabled = [bool]$s.AMServiceEnabled
   $out.antivirusEnabled = [bool]$s.AntivirusEnabled
   $out.realTimeEnabled = [bool]$s.RealTimeProtectionEnabled
   if ($out.serviceEnabled -and $out.antivirusEnabled) {
+    $out.stage = 'cmdlets'
+    Get-Command New-MpPerformanceRecording, Get-MpPerformanceReport | Out-Null
     $out.stage = 'record'
+    [Console]::Out.WriteLine('unravis: recording')
     New-MpPerformanceRecording -RecordTo $etl -Seconds $seconds | Out-Null
     $out.stage = 'report'
-    $r = Get-MpPerformanceReport -Path $etl -TopProcesses 50 -TopExtensions 50 -TopScans $out.cap
+    $r = Get-MpPerformanceReport -Path $etl -TopProcesses 51 -TopExtensions 51
     $out.processes = @($r.TopProcesses | Where-Object { $null -ne $_ } | ForEach-Object { @{ name = [IO.Path]::GetFileName([string]$_.ProcessPath); count = [long]$_.Count; totalMs = Ms $_.TotalDuration } })
     $out.extensions = @($r.TopExtensions | Where-Object { $null -ne $_ } | ForEach-Object { @{ name = [string]$_.Extension; count = [long]$_.Count; totalMs = Ms $_.TotalDuration } })
-    $scans = @($r.TopScans | Where-Object { $null -ne $_ })
-    $out.scans = $scans.Count
-    $out.scanTypes = @($scans | Where-Object { $null -ne $_ } | Group-Object { [string]$_.ScanType } | ForEach-Object {
-      $ms = $null
-      if ($_.Group[0].Duration -is [timespan]) { $ms = [math]::Round(($_.Group | ForEach-Object { $_.Duration.TotalMilliseconds } | Measure-Object -Sum).Sum, 3) }
-      @{ name = [string]$_.Name; count = [long]$_.Count; totalMs = $ms } })
+    try {
+      $r = Get-MpPerformanceReport -Path $etl -TopScans $out.cap
+      $scans = @($r.TopScans | Where-Object { $null -ne $_ })
+      $out.scanTypes = @($scans | Where-Object { $null -ne $_ } | Group-Object { [string]$_.ScanType } | ForEach-Object {
+        $ms = $null
+        if ($_.Group[0].Duration -is [timespan]) { $ms = [math]::Round(($_.Group | ForEach-Object { $_.Duration.TotalMilliseconds } | Measure-Object -Sum).Sum, 3) }
+        @{ name = [string]$_.Name; count = [long]$_.Count; totalMs = $ms } })
+      $out.scans = $scans.Count
+    } catch {
+      $out.scansFailed = $true
+    }
     $out.stage = 'done'
   }
 } catch {
@@ -66,8 +81,9 @@ $out | ConvertTo-Json -Depth 4 -Compress
 type DefenderRunner interface {
 	// Service reads the state of the WinDefend service from the service manager. It starts no process.
 	Service() (string, error)
-	// Record runs DefenderScript and returns what it printed. Only called for a running service.
-	Record(ctx context.Context, seconds int) ([]byte, error)
+	// Record runs DefenderScript and returns what it printed. Only called for a running service. started is called once, when the
+	// recording is about to start: never before a refusal. The end of ctx stops the recording and throws it away.
+	Record(ctx context.Context, seconds int, started func()) ([]byte, error)
 }
 
 type defenderOut struct {
@@ -80,7 +96,8 @@ type defenderOut struct {
 	Processes        []costRow `json:"processes"`
 	Extensions       []costRow `json:"extensions"`
 	ScanTypes        []costRow `json:"scanTypes"`
-	Scans            int       `json:"scans"`
+	Scans            *int      `json:"scans"`
+	ScansFailed      bool      `json:"scansFailed"`
 	Failed           bool      `json:"failed"`
 	ErrorID          string    `json:"errorId"`
 }
@@ -94,8 +111,8 @@ type costRow struct {
 // maxDefenderOutput bounds what is read of the script's output.
 const maxDefenderOutput = 1 << 20
 
-// RunDefender runs one Defender capture and returns its result.
-func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() time.Time) SavedCapture {
+// RunDefender runs one Defender capture and returns its result. started (may be nil) is called when the recording is about to start.
+func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() time.Time, started func()) SavedCapture {
 	start := now()
 	res := SavedCapture{Schema: 1, Kind: KindDefender, ID: NewID(KindDefender, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
 	svc, err := r.Service()
@@ -110,46 +127,63 @@ func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() 
 		res.State, res.Say = StateOff, "Microsoft Defender Antivirus is installed but its service is not running, so it scans nothing and nothing was recorded. This is usual when another antivirus product has replaced it."
 		return res
 	}
-	raw, err := r.Record(ctx, seconds)
-	res.MeasuredMs = now().Sub(start).Milliseconds()
+	if started == nil {
+		started = func() {}
+	}
+	raw, err := r.Record(ctx, seconds, started)
 	if err != nil {
 		return refused(res, err)
 	}
 	return ParseDefender(res, raw)
 }
 
-// ParseDefender fills res from the script's output. Every name is reduced again here, so a path can never pass even if the script's
-// output were not what it should be.
-func ParseDefender(res SavedCapture, raw []byte) SavedCapture {
-	fail := func(word string) SavedCapture {
-		res.State, res.Reason = StateFailed, word
-		res.Say = "The Defender capture could not finish (" + word + "). Nothing was left running by Unravis."
-		return res
-	}
-	if len(raw) > maxDefenderOutput {
-		return fail("output-too-large")
-	}
-	// PowerShell may print warnings before the object: the JSON is the last line that starts with a brace.
+// lastObject finds the script's answer: PowerShell may print warnings before it, so it is the last line that is a JSON object.
+func lastObject(raw []byte) (out defenderOut, ok bool) {
 	line := ""
 	for _, l := range strings.Split(strings.ReplaceAll(string(raw), "\r", ""), "\n") {
 		if l = strings.TrimSpace(strings.TrimPrefix(l, "\ufeff")); strings.HasPrefix(l, "{") {
 			line = l
 		}
 	}
-	var out defenderOut
-	if line == "" || json.Unmarshal([]byte(line), &out) != nil {
-		return fail("no-answer")
+	ok = line != "" && json.Unmarshal([]byte(line), &out) == nil
+	return out, ok
+}
+
+// ParseDefender fills res from the script's output. Every name is reduced again here, so a path can never pass even if the script's
+// output were not what it should be.
+func ParseDefender(res SavedCapture, raw []byte) SavedCapture {
+	fail := func(word string, mayRemain bool) SavedCapture {
+		res.State, res.Reason, res.Say = StateFailed, word, failedSay(word, mayRemain)
+		return res
+	}
+	if len(raw) > maxDefenderOutput {
+		return fail("output-too-large", false)
+	}
+	out, ok := lastObject(raw)
+	if !ok {
+		return fail("no-answer", true)
 	}
 	if out.Failed {
-		switch {
-		case out.Stage == "status":
+		switch out.Stage {
+		case "status":
 			// The Defender cmdlets are missing or its WMI provider does not answer.
-			return fail("status-unreadable")
-		case strings.Contains(out.ErrorID, "NamedParameterNotFound") || strings.Contains(out.ErrorID, "CommandNotFound"):
-			return fail("defender-too-old")
-		default:
-			return fail(out.Stage + "-failed")
+			return fail("status-unreadable", false)
+		case "cmdlets":
+			return fail("defender-too-old", false)
+		case "record":
+			switch {
+			case strings.Contains(out.ErrorID, "NamedParameterNotFound"):
+				return fail("defender-too-old", false)
+			case strings.Contains(out.ErrorID, "CommandNotFound"):
+				// The cmdlets are there (stage cmdlets), so it is the recorder they call that is not.
+				return fail("recorder-missing", false)
+			}
+			// Another recording of Defender may be running on this PC, so nothing is cancelled here.
+			return fail("record-failed", true)
+		case "report":
+			return fail("report-failed", false)
 		}
+		return fail("no-answer", true)
 	}
 	res.Defender = &DefenderCost{RunningMode: cleanWord(out.RunningMode), Processes: []ScanCost{}, Extensions: []ScanCost{}, ScanTypes: []ScanCost{}}
 	if (out.ServiceEnabled != nil && !*out.ServiceEnabled) || (out.AntivirusEnabled != nil && !*out.AntivirusEnabled) {
@@ -157,11 +191,14 @@ func ParseDefender(res SavedCapture, raw []byte) SavedCapture {
 		return res
 	}
 	if out.Stage != "done" {
-		return fail("no-answer")
+		return fail("no-answer", true)
 	}
 	var why []string
 	unit := false
 	rows := func(in []costRow, clean func(string) string) []ScanCost {
+		if len(in) > maxResultRows {
+			why = addWhy(why, WhyRowsCut)
+		}
 		byName := map[string]*ScanCost{}
 		for _, r := range in {
 			if r.Count < 0 || (r.TotalMs != nil && *r.TotalMs < 0) {
@@ -207,7 +244,10 @@ func ParseDefender(res SavedCapture, raw []byte) SavedCapture {
 		return NameOtherX
 	})
 	res.Defender.Scans = out.Scans
-	if out.Cap > 0 && out.Scans >= out.Cap {
+	if out.ScansFailed || out.Scans == nil {
+		res.Defender.Scans, res.Defender.ScanTypes = nil, []ScanCost{}
+		why = addWhy(why, WhyScansUnread)
+	} else if out.Cap > 0 && *out.Scans >= out.Cap {
 		why = addWhy(why, WhyScanCap)
 	}
 	if unit {

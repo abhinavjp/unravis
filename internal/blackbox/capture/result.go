@@ -50,6 +50,10 @@ const (
 	WhyStoppedEarly  = "stopped-early"    // the capture was stopped before its time
 	WhyProgramCap    = "program-cap"      // more programs than a result holds: the rest are in one row
 	WhyScanCap       = "scan-cap"         // more scans than the report lists: scan type totals are a lower bound
+	WhyScansUnread   = "scans-unread"     // the list of scans could not be read: there are no scan type totals
+	WhyRowsCut       = "rows-cut"         // a list had more rows than a result holds: only the most costly are shown
+	WhyLossUnknown   = "loss-unknown"     // Windows did not say how many events were lost
+	WhyReaderCut     = "reader-cut"       // the reader was still behind when it was ended: the last events are missing
 	WhyDurationUnit  = "duration-unknown" // this Defender version gave durations in a form with no known unit: left out
 	WhyPassive       = "defender-passive" // Defender runs in passive mode: another antivirus product is the active one
 	WhyRealtimeOff   = "realtime-off"     // Defender's real-time protection is off
@@ -62,7 +66,7 @@ type SavedCapture struct {
 	ID         string   `json:"id"`
 	StartedUTC string   `json:"startedUtc"`
 	Seconds    int      `json:"seconds"`              // what was asked for
-	MeasuredMs int64    `json:"measuredMs,omitempty"` // how long it really ran
+	MeasuredMs int64    `json:"measuredMs,omitempty"` // network: how long events were recorded, without setup and drain; absent when not known
 	State      string   `json:"state"`
 	Reason     string   `json:"reason,omitempty"` // one word, for state failed
 	Say        string   `json:"say"`              // one plain sentence
@@ -81,10 +85,10 @@ type NetworkBytes struct {
 	SentBytes     uint64         `json:"sentBytes"`
 	ReceivedBytes uint64         `json:"receivedBytes"`
 	Events        uint64         `json:"events"`
-	LostEvents    uint64         `json:"lostEvents"`
-	LostBuffers   uint64         `json:"lostBuffers"`
-	NotCounted    uint64         `json:"notCounted"` // events left out for unknown-layout or malformed
-	PidReuses     uint64         `json:"pidReuses"`  // times a process id was seen to belong to a new process
+	LostEvents    *uint64        `json:"lostEvents,omitempty"`  // absent when Windows did not say (loss-unknown)
+	LostBuffers   *uint64        `json:"lostBuffers,omitempty"` // the same
+	NotCounted    uint64         `json:"notCounted"`            // events left out for unknown-layout or malformed
+	PidReuses     uint64         `json:"pidReuses"`             // times a process id was seen to belong to a new process
 	// OrphanStopped is true when a capture session a crashed run had left behind was stopped first.
 	OrphanStopped bool `json:"orphanStopped,omitempty"`
 }
@@ -106,7 +110,7 @@ type DefenderCost struct {
 	Processes   []ScanCost `json:"processes"`
 	Extensions  []ScanCost `json:"extensions"`
 	ScanTypes   []ScanCost `json:"scanTypes"`
-	Scans       int        `json:"scans"` // scans the report listed
+	Scans       *int       `json:"scans,omitempty"` // scans the report listed; absent when that list could not be read
 }
 
 // ScanCost is one row: how many scans and how long they took together. TotalMs is nil when the unit is not known.

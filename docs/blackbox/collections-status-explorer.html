@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 29, PENDING 11.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 31, PENDING 9.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">29</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">11</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">31</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">9</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 29, PENDING 11 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:26.61%"><span aria-hidden="true">◐</span> 29</span><span class="seg pend" style="width:10.09%"><span aria-hidden="true">○</span> 11</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 31, PENDING 9 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:28.44%"><span aria-hidden="true">◐</span> 31</span><span class="seg pend" style="width:8.26%"><span aria-hidden="true">○</span> 9</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">29</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">11</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">31</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">9</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1582,36 +1582,36 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-803; docs/blackbox/DECISIONS-2026-12-01.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="92 windows defender performance machine would record defender scan cost, on demand only and never during normal sampling. pending built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture defender`), not a recorder collection; never run on a real windows server, so it stays pending; bl-823 planned: bl-823 bl-823; docs/blackbox/bl-823-824-footprint.md; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Machine" data-hay="92 windows defender performance machine records what microsoft defender scans cost per program, file extension and scan type, for 5 to 300 seconds when an administrator starts it. never during normal sampling. in progress built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture defender`), not a recorder collection. not live-verified: never run on a real windows server (bl-823). planned: bl-823 internal/blackbox/capture/defender.go; docs/blackbox/bl-823-824-footprint.md; docs/blackbox/coverage-matrix.md; bl-823">
 <td class="num">92</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r91"><span class="chev" aria-hidden="true">▸</span> Windows Defender performance</button></td>
 <td>Machine</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
 <td>planned: BL-823</td>
 </tr>
-<tr class="detail" id="r91" data-for-status="PENDING" data-for-source="Machine" hidden>
+<tr class="detail" id="r91" data-for-status="IN PROGRESS" data-for-source="Machine" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record Defender scan cost, on demand only and never during normal sampling.</dd>
-<dt>Why pending</dt><dd>built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture defender</code>), not a recorder collection; never run on a real Windows server, so it stays pending; BL-823</dd>
+<dt>What it is</dt><dd>Records what Microsoft Defender scans cost per program, file extension and scan type, for 5 to 300 seconds when an administrator starts it. Never during normal sampling.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture defender</code>), not a recorder collection. Not live-verified: never run on a real Windows server (BL-823).</dd>
 <dt>Release</dt><dd>planned: BL-823</dd>
-<dt>Evidence</dt><dd>BL-823; docs/blackbox/BL-823-824-footprint.md; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>Evidence</dt><dd>internal/blackbox/capture/defender.go; docs/blackbox/BL-823-824-footprint.md; docs/blackbox/COVERAGE-MATRIX.md; BL-823</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="93 network bytes per program (etw) network would record network bytes for each program using windows event tracing. this is costly. pending built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture network`), not a recorder collection, because of its cost; never run on a real windows server, so it stays pending; bl-824 not planned bl-824; docs/blackbox/bl-823-824-footprint.md">
+<tr class="item" data-status="IN PROGRESS" data-source="Network" data-hay="93 network bytes per program (etw) network records the bytes each program sends and receives, using windows event tracing, for 5 to 300 seconds when an administrator starts it. too costly to run all the time. in progress built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture network`), not a recorder collection. not live-verified: never run on a real windows server (bl-824). planned: bl-824 internal/blackbox/capture/etw_windows.go; docs/blackbox/bl-823-824-footprint.md; bl-824">
 <td class="num">93</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r92"><span class="chev" aria-hidden="true">▸</span> Network bytes per program (ETW)</button></td>
 <td>Network</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>not planned</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>planned: BL-824</td>
 </tr>
-<tr class="detail" id="r92" data-for-status="PENDING" data-for-source="Network" hidden>
+<tr class="detail" id="r92" data-for-status="IN PROGRESS" data-for-source="Network" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record network bytes for each program using Windows event tracing. This is costly.</dd>
-<dt>Why pending</dt><dd>built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture network</code>), not a recorder collection, because of its cost; never run on a real Windows server, so it stays pending; BL-824</dd>
-<dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>BL-824; docs/blackbox/BL-823-824-footprint.md</dd>
+<dt>What it is</dt><dd>Records the bytes each program sends and receives, using Windows event tracing, for 5 to 300 seconds when an administrator starts it. Too costly to run all the time.</dd>
+<dt>Why pending</dt><dd>Built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture network</code>), not a recorder collection. Not live-verified: never run on a real Windows server (BL-824).</dd>
+<dt>Release</dt><dd>planned: BL-824</dd>
+<dt>Evidence</dt><dd>internal/blackbox/capture/etw_windows.go; docs/blackbox/BL-823-824-footprint.md; BL-824</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder would store minimum, average and maximum per minute beside the hourly files. long chart windows would read these. pending needs real timings from bg-srv-uk-01 first, then fixed sizes (bl-1009). planned: bl-1009 bl-1009">

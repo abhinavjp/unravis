@@ -16,13 +16,14 @@ type capSession struct {
 	ran *int
 }
 
-func (s capSession) Run(_ context.Context, event func(uint16, []byte), _ func(string)) (capture.SessionStats, error) {
+func (s capSession) Run(_ context.Context, started func(), event func(uint16, []byte), _ func(string)) (capture.SessionStats, error) {
 	if s.ran != nil {
 		*s.ran++
 	}
 	if s.err != nil {
 		return capture.SessionStats{}, s.err
 	}
+	started()
 	event(10, []byte{7, 0, 0, 0, 0xE8, 3, 0, 0}) // pid 7 sent 1000 bytes
 	return capture.SessionStats{LayoutVerified: true}, nil
 }
@@ -34,7 +35,8 @@ func (capIdentity) Lookup(uint32) (string, int64, bool) { return `C:\inetpub\w3w
 type capDefender struct{ svc string }
 
 func (d capDefender) Service() (string, error) { return d.svc, nil }
-func (capDefender) Record(context.Context, int) ([]byte, error) {
+func (capDefender) Record(_ context.Context, _ int, started func()) ([]byte, error) {
+	started()
 	return []byte(`{"stage":"done","cap":20000,"runningMode":"Normal","scans":1,"processes":[{"name":"w3wp.exe","count":1,"totalMs":2}]}`), nil
 }
 
@@ -122,16 +124,16 @@ func TestCaptureCommandRefusals(t *testing.T) {
 		t.Fatalf("a capture started on bad input (%d)", ran)
 	}
 	// Not an administrator: said plainly, nothing saved, the folder is not touched.
-	code, out, _ := do("network")
-	if code != exitFail || !strings.Contains(out, "administrator") || *prepared != 0 || ran != 1 {
+	code, out, errs := do("network")
+	if code != exitFail || !strings.Contains(out, "administrator") || *prepared != 0 || ran != 1 || strings.Contains(errs, "Capturing") {
 		t.Errorf("no admin: %d %s (prepared %d)", code, out, *prepared)
 	}
 	if _, out, _ := do("list"); !strings.Contains(out, "No capture has been saved") {
 		t.Errorf("a refused capture was saved: %s", out)
 	}
 	// Defender not installed: a saved result that says so.
-	code, out, _ = do("defender", "--seconds", "5")
-	if code != exitOK || !strings.Contains(out, "not installed") || !strings.Contains(out, "State: absent") {
+	code, out, errs = do("defender", "--seconds", "5")
+	if code != exitOK || !strings.Contains(out, "not installed") || !strings.Contains(out, "State: absent") || strings.Contains(errs, "Capturing") {
 		t.Errorf("absent: %d %s", code, out)
 	}
 	// Path-like ids go nowhere.

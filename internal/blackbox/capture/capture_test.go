@@ -239,10 +239,11 @@ type fakeSession struct {
 	block  bool
 }
 
-func (f fakeSession) Run(ctx context.Context, event func(uint16, []byte), skip func(string)) (SessionStats, error) {
+func (f fakeSession) Run(ctx context.Context, started func(), event func(uint16, []byte), _ func(string)) (SessionStats, error) {
 	if f.err != nil {
 		return SessionStats{}, f.err
 	}
+	started()
 	for i := 0; i < f.events; i++ {
 		event(10, netPayload(100, 1000))
 	}
@@ -254,7 +255,7 @@ func (f fakeSession) Run(ctx context.Context, event func(uint16, []byte), skip f
 
 func TestRunNetworkStates(t *testing.T) {
 	id := &fakeIdentity{procs: map[uint32]fakeProc{100: {"sqlservr.exe", 1}}}
-	run := func(s Session, stop context.Context) SavedCapture { return RunNetwork(stop, s, id, 5, time.Now) }
+	run := func(s Session, stop context.Context) SavedCapture { return RunNetwork(stop, s, id, 5, time.Now, nil) }
 	bg := context.Background()
 
 	ok := run(fakeSession{events: 3, stats: SessionStats{LayoutVerified: true}}, bg)
@@ -266,7 +267,7 @@ func TestRunNetworkStates(t *testing.T) {
 		t.Errorf("empty but healthy: %+v", empty)
 	}
 	lost := run(fakeSession{events: 1, stats: SessionStats{LostEvents: 12, LostBuffers: 1, OrphanStopped: true}}, bg)
-	if lost.State != StateIncomplete || lost.Network.LostEvents != 12 || !lost.Network.OrphanStopped || lost.Incomplete[0] != WhyLostEvents ||
+	if lost.State != StateIncomplete || *lost.Network.LostEvents != 12 || !lost.Network.OrphanStopped || lost.Incomplete[0] != WhyLostEvents ||
 		!strings.Contains(lost.Say, "lower bound") {
 		t.Errorf("lost: %+v", lost)
 	}
@@ -298,7 +299,7 @@ func TestRunNetworkStates(t *testing.T) {
 func TestRunNetworkStopsOnTime(t *testing.T) {
 	// MinSeconds would make the test slow; RunNetwork takes whole seconds, so one second is asked here.
 	start := time.Now()
-	res := RunNetwork(context.Background(), fakeSession{block: true}, &fakeIdentity{}, 1, time.Now)
+	res := RunNetwork(context.Background(), fakeSession{block: true}, &fakeIdentity{}, 1, time.Now, nil)
 	if d := time.Since(start); d < 900*time.Millisecond || d > 5*time.Second || res.State != StateOK {
 		t.Errorf("ran %v, state %s", d, res.State)
 	}
@@ -339,7 +340,7 @@ type fakeDefender struct {
 }
 
 func (f fakeDefender) Service() (string, error) { return f.svc, f.svcErr }
-func (f fakeDefender) Record(context.Context, int) ([]byte, error) {
+func (f fakeDefender) Record(context.Context, int, func()) ([]byte, error) {
 	if f.ran != nil {
 		*f.ran = true
 	}
@@ -347,7 +348,7 @@ func (f fakeDefender) Record(context.Context, int) ([]byte, error) {
 }
 
 const defenderGood = `WARNING: something PowerShell says first
-{"stage":"done","cap":20000,"runningMode":"Normal","serviceEnabled":true,"antivirusEnabled":true,"realTimeEnabled":true,"scans":3,
+{"stage":"done","cap":1000,"runningMode":"Normal","serviceEnabled":true,"antivirusEnabled":true,"realTimeEnabled":true,"scans":3,
 "processes":[{"name":"w3wp.exe","count":40,"totalMs":812.5},{"name":"C:\\Users\\jane\\payroll\\tool.exe","count":2,"totalMs":10},{"name":"w3wp.exe","count":1,"totalMs":0.5}],
 "extensions":[{"name":".DLL","count":30,"totalMs":700},{"name":"","count":4,"totalMs":1},{"name":".jane-doe-payroll-2026-final","count":1,"totalMs":5},{"name":"log","count":2,"totalMs":3}],
 "scanTypes":[{"name":"RealTimeScan","count":41,"totalMs":800},{"name":"C:\\secret","count":1,"totalMs":1}]}`
@@ -355,19 +356,19 @@ const defenderGood = `WARNING: something PowerShell says first
 func TestRunDefenderStates(t *testing.T) {
 	bg := context.Background()
 	ran := false
-	absent := RunDefender(bg, fakeDefender{svc: ServiceAbsent, ran: &ran}, 5, time.Now)
+	absent := RunDefender(bg, fakeDefender{svc: ServiceAbsent, ran: &ran}, 5, time.Now, nil)
 	if absent.State != StateAbsent || !strings.Contains(absent.Say, "not installed") || ran {
 		t.Errorf("absent: %+v (process started: %v)", absent, ran)
 	}
-	off := RunDefender(bg, fakeDefender{svc: ServiceStopped, ran: &ran}, 5, time.Now)
+	off := RunDefender(bg, fakeDefender{svc: ServiceStopped, ran: &ran}, 5, time.Now, nil)
 	if off.State != StateOff || !strings.Contains(off.Say, "another antivirus product") || ran {
 		t.Errorf("off: %+v (process started: %v)", off, ran)
 	}
-	if r := RunDefender(bg, fakeDefender{svcErr: ErrNoAdmin}, 5, time.Now); r.State != StateNoAdmin {
+	if r := RunDefender(bg, fakeDefender{svcErr: ErrNoAdmin}, 5, time.Now, nil); r.State != StateNoAdmin {
 		t.Errorf("no admin: %+v", r)
 	}
 
-	good := RunDefender(bg, fakeDefender{svc: ServiceRunning, out: strings.ReplaceAll(defenderGood, "\n\"", "\"")}, 5, time.Now)
+	good := RunDefender(bg, fakeDefender{svc: ServiceRunning, out: strings.ReplaceAll(defenderGood, "\n\"", "\"")}, 5, time.Now, nil)
 	if good.State != StateOK || good.Defender == nil {
 		t.Fatalf("good: %+v", good)
 	}
@@ -382,7 +383,7 @@ func TestRunDefenderStates(t *testing.T) {
 	if ext[".dll"] != 30 || ext["(none)"] != 4 || ext[NameOtherX] != 1 || ext[".log"] != 2 {
 		t.Errorf("extensions: %+v", d.Extensions)
 	}
-	if d.ScanTypes[0].Name != "RealTimeScan" || d.ScanTypes[1].Name != NameOtherX || d.Scans != 3 {
+	if d.ScanTypes[0].Name != "RealTimeScan" || d.ScanTypes[1].Name != NameOtherX || *d.Scans != 3 {
 		t.Errorf("scan types: %+v", d.ScanTypes)
 	}
 	noPrivateText(t, good)
@@ -392,11 +393,15 @@ func TestRunDefenderStates(t *testing.T) {
 
 	for name, c := range map[string]struct{ out, state, word string }{
 		"turned off":     {`{"stage":"status","serviceEnabled":true,"antivirusEnabled":false,"runningMode":"Not running"}`, StateOff, ""},
-		"passive":        {`{"stage":"done","cap":20000,"runningMode":"Passive Mode","serviceEnabled":true,"antivirusEnabled":true,"realTimeEnabled":false,"scans":0,"processes":[],"extensions":[],"scanTypes":[]}`, StateIncomplete, WhyPassive},
-		"scan cap":       {`{"stage":"done","cap":20000,"runningMode":"Normal","scans":20000,"scanTypes":[{"name":"OnDemandScan","count":20000,"totalMs":1}]}`, StateIncomplete, WhyScanCap},
-		"no unit":        {`{"stage":"done","cap":20000,"runningMode":"Normal","scans":1,"processes":[{"name":"a.exe","count":1,"totalMs":null}]}`, StateIncomplete, WhyDurationUnit},
+		"passive":        {`{"stage":"done","cap":1000,"runningMode":"Passive Mode","serviceEnabled":true,"antivirusEnabled":true,"realTimeEnabled":false,"scans":0,"processes":[],"extensions":[],"scanTypes":[]}`, StateIncomplete, WhyPassive},
+		"scan cap":       {`{"stage":"done","cap":1000,"runningMode":"Normal","scans":1000,"scanTypes":[{"name":"OnDemandScan","count":20000,"totalMs":1}]}`, StateIncomplete, WhyScanCap},
+		"no unit":        {`{"stage":"done","cap":1000,"runningMode":"Normal","scans":1,"processes":[{"name":"a.exe","count":1,"totalMs":null}]}`, StateIncomplete, WhyDurationUnit},
 		"cmdlets absent": {`{"stage":"status","failed":true,"errorId":"CommandNotFoundException"}`, StateFailed, "status-unreadable"},
 		"too old":        {`{"stage":"record","failed":true,"errorId":"NamedParameterNotFound,New-MpPerformanceRecording"}`, StateFailed, "defender-too-old"},
+		"cmdlets old":    {`{"stage":"cmdlets","failed":true,"errorId":"CommandNotFoundException,GetCommandCommand"}`, StateFailed, "defender-too-old"},
+		"no recorder":    {`{"stage":"record","failed":true,"errorId":"CommandNotFoundException"}`, StateFailed, "recorder-missing"},
+		"report failed":  {`{"stage":"report","failed":true,"errorId":"x"}`, StateFailed, "report-failed"},
+		"scans unread":   {`{"stage":"done","cap":1000,"runningMode":"Normal","scansFailed":true,"processes":[{"name":"a.exe","count":1,"totalMs":1}]}`, StateIncomplete, WhyScansUnread},
 		"record failed":  {`{"stage":"record","failed":true,"errorId":"C:\\Users\\jane\\x"}`, StateFailed, "record-failed"},
 		"cut short":      {`{"stage":"done","processes":[{"name":"a.e`, StateFailed, "no-answer"},
 		"nothing":        {``, StateFailed, "no-answer"},
@@ -404,7 +409,7 @@ func TestRunDefenderStates(t *testing.T) {
 		"half way":       {`{"stage":"report","serviceEnabled":true,"antivirusEnabled":true}`, StateFailed, "no-answer"},
 		"too large":      {"{" + strings.Repeat(" ", maxDefenderOutput), StateFailed, "output-too-large"},
 	} {
-		r := RunDefender(bg, fakeDefender{svc: ServiceRunning, out: c.out}, 5, time.Now)
+		r := RunDefender(bg, fakeDefender{svc: ServiceRunning, out: c.out}, 5, time.Now, nil)
 		got := r.Reason
 		if r.State == StateIncomplete && len(r.Incomplete) > 0 {
 			got = r.Incomplete[0]
@@ -419,7 +424,7 @@ func TestRunDefenderStates(t *testing.T) {
 	if !strings.Contains(passive.Say, "another antivirus product is the active one") {
 		t.Errorf("passive say: %s", passive.Say)
 	}
-	timeout := RunDefender(bg, fakeDefender{svc: ServiceRunning, recErr: &ReasonError{Word: "timeout", Err: ErrDefenderTimeout}}, 5, time.Now)
+	timeout := RunDefender(bg, fakeDefender{svc: ServiceRunning, recErr: &ReasonError{Word: "timeout", Err: ErrDefenderTimeout}}, 5, time.Now, nil)
 	if timeout.State != StateFailed || timeout.Reason != "timeout" {
 		t.Errorf("timeout: %+v", timeout)
 	}
@@ -428,7 +433,8 @@ func TestRunDefenderStates(t *testing.T) {
 // The script is a constant with no place for a person's text, it names the two documented cmdlets, and it never prints a path.
 func TestDefenderScriptIsFixed(t *testing.T) {
 	for _, want := range []string{"New-MpPerformanceRecording -RecordTo $etl -Seconds $seconds", "Get-MpPerformanceReport -Path $etl",
-		"cap = " + strconv.Itoa(DefenderScanCap), "[int]$env:UNRAVIS_CAPTURE_SECONDS", "Remove-Item -LiteralPath $etl", "[IO.Path]::GetFileName"} {
+		"cap = " + strconv.Itoa(DefenderScanCap), "[int]$env:UNRAVIS_CAPTURE_SECONDS", "$modules = $PSHOME + ", "$env:PSModulePath = $modules", `$modules + '\Defender\Defender.psd1'`,
+		"-TopProcesses " + strconv.Itoa(maxResultRows+1) + " -TopExtensions " + strconv.Itoa(maxResultRows+1) + "\n", "WriteLine('" + recordingMark + "')", "Remove-Item -LiteralPath $etl", "[IO.Path]::GetFileName"} {
 		if !strings.Contains(DefenderScript, want) {
 			t.Errorf("the script lacks %q", want)
 		}
