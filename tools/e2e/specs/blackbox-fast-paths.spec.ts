@@ -301,6 +301,8 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
         // Home is reached at the wide size (its button folds away on a narrow header); the charts open at the size under test.
         await goHome(page);
         await page.setViewportSize(size);
+        // The narrow header folds the Blackbox button into More a moment after the resize: wait for that before opening.
+        if (size.width < 600) await expect(page.getByRole('button', { name: 'Blackbox', exact: true })).toBeHidden();
         const hold = await summaryThenHeld(page);
         await openChartsFromRow(page, 'web-a');
         const charts = page.locator('dialog.bbc[open]');
