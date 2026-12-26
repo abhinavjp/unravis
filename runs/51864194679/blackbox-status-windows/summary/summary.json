@@ -1,0 +1,496 @@
+{
+ "summary": {
+  "states": 11136,
+  "pass": 11103,
+  "fail": 33,
+  "missing": 0
+ },
+ "protoSha256": "50fb0c5b6699d0af89caaaaff5e178166dc205b838e53f5ce73509686f6563fa",
+ "builtCommit": "b580f7f9f8bbf6e4ba99788572d215703b0cc367",
+ "generatedAt": "2026-12-25T23:29:52.914Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture + visible text lines",
+   "step": "",
+   "count": 23,
+   "screens": [
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     19
+    ],
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+     4
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c2d74736a16ffb3f15a4ea1d",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/c2d74736a16ffb3f15a4ea1d-dark-1440-pair.png"
+    },
+    {
+     "id": "bc3c2086eae3a819359b1996",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/bc3c2086eae3a819359b1996-dark-1440-pair.png"
+    },
+    {
+     "id": "143e11344bc3de46f933dc36",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/143e11344bc3de46f933dc36-dark-1440-pair.png"
+    },
+    {
+     "id": "02901662715bf4739dc1beab",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "sqlperm",
+      "outcome": "other",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/02901662715bf4739dc1beab-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list",
+     23
+    ],
+    [
+     "+ visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list +cluster|info",
+     23
+    ],
+    [
+     "~ picture: null -> null",
+     23
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "visible text lines",
+   "step": "",
+   "count": 8,
+   "screens": [
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     6
+    ],
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c2d74736a16ffb3f15a4ea1d",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password (optional)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/c2d74736a16ffb3f15a4ea1d-dark-390-pair.png"
+    },
+    {
+     "id": "511ed8188ed0f23ea2c83b53",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "redis",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Refused Redis refused the saved password.",
+      "button Change the whole connection",
+      "textbox Server",
+      "textbox Port",
+      "textbox User name (optional)",
+      "textbox Password",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/511ed8188ed0f23ea2c83b53-dark-390-pair.png"
+    },
+    {
+     "id": "b2c26eb25a6f19f4b99f585f",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "fine",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Recording Reads the basic health numbers.",
+      "button Change connection",
+      "option Orders cache (example) (not this PC) (password saved)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/b2c26eb25a6f19f4b99f585f-dark-390-pair.png"
+    },
+    {
+     "id": "60114d40fda103231d8a640e",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "who": "pc",
+      "data": "many",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Refused Redis refused the saved password.",
+      "button Change the whole connection",
+      "option Orders cache (example) (not this PC) (password saved)",
+      "button Copy a Redis security note"
+     ],
+     "shot": "shots/60114d40fda103231d8a640e-dark-390-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list",
+     8
+    ],
+    [
+     "+ visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list +cluster|info",
+     8
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "c6094b4ab422ec96b256c1ea",
+     "screenId": "redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "many",
+      "prob": "none",
+      "outcome": "same",
+      "drives": "real",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Refused Redis refused the saved password.",
+      "button Change the whole connection",
+      "option Orders cache (example) (not this PC) (password saved)",
+      "button Choose encryption"
+     ],
+     "shot": "shots/c6094b4ab422ec96b256c1ea-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "controls in order + details and summaries + picture + visible text lines",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "redis",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "0bab9f64b53bde6eb6622fdb",
+     "screenId": "redis",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "who": "pc",
+      "data": "real",
+      "prob": "none",
+      "outcome": "pass",
+      "drives": "slow",
+      "screen": "status"
+     },
+     "path": [
+      "button Open status: web",
+      "button Redis Not set up Not found on this PC. Set it up only if you use it.",
+      "button Set up Redis recording",
+      "button Start recording",
+      "button Back to status"
+     ],
+     "shot": "shots/0bab9f64b53bde6eb6622fdb-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: summary What to record Now: Standard",
+     1
+    ],
+    [
+     "+ controls in order: summary What to record",
+     1
+    ],
+    [
+     "- details and summaries: summary What to record Now: Standard",
+     1
+    ],
+    [
+     "+ details and summaries: summary What to record",
+     1
+    ],
+    [
+     "- visible text lines: Now: Standard",
+     1
+    ],
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list",
+   31
+  ],
+  [
+   "controls in order: summary What to record Now: Standard",
+   1
+  ],
+  [
+   "details and summaries: summary What to record Now: Standard",
+   1
+  ],
+  [
+   "visible text lines: Now: Standard",
+   1
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "visible text lines: ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list +cluster|info",
+   31
+  ],
+  [
+   "controls in order: summary What to record",
+   1
+  ],
+  [
+   "details and summaries: summary What to record",
+   1
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL redis-form-use-a-saved-connection-server-port-off-this-serve-ef0447",
+   26
+  ],
+  [
+   "FAIL redis-form-use-a-saved-connection-server-port-off-this-serve-05ad23",
+   6
+  ],
+  [
+   "FAIL redis",
+   1
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL who=pc",
+   33
+  ],
+  [
+   "FAIL screen=status",
+   33
+  ],
+  [
+   "FAIL drives=real",
+   28
+  ],
+  [
+   "FAIL outcome=pass",
+   23
+  ],
+  [
+   "FAIL data=real",
+   22
+  ],
+  [
+   "FAIL prob=none",
+   20
+  ],
+  [
+   "FAIL data=many",
+   7
+  ],
+  [
+   "FAIL outcome=same",
+   6
+  ],
+  [
+   "FAIL prob=redis",
+   6
+  ],
+  [
+   "FAIL outcome=other",
+   4
+  ],
+  [
+   "FAIL data=fine",
+   4
+  ],
+  [
+   "FAIL prob=sqlperm",
+   3
+  ],
+  [
+   "FAIL prob=mongo",
+   3
+  ],
+  [
+   "FAIL drives=slow",
+   2
+  ],
+  [
+   "FAIL prob=service",
+   1
+  ],
+  [
+   "FAIL drives=three",
+   1
+  ],
+  [
+   "FAIL drives=full",
+   1
+  ],
+  [
+   "FAIL drives=share",
+   1
+  ]
+ ]
+}

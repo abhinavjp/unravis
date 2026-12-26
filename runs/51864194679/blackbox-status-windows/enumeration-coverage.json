@@ -1,0 +1,539 @@
+{
+  "fixtureCounts": [
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 292,
+      "signatures": 73
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "sqlperm",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 425,
+      "signatures": 129
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "sqlperm",
+        "outcome": "same",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 304,
+      "signatures": 77
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "sqlperm",
+        "outcome": "other",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 307,
+      "signatures": 79
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "redis",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 272,
+      "signatures": 61
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "redis",
+        "outcome": "same",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 272,
+      "signatures": 61
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "redis",
+        "outcome": "other",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 272,
+      "signatures": 61
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "mongo",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 275,
+      "signatures": 62
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "mongo",
+        "outcome": "same",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 275,
+      "signatures": 62
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "mongo",
+        "outcome": "other",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 275,
+      "signatures": 62
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "service",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 272,
+      "signatures": 73
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "service",
+        "outcome": "same",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 270,
+      "signatures": 71
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "service",
+        "outcome": "other",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 270,
+      "signatures": 72
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "fine",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 397,
+      "signatures": 115
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "many",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 405,
+      "signatures": 119
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "many",
+        "prob": "none",
+        "outcome": "same",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 295,
+      "signatures": 66
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "many",
+        "prob": "none",
+        "outcome": "other",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 298,
+      "signatures": 68
+    },
+    {
+      "fixture": {
+        "who": "other",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 53,
+      "signatures": 18
+    },
+    {
+      "fixture": {
+        "who": "other",
+        "data": "real",
+        "prob": "redis",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 55,
+      "signatures": 19
+    },
+    {
+      "fixture": {
+        "who": "other",
+        "data": "real",
+        "prob": "mongo",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 55,
+      "signatures": 19
+    },
+    {
+      "fixture": {
+        "who": "other",
+        "data": "many",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 56,
+      "signatures": 19
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "three",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 301,
+      "signatures": 74
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "full",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 302,
+      "signatures": 74
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "share",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 303,
+      "signatures": 76
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "slow",
+        "screen": "status"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 303,
+      "signatures": 75
+    },
+    {
+      "fixture": {
+        "who": "pc",
+        "data": "real",
+        "prob": "none",
+        "outcome": "pass",
+        "drives": "real",
+        "screen": "case"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 29,
+      "signatures": 7
+    }
+  ],
+  "uncoveredControls": [],
+  "capsHit": [],
+  "toolingErrors": [],
+  "notExercised": [
+    {
+      "name": "Prototype controls",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "This PC",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Another server",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Real",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "All fine (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Many problems (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "None",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "SQL permission missing",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Redis password refused",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "MongoDB sign-in refused",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Service not running",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "This PC: C: and D:",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Three drives (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "E: nearly full (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Share not reachable (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Share slow (made up)",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Fixed",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Same problem",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Another problem",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Dark",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Light",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Blackbox status",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Case: add Redis",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "About this prototype",
+      "reason": "Prototype toolbar sets the fixture or explains the demo."
+    },
+    {
+      "name": "Find on this PC Start here Looks for what is here",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "MongoDB API audit logs and app data The data you investigate",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "SQL Server Slow calls, Query Store The data you investigate",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "Files IIS, app logs, exports",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "Blackbox Machine health over time What the recorder collects",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "Or drop files or a folder here",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "Names (optional)",
+      "screen": "case",
+      "reason": "Opens a card or list of the Sources step that this status prototype does not draw (only the Redis card is drawn)."
+    },
+    {
+      "name": "Apply settings",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Snapshot",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Remove",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Charts",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Diagnostics",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Use in a case",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    },
+    {
+      "name": "Check connection",
+      "screen": "list-row",
+      "reason": "Opens a screen of its own that the status prototype does not draw (the fold itself is DEV-1)."
+    }
+  ]
+}
