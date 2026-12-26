@@ -11,6 +11,7 @@ import { openChartsFromRow } from '../support/bbStatus';
 const SERIES = /\/api\/blackbox\/[^/]+\/series(\?.*)?$/;
 const isSummaryAsk = (r: Request) => r.postDataJSON()?.storedOnly === true;
 const NOTE = 'Showing the per-minute summary while every reading loads.';
+const READING = 'Reading the recording…';
 const shots = process.env.E2E_SHOTS;
 
 async function openCharts(page: Page): Promise<Locator> {
@@ -107,10 +108,18 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
     await expect(charts.getByText('Nothing is drawn yet.', { exact: true })).toHaveCount(0);
     await expect(charts.getByText('No counter matches.', { exact: true })).toHaveCount(0);
     await expect(charts.getByRole('columnheader', { name: 'Highest at' })).toHaveCount(0);
+    // The words about the summary stand only where its lines are: the programs and the other views say that they are being read.
     await charts.locator('[data-bbc-tab="processes"]').click();
-    await expect(note(charts)).toHaveText(NOTE);
+    await expect(note(charts)).toHaveText(READING);
+    await expect(charts.locator('[data-bbc-summary]')).toHaveCount(0);
     await expect(charts.locator('.bbc-empty')).toHaveCount(0);
     await charts.locator('[data-bbc-tab="counters"]').click();
+    for (const view of ['happened', 'latest', 'everything']) {
+      await charts.locator(`[data-bbc-view="${view}"]`).click();
+      await expect(note(charts)).toHaveText(READING);
+    }
+    await charts.locator('[data-bbc-view="charts"]').click();
+    await expect(note(charts)).toHaveText(NOTE);
     await expect(legend(charts).first()).toBeVisible();
 
     // Every reading arrives: the note goes, the same lines stay picked, and the screen is the one it always was.
@@ -158,6 +167,12 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
     await expect(legend(charts).first()).toBeVisible();
     await expect(note(charts)).toHaveCount(0);
     if (shots) await page.screenshot({ path: `${shots}/04-failed-1440-dark.png` });
+    // Where no summary line is drawn, only the reason is said.
+    await charts.locator('[data-bbc-view="latest"]').click();
+    await expect(alert).not.toContainText('per-minute');
+    await expect(alert).toContainText(/\S.{20,}/);
+    await charts.locator('[data-bbc-view="charts"]').click();
+    await expect(alert).toContainText('per-minute figures');
 
     // The button is reached by keyboard and reads every reading.
     const retry = charts.locator('[data-bbc-retry]');
@@ -243,7 +258,8 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
         // The summary holds the whole range: the demo's four hours, and the same lines two days earlier.
         return summaryOf(route, (answer) => {
           answer.oldestSaved = '2026-10-15T00:00:00.000Z';
-          for (const line of answer.lines as Array<{ points: number[][] }>) line.points = [...line.points.map((p) => [p[0] - 48 * 3_600_000, ...p.slice(1)]), ...line.points];
+          // The older points stand at 987654, so a figure worked out from them would show it.
+          for (const line of answer.lines as Array<{ points: number[][] }>) line.points = [...line.points.map((p) => [p[0] - 48 * 3_600_000, 987_654, 987_654, 987_654]), ...line.points];
         });
       }
       // The newest part is read; every older part waits.
@@ -261,6 +277,10 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
     await expect(line).toHaveText('Before the loaded part, the lines show the per-minute summary until every reading is loaded.');
     // Every reading of the loaded part is on screen as always: its table, its list, and the control that stops the rest.
     await expect(charts.getByRole('columnheader', { name: 'Highest at' })).toBeVisible();
+    // Its figures say "loaded part only", so nothing of the summary is in them.
+    await expect(charts.locator('table.bbc-figs caption')).toContainText('loaded part only');
+    const loadedFigures = await charts.locator('table.bbc-figs tbody').innerText();
+    expect(loadedFigures).not.toMatch(/987|988/);
     await expect(charts.locator('[data-bbc-load-stop]')).toBeVisible();
     if (shots) await page.screenshot({ path: `${shots}/08-mixed-1440-dark.png` });
 

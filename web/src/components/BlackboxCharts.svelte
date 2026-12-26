@@ -170,7 +170,7 @@
     preview = summary;
     if (!a) {
       const reason = st.status === 'failed' ? (st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer) : '';
-      if (reason) problem = summary ? T.summaryOnlyFailed(reason) : reason;
+      if (reason) problem = reason;
       // Stopped before anything arrived, or the summary of this range is drawn: the answer of the range before must not stand in for this one.
       if (st.status !== 'loading' || summary) shown = null;
       return;
@@ -212,7 +212,10 @@
   let formOpen = $state(false);
   let customButton = $state<HTMLButtonElement>();
   const atZone = (ms: number) => { const iso = new Date(ms).toISOString(); return shownTime(iso, timeZone.zone); };
-  const summaryNote = $derived(!summaryView || problem ? '' : summaryView.stage === 'mixed' ? T.summaryBefore : preview?.whole ? T.summaryWhile : T.summaryWhileFrom(atZone(summaryView.summaryFromMs)));
+  // The words about the summary are said only where its lines are: the programs and the other views show nothing of it.
+  const summaryLines = $derived(view === 'charts' && tab === 'counters' ? summaryView : null);
+  const problemText = $derived(problem && summaryLines?.stage === 'summary' ? T.summaryOnlyFailed(problem) : problem);
+  const summaryNote = $derived(!summaryLines || problem ? '' : summaryLines.stage === 'mixed' ? T.summaryBefore : preview?.whole ? T.summaryWhile : T.summaryWhileFrom(atZone(summaryLines.summaryFromMs)));
   const wallAt = (ms: number) => utcToWall(formatStamp(ms), timeZone.zone);
   function closeForm() { formOpen = false; customButton?.focus(); }
   function showRange(startMs: number, endMs: number) {
@@ -272,6 +275,8 @@
     }
     return pickedLines(src, answer ? keys : summaryKeys(keys, src.lines, defaultSelection));
   });
+  // The same lines with nothing of the summary in them: the figures and Latest say what every reading of the loaded part gives.
+  const measured = $derived(summaryView && answer && tab === 'counters' ? pickedLines(answer, keys) : drawn);
   const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
   const groups = $derived(answer ? pickerGroups(answer.lines.filter((l) => !isIisLogLine(l))) : []);
   // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
@@ -408,7 +413,7 @@
   const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
   const lineByKey = $derived(new Map((answer?.lines ?? []).map((l) => [l.key, l])));
-  const compared = $derived(view === 'latest' ? drawn.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
+  const compared = $derived(view === 'latest' ? measured.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
   const allGroups = $derived.by(() => {
     if (view !== 'everything' || !answer) return [];
     const q = everySearch.trim().toLowerCase();
@@ -580,7 +585,7 @@
     c.setOption({ series: ids.map((id) => ({ id, lineStyle: { width: f === id ? 3 : 1.6, opacity: f && f !== id ? 0.35 : 1 } })) });
   });
 
-  const figures = $derived(drawn.map((d) => ({ d, f: lineFigures(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })));
+  const figures = $derived(measured.map((d) => ({ d, f: lineFigures(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })));
   const bucketWords = (s: number) => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : s >= 60 ? Math.round(s / 60) + ' min' : s + ' s';
 </script>
 
@@ -752,8 +757,8 @@
 
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
-          {#if busy || summaryNote}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryView?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
-          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
+          {#if busy || summaryNote}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
+          {#if problem}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
         {#if view === 'charts'}

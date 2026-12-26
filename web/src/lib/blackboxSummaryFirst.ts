@@ -117,7 +117,7 @@ export interface SummaryFirstOptions {
   plan: RangePlan;
   /** Reads the summary; null when this range does not ask for one. */
   read: ((signal: AbortSignal) => Promise<unknown>) | null;
-  /** Told when the summary phase starts, when a summary arrives and when a stop ends the summary phase. The full load tells its own changes. */
+  /** Told when the summary phase starts and when a stop ends it. The full load tells its own changes, the first as soon as the summary phase is over. */
   onChange: () => void;
   waitMs?: number;
   /** For tests: the timer of the wait. */
@@ -152,10 +152,11 @@ export function createSummaryFirst(full: RangeLoad, opt: SummaryFirstOptions): S
       clearTimer(timer);
       // A summary read that is still running is dropped before the full read starts, so the two never run together.
       ctl.abort();
-      if (inFlight()?.ctl === ctl) flight.phase = null;
-      if (out.stopped) return;
+      // A stop can also land after the answer settled and before this line runs: then this phase is no longer the one in flight.
+      const stopped = out.stopped || inFlight()?.ctl !== ctl;
+      if (stopped) return;
+      flight.phase = null;
       preview = readSummaryPreview(out.raw, opt.plan);
-      if (preview) opt.onChange();
     }
     await full.run();
   }

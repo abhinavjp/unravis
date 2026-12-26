@@ -153,6 +153,27 @@ test('cancel: a stop while the summary is asked drops it, tells stopped at once,
   assert.equal(load.state().status, 'done');
 });
 
+test('cancel: a stop in the same moment the summary answers still stops, and no read of every reading starts', async () => {
+  let answer;
+  const { load, log } = rig({ readSummary: () => new Promise((r) => { answer = () => r(summary()); }) });
+  const running = load.run();
+  await tick();
+  // The answer settles first, the stop comes before the load has carried on.
+  answer();
+  await Promise.resolve();
+  load.stop();
+  await running;
+  assert.deepEqual(log, ['summary']);
+  assert.equal(load.state().status, 'stopped');
+  assert.equal(load.preview(), null);
+});
+
+test('when the summary arrives the load never says it has stopped', async () => {
+  const { load, states } = rig();
+  await load.run();
+  assert.equal(states.some((s) => s.status === 'stopped'), false, 'the screen would drop what it shows');
+});
+
 test('cancel: a stop during the full read keeps the loaded parts and the summary before them', async () => {
   let release;
   const { load } = rig({ readPart: (c) => (c.startMs === T0 + 48 * H ? full(c) : new Promise((r) => { release = () => r(full(c)); })) });
