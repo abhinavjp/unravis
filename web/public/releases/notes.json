@@ -2,6 +2,112 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.107",
+      "date": "2026-12-26",
+      "headline": "MongoDB slow operations are counted",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder now counts MongoDB slow operations. Before, every reading was cancelled."
+        }
+      ],
+      "changes": [
+        "rc slot: never freeze a commit older than a set-aside attempt",
+        "factory: sync gates for project-thread-g27ohe",
+        "BL-1383: name the test for the item",
+        "BL-1383: mark the verification tests' file reads for gosec",
+        "Roll rc.107 scope forward: 106 unfinished item(s) to rc.108"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.106",
+      "date": "2026-12-25",
+      "headline": "Clearer Blackbox charts",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Charts now give drive space, Server details counts and memory figures plain names, and labels no longer print over each other."
+        },
+        {
+          "label": "Command line",
+          "text": "unravis commands now work when you run Unravis in your browser, for your own Windows account only."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now keeps Redis settings, data file sizes, error counts and cluster figures."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The busiest-core and clock figures have plain names, and chart labels are spaced to fit narrow screens."
+        }
+      ],
+      "changes": [
+        "Use free backlog ids for the Actions exit items",
+        "Give the Actions exit backlog section a priority",
+        "factory: start project-thread-g27ohe",
+        "factory: sync gates for local-heavy-slot",
+        "factory: sync gates for project-thread-g27ohe",
+        "Roll rc.106 scope forward: 102 unfinished item(s) to rc.107",
+        "deps: bump @playwright/test in /tools/screens in the npm-screens group",
+        "deps: bump the gomod group with 5 updates",
+        "deps: bump the npm-web group in /web with 3 updates",
+        "Screen check: hand runs write their pictures to a data drive",
+        "gofmt",
+        "BL-1350: verified on the owner PC",
+        "Screen attestation for blackbox-status at 75e6bee3",
+        "Add storage guard: forecast, safe cleanup and state file for C: and D:",
+        "Storage guard: protect uncommitted and unreviewed pictures, write state before cleanup, dry run",
+        "Storage guard: only replaced runs, real review check, keep list, inert dry run, back-off",
+        "Storage guard: remove only reviewed and fully covered runs, share-friendly journal read, strict keep list",
+        "Conflict helper: refuse what a person must decide, and lint waits for its turn",
+        "Test fix: stop git's background repack in the repo the replenish test clones",
+        "Watchdog alert test: use its own release data folder, not this PC's",
+        "Scope marker check: review fixes for the recorder flag"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.105",
+      "date": "2026-12-25",
+      "headline": "Fewer false readings",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder no longer counts a network adapter's whole history as a sudden peak when the adapter drops and returns."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A PC without IIS is no longer reported as recording IIS logs."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A new Server details button shows how a server is set up and what changed on it in the last day or week."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder check no longer says it is failing on a PC that has no SQL Server installed."
+        }
+      ],
+      "changes": [
+        "Status screen check: Server details is checked separately, like Coverage (DEV-27)",
+        "e2e: a reload no longer fails the Redis connect mock on a disposed response",
+        "Status screen check: exact size entries for the Server details button, and a staged facts refusal",
+        "Screen check: a whole-area deviation that lists picture also covers that area's picture",
+        "Attest the Blackbox status screens at e09259325 (server details)",
+        "Impact map: the Server details spec belongs to Blackbox",
+        "factory: sync gates for bl-1008-service-state-recorder",
+        "factory: sync gates for bl-1004-sql-deadlocks-top-statements",
+        "Server details contract: name its prototype file",
+        "Coverage measure: count charts over the same collections",
+        "Fix a flaky app start test: give the owner that comes 10s on a loaded runner",
+        "Coverage: the HTTP.sys error log no longer says IIS logs are recording",
+        "Recorder: an adapter that leaves and returns no longer shows as a network peak",
+        "Coverage: record the 25 December live check on a real recording",
+        "Roll rc.105 scope forward: 101 unfinished item(s) to rc.106",
+        "factory: sync gates for bl-1350-recorder-truth",
+        "lint: the test's file count is never negative"
+      ]
+    },
+    {
       "version": "0.1.0-rc.104",
       "date": "2026-12-25",
       "headline": "Charts shows SQL Server backups, checks and jobs",

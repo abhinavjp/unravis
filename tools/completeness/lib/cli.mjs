@@ -115,7 +115,9 @@ export async function scan(options, dependencies = {}) {
     const changedFiles = diff?.files.filter(relevant) ?? [];
     const changed = diff ? diffLines(root, base, head, changedFiles, diff.untracked) : new Map();
     const previousFiles = changedFiles.some(registrationFile) ? previous.list(scanRoots).filter(registrationFile) : [];
-    repo.prefetch(files);
+    // Also what the rules open by name: one read for all of it, not one git process each.
+    const named = head === 'WORKTREE' ? [] : repo.list(['tools/e2e/specs', BASELINE, ...inputs]);
+    repo.prefetch([...files, ...named]);
     previous?.prefetch(previousFiles);
     const input = {
       mode, read: repo.read, files, changed, previousRead: previous?.read, previousFiles,

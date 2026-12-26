@@ -145,6 +145,7 @@ function holdFile(dataDir) { return path.join(dataDir, 'no-auto-resume'); }
 
 // Decides what the release files say. Pure apart from reading files and the injected probes:
 //   probes.lockHeld(file) -> boolean         probes.holderAlive({ pid, started }) -> boolean   probes.findRepo() -> folder | null
+//   probes.retried({ version, stoppedAt }) -> boolean: automation began a newer attempt at this rc after it stopped, and is still on it (BL-1388)
 // Returns { rows, inProgress }. `inProgress` means a release is (or may just have been) running: the caller must keep any open
 // episode for it exactly as it is (neither close it nor count an attempt).
 export function detectRelease({ dataDir, now, probes = {}, testScript = null }) {
@@ -179,6 +180,9 @@ export function detectRelease({ dataDir, now, probes = {}, testScript = null }) 
   // Stopped by itself with a reason (Fail in Release.ps1): that is a decision for a person, not an interruption.
   if (status !== 'running' && !withdrawing) {
     if (Number.isFinite(at) && now - at > REPORT_STOPPED_FOR) return { rows: [], inProgress: false };
+    // A plain stop that a newer attempt already took over needs nobody now. `inProgress` keeps the episode (its age and counts), so the row
+    // comes back as the same problem, not as a new notification, when that attempt ends without this release.
+    if (status === 'stopped' && RC_VERSION.test(version) && Number.isFinite(at) && probes.retried?.({ version, stoppedAt: at })) return { rows: [], inProgress: true };
     const why = safe(state.reason, 200);
     return {
       rows: [person(version, `release ${version} stopped at stage ${safe(stage, 20) || 'start'} (${safe(status, 30) || 'no status'})${why ? `: ${why}` : ''}; it is not resumed by itself`, {

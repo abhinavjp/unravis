@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -123,6 +124,17 @@ type bbState struct {
 
 // bbShared is the state of every NewLocal bridge in this process.
 var bbShared = &bbState{}
+
+// FreshSharedStateForTest gives a test of another package that drives many local bridges its own shared Blackbox state (rate limit), and puts
+// the old one back when the test ends. It panics outside a test binary.
+func FreshSharedStateForTest(t testing.TB) {
+	if !testing.Testing() {
+		panic("mcp: FreshSharedStateForTest outside a test")
+	}
+	old := bbShared
+	bbShared = &bbState{}
+	t.Cleanup(func() { bbShared = old })
+}
 
 type bbOp int
 

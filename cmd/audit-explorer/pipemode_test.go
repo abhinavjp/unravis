@@ -13,11 +13,13 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/instance"
 	"api-audit-explorer/internal/locator"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/ownerlease"
 	"api-audit-explorer/internal/pipesrv"
+	"api-audit-explorer/internal/server"
 )
 
 type memListener struct {
@@ -564,5 +566,48 @@ func TestOwnerNameIsWhatHelloSays(t *testing.T) {
 		if got := ownerName(in); got != want {
 			t.Errorf("%q: %q", in, got)
 		}
+	}
+}
+
+// BL-1352: the copy that runs in the browser answers the command line over the pipes, writes the locator the command line reads,
+// serves no MCP route there, and takes the locator away when it stops.
+func TestBrowserCopyOffersTheCommandLineChannel(t *testing.T) {
+	dir := t.TempDir()
+	getenv := envOf(map[string]string{"UNRAVIS_RUN_DIR": dir})
+	_, ag, _ := swapPipeSeams(t, func(context.CancelFunc) {})
+	dash := server.New(audit.NewDemo(time.Now()), nil, testToken, true)
+	group, closeChannel := openCommandChannel(runFlags{demo: true}, getenv, dash, testToken, func() {}, nil)
+	if group == nil {
+		t.Fatal("no channel")
+	}
+	path := locator.FilePath(dir, true)
+	if _, err := locator.Read(path); err != nil {
+		t.Fatalf("locator: %v", err)
+	}
+	// The pipes check which program is calling; a test program is not Unravis, so the command line route refuses it.
+	if code, _, err := ag.get("/cli/v1/hello", ""); err != nil || code != http.StatusForbidden {
+		t.Errorf("hello from an unknown program: %d %v", code, err)
+	}
+	if code, _, err := ag.get("/mcp/v1/hello", ""); err != nil || code != http.StatusNotFound {
+		t.Errorf("mcp route: %d %v", code, err)
+	}
+	_ = group.Close()
+	closeChannel()
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("locator left behind: %v", err)
+	}
+}
+
+func TestBrowserCopyNeverTakesAnotherOwnersLocator(t *testing.T) {
+	swapPipeSeams(t, func(context.CancelFunc) {})
+	ownerLeaseFn = func(string, bool) (func(), error) { return nil, ownerlease.ErrBusy }
+	dir := t.TempDir()
+	group, closeChannel := openCommandChannel(runFlags{}, envOf(map[string]string{"UNRAVIS_RUN_DIR": dir}), http.NotFoundHandler(), testToken, func() {}, nil)
+	closeChannel()
+	if group != nil {
+		t.Fatal("a second owner opened the channel")
+	}
+	if _, err := os.Stat(locator.FilePath(dir, false)); !os.IsNotExist(err) {
+		t.Errorf("locator written: %v", err)
 	}
 }

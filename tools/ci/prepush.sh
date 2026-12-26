@@ -152,6 +152,14 @@ desktop_test_command() {
 }
 
 # low command...: run it at below-normal priority, so the PC stays usable. nice starts programs only, so a shell function runs as it is.
+# golangci-lint waits for another run of itself, and that wait has no end of its own: one hung run would hold every later push check for ever.
+# --foreground keeps the lint in this script's process group: without it the 295 s limit of a scoped run cannot reach the lint, which then goes on alone.
+lint_capped() {
+  if [ "$(type -t "$1")" = function ]; then "$@"; return; fi
+  local rc=0; low timeout --foreground -k 10s "${PREPUSH_LINT_LIMIT:-45m}" "$@" || rc=$?
+  if [ "$rc" = 124 ] || [ "$rc" = 137 ]; then echo "golangci-lint did not finish within ${PREPUSH_LINT_LIMIT:-45m}: it may have waited for another golangci-lint that hangs. This is a failure, not a pass." >&2; fi
+  return "$rc"
+}
 low() { if [ "$(type -t "$1")" = function ]; then "$@"; else nice -n 5 "$@"; fi; }
 
 # heavy WHAT OUT command...: run one heavy command under a machine-wide slot (tools/ci/heavy-slot.mjs, BL-1250), so several pre-push runs on
@@ -192,7 +200,7 @@ if git merge-base --is-ancestor HEAD "$base"; then
   fail "this branch has nothing that develop does not have"
 elif ! git merge-base --is-ancestor "$base" HEAD; then
   behind="$(git rev-list --count "HEAD..$base")"
-  fail "branch is $behind commit(s) behind $base: merge or rebase it first (git merge $base), then run this again. The fast gate judges the merge with develop."
+  fail "branch is $behind commit(s) behind $base: merge or rebase it first (git merge $base), then run this again. A conflict in docs/BACKLOG.md: node tools/ci/merge-backlog.mjs settles it. The fast gate judges the merge with develop."
 else
   echo "ok: branch contains $base"
 fi
@@ -335,7 +343,7 @@ if [ "$go_on" = "true" ]; then
   elif [ -n "$gl" ]; then
     pp_begin 11
     echo "(as the Linux CI job sees it: advisory in CI, but it shows red on the pull request)"
-    GOOS=linux low "$gl" run --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
+    GOOS=linux lint_capped "$gl" run --allow-serial-runners --new-from-rev="$base" || fail "golangci-lint (same rules as the PR's lint job)"
     pp_end
   else
     warn "golangci-lint not installed: go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0"

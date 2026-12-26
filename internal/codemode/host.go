@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"slices"
 
+	"api-audit-explorer/internal/bbtextgate"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/mcpsrv"
 )
@@ -44,7 +45,7 @@ func (h bridgeHost) Call(ctx context.Context, tool string, args json.RawMessage)
 // same code the MCP server and the command line run, so a script gets the answer a direct tool call gets.
 func DashboardHosts(dashboard http.Handler, token string) HostFactory {
 	return func(scope HostScope) Host {
-		opts := []mcp.Option{mcp.WithIdentifiers(scope.AllowIdentifiers)}
+		opts := []mcp.Option{mcp.WithIdentifiers(scope.AllowIdentifiers), mcp.WithTextDoor(bbtextgate.CodeMode)}
 		if scope.Scoped {
 			// The same options the MCP dispatcher builds for a grant (one shared function, no copy), so a script cannot read through the
 			// broker what the host's own tool calls refuse: other sources, counts below the cohort floor, record ids. An unknown tier

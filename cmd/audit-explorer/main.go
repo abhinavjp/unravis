@@ -314,7 +314,7 @@ func run(args []string, getenv func(string) string) error {
 		serverOptions = append(serverOptions, server.WithLaunchCode(code, time.Now().Add(codeLife)))
 	}
 	if logFile != nil {
-		serverOptions = append(serverOptions, server.WithLogger(logFile.Logger), server.WithLogDir(logFile.Dir))
+		serverOptions = append(serverOptions, server.WithLogger(logFile.Logger), server.WithLogDir(logFile.Dir), server.WithStatementAudit(logFile.AuditHandler()))
 	}
 	// The update checker (docs/auto-updater/SPEC.md). A demo run has none. It checks every 30 minutes unless the person changed that,
 	// stops with the app, and only ever finds out whether a newer signed release exists.
@@ -431,6 +431,13 @@ func run(args []string, getenv func(string) string) error {
 			return lerr
 		}
 		defer removeLocator()
+	}
+	if interactive {
+		group, closeChannel := openCommandChannel(f, getenv, served, token, cancel, codeBroker)
+		if group != nil {
+			stopServers = append(stopServers, group)
+		}
+		defer closeChannel()
 	}
 	afterServing(cancel)
 

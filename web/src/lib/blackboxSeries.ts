@@ -170,7 +170,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -215,9 +215,23 @@ const FIELD_NAMES: Record<string, string> = {
   freeBytes: 'Free memory (Free & Zero Page List Bytes)', stealPct: 'Time taken by the host (steal)', balloonBytes: 'Memory taken back by the host (balloon)',
   requestsPerSec: 'Requests', currentConnections: 'Connections open', receivedBytesPerSec: 'Data received', sentBytesPerSec: 'Data sent',
   notFoundPerSec: 'Not found errors', siteUptimeSec: 'Site running time', gcHeapBytes: 'Managed heap size', threadQueueLength: 'Thread pool queue', requestsFailedTotal: 'Failed requests',
-  lost: 'Events not read in time', unreadable: 'Events that could not be read'
+  lost: 'Events not read in time', unreadable: 'Events that could not be read',
+  maxCorePct: 'Busiest core: processor time', maxCoreDpcPct: 'Busiest core: deferred calls time', maxCoreInterruptPct: 'Busiest core: interrupt time',
+  offsetUs: 'Clock offset from the time source', roundtripUs: 'Time source round trip', freqAdjustPpb: 'Clock speed correction',
+  memCommitLimit: 'Memory commit limit', memCommitPct: 'Memory committed, share of the limit', sysHandles: 'Open handles (all programs)',
+  sysProcesses: 'Processes running', sysThreads: 'Threads (all programs)', procsMore: 'Programs not listed', procStarts: 'Programs started',
+  procExits: 'Programs stopped', procStartNamesMore: 'Started programs not named', perfPct: 'Processor speed (% Processor Performance)',
+  handles: 'Open handles', pageFileUsagePeakPct: 'Page file used, highest (% Usage Peak)', mbps: 'Network link speed (megabits per second)',
+  dotNetRelease: '.NET Framework release number', pendingReboot: 'Restart waiting (1 yes, 0 no)', lazyWritesPerSec: 'Lazy writes (Lazy writes/sec)',
+  attentionsPerSec: 'Cancelled requests (Attention rate)', loginsPerSec: 'Logins (Logins/sec)', logoutsPerSec: 'Logouts (Logouts/sec)',
+  planCachePages: 'Plan cache pages', logUsedBytes: 'Transaction log used', logSizeBytes: 'Transaction log size', versionStoreBytes: 'Version store size',
+  tempdbFreeBytes: 'Free space in tempdb', targetServerMemoryBytes: 'SQL Server memory target', totalServerMemoryBytes: 'SQL Server memory in use'
 };
 const EVENT_LEVELS: Record<string, string> = { '1': 'Critical', '2': 'Error', '3': 'Warning', '4': 'Information' };
+/** The recorded sets of a server: each line is how many entries the set holds. */
+const FACT_SETS: Record<string, string> = {
+  dns: 'DNS settings', scheduledTasks: 'Scheduled tasks', firewall: 'Firewall rules', iisBindings: 'IIS addresses', iisPools: 'IIS app pools'
+};
 /** Plain names for the Redis and MongoDB groups only, so a field like "state" or "ops" is not renamed in other groups. */
 const SERVICE_FIELD_NAMES: Record<string, string> = {
   // MongoDB (mongo.status, mongo.cache, mongo.repl, mongoOps)
@@ -287,11 +301,24 @@ export function seriesName(key: string): { name: string; where: string; group: s
     const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;
     return { name, where, group };
   }
+  if (group === 'volumes') return { name: field === 'p' ? 'Free space (percent)' : field === 'f' ? 'Free space' : field, where: where ? 'drive ' + where : '', group };
+  if (group === 'facts' && field === 'count') return { name: (own(FACT_SETS, where) ?? where) + ' (number of entries)', where: '', group };
   if (group === 'tcp' && where === 'states') return { name: 'Connections in state ' + field, where: '', group };
   if (group === 'events' && /^level\d$/.test(field)) return { name: (own(EVENT_LEVELS, field.slice(5)) ?? 'Level ' + field.slice(5)) + ' events', where: '', group };
+  if (where === 'timeSync') return { name: fieldName(group, field) ?? field, where: '', group };
   if (group === 'diskCpu' && where === 'cpu') return { name: fieldName(group, field) ?? field, where: '', group };
   return { name: fieldName(group, field) ?? field, where, group };
 }
+/** Which of the labels at these places to print: left to right, one only when it is at least minGap from the last one printed. */
+export function spreadLabels(places: number[], minGap: number): boolean[] {
+  const show = places.map(() => false);
+  let last = -Infinity;
+  for (const i of places.map((_, k) => k).sort((a, b) => places[a] - places[b])) {
+    if (places[i] - last >= minGap) { show[i] = true; last = places[i]; }
+  }
+  return show;
+}
+
 export const seriesTitle = (key: string): string => {
   const n = seriesName(key);
   return n.where ? n.name + ': ' + n.where : n.name;

@@ -103,9 +103,9 @@ type metadataHost struct {
 	calls  int
 }
 
-func (h *metadataHost) PRMetadata(context.Context, string, int) (string, []PRLabel, error) {
+func (h *metadataHost) PRMetadata(context.Context, string, int) (string, string, []PRLabel, error) {
 	h.calls++
-	return h.body, h.labels, h.err
+	return "BL-2 edited", h.body, h.labels, h.err
 }
 
 func TestFreshPRMetadataAndFallback(t *testing.T) {
@@ -116,14 +116,14 @@ func TestFreshPRMetadataAndFallback(t *testing.T) {
 				h.err = errors.New("offline")
 			}
 			var log bytes.Buffer
-			body, labels := refreshPRMetadata(context.Background(), h, "o/r", 1, "queued body", []PRLabel{{Name: "old"}}, func(f string, a ...any) { fmt.Fprintf(&log, f, a...) })
-			wantBody, wantLabel := "edited while queued", "gate-change"
+			title, body, labels := refreshPRMetadata(context.Background(), h, "o/r", 1, "BL-1 queued", "queued body", []PRLabel{{Name: "old"}}, func(f string, a ...any) { fmt.Fprintf(&log, f, a...) })
+			wantTitle, wantBody, wantLabel := "BL-2 edited", "edited while queued", "gate-change"
 			if fail {
-				wantBody, wantLabel = "queued body", "old"
+				wantTitle, wantBody, wantLabel = "BL-1 queued", "queued body", "old"
 			}
-			g := prGitHubContext("o/r", PullRequest{Body: body, Labels: labels}, &Worktree{}, "wf", time.Now())
+			g := prGitHubContext("o/r", PullRequest{Title: title, Body: body, Labels: labels}, &Worktree{}, "wf", time.Now())
 			pr := g["event"].(map[string]any)["pull_request"].(map[string]any)
-			if pr["body"] != wantBody || pr["labels"].([]any)[0].(map[string]any)["name"] != wantLabel || h.calls != 1 {
+			if pr["title"] != wantTitle || pr["body"] != wantBody || pr["labels"].([]any)[0].(map[string]any)["name"] != wantLabel || h.calls != 1 {
 				t.Fatalf("%+v, calls %d", pr, h.calls)
 			}
 			if fail != strings.Contains(log.String(), "using queued copy") {

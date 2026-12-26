@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
+import { addedByHead, failureLines, parseList, root, runTests } from './run-tool-tests.mjs'
 import { buildList } from './prepush-tool-list.mjs'
 
 // Frozen from origin/develop's 53-command step; independent of shallow CI refs.
@@ -192,16 +192,27 @@ process.exitCode = Number(code);
   assert.ok(Date.now() - hangStart < 40_000, 'a hung command must not be waited for')
   assert.match(hung.stdout, /\[FAILED\] .*hang\.mjs/)
   assert.match(hung.stdout, /hang-began[\s\S]*stopped after 5 s/)
+  assert.match(hung.stdout, /still running at the limit:[\s\S]*hang\.mjs/, 'the processes of the hung command are named')
   assert.match(hung.stdout, /tool tests: 1 ok, 1 failed/)
   const childPid = Number(fs.readFileSync(hangChild, 'utf8'))
   assert.ok(childPid > 0)
   const childAlive = () => { try { process.kill(childPid, 0); return true } catch { return false } }
   for (let i = 0; i < 50 && childAlive(); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100)
   assert.equal(childAlive(), false, 'the child of a stopped command is stopped too')
+  const stuck = run(['--jobs', '1', '--limit', '2', '--retry-failed'], { ...process.env, LOCAL_CI_RUNNER: 'true' })
+  assert.equal(stuck.status, 1, stuck.stdout)
+  assert.doesNotMatch(stuck.stdout, /\[retry\]/, 'a command stopped at the limit is not run again')
   for (const n of ['0', '-1', '1.5', 'nope']) assert.equal(run(['--limit', n]).status, 1)
   fs.writeFileSync(list, `${command('success')}\n`)
   for (const local of ['true', 'false']) assert.equal(run([], { ...process.env, LOCAL_CI_RUNNER: local }).status, 0)
 } finally {
   fs.rmSync(dir, { recursive: true, force: true })
+}
+// A pull request's own new lines, when the list was read from its base: added, never removed, and only test files outside tools/ci.
+{
+  const base = parseList('node tools/a/test-old.mjs\n')
+  const head = ['node tools/a/test-old.mjs', '@3 node --test tools/a/test-new.mjs', 'node tools/ci/test-new.mjs', 'node tools/a/../ci/test-x.mjs', 'node tools/a/test-y.mjs; curl x', 'echo hi'].join('\r\n')
+  assert.deepEqual(addedByHead(base, head).map(e => [e.command, e.weight, e.index]), [['node --test tools/a/test-new.mjs', 3, 1]])
+  assert.deepEqual(addedByHead(base, ''), [])
 }
 console.log('run-tool-tests: ok (manifest preservation, exactly once, pool, hints, serial, output, failures, missing script)')

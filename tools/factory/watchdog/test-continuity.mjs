@@ -1,6 +1,7 @@
 // Controlled interruption tests for BL-1212 (durable jobs, work packets, dependency probes). Real processes, temp folders, stub
 // commands: no Docker is stopped, no release runs, nothing is registered. Each test names what it proves and why it would fail
 // without the feature.
+import { probeDependencies } from './lib/deps.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -245,6 +246,23 @@ test('dependency down then back: the step waits without using attempts, then run
   assert.deepEqual(r.actions.map((a) => a.result), ['started needs-docker.ci.1']);
 });
 
+test('storage pressure holds a step that names no dependency, and it runs when admitted again', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  addPacket(s.packetsDir, { schema: 1, id: 'no-room', cwd: s.work, steps: [machine(s, 'ci', writeLater(path.join(s.work, 'ci.txt'), 10))] });
+  const file = path.join(s.dir, 'maint', 'storage-state.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const capacity = async (admitHeavy, ageMinutes) => {
+    fs.writeFileSync(file, `\uFEFF${JSON.stringify({ schema: 1, ts: new Date(Date.now() - ageMinutes * 60_000).toISOString(), admitHeavy })}`);
+    return (await probeDependencies(['storage-capacity'], { stateDir: path.join(s.dir, 'state') })).results;
+  };
+  assert.equal((await capacity(false, 21))['storage-capacity'].ok, true, 'an old "no" does not hold work for ever');
+  const held = await pass(s, { deps: await capacity(false, 1) });
+  assert.match(held.rows[0].reason, /waiting for storage-capacity/u);
+  assert.equal(progress(s, 'no-room').steps.ci.attempts, 0);
+  const r = await pass(s, { deps: await capacity(true, 1) });
+  assert.deepEqual(r.actions.map((x) => x.result), ['started no-room.ci.1']);
+});
+
 test('watchdog: Docker and the agent down -> one start of Homestretch-AutoRedeploy per run, verified by the same probe, closed when back', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
   const empty = path.join(s.dir, 'empty');
@@ -279,6 +297,22 @@ test('watchdog: Docker and the agent down -> one start of Homestretch-AutoRedepl
   for (let i = 0; i < 12; i++) { now += 60 * 60_000; r = await runAt(); }
   assert.equal(calls.length, 4, 'three starts per episode, then it stops trying');
   assert.match(r.open.find((o) => o.id === 'dep:docker').suggestedAction, /quit it from the tray/u);
+});
+
+test('storage pressure holds packet steps in a whole watchdog pass with the installed dependency list, without a fault row', { timeout: 60_000 }, async (t) => {
+  const s = sandbox(t);
+  const empty = path.join(s.dir, 'empty');
+  fs.mkdirSync(empty);
+  addPacket(s.packetsDir, { schema: 1, id: 'no-room', cwd: s.work, steps: [machine(s, 'ci', writeLater(path.join(s.work, 'ci.txt'), 10))] });
+  const up = () => ({ ok: true, reason: 'up' });
+  fs.mkdirSync(path.join(s.dir, 'maint'));
+  fs.writeFileSync(path.join(s.dir, 'maint', 'storage-state.json'), JSON.stringify({ schema: 1, ts: new Date().toISOString(), admitHeavy: false }));
+  const r = await runWatchdog(buildPaths(['--state-dir', path.join(s.dir, 'state'), '--claude-home', empty, '--desktop-root', empty, '--temp-root', empty, '--deps', 'docker'], {}), {
+    lookupWindows: async () => ({ starts: new Map(), tasks: [] }), checkHub: async () => ({ status: 'ok', jobs: [], total: 0 }),
+    deps: { docker: up }, resourceUsage: () => ({ maxRSS: 1 }),
+  });
+  assert.match(JSON.stringify(r), /waiting for storage-capacity/u);
+  assert.doesNotMatch(JSON.stringify(r), /would start no-room|dep:storage-capacity/u);
 });
 
 // 5. Usage limit: the AI command says so; the step waits for the reset (no retry loop), then runs once more and succeeds.

@@ -20,16 +20,11 @@ func newTestWinSource(t testing.TB) *winSource {
 // The system-wide read must say the same thing about this process as the
 // per-process queries it replaces.
 func TestProcessTableMatchesPerProcessQueries(t *testing.T) {
+	// The two reads are not at the same instant, and this process's own memory moves between them (a collection, a new heap
+	// arena). Read again while they disagree; the assertions below judge the pair that was read, and real disagreement
+	// shows on every attempt.
 	w := newTestWinSource(t)
-	var fast []ProcSample
-	fast, err := w.table.appendTo(fast, time.Now().Add(-time.Hour)) // never reused
-	if err != nil {
-		t.Fatalf("system process read: %v", err)
-	}
-	slow, err := w.processesToolhelp(nil)
-	if err != nil {
-		t.Fatalf("toolhelp: %v", err)
-	}
+	me := uint32(os.Getpid())
 	find := func(rows []ProcSample, pid uint32) *ProcSample {
 		for i := range rows {
 			if rows[i].PID == pid {
@@ -38,8 +33,23 @@ func TestProcessTableMatchesPerProcessQueries(t *testing.T) {
 		}
 		return nil
 	}
-	me := uint32(os.Getpid())
-	a, b := find(fast, me), find(slow, me)
+	near := func(x, y uint64) bool { return max(x, y)-min(x, y) <= y/2 }
+	var fast, slow []ProcSample
+	var a, b *ProcSample
+	for attempt := 1; ; attempt++ {
+		var err error
+		if fast, err = w.table.appendTo(nil, time.Now().Add(-time.Hour)); err != nil { // never reused
+			t.Fatalf("system process read: %v", err)
+		}
+		if slow, err = w.processesToolhelp(nil); err != nil {
+			t.Fatalf("toolhelp: %v", err)
+		}
+		a, b = find(fast, me), find(slow, me)
+		if attempt == 5 || (a != nil && b != nil && near(a.WorkingSet, b.WorkingSet) && near(a.PrivateBytes, b.PrivateBytes)) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 	if a == nil || b == nil {
 		t.Fatalf("own pid %d missing: fast=%v slow=%v", me, a != nil, b != nil)
 	}

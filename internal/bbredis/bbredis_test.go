@@ -21,6 +21,7 @@ func TestAllowedIsAnAllowlist(t *testing.T) {
 		{"INFO"}, {"INFO", "server"}, {"info", "Memory", "stats", "commandstats"},
 		{"SLOWLOG", "GET"}, {"slowlog", "get", "32"}, {"SLOWLOG", "GET", "128"},
 		{"LATENCY", "LATEST"}, {"CLIENT", "LIST"},
+		{"CONFIG", "GET", "maxmemory"}, {"config", "get", "dir"}, {"CLUSTER", "INFO"}, {"INFO", "errorstats"}, {"INFO", "cluster"}, {"INFO", "sentinel"},
 	}
 	for _, a := range ok {
 		if err := Allowed(a); err != nil {
@@ -37,8 +38,9 @@ func TestAllowedIsAnAllowlist(t *testing.T) {
 		{"SLOWLOG"}, {"SLOWLOG", "RESET"}, {"SLOWLOG", "LEN"}, {"SLOWLOG", "GET", "0"}, {"SLOWLOG", "GET", "129"}, {"SLOWLOG", "GET", "-1"}, {"SLOWLOG", "GET", "x"}, {"SLOWLOG", "GET", "1", "2"},
 		{"LATENCY"}, {"LATENCY", "RESET"}, {"LATENCY", "HISTORY", "command"}, {"LATENCY", "LATEST", "x"},
 		{"CLIENT"}, {"CLIENT", "KILL", "ID", "3"}, {"CLIENT", "SETNAME", "x"}, {"CLIENT", "LIST", "TYPE", "pubsub"}, {"CLIENT", "PAUSE", "1000"},
-		{"CONFIG", "GET", "maxmemory"}, {"CONFIG", "GET", "dir"}, {"CONFIG"}, {"CONFIG", "SET", "maxmemory", "1"}, {"CONFIG", "GET"}, {"CONFIG", "GET", "*"}, {"CONFIG", "GET", "requirepass"},
+		{"CONFIG", "GET", "MAXMEMORY"}, {"CONFIG", "GET", "max*"}, {"CONFIG"}, {"CONFIG", "SET", "maxmemory", "1"}, {"CONFIG", "GET"}, {"CONFIG", "GET", "*"}, {"CONFIG", "GET", "requirepass"},
 		{"CONFIG", "GET", "masterauth"}, {"CONFIG", "GET", "maxmemory", "dir"}, {"CONFIG", "REWRITE"}, {"CONFIG", "RESETSTAT"},
+		{"CLUSTER"}, {"CLUSTER", "NODES"}, {"CLUSTER", "RESET"}, {"CLUSTER", "MEET", "h", "1"}, {"CLUSTER", "INFO", "x"}, {"SENTINEL", "MASTERS"},
 		{"PING\r\nFLUSHALL"}, {"INFO", "server\x00"},
 	}
 	for _, a := range bad {

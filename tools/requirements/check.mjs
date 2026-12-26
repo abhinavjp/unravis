@@ -2,7 +2,7 @@
 // Release-scope reconciliation: completeness BEFORE correctness.
 // A release may not be cut while anything committed to it is absent from the code or from the built artifact.
 // It does not look at tests or at the screens that exist; it starts from what SHOULD exist.
-//   node tools/requirements/check.mjs --rc 91 [--exe path/to/unravis.exe] [--scope docs/requirements/rc-scope.json] [--ref HEAD] [--files-from-ref <sha>] [--json]
+//   node tools/requirements/check.mjs --rc 91 [--exe path/to/unravis.exe] [--blackbox-exe path/to/unravis-blackbox.exe] [--scope docs/requirements/rc-scope.json] [--ref HEAD] [--files-from-ref <sha>] [--json]
 // --files-from-ref reads the backlog and the scope file from that commit instead of the working tree.
 // Rules:
 //   S1 every backlog item whose tag says rc.N is in the scope file for rc.N, or has a cited deferral (owner message id).
@@ -13,7 +13,7 @@
 //   S7 a backlog item ticked done for rc.N must be in the scope with markers, and a scope item's `absent` strings (a wrong default, a removed option) must NOT be in the artifact.
 //   S8 regression ratchet: every marker in docs/requirements/shipped-markers.json (features already delivered and seen in a real build) must still be in the artifact; a delivered feature cannot silently disappear.
 //   S5 prototype coverage may not fall below docs/requirements/screens.json baselines; mustHave strings must be present.
-import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, writeFileSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -22,7 +22,7 @@ import { coverage, loadHaystack } from './proto-coverage.mjs';
 
 export const normalizeMarker = m => String(m).toLowerCase().replace(/\s+/g, ' ');
 
-export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
+export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', ref = 'HEAD', screensPath = 'docs/requirements/screens.json', backlogPath = 'docs/BACKLOG.md', commits, blackboxExe, appSourceDirs = ['web/src', 'cmd/audit-explorer', 'internal/server'], requireArtifact = false, only = null, shippedPath = 'docs/requirements/shipped-markers.json' }) {
   const problems = [];
   const on = r => !only || only.includes(r);
   const scopeAll = existsSync(scopePath) ? JSON.parse(readFileSync(scopePath, 'utf8')) : {};
@@ -46,6 +46,24 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
   for (const i of scope.items) if (on('S4') && !cmsg(i.approvedRef)) problems.push({ rule: 'S4', id: i.id, msg: `scope item ${i.id} cites no owner message id as its approval (approvedRef)` });
   // S2 / S3
   const hay = exe && existsSync(exe) ? loadHaystack(exe) : null;
+  // A scope or shipped item with "artifact": "blackbox" is text of the recorder's own program, which the app never contains: its markers
+  // are read in unravis-blackbox.exe instead (rc.106). The default is the app alone, so the recorder never vouches for a missing app string.
+  const bbHay = blackboxExe && existsSync(blackboxExe) ? loadHaystack(blackboxExe) : null;
+  const hayOf = i => i.artifact === undefined ? hay : i.artifact === 'blackbox' ? bbHay : null;
+  // Text the app's own source also holds could be an app feature wearing the recorder flag, whether or not the app still carries it.
+  let appSrc = null;
+  const appText = () => appSrc ??= appSourceDirs.filter(existsSync).flatMap(d => readdirSync(d, { recursive: true }).filter(f => /\.(go|ts|svelte)$/.test(f) && !/(_test\.go|\.test\.ts)$/.test(f)).map(f => normalizeMarker(readFileSync(`${d}/${f}`, 'utf8')))).join('\n');
+  const badArtifact = i => {
+    if (i.artifact === undefined) return false;
+    if (i.artifact !== 'blackbox') problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: unknown artifact "${i.artifact}" (only "blackbox", or none for the app)` });
+    else if (requireArtifact && !bbHay) problems.push({ rule: 'S3', id: i.id, msg: `${i.id} is checked in the recorder program, which ${blackboxExe ? `"${blackboxExe}" does not exist or has no readable text` : 'was not given (--blackbox-exe)'}` });
+    else {
+      const shared = (i.markers ?? []).filter(m => appText().includes(normalizeMarker(m)));
+      for (const m of shared) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: "${m}" is also in the app's source, so it cannot be checked as recorder text` });
+      return shared.length > 0;
+    }
+    return true;
+  };
   // With --require-artifact a missing or unreadable exe is a problem in itself: otherwise S5, S7 (absent strings) and S8 would pass
   // without looking at anything, and S3 too whenever the scope has no markers.
   // Only when a check that reads the artifact is selected: `--only S1` asks nothing of it.
@@ -55,18 +73,20 @@ export function check({ rc, exe, scopePath = 'docs/requirements/rc-scope.json', 
       const c = (bc.get(i.id) ?? []).filter(x => x.code > 0 && x.inSubject);
       if (!c.length) problems.push({ rule: 'S2', id: i.id, msg: `${i.id} (${i.title ?? ''}) has no implementing commit: nothing in code changed under a commit that names it` });
     }
-    if (hay && on('S7')) for (const m of i.absent ?? []) if (hay.includes(normalizeMarker(m))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
+    const h = hayOf(i);
+    if (['S3', 'S7'].some(on) && badArtifact(i)) continue;
+    if (on('S7')) for (const m of i.absent ?? []) if ([hay, bbHay].some(x => x?.includes(normalizeMarker(m)))) problems.push({ rule: 'S7', id: i.id, msg: `${i.id}: "${m}" must NOT be in the built artifact (a wrong default or a removed choice is still there)` });
     if (!on('S3')) continue;
     for (const m of i.markers ?? []) {
-      if (!hay) { if (requireArtifact) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: marker "${m}" cannot be checked, no --exe given` }); continue; }
+      if (!h) { if (requireArtifact) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: marker "${m}" cannot be checked, no --exe given` }); continue; }
       const n = normalizeMarker(m);
-      if (!hay.includes(n)) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: "${m}" is not in the built artifact` });
+      if (!h.includes(n)) problems.push({ rule: 'S3', id: i.id, msg: `${i.id}: "${m}" is not in the built artifact` });
     }
     if (!(i.markers ?? []).length && i.kind !== 'doc') problems.push({ rule: 'S3', id: i.id, msg: `${i.id} has no markers: say which UI string, CLI verb or route proves it shipped` });
   }
   // S8
-  if (on('S8') && hay && existsSync(shippedPath)) for (const i of JSON.parse(readFileSync(shippedPath, 'utf8')).items ?? []) for (const m of i.markers ?? [])
-    if (!hay.includes(normalizeMarker(m))) problems.push({ rule: 'S8', id: i.id, msg: `${i.id}: "${m}" shipped before and is no longer in the built artifact (a regression of delivered work)` });
+  if (on('S8') && hay && existsSync(shippedPath)) for (const i of JSON.parse(readFileSync(shippedPath, 'utf8')).items ?? []) for (const m of (badArtifact(i) ? [] : i.markers ?? []))
+    if (hayOf(i) && !hayOf(i).includes(normalizeMarker(m))) problems.push({ rule: 'S8', id: i.id, msg: `${i.id}: "${m}" shipped before and is no longer in the built artifact (a regression of delivered work)` });
   // S5
   if (on('S5') && hay && existsSync(screensPath)) for (const s of JSON.parse(readFileSync(screensPath, 'utf8')).screens ?? []) {
     if (!existsSync(s.prototype)) { problems.push({ rule: 'S5', id: s.slug, msg: `${s.slug}: prototype file ${s.prototype} is missing` }); continue; }
@@ -94,7 +114,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       scopePath = copy(scopePath, 'rc-scope.json'); backlogPath = copy(backlogPath, 'BACKLOG.md');
     } catch (e) { console.error(`check.mjs could not judge: ${e.message}`); process.exit(2); }
   }
-  const p = check({ rc, exe: g('--exe'), scopePath, ref: g('--ref', 'HEAD'), backlogPath, shippedPath: g('--shipped', 'docs/requirements/shipped-markers.json'), screensPath: g('--screens', 'docs/requirements/screens.json'), requireArtifact: a.includes('--require-artifact'), only });
+  const p = check({ rc, exe: g('--exe'), blackboxExe: g('--blackbox-exe'), scopePath, ref: g('--ref', 'HEAD'), backlogPath, shippedPath: g('--shipped', 'docs/requirements/shipped-markers.json'), screensPath: g('--screens', 'docs/requirements/screens.json'), requireArtifact: a.includes('--require-artifact'), only });
   if (a.includes('--json')) console.log(JSON.stringify(p, null, 1)); else for (const x of p) console.error(`${x.rule} ${x.msg}`);
   console.log(p.length ? `rc.${rc} scope check FAILED: ${p.length} problem(s)` : `rc.${rc} scope check passed`);
   process.exit(p.length ? 1 : 0);

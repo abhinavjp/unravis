@@ -673,6 +673,13 @@ try {
     $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe
     Assert-That 'scope marker: exe missing marker is not ok and lists problem + guidance' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker' -and $v.Message -match 'Fix rc-scope\.json markers') $v.Message
 
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","artifact":"blackbox","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $badExe $goodExe
+    Assert-That 'scope marker: a recorder item is read in the recorder exe' ($v.Ok -eq $true) $v.Message
+    $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'go' $goodExe $badExe
+    Assert-That 'scope marker: a recorder item missing from the recorder exe is not ok' ($v.Ok -eq $false -and $v.Message -match 'Alpha Beta Marker') $v.Message
+    Set-Content -LiteralPath (Join-Path $smRoot 'docs/requirements/rc-scope.json') -Encoding utf8 -Value '{"rc.99":{"items":[{"id":"BL-9999","kind":"ui","markers":["Alpha Beta Marker"]}],"deferrals":[]}}'
+
     function Test-ScopeMarkerFakeGoFail { Write-Output 'compile failed'; $global:LASTEXITCODE = 1 }
     $v = Get-ScopeMarkerVerdict $smRoot '0.1.0-rc.99' 'node' 'Test-ScopeMarkerFakeGoFail'
     Assert-That 'scope marker: go build failure is not ok and says why' ($v.Ok -eq $false -and $v.Message -match 'could not build' -and $v.Message -match 'compile failed') $v.Message
@@ -816,7 +823,7 @@ try {
     & git -C $pfRoot tag v0.1.0-rc.1
 
     $okMap = @{}
-    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Markers in the programs', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
         $name = $g
         $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
     }
@@ -825,7 +832,7 @@ try {
     $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
     Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
     $parsed = $jsonOut | ConvertFrom-Json
-    Assert-That 'preflight: json reports 17 gates' (@($parsed.checks).Count -eq 17 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+    Assert-That 'preflight: json reports 18 gates' (@($parsed.checks).Count -eq 18 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
 
     # 2. Two checks fail -> both appear in ONE table, exit 1
     $twoFail = $okMap.Clone()
@@ -856,6 +863,34 @@ try {
             Assert-That 'preflight: Release.ps1 passes LockId' ($txt -match 'pfArgs\.LockId\s*=\s*\$LockId')
         }
     }
+
+    # 5b. Markers in the programs (BL-1384): only a complete answer about this exact commit passes; every other answer is a FAIL that says which kind it is
+    . $pfScript
+    $mbRoot = Join-Path $pfRoot 'markers-built'
+    New-Item -ItemType Directory -Force -Path (Join-Path $mbRoot 'tools/requirements') | Out-Null
+    $mbScript = Join-Path $mbRoot 'tools/requirements/markers-built.mjs'
+    $mbSha = 'a' * 40
+    $mbAsk = { param([string]$Body) Set-Content -LiteralPath $mbScript -Value $Body -Encoding utf8; Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0-rc.106' 5 20 }
+    $mb = & $mbAsk "console.log(JSON.stringify({ sha: '$mbSha', checked: 3, missing: [], later: [{ id: 'BL-2' }] }))"
+    Assert-That 'markers built: a full answer passes and names what waits' ($mb.Status -eq 'OK' -and $mb.Detail -match '3 promised' -and $mb.Detail -match '1 screen text') $mb.Detail
+    $mb = & $mbAsk "console.log(JSON.stringify({ sha: '$mbSha', checked: 1, missing: [{ id: 'BL-1350', marker: 'No SQL Server', program: 'app' }], later: [] })); process.exitCode = 1"
+    Assert-That 'markers built: a missing text names the item and the program' ($mb.Status -eq 'FAIL' -and $mb.Detail -match 'BL-1350: No SQL Server \(not in the app program\)') $mb.Detail
+    foreach ($bad in @(
+            @{ n = 'another commit'; b = "console.log(JSON.stringify({ sha: 'b', checked: 1, missing: [], later: [] }))" },
+            @{ n = 'no answer at all'; b = '' },
+            @{ n = 'an answer without its lists'; b = "console.log(JSON.stringify({ sha: '$mbSha' }))" },
+            @{ n = 'a failed build'; b = "console.error('could not run: go build failed'); process.exitCode = 2" },
+            @{ n = 'missing text with exit 0'; b = "console.log(JSON.stringify({ sha: '$mbSha', checked: 1, missing: [{ id: 'BL-1' }], later: [] }))" })) {
+        $mb = & $mbAsk $bad.b
+        Assert-That "markers built: $($bad.n) is could not run, never a pass" ($mb.Status -eq 'FAIL' -and $mb.Detail -match 'could not run') $mb.Detail
+    }
+    Set-Content -LiteralPath $mbScript -Value 'setInterval(() => {}, 1000)' -Encoding utf8
+    $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0-rc.106' 1 1
+    Assert-That 'markers built: a timeout is a FAIL that says so' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 3 s on a busy machine; rerun') $mb.Detail
+    $mb = & $mbAsk "console.error('could not run: go build did not finish in 900 s'); process.exit(2);"
+    Assert-That 'markers built: a build that ran out of time uses the wording of a timeout, so the commit gets its second try' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 900 s on a busy machine; rerun') $mb.Detail
+    $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0' 1 1
+    Assert-That 'markers built: a stable version is skipped' ($mb.Status -eq 'INFO') $mb.Detail
 
     # 6. Waiting What's new fragments only count .json files (not .gitkeep or README.md)
     . $pfScript

@@ -698,7 +698,11 @@ func (r *Recorder) housekeep(now time.Time) {
 	switch {
 	case res.DiskLow && !r.paused:
 		r.paused = true
-		r.event(EventPausedDiskLow, fmt.Sprintf("free space %.1f%% is below %d%% and nothing older can be removed", res.FreePercent, r.o.Config.MinFreePercent))
+		why := "nothing older can be removed"
+		if res.Kept {
+			why = KeptHistoryWhy
+		}
+		r.event(EventPausedDiskLow, fmt.Sprintf("free space %.1f%% is below %d%% and %s", res.FreePercent, r.o.Config.MinFreePercent, why))
 	case !res.DiskLow && r.paused:
 		r.paused = false
 		r.resumedFlag = true
