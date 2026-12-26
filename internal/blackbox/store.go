@@ -92,6 +92,11 @@ type Store struct {
 	suppressedManifestRebuilt int
 	needManifestWrite         bool
 	unsynced                  int
+
+	// sum is what the store remembers of the per-minute summaries (summary_build.go). It has its own lock.
+	sum summaryBook
+	// removeSummaryFile replaces os.Remove for a summary housekeeping drops. Only tests set it.
+	removeSummaryFile func(string) error
 }
 
 // Sample fsync batching, used only at an interval under syncPerSampleFrom.
@@ -989,6 +994,7 @@ func (s *Store) remove(name string, write bool) error {
 	if err := rm(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
+	s.removeSummary(name) // the per-minute summary goes with its recording (BL-1009)
 	kept := s.m.Files[:0]
 	for _, f := range s.m.Files {
 		if f.Name != name {

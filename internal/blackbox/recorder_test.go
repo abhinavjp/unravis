@@ -80,6 +80,8 @@ func buildRig(t *testing.T, mut func(*Config), withDiag bool) *rig {
 		o.Diag = g.diag
 	}
 	g.r = NewRecorder(o)
+	// The per-minute summaries are on by default (BL-1009): a pass in flight ends before the temp folder is removed.
+	t.Cleanup(func() { g.r.sumStop.Store(true); g.r.sumWG.Wait() })
 	return g
 }
 

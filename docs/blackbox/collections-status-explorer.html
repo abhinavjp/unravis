@@ -1614,7 +1614,7 @@ dd{margin:0}
 <dt>Evidence</dt><dd>internal/blackbox/capture/etw_windows.go; docs/blackbox/BL-823-824-footprint.md; BL-824</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder would store minimum, average and maximum per minute beside the hourly files. long chart windows would read these. pending needs real timings from bg-srv-uk-01 first, then fixed sizes (bl-1009). planned: bl-1009 bl-1009">
+<tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder stores the lowest, average and highest of every figure per minute beside the hourly files, and the busiest programs of each hour. long windows read these when asked with resolution auto. pending backend built 26 dec 2026 with the owner's answers of 23 dec: on by default (off with `summaries.minute` false), summaries removed before recordings when the folder is full, `resolution` raw, auto or 1 to 60 minutes on the series door, a busiest-processes list per hour. sizes from container numbers (`bl-1009-footprint.md`, 4 to 10% of raw at 5 s and 12 to 25% at 15 s, none kept over a quarter or at 30 s and slower; the space decision d-1b is open). not run on a real server; the charts do not read them yet (bl-1009). planned: bl-1009 bl-1009">
 <td class="num">94</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r93"><span class="chev" aria-hidden="true">▸</span> Per-minute summaries</button></td>
 <td>Recorder</td>
@@ -1624,8 +1624,8 @@ dd{margin:0}
 <tr class="detail" id="r93" data-for-status="PENDING" data-for-source="Recorder" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would store minimum, average and maximum per minute beside the hourly files. Long chart windows would read these.</dd>
-<dt>Why pending</dt><dd>Needs real timings from BG-SRV-UK-01 first, then fixed sizes (BL-1009).</dd>
+<dt>What it is</dt><dd>Stores the lowest, average and highest of every figure per minute beside the hourly files, and the busiest programs of each hour. Long windows read these when asked with resolution auto.</dd>
+<dt>Why pending</dt><dd>Backend built 26 Dec 2026 with the owner's answers of 23 Dec: on by default (off with <code>summaries.minute</code> false), summaries removed before recordings when the folder is full, <code>resolution</code> raw, auto or 1 to 60 minutes on the series door, a busiest-processes list per hour. Sizes from container numbers (<code>BL-1009-footprint.md</code>, 4 to 10% of raw at 5 s and 12 to 25% at 15 s, none kept over a quarter or at 30 s and slower; the space decision D-1b is open). Not run on a real server; the charts do not read them yet (BL-1009).</dd>
 <dt>Release</dt><dd>planned: BL-1009</dd>
 <dt>Evidence</dt><dd>BL-1009</dd>
 </dl></td>
