@@ -234,7 +234,7 @@ test('the written report ends an abandoned reservation once, and a dry run ends 
   const soon = Date.now() + 6 * 24 * HOUR;
   await buildReport({ root, env, now: soon, run });
   assert.equal(readClaims(root).length, 1);
-  const down = await writeReport({ root, env, now: soon, run: async (c, a, ...r) => { if (a.includes('headRefName')) throw new Error('gh is down'); return run(c, a, ...r); } });
+  const down = await writeReport({ root, env, now: soon, run: async (c, a, ...r) => { if (a.includes('headRefName,title')) throw new Error('gh is down'); return run(c, a, ...r); } });
   assert.match(fs.readFileSync(down.file, 'utf8'), /could not be checked: gh is down/u);
   assert.equal(readClaims(root).length, 1);
   const done = await writeReport({ root, env, now: soon + HOUR, run });

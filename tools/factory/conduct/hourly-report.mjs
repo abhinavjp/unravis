@@ -402,8 +402,8 @@ export function reportNotice(record, previous) {
 async function endAbandoned({ root, now, run = runRead }) {
   try {
     if (!claimsDir(root)) return null;
-    const pulls = JSON.parse(await run('gh', ['pr', 'list', '--repo', 'abhinavjp/unravis', '--state', 'open', '--limit', '1000', '--json', 'headRefName'], root));
-    return releaseAbandoned(root, { openBranches: new Set(pulls.map((pr) => pr.headRefName)), now });
+    const pulls = JSON.parse(await run('gh', ['pr', 'list', '--repo', 'abhinavjp/unravis', '--state', 'open', '--limit', '1000', '--json', 'headRefName,title'], root));
+    return releaseAbandoned(root, { openBranches: new Set(pulls.map((pr) => pr.headRefName)), openTitles: pulls.map((pr) => `${pr.headRefName} ${pr.title}`), now });
   } catch (error) { return { released: [], kept: [], failed: clean(error.message) }; }
 }
 

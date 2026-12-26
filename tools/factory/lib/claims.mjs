@@ -14,6 +14,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { parseBacklog } from '../../completeness/lib/backlog.mjs';
 import { FactoryError, nonempty, requireAllowed, requireValid } from './cli-util.mjs';
+import { names } from './elsewhere.mjs';
 import { BACKLOG_ID } from './state.mjs';
 
 const NOT_A_CLAIMANT = new Set(['', 'master', 'main', 'develop']);
@@ -376,13 +377,26 @@ function workLeft(root, { branch, folders, at }, remote, ask) {
   return '';
 }
 
+// Days since anything last happened on an item that was built and merged after it was reserved, or null when it still holds: not built,
+// or its branch has a commit naming it that develop lacks. A commit that only touches docs/ (a backlog row) builds nothing.
+function daysSinceMerged({ id, branch, at, renewedAt }, { built, commits, now }) {
+  const named = (list) => list.filter((c) => names(c.subject, id));
+  const merged = named(built).filter((c) => c.at > Date.parse(at));
+  if (branch === DETACHED || !merged.length) return null;
+  const left = commits(branch);
+  if (!left || named(left).length) return null;
+  return (now - Math.max(Date.parse(renewedAt) || 0, ...merged.map((c) => c.at))) / 86_400_000;
+}
+
 /**
  * Ends the claims nobody works on any more, so the item can be taken again: five days without a commit or a renewal, no open pull request,
  * and nothing on the branch or in its folders that develop lacks. `openBranches`: the head branches of all open pull requests, or null when
  * they could not be read; then nothing is ended. Returns { released, kept }, kept with why. What was ended stays in `ended`.
+ * Also ends a claim whose item was built and merged and then not touched for three days, however busy its branch is with other work.
+ * An open pull request that names the item (`openTitles`) keeps it.
  * Throws, with nothing ended, when git cannot say how old the branches are.
  */
-export function releaseAbandoned(root, { openBranches, now = Date.now(), limitMs = ABANDON_LIMIT }) {
+export function releaseAbandoned(root, { openBranches, openTitles = [], now = Date.now(), limitMs = ABANDON_LIMIT }) {
   const end = Date.now() + limitMs;
   const dir = claimsDir(root);
   const released = [];
@@ -395,7 +409,39 @@ export function releaseAbandoned(root, { openBranches, now = Date.now(), limitMs
     const heads = ask(root, ['ls-remote', '--heads', 'origin']);
     return heads.status === 0 ? new Map(heads.stdout.split(/\r?\n/u).filter(Boolean).map((l) => { const [sha, ref] = l.split('\t'); return [ref.slice('refs/heads/'.length), sha]; })) : null;
   };
+  const log = (...args) => {
+    const r = ask(root, ['log', '--no-merges', '--format=%ct %s', ...args]);
+    return r.status !== 0 ? null : r.stdout.split(/\r?\n/u).filter(Boolean).map((l) => ({ at: Number(l.slice(0, l.indexOf(' '))) * 1000, subject: l.slice(l.indexOf(' ') + 1) }));
+  };
+  let seen; // asked once. What git cannot say counts as work that is left
+  const history = () => (seen ??= (() => {
+    const open = new Map();
+    const commits = (branch) => {
+      if (!open.has(branch)) {
+        const refs = [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].filter((ref) => ask(root, ['rev-parse', '--verify', '--quiet', ref]).status === 0);
+        open.set(branch, refs.length ? log(...refs, '--not', 'origin/develop') : []);
+      }
+      return open.get(branch);
+    };
+    return { now, built: log('--since=60 days ago', 'origin/develop', '--', '.', ':(exclude)docs') ?? [], commits };
+  })());
+  const finish = (claim, text, reason) => {
+    try {
+      locked(dir, () => {
+        if (readText(dir, claim.id) !== text) return; // renewed or released meanwhile
+        archive(dir, claim.id, text, reason);
+        retry(() => fs.rmSync(fileOf(dir, claim.id)));
+        released.push({ id: claim.id, branch: claim.branch });
+      });
+    } catch (error) { kept.push({ id: claim.id, branch: claim.branch, why: `it could not be ended: ${error.message}` }); }
+  };
   for (const { text, claim } of judge(root, dir, { now, strict: true })) {
+    if (claim.unreadable || claim.state === 'done') continue;
+    const mergedDays = Date.now() < end && !openTitles.some((title) => names(title, claim.id)) ? daysSinceMerged(claim, history()) : null;
+    if (mergedDays !== null && mergedDays > STALE_DAYS) {
+      finish(claim, text, `merged: nothing on ${claim.id} for ${Math.floor(mergedDays)} days (released by the factory)`);
+      continue;
+    }
     if (claim.state !== 'stale' || claim.quietDays < ABANDONED_DAYS) continue;
     const key = JSON.stringify([claim.branch, claim.folders]);
     let why = reasons.get(key) ?? (openBranches.has(claim.branch) ? 'its pull request is still open' : '');
@@ -407,14 +453,7 @@ export function releaseAbandoned(root, { openBranches, now = Date.now(), limitMs
     }
     if (Date.now() >= end) why ||= 'there was no time left to check it';
     if (!why) {
-      try {
-        locked(dir, () => {
-          if (readText(dir, claim.id) !== text) return; // renewed or released meanwhile
-          archive(dir, claim.id, text, `abandoned: ${claim.quietDays} days without a commit and nothing on ${claim.branch} that develop lacks (released by the factory)`);
-          retry(() => fs.rmSync(fileOf(dir, claim.id)));
-          released.push({ id: claim.id, branch: claim.branch });
-        });
-      } catch (error) { kept.push({ id: claim.id, branch: claim.branch, why: `it could not be ended: ${error.message}` }); }
+      finish(claim, text, `abandoned: ${claim.quietDays} days without a commit and nothing on ${claim.branch} that develop lacks (released by the factory)`);
       continue;
     }
     reasons.set(key, why);

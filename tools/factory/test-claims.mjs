@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -755,4 +755,29 @@ test('BL-1316: a reservation that cannot be ended does not hide the ones that we
   assert.deepEqual(r.released.map((x) => x.id), ['BL-1']);
   assert.match(r.kept[0].why, /could not be ended: disk full/u);
   assert.deepEqual(readClaims(main).map((c) => c.id), ['BL-2']);
+});
+
+// One thread keeps one branch for all its work, so the branch is never quiet and its finished items stayed reserved for good.
+test('an item that was built and merged is given back although its branch goes on with other work', (t) => {
+  const { main, a } = withOrigin(t);
+  claim(a, ['BL-1', 'BL-2', 'BL-3', 'BL-4'], { branch: 'feat/a' });
+  const at = (days, dir, file, subject) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), subject);
+    git(dir, 'add', '.');
+    const when = new Date(later(days)).toISOString();
+    execFileSync('git', ['commit', '-m', subject], { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
+  };
+  at(0.1, a, 'one.txt', 'Built it (BL-1)');
+  at(0.1, a, 'docs/two.md', 'Backlog: a row for BL-2');
+  at(0.1, a, 'three.txt', 'First half (BL-3)');
+  merge(main, 'feat/a', 1);
+  at(6, a, 'three.txt', 'Second half (BL-3)');
+  const end = (days) => releaseAbandoned(main, { openBranches: new Set(['feat/a']), now: later(days) }).released.map((r) => r.id);
+  assert.deepEqual(end(2.9), [], 'too early');
+  assert.deepEqual(releaseAbandoned(main, { openBranches: new Set(['feat/a']), openTitles: ['feat/a More of BL-1'], now: later(6.5) }).released, [], 'an open pull request names it');
+  assert.deepEqual(end(6.5), ['BL-1'], 'BL-2 only has a row, BL-3 has work develop lacks, BL-4 was never built');
+  assert.deepEqual(readClaims(main).map((c) => c.id), ['BL-2', 'BL-3', 'BL-4']);
+  const ended = path.join(claimsDir(main), 'ended');
+  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /merged: nothing on BL-1 for 6 days/u);
 });
