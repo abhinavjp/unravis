@@ -19,6 +19,7 @@ var (
 	procPdhRemoveCounter  = pdh.NewProc("PdhRemoveCounter")
 	procPdhAddCounter     = pdh.NewProc("PdhAddCounterW")
 	procPdhGetCounterInfo = pdh.NewProc("PdhGetCounterInfoW")
+	procPdhGetRawCounter  = pdh.NewProc("PdhGetRawCounterValue")
 )
 
 const pdhMoreData = 0x800007D2 // PDH_MORE_DATA: size call, buffer needed
@@ -610,6 +611,35 @@ func (p *PDHSource) Collect() ([]CounterReading, error) {
 		out = append(out, readingFrom(c.path, v, r))
 	}
 	return out, nil
+}
+
+// pdhRawCounter mirrors PDH_RAW_COUNTER. The explicit pad gives the 8-byte alignment of FirstValue on 386 too.
+type pdhRawCounter struct {
+	cStatus     uint32
+	timeStamp   windows.Filetime
+	_           uint32
+	firstValue  int64
+	secondValue int64
+	multiCount  uint32
+	_           uint32
+}
+
+// RawCounters gives the unformatted value and type of every counter as of the last Collect. Only vm-probe asks for it. A
+// counter whose raw value is not usable is left out.
+func (p *PDHSource) RawCounters() map[string]VMProbeRaw {
+	out := make(map[string]VMProbeRaw, len(p.counters))
+	if p.closed {
+		return out
+	}
+	for _, c := range p.counters {
+		var kind uint32
+		var raw pdhRawCounter
+		r, _, _ := procPdhGetRawCounter.Call(c.handle, uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&raw))) //nolint:gosec // G103: a syscall argument, alive for the call
+		if r == 0 && CounterStatusOK(raw.cStatus) {
+			out[c.path] = VMProbeRaw{Type: fmt.Sprintf("0x%08X", kind), First: raw.firstValue, Second: raw.secondValue}
+		}
+	}
+	return out
 }
 
 // readingFrom maps one formatted result; OK only when both the API call and

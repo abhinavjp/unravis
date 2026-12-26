@@ -415,3 +415,26 @@ func TestVMProbeKeepsTheFirstOpenedFormWhenNothingReads(t *testing.T) {
 		t.Errorf("closed %d sources, want 2 (the unused one at once, the kept one at the end)", r.closed)
 	}
 }
+
+// rawProbeSource gives the unformatted counter next to the formatted one, as the PDH source does on Windows.
+type rawProbeSource struct {
+	CounterSource
+	raw map[string]VMProbeRaw
+}
+
+func (s rawProbeSource) RawCounters() map[string]VMProbeRaw { return s.raw }
+
+// TestBL803ProbeShowsTheRawCounterAndItsType: the unit of CPU stolen time can be settled only from the raw number and type.
+func TestBL803ProbeShowsTheRawCounterAndItsType(t *testing.T) {
+	const path = `\VM Processor\CPU stolen time`
+	res := RunVMProbe(func(p string) (CounterSource, error) {
+		if p != path {
+			return nil, &pdhStatusErr{call: "x", path: p, code: 0xC0000BB8}
+		}
+		return rawProbeSource{&memPressureFakeSource{readings: []CounterReading{memReading(path, 5e-06)}},
+			map[string]VMProbeRaw{path: {Type: "0x20510500", First: 64730408, Second: 7}}}, nil
+	}, 1, func(time.Duration) {})
+	if text := FormatVMProbeText(res); !strings.Contains(text, "5e-06 [0x0] raw 64730408/7 type 0x20510500") {
+		t.Fatalf("no raw value in\n%s", text)
+	}
+}
