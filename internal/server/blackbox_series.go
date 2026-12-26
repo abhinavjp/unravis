@@ -19,6 +19,7 @@ import (
 	"api-audit-explorer/internal/blackbox/figures"
 	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/clioffline"
 )
 
 // The charts view reads what a Blackbox recorded and answers it as downsampled
@@ -86,7 +87,8 @@ type bbSeriesBody struct {
 	Rows bool `json:"rows,omitempty"`
 	// SQLGroups asks for the lines of the SQL extras (memory, pressure, pools, availability queues, performance counters) by their
 	// sub-selector: sqlDmv.memory, sqlDmv.pressure and so on (blackbox.SQLExtraSelectors). The screen never sets it, so its answer is the
-	// same as before; the command line, the AI tools and Code mode do (GAP-10).
+	// same as before; the command line, the AI tools and Code mode do (GAP-10). With Rank it may also name sqlDmv, sqlDmv.health and
+	// sqlDmv.qhash, whose lines are always drawn: the figures of the SQL groups named here join the ranked lists (BL-1012).
 	SQLGroups []string `json:"sqlGroups,omitempty"`
 	// SQLChecks asks for the five SQL Server cards in sql.checks (blackbox.SQLCheckCards): the latest reading of each check and what it
 	// means, or why there is none. It adds no line to the answer.
@@ -873,7 +875,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
-	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
+	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups, body.Rank) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
@@ -1057,14 +1059,15 @@ func bbKeepViewLines(ans *bbSeriesAnswer) {
 	ans.Lines, ans.Processes, ans.ProcessStarts = lines, []bbSeriesProc{}, nil
 }
 
-// bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once.
-func bbValidSQLGroups(groups []string) bool {
-	if len(groups) > len(blackbox.SQLExtraSelectors()) {
+// bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once. A call with rank may also name
+// the groups whose lines are always drawn (sqlDmv, sqlDmv.health, sqlDmv.qhash).
+func bbValidSQLGroups(groups []string, rank bool) bool {
+	if len(groups) > len(clioffline.SQLGroupNames()) {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, g := range groups {
-		if !blackbox.IsSQLExtraSelector(g) || seen[g] {
+		if !blackbox.IsSQLExtraSelector(g) && !(rank && clioffline.IsSQLGroup(g)) || seen[g] {
 			return false
 		}
 		seen[g] = true

@@ -134,6 +134,33 @@ func TestBL1012SeriesAllGroups(t *testing.T) {
 	}
 }
 
+// TestBL1012SeriesSQLAsked: the SQL groups a call with rank names join the lists, no line of the answer changes for it, and no statement
+// text or fingerprint is in the ranked part. Without rank the three always-drawn groups stay refused, as before.
+func TestBL1012SeriesSQLAsked(t *testing.T) {
+	e := newSynthEnv(t, synth.Options{})
+	from, to := e.rec.Blocking.From.Add(-10*time.Minute), e.rec.Blocking.To.Add(10*time.Minute)
+	raw, r := e.rankedOf(t, from, to, `,"rank":true,"sqlGroups":["sqlDmv","sqlDmv.qhash","sqlDmv.health","sqlDmv.blocking","sqlDmv.queryStore"]`)
+	if it := r.ChangedFirst.Items[0]; it.Group != "sqlDmv" || it.At != e.rec.Blocking.From.Format(time.RFC3339) || it.RecordID != e.id+":line:"+it.Key {
+		t.Errorf("changed first: %+v", it)
+	}
+	for _, private := range []string{synth.StatementSentinel, "WHERE k", synth.HeadQuery, synth.PlanQuery, synth.PlanBefore, ".s55", ".db5"} {
+		if strings.Contains(raw, private) {
+			t.Errorf("the ranked part holds %q", private)
+		}
+	}
+	body := `{"start":"` + from.Format(time.RFC3339) + `","end":"` + to.Format(time.RFC3339) + `"`
+	plain := strings.TrimSpace(e.post("/api/blackbox/"+e.id+"/series", body+`}`).Body.String())
+	on := e.post("/api/blackbox/"+e.id+"/series", body+`,"rank":true,"sqlGroups":["sqlDmv"]}`).Body.String()
+	if i := strings.LastIndex(on, `,"ranked":{`); i < 0 || on[:i]+"}" != plain {
+		t.Error("asking to rank sqlDmv changed the rest of the answer")
+	}
+	for _, more := range []string{`,"sqlGroups":["sqlDmv"]`, `,"rank":true,"sqlGroups":["sqlDmv","sqlDmv"]`, `,"rank":true,"sqlGroups":["cpu"]`} {
+		if res := e.post("/api/blackbox/"+e.id+"/series", body+more+`}`); res.Code != http.StatusBadRequest {
+			t.Errorf("%s = %d", more, res.Code)
+		}
+	}
+}
+
 // TestBL1012SeriesGapNoChange: minutes without a reading are counted and never start a change (REQ-007).
 func TestBL1012SeriesGapNoChange(t *testing.T) {
 	e := newSynthEnv(t, synth.Options{})

@@ -23,6 +23,9 @@ type RankOptions struct {
 	// MachineOnly leaves out the figures of named items (an app pool, a program, a SQL Server instance): a door that does not print such
 	// names by default does not rank them, and the answer says so.
 	MachineOnly bool
+	// SQLGroups are the groups of the SQL Server service the caller asked for (see IsSQLGroup). Only their figures join the ranking; with
+	// none the files of that service are not opened (decision D-3).
+	SQLGroups []string
 	// Keep, when set, cuts the figures of the window to those a door can show and says how many it left out. It sees names only (a figure
 	// without minutes), and must choose the same way from a part: a figure it leaves out is never wanted again when more are added.
 	Keep func(window blackbox.Rollup) (kept map[string]bool, leftOut int)
@@ -34,7 +37,7 @@ type RankOptions struct {
 // rankNotLookedAt is what the per-minute figures do not hold, or what is no measure of the server's load, in plain words.
 var rankNotLookedAt = []string{
 	"the lists of single processes (procs)",
-	"the SQL Server service's own figures (sqlDmv and its parts)",
+	rankSQLNotAsked,
 	"counts of Windows events and of SQL Server log entries (events, sqlLog)",
 	"state codes, exit codes, settings and running times",
 	"counters that only grow (Redis totals, app pool recycles and worker failures, service restarts), highest-ever marks, and what runs since the last save",
@@ -61,6 +64,8 @@ func RankWindow(ctx context.Context, src blackbox.Source, m blackbox.Manifest, o
 	if in.Chosen = !opt.CompareFrom.IsZero(); in.Chosen {
 		in.NormalFrom, in.NormalTo = opt.CompareFrom, opt.CompareTo
 	}
+	sql := newSQLRank(opt.SQLGroups)
+	in.NotLookedAt = sql.say(in.NotLookedAt)
 	var wr WindowRead
 	if !bbrank.CanRank(opt.From, opt.To) {
 		return bbrank.Rank(in), wr // nothing is read for a window that is not ranked
@@ -78,19 +83,23 @@ func RankWindow(ctx context.Context, src blackbox.Source, m blackbox.Manifest, o
 			in.NormalFrom, in.NormalTo = cf, from
 		}
 	}
+	rd.cutToKept()
+	if len(sql.want) > 0 && !rd.stopped() {
+		rd.readSQL(ctx, src, sql, from, to, in.NormalFrom, in.NormalTo)
+		in.NotLookedAt = sql.say(in.NotLookedAt)
+	}
 	r := wr.Report
 	in.TooMany, in.Busy = rd.tooMany, rd.busy
 	in.Unfinished = wr.BytesCut || wr.Interrupted || r.Limited
-	in.PartlyRead = len(r.Dropped) > 0 || len(r.Missing) > 0 || len(r.Corrupt) > 0 || r.Newer
-	if rd.cutToKept(); rd.leftOut {
+	in.PartlyRead = sql.partly || len(r.Dropped) > 0 || len(r.Missing) > 0 || len(r.Corrupt) > 0 || r.Newer
+	if rd.leftOut {
 		in.NotLookedAt = append(in.NotLookedAt, "lines over the limit of one answer (truncated)")
 	}
 	if !rd.stopped() {
-		in.Figures = make([]bbrank.Figure, 0, len(rd.figs))
-		for id, f := range rd.figs {
-			key := rd.spelling(id)
+		in.Figures = make([]bbrank.Figure, 0, len(rd.figs)+len(sql.figs))
+		add := func(key string, f *rankFigure, ownClock bool) {
 			// RecordID holds the figure's own key until its minute is known.
-			fig := bbrank.Figure{Key: key, Group: rankGroup(key), Unit: figures.Unit(key), Label: figures.Short(key, f.entity), Minutes: f.minutes, RecordID: key}
+			fig := bbrank.Figure{OwnClock: ownClock, Key: key, Group: rankGroup(key), Unit: figures.Unit(key), Label: figures.Short(key, f.entity), Minutes: f.minutes, RecordID: key}
 			if !in.NormalFrom.IsZero() {
 				fig.Before = f.before
 			}
@@ -98,6 +107,12 @@ func RankWindow(ctx context.Context, src blackbox.Source, m blackbox.Manifest, o
 				fig.Key = opt.Key(key)
 			}
 			in.Figures = append(in.Figures, fig)
+		}
+		for id, f := range rd.figs {
+			add(rd.spelling(id), f, false)
+		}
+		for key, f := range sql.figs {
+			add(SQLGroup+"."+key, f, true)
 		}
 	}
 	out := bbrank.Rank(in)

@@ -1196,6 +1196,15 @@ def test_blackbox_rank_true(reader):
     assert reader.calls[-1][0][-2:] == ["--summary", "--rank"]
 
 
+def test_blackbox_rank_sql_group(reader):
+    """The SQL groups of a rank call reach the reader, which ranks their figures too, and the documented line still matches."""
+    import re
+    reader.mod.blackbox(**WINDOW, group=["cpu", "sqlDmv", "sqlDmv.memory"], summary=True, rank=True)
+    argv = reader.calls[-1][0]
+    assert argv[-8:] == ["--group", "cpu", "--group", "sqlDmv", "--group", "sqlDmv.memory", "--summary", "--rank"]
+    assert re.compile(_cmd_run_regex(reader.mod)).match(_line(reader.mod, argv))
+
+
 def test_blackbox_rank_false(reader):
     reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True)
     plain = reader.calls[-1][0]

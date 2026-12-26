@@ -58,11 +58,12 @@ func opsRankedOnly(data opsBlackboxData, b *ops.Budget) opsResult {
 	return opsResult{Data: data, BytesRead: b.Read()}
 }
 
-// opsRank ranks the machine figures of the window, whatever groups the call reads (decision D-3), within what the call's budget has left.
+// opsRank ranks the machine figures of the window, whatever groups the call reads, and the figures of the SQL groups it does read (decision
+// D-3), within what the call's budget has left.
 // The second result says that the time ran out.
-func opsRank(ctx context.Context, rec *opsRecording, req opsReq) (*bbrank.Ranked, bool) {
+func opsRank(ctx context.Context, rec *opsRecording, req opsReq, sqlGroups []string) (*bbrank.Ranked, bool) {
 	w := req.Window
-	opt := clioffline.RankOptions{WindowOptions: clioffline.WindowOptions{From: w.From, To: w.To, AddRead: req.Budget.AddRead}, Now: opsNow(), MachineOnly: true,
+	opt := clioffline.RankOptions{WindowOptions: clioffline.WindowOptions{From: w.From, To: w.To, AddRead: req.Budget.AddRead}, Now: opsNow(), MachineOnly: true, SQLGroups: sqlGroups,
 		Key:      opsKeyName,
 		RecordID: func(key string, at time.Time) string { return mcp.BlackboxRecordID(rec.host, "line", at, key) }}
 	if req.Args["compareFrom"] != "" {

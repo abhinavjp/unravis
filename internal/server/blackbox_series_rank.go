@@ -24,12 +24,14 @@ func bbRankRefusal(body bbSeriesBody) string {
 	return bbrank.CheckComparison(body.Start, body.End, body.CompareFrom, body.CompareTo)
 }
 
-// bbRank ranks the figures of the window for the recording id. The candidates are the lines the answer can carry (decision D-3).
+// bbRank ranks the figures of the window for the recording id. The candidates are the lines the answer can carry, and of the SQL Server
+// service the figures of the groups the call names in sqlGroups (decision D-3).
 func (b *blackboxHub) bbRank(ctx context.Context, src blackbox.Source, m blackbox.Manifest, id string, body bbSeriesBody, win bbWindow) *bbrank.Ranked {
 	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
 	defer cancel()
 	r, _ := clioffline.RankWindow(ctx, src, m, clioffline.RankOptions{
 		WindowOptions: clioffline.WindowOptions{From: win.Start, To: win.End},
+		SQLGroups:     body.SQLGroups,
 		CompareFrom:   body.CompareFrom, CompareTo: body.CompareTo, Now: b.now().UTC().Truncate(time.Second),
 		Keep: func(window blackbox.Rollup) (map[string]bool, int) {
 			keys := make([]string, 0, len(window))

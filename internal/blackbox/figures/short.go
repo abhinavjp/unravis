@@ -74,6 +74,9 @@ func Short(key string, named bool) string {
 		return s
 	}
 	group, rest, _ := strings.Cut(key, ".")
+	if group == "sqlDmv" {
+		return sqlShort(rest)
+	}
 	name, field := "", rest
 	if i := strings.LastIndexByte(rest, '.'); i > 0 {
 		name, field = rest[:i], rest[i+1:]

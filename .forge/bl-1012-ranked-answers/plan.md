@@ -93,4 +93,6 @@ P-02 to P-07 are built. Differences from the packets:
 
 An independent review of 2026-12-26 led to the kinds of figures of REQ-006, the counts in REQ-003 and REQ-006, two more empty reasons (REQ-012) and REQ-022.
 
-Left of this item: decision D-5 (the rule for a percentage), P-08 (live tuning), and the SQL Server service's figures of REQ-002 (decision D-3), which need their own packet.
+P-09 (added 2026-12-26, built the same day): the SQL Server service's figures of REQ-002 (decision D-3, "SQL groups only when asked"). Files: `internal/clioffline/blackbox_rank_sql.go` (the one choice), `internal/blackbox/figures/kind.go` and `sqlshort.go` (kinds and plain names), one field of the ranker's input (`Figure.OwnClock`), and one line in each door. Fragment `docs/mcp/contract-fragments/BL-1012-sql-rank.md`.
+
+Left of this item: decision D-5 (the rule for a percentage) and P-08 (live tuning), which now also covers the steps for SQL figures: 5 milliseconds is a small step for a wait time summed over a minute.

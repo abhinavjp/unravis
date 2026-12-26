@@ -37,10 +37,13 @@ type Figure struct {
 	Minutes  []Minute `json:"minutes"`
 	// Before are the minutes of the comparison time (Input.NormalFrom to NormalTo); not read when that time is not set.
 	Before []Minute `json:"before,omitempty"`
+	// OwnClock: the figure is read by something with its own, slower clock (the SQL Server service). One that is read too rarely to give
+	// 3 minutes in a row can never count as changed, so it is said to have too few minutes instead of passing for quiet.
+	OwnClock bool `json:"ownClock,omitempty"`
 }
 
 // Input is the window and the candidate figures. The door chooses the candidates (decision D-3: every figure of the
-// answer on the series route, the asked groups on ops). There is deliberately no chart field: the list is computed
+// machine, and the figures of the SQL Server service only when the caller asked for a group of it). There is deliberately no chart field: the list is computed
 // from minute bins, never from bucketed chart points (REQ-008).
 type Input struct {
 	From    time.Time `json:"from"`
@@ -519,7 +522,7 @@ func (r *ranker) judge(f *Figure) verdict {
 		return verdict{reason: ReasonNoBaseline}
 	}
 	normal := median(r.avgs)
-	if len(after) < minAfterReadings {
+	if len(after) < minAfterReadings || f.OwnClock && !hasRun(after) {
 		return verdict{reason: ReasonTooFewMinutes, hasNormal: true}
 	}
 
@@ -601,6 +604,16 @@ func (r *ranker) judge(f *Figure) verdict {
 		it.Ratio = &ratio
 	}
 	return verdict{item: &it, hasNormal: true}
+}
+
+// hasRun says whether the minutes hold the shortest run that can count as a change.
+func hasRun(mins []minuteAvg) bool {
+	for i := runLength - 1; i < len(mins); i++ {
+		if mins[i].m-mins[i-runLength+1].m == runLength-1 {
+			return true
+		}
+	}
+	return false
 }
 
 func next(run int, hit bool) int {

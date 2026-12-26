@@ -20,6 +20,7 @@ import (
 	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/synth"
 	"api-audit-explorer/internal/casestore/storetest"
 	"api-audit-explorer/internal/clisrv"
 	"api-audit-explorer/internal/mcp"
@@ -168,6 +169,89 @@ func TestBL1012DoorsEqual(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestBL1012DoorsEqualSQL: with a SQL group asked for, the figures of the SQL Server service join the same two lists on every door, at the
+// minute their planted workload began; without one no door names them. No door prints statement text, a fingerprint or a name.
+func TestBL1012DoorsEqualSQL(t *testing.T) {
+	e := newOpsEnv(t)
+	dir := rankMachine(t)
+	rec, err := synth.Write(t.TempDir(), synth.Options{Start: opsFixT0, Duration: 3 * time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(dir, blackbox.SQLDataSubdir), os.DirFS(filepath.Join(rec.Dir, blackbox.SQLDataSubdir))); err != nil {
+		t.Fatal(err)
+	}
+	e.useRecording(dir)
+	dash, id := rankDash(t, dir)
+	o := newOwner(t, clisrv.MCPBackend(mcp.NewLocal(dash, ownerToken, mcp.WithIdentifiers(true), mcp.WithClock(bbClock.now))))
+	for name, c := range map[string]struct {
+		from, to time.Time
+		groups   []string
+		first    string // the figure that changed first, or "" for none of the SQL service
+		at       time.Time
+	}{
+		"blocking":         {rec.Blocking.From.Add(-10 * time.Minute), rec.Blocking.To.Add(10 * time.Minute), []string{"sqlDmv"}, "sqlDmv.requests.maxBlockMs", rec.Blocking.From},
+		"spike and memory": {rec.CPUSpike.From.Add(-10 * time.Minute), rec.CPUSpike.To.Add(30 * time.Minute), []string{"host", "sqlDmv.memory", "sqlDmv.qhash"}, "sqlDmv.grants.maxWaitMs", rec.CPUSpike.From},
+		"not asked":        {rec.CPUSpike.From.Add(-10 * time.Minute), rec.CPUSpike.To.Add(30 * time.Minute), []string{"host"}, "", time.Time{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			from, to := c.from.Format(time.RFC3339), c.to.Format(time.RFC3339)
+			var flags, opsFlags []string
+			for _, g := range c.groups {
+				flags = append(flags, "--group", g)
+				if g == "host" {
+					g = "cpu" // the ops reader's name of a group of the machine
+				}
+				opsFlags = append(opsFlags, "--group", g)
+			}
+			asked, _ := json.Marshal(c.groups)
+			sqlGroups, _ := json.Marshal(slices.DeleteFunc(slices.Clone(c.groups), func(g string) bool { return g == "host" }))
+			route := dashPost(dash, "/api/blackbox/"+id+"/series", `{"start":"`+from+`","end":"`+to+`","rank":true,"sqlGroups":`+string(sqlGroups)+`}`)
+			bridge := mcp.NewLocal(dash, ownerToken, mcp.WithIdentifiers(true), mcp.WithClock(bbClock.now))
+			res, err := bridge.Call(context.Background(), "blackbox_get_series", json.RawMessage(`{"id":"`+id+`","start":"`+from+`","end":"`+to+`","groups":`+string(asked)+`,"rank":true}`))
+			if route.Code != http.StatusOK || err != nil {
+				t.Fatalf("route %d %s, mcp %v", route.Code, route.Body, err)
+			}
+			tool, _ := json.Marshal(res)
+			cli, _ := json.Marshal(data(t, o.run(append([]string{"blackbox", "series", "--id", id, "--start", from, "--end", to, "--rank", "-o", "json"}, flags...)...)))
+			file, _ := json.Marshal(bbData(t, e.bbRun("blackbox", from, to, append([]string{"--summary", "--rank"}, opsFlags...)...)))
+			want, r := rankedIn(t, route.Body.Bytes())
+			for door, raw := range map[string][]byte{"series route": route.Body.Bytes(), "MCP series": tool, "CLI series": cli, "ops": file} {
+				got, own := rankedIn(t, raw)
+				if got != want {
+					t.Errorf("%s differs from the series route:\n%s\n%s", door, got, want)
+				}
+				said := strings.Contains(strings.Join(own.NotLookedAt, ";"), "were not asked for")
+				if notAsked := strings.Contains(strings.Join(own.NotLookedAt, ";"), "(sqlDmv and its parts), which were not asked for"); !said || notAsked != (c.first == "") {
+					t.Errorf("%s: not looked at: %v", door, own.NotLookedAt)
+				}
+				for _, private := range []string{synth.StatementSentinel, "WHERE k", synth.HeadQuery, synth.PlanQuery, synth.SpikeQuery} {
+					if strings.Contains(got, private) {
+						t.Errorf("%s: ranked holds %q", door, private)
+					}
+				}
+			}
+			if c.first == "" {
+				if strings.Contains(want, "sqlDmv") {
+					t.Errorf("a SQL figure without asking: %s", want)
+				}
+				return
+			}
+			if it := r.ChangedFirst.Items[0]; it.Key != c.first || it.At != c.at.Format(time.RFC3339) {
+				t.Errorf("changed first: %+v, want %s at %s", it, c.first, c.at)
+			}
+			if name == "spike and memory" && !slices.Contains(rankListKeys(r.ChangedFirst), "cpu") {
+				t.Errorf("the machine's figures are not in the same list: %v", rankListKeys(r.ChangedFirst))
+			}
+		})
+	}
+	// A byte cap that stops the read in the SQL files: nothing is ranked, and the answer is partial.
+	cut := e.bbRun("blackbox", rec.Blocking.From.Add(-10*time.Minute).Format(time.RFC3339), rec.Blocking.To.Add(10*time.Minute).Format(time.RFC3339), "--group", "sqlDmv", "--summary", "--rank", "--max-bytes-read", "20000")
+	if _, r := opsRankedOf(t, bbData(t, cut)); r.EmptyReason != bbrank.ReasonUnfinished || r.Total != 0 || decode(t, cut.out)["meta"].(map[string]any)["coverage"] != "partial" {
+		t.Errorf("cut: %s", cut.out)
 	}
 }
 

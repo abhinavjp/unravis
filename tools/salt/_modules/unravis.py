@@ -1195,7 +1195,8 @@ def blackbox(from_utc, to_utc, group=None, events=False, summary=False, resoluti
              compare_from_utc=None, compare_to_utc=None, **kwargs):
     """Read Blackbox recordings within a UTC window. With summary, resolution=auto reads a window over 2 hours from the
     recorder's per-minute summaries; minute or 1 to 60 always does; raw, the default, reads every reading. With rank the answer also lists which figures changed first and
-    which changed most (order and size, not cause), against the time just before the window or compare_from_utc to compare_to_utc."""
+    which changed most (order and size, not cause), against the time just before the window or compare_from_utc to compare_to_utc.
+    The figures of the SQL Server service join those lists only when group names sqlDmv or a part of it."""
 
 
 @_endpoint

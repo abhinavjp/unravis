@@ -18,9 +18,10 @@ const (
 )
 
 // kinds is the kind of every figure that is not a Gauge, by "<group>.<last part of the key>" (redis.numbers.evicted_keys is
-// redis.evicted_keys, http.<pool>.poolRecycles is http.poolRecycles). The collector named beside a block says so. A new field that only
+// redis.evicted_keys, http.<pool>.poolRecycles is http.poolRecycles); a figure of the SQL Server service has its family as well
+// (sqlDmv.waits.<wait type>.deltaMs is sqlDmv.waits.deltaMs). The collector named beside a block says so. A new field that only
 // grows belongs here. A figure that is not here is a Gauge; the Redis fields that are one are named as well, so a new field is never left
-// unsaid (TestBL1012RedisKinds).
+// unsaid (TestBL1012RedisKinds). Every figure of the SQL Server service is named: one that is not is never ranked (KindSaid).
 var kinds = map[string]Kind{
 	// Redis INFO (bbredis.InfoNumbers): totals and highest marks since the server started, then what runs since the last save.
 	"redis.total_connections_received": Total, "redis.total_commands_processed": Total, "redis.total_net_input_bytes": Total,
@@ -59,16 +60,108 @@ var kinds = map[string]Kind{
 	// What the recorder could not read, had not read yet, or left out.
 	"iisLog.skipped": Reading, "iisLog.behindBytes": Reading, "iisLog.omitted": Reading, "iisLog.coverSec": Reading,
 	"sqlLog.lost": Reading, "sqlLog.unreadable": Reading, "events.lost": Reading, "events.unreadable": Reading, "procsMore": Reading,
+	// The SQL Server service (internal/clioffline/blackbox_rank_sql.go). A count of what happened since the reading before (waits, file reads,
+	// performance counters, forced and timed-out grants) is a level of that stretch, so it is a Gauge.
+	"sqlDmv.requests.tasks": Gauge, "sqlDmv.requests.blocked": Gauge, "sqlDmv.requests.headBlockers": Gauge, "sqlDmv.requests.maxWaitMs": Gauge,
+	"sqlDmv.requests.maxBlockMs":  Gauge,
+	"sqlDmv.requestsByWait.tasks": Gauge,
+	"sqlDmv.waits.deltaMs":        Gauge, "sqlDmv.waits.deltaTasks": Gauge,
+	"sqlDmv.schedulers.currentTasks": Gauge, "sqlDmv.schedulers.runnableTasks": Gauge,
+	"sqlDmv.semaphores.grantees": Gauge, "sqlDmv.semaphores.waiters": Gauge, "sqlDmv.semaphores.forced": Gauge, "sqlDmv.semaphores.timeouts": Gauge,
+	"sqlDmv.tempdb.internalBytes": Gauge, "sqlDmv.tempdb.userBytes": Gauge,
+	"sqlDmv.fileStats.readLatencyMs": Gauge, "sqlDmv.fileStats.writeLatencyMs": Gauge, "sqlDmv.fileStats.reads": Gauge, "sqlDmv.fileStats.writes": Gauge,
+	"sqlDmv.waiting.tasks": Gauge, "sqlDmv.waiting.blocked": Gauge, "sqlDmv.waiting.maxWaitMs": Gauge, "sqlDmv.waiting.maxBlockMs": Gauge,
+	"sqlDmv.waitingByType.tasks": Gauge,
+	"sqlDmv.blocking.tasks":      Gauge, "sqlDmv.blocking.heads": Gauge, "sqlDmv.blocking.maxWaitMs": Gauge, "sqlDmv.blocking.maxDepth": Gauge,
+	"sqlDmv.blocking.cycles":       Gauge,
+	"sqlDmv.blockingByClass.tasks": Gauge,
+	"sqlDmv.ag.databases":          Gauge, "sqlDmv.ag.notSynchronizing": Gauge, "sqlDmv.ag.synchronizing": Gauge, "sqlDmv.ag.synchronized": Gauge,
+	"sqlDmv.ag.other":    Gauge,
+	"sqlDmv.locks.total": Gauge, "sqlDmv.locks.notGranted": Gauge,
+	"sqlDmv.locksByType.count": Gauge,
+	"sqlDmv.mem.processBytes":  Gauge, "sqlDmv.mem.utilizationPct": Gauge, "sqlDmv.mem.lockedBytes": Gauge, "sqlDmv.mem.largePageBytes": Gauge,
+	"sqlDmv.mem.commitAvailableBytes": Gauge, "sqlDmv.mem.pageFaults": Gauge, "sqlDmv.mem.systemAvailableBytes": Gauge,
+	"sqlDmv.mem.pageFileAvailableBytes": Gauge, "sqlDmv.mem.systemCacheBytes": Gauge, "sqlDmv.mem.pagedPoolBytes": Gauge,
+	"sqlDmv.mem.nonpagedPoolBytes": Gauge,
+	"sqlDmv.memClerks.pagesBytes":  Gauge, "sqlDmv.memClerks.virtualBytes": Gauge,
+	"sqlDmv.grants.total": Gauge, "sqlDmv.grants.waiting": Gauge, "sqlDmv.grants.requestedBytes": Gauge, "sqlDmv.grants.grantedBytes": Gauge,
+	"sqlDmv.grants.usedBytes": Gauge, "sqlDmv.grants.maxWaitMs": Gauge,
+	"sqlDmv.workers.total": Gauge, "sqlDmv.workers.running": Gauge, "sqlDmv.workers.runnable": Gauge, "sqlDmv.workers.suspended": Gauge,
+	"sqlDmv.workers.sick": Gauge, "sqlDmv.workers.preemptive": Gauge,
+	"sqlDmv.conns.total": Gauge, "sqlDmv.conns.user": Gauge, "sqlDmv.conns.running": Gauge, "sqlDmv.conns.sleeping": Gauge,
+	"sqlDmv.conns.inTransaction": Gauge, "sqlDmv.conns.idleInTransactionSec": Gauge,
+	"sqlDmv.trans.open": Gauge, "sqlDmv.trans.oldestSec": Gauge, "sqlDmv.trans.rollingBack": Gauge,
+	"sqlDmv.pendingIo.total": Gauge, "sqlDmv.pendingIo.disk": Gauge, "sqlDmv.pendingIo.inOs": Gauge, "sqlDmv.pendingIo.inSql": Gauge,
+	"sqlDmv.latches.waits": Gauge, "sqlDmv.latches.waitMs": Gauge,
+	"sqlDmv.rg.usedBytes": Gauge, "sqlDmv.rg.targetBytes": Gauge, "sqlDmv.rg.waiters": Gauge, "sqlDmv.rg.activeGrants": Gauge, "sqlDmv.rg.cpuMs": Gauge,
+	"sqlDmv.rg.grantTimeouts": Gauge, "sqlDmv.rg.oomCount": Gauge,
+	"sqlDmv.agDetail.notHealthy": Gauge, "sqlDmv.agDetail.suspended": Gauge, "sqlDmv.agDetail.sendQueueBytes": Gauge,
+	"sqlDmv.agDetail.redoQueueBytes":       Gauge,
+	"sqlDmv.perfBuffer.pageLifeExpectancy": Gauge, "sqlDmv.perfBuffer.cacheHitPct": Gauge, "sqlDmv.perfBuffer.pageReads": Gauge,
+	"sqlDmv.perfBuffer.pageWrites": Gauge, "sqlDmv.perfBuffer.pageLookups": Gauge, "sqlDmv.perfBuffer.lazyWrites": Gauge,
+	"sqlDmv.perfBuffer.checkpointPages": Gauge, "sqlDmv.perfBuffer.freeListStalls": Gauge, "sqlDmv.perfBuffer.readaheadPages": Gauge,
+	"sqlDmv.perfBuffer.databasePages": Gauge, "sqlDmv.perfBuffer.targetPages": Gauge,
+	"sqlDmv.perfMemory.totalServerBytes": Gauge, "sqlDmv.perfMemory.targetServerBytes": Gauge, "sqlDmv.perfMemory.grantsPending": Gauge,
+	"sqlDmv.perfMemory.grantsOutstanding": Gauge, "sqlDmv.perfMemory.grantedWorkspaceBytes": Gauge, "sqlDmv.perfMemory.connectionBytes": Gauge,
+	"sqlDmv.perfMemory.optimizerBytes":  Gauge,
+	"sqlDmv.perfActivity.batchRequests": Gauge, "sqlDmv.perfActivity.compilations": Gauge, "sqlDmv.perfActivity.recompilations": Gauge,
+	"sqlDmv.perfActivity.autoParamAttempts": Gauge, "sqlDmv.perfActivity.autoParamFailed": Gauge, "sqlDmv.perfActivity.autoParamSafe": Gauge,
+	"sqlDmv.perfActivity.userConnections": Gauge, "sqlDmv.perfActivity.processesBlocked": Gauge, "sqlDmv.perfActivity.logouts": Gauge,
+	"sqlDmv.perfActivity.tempTablesCreated": Gauge, "sqlDmv.perfActivity.activeTempTables": Gauge, "sqlDmv.perfActivity.transactions": Gauge,
+	"sqlDmv.perfActivity.fullScans": Gauge, "sqlDmv.perfActivity.indexSearches": Gauge, "sqlDmv.perfActivity.pageSplits": Gauge,
+	"sqlDmv.perfActivity.forwardedRecords": Gauge, "sqlDmv.perfActivity.workfilesCreated": Gauge, "sqlDmv.perfActivity.worktablesCreated": Gauge,
+	"sqlDmv.perfActivity.freeSpaceScans": Gauge, "sqlDmv.perfActivity.tableLockEscalations": Gauge, "sqlDmv.perfActivity.errors": Gauge,
+	"sqlDmv.perfLocking.lockRequests": Gauge, "sqlDmv.perfLocking.lockWaits": Gauge, "sqlDmv.perfLocking.lockTimeouts": Gauge,
+	"sqlDmv.perfLocking.deadlocks": Gauge, "sqlDmv.perfLocking.lockWaitMs": Gauge, "sqlDmv.perfLocking.latchWaits": Gauge,
+	"sqlDmv.perfLocking.latchWaitMs": Gauge, "sqlDmv.perfLocking.tempdbFreeBytes": Gauge, "sqlDmv.perfLocking.versionStoreBytes": Gauge,
+	"sqlDmv.perfLocking.versionGeneratedBytes": Gauge, "sqlDmv.perfLocking.versionCleanedBytes": Gauge,
+	"sqlDmv.perfLocking.longestTransactionSec": Gauge, "sqlDmv.perfLocking.snapshotTransactions": Gauge,
+	"sqlDmv.perfDatabases.transactions": Gauge, "sqlDmv.perfDatabases.activeTransactions": Gauge, "sqlDmv.perfDatabases.logFlushes": Gauge,
+	"sqlDmv.perfDatabases.logFlushedBytes": Gauge, "sqlDmv.perfDatabases.logGrowths": Gauge, "sqlDmv.perfDatabases.logShrinks": Gauge,
+	"sqlDmv.perfDatabases.logUsedPct": Gauge, "sqlDmv.perfDatabases.dataFileBytes": Gauge, "sqlDmv.perfDatabases.logFileBytes": Gauge,
+	"sqlDmv.perfDatabases.logUsedBytes": Gauge,
+	"sqlDmv.maint.ops":                  Gauge,
+	"sqlDmv.cpuSplit.sqlPct":            Gauge, "sqlDmv.cpuSplit.otherPct": Gauge, "sqlDmv.cpuSplit.idlePct": Gauge,
+	"sqlDmv.backups.databases": Gauge, "sqlDmv.backups.noFullBackup": Gauge, "sqlDmv.backups.noLogBackup": Gauge,
+	"sqlDmv.checkdb.neverChecked": Gauge,
+	"sqlDmv.suspect.damagedPages": Gauge,
+	"sqlDmv.jobs.newFailures":     Gauge, "sqlDmv.jobs.failedLastDay": Gauge, "sqlDmv.jobs.running": Gauge, "sqlDmv.jobs.longestRunningSec": Gauge,
+	// Totals: the share done of a running backup or check, and pages repaired so far.
+	"sqlDmv.maint.maxPct": Total, "sqlDmv.suspect.repairedPages": Total,
+	// Fixed sizes, state codes of the memory signals, ages that grow by themselves, trace flags and the daily database options.
+	"sqlDmv.mem.systemTotalBytes": Setting, "sqlDmv.mem.pageFileTotalBytes": Setting, "sqlDmv.mem.processMemoryLow": Setting,
+	"sqlDmv.mem.virtualMemoryLow": Setting, "sqlDmv.mem.systemMemoryHigh": Setting, "sqlDmv.mem.systemMemoryLow": Setting,
+	"sqlDmv.backups.oldestFullAgeMin": Setting, "sqlDmv.backups.oldestLogAgeMin": Setting,
+	"sqlDmv.checkdb.oldestAgeHours":     Setting,
+	"sqlDmv.suspect.newestDamageAgeMin": Setting,
+	"sqlDmv.traceFlags.on":              Setting,
+	"sqlDmv.factsDb.databases":          Setting, "sqlDmv.factsDb.queryStoreOn": Setting, "sqlDmv.factsDb.autoShrinkOn": Setting,
+	"sqlDmv.factsDb.autoCloseOn": Setting, "sqlDmv.factsDb.rcsiOn": Setting, "sqlDmv.factsDb.snapshotIsolationOn": Setting,
+	"sqlDmv.factsDb.readOnly": Setting, "sqlDmv.factsDb.encrypted": Setting, "sqlDmv.factsDb.notOnline": Setting,
+	"sqlDmv.factsDb.pageVerifyNotChecksum": Setting, "sqlDmv.factsDb.autoCreateStatsOff": Setting, "sqlDmv.factsDb.autoUpdateStatsOff": Setting,
+	"sqlDmv.factsDb.recoveryFull": Setting, "sqlDmv.factsDb.recoveryBulkLogged": Setting, "sqlDmv.factsDb.recoverySimple": Setting,
 }
 
 // KindOf is the kind of a figure, read from its key.
 func KindOf(key string) Kind {
-	group, _, ok := strings.Cut(key, ".")
+	k, _ := KindSaid(key)
+	return k
+}
+
+// KindSaid is KindOf that also says whether the table names the figure. One it does not name counts as a Gauge there.
+func KindSaid(key string) (Kind, bool) {
+	group, rest, ok := strings.Cut(key, ".")
 	if !ok {
-		return kinds[key]
+		k, said := kinds[key]
+		return k, said
 	}
 	if group == "facts" { // versions and set sizes, read once an hour
-		return Setting
+		return Setting, true
 	}
-	return kinds[group+key[strings.LastIndexByte(key, '.'):]]
+	if group == "sqlDmv" {
+		family, _, _ := strings.Cut(rest, ".")
+		group += "." + family
+	}
+	k, said := kinds[group+key[strings.LastIndexByte(key, '.'):]]
+	return k, said
 }

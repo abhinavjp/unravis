@@ -735,3 +735,30 @@ func TestBL1012BusyAndTooMany(t *testing.T) {
 		}
 	}
 }
+
+// TestBL1012OwnClock: a figure with its own, slower clock is judged by the same rule at one reading a minute; read every 5 minutes it can
+// never give 3 minutes in a row, so it has too few minutes and does not pass for quiet.
+func TestBL1012OwnClock(t *testing.T) {
+	every := func(key string, n int) Figure {
+		f := series(key, "count", stepValues(60, 1, 50, 30, 60))
+		f.OwnClock = true
+		var kept []Minute
+		for i := 0; i < len(f.Minutes); i += n {
+			kept = append(kept, f.Minutes[i])
+		}
+		f.Minutes = kept
+		for m := -60; m < 0; m += n {
+			f.Before = append(f.Before, Minute{T: t0.Add(time.Duration(m) * time.Minute), Count: 1, Sum: 1})
+		}
+		return f
+	}
+	in := window(60, every("minute", 1), every("fiveMinutes", 5))
+	in.NormalFrom, in.NormalTo = t0.Add(-time.Hour), t0
+	r := Rank(in)
+	if r.Total != 1 || r.ChangedFirst.Items[0].Key != "minute" || r.ChangedFirst.Items[0].At != t0.Add(30*time.Minute).Format(time.RFC3339) {
+		t.Errorf("one reading a minute: %+v", r.ChangedFirst)
+	}
+	if got := fmt.Sprint(r.Unranked); got != "[{fiveMinutes too-few-minutes}]" {
+		t.Errorf("one reading in 5 minutes: %s", got)
+	}
+}

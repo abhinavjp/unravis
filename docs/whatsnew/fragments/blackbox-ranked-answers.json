@@ -3,7 +3,7 @@
   "headline": "See which Blackbox figures changed first",
   "highlights": [
     {
-      "text": "Ask for a Blackbox window with the rank option and the answer starts with two short lists: which figures changed first, and which changed most, each with the minute, the normal level and one plain sentence. Normal is the time just before your window, or a quiet time you name. The lists show order and size, not the cause. Figures of the SQL Server service are not in them yet. This has been tried on synthetic recordings only, not on a real server."
+      "text": "Ask for a Blackbox window with the rank option and the answer starts with two short lists: which figures changed first, and which changed most, each with the minute, the normal level and one plain sentence. Normal is the time just before your window, or a quiet time you name. The lists show order and size, not the cause. This has been tried on synthetic recordings only, not on a real server."
     }
   ],
   "changes": [

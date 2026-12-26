@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Ranked Blackbox lists can include SQL Server",
+  "highlights": [
+    {
+      "text": "When you ask which Blackbox figures changed first, you can now have SQL Server's own figures in the same two lists, such as sessions held up by others, waits, locks and memory. They join only when you ask for a SQL Server group. The lists never name a query, a session, a database or a job. If the SQL Server recordings cannot be opened, the rest is still ranked and the answer says so. This has been tried on synthetic recordings only, not on a real server."
+    }
+  ],
+  "changes": [
+    "unravis blackbox series --group sqlDmv --rank and unravis ops blackbox --group sqlDmv --rank rank the figures of the SQL Server service beside those of the machine; its parts, such as sqlDmv.memory, work the same way. The AI tools, Code mode and the Salt module take the same choice.",
+    "A SQL Server figure that is read too rarely to be judged is listed as not judged, never as quiet.",
+    "Without a SQL Server group the ranked lists are the same as before."
+  ]
+}
