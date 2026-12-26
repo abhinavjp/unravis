@@ -322,7 +322,11 @@ func summaryUsable(h summaryHeader, f FileEntry, prev *FileEntry) string {
 	case !summaryCurrent(h, f, prev):
 		return SummaryStale
 	}
-	return h.Skipped
+	switch h.Skipped {
+	case "", SummaryUnordered, SummaryTooMany, SummaryTooLarge, SummarySourceBad, SummarySourceNewer:
+		return h.Skipped
+	}
+	return SummaryDamaged // a reason this version does not write: the word in the file is never passed on
 }
 
 // summaryCurrent says whether a summary was built from the recording f, and the recording before it, as they are now. The

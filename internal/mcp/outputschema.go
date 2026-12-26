@@ -119,6 +119,8 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "gaps": jsonType("array"), "timeZone": jsonType("string"),
 		"sql":    jsonType("object"), // BL-1004: only with the SQL groups, so typed here for Code mode but not required (result.go stable)
 		"checks": jsonType("array"),  // BL-1330: only with the groups that have a SQL Server card
+		// BL-1009: only with resolution minute, so typed here for Code mode but not required.
+		"resolution": map[string]any{"type": "string", "enum": []any{"minute"}}, "summary": jsonType("object"),
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"math"
 	"net/http"
@@ -276,3 +277,50 @@ var (
 	bl1009Differ     = []string{}
 	bl1009Labels     = []string{"http.Portal.currentQueueSize"}
 )
+
+const bl1009Golden = "testdata/bl1009-series-minute.golden.json"
+
+// TestBL1009GoldenAnswer pins one minute-resolution answer (half an hour across the end of a summarized hour, the host lines
+// only) in a file the MCP and CLI tests read too, so the three doors are compared with one set of numbers.
+func TestBL1009GoldenAnswer(t *testing.T) {
+	dir, _ := bl1009Folder(t, true)
+	b, path := bl1009Env(t, dir)
+	res := b.post(path, jb(map[string]any{"start": invT0.Add(105 * time.Minute), "end": invT0.Add(135 * time.Minute), "points": 30, "resolution": "minute"}))
+	if res.Code != http.StatusOK {
+		t.Fatalf("%d %s", res.Code, res.Body)
+	}
+	var ans map[string]any
+	if err := json.Unmarshal(res.Body.Bytes(), &ans); err != nil {
+		t.Fatal(err)
+	}
+	var host []any
+	for _, l := range ans["lines"].([]any) {
+		if l.(map[string]any)["group"] == "host" {
+			host = append(host, l)
+		}
+	}
+	if len(host) < 6 {
+		t.Fatalf("%d host lines", len(host))
+	}
+	ans["lines"] = host
+	if sum := ans["summary"].(map[string]any); sum["source"] != "mixed" || sum["summaryHours"] != float64(1) {
+		t.Fatalf("summary = %v", sum)
+	}
+	got, err := json.MarshalIndent(ans, "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	if os.Getenv("UPDATE_GOLDEN") == "1" {
+		if err := os.WriteFile(bl1009Golden, got, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(filepath.Clean(bl1009Golden))
+	if err != nil {
+		t.Fatalf("%v (regenerate with UPDATE_GOLDEN=1)", err)
+	}
+	if !bytes.Equal(bytes.ReplaceAll(want, []byte("\r\n"), []byte("\n")), got) {
+		t.Fatalf("answer differs from %s (regenerate with UPDATE_GOLDEN=1 and read the diff)", bl1009Golden)
+	}
+}
