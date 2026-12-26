@@ -31,6 +31,7 @@ func rankJSON(t *testing.T, r bbrank.Ranked) string {
 
 // TestBL1012RankWindowSameFromSummaries: stored summaries and every reading give the same lists.
 func TestBL1012RankWindowSameFromSummaries(t *testing.T) {
+	t.Parallel()
 	var got [2]string
 	for i, stored := range []bool{false, true} {
 		rec, src, m := synthMinute(t, 3*time.Hour, stored)
@@ -200,6 +201,7 @@ func poolsRecording(t *testing.T) (blackbox.Source, blackbox.Manifest, RankOptio
 // TestBL1012RankWindowTooManyFigures: over 1,200 figures the read stops in the first hour that shows it, with its own reason; a door that
 // ranks no names, or that keeps only some lines, is not refused for figures it leaves out.
 func TestBL1012RankWindowTooManyFigures(t *testing.T) {
+	t.Parallel()
 	src, m, opt := poolsRecording(t)
 	var all, n int64
 	opt.MachineOnly, opt.AddRead = true, func(k int64) bool { all += k; return true }

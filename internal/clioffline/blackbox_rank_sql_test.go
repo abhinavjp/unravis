@@ -42,6 +42,7 @@ func rankItem(l bbrank.List, key string) *bbrank.Item {
 // TestBL1012SQLNotAskedAsBefore: without an asked SQL group the answer is the one made before SQL figures could be ranked, saved then.
 // Only the text that they are not looked at changed: it says that they were not asked for.
 func TestBL1012SQLNotAskedAsBefore(t *testing.T) {
+	t.Parallel()
 	saved, err := os.ReadFile(filepath.Join("testdata", "rank_sql_not_asked.golden.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -149,6 +150,7 @@ func minuteSQL(t *testing.T, kind string, rows func(m int) string, groups ...str
 // TestBL1012SQLBlocking: the planted blocking is ranked at the minute it began, on a server that was healthy before it: nothing blocked is
 // a real 0 for every figure of blocked tasks, and a lock wait that was idle before has no normal level.
 func TestBL1012SQLBlocking(t *testing.T) {
+	t.Parallel()
 	rec, src, m := synthMinute(t, 2*time.Hour, false)
 	plain, _ := RankWindow(context.Background(), src, m, blockingWindow(rec))
 	for _, l := range []bbrank.List{plain.ChangedFirst, plain.ChangedMost} {
@@ -301,6 +303,7 @@ func TestBL1012SQLKinds(t *testing.T) {
 
 // TestBL1012SQLNoNames: with every SQL group asked for, no statement text, fingerprint, session, database or job is in the answer.
 func TestBL1012SQLNoNames(t *testing.T) {
+	t.Parallel()
 	rec, src, m := synthMinute(t, 2*time.Hour, false)
 	private := regexp.MustCompile(`(?i)` + strings.Join([]string{synth.StatementSentinel, `WHERE k`, `SELECT `, `0x[0-9A-F]{4}`, `sqlDmv\.[A-Za-z]+\.(db\d|s\d|j[0-9a-f]{8}|tf\d)`, "4d5e6f70", "0a1b2c3d"}, "|"))
 	for _, from := range []time.Time{rec.Blocking.From, rec.CPUSpike.From} {
@@ -325,6 +328,7 @@ func TestBL1012SQLNoNames(t *testing.T) {
 // the reader can only check their shape (bbsql.ValidWaitType, ValidLockCount, ValidClerkType, ValidLatchClass). A word of that shape in
 // exactly that field is taken for such a name. The service fills these fields from engine views that hold no user text.
 func TestBL1012SQLHostileNames(t *testing.T) {
+	t.Parallel()
 	rec, plain, m := synthMinute(t, 2*time.Hour, false)
 	for value, shapedLike := range map[string]string{"SELECT * FROM t": "", "sa.login": "", `DOM\user`: "", "CustomerDB": "memClerks|latches",
 		"PAYROLL_SECRET_DB": "requestsByWait|waits|waitingByType|locksByType|memClerks|latches"} {
@@ -557,6 +561,7 @@ func TestBL1012SQLOnlyBeforeUnreadable(t *testing.T) {
 // TestBL1012SQLUnreadable: when the files of the SQL service cannot be opened the machine's figures are ranked as without asking, and the
 // answer says that the SQL figures could not be read.
 func TestBL1012SQLUnreadable(t *testing.T) {
+	t.Parallel()
 	rec, src, m := synthMinute(t, 2*time.Hour, false)
 	opt := blockingWindow(rec)
 	opt.From, opt.To = rec.CPUSpike.From.Add(-10*time.Minute), rec.CPUSpike.To
@@ -635,6 +640,7 @@ func TestBL1012SQLNeverRanksAPart(t *testing.T) {
 // TestBL1012SQLAbsentIsNotZero: minutes in which the service took no reading start no change, and a figure that is read too rarely is said
 // to have too few minutes instead of passing for quiet.
 func TestBL1012SQLAbsentIsNotZero(t *testing.T) {
+	t.Parallel()
 	rec, src, m := synthMinute(t, 2*time.Hour, false)
 	quiet := synth.Window{From: rec.CPUSpike.From.Add(-12 * time.Minute), To: rec.CPUSpike.From.Add(-7 * time.Minute)}
 	hole := &sqlOpens{Source: src, open: func(_ string, rc io.ReadCloser, err error) (io.ReadCloser, error) {
