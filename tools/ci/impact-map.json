@@ -30,6 +30,15 @@
  "reads": [
   {
    "paths": [
+    "tools/salt/_modules/unravis.py"
+   ],
+   "dirs": [
+    "internal/clicore/cmdtree"
+   ],
+   "why": "internal/clicore/cmdtree/rank_doors_test.go and ops_salt_drift_test.go keep the Salt module's flags and group names equal to the reader's (BL-1012)"
+  },
+  {
+   "paths": [
     "docs/blackbox/BL-816-footprint.md"
    ],
    "dirs": [
