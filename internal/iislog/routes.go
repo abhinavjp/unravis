@@ -47,7 +47,7 @@ type RouteStats struct {
 }
 
 func (s *RouteStats) add(o *RouteStats) {
-	s.Stats.Add(o.Stats)
+	s.Add(o.Stats)
 	s.SlowMs += o.SlowMs
 }
 

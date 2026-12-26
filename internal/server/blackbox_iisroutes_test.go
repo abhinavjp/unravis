@@ -79,7 +79,8 @@ func TestBlackboxIISRoutesRouteRanksAndRefuses(t *testing.T) {
 		t.Fatalf("%+v", ans)
 	}
 	site, slow := ans.Sites[0], ans.Routes[0]
-	if site.Samples == 0 || site.WithoutRoutes == 0 || slow.Requests != uint64(3*site.Samples) || *slow.SlowMs != uint64(6000*site.Samples) || *slow.P95Ms != 2000 {
+	n := uint64(site.Samples) //nolint:gosec // a count of samples is never negative
+	if site.Samples == 0 || site.WithoutRoutes == 0 || slow.Requests != 3*n || *slow.SlowMs != 6000*n || *slow.P95Ms != 2000 {
 		t.Fatalf("%+v %+v", site, slow)
 	}
 	if sum := ans.Routes[0].Requests + ans.Routes[1].Requests + ans.Other[0].Requests; sum != site.Requests {

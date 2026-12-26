@@ -516,6 +516,7 @@
     "web.httperr": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "redis.log": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
     "mongo.log": {"ui":"Home > More > Blackbox > (a Blackbox) > What happened"},
+    "web.iisroutes": {"cli":"blackbox iis-routes"},
     "web.iislog": {"cli":"blackbox series"},
     "web.iissites": {"cli":"blackbox series"},
     "proc.netcore": {"cli":"blackbox series"}
