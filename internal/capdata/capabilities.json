@@ -786,6 +786,12 @@
             "type": "integer 1-120",
             "required": false,
             "description": "Number of points per line, 1 to 120 (default 60)."
+          },
+          {
+            "name": "resolution",
+            "type": "enum raw|minute",
+            "required": false,
+            "description": "raw (the default) answers from the recorded samples, as this tool always did. minute answers from the per-minute summaries the recorder keeps beside its hourly recordings when its settings ask for them (blackbox.json, summaries.minute): the same numbers in buckets of whole minutes, much cheaper for a long window. An hour with no usable summary is worked out from its raw samples and summary.rawHours names it with the reason, so the answer is never silently different. Not with the groups processes, sqlDmv and sqlDmv.*."
           }
         ],
         "example": {
@@ -4910,7 +4916,7 @@
       },
       {
         "path": "blackbox series",
-        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME]",
+        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|minute]",
         "summary": "Host measurements of one Blackbox over a window, downsampled (a live read)",
         "readOnly": true,
         "needs": [
@@ -4953,6 +4959,12 @@
             "type": "integer",
             "required": false,
             "description": "values per line, 1 to 120 (60 unless set)"
+          },
+          {
+            "name": "--resolution",
+            "type": "string",
+            "required": false,
+            "description": "raw (the default: read the recorded samples) or minute (read the recorder's per-minute summaries: the same numbers in whole-minute points, cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw samples, and why; not with the groups processes, sqlDmv and sqlDmv.*)"
           }
         ],
         "example": "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",
