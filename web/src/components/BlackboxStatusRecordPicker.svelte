@@ -36,6 +36,8 @@
   const custom = $derived(view.pick === 'custom');
 
   function act(action: PickAction) {
+    // Pressing Custom asks for the list, so an earlier close no longer counts (BL-1163). Undo, a save and a discard ask for nothing.
+    if (action.type === 'start' && action.id === 'custom' && !capList[area]) delete capList[area];
     const before = selection;
     const result = pickReduce(catalog, area, selection, action);
     const resetting = action.type === 'reset' || action.type === 'start' && action.id !== 'custom';
@@ -77,7 +79,7 @@
   {#if undo}<button type="button" class="linkbtn" data-act="p-undo" data-key="p-undo" data-picker-undo onclick={restore}>{T.undo}</button>{/if}
   <p class="cap-one" id="cap-one">{custom ? T.ownList : T.goodStart(view.label)}</p>
   {#if area === 'sql'}<p class="hint" id="cap-gloss">{T.sqlGlossShort}</p>{/if}
-  <details id="cap-list" class="cap-list" data-cl={area} use:listFold={{ key: area, initial: !!capList[area] || custom }}>
+  <details id="cap-list" class="cap-list" data-cl={area} use:listFold={{ key: area, initial: capList[area] ?? custom }}>
     <summary>{T.pickOneByOne}</summary>
     <div class="cap-in">
       <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
