@@ -47,7 +47,7 @@ function fixture(over = {}) {
   const procs = over.procs ?? [
     { pid: 111, name: 'node.exe', started: iso(NOW - 50 * MIN), cmd: 'node D:\\x\\tools\\factory\\sweep\\sweep.mjs --token ghp_abcdefghijklmnopqrstuvwxyz0123456789', rss: 80 * 1048576, cpuSeconds: 12 },
     { pid: 112, name: 'unravis-ci.exe', started: iso(NOW - 600 * MIN), cmd: 'unravis-ci serve', rss: 40 * 1048576, cpuSeconds: 300 },
-    { pid: 113, name: 'homestretch.exe', started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
+    { pid: 113, name: 'homestretch.exe', path: path.join(root, 'hs', 'homestretch.exe'), started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
   ];
   const hsDir = path.join(root, 'hs');
   write(path.join(hsDir, 'homestretch.exe'), 'MZ\0\npath\tapi-audit-explorer/cmd/unravis-releases\nbuild\tvcs.revision=8c67a8c33deb4a79a80bf08b2f190b410b1e881a\nbuild\tvcs.time=2026-12-02T09:57:02Z\nbuild\tvcs.modified=false\n');
@@ -218,7 +218,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
   const none = panel(await run(g.ctx), 'homestretch');
   assert.equal(none.data.url, null); assert.equal(none.health, 'blocked'); assert.match(none.summary, /not running/);
   // The round page route serves only a built round page from the rounds folder.
-  const dash = createDashboard({ ctx: f.ctx, collector: async () => snap, stamp: () => 'x' });
+  const dash = createDashboard({ ctx: f.ctx, collector: async () => snap, stamp: () => 'x', sameAccount: async () => true });
   const { port } = await dash.listen(0);
   const get = (p) => new Promise((resolve) => http.get({ host: '127.0.0.1', port, path: p, headers: { Host: `127.0.0.1:${port}` } }, (res) => { let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => resolve({ status: res.statusCode, body: b, csp: res.headers['content-security-policy'] })); }));
   const page = await get('/round/r3'); assert.equal(page.status, 200); assert.match(page.body, /round r3/); assert.match(page.csp, /connect-src 'none'/);
@@ -333,7 +333,7 @@ const panel = (snap, id) => snap.panels.find((p) => p.id === id);
 {
   const f = fixture();
   write(path.join(f.releaseData, 'state.json'), { version: '0.1.0-rc.99', stage: 'Verify', status: 'done', updated: iso(NOW - MIN) });
-  const dash = createDashboard({ ctx: f.ctx });
+  const dash = createDashboard({ ctx: f.ctx, sameAccount: async () => true });
   const address = await dash.listen(0);
   assert.equal(address.address, '127.0.0.1');
   const get = (pathname, { method = 'GET', headers = {} } = {}) => new Promise((resolve, reject) => {
@@ -383,7 +383,7 @@ beat(); setInterval(beat, 250);`);
     }
   };
   const exited = (child) => new Promise((resolve) => { if (child.exitCode !== null) resolve(); else child.once('exit', resolve); });
-  const dash = createDashboard({ ctx });
+  const dash = createDashboard({ ctx, sameAccount: async () => true });
   const address = await dash.listen(0);
   const viaHttp = () => new Promise((resolve, reject) => {
     // The server caches for 4 s; take the collector straight from a fresh dashboard call by asking the collector, then confirm the page route works.
@@ -570,7 +570,7 @@ beat(); setInterval(beat, 250);`);
 // /api/version says whether the loaded build is still the one on disk; the watchdog refuses a page without it and starts the task.
 {
   let stamp = 'a';
-  const dash = createDashboard({ collector: async () => ({}), stamp: () => stamp });
+  const dash = createDashboard({ collector: async () => ({}), stamp: () => stamp, sameAccount: async () => true });
   const { port } = await dash.listen(0);
   const get = () => new Promise((resolve, reject) => http.get(`http://127.0.0.1:${port}/api/version`, (res) => {
     let body = ''; res.on('data', (d) => { body += d; }); res.on('end', () => resolve(JSON.parse(body)));
@@ -580,7 +580,9 @@ beat(); setInterval(beat, 250);`);
   assert.equal((await get()).current, false); assert.equal(dash.changed(), true);
   assert.equal((await probeDashboard({ env: { UNRAVIS_DASHBOARD_PORT: String(port) } })).ok, true);
   await dash.close();
-  const old = await probeDashboard({ env: {}, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
+  const old = await probeDashboard({ env: {}, mine: async () => true, http: async (url) => ({ ok: url.endsWith('/healthz'), reason: url }) });
+  const foreign = await probeDashboard({ env: {}, mine: async () => false, http: async () => ({ ok: true }) });
+  assert.equal(foreign.ok, false); assert.match(foreign.reason, /not started by this Windows account/);
   assert.equal(old.ok, false); assert.match(old.reason, /older status page/);
   assert.deepEqual(recoveryFor({ class: 'dependency-down', recoveryTask: 'Unravis-FactoryDashboard' }), ['Start-ScheduledTask', ['-TaskName', 'Unravis-FactoryDashboard']]);
   // a linked worktree on a detached head, and one on a branch
