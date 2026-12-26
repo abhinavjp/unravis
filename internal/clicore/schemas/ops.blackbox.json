@@ -29,11 +29,12 @@
       "figures": {"type": "array", "items": {"type": "object", "required": ["name", "count", "min", "max"], "properties": {"name": {"type": "string"}, "count": {"type": "integer"}, "min": {"type": "number"}, "max": {"type": "number"}, "avg": {"type": "number", "description": "Absent only for a percentile read from the per-minute summaries: the average of percentiles says nothing."}}}}}}},
     "resolution": {"enum": ["raw", "minute"], "description": "Only when resolution was asked and is not raw: minute when the host figures came from the per-minute summaries, raw when auto read every reading."},
     "resolutionMinutes": {"type": "integer", "description": "Only with resolution minute: the asked step, 1 to 60."},
-    "minuteSummary": {"type": "object", "description": "Only with resolution minute: what the host figures rest on.", "required": ["source", "summaryHours", "rawHours", "coveredFrom", "say"], "properties": {
+    "minuteSummary": {"type": "object", "description": "Only with resolution minute: what the host figures rest on.", "required": ["source", "summaryHours", "rawHours", "coveredFrom", "notSummarized", "say"], "properties": {
       "source": {"enum": ["summary", "raw", "mixed", "none"], "description": "Where the hours came from: summary (all from stored summaries), raw (all worked out from every reading), mixed, or none (no recording in the window)."},
       "summaryHours": {"type": "integer"},
       "rawHours": {"type": "array", "description": "The hours worked out from every reading, oldest first, with why.", "items": {"type": "object"}},
       "coveredFrom": {"type": "string", "description": "The figures are complete from this time. Later than the start of the window when a cap cut the read, because the newest hours are read first."},
+      "notSummarized": {"type": "array", "description": "The figures of the asked groups that the summaries do not hold; resolution raw lists them when they were recorded.", "items": {"type": "string"}},
       "say": {"type": "string"}}},
     "gaps": {"type": "array", "items": {"type": "object", "required": ["recordId", "from", "to", "seconds"], "properties": {"recordId": {"type": "string"}, "from": {"type": "string"}, "to": {"type": "string"}, "seconds": {"type": "integer"}}}},
     "gapCount": {"type": "integer"},

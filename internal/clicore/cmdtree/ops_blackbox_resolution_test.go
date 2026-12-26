@@ -61,6 +61,9 @@ func TestBL1009OpsResolution(t *testing.T) {
 		t.Errorf("auto %v, want %v", bl1009Figures(auto), bl1009Figures(raw))
 	}
 	ms, _ := auto["minuteSummary"].(map[string]any)
+	if raws, ok := ms["rawHours"].([]any); !ok || len(raws) != 0 {
+		t.Errorf("rawHours %v, want an empty list", ms["rawHours"])
+	}
 	if auto["resolution"] != "minute" || auto["resolutionMinutes"] != 1.0 || ms["source"] != "summary" || ms["summaryHours"] != 3.0 || ms["coveredFrom"] != bbFrom {
 		t.Errorf("resolution %v %v, minuteSummary %v", auto["resolution"], auto["resolutionMinutes"], ms)
 	}
@@ -121,8 +124,11 @@ func TestBL1009OpsResolutionGaps(t *testing.T) {
 func TestBL1009OpsResolutionCut(t *testing.T) {
 	e := newOpsEnv(t)
 	e.useRecording(opsRecord3h(t).dir)
-	r := e.blackbox("--group", "cpu", "--summary", "--resolution", "minute", "--max-bytes-read", "2000")
+	r := e.bbRun("blackbox", bbFrom, "2026-12-01T14:00:00Z", "--group", "cpu", "--summary", "--resolution", "minute", "--max-bytes-read", "20000")
 	d := decode(t, r.out)["data"].(map[string]any)
+	if gaps := d["gaps"].([]any); len(gaps) != 1 || gaps[0].(map[string]any)["to"] != "2026-12-01T14:00:00Z" {
+		t.Errorf("the hour after the recording was covered, so its gap is told: %v", gaps)
+	}
 	if d["truncated"] != true || d["minuteSummary"].(map[string]any)["coveredFrom"] == bbFrom {
 		t.Errorf("truncated %v, %v", d["truncated"], d["minuteSummary"])
 	}

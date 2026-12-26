@@ -4,6 +4,7 @@ import (
 	"context"
 	"maps"
 	"math"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -83,5 +84,91 @@ func TestBL1009SummaryByMinuteEqualsEveryReading(t *testing.T) {
 		if figures < 100 {
 			t.Errorf("only %d figures were compared", figures)
 		}
+	}
+}
+
+// With no summary stored, a minute read costs what a read of every reading costs, plus the hour before the window at most.
+func TestBL1009MinuteReadsNoHourTwice(t *testing.T) {
+	rec, src, m := synthMinute(t, 9*time.Hour, false)
+	cost := func(read func(WindowOptions)) (n int64) {
+		read(WindowOptions{From: rec.Start, To: rec.End, AddRead: func(b int64) bool { n += b; return true }})
+		return n
+	}
+	raw := cost(func(o WindowOptions) { SummarizeGroups(context.Background(), src, m, o, []string{"cpu"}, nil) })
+	minute := cost(func(o WindowOptions) {
+		SummarizeGroupsByMinute(context.Background(), src, m, o, []string{"cpu"}, rec.End)
+	})
+	if raw == 0 || minute > raw {
+		t.Errorf("minute read %d bytes, raw %d", minute, raw)
+	}
+}
+
+// A file the manifest lists twice is counted once.
+func TestBL1009MinuteDuplicateFile(t *testing.T) {
+	rec, src, m := synthMinute(t, 2*time.Hour, false)
+	opt := WindowOptions{From: rec.Start, To: rec.End}
+	one, _, _, _ := SummarizeGroupsByMinute(context.Background(), src, m, opt, []string{"cpu"}, rec.End)
+	m.Files = append(m.Files, m.Files...)
+	two, _, _, _ := SummarizeGroupsByMinute(context.Background(), src, m, opt, []string{"cpu"}, rec.End)
+	if len(one[0].Figures) == 0 || one[0].Figures[0] != two[0].Figures[0] {
+		t.Errorf("%+v, want %+v", two[0].Figures, one[0].Figures)
+	}
+}
+
+// fill sets every field of a sample, so a figure no recording in the tests holds is compared too.
+func fill(v reflect.Value) {
+	switch v.Kind() {
+	case reflect.Pointer:
+		v.Set(reflect.New(v.Type().Elem()))
+		fill(v.Elem())
+	case reflect.Struct:
+		if v.Type() == reflect.TypeFor[time.Time]() {
+			return
+		}
+		for i := range v.NumField() {
+			if v.Field(i).CanSet() {
+				fill(v.Field(i))
+			}
+		}
+	case reflect.Slice:
+		v.Set(reflect.MakeSlice(v.Type(), 1, 1))
+		fill(v.Index(0))
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		v.SetInt(3)
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		v.SetUint(3)
+	case reflect.Float32, reflect.Float64:
+		v.SetFloat(3)
+	case reflect.String:
+		v.SetString("x")
+	}
+}
+
+// MinuteLeftOut is exactly what raw lists and the summaries do not, over a sample with every field set.
+func TestBL1009MinuteLeftOutIsComplete(t *testing.T) {
+	var s blackbox.Sample
+	fill(reflect.ValueOf(&s).Elem())
+	s.T = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	fold := blackbox.FoldRollup([]blackbox.Sample{s})
+	seen := 0
+	for g, cp := range groupCopiers {
+		var one blackbox.Sample
+		cp(&s, &one)
+		z := &summarizer{figs: map[string]*acc{}}
+		z.add([]blackbox.Sample{one})
+		var out []string
+		for _, f := range z.figures() {
+			seen++
+			if fold[f.Name] == nil {
+				out = append(out, f.Name)
+			}
+		}
+		slices.Sort(out)
+		if !slices.Equal(out, MinuteLeftOut[g]) {
+			t.Errorf("%s: left out %v, the answer says %v", g, out, MinuteLeftOut[g])
+		}
+	}
+	if seen < 50 {
+		t.Errorf("only %d figures", seen)
 	}
 }

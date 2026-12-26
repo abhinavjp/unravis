@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/evidence"
 )
 
 // BL-1009 D-5: plan, do not run. A tool that takes sourceIds reads at most audit.MaxSources of them. A call that names more is refused before
@@ -39,7 +40,7 @@ func (b *Bridge) planSources(ctx context.Context, ids []string, what string) err
 		return coded(CodeInvalidArguments, err.Error())
 	}
 	for i := range plan.Issues {
-		plan.Issues[i].Name = patClean(plan.Issues[i].Name, patMaxName) // the caller's own text, bounded and without control characters
+		plan.Issues[i].Name = patClean(evidence.ScrubSecrets(plan.Issues[i].Name), patMaxName) // the caller's own text, bounded and without secrets or control characters
 	}
 	msg := fmt.Sprintf("%d audit sources were named and one call takes at most %d, so nothing was read.", len(ids), audit.MaxSources)
 	action := sourcePlanAction

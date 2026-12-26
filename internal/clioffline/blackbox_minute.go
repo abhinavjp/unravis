@@ -1,8 +1,10 @@
 package clioffline
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"math"
 	"reflect"
 	"slices"
@@ -16,7 +18,60 @@ import (
 
 // minuteChunk is how much of the window one minute-resolution read takes, newest first. It bounds the memory of a long window and what
 // a spent budget throws away.
-const minuteChunk = 6 * time.Hour
+const minuteChunk = time.Hour
+
+// MinuteLeftOut names, per group, the figures that a summary of every reading lists and the per-minute summaries do not hold: counts of
+// what a reading could not list or reach.
+var MinuteLeftOut = map[string][]string{
+	"dumps":    {"dumps.unreadable"},
+	"iisLog":   {"iisLog.leftOut.central", "iisLog.leftOut.notDaily", "iisLog.leftOut.off"},
+	"iisSites": {"iisSites.rowsMore"},
+	"procs":    {"procStartNamesMore"},
+	"tcp":      {"tcp.discardedInterfaces", "tcp.outErrorsInterfaces", "tcp.outboundQueueInterfaces"},
+}
+
+// reuseSource keeps the last two files that were opened. A minute read opens the hour before each hour for its first network rate, and that
+// hour is the next one read: without this, every hour with no summary would be read, and paid for, twice.
+type reuseSource struct {
+	blackbox.Source
+	names [2]string
+	data  [2][]byte
+}
+
+// reuseMax is the largest file that is kept; a larger one is read as it comes.
+const reuseMax = 64 << 20
+
+func (s *reuseSource) OpenFile(ctx context.Context, name string) (io.ReadCloser, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for i, n := range s.names {
+		if n == name {
+			return io.NopCloser(bytes.NewReader(s.data[i])), nil
+		}
+	}
+	rc, err := s.Source.OpenFile(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	data, err := io.ReadAll(io.LimitReader(rc, reuseMax+1))
+	if err == nil && len(data) > reuseMax {
+		return struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(bytes.NewReader(data), rc), rc}, nil
+	}
+	rc.Close() //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
+	if err != nil {
+		return io.NopCloser(io.MultiReader(bytes.NewReader(data), failingReader{err})), nil
+	}
+	s.names[0], s.data[0], s.names[1], s.data[1] = s.names[1], s.data[1], name, data
+	return io.NopCloser(bytes.NewReader(data)), nil
+}
+
+type failingReader struct{ err error }
+
+func (r failingReader) Read([]byte) (int, error) { return 0, r.err }
 
 // MinuteRead says what a summary worked out from the recorder's per-minute summaries rests on (BL-1009).
 type MinuteRead struct {
@@ -56,13 +111,14 @@ func SummarizeGroupsByMinute(ctx context.Context, src blackbox.Source, m blackbo
 	out := MinuteRead{From: from, To: to, CoveredFrom: to, RawHours: []blackbox.MinuteHour{}}
 	var wr WindowRead
 	cs := &countSource{Source: src, add: opt.AddRead}
+	reuse := &reuseSource{Source: cs}
 	figs := map[string]*acc{}
 	for end := to; end.After(from); {
 		start := end.Add(-time.Nanosecond).Truncate(minuteChunk)
 		if start.Before(from) {
 			start = from
 		}
-		rollup, rep, err := blackbox.ReadMinuteRollup(ctx, cs, m, start, end, now)
+		rollup, rep, err := blackbox.ReadMinuteRollup(ctx, reuse, m, start, end, now)
 		switch {
 		case ctx.Err() != nil:
 			wr.Interrupted = true
@@ -92,7 +148,7 @@ func SummarizeGroupsByMinute(ctx context.Context, src blackbox.Source, m blackbo
 			}
 		}
 		out.SummaryHours += rep.SummaryHours
-		out.RawHours = append(slices.Clone(rep.RawHours), out.RawHours...)
+		out.RawHours = append(append([]blackbox.MinuteHour{}, rep.RawHours...), out.RawHours...)
 		out.Minutes = append(slices.Clone(rep.Samples), out.Minutes...)
 		mergeReport(&wr.Report, rep.Raw)
 		out.CoveredFrom = start
@@ -125,7 +181,7 @@ func SummarizeGroupsByMinute(ctx context.Context, src blackbox.Source, m blackbo
 }
 
 // minuteFigure says whether a figure of the per-minute summaries is one that a summary of every reading names. The figures of list rows
-// (a disk, a pool, a site, a connection state) are not: a summary skips lists, so both ways list the same figures.
+// (a disk, a pool, a site, a connection state) are not: a summary skips lists, so both ways list the same figures, but for MinuteLeftOut.
 func minuteFigure(name string, f *blackbox.RollupFigure) bool {
 	return !f.Entity && !strings.HasPrefix(name, "volumes.") && !strings.HasPrefix(name, "iisLog.W3SVC") && !strings.HasPrefix(name, "tcp.states.")
 }
