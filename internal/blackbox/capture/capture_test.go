@@ -520,3 +520,21 @@ func TestValidSeconds(t *testing.T) {
 		}
 	}
 }
+
+// BenchmarkFeed measures the cost of one event in the reader: decode, name lookup from memory, add.
+func BenchmarkFeed(b *testing.B) {
+	id := &fakeIdentity{procs: map[uint32]fakeProc{}}
+	for i := uint32(1); i <= 200; i++ {
+		id.procs[i] = fakeProc{fmt.Sprintf("prog%04d.exe", i), int64(i)}
+	}
+	a := NewAggregator(id, time.Now)
+	payloads := make([][]byte, 200)
+	for i := range payloads {
+		payloads[i] = netPayload(uint32(i+1), 1460)
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		a.Feed(10, payloads[i%200])
+	}
+}

@@ -1582,7 +1582,7 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-803; docs/blackbox/DECISIONS-2026-12-01.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Machine" data-hay="92 windows defender performance machine would record defender scan cost, on demand only and never during normal sampling. pending deferred: needs a new collector or agent (owner has not given the go); bl-823 planned: bl-823 bl-823; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="PENDING" data-source="Machine" data-hay="92 windows defender performance machine would record defender scan cost, on demand only and never during normal sampling. pending built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture defender`), not a recorder collection; never run on a real windows server, so it stays pending; bl-823 planned: bl-823 bl-823; docs/blackbox/bl-823-824-footprint.md; docs/blackbox/coverage-matrix.md">
 <td class="num">92</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r91"><span class="chev" aria-hidden="true">▸</span> Windows Defender performance</button></td>
 <td>Machine</td>
@@ -1593,12 +1593,12 @@ dd{margin:0}
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record Defender scan cost, on demand only and never during normal sampling.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-823</dd>
+<dt>Why pending</dt><dd>built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture defender</code>), not a recorder collection; never run on a real Windows server, so it stays pending; BL-823</dd>
 <dt>Release</dt><dd>planned: BL-823</dd>
-<dt>Evidence</dt><dd>BL-823; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>Evidence</dt><dd>BL-823; docs/blackbox/BL-823-824-footprint.md; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Network" data-hay="93 network bytes per program (etw) network would record network bytes for each program using windows event tracing. this is costly. pending deferred: needs a new collector or agent (owner has not given the go); marked not recommended (bl-824). build only if bl-817 proves insufficient. not planned bl-824">
+<tr class="item" data-status="PENDING" data-source="Network" data-hay="93 network bytes per program (etw) network would record network bytes for each program using windows event tracing. this is costly. pending built 26 dec 2026 as an on-demand capture (`unravis-blackbox capture network`), not a recorder collection, because of its cost; never run on a real windows server, so it stays pending; bl-824 not planned bl-824; docs/blackbox/bl-823-824-footprint.md">
 <td class="num">93</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r92"><span class="chev" aria-hidden="true">▸</span> Network bytes per program (ETW)</button></td>
 <td>Network</td>
@@ -1609,9 +1609,9 @@ dd{margin:0}
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Would record network bytes for each program using Windows event tracing. This is costly.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); marked not recommended (BL-824). Build only if BL-817 proves insufficient.</dd>
+<dt>Why pending</dt><dd>built 26 Dec 2026 as an on-demand capture (<code>unravis-blackbox capture network</code>), not a recorder collection, because of its cost; never run on a real Windows server, so it stays pending; BL-824</dd>
 <dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>BL-824</dd>
+<dt>Evidence</dt><dd>BL-824; docs/blackbox/BL-823-824-footprint.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="PENDING" data-source="Recorder" data-hay="94 per-minute summaries recorder would store minimum, average and maximum per minute beside the hourly files. long chart windows would read these. pending needs real timings from bg-srv-uk-01 first, then fixed sizes (bl-1009). planned: bl-1009 bl-1009">
