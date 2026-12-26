@@ -7,7 +7,8 @@
   import { timeZone } from '../lib/timeZone.svelte';
 
   // Server details of one Blackbox (BL-1325): how the server is set up now, and below it what changed in the chosen time.
-  let { item, onClose }: { item: BlackboxItem; onClose: () => void } = $props();
+  // filesOpen opens the files list at once and backLabel names the way back: "Where are the logs?" on a finding in Charts opens it so (BL-1178).
+  let { item, onClose, filesOpen = false, backLabel = '' }: { item: BlackboxItem; onClose: () => void; filesOpen?: boolean; backLabel?: string } = $props();
 
   const PAGE = 20;
   let dialog = $state<HTMLDialogElement>();
@@ -124,7 +125,7 @@
           <p class="sd-hint">{T.pathsOff}</p>
           <p class="sd-hint">{T.pathsOlder}</p>
         {:else}
-          <details class="sd-files">
+          <details class="sd-files" open={filesOpen}>
             <summary>{files.summary}</summary>
             <p class="sd-hint sd-files-top"><span>{T.neverOpens}</span><span>{T.changedCol}</span></p>
             {#if files.found.length}<ul class="sd-paths">{#each files.found as p (p.key)}{@render fileRow(p)}{/each}</ul>{/if}
@@ -161,7 +162,7 @@
       </section>
     {/if}
   </div>
-  <footer class="sd-foot"><button type="button" class="secondary-button" onclick={() => dialog?.close()}>{T.close}</button></footer>
+  <footer class="sd-foot"><button type="button" class="secondary-button" data-sd-close onclick={() => dialog?.close()}>{backLabel || T.close}</button></footer>
 </dialog>
 
 <style>
