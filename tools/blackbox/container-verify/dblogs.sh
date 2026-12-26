@@ -3,6 +3,7 @@
 # (container evidence only). Needs Docker and Go. Usage: tools/blackbox/container-verify/dblogs.sh
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+node "tools/ci/docker-owner.mjs" || exit 2 # the containers get passwords: only this account's own Docker
 work=$(mktemp -d)
 redis=unravis-verify-redislog-$$
 mongo=unravis-verify-mongolog-$$

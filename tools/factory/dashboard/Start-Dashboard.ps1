@@ -34,8 +34,21 @@ $hiddenTaskScript = @((Join-Path $PSScriptRoot 'HiddenTask.ps1'), (Join-Path (Sp
     Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
 if ($hiddenTaskScript) { . $hiddenTaskScript }
 
+# Any program on this PC can take the port first. Only one that runs as this user is the status page; a program whose user cannot be read is not.
+function Test-PortIsMine {
+    $listeners = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+    if (-not $listeners) { return $false }
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    foreach ($id in @($listeners.OwningProcess | Select-Object -Unique)) {
+        $p = Get-CimInstance Win32_Process -Filter "ProcessId=$id" -ErrorAction SilentlyContinue
+        if (-not $p -or (Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -ne $me) { return $false }
+    }
+    return $true
+}
+
 function Test-DashboardUp {
     try {
+        if (-not (Test-PortIsMine)) { return $false }
         $r = Invoke-WebRequest -Uri ($url + 'healthz') -UseBasicParsing -TimeoutSec 3 -Headers @{ Host = "127.0.0.1:$Port" }
         return ($r.StatusCode -eq 200)
     } catch { return $false }

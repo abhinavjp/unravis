@@ -16,11 +16,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { ciAgentProblem } from './ci-agent.mjs';
+import { DASHBOARD_CHECK } from './probe.mjs';
 import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
@@ -31,7 +32,12 @@ export const REVIEW_FILE = 'docs/factory/isolation-review.json';
 export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/replenish.mjs', 'tools/factory/conduct/cli-usage.mjs', 'tools/factory/conduct/conduct.mjs',
   'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs', 'tools/factory/watchdog/lib/jobs.mjs', 'tools/factory/lib/control.mjs',
   'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
-  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go'];
+  'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go',
+  'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs',
+  'tools/factory/dashboard/Start-Dashboard.ps1', 'tools/factory/watchdog/lib/deps.mjs', 'tools/factory/sweep/hub-jobs.mjs', 'tools/factory/sweep/sweep.mjs',
+  'tools/factory/observe/index.mjs', 'tools/factory/board/server.mjs', 'tools/factory/board/actions.mjs', 'tools/decisions/lib/serve.mjs',
+  'internal/localci/docker.go', 'internal/localci/docker_pipe_windows.go', 'tools/ci/docker-owner.mjs', 'tools/ci/test-docker-owner.mjs', 'tools/ci/linux-tool-tests.mjs',
+  'tools/factory/watchdog/Install-Watchdog.ps1', 'tools/factory/dashboard/test-peer.mjs'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -54,18 +60,24 @@ const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, 'utf8
 const outboxJson = (iso, file) => readJsonBelow(path.join(iso.root, 'outbox'), file);
 const out = (r) => (r && r.status === 0 && !r.error && typeof r.stdout === 'string' ? r.stdout : null);
 
+/** Windows' own tools by full path: a bare name is looked up in the current folder first, which could hold a planted copy. */
+export const systemTool = (...parts) => path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', ...parts);
+
 export function runCommand(command, args, cwd, input) {
   return spawnSync(command, args, { cwd, input, encoding: 'utf8', windowsHide: true, timeout: 60_000, maxBuffer: 8 * 1024 * 1024,
     env: { ...process.env, GH_PROMPT_DISABLED: '1', GIT_TERMINAL_PROMPT: '0' } });
 }
 
 // One PowerShell call, read-only. Paths and names arrive through the environment, never spliced into the script.
-const STATIC_PS = String.raw`$ErrorActionPreference='Stop'
+export const STATIC_PS = String.raw`$ErrorActionPreference='Stop'
 $w = $env:UNRAVIS_WORKER | ConvertFrom-Json
 $u = Get-LocalUser -Name $w.account
 $sid = $u.SID.Value
 $admin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $sid }).Count -gt 0
 $t = Get-ScheduledTask -TaskPath $w.taskPath -TaskName $w.taskName
+. $w.folders
+$open = @(Get-OpenFolders "$env:SystemDrive\" @($w.root))
+$tasks = @(Get-WorkerTasks $w.account $sid | Where-Object { $_.TaskPath -ne $w.taskPath -or $_.TaskName -ne $w.taskName } | ForEach-Object { $_.TaskPath + $_.TaskName })
 $deny = foreach ($p in $w.denied) {
   if (-not (Test-Path -LiteralPath $p)) { [pscustomobject]@{ path = $p; present = $false; deny = $false; allow = $false }; continue }
   $rules = (Get-Acl -LiteralPath $p).Access | ForEach-Object {
@@ -76,11 +88,12 @@ $deny = foreach ($p in $w.denied) {
     allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }).Count -gt 0 } }
 [pscustomobject]@{ sid = $sid; enabled = $u.Enabled; admin = $admin; principal = $t.Principal.UserId; logon = [string]$t.Principal.LogonType
   instances = [string]$t.Settings.MultipleInstances; runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
-  paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
+  open = $open; made = @(Get-WorkerMade "$env:SystemDrive\" $sid); createDeny = ((Test-CreateDeny "$env:SystemDrive\" $sid) -and (Test-CreateDeny $env:ProgramData $sid)); tasks = $tasks; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
 
-export function staticFacts(worker) {
-  const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied });
-  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', STATIC_PS],
+export function staticFacts(worker, script = STATIC_PS) {
+  const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied, root: worker.root,
+    folders: fileURLToPath(new URL('./Prepare-WorkerFolders.ps1', import.meta.url)) });
+  const r = spawnSync(systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
     { encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, UNRAVIS_WORKER: env } });
   try { return JSON.parse(out(r)); } catch { return null; }
 }
@@ -96,6 +109,9 @@ export function staticProblems(facts, worker, runtimeDir) {
   if (principal !== String(worker.account).toLowerCase()) problems.push('the worker task does not run as the worker account');
   if (facts.logon !== 'Password') problems.push('the worker task does not use password logon');
   if (facts.runLevel !== 'Limited') problems.push('the worker task runs elevated');
+  if (facts.createDeny !== true) problems.push('the worker account may create folders at the top of the system drive or in ProgramData');
+  for (const p of [].concat(facts.made ?? 'unknown')) problems.push(`the worker made ${p}, where other programs could pick it up`);
+  for (const t of [].concat(facts.tasks ?? 'unknown')) problems.push(`another scheduled task runs as the worker: ${t}`);
   // The launcher ends every other program of the account before a job, so a second launcher beside it would end a job in progress.
   if (facts.instances !== 'Queue') problems.push('the worker task may run more than one launcher at a time');
   const exe = [].concat(facts.execute ?? []), args = [].concat(facts.arguments ?? []);
@@ -109,6 +125,10 @@ export function staticProblems(facts, worker, runtimeDir) {
     else if (p.present && (!p.deny || p.allow)) problems.push(`${target} has no full deny entry for the worker (or also an allow entry)`);
   }
   if (!(worker.denied ?? []).length) problems.push('worker.json lists no protected paths');
+  // A folder made on the system drive after the install is open to the worker until the installer runs again.
+  const covered = new Set((worker.denied ?? []).map((p) => path.win32.resolve(p).toLowerCase()));
+  if (!Array.isArray(facts.open)) problems.push('open folders on the system drive could not be listed');
+  else for (const p of facts.open) if (!covered.has(path.win32.resolve(p).toLowerCase())) problems.push(`${p} is open to the worker; run the installer again`);
   return problems;
 }
 
@@ -177,6 +197,7 @@ export function probeProblem(probe, worker, now, maxAgeHours) {
   }
   for (const file of worker.secretFiles ?? []) if (!checks.some((c) => c.name === `cannot read ${file}`)) return `the probe did not test ${file}`;
   for (const dir of worker.ownerExecDirs ?? []) if (!checks.some((c) => c.name === `cannot plant in ${dir}`)) return `the probe did not test ${dir}`;
+  if (!checks.some((c) => c.name === DASHBOARD_CHECK)) return 'the probe did not test the owner\'s status page';
   if (!(worker.ownerExecDirs ?? []).length) return 'worker.json lists none of the owner\'s program folders';
   return null;
 }
@@ -203,7 +224,7 @@ export function parseSymlinkEvaluation(text) {
  */
 export function linkProblem(run = runCommand) {
   let parsed = null;
-  try { parsed = parseSymlinkEvaluation(out(run('fsutil', ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
+  try { parsed = parseSymlinkEvaluation(out(run(systemTool('fsutil.exe'), ['behavior', 'query', 'SymlinkEvaluation'], process.cwd()))); } catch { /* unknown */ }
   if (!parsed) return 'local-to-remote symbolic link evaluation cannot be read (fsutil behavior query SymlinkEvaluation)';
   return parsed.l2r ? 'local-to-remote symbolic link evaluation is enabled (run the installer with -HardenLinks, elevated)' : null;
 }
@@ -212,7 +233,7 @@ export function linkProblem(run = runCommand) {
 export function hardeningInfo(run = runCommand) {
   let web = 'unknown';
   try {
-    const q = (out(run('sc.exe', ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
+    const q = (out(run(systemTool('sc.exe'), ['query', 'WebClient'], process.cwd())) ?? '').replace(/\s+/gu, ' ');
     if (/RUNNING/u.test(q)) web = 'running'; else if (/STOPPED/u.test(q)) web = 'stopped'; else if (/1060/u.test(q)) web = 'not installed';
   } catch { /* informational */ }
   return [`WebClient service: ${web} (left alone: it may serve other things)`];
@@ -255,7 +276,7 @@ export function submit(iso, request, { run = runCommand } = {}) {
   fs.writeFileSync(temp, `${JSON.stringify(request, null, 2)}\n`, { flag: 'wx' });
   fs.renameSync(temp, file);
   // The task also repeats every five minutes, so a missed wake only delays the job.
-  const woke = run('schtasks.exe', ['/Run', '/TN', `${TASK.path}${TASK.name}`], iso.root);
+  const woke = run(systemTool('schtasks.exe'), ['/Run', '/TN', `${TASK.path}${TASK.name}`], iso.root);
   return { jobId: request.jobId, woke: woke?.status === 0 };
 }
 
