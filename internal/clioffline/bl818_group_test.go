@@ -16,7 +16,7 @@ func TestBL818GroupTCPShowsTheShare(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := json.Marshal(onlyGroup([]blackbox.Sample{s}, "tcp"))
-	if err != nil || !strings.Contains(string(out), `"timeWaitPctOfRange":50`) {
+	if err != nil || !strings.Contains(string(out), `"timeWaitOfRangePct":50`) {
 		t.Fatalf("%s %v", out, err)
 	}
 }

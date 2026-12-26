@@ -23,10 +23,10 @@ func TestBL818ShareReachesTheSeries(t *testing.T) {
 	for _, l := range ans.Lines {
 		units[l.Key] = l.Unit
 	}
-	if units["tcp.dynamicPorts.v4.timeWaitPctOfRange"] != "pct" || units["tcp.dynamicPorts.v4.timeWaitInRange"] != "count" || units["tcp.dynamicPorts.v6.timeWait"] != "count" {
+	if units["tcp.dynamicPorts.v4.timeWaitOfRangePct"] != "pct" || units["tcp.dynamicPorts.v4.timeWaitInRange"] != "count" || units["tcp.dynamicPorts.v6.timeWait"] != "count" {
 		t.Fatalf("lines = %v", units)
 	}
-	for _, k := range []string{"tcp.dynamicPorts.v6.timeWaitPctOfRange", "tcp.dynamicPorts.v6.rangePorts"} {
+	for _, k := range []string{"tcp.dynamicPorts.v6.timeWaitOfRangePct", "tcp.dynamicPorts.v6.rangePorts"} {
 		if _, ok := units[k]; ok {
 			t.Errorf("%s is drawn, but no IPv6 range was read", k)
 		}

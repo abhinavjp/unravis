@@ -37,9 +37,9 @@ type DynamicPortUse struct {
 	TimeWait        *uint32 `json:"timeWait,omitempty"`
 	TimeWaitInRange *uint32 `json:"timeWaitInRange,omitempty"`
 	NoCount         string  `json:"noCount,omitempty"`
-	// TimeWaitPctOfRange is TimeWaitInRange per 100 ports of the range. The recorder never writes it: it is worked out when
+	// TimeWaitOfRangePct is TimeWaitInRange per 100 ports of the range. The recorder never writes it: it is worked out when
 	// a sample is read (UnmarshalJSON), so every door shows the same figure. It can pass 100 (see the top of this file).
-	TimeWaitPctOfRange *float64 `json:"timeWaitPctOfRange,omitempty"`
+	TimeWaitOfRangePct *float64 `json:"timeWaitOfRangePct,omitempty"`
 }
 
 // UnmarshalJSON decodes the recorded figures and works out the share from them. A share in the input is ignored.
@@ -50,10 +50,10 @@ func (u *DynamicPortUse) UnmarshalJSON(b []byte) error {
 		return err
 	}
 	*u = DynamicPortUse(p)
-	u.TimeWaitPctOfRange = nil
+	u.TimeWaitOfRangePct = nil
 	if u.TimeWaitInRange != nil && u.RangePorts != nil && *u.RangePorts > 0 {
 		v := 100 * float64(*u.TimeWaitInRange) / float64(*u.RangePorts)
-		u.TimeWaitPctOfRange = &v
+		u.TimeWaitOfRangePct = &v
 	}
 	return nil
 }
@@ -235,9 +235,9 @@ func timeWaitInRange(buf []byte, rng portRange) uint32 {
 	n := min(int(binary.LittleEndian.Uint32(buf)), maxTCPStateRows, (len(buf)-4)/tcpRowStride)
 	var in uint32
 	for i := 0; i < n; i++ {
-		row := buf[4+i*tcpRowStride:]
+		row := buf[4+i*tcpRowStride:][:tcpRowStride] // n was cut to whole rows above
 		if binary.LittleEndian.Uint32(row) == tcpStateTimeWait &&
-			rng.holds(uint32(binary.BigEndian.Uint16(row[tcpLocalPortOffset:]))) {
+			rng.holds(uint32(binary.BigEndian.Uint16(row[tcpLocalPortOffset:]))) { //nolint:gosec // G602: row is a whole row, longer than the offset
 			in++
 		}
 	}

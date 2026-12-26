@@ -62,7 +62,6 @@ var catalogue = []CollectorInfo{
 	{ID: "host.diskcpu", Class: ClassHostCounters, Kind: KindCounter, Title: "Processor, disk and network", Group: "diskCpu", Load: LoadLight, Always: true},
 	{ID: "host.mempressure", Class: ClassHostCounters, Kind: KindCounter, Title: "Memory pressure", Group: "memPressure", Load: LoadLight, Always: true},
 	{ID: "host.tcp", Class: ClassHostCounters, Kind: KindCounter, Title: "TCP connections and resets", Group: "tcp", Load: LoadLight},
-	{ID: dynamicPortsID, Kind: KindCommand, Title: "Dynamic port range and TIME_WAIT connections on it (off until switched on)", Load: LoadLight, DefaultOff: true, Needs: "TCP connections and resets switched on, and read access to Windows network settings through WMI"},
 	{ID: "host.vm", Class: ClassHostCounters, Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
 	{ID: "host.services", Class: ClassHostCounters, Kind: KindCommand, Title: "Windows services: running or stopped, and when it changed", Group: "services", Load: LoadLight},
 	{ID: "host.events", Class: ClassWindowsEvents, Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},
@@ -81,6 +80,7 @@ var catalogue = []CollectorInfo{
 	{ID: "sql.errlog", Class: ClassSQLHost, Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
 	{ID: "redis.log", Class: ClassRedis, Kind: KindFile, Title: "Redis log: lines counted by kind (numbers only)", Group: RedisLogName, Load: LoadLight, Needs: "read access to the Redis log file"},
 	{ID: "mongo.log", Class: ClassMongo, Kind: KindFile, Title: "MongoDB log: lines counted by severity and kind (numbers only)", Group: MongoLogName, Load: LoadLight, Needs: "read access to the MongoDB log file"},
+	{ID: dynamicPortsID, Kind: KindCommand, Title: "Dynamic port range and TIME_WAIT connections on it (off until switched on)", Load: LoadLight, DefaultOff: true, Needs: "TCP connections and resets switched on, and read access to Windows network settings through WMI"},
 }
 
 // Catalogue returns every known collector, sorted by id. The caller gets a copy.

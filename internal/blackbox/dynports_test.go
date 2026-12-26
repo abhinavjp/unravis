@@ -80,30 +80,30 @@ func TestBL818CountsOnlyTimeWaitOnRangePorts(t *testing.T) {
 	if err := json.Unmarshal(raw, &back); err != nil {
 		t.Fatal(err)
 	}
-	if v := back.V4.TimeWaitPctOfRange; v == nil || *v != 100*2.0/16384 {
+	if v := back.V4.TimeWaitOfRangePct; v == nil || *v != 100*2.0/16384 {
 		t.Fatalf("share at read time = %v", v)
 	}
-	if back.V6.TimeWaitPctOfRange != nil {
+	if back.V6.TimeWaitOfRangePct != nil {
 		t.Fatal("a share for IPv6 without a range")
 	}
 }
 
 func TestBL818ShareIsOnlyWorkedOutFromWhatWasRead(t *testing.T) {
 	for in, want := range map[string]string{
-		`{"noRange":"access-denied","timeWait":9,"timeWaitPctOfRange":5}`:             "absent",
+		`{"noRange":"access-denied","timeWait":9,"timeWaitOfRangePct":5}`:             "absent",
 		`{"rangeStart":1025,"rangePorts":255,"noCount":"table-too-large"}`:            "absent",
 		`{"rangeStart":1025,"rangePorts":0,"timeWaitInRange":3}`:                      "absent",
 		`{"rangeStart":1025,"rangePorts":255,"timeWaitInRange":0}`:                    "0",
 		`{"rangeStart":1025,"rangePorts":255,"timeWaitInRange":510}`:                  "200", // several remotes per port: not clamped
-		`{"rangeStart":1,"rangePorts":4,"timeWaitInRange":1,"timeWaitPctOfRange":99}`: "25",
+		`{"rangeStart":1,"rangePorts":4,"timeWaitInRange":1,"timeWaitOfRangePct":99}`: "25",
 	} {
 		var u DynamicPortUse
 		if err := json.Unmarshal([]byte(in), &u); err != nil {
 			t.Fatal(err)
 		}
 		got := "absent"
-		if u.TimeWaitPctOfRange != nil {
-			b, _ := json.Marshal(*u.TimeWaitPctOfRange)
+		if u.TimeWaitOfRangePct != nil {
+			b, _ := json.Marshal(*u.TimeWaitOfRangePct)
 			got = string(b)
 		}
 		if got != want {
@@ -308,7 +308,7 @@ func TestBL818TablesAreBoundedAndCutShortSafely(t *testing.T) {
 func BenchmarkBL818TimeWaitInRange(b *testing.B) {
 	rows := make([]portRow, maxTCPStateRows)
 	for i := range rows {
-		rows[i] = portRow{tcpStateTimeWait, uint16(i)} //nolint:gosec // every port once
+		rows[i] = portRow{tcpStateTimeWait, uint16(i)}
 	}
 	buf := tcp4Table(rows...)
 	b.ReportAllocs()

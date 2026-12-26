@@ -160,7 +160,7 @@ func queryPortRanges() ([]portRange, uint32) {
 	ns, lang, query := bstr(`ROOT\StandardCimv2`), bstr("WQL"), bstr(portRangeQuery)
 	defer func() {
 		for _, b := range []uintptr{ns, lang, query} {
-			procSysFreeString.Call(b)
+			_, _, _ = procSysFreeString.Call(b)
 		}
 	}()
 	if ns == 0 || lang == 0 || query == 0 {
@@ -220,6 +220,6 @@ func (o *comObject) number(name *uint16) (v uint32, ok bool, hr uint32) {
 		return 0, false, hr
 	}
 	v, ok = out.number()
-	procVariantClear.Call(uintptr(unsafe.Pointer(&out)))
+	_, _, _ = procVariantClear.Call(uintptr(unsafe.Pointer(&out)))
 	return v, ok, hr
 }
