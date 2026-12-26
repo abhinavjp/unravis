@@ -260,3 +260,5 @@ which is not a merge check. Changed, with no check removed:
   nightly run keep four. The cost: that develop run finishes later, and more often the pending one is replaced by a newer merge.
 - A new push to a pull request cancels the older `blackbox-reliability` run.
 - The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s).
+- The fast gate's Windows shards may run 18 minutes, as in `ci.yml` (was 12): a run of every package needs 9 to 11 minutes and one shard was cut off.
+  One third of the `internal/blackbox` tests holds most of that package's time (250 s against 17 s), which the weights cannot see.
