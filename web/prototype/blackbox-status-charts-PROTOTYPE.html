@@ -953,7 +953,7 @@ const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), 
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
 const DEPS = { recorder: { iisRoutes: 'iisLog' }, sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
-const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths'];
+const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths', 'iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
   recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'iisLog', 'facts', 'paths']), light: ON6([]) },
