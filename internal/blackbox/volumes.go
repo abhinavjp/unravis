@@ -120,7 +120,12 @@ func (c *volumeCache) get(now time.Time) []VolumeFree {
 	}
 	ch := make(chan []VolumeRead, 1)
 	c.pending = ch
-	go func(l VolumeLister) { ch <- l.Volumes() }(c.lister)
+	go func(l VolumeLister) {
+		var out []VolumeRead
+		// A panic in one read leaves this reading without volumes; it must not end the recorder.
+		defer func() { _ = recover(); ch <- out }()
+		out = l.Volumes()
+	}(c.lister)
 	t := time.NewTimer(volumesWait)
 	defer t.Stop()
 	select {
