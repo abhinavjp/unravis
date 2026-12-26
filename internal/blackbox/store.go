@@ -48,6 +48,10 @@ type Store struct {
 	m    Manifest
 	cur  recFile
 	curN string
+	// cutN and cutAt remember a failed write that could not be cut off its file (rollbackLocked): the file and the size it
+	// must go back to. openFileLocked mends it before anything is written after it (BL-1564).
+	cutN  string
+	cutAt int64
 
 	// wrapFile lets tests put a failing writer around the opened file.
 	wrapFile func(*os.File) recFile
@@ -691,7 +695,8 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 // O_APPEND): on Windows a handle opened with O_APPEND has no right to change the
 // file's length, so Truncate on it is refused and the half line would stay and
 // get the next sample glued onto it. If the handle still cannot truncate, the
-// file is closed and cut by name; the next Append reopens it.
+// file is closed and cut by name; the next Append reopens it. When that fails
+// too (the drive is gone), the cut is left for the reopening (BL-1564).
 func (s *Store) rollbackLocked(before int64) {
 	if err := s.cur.Truncate(before); err == nil {
 		return
@@ -700,6 +705,7 @@ func (s *Store) rollbackLocked(before int64) {
 	_ = s.cur.Close()
 	s.cur, s.curN = nil, ""
 	if err := os.Truncate(filepath.Join(s.dir, name), before); err != nil {
+		s.cutN, s.cutAt = name, before
 		// Fixed code only (C10): the file name, the folder path and the OS
 		// error text must never reach the manifest, which ships in snapshots.
 		s.event(s.now(), EventWriteFailed, codeWriteFailed)
@@ -871,7 +877,29 @@ func (s *Store) openFileLocked(name string) error {
 	if s.wrapFile != nil {
 		s.cur = s.wrapFile(f)
 	}
+	if s.cutN == name {
+		if err := s.finishCutLocked(); err != nil {
+			_ = s.cur.Close()
+			s.cur, s.curN = nil, ""
+			return err
+		}
+		s.cutN = ""
+	}
 	return nil
+}
+
+// finishCutLocked takes the rest of a failed write off the file just opened, so the next sample is not glued onto half a line and
+// lost with it (BL-1564). When the file still cannot be cut, a line end closes the half line: readers skip a line that is no sample.
+func (s *Store) finishCutLocked() error {
+	end, err := s.cur.Seek(0, 2)
+	if err != nil || end <= s.cutAt { // never made longer: the file may have been replaced or cut since
+		return err
+	}
+	if s.cur.Truncate(s.cutAt) == nil {
+		return nil
+	}
+	_, err = s.cur.Write([]byte{'\n'})
+	return err
 }
 
 // manifestRetryPause is the one pause before the single retry of a manifest

@@ -70,6 +70,47 @@ func TestAppendRepairsInvalidLastLine(t *testing.T) {
 	}
 }
 
+// BL-1564: a half line that could not be cut when the write failed (the drive went away) must not swallow the next record, also
+// when the file already had its one repair.
+func TestBL1564AppendRepairsAgainAfterAFailedRollback(t *testing.T) {
+	dir := t.TempDir()
+	r := NewRunner(dir, ConnConfig{})
+	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
+	path := SamplePath(dir, now)
+	if err := r.appendSample(path, SampleDoc{V: 1, T: now, Kind: "waits"}); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := os.ReadFile(path) // #nosec G304 -- a file in the test's own temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	// What a write cut short leaves, and a cut that fails.
+	if err := os.WriteFile(path, append(whole, `{"v":1,"part`...), 0o600); err != nil { // #nosec G703 -- a file in the test's own temp folder
+		t.Fatal(err)
+	}
+	truncateSample = func(string, int64) error { return errors.New("the device is not ready") }
+	t.Cleanup(func() { truncateSample = os.Truncate })
+	r.rollbackSample(path, int64(len(whole)))
+	truncateSample = os.Truncate
+
+	if err := r.appendSample(path, SampleDoc{V: 1, T: now.Add(time.Minute), Kind: "waits"}); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path) // #nosec G304 -- a file in the test's own temp folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("%d lines, want 2: %q", len(lines), data)
+	}
+	for _, ln := range lines {
+		if !json.Valid([]byte(ln)) {
+			t.Errorf("a half line was glued to the next record: %q", ln)
+		}
+	}
+}
+
 func TestAppendRepairIsBoundedAndIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 3, 4, 12, 0, 0, 0, time.UTC)
