@@ -50,6 +50,7 @@ type CollectorInfo struct {
 
 // mongo.status is the core group mongo (status, cache, replica set). mongo.ops is the optional group mongoOps,
 // which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
+// host.tcpports is the same: its figures are part of the tcp group (dynports.go).
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Class: ClassRedis, Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
 	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
@@ -79,6 +80,7 @@ var catalogue = []CollectorInfo{
 	{ID: "sql.errlog", Class: ClassSQLHost, Kind: KindFile, Title: "SQL Server ERRORLOG", Group: "sqlLog", Load: LoadLight},
 	{ID: "redis.log", Class: ClassRedis, Kind: KindFile, Title: "Redis log: lines counted by kind (numbers only)", Group: RedisLogName, Load: LoadLight, Needs: "read access to the Redis log file"},
 	{ID: "mongo.log", Class: ClassMongo, Kind: KindFile, Title: "MongoDB log: lines counted by severity and kind (numbers only)", Group: MongoLogName, Load: LoadLight, Needs: "read access to the MongoDB log file"},
+	{ID: dynamicPortsID, Kind: KindCommand, Title: "Dynamic port range and TIME_WAIT connections on it (off until switched on)", Load: LoadLight, DefaultOff: true, Needs: "TCP connections and resets switched on, and read access to Windows network settings through WMI"},
 }
 
 // Catalogue returns every known collector, sorted by id. The caller gets a copy.

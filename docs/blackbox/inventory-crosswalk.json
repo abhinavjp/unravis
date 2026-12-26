@@ -545,9 +545,9 @@
       ]
     },
     "90": {
-      "name": "Dynamic port range and TIME_WAIT share",
+      "name": "Dynamic port range and TIME_WAIT share `host.tcpports`",
       "matrix": [
-        "planned:90"
+        "catalogue:host.tcpports"
       ]
     },
     "91": {

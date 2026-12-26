@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "See closed connections waiting on Windows ports",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now see how many closed connections still hold a port in the range Windows uses for outgoing calls, next to the size of that range. It is off until you switch it on, it does not prove that ports ran out, and it has not run on a real server yet.",
+      "alt": "A Blackbox reading of the port range and the waiting connections"
+    }
+  ],
+  "changes": [
+    "Blackbox: new optional collector host.tcpports (IPv4 port range once an hour, waiting connections for IPv4 and IPv6)",
+    "vm-probe also shows the raw value and type of each VMware counter"
+  ]
+}

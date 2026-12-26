@@ -23,6 +23,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | Redis | group:redis, group:redisLog | Factory queue, BL-1382 | Read a recording from a real Redis or Memurai | A real Redis | `dblogs.sh` and `tools/live-verify` |
 | MongoDB | group:mongo, group:mongoOps, group:mongoLog, catalogue:mongo.slow | Factory queue, BL-1382 | Read a recording from a real MongoDB | A real MongoDB | `tools/blackbox/container-verify/mongo.sh` and `dblogs.sh` |
 | .NET Core figures | group:netCore | Factory queue, BL-1382 | Run a temporary recorder elevated, or with a watched .NET program it can read (25 Dec unelevated run recorded none) | A Windows PC with a .NET service | Delete the temporary folder; repeat |
+| Dynamic port range | catalogue:host.tcpports | Factory queue, BL-818 | Switch `host.tcpports` on for one server and read the recording back; compare the range with `netsh int ipv4 show dynamicport tcp` | A Windows server with the current recorder | Off by default; switch it off again |
 | Virtual machine counters | group:vm | Factory queue, BL-1382 | Read a recording from a virtual machine | A virtual machine with the recorder | None needed |
 | Chart shown on a real recording (39 charts) | chart follows each collection above | Factory queue, BL-1382 | Look at the chart when the collection is read | The collection's own dependency | Same as the collection |
 
@@ -33,8 +34,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | SQL missing index counts | planned:56 | Closed by decision 23 Dec (no duplicate collection) | Nothing to build | None | Reopen only with a new owner message |
 | SQL trace flags | planned:59 | Thread "Make screen checks fast and resumable" | Land the prepared change after the screen check | The screen check passing | Patch kept at `/mnt/project-files/handoff/2026-12-25-bl1381-trace-flags-only.patch` |
 | API timing per route | planned:72 | Factory queue, BL-800 | Keep as is; per-site timing exists in `iisLog` | Owner go and an IIS server; route names are sensitive | Nothing running |
-| Dynamic port range and TIME_WAIT share | planned:90 | Closed by decision 1 Dec (BL-818) | Nothing to build | None | Reopen only with a new owner message |
-| Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Read a real VMware guest's unit, then build | A VMware guest | Nothing running |
+| Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Run `unravis-blackbox vm-probe` on one VMware guest: it now shows the raw counter and its type, which settles the unit | A VMware guest | Nothing running |
 | Windows Defender performance, ETW network bytes | planned:92, planned:93 | Deferred (BL-823, BL-824) | Nothing without an owner go | Owner go | Nothing running |
 | Per-minute summaries | planned:94 | Factory queue, BL-1009 | Measure sizes on UK-01, then fix numbers | Real timings from UK-01 | Raw recordings stay as they are |
 | Log tails in the bundle | planned:107 | Factory queue, BL-697 | Design what may leave the server: log lines can hold statement text | Owner decision on log text | Nothing running |
