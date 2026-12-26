@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "SQL recording always stops when asked",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Updates no longer fail because SQL recording will not stop. Before, one database read that never came back could keep it stopping forever."
+    }
+  ]
+}

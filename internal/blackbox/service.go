@@ -503,7 +503,7 @@ func (m *Manager) Install(cfg Config) (res InstallResult, err error) {
 	if werr := m.waitFor(SvcRunning, 15*time.Second); werr != nil {
 		return res, failedStart(werr)
 	}
-	if perr := m.waitAnswer(func() error { return m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key) }); perr != nil {
+	if perr := m.waitAnswer(1, func() error { return m.Env.ProbeStatus(ProbeHost(cfg.Bind), cfg.Port, key) }); perr != nil {
 		return res, failedStart(fmt.Errorf("the status page did not answer as expected: %w", perr))
 	}
 	return InstallResult{ReadKey: key, Service: ServiceName, Folder: cfg.Folder, Port: cfg.Port,

@@ -101,6 +101,10 @@ type fakeEnv struct {
 	// aliveFails is how many ProbeAlive calls fail first; alive counts the calls.
 	aliveFails int
 	alive      int
+	// BL-1541: the first ProbeAlive of a test is the look an update takes at the status page BEFORE it stops the recorder. It is
+	// not counted in alive and uses up no aliveFails; silentBefore makes it fail (a recorder whose port is taken by another program).
+	silentBefore bool
+	baseSeen     bool
 }
 
 func (e *fakeEnv) IsAdmin() bool               { return e.admin }
@@ -128,6 +132,13 @@ func (e *fakeEnv) FileSHA256(p string) (string, error) {
 	return e.real.FileSHA256(p)
 }
 func (e *fakeEnv) ProbeAlive(string, int) error {
+	if !e.baseSeen {
+		e.baseSeen = true
+		if e.silentBefore {
+			return errors.New("the status page did not answer")
+		}
+		return nil
+	}
 	e.alive++
 	if e.aliveFails > 0 {
 		e.aliveFails--
