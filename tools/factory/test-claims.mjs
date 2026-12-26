@@ -764,7 +764,7 @@ test('an item that was built and merged is given back although its branch goes o
   claim(a, ids, { branch: 'feat/a' });
   const dated = (days, dir, ...args) => {
     const when = new Date(later(days)).toISOString();
-    execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
   };
   const at = (days, dir, file, subject) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
