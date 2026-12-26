@@ -4,6 +4,7 @@ import (
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/capture"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/dbhealth"
@@ -186,6 +187,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"counters": of(BlackboxCounters{})}
 	case "blackbox_set_record":
 		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
+	case "blackbox_get_captures":
+		return map[string]any{"captures": array(of(capture.SavedSummary{})), "network": of(capture.SavedCapture{}), "defender": of(capture.SavedCapture{})}
 	case "blackbox_get_disks":
 		return map[string]any{"selection": of(BlackboxDisksSelection{}), "drives": array(of(BlackboxDiskDrive{})), "disks": of(BlackboxDiskStatus{})}
 	case "blackbox_plan_disks":
@@ -243,6 +246,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"range": of(bbhistory.RangeOut{}), "servers": array(of(bbhistory.ServerResult{})), "timeline": array(of(bbhistory.Row{})), "page": of(bbhistory.PageOut{}), "untrustedStatementText": of(bbhistory.StatementText{})}
 	case "blackbox_get_happened":
 		return map[string]any{"screen": of(blackboxwords.Text{})}
+	case "blackbox_get_iis_routes":
+		return map[string]any{"routes": array(of(blackbox.IISRouteRow{})), "other": array(of(blackbox.IISRouteRow{})), "sites": array(of(blackbox.IISRouteSite{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_suspects":
 		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":

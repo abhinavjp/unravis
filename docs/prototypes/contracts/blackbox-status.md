@@ -71,4 +71,4 @@ Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF
 ### 23 Dec 2026 (owner approval on the decision card cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF)
 
 - SQL "What to record" gains six Light checks: "Processor split", "Running Agent jobs" and "Failed Agent jobs" under Sessions and work; "Backup age", "Last consistency check" and "Damaged pages" under Disk and availability.
-- Everything reads "Adds 21 extra checks, all read only."
+- Everything reads "Adds 22 extra checks, all read only."

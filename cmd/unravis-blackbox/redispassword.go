@@ -60,6 +60,7 @@ const (
 	reasonRedisRemoteEncryption = "redis-remote-encryption-needed"
 	reasonRedisRemoteDown       = "redis-remote-unreachable"
 	reasonRedisTLSRemote        = "redis-tls-remote"
+	reasonRedisSavedRemote      = "redis-saved-remote" // BL-1205
 )
 
 var redisReasonSentences = map[string]string{
@@ -89,6 +90,7 @@ var redisReasonSentences = map[string]string{
 	reasonRedisRemote:           "This Redis is on another server, so make sure the connection to it is secured (a private network or firewall, and encryption). Run the command again with --accept-remote to go on. Nothing was saved.",
 	reasonRedisRemoteEncryption: "Choose the encryption for a Redis on another server: --redis-tls system, custom or insecure, or off typed on purpose. Nothing was saved.",
 	reasonRedisRemoteDown:       "The Redis on the other server did not answer. Check the address, that Redis is running and that its port is open to this machine. Nothing was saved.",
+	reasonRedisSavedRemote:      "The Blackbox reads a Redis on another server, and this password came without an address, so it was not sent anywhere. Open the whole Redis form, or run set-redis-password with --redis-address (127.0.0.1 and the port for the Redis on this machine). Nothing was changed.",
 	reasonRedisTLSRemote:        "This Redis is on another server, so its encryption is saved together with its password. Run set-redis-password again with --redis-address and --redis-tls. Nothing was changed.",
 }
 
@@ -421,6 +423,11 @@ func runRedisPassword(cmd, configPath string, d deps, ans answer, src redisSourc
 		case (tf.Mode == bbredis.TLSModeSystem || tf.Mode == bbredis.TLSModeCustom) && tf.ServerName == "":
 			tf.ServerName = strings.ToLower(host) // the same default as for another server, and as the app gives
 		}
+	}
+	if tf.Address == "" && !tf.NoPassword && d.savedRedisRemote(dir) {
+		// BL-1205: a password with no address, while another server is saved, may have been typed for that server. It is not read, so it
+		// is not sent to this machine's Redis, and the saved server is not replaced. Naming this machine is the choice to go back.
+		return ans.failRedis(reasonRedisSavedRemote)
 	}
 	if tf.NoPassword {
 		return ans.failRedis(reasonRedisAddress) // only a Redis on another server is saved without a password

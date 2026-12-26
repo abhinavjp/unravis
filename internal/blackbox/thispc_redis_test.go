@@ -54,7 +54,7 @@ func TestRedisReasonWordsCoverEveryHelperReason(t *testing.T) {
 	reasons := []string{"redis-password-invalid", "redis-unreachable", "redis-password-refused", "redis-password-save", "redis-no-password",
 		"redis-not-trusted", "redis-user-invalid", "redis-no-acl", "redis-user-cannot-read", "login-handover",
 		"redis-tls-needed", "redis-tls-name", "redis-tls-untrusted", "redis-tls-invalid", "redis-tls-refused", "redis-ca-file", "redis-ca-key", "redis-tls-mode", "redis-tls-save",
-		"redis-address-invalid", "redis-address-port", "redis-remote-warning", "redis-remote-encryption-needed", "redis-remote-unreachable", "redis-tls-remote"}
+		"redis-address-invalid", "redis-address-port", "redis-remote-warning", "redis-remote-encryption-needed", "redis-remote-unreachable", "redis-tls-remote", "redis-saved-remote"}
 	if len(redisReasonWords) != len(reasons) {
 		t.Errorf("the table has %d reasons, want %d", len(redisReasonWords), len(reasons))
 	}

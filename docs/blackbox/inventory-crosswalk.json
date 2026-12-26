@@ -364,7 +364,7 @@
     "59": {
       "name": "SQL trace flags",
       "matrix": [
-        "planned:59"
+        "sqlkind:traceflags"
       ]
     },
     "60": {
@@ -440,9 +440,9 @@
       ]
     },
     "72": {
-      "name": "API timing per route",
+      "name": "API timing per route `web.iisroutes`",
       "matrix": [
-        "planned:72"
+        "catalogue:web.iisroutes"
       ]
     },
     "73": {
@@ -558,15 +558,13 @@
     },
     "92": {
       "name": "Windows Defender performance",
-      "matrix": [
-        "planned:92"
-      ]
+      "matrix": [],
+      "excluded": "an on-demand capture a person starts (unravis-blackbox capture defender), not a recorder collection; its saved results are read with blackbox captures and blackbox_get_captures"
     },
     "93": {
       "name": "Network bytes per program (ETW)",
-      "matrix": [
-        "planned:93"
-      ]
+      "matrix": [],
+      "excluded": "an on-demand capture a person starts (unravis-blackbox capture network), not a recorder collection; its saved results are read with blackbox captures and blackbox_get_captures"
     },
     "94": {
       "name": "Per-minute summaries",

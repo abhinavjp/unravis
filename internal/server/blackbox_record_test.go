@@ -120,8 +120,8 @@ func TestBBCK7RecordPlanStartingPointsAndTicks(t *testing.T) {
 	if code != http.StatusOK || plan["changed"] != true || plan["customTicks"] != false {
 		t.Fatalf("everything = %d %v", code, plan)
 	}
-	if got := len(idsIn(t, plan["added"])); got != 21 || len(idsIn(t, plan["removed"])) != 0 {
-		t.Fatalf("Everything adds 21 ticks to Standard, got %v / %v", plan["added"], plan["removed"])
+	if got := len(idsIn(t, plan["added"])); got != 22 || len(idsIn(t, plan["removed"])) != 0 {
+		t.Fatalf("Everything adds 22 ticks to Standard, got %v / %v", plan["added"], plan["removed"])
 	}
 	if s, _ := plan["settings"].(map[string]any); s["profile"] != "everything" {
 		t.Fatalf("settings = %v", plan["settings"])

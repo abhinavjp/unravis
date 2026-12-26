@@ -1,5 +1,7 @@
 package blackbox
 
+// Backlog: BL-697.
+
 import (
 	"encoding/binary"
 	"encoding/json"
@@ -47,7 +49,7 @@ var logSentinels = []string{"SELECT", "tblSecretPay", "hunter2pw", "CORP\\jsmith
 
 func TestBL697BundleLogTailsHoldNoLogText(t *testing.T) {
 	cfg, now := bundleRig(t)
-	dir := t.TempDir()
+	dir := logTempDir(t)
 	errlog := put(t, filepath.Join(dir, "ERRORLOG"), utf16File(strings.Join([]string{
 		"2026-11-26 12:00:00.10 Server      Microsoft SQL Server 2022 on ACME",
 		"\tContinued banner for customer-db",
@@ -137,7 +139,7 @@ func TestBL697BundleLogTailsHoldNoLogText(t *testing.T) {
 
 func TestBL697BundleSaysWhyALogWasNotRead(t *testing.T) {
 	cfg, now := bundleRig(t)
-	dir := t.TempDir()
+	dir := logTempDir(t)
 	target := put(t, filepath.Join(dir, "real.log"), []byte("x\n"))
 	link := filepath.Join(dir, "link.log")
 	if err := os.Symlink(target, link); err != nil {
@@ -174,7 +176,7 @@ func TestBL697BundleSaysWhyALogWasNotRead(t *testing.T) {
 }
 
 func TestBL697BundleLogTailIsBoundedAndFollowsACycle(t *testing.T) {
-	dir := t.TempDir()
+	dir := logTempDir(t)
 	path := filepath.Join(dir, "ERRORLOG")
 	now := time.Date(2026, 11, 26, 12, 30, 0, 0, time.UTC)
 	var b strings.Builder

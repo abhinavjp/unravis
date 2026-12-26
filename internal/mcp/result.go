@@ -221,6 +221,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},
+	"blackbox_get_captures": {
+		rows: "captures",
+		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
+			"defender.defender.processes[].name", "defender.defender.extensions[].name", "defender.defender.scanTypes[].name"},
+		stable: []string{"captures", "network", "defender", "howToStart"},
+		hint:   "run unravis-blackbox capture show <id> on the host for one result",
+	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
 		stable:    []string{"saved", "selection", "recordingDrive", "recorderTakesIt", "tooOld", "drives", "disks", "note"},
@@ -365,6 +372,12 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"hostName", "screen.verdict", "screen.items[].title", "screen.items[].detail", "screen.health[].value", "screen.latest.counters[].title", "screen.latest.counters[].sentence"},
 		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
 		hint:      "ask for a shorter window",
+	},
+	"blackbox_get_iis_routes": {
+		rows:      "routes",
+		untrusted: []string{"hostName", "routes[].siteName", "routes[].route", "other[].siteName", "sites[].siteName"},
+		stable:    []string{"id", "start", "end", "timeZone", "sort", "recorded", "partial", "routes", "totalRoutes", "other", "sites", "state", "read", "note"},
+		hint:      "ask for fewer routes with limit, or one site",
 	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",

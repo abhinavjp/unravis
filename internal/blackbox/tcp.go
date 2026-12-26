@@ -211,11 +211,13 @@ func (g *tcpGroup) upgrade() {
 		g.warm = ch
 		open := g.openWild
 		go func() {
-			p, err := open(tcpPaths())
-			if err != nil {
-				p = nil
+			var p CounterSource
+			// A panic here keeps the rate-only source, like a failed open; it must not end the recorder.
+			defer func() { _ = recover(); ch <- p }()
+			opened, err := open(tcpPaths())
+			if err == nil {
+				p = opened
 			}
-			ch <- p
 		}()
 		return
 	}

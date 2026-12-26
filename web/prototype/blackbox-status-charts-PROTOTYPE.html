@@ -929,7 +929,8 @@ const SQLCK = [
     { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] },
     { key: 'backups', t: 'Backup age', cost: 'Light', d: 'How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.', f: ['Last full, differential and log backup', 'Databases with no backup in 35 days'] },
     { key: 'checkdb', t: 'Last consistency check', cost: 'Light', d: 'How long ago each database last passed DBCC CHECKDB. Databases show as numbers.', f: ['Hours since the last clean check', 'Databases never checked'] },
-    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] }
+    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] },
+    { key: 'traceflags', t: 'Trace flags', cost: 'Light', d: 'Which SQL Server trace flags are switched on for every session. Numbers only. Every hour.', f: ['Flags switched on'] }
   ] },
   { theme: 'Server facts', rows: [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
@@ -956,7 +957,7 @@ const PNL = {
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 21 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 22 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
@@ -1627,7 +1628,7 @@ const sqlNamed = (k) => { const who = sqlWho(); if (k !== 'perm' || who === RECO
 const sqlScriptOf = (k) => sqlNamed(k) || SQL_SCRIPTS[k];
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
 const sqlScript = (k, ver) => { let t = sqlScriptOf(k).split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
-const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
+const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list +cluster|info';
 const MONGO_SCRIPT = [
   'use admin',
   'var privs = [{resource: {cluster: true}, actions: ["serverStatus", "replSetGetStatus", "inprog"]}, {resource: {db: "", collection: "system.profile"}, actions: ["find"]}]',

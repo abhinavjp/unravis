@@ -2,6 +2,8 @@
 
 package blackbox
 
+// Backlog: BL-818.
+
 import (
 	"os/exec"
 	"regexp"
