@@ -194,12 +194,17 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
+	// The watched paths ride on the same route answer (bbFactsAnswer.Paths), but no screen reads them, so that group has no override.
+	"facts": {"chart": {State: "yes", Reason: "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"}},
 }
 
 // The groups the facts read serves are listed once, beside that read (blackbox.FactsReadGroups).
 func init() {
 	for _, g := range blackbox.FactsReadGroups() {
-		groupDoorOverrides[g] = map[string]DoorState{"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}}
+		if groupDoorOverrides[g] == nil {
+			groupDoorOverrides[g] = map[string]DoorState{}
+		}
+		groupDoorOverrides[g]["mcp"] = DoorState{State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}
 	}
 }
 

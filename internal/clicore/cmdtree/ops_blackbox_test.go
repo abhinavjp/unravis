@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/mcp"
 	"api-audit-explorer/internal/ops/auditlog"
@@ -839,7 +840,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 		types[m["type"].(string)] = m
 		order = append(order, m["type"].(string))
 	}
-	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo"}) {
+	if !reflect.DeepEqual(order, []string{"host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo", "host_config", "paths", "extra_counters"}) {
 		t.Fatalf("types %v", order)
 	}
 	host := types["host_metrics"]
@@ -874,7 +875,7 @@ func TestOpsCoverageSaysWhatIsRecordedPerType(t *testing.T) {
 			}
 		}
 	}
-	if n := len(d["dataTypes"].([]any)); n != 9 || d["newest"] != nil || d["stale"] != true {
+	if n := len(d["dataTypes"].([]any)); n != len(coverage.DetailTypes()) || d["newest"] != nil || d["stale"] != true {
 		t.Errorf("empty window: %v", d)
 	}
 }
@@ -920,7 +921,7 @@ func TestOpsCoverageKeysAreTheKeysOfTheMCPCoverage(t *testing.T) {
 		}
 		return out
 	}
-	theirs, mine := keys(mcp.BlackboxCoverageType{}), keys(opsCoverageType{})
+	theirs, mine := keys(mcp.BlackboxCoverageType{Rows: new(int)}), keys(opsCoverageType{})
 	for k := range theirs {
 		if !mine[k] {
 			t.Errorf("the MCP coverage type has %q and this one does not", k)

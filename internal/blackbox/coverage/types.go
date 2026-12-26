@@ -53,13 +53,31 @@ func AbsentKind(word string) (string, bool) {
 // (redis, mongo, host_config, paths, extra_counters) so they do not fall to host_metrics
 // and are not judged by the host heartbeat.
 // httpErr is the HTTP.sys error log of Windows. It is read with or without IIS, so it is host data: it must not say IIS logs are recorded.
-var groups = map[string]string{
-	"cpu": TypeHost, "memory": TypeHost, "disk": TypeHost, "network": TypeHost, "volumes": TypeHost, "procs": TypeHost, "logs": TypeHost, "host": TypeHost, "iis": TypeHost, "diskCpu": TypeHost, "clr": TypeHost, "tcp": TypeHost, "aspnet": TypeHost, "memPressure": TypeHost, "vm": TypeHost,
-	"extraCounters": TypeExtraCounters, "paths": TypePaths, "facts": TypeHostConfig,
-	"redis": TypeRedis, "mongo": TypeMongo, "mongoOps": TypeMongo,
-	"proc10": TypeProcesses, "procIO": TypeProcesses, "processes": TypeProcesses, "events": TypeEvents, "dumps": TypeEvents, "sqlHost": TypeSQL, "sqlDmv": TypeSQL,
+var groups = map[string]groupType{
+	"cpu": {typ: TypeHost}, "memory": {typ: TypeHost}, "disk": {typ: TypeHost}, "network": {typ: TypeHost}, "volumes": {typ: TypeHost}, "procs": {typ: TypeHost}, "logs": {typ: TypeHost}, "host": {typ: TypeHost}, "iis": {typ: TypeHost}, "diskCpu": {typ: TypeHost}, "clr": {typ: TypeHost}, "tcp": {typ: TypeHost}, "aspnet": {typ: TypeHost}, "memPressure": {typ: TypeHost}, "vm": {typ: TypeHost},
+	"extraCounters": {typ: TypeExtraCounters, record: true}, "paths": {typ: TypePaths, record: true}, "facts": {typ: TypeHostConfig, record: true},
+	"redis": {typ: TypeRedis, record: true}, "mongo": {typ: TypeMongo, record: true}, "mongoOps": {typ: TypeMongo},
+	"proc10": {typ: TypeProcesses}, "procIO": {typ: TypeProcesses}, "processes": {typ: TypeProcesses}, "events": {typ: TypeEvents, record: true}, "dumps": {typ: TypeEvents}, "sqlHost": {typ: TypeSQL}, "sqlDmv": {typ: TypeSQL},
 	// sqlLog is SQL data, although the old mapping defaulted it to host.
-	"sqlLog": TypeSQL, "iisLog": TypeIISLog, "httpErr": TypeHost, "iisSites": TypeQueue, "netCore": TypeProcesses, "redisLog": TypeRedis, "mongoLog": TypeMongo, "http": TypeQueue, "services": TypeServices,
+	"sqlLog": {typ: TypeSQL}, "iisLog": {typ: TypeIISLog, record: true}, "httpErr": {typ: TypeHost}, "iisSites": {typ: TypeQueue}, "netCore": {typ: TypeProcesses}, "redisLog": {typ: TypeRedis}, "mongoLog": {typ: TypeMongo}, "http": {typ: TypeQueue, record: true}, "services": {typ: TypeServices, record: true},
+}
+
+// groupType is a group's coverage data type. record marks the group that writes the record of a data type that can be switched off;
+// the other groups of the type only add to it. The host and the process list are always read, and SQL has its own service and
+// profile, so none of their groups is marked.
+type groupType struct {
+	typ    string
+	record bool
+}
+
+// recordGroup gives the marked group of a data type.
+func recordGroup(typ string) (string, bool) {
+	for g, t := range groups {
+		if t.record && t.typ == typ {
+			return g, true
+		}
+	}
+	return "", false
 }
 
 // HasGroup reports whether group has an explicit entry in the coverage type map, as opposed to falling back to
@@ -72,7 +90,7 @@ func HasGroup(group string) bool {
 
 func TypeOfGroup(group string) string {
 	if t, ok := groups[group]; ok {
-		return t
+		return t.typ
 	}
 	return TypeHost
 }

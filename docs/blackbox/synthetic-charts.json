@@ -1,0 +1,319 @@
+{
+  "note": "Rows of docs/blackbox/collection-matrix.json whose chart the series route drew from the synthetic recording (internal/blackbox/synth). Written and checked by TestSynthChartJourneyDrawsEveryMatrixRow (internal/server); synthetic data, never a real recording.",
+  "charts": [
+    {
+      "how": "lines mongoOps.slowCount and mongoOps.slowMaxMs",
+      "id": "catalogue:mongo.slow"
+    },
+    {
+      "how": "lines of group aspnet",
+      "id": "group:aspnet"
+    },
+    {
+      "how": "lines of group clr",
+      "id": "group:clr"
+    },
+    {
+      "how": "lines of group diskCpu",
+      "id": "group:diskCpu"
+    },
+    {
+      "how": "the dumps list of the answer",
+      "id": "group:dumps"
+    },
+    {
+      "how": "lines of group events",
+      "id": "group:events"
+    },
+    {
+      "how": "lines of group extraCounters",
+      "id": "group:extraCounters"
+    },
+    {
+      "how": "lines of group facts",
+      "id": "group:facts"
+    },
+    {
+      "how": "lines of group http",
+      "id": "group:http"
+    },
+    {
+      "how": "lines of group httpErr",
+      "id": "group:httpErr"
+    },
+    {
+      "how": "lines of group iis",
+      "id": "group:iis"
+    },
+    {
+      "how": "lines of group iisLog",
+      "id": "group:iisLog"
+    },
+    {
+      "how": "lines of group iisSites",
+      "id": "group:iisSites"
+    },
+    {
+      "how": "lines of group memPressure",
+      "id": "group:memPressure"
+    },
+    {
+      "how": "lines of group mongo",
+      "id": "group:mongo"
+    },
+    {
+      "how": "lines of group mongoLog",
+      "id": "group:mongoLog"
+    },
+    {
+      "how": "lines of group mongoOps",
+      "id": "group:mongoOps"
+    },
+    {
+      "how": "lines of group netCore",
+      "id": "group:netCore"
+    },
+    {
+      "how": "lines of group proc10",
+      "id": "group:proc10"
+    },
+    {
+      "how": "lines of group procIO",
+      "id": "group:procIO"
+    },
+    {
+      "how": "lines of group redis",
+      "id": "group:redis"
+    },
+    {
+      "how": "lines of group redisLog",
+      "id": "group:redisLog"
+    },
+    {
+      "how": "lines of group services",
+      "id": "group:services"
+    },
+    {
+      "how": "lines of group sqlHost",
+      "id": "group:sqlHost"
+    },
+    {
+      "how": "lines of group sqlLog",
+      "id": "group:sqlLog"
+    },
+    {
+      "how": "lines of group tcp",
+      "id": "group:tcp"
+    },
+    {
+      "how": "lines of group vm",
+      "id": "group:vm"
+    },
+    {
+      "how": "lines sqlDmv.ag.*",
+      "id": "sqlkind:ag"
+    },
+    {
+      "how": "lines sqlDmv.agDetail.*",
+      "id": "sqlkind:agdetail"
+    },
+    {
+      "how": "SQL Server card backups",
+      "id": "sqlkind:backups"
+    },
+    {
+      "how": "lines sqlDmv.blocking.*",
+      "id": "sqlkind:blocking"
+    },
+    {
+      "how": "SQL Server card checks",
+      "id": "sqlkind:checkdb"
+    },
+    {
+      "how": "lines sqlDmv.conns.*",
+      "id": "sqlkind:conns"
+    },
+    {
+      "how": "SQL Server card cpu",
+      "id": "sqlkind:cpusplit"
+    },
+    {
+      "how": "lines sqlDmv.health.deadlocks*",
+      "id": "sqlkind:deadlocks"
+    },
+    {
+      "how": "lines sqlDmv.factsDb.*",
+      "id": "sqlkind:factsdb"
+    },
+    {
+      "how": "lines sqlDmv.fileStats.*",
+      "id": "sqlkind:filestats"
+    },
+    {
+      "how": "lines sqlDmv.grants.*",
+      "id": "sqlkind:grants"
+    },
+    {
+      "how": "lines sqlDmv.health.longWaits*",
+      "id": "sqlkind:health"
+    },
+    {
+      "how": "SQL Server card jobs",
+      "id": "sqlkind:jobfails"
+    },
+    {
+      "how": "SQL Server card jobs",
+      "id": "sqlkind:jobsrunning"
+    },
+    {
+      "how": "lines sqlDmv.latches.*",
+      "id": "sqlkind:latches"
+    },
+    {
+      "how": "lines sqlDmv.locks.*",
+      "id": "sqlkind:locks"
+    },
+    {
+      "how": "lines sqlDmv.mem.*",
+      "id": "sqlkind:mem"
+    },
+    {
+      "how": "lines sqlDmv.memClerks.*",
+      "id": "sqlkind:memclerks"
+    },
+    {
+      "how": "lines sqlDmv.pendingIo.*",
+      "id": "sqlkind:pendingio"
+    },
+    {
+      "how": "lines sqlDmv.perfBuffer.*",
+      "id": "sqlkind:perfctr"
+    },
+    {
+      "how": "lines sqlDmv.qhash.*",
+      "id": "sqlkind:qhash"
+    },
+    {
+      "how": "SQL Server card queryStore",
+      "id": "sqlkind:querystore"
+    },
+    {
+      "how": "lines sqlDmv.requests.*",
+      "id": "sqlkind:requests"
+    },
+    {
+      "how": "lines sqlDmv.rg.*",
+      "id": "sqlkind:rg"
+    },
+    {
+      "how": "lines sqlDmv.schedulers.*",
+      "id": "sqlkind:schedulers"
+    },
+    {
+      "how": "lines sqlDmv.semaphores.*",
+      "id": "sqlkind:semaphores"
+    },
+    {
+      "how": "SQL Server card checks",
+      "id": "sqlkind:suspect"
+    },
+    {
+      "how": "lines sqlDmv.tempdb.*",
+      "id": "sqlkind:tempdb"
+    },
+    {
+      "how": "lines sqlDmv.trans.*",
+      "id": "sqlkind:trans"
+    },
+    {
+      "how": "lines sqlDmv.waiting.*",
+      "id": "sqlkind:waiting"
+    },
+    {
+      "how": "lines sqlDmv.waits.*",
+      "id": "sqlkind:waits"
+    },
+    {
+      "how": "lines sqlDmv.workers.*",
+      "id": "sqlkind:workers"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.agDetail",
+      "id": "sqlselector:sqlDmv.agDetail"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.blocking",
+      "id": "sqlselector:sqlDmv.blocking"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.cpu",
+      "id": "sqlselector:sqlDmv.cpu"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.dbOptions",
+      "id": "sqlselector:sqlDmv.dbOptions"
+    },
+    {
+      "how": "lines sqlDmv.health.*",
+      "id": "sqlselector:sqlDmv.health"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.jobs",
+      "id": "sqlselector:sqlDmv.jobs"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.memory",
+      "id": "sqlselector:sqlDmv.memory"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.perfActivity",
+      "id": "sqlselector:sqlDmv.perfActivity"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.perfBuffer",
+      "id": "sqlselector:sqlDmv.perfBuffer"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.perfDatabases",
+      "id": "sqlselector:sqlDmv.perfDatabases"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.perfLocking",
+      "id": "sqlselector:sqlDmv.perfLocking"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.perfMemory",
+      "id": "sqlselector:sqlDmv.perfMemory"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.pools",
+      "id": "sqlselector:sqlDmv.pools"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.pressure",
+      "id": "sqlselector:sqlDmv.pressure"
+    },
+    {
+      "how": "lines sqlDmv.qhash.*",
+      "id": "sqlselector:sqlDmv.qhash"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.queryStore",
+      "id": "sqlselector:sqlDmv.queryStore"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.upkeep",
+      "id": "sqlselector:sqlDmv.upkeep"
+    }
+  ],
+  "notDrawn": [
+    {
+      "id": "sqlkind:facts",
+      "reason": "the series read never asks for the daily server facts (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design"
+    },
+    {
+      "id": "sqlkind:factscfg",
+      "reason": "the series read never asks for the daily server settings (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design"
+    }
+  ]
+}

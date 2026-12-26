@@ -13,6 +13,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	bbstate "api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/clicore"
 )
@@ -106,7 +107,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 
 var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--id ID | --host NAME] [--from T --to T [--compare-from T --compare-to T]]", short: "What each Blackbox has recorded, by data type, and whether it is stale (a live read)",
 	long: "Tells nothing happened apart from nothing was recorded. With no flag it lists every saved Blackbox from the recorders' own status (one cached call); with --id or --host it reads the last 24 hours of that one Blackbox and " +
-		"reports each data type it holds: host metrics, processes, events and SQL (SQL only when it is recorded). " + bbTarget + " " +
+		"reports every data type, recorded or not: host_metrics, processes, events, sql, iis_log, queue, services, redis, mongo, host_config (server facts), paths (watched files) and extra_counters. " + bbTarget + " " +
 		"host_metrics and processes are STALE when their newest record is more than 5 minutes old, or when nothing was recorded; events and sql are sparse, so they are STALE only when the host heartbeat (host_metrics) is stale; SQL health itself is the sql verdict. Read only, nothing is collected for it: it reads data already on disk or the dashboard's existing answers. " +
 		"At most 6 Blackbox calls a minute are allowed, one at a time (the detail uses up to 3 of them). These are the limits of the AI tool of the same name. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
@@ -115,7 +116,8 @@ var blackboxCoverageSpec = readSpec{op: "blackbox.coverage", use: "coverage [--i
 		"In the overview a Blackbox has one row for its host metrics and one for SQL when it is recorded; its GAPS count the whole retained recording. FIRST and LAST of host metrics are exact; for the other types they are accurate to one bucket. " +
 		"A line under the table says what GAPS covers (the whole retained recording in the overview, the last 24 hours from the start of the recording in the detail), and another says when the read was cut short (truncated), because a type shown as not recorded may then be hidden by the cut. With -o json it prints the same data as the MCP tool blackbox_get_coverage " +
 		"(items[] with recordId, state, truncated, retainedFrom, newest, lagSeconds, gaps, gapsScope, stale, dataTypes[], sql and retention; the coverage recordId names that one read). " +
-		"STATUS is one word: recording, behind, quiet, stopped, not-recorded, not-allowed or cannot-tell. The queue row is the waiting web requests of each IIS pool; services is not recorded by any recorder yet. " +
+		"STATUS is one word: recording, behind, quiet, stopped, not-recorded, not-allowed or cannot-tell. The queue row is the waiting web requests of each IIS pool; services is the state of the watched Windows services. " +
+		"ROWS is how many readings the last 24 hours hold (empty when the app does not count them) and STATE the shared state word: observed, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed. A table under it gives, for every type and every SQL check (WHAT) that is not observed, the STATE and WHY, with the setting that is off or the right that is missing. The SQL settings are only visible for the recorder on this PC; elsewhere a check that may be switched off says so. " +
 		"With --from and --to (and --id or --host) a second table says, for each kind of data and each window, whether it is recorded, partly (how many of the minutes), not-recorded or cannot-tell, and lists the missing stretches; --compare-from and --compare-to add the comparison period. A window may be no longer than the days the recorder keeps (7 when it does not say). " +
 		"Under each Blackbox the table prints two lines. SQL: the SQL rights verdict (sql in json: verdict ready, too-many-rights, needs-grant, denied, not-installed, not-recording or not-reported, with state, code, failedAt, say and source) and a plain sentence; not-reported means a remote recorder's status page cannot tell, and the sentence names the read-only check to run on that host (unravis-blackbox sql-status --json). " +
 		"Keeps: how long the Blackbox keeps its recording (retention in json: keepDays, maxGB, bytes, earliest, targetFrom and limitedBy): the days and GB limits, the earliest record (UTC), and what limits it: age, size (the size cap cuts history short), recording-started or unknown; a limit the recorder did not report is left out." +
@@ -145,7 +147,8 @@ var (
 	bbSpikeHeader       = []string{"TIME", "EVENT", "LAST MS", "MAX MS", "RECORD ID"}
 	bbErrorLogHeader    = []string{"TIME", "INSTANCE", "KIND", "NUMBER", "SEVERITY", "STATE", "COUNT", "MEANING", "NOTE", "RECORD ID"}
 	bbMongoOpHeader     = []string{"FIRST SEEN", "LAST SEEN", "OP", "PLAN", "SECONDS", "WAITING", "YIELDS", "SEEN", "RECORD ID"}
-	bbTypeHeader        = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS"}
+	bbTypeHeader        = []string{"BLACKBOX", "TYPE", "RECORDED", "FIRST", "LAST", "LAG", "GAPS", "STALE", "STATUS", "ROWS", "STATE"}
+	bbWhyHeader         = []string{"BLACKBOX", "WHAT", "STATE", "WHY"}
 	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
 	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
 )
@@ -927,6 +930,15 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 				Gaps       int     `json:"gaps"`
 				Stale      bool    `json:"stale"`
 				Status     string  `json:"status"`
+				Rows       *int    `json:"rows"`
+				State      string  `json:"state"`
+				Say        string  `json:"say"`
+				Kinds      []struct {
+					Kind  string `json:"kind"`
+					State string `json:"state"`
+					Say   string `json:"say"`
+					Rows  *int   `json:"rows"`
+				} `json:"kinds"`
 			} `json:"dataTypes"`
 			Windows *bbCovWindows `json:"windows"`
 		} `json:"items"`
@@ -942,6 +954,7 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 	}
 	var rows [][]string
 	scopes, cut := map[string]bool{}, false
+	var why bbWhyRows
 	var verdicts []string // under the table: the SQL verdict and the retention window of each Blackbox
 	for _, it := range d.Items {
 		who := it.ID
@@ -961,7 +974,11 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 			if t.LagSeconds != nil {
 				lag = itoa(*t.LagSeconds) + " s"
 			}
-			rows = append(rows, []string{who, t.Type, yesNo(t.Recorded), t.First.String(), t.Last.String(), lag, itoa(t.Gaps), yesNo(t.Stale), t.Status})
+			rows = append(rows, []string{who, t.Type, yesNo(t.Recorded), t.First.String(), t.Last.String(), lag, itoa(t.Gaps), yesNo(t.Stale), t.Status, optInt(t.Rows), t.State})
+			why.add(who, t.Type, t.State, t.Say)
+			for _, k := range t.Kinds {
+				why.add(who, t.Type+" "+k.Kind, k.State, k.Say)
+			}
 		}
 	}
 	if len(rows) == 0 {
@@ -973,6 +990,14 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 	}
 	for _, l := range verdicts {
 		if err := writeLine(w, l); err != nil {
+			return err
+		}
+	}
+	if len(why.rows) > 0 {
+		if err := writeLine(w, "\nNot recorded, or not whole (SQL checks are named by their short name; the same answer is one line):"); err != nil {
+			return err
+		}
+		if err := clicore.WriteTable(w, bbWhyHeader, why.rows); err != nil {
 			return err
 		}
 	}
@@ -1000,6 +1025,36 @@ func blackboxCoverageTable(w io.Writer, data json.RawMessage) error {
 		}
 	}
 	return nil
+}
+
+// bbWhyRows are the rows of the "not recorded" table: every data type and SQL check whose state is not observed. Checks that share one answer
+// (a stopped SQL service gives every check the same) share one row.
+type bbWhyRows struct {
+	rows [][]string
+	at   map[string]int
+}
+
+func (r *bbWhyRows) add(who, what, st, say string) {
+	if st == "" || st == string(bbstate.StateObserved) {
+		return
+	}
+	key := who + "\x00" + st + "\x00" + say
+	if i, ok := r.at[key]; ok {
+		r.rows[i][1] += ", " + what
+		return
+	}
+	if r.at == nil {
+		r.at = map[string]int{}
+	}
+	r.at[key] = len(r.rows)
+	r.rows = append(r.rows, []string{who, what, st, say})
+}
+
+func optInt(n *int) string {
+	if n == nil {
+		return ""
+	}
+	return itoa(*n)
 }
 
 // bbCovWindows is the windows object of the coverage answer.

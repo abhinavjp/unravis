@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { status } from './coverage-status.mjs';
+import { markdown, status } from './coverage-status.mjs';
 
 const row = (id, implemented = true) => ({ id, implemented, title: id });
 
@@ -46,5 +46,28 @@ test('charts count the same rows: not_applicable is left out, and seen needs its
     live: { verified: [{ id: 'b' }], charts: [{ id: 'a' }, { id: 'c' }] },
     expectations: { classes: [] },
   });
-  assert.deepEqual(s.charts, { applicable: 3, built: 2, released: 1, seenOnRealRecording: 1, noChart: [{ id: 'c', state: 'no' }] });
+  assert.deepEqual(s.charts, {
+    applicable: 3, built: 2, released: 1, seenOnRealRecording: 1, drawnFromSynthetic: 0, journeyOnlyDrawnFromSynthetic: 0,
+    builtNotDrawnFromSynthetic: ['a', 'b'], syntheticNotDrawn: [], noChart: [{ id: 'c', state: 'no' }],
+  });
+});
+
+test('synthetic chart evidence is its own class: never a real recording, journey-only rows apart', () => {
+  const chart = (id, state) => ({ ...row(id), doors: { chart: { state } } });
+  const rows = [chart('a', 'yes'), chart('b', 'yes'), chart('d', 'not_applicable'), chart('e', 'not_applicable'), row('p', false)];
+  const s = status({
+    matrix: { rows }, released: null, expectations: { classes: [] }, live: { charts: [{ id: 'a' }] },
+    synthetic: { charts: [{ id: 'a' }, { id: 'a' }, { id: 'd' }, { id: 'gone' }, { id: 'p' }], notDrawn: [{ id: 'e', reason: 'no line by design' }, { id: 'gone', reason: 'x' }] },
+  });
+  assert.equal(s.charts.seenOnRealRecording, 1);
+  assert.equal(s.charts.drawnFromSynthetic, 1);
+  assert.equal(s.charts.journeyOnlyDrawnFromSynthetic, 1);
+  assert.deepEqual(s.charts.builtNotDrawnFromSynthetic, ['b']);
+  assert.deepEqual(s.charts.syntheticNotDrawn, [{ id: 'e', reason: 'no line by design' }]);
+  assert.equal(s.verified, 0);
+  const text = markdown(s, null);
+  assert.match(text, /Chart checked drawn from the synthetic recording: 1\n/);
+  assert.match(text, /Chart checked drawn from a real recording \(recorded evidence only\): 1\n/);
+  assert.match(text, /Chart built but not drawn from the synthetic recording: b\n/);
+  assert.match(text, /Not drawn by the series route: e \(no line by design\)/);
 });
