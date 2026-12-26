@@ -43,6 +43,7 @@ func TestUnreadableManifestIsACrashNotACleanStop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = s.Close("done") }) // only so Windows can remove the folder: runs after the checks
 	for i := 0; i < 4; i++ {
 		c.t = t0.Add(time.Duration(i) * 15 * time.Second)
 		_ = s.Append(smp("r1", uint64(i+1), c.t), "")
