@@ -90,8 +90,16 @@ try {
     $tUci = Join-Path $temp 'uci-keepme'; New-Item -ItemType Directory -Force -Path $tUci | Out-Null; Set-All $tUci $now.AddDays(-9)
     $tOtherTemp = Join-Path $temp 'something-else'; New-Item -ItemType Directory -Force -Path $tOtherTemp | Out-Null; Set-All $tOtherTemp $now.AddDays(-9)
 
+    # board-evidence test fixtures hold a half-made clone; the same broken clone under another name must still be kept
+    $mk = { param($name, $when) $d = Join-Path $temp $name; New-Item -ItemType Directory -Force -Path (Join-Path $d 'repo\.git') | Out-Null; [IO.File]::WriteAllBytes((Join-Path $d 'repo\.git\pack'), (New-Object byte[] 4096)); Set-All $d $when; $d }
+    $tRev = & $mk 'board-rev-test-Ab12cd' $now.AddDays(-2)
+    $tRevNew = & $mk 'board-rev-test-Ef34gh' $clock.AddHours(-1)
+    $tRevRun = & $mk 'board-rev-test-Ij56kl' $now.AddDays(-2)
+    $tRevOdd = & $mk 'board-rev-test-my-own-work' $now.AddDays(-2)
+    $tProbeGit = & $mk 'unravis-probe-git' $now.AddDays(-2)
+
     $script:ProcessLinesOverride = @('x')   # the re-check after a rename reads this, not the real process list
-    $running = @("C:\tool\x.exe --cwd $wtActive", 'node server.js --dir ' + $tDevRun, 'claude.exe --resume eeeeeeee-run')
+    $running = @("C:\tool\x.exe --cwd $wtActive", 'node server.js --dir ' + $tDevRun, 'claude.exe --resume eeeeeeee-run', 'git.exe clone x ' + (Join-Path $tRevRun 'repo'))
 
     # ---- dry run changes nothing
     $r = Run $false $running
@@ -116,6 +124,9 @@ try {
     Check ((G $repo branch --list b-merged) -match 'b-merged') 'the branch of a removed worktree still exists'
     Check (-not (Test-Path $tProbe)) 'unravis-probe folder is deleted'
     Check (Test-Path $tDevRun) 'unravis-dev folder named by a running process is kept'
+    Check (-not (Test-Path $tRev)) 'old half-cloned board-rev-test fixture is deleted'
+    Check ((Test-Path $tRevNew) -and (Test-Path $tRevRun)) 'recent or in-use board-rev-test fixture is kept'
+    Check ((Test-Path $tRevOdd) -and (Test-Path $tProbeGit)) 'a broken clone under any other name is kept'
     Check ((Test-Path $tUci) -and (Test-Path $tOtherTemp)) 'uci-* and unrelated Temp folders are untouched'
     Check ($r.ScratchFreed -gt 0 -and $r.WtRemoved -eq 1) 'run reports what it freed'
 
