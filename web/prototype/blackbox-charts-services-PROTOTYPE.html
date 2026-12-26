@@ -15,6 +15,7 @@
   --text: #eef3f1; --text-2: #93a39b; --accent: #3fd6b0; --accent-ink: #03130e; --warn: #e3b341; --bad: #ff7b72;
   --tone-ok: #3fb27f; --pending: #8fa39a; --focus: #7ff0d0; --scrim: rgb(2 5 9 / 62%);
   --c1: #3fd6b0; --c2: #e3b341; --c3: #6cb6ff; --c4: #d98cd9; --c5: #8fd16a; --c6: #ff9e6b; --thin: #5c6b64;
+  --shadow: 0 12px 36px rgb(0 0 0 / 35%);
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 20px; --space-6: 24px; --space-8: 32px;
   --radius-sm: 2px; --header-h: 56px; --lab-w: 232px;
   --font: "IBM Plex Sans", "Segoe UI Variable Text", system-ui, sans-serif;
@@ -24,7 +25,7 @@
 :root[data-theme="light"] {
   --bg: #f5f5f3; --surface: #fff; --surface-2: #eeeeeb; --line: #d9d9d4; --control-line: #74808f;
   --text: #16191d; --text-2: #4a525c; --accent: #0b6b57; --accent-ink: #fff; --warn: #96600a; --bad: #b02a3d;
-  --tone-ok: #176b43; --pending: #5b6878; --focus: #0b6b57; --scrim: rgb(20 28 40 / 38%);
+  --tone-ok: #176b43; --pending: #5b6878; --focus: #0b6b57; --scrim: rgb(20 28 40 / 38%); --shadow: 0 12px 36px rgb(20 28 40 / 18%);
   --c1: #0b6b57; --c2: #96600a; --c3: #1f5fbf; --c4: #8a3fa0; --c5: #3d7a1f; --c6: #b4501f; --thin: #9aa3ab;
   color-scheme: light;
 }
@@ -94,7 +95,7 @@ ul { padding: 0; list-style: none; }
 .tg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .cp-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; }
 .cp-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); }
-.answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); }
+.answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
 .kbd { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); }
 .win.kb button:focus, .win.kb summary:focus, .win.kb input:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
 
@@ -102,19 +103,19 @@ ul { padding: 0; list-style: none; }
 .card-head { display: flex; align-items: center; gap: var(--space-2); }
 .card-head h3 { font-size: 18px; line-height: 1.25; }
 .help { width: 28px; height: 28px; min-width: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 13px; font-weight: 600; line-height: 1; padding: 0; }
-.hp { position: absolute; z-index: 5; top: 48px; left: var(--space-4); right: var(--space-4); max-width: 560px; padding: var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.hp { position: absolute; z-index: 5; top: 48px; left: var(--space-4); right: var(--space-4); max-width: 560px; padding: var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: var(--shadow); font-size: 13px; }
 .hp h4 { font-size: 14px; }
 .hp code, .howto code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; background: var(--surface-2); padding: 2px 6px; border-radius: var(--radius-sm); }
 .cap { font-size: 14px; color: var(--text); }
-.status { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left-width: 6px; border-radius: var(--radius-sm); background: var(--surface-2); }
+.status { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border: 1px solid var(--line); border-left-width: 3px; border-radius: var(--radius-sm); background: var(--surface-2); }
 .status svg { flex: none; width: 28px; height: 28px; }
 .status.good { border-left-color: var(--tone-ok); } .status.good svg { color: var(--tone-ok); }
 .status.warn { border-left-color: var(--warn); } .status.warn svg { color: var(--warn); }
 .status.bad { border-left-color: var(--bad); } .status.bad svg { color: var(--bad); }
 .status.idle { border-left-color: var(--pending); } .status.idle svg { color: var(--text-2); }
-.status h4 { font-size: 16px; line-height: 1.3; }
+.status h4, .status .h4 { font-size: 16px; line-height: 1.3; }
 .status p { font-size: 13px; color: var(--text-2); }
-.note { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--control-line); border-radius: var(--radius-sm); }
+.note { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 3px solid var(--control-line); border-radius: var(--radius-sm); }
 .note.warn { border-left-color: var(--warn); }
 .notes { display: grid; gap: var(--space-2); }
 .empty-cap { display: flex; align-items: center; gap: var(--space-2); min-height: 56px; padding: var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); color: var(--text); font-size: 13px; }
@@ -125,15 +126,18 @@ ul { padding: 0; list-style: none; }
 
 /* The services lane: one row per service, one coloured bar per row, the state written in the bar. */
 .lane { display: grid; gap: 6px; min-width: 0; }
-.sv { display: grid; grid-template-columns: var(--lab-w) minmax(0, 1fr); align-items: center; gap: var(--space-3); min-width: 0; }
-.sv-lab { min-height: 24px; align-content: center; display: grid; justify-items: start; gap: 0; min-width: 0; padding: 2px 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--text); line-height: 1.25; }
+/* Run 5 (Impeccable P1): each bar has a thin mark gutter on top. Marks sit in the gutter, joined to the bar by a short tick,
+   so no mark covers a state's colour or its word. Row pitch 32 + 2 px keeps 16 services near 540 px at 1440. */
+ul.lane { gap: 2px; }
+.sv { display: grid; grid-template-columns: var(--lab-w) minmax(0, 1fr); align-items: end; gap: var(--space-3); min-width: 0; }
+.sv-lab { min-height: 24px; align-content: center; display: grid; justify-items: start; gap: 0; min-width: 0; padding: 0 6px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--text); line-height: 1.15; }
 .sv-lab:hover { border-color: var(--control-line); }
 .sv-lab[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
 .sv-lab .nm { font-weight: 600; font-size: 13px; max-width: 100%; overflow-wrap: anywhere; }
 .sv-lab .sn { font-family: var(--mono); font-size: 11px; color: var(--text-2); max-width: 100%; white-space: nowrap; }
 .sv-lab .chip { margin-top: 2px; font-size: 11px; padding: 0 8px; }
-.bar { position: relative; height: 30px; min-width: 0; }
-.seg { position: absolute; top: 3px; bottom: 3px; display: flex; align-items: center; padding: 0 3px; overflow: hidden; white-space: nowrap; font-size: 12px; font-weight: 600; color: var(--text); border: 1px solid transparent; border-radius: 1px; }
+.bar { --gut: 14px; position: relative; height: 32px; min-width: 0; }
+.seg { position: absolute; top: var(--gut); bottom: 0; display: flex; align-items: center; padding: 0; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text); border: 1px solid transparent; border-radius: 1px; }
 .seg.nw > span { visibility: hidden; }
 .seg[data-s="4"] { background: color-mix(in srgb, var(--tone-ok) 30%, transparent); border-color: color-mix(in srgb, var(--tone-ok) 70%, transparent); }
 .seg[data-s="1"] { background: color-mix(in srgb, var(--bad) 42%, transparent); border-color: var(--bad); }
@@ -144,15 +148,34 @@ ul { padding: 0; list-style: none; }
 .seg[data-s="gap"] { background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--thin) 55%, transparent) 6px 7px); color: var(--text-2); font-weight: 400; }
 .seg[data-s="unread"] { left: 0; right: 0; background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px), repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px); border: 1px dashed var(--warn); color: var(--text); font-weight: 400; }
 .seg.unread-b { cursor: pointer; font: inherit; font-size: 12px; text-align: left; color: var(--text); }
-.seg span { padding: 0 3px; border-radius: 2px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
-.mk { position: absolute; top: -4px; width: 24px; height: 38px; margin-left: -12px; padding: 0; border: 0; background: transparent; z-index: 2; }
-.mk::before { content: ""; position: absolute; left: 11px; top: 4px; bottom: 4px; width: 2px; background: var(--text); }
-.mk .dot { position: absolute; left: 12px; transform: translateX(-50%); top: 0; min-width: 16px; height: 16px; padding: 0 3px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--bg); border: 2px solid var(--text); font-size: 11px; font-weight: 700; line-height: 1; color: var(--text); }
-.mk.rs .dot { border-color: var(--accent); color: var(--accent); }
-.mk.rs::before { background: var(--accent); width: 3px; left: 10.5px; }
-.mk .dot svg { width: 9px; height: 9px; }
-.mk[aria-expanded="true"] .dot { background: var(--text); color: var(--bg); }
-.mk.rs[aria-expanded="true"] .dot { background: var(--accent); color: var(--accent-ink); }
+.seg span { margin: 0 3px; padding: 0 3px; border-radius: 2px; background: color-mix(in srgb, var(--bg) 55%, transparent); }
+.seg[data-s="gap"] span, .seg[data-s="unread"] span { background: var(--bg); }
+/* Run 5: a state shorter than 3 px is drawn 3 px wide so it stays visible over a whole day; it starts at its real time,
+   sits above its neighbours (a stop above all), and the hover read-out and details keep the real times. */
+.seg[data-short] { z-index: 1; }
+.seg[data-short] > span { visibility: hidden; }
+.seg[data-short][data-s="1"] { z-index: 2; }
+.mk { position: absolute; top: 0; width: 24px; height: 24px; margin-left: -12px; padding: 0; border: 0; background: transparent; z-index: 3; }
+.mk:focus-visible, .win.kb .mk:focus { outline: none; }
+.mk:focus-visible .g, .win.kb .mk:focus .g { outline: 2px solid var(--focus); outline-offset: 0; }
+.mk .g { position: absolute; left: 12px; top: 0; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; color: var(--text); }
+.mk::after { content: ""; position: absolute; left: 11px; width: 2px; bottom: calc(24px - var(--gut, 14px)); background: var(--text); }
+/* A change: a small diamond. */
+.mk.ch .g { top: 1px; width: 8px; height: 8px; border: 2px solid var(--text); background: var(--bg); transform: translateX(-50%) rotate(45deg); }
+.mk.ch::after { top: 10px; }
+.mk.ch[aria-expanded="true"] .g { background: var(--text); }
+/* A restart: a teal turn arrow, a different shape from a change. */
+.mk.rs .g { width: 12px; height: 12px; color: var(--accent); border-radius: 50%; }
+.mk.rs .g svg { width: 12px; height: 12px; }
+.mk.rs::after { top: 11px; background: var(--accent); }
+.mk.rs[aria-expanded="true"] .g { background: var(--accent); color: var(--accent-ink); }
+.mk.rs[aria-expanded="true"] .g svg { width: 10px; height: 10px; }
+/* Grouped: a small pill with the count; teal when one of them is a restart. */
+.mk.grp .g { min-width: 16px; height: 12px; padding: 0 3px; border-radius: 6px; background: var(--text); color: var(--bg); font-size: 11px; font-weight: 700; line-height: 12px; }
+.mk.grp.rs .g { background: var(--accent); color: var(--accent-ink); }
+.mk.grp::after { top: 12px; }
+.mk.grp[aria-expanded="true"] .g { background: var(--bg); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--text); }
+.mk.grp.rs[aria-expanded="true"] .g { color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--accent); }
 /* Round 1 fix 8: the time axis sits above the bars and stays in view while the rows scroll. */
 .axis { position: sticky; top: calc(-1 * var(--space-5)); z-index: 4; display: grid; grid-template-columns: var(--lab-w) minmax(0, 1fr); gap: var(--space-3); padding: var(--space-1) 0; border-bottom: 1px solid var(--line); background: var(--bg); font-size: 11px; color: var(--text-2); }
 .win.n .axis { top: calc(-1 * var(--space-3)); }
@@ -163,7 +186,7 @@ ul { padding: 0; list-style: none; }
 .axis .utc { align-self: center; }
 .hover-read { min-height: 18px; font-size: 12px; color: var(--text-2); font-family: var(--mono); }
 /* Round 1 fix 1: the details open as a small popover anchored under the mark, row or legend item that was clicked. */
-.tip { position: absolute; z-index: 6; width: min(440px, calc(100% - 2 * var(--space-4))); display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.tip { position: absolute; z-index: 6; width: min(440px, calc(100% - 2 * var(--space-4))); display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); box-shadow: var(--shadow); font-size: 13px; }
 .tip .row-btns { margin-top: var(--space-1); }
 .status > div { flex: 1; min-width: 0; }
 .status .acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
@@ -189,12 +212,10 @@ ul { padding: 0; list-style: none; }
 .lg:hover { border-color: var(--control-line); }
 .lg[aria-pressed="true"] { border-color: var(--accent); background: var(--surface-2); }
 .lg .sw { position: relative; display: inline-block; width: 22px; height: 14px; top: 0; bottom: auto; padding: 0; }
-.lg .mkw { position: relative; display: inline-block; width: 14px; height: 18px; }
-.lg .mkw .mk { top: 0; left: 7px; height: 18px; width: 14px; margin-left: -7px; pointer-events: none; }
-.lg .mkw .mk .dot { left: 7px; min-width: 12px; width: 12px; height: 12px; padding: 0; font-size: 0; }
-.lg .mkw .mk::before { left: 5px; top: 6px; bottom: 0; }
-.lg .mkw .mk.rs::before { left: 4.5px; }
-.lg .mkw .mk .dot.grp { font-size: 11px; width: 14px; min-width: 14px; height: 14px; }
+.lg .mkw { position: relative; display: inline-block; width: 18px; height: 18px; }
+.lg .mkw .mk { --gut: 18px; top: 0; left: 9px; height: 18px; width: 18px; margin-left: -9px; pointer-events: none; }
+.lg .mkw .mk .g { left: 9px; }
+.lg .mkw .mk::after { left: 8px; bottom: 0; }
 .tip .mini { justify-self: start; border-collapse: collapse; font-size: 12px; }
 .tip .mini td { padding: 1px 12px 1px 0; vertical-align: top; }
 .tip .mini td.t { font-family: var(--mono); white-space: nowrap; color: var(--text-2); }
@@ -258,7 +279,8 @@ ul { padding: 0; list-style: none; }
     <p>Author choices for the open lane questions (change any of them):</p>
     <ul>
       <li>Nine states: each has a fill, a pattern and a word. Starting has blue slants; paused has amber upright bars.</li>
-      <li>A change is a thin mark; a restart is a teal mark with a turn arrow. Marks closer than 24 px merge into one with a count; its details offer a zoom.</li>
+      <li>Marks sit just above the bar, joined by a short tick, so none covers a state or its word. A change is a diamond; a restart is a teal turn arrow. Marks closer than 24 px merge into a pill with a count; its details offer a zoom.</li>
+      <li>A state shorter than 3 px is drawn 3 px wide, from its real start. The details and the hover read-out keep the real times.</li>
       <li>Times follow the header's time zone choice (London by default), as on every chart. The details add the UTC time.</li>
       <li>Details open in a small box under what was clicked. "Windows events near" opens the Windows events part of the charts, not drawn here.</li>
       <li>A default service that is not installed gets no row. One that disappears mid-run shows "not installed".</li>
@@ -461,12 +483,16 @@ function rows() {
 
 /* ---------- the lane ---------- */
 function barWidth() { const a = $('#app'), w = a ? a.clientWidth : 900; return Math.max(240, Math.min(1000, w) - (S.narrowNow ? 76 : 360)); }
+const MINSEG = 3;
 const pct = (t) => ((Math.max(win0(), Math.min(win1(), t)) - win0()) / span() * 100);
 function segHtml(v, g) {
   const a = Math.max(g.a, win0()), b = Math.min(g.b, win1());
   if (b <= a) return '';
-  const l = pct(a), w = Math.max(pct(b) - l, 0.25), key = g.s === null ? 'gap' : String(g.s), word = g.s === null ? 'no reading' : WORD[g.s];
-  return '<div class="seg" data-s="' + key + '" style="left:' + l.toFixed(3) + '%;width:' + w.toFixed(3) + '%" data-a="' + a + '" data-b="' + b + '"><span>' + word + '</span></div>';
+  const l = pct(a), w = pct(b) - l, key = g.s === null ? 'gap' : String(g.s), word = g.s === null ? 'no reading' : WORD[g.s];
+  /* Run 5: never narrower than MINSEG px, so a short stop stays visible over a whole day. It starts at its real time
+     (moved left only at the right edge); data-a and data-b keep the real times for the hover read-out. */
+  const short = w / 100 * barWidth() < MINSEG;
+  return '<div class="seg" data-s="' + key + '"' + (short ? ' data-short' : '') + ' style="left:min(' + l.toFixed(3) + '%, calc(100% - ' + MINSEG + 'px));width:max(' + MINSEG + 'px, ' + w.toFixed(3) + '%)" data-a="' + a + '" data-b="' + b + '"><span>' + word + '</span></div>';
 }
 function clusters(v) {
   const W = barWidth(), out = [];
@@ -491,8 +517,8 @@ function markersHtml(v) {
     const id = mkId(v, i), n = cl.items.length, rs = cl.items.some((c) => c.restart), c0 = cl.items[0];
     const x = (cl.x0 + cl.x1) / 2 / barWidth() * 100;
     const lab = n > 1 ? n + ' changes, ' + label(v.name) + ', from ' + clock(c0.t, true) : label(v.name) + ': ' + changeWord(c0) + ' at ' + clock(c0.t, true);
-    const inner = n > 1 ? String(n) : rs ? ICON.turn : '';
-    return '<button type="button" class="mk' + (rs ? ' rs' : '') + '" data-act="mark" data-arg="' + esc(id) + '" data-fk="mark:' + esc(id) + '" style="left:' + x.toFixed(3) + '%" aria-expanded="' + (S.sel === 'm:' + id) + '" aria-label="' + esc(lab) + '"><span class="dot">' + inner + '</span></button>';
+    const inner = n > 1 ? String(n) : rs ? ICON.turn : '', kind = n > 1 ? ' grp' + (rs ? ' rs' : '') : rs ? ' rs' : ' ch';
+    return '<button type="button" class="mk' + kind + '" data-act="mark" data-arg="' + esc(id) + '" data-fk="mark:' + esc(id) + '" style="left:' + x.toFixed(3) + '%" aria-expanded="' + (S.sel === 'm:' + id) + '" aria-label="' + esc(lab) + '"><span class="g">' + inner + '</span></button>';
   }).join('');
 }
 function rowHtml(v, tip) {
@@ -513,7 +539,7 @@ function axisHtml() {
   for (let i = 0; i < n; i++) {
     const t = a + span() * i / (n - 1), d = day(t), prev = i ? day(a + span() * (i - 1) / (n - 1)) : null;
     const pre = cross && (i === 0 || d !== prev) ? (d === 0 ? 'Today ' : d === -1 ? 'Yesterday ' : '') : '';
-    sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + pre + clock(t) + '</span>');
+    sp.push('<span style="left:' + (i / (n - 1) * 100).toFixed(2) + '%">' + pre + clock(t, span() <= 30) + '</span>');
   }
   return '<div class="axis" aria-hidden="true"><span class="utc" title="' + esc(zoneNamed()) + '">' + esc(zoneShort()) + '</span><div class="ticks">' + sp.join('') + '</div></div>';
 }
@@ -525,9 +551,9 @@ function legendHtml(rs) {
   const words = { gap: 'no reading', unread: 'could not be read' };
   let h = order.filter((k) => seen.has(k)).map((k) => B('legend', k, 'lg', '<span class="seg sw" data-s="' + k + '"></span>' + (words[k] || WORD[k]), ' aria-pressed="' + (S.sel === 'l:' + k) + '"')).join('');
   const any = rs.some((v) => chIn(v).length), anyR = rs.some((v) => chIn(v).some((c) => c.restart)), anyG = rs.some((v) => clusters(v).some((cl) => cl.items.length > 1));
-  if (any) h += B('legend', 'change', 'lg', '<span class="mkw"><span class="mk"><span class="dot"></span></span></span>change', ' aria-pressed="' + (S.sel === 'l:change') + '"');
-  if (anyR) h += B('legend', 'restart', 'lg', '<span class="mkw"><span class="mk rs"><span class="dot"></span></span></span>restart', ' aria-pressed="' + (S.sel === 'l:restart') + '"');
-  if (anyG) h += B('legend', 'group', 'lg', '<span class="mkw"><span class="mk"><span class="dot grp">2</span></span></span>grouped', ' aria-pressed="' + (S.sel === 'l:group') + '"');
+  if (any) h += B('legend', 'change', 'lg', '<span class="mkw"><span class="mk ch"><span class="g"></span></span></span>change', ' aria-pressed="' + (S.sel === 'l:change') + '"');
+  if (anyR) h += B('legend', 'restart', 'lg', '<span class="mkw"><span class="mk rs"><span class="g">' + ICON.turn + '</span></span></span>restart', ' aria-pressed="' + (S.sel === 'l:restart') + '"');
+  if (anyG) h += B('legend', 'group', 'lg', '<span class="mkw"><span class="mk grp"><span class="g">2</span></span></span>grouped', ' aria-pressed="' + (S.sel === 'l:group') + '"');
   return '<div class="legend" role="group" aria-label="What the bars mean">' + h + '</div>';
 }
 function changeLine(v, c) {
@@ -569,7 +595,7 @@ function tipHtml(rs) {
     head = 'Stop code ' + x; body = '<p>' + esc(CODE[x] || 'Not 0, so it stopped on an error.') + '</p><p class="sub">The number Windows keeps when a service stops.</p>';
   } else if (S.sel.startsWith('l:')) {
     const k = S.sel.slice(2);
-    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A thin mark where the state changed. Select it for the time.'], restart: ['restart', 'A teal mark: the service restarted. A pause and resume is not a restart.'], group: ['grouped', 'Changes too close to draw apart. The number says how many. Select it to zoom in.'] };
+    const T2 = { gap: ['no reading', 'No reading for this time. The state is not known, so nothing is drawn.'], unread: ['could not be read', 'The recorder tried and was refused. This is not stopped.'], change: ['change', 'A small diamond above the bar where the state changed. Select it for the time.'], restart: ['restart', 'A teal turn arrow above the bar: the service restarted. A pause and resume is not a restart.'], group: ['grouped', 'Changes too close to draw apart. The number says how many; teal when one is a restart. Select it to zoom in.'] };
     if (T2[k]) { head = T2[k][0]; body = '<p>' + T2[k][1] + '</p>'; }
     else { head = WORD[k]; body = '<p>' + MEANS[k] + '</p>'; }
   }
@@ -657,11 +683,12 @@ function helpHtml() {
     + '<details><summary data-fk="help:more">More</summary>'
     + '<p>Restart: counted since the recorder last started. A pause and resume is not one. A very fast restart can be missed.</p>'
     + '<p>No reading means the state is not known. It is never drawn as stopped.</p>'
+    + '<p>A very short state is drawn 3 px wide so it stays visible. Its details give the real times.</p>'
     + '<p>To watch another service, run the recorder\'s own command on the server, with the exact name:</p><p><code>' + esc(ADD_CMD) + '</code></p></details>'
     + B('help', 'close', 'btn', 'Got it') + '</div>';
 }
 function cmdBlock() {
-  const rowsH = DOORS.map((d, i) => '<div class="door"><b>' + d[0] + '</b><code>' + d[1] + '</code>' + B('copy', String(i), 'btn', S.copied === String(i) ? 'Copied' : 'Copy') + '</div>').join('');
+  const rowsH = DOORS.map((d, i) => '<div class="door"><b>' + d[0] + '</b><code>' + d[1] + '</code>' + B('copy', String(i), 'btn', S.copied === String(i) ? 'Copied' : S.copied === 'x' + i ? 'Not copied: text selected' : 'Copy', S.copied === 'x' + i ? ' data-say' : '') + '</div>').join('');
   return '<details class="cmd" id="cmd"' + (S.cmdOpen ? ' open' : '') + '><summary data-fk="cmd:sum">Use it from the command line</summary>' + rowsH + '<p>The same bars as numbers, plus the list of changes and the notes on services not found or left out.</p></details>';
 }
 const noticeHtml = () => S.notice ? '<p class="note" data-say>' + esc(S.notice) + '</p>' : '';
@@ -678,12 +705,12 @@ function servicesCard() {
 }
 function toolsView() {
   const rg = Object.keys(RANGES).map((k) => B('range', k, 'chipb', k, ' aria-pressed="' + (S.range === k && !S.zoom) + '"')).join('');
-  const zm = S.zoom ? '<span class="zoomed"><span data-say>Zoomed to ' + clock(S.zoom.a) + ' to ' + clock(S.zoom.b) + '</span>' + B('zoom-back', '', 'btn', 'Back to the wider range') + '</span>' : '';
+  const zm = S.zoom ? '<span class="zoomed"><span data-say>Zoomed to ' + clock(S.zoom.a, span() <= 30) + ' to ' + clock(S.zoom.b, span() <= 30) + '</span>' + B('zoom-back', '', 'btn', 'Back to the wider range') + '</span>' : '';
   return '<div class="tools"><div class="tg" role="group" aria-label="Time range">' + rg + '</div>' + zm + B('quick', '', 'btn', 'Only changed services', ' aria-pressed="' + S.onlyChanged + '"') + '</div>';
 }
 function chartsBody() {
-  if (S.page === 'loading') return '<section class="card" aria-label="Loading"><p class="cap">Reading the recording…</p><div class="skels"><div class="skel" style="width:60%"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:80%"></div></div></section>';
-  if (S.page === 'error') return '<section class="card"><div class="status bad" role="alert">' + ICON.bad + '<div><h4>The recording could not be read.</h4><p>' + (S.tries ? 'Tried ' + (S.tries + 1) + ' times. ' : '') + 'The recording itself is safe.' + (S.tries ? ' Blackbox status shows whether the recorder is running.' : ' Try again.') + '</p></div></div><div class="row-btns">' + B('retry', '', 'btn primary', 'Try again') + (S.tries ? B('status', '', 'btn', 'Open Blackbox status') : '') + '</div>' + noticeHtml() + '</section>';
+  if (S.page === 'loading') return '<section class="card" aria-label="Loading"><p class="cap" data-say>Reading the recording…</p><div class="skels"><div class="skel" style="width:60%"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:80%"></div></div></section>';
+  if (S.page === 'error') return '<section class="card"><div class="status bad" role="alert">' + ICON.bad + '<div><h3 class="h4">The recording could not be read.</h3><p>' + (S.tries ? 'Tried ' + (S.tries + 1) + ' times. ' : '') + 'The recording itself is safe.' + (S.tries ? ' Blackbox status shows whether the recorder is running.' : ' Try again.') + '</p></div></div><div class="row-btns">' + B('retry', '', 'btn primary', 'Try again') + (S.tries ? B('status', '', 'btn', 'Open Blackbox status') : '') + '</div>' + noticeHtml() + '</section>';
   if (S.page === 'empty') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" data-say>' + ICON.idle + '<div><h4>None of the watched services is installed on this server.</h4><p>You can add one.</p></div></div>'
     + '<div class="row-btns">' + B('howto', '', 'btn', 'How to add a service', ' aria-expanded="' + S.howto + '"') + '</div>' + (S.howto ? '<div class="howto"><p>Run the recorder\'s own command on the server, with the exact service name:</p><p><code>' + esc(ADD_CMD) + '</code></p><p class="pill">At most 8 added names.</p></div>' : '') + '</section>';
   if (S.page === 'not-recorded') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" data-say>' + ICON.idle + '<div><h4>Not recorded on this server.</h4><p>The recorder here is older, or this recording is turned off.</p></div></div>'
@@ -721,7 +748,9 @@ function fitWords() {
   document.querySelectorAll('.bar').forEach((bar) => {
     let right = -1e9;
     bar.querySelectorAll('.seg:not(.unread-b)').forEach((s) => {
-      const sp = s.firstElementChild, nw = !sp || sp.offsetWidth + 4 > s.clientWidth; s.classList.toggle('nw', nw);
+      /* Run 5: short-ness from the bar's real width (the HTML used an estimate). */
+      s.toggleAttribute('data-short', (+s.dataset.b - +s.dataset.a) / span() * bar.clientWidth < MINSEG);
+      const sp = s.firstElementChild, nw = !sp || sp.offsetWidth + 10 > s.clientWidth; s.classList.toggle('nw', nw);
       /* Round 1 fix 14: a stop, pause or "not installed" piece too narrow for its word gets the word under the bar. */
       if (!nw || !['1', '7', '0'].includes(s.dataset.s)) return;
       const o = document.createElement('span'); o.className = 'out-lab'; o.setAttribute('aria-hidden', 'true'); o.textContent = sp.textContent; o.style.left = s.style.left;
@@ -824,7 +853,11 @@ document.addEventListener('click', (e) => {
   else if (a === 'retry') { S.tries += 1; const was = S.page; S.page = 'loading'; render(); setTimeout(() => { if (S.page === 'loading') { S.page = was; render('retry:'); } }, 700); }
   else if (a === 'status') { S.notice = 'Prototype: this opens the Blackbox status pop-up on the Recorder card.'; render('status:'); }
   else if (a === 'events') { S.notice = 'Prototype: this opens Windows events in these charts, with those near ' + v + ' marked.'; S.sel = null; render('events:' + v); }
-  else if (a === 'copy') { S.copied = v; try { navigator.clipboard.writeText(DOORS[+v][1]).catch(() => {}); } catch (err) { /* the text is still shown to select */ } render('copy:' + v); }
+  else if (a === 'copy') {
+    /* Run 5: say "Copied" only when the clipboard took it; otherwise say so and select the text to copy by hand. */
+    const done = (ok) => { S.copied = (ok ? '' : 'x') + v; render('copy:' + v); if (!ok) { const c = document.querySelectorAll('#cmd .door code')[+v]; if (c) { const r = document.createRange(); r.selectNodeContents(c); getSelection().removeAllRanges(); getSelection().addRange(r); } } };
+    try { navigator.clipboard.writeText(DOORS[+v][1]).then(() => done(true), () => done(false)); } catch (err) { done(false); }
+  }
   else if (a === 'lanehelp') { S.laneHelp = S.laneHelp === v ? null : v; render('lanehelp:' + v); }
   else if (a === 'lanes-open') { S.screen = 'lane'; render(); focusHead('#lh'); }
   else if (a === 'to-timeline') { S.screen = 'timeline'; S.laneHelp = null; render('lanes-open:'); }
@@ -858,6 +891,8 @@ document.addEventListener('pointermove', (e) => {
   const r = bar.getBoundingClientRect(), rel = Math.max(0, Math.min(1, (e.clientX - r.left) / Math.max(1, r.width)));
   const t = win0() + rel * span(), v = dataFor(S.data).svc.find((x) => x.name === bar.dataset.bar), hr = bar.closest('.lane').parentElement.querySelector('.hover-read');
   if (!v || !hr) return;
+  const sg = e.target.closest('.seg[data-short]');
+  if (sg) { const a = +sg.dataset.a, b = +sg.dataset.b; hr.textContent = clock(a, true) + ' to ' + clock(b, true) + ' — ' + label(v.name) + ': ' + sg.textContent + ', ' + dur(b - a) + ' (drawn wider to stay visible)'; return; }
   const s = v.unread === 'all' ? 'could not be read' : (stateAt(v, t) === null ? 'no reading' : WORD[stateAt(v, t)]);
   hr.textContent = clock(t) + ' — ' + label(v.name) + ': ' + s;
 });

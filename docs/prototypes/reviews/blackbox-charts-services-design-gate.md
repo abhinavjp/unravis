@@ -249,3 +249,52 @@ No P0, P1 or P2. No gradient, glow, decorative icon, filler copy or fake proof; 
 ### Precheck after the fixes
 
 FAIL 0, WARN 1 (contrast skipped). 120 words. First screens and state shots refreshed; `extra/` shots are from an earlier run and predate these changes. No real snapshot.
+
+## Run 5 (26 Dec 2026, cloud container): the Run 4 P1 on marks, within lane look A
+
+Scope: a technical fix of the one open P1 inside the approved look (round 5, lane look A: one coloured bar per service with the state written in it, restart marks at the bar). Impeccable and the AI Slop Detector were NOT re-run here: both are installed only on the owner's PC. The P1 result below is the author's own check, not Impeccable's verdict.
+
+### What changed per finding
+
+| Run 4 finding | Run 5 |
+|---|---|
+| P1 Marks cover the states they mark | Fixed in the prototype, waits for Impeccable on the PC. Each bar now has a 14 px mark gutter on top and an 18 px state bar under it (32 px a row, 2 px between rows). Every mark (change, stop, restart, grouped) is drawn in the gutter and joined to its bar by a short tick that ends at the bar's top edge; nothing is drawn over a state's fill or word. The 24 px click target stays (transparent, so it hides nothing); the focus ring is drawn on the mark itself. A scripted check over 14 states x 3 ranges at 1440 and 390, dark and light, found no mark shape overlapping a state bar. 16 services: the rows take 556 px at 1440 (Run 4: 618 px; 14 px of it is the "stopped" word under one bar). |
+| P1, "a minimum segment width" | Done. A state shorter than 3 px is drawn 3 px wide from its real start (moved left only at the right edge) and sits above its neighbours, a stop above all. Its word is hidden in the bar (a stop, pause or "not installed" still gets its word under the bar, as before). Nothing claims a length: the hover read-out over such a piece gives its real times and "drawn wider to stay visible", and the mark details, All changes and the help ("A very short state is drawn 3 px wide ...") keep the real times. The bars' inner padding moved onto the word, so a piece narrower than 8 px is no longer drawn 8 px wide either. Example: Many restarts at 24 hours shows Memurai's three 15-second stops as three red 3 px pieces (they were under one pixel). |
+| P1, "a distinct restart shape" | Done. A change is a small diamond; a restart is a teal turn arrow; grouped is a small pill with the count (teal when one of them is a restart). The legend shows all three shapes; its "restart" and "grouped" details say what the shape and the teal mean. |
+| P3 thick left stripe (Slop P3, Impeccable P3 "6 px side stripe") | Fixed: status line, notes and the "Only changed" answer use the app's 3 px. |
+| P3 hard-coded shadows | Fixed: one `--shadow` token per theme (softer in light). |
+| P3 loading not announced | Fixed: "Reading the recording…" is written to the page's live region. |
+| P3 error headings skip H2 to H4 | Fixed: the error heading is an h3 (same look). |
+| P3 "could not be read" sits on the hatch | Fixed: the words on the two hatched fills sit on a solid backing. |
+| Minor: zoomed ticks drop seconds | Fixed: a range of 30 minutes or less shows seconds on the ticks and in "Zoomed to". |
+| Minor: "Copied" even on failure | Fixed: "Copied" only when the clipboard took it; otherwise "Not copied: text selected" (announced) and the command is selected to copy by hand. |
+
+### Still open
+
+- Open for the owner (unchanged): chrome pushing the chart down; no gridlines or crosshair across services; targets under 44 px; the many-restarts line "13:41 to 13:55, 15 minutes" may read as downtime; one hatch for both gap kinds.
+- Open (not cheap or not checkable here): long keyboard path and segments not focusable; state word hidden in narrow segments (only stop, pause and not installed get it under the bar); forced colours (no Windows high-contrast check possible here); a real screen reader; no h1 (the screen is a dialog in the app).
+- Impeccable has to confirm the P1 on the PC. The about-this-prototype note now describes the gutter, the shapes and the 3 px rule.
+
+### 3.1 Precheck
+
+Same command and tools as Runs 1 to 3 (`/tmp/chromium`, `/home/claude/pwtools/node_modules`, no tool change); axe-core is installed here, so contrast ran:
+
+```
+PASS first-screen-words - 120 words at 1440x900 (budget 120); densest block: "13:02:15 to 13:41:00, running again now. Stop code 1067: a crash.?"
+PASS label-length - all labels within 8 words
+PASS sentence-length - no sentence over 20 words
+PASS overflow-390 - scrollWidth 390 vs innerWidth 390
+PASS overflow-1440 - scrollWidth 1440 vs innerWidth 1440
+PASS contrast - no color-contrast violations
+PASS click-dead - 5 clicked, 5 changed, 0 inert (data-proto-inert)
+PASS layout - no text collisions, far icons, spread rows or empty gaps (first screens and after every click)
+PASS state-shots - 5 screenshots of changed states
+PASS console-errors - none during load and clicks
+SUMMARY first-screen words: 120 (budget 120) | clicked 5 | FAIL 0 | WARN 0
+```
+
+PASS 10, WARN 0, FAIL 0. Words on first screen: 120 (unchanged; nothing was added above the fold).
+
+Scratch checks (not committed): every mark, legend item and row label clicked in 14 states x 3 ranges at 1440 and 390, dark and light (2360 clicks, 0 page errors, 0 marks over a bar); a mark opens with Enter and Esc returns focus to it; the copy failure and success paths; axe-core (WCAG 2 A and AA) on 8 states with a mark's details open, dark and light: 0 violations.
+
+Screenshots: `blackbox-charts-services-precheck/first-screen-1440.png`, `first-screen-390.png` and `states/` from this run; `extra/` 01 to 14 all retaken in this run (same names and states as Run 2; 01 now opens the grouped restart mark).
