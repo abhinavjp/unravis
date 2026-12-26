@@ -433,7 +433,7 @@ type stoppingEnv struct {
 }
 
 func (e *stoppingEnv) ProbeAlive(h string, p int) error {
-	if !e.fakeEnv.baseSeen { // the look before the update: the previous program answers
+	if !e.baseSeen { // the look before the update: the previous program answers
 		return e.fakeEnv.ProbeAlive(h, p)
 	}
 	e.svc.state = SvcStopped
