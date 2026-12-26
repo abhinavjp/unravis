@@ -294,6 +294,18 @@
   },
   {
    "paths": [
+    "docs/blackbox/collection-matrix.json",
+    "docs/blackbox/synthetic-charts.json"
+   ],
+   "dirs": [
+    "internal/server",
+    "internal/blackbox/matrix"
+   ],
+   "web": false,
+   "why": "internal/server/blackbox_synth_journey_test.go reads the generated matrix and keeps docs/blackbox/synthetic-charts.json honest; internal/blackbox/matrix/synthetic_charts_test.go holds that file against the matrix (BL-1540)"
+  },
+  {
+   "paths": [
     "internal/importer/wincounters/testdata/**",
     "internal/importer/dotnetcounters/testdata/**",
     "internal/importer/accesslog/testdata/**"

@@ -418,8 +418,9 @@ func TestSynthChartJourneyDrawsEveryMatrixRow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	have, err := os.ReadFile(synthEvidencePath)
-	if err != nil || string(have) != string(text) {
+	have, err := os.ReadFile(synthEvidencePath) //nolint:gosec // a repository file
+	// A Windows checkout may turn the line ends into CRLF; the content is what counts.
+	if err != nil || strings.ReplaceAll(string(have), "\r\n", "\n") != string(text) {
 		t.Errorf("%s does not match what this journey proves (%v). Regenerate: SYNTH_EVIDENCE_WRITE=1 go test ./internal/server -run TestSynthChartJourneyDrawsEveryMatrixRow", synthEvidencePath, err)
 	}
 }

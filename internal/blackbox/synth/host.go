@@ -131,7 +131,7 @@ func (b *builder) sample(t time.Time, run string, seq uint64, first bool) blackb
 		s.Dumps = &blackbox.DumpsGroup{} // the folder was scanned and holds no dump yet
 	}
 	s.SQLLog = b.sqlLog(t, stepD, first)
-	s.IISLog = &blackbox.IISLogGroup{CoverSec: uint32(rec.IntervalSeconds), Sites: []blackbox.IISLogSite{{
+	s.IISLog = &blackbox.IISLogGroup{CoverSec: uint32(rec.IntervalSeconds), Sites: []blackbox.IISLogSite{{ //nolint:gosec // the interval is a small positive number of seconds
 		Name: SiteFolder, SiteName: Site,
 		IISLogCounts: &blackbox.IISLogCounts{Requests: uint64(pick(queue, 600, 900)), Status2xx: uint64(pick(queue, 590, 580)), Status4xx: 8,
 			Status5xx: uint64(pick(queue, 2, 312)), Status500: 2, Status503: uint64(pick(queue, 0, 310))},

@@ -79,7 +79,7 @@ func (b *builder) writeSQL() error {
 		blocking, spike := b.inCycle(rec.Blocking, t), b.inCycle(rec.CPUSpike, t)
 		waited := uint64(0)
 		if blocking {
-			waited = BlockBaseWaitMs + uint64((el%Cycle - rec.Blocking.From.Sub(rec.Start)).Milliseconds())
+			waited = BlockBaseWaitMs + uint64((el%Cycle - rec.Blocking.From.Sub(rec.Start)).Milliseconds()) //nolint:gosec // inside the blocking window, so never negative
 		}
 
 		req := []bbsql.Requests{{WaitType: bbsql.WaitTypeRunning, Tasks: uint32(pick(spike, 8, 40))}, {WaitType: "PAGEIOLATCH_SH", Tasks: 2, MaxWaitMs: 40}}
