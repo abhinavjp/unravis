@@ -1,4 +1,4 @@
-// schema_sha256: e3caa279f829f4d3e16d5046beb78894ce122cfd216ebb82d51b6fa2909b724b
+// schema_sha256: 24024c3de184932bc8d16dc5da7376eeda34fbd5c7689b33b056849df4c3f702
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3494,6 +3494,19 @@ declare namespace unravis {
   type BlackboxGetRecordOutputSuccess = BlackboxGetRecordOutputBase & Required<Pick<BlackboxGetRecordOutputBase, "area" | "basedOn" | "changes" | "counters" | "custom" | "note" | "processScope" | "selected" | "startingPoint" | "textSize">> & { error?: never };
   type BlackboxGetSeriesInput = {
     /**
+     * With rank: start of the time that counts as normal, for example a quiet hour or the same hour
+     * yesterday. RFC3339 with a zone, goes with compareTo. Left out: the same length of time just before
+     * the window.
+     * [format date-time]
+     */
+    compareFrom?: string;
+    /**
+     * With rank: end of the time that counts as normal. RFC3339 with a zone, 10 minutes to 24 hours after
+     * compareFrom, and not inside the window.
+     * [format date-time]
+     */
+    compareTo?: string;
+    /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is
      * refused. Any window with end after start.
      * [format date-time]
@@ -3587,6 +3600,19 @@ declare namespace unravis {
      * [minimum 1, maximum 120]
      */
     points?: number;
+    /**
+     * true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started
+     * to change earliest) and changedMost (which changed most against their own normal level), each with
+     * at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show
+     * order and size, not cause. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says
+     * what normal is: before-window (the same length of time just before the window), chosen-window
+     * (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded
+     * before). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
+     * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of
+     * the answer whatever groups says, and does not depend on points or resolution; ask for a figure's
+     * group to get its line. Default false.
+     */
+    rank?: boolean;
     /**
      * How fine the answer is: raw, auto, minute, or a whole number of minutes from 1 to 60 given as text
      * ("5"); minute is 1. raw (the default when left out) answers from every recorded reading, as this
@@ -6493,6 +6519,19 @@ declare namespace unravis {
   type OpsAuditOutputSuccess = OpsAuditOutputBase & Required<Pick<OpsAuditOutputBase, "coverage" | "data" | "note" | "operation" | "truncated">> & { error?: never };
   type OpsBlackboxInput = {
     /**
+     * With rank: start of the time that counts as normal, for example a quiet hour or the same hour
+     * yesterday. RFC3339 with a zone, goes with compareTo. Left out: the same length of time just before
+     * the window.
+     * [maxLength 40]
+     */
+    compareFrom?: string;
+    /**
+     * With rank: end of the time that counts as normal. RFC3339 with a zone, 10 minutes to 24 hours after
+     * compareFrom, and not inside the window.
+     * [maxLength 40]
+     */
+    compareTo?: string;
+    /**
      * true lists the events recorded in the window (counts of Windows event ids and recorder notes; no
      * message text). Default false.
      */
@@ -6549,6 +6588,20 @@ declare namespace unravis {
      * [maxItems 4]
      */
     groups?: string[];
+    /**
+     * true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started
+     * to change earliest) and changedMost (which changed most against their own normal level), each with
+     * at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show
+     * order and size, not cause. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says
+     * what normal is: before-window (the same length of time just before the window), chosen-window
+     * (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded
+     * before). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
+     * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of
+     * machine figures whatever groups says, and not at figures of one named app pool, program or instance.
+     * Use it with summary true, which leaves room in the answer: with rows a long window can pass the
+     * output cap. Default false.
+     */
+    rank?: boolean;
     /**
      * With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's
      * per-minute summaries when the window is over 2 hours, which is much less to read for a long window;
@@ -8273,15 +8326,16 @@ declare namespace unravis {
    * raw, mixed or none), summaryHours, rawHours[] {hour, reason}, limited, notIncluded,
    * busiestProcesses[] {name, peakCpuPct, peakWorkingSet, peakPrivateBytes (bytes), readings,
    * peakCpuHour}, say}; a summary keeps the lowest and highest of each minute, so a short spike is still
-   * seen in lowest and highest but not as its own point. There is no still-running answer: a read that
-   * cannot cover the whole window answers its newest part and says in coveredFrom and next how far it
-   * got. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first,
-   * last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]],
-   * gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts,
-   * unread (parts that could not be read while the rest were, such as a SQL Server instance)},
-   * targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several workers, only the
-   * iis group records it), samples, first, last} (selected app pools and services with no figures in
-   * part of the window; not-running also covers a name that does not exist), processes[],
+   * seen in lowest and highest but not as its own point. Set rank to also get ranked, two short lists of
+   * which figures changed first and which changed most: read it before lines. There is no still-running
+   * answer: a read that cannot cover the whole window answers its newest part and says in coveredFrom
+   * and next how far it got. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds,
+   * samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average,
+   * lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow,
+   * busy, partial counts, unread (parts that could not be read while the rest were, such as a SQL Server
+   * instance)}, targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several
+   * workers, only the iis group records it), samples, first, last} (selected app pools and services with
+   * no figures in part of the window; not-running also covers a name that does not exist), processes[],
    * processStarts[] {name, samples, first, last} (image names seen starting since the previous process
    * read, with the processes group; a process that starts and ends between two reads is not seen),
    * gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, with sqlDmv.cpu,
@@ -9277,12 +9331,13 @@ declare namespace unravis {
   /**
    * Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by
    * group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count,
-   * min, max and average of each figure; with events the counts of Windows event ids. Read-only: it
-   * reads the recording and case files of this PC and changes nothing. It starts the signed command line
-   * `unravis ops` and returns its answer, so the reader's caps, its audit line and its marking of text
-   * all apply. The answer holds numbers and fixed words only: no text of a case or a recording, no path,
-   * no address, no key. coverage partial means a cap cut the answer (narrow the window); busy means
-   * another read is running. At most one call at a time and twelve a minute.
+   * min, max and average of each figure; with events the counts of Windows event ids. With rank also
+   * ranked: which figures changed first and which changed most. Read-only: it reads the recording and
+   * case files of this PC and changes nothing. It starts the signed command line `unravis ops` and
+   * returns its answer, so the reader's caps, its audit line and its marking of text all apply. The
+   * answer holds numbers and fixed words only: no text of a case or a recording, no path, no address, no
+   * key. coverage partial means a cap cut the answer (narrow the window); busy means another read is
+   * running. At most one call at a time and twelve a minute.
    */
   function ops_blackbox(input: OpsBlackboxInput): Promise<OpsBlackboxOutput>;
   /**
