@@ -158,18 +158,55 @@ func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...a
 	// The audit sources opened from saved MongoDB links (P14b) run on the same repository Unravis uses, with its default limits.
 	hosted := keeper.NewAuditHost(func() keeper.HostedRepo { return store.New() })
 	defer hosted.Close()
-	(&keeper.Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted, Policy: keeper.NewOpsPolicy(f.Policy, p), OpsCaller: keeper.NewOpsCaller(keeper.NewWindowsOpsOS()), OpsLogin: opsLoginCheck}).Register(s)
+	policy := keeper.NewOpsPolicy(f.Policy, p)
+	(&keeper.Backend{SQL: sql, Redis: redis, Mongo: mongo, BB: bb, Runner: d.runner(), Audit: hosted, Policy: policy, OpsCaller: keeper.NewOpsCaller(keeper.NewWindowsOpsOS()), OpsLogin: opsLoginCheck}).Register(s)
 	if logf != nil {
 		logf("Unravis Key Keeper %s is answering on %s", version, pipe)
 	}
 	if ready != nil {
 		ready()
 	}
+	checked := make(chan struct{})
+	go func() {
+		defer close(checked)
+		checkSaved(logf, []savedFile{
+			{"SQL Server connections", func() error { _, err := sql.List(); return err }},
+			{"MongoDB connections", func() error { _, err := mongo.List(); return err }},
+			{"Blackbox list", func() error { _, err := bb.List(); return err }},
+			{"Redis connections", func() error { _, err := redis.List(); return err }},
+			{"database access marks", func() error { _, _, err := policy.Marks(); return err }},
+		})
+	}()
+	defer func() { <-checked }()
 	err = s.Serve(ctx, l)
 	if ctx.Err() != nil {
 		return nil
 	}
 	return err
+}
+
+// savedFile is one saved file of the keeper, by the words the event log uses for it.
+type savedFile struct {
+	name string
+	read func() error
+}
+
+// checkSaved opens every saved file once at the start and logs each that cannot be read, so a damaged one is known before somebody needs
+// a password from it (BL-1561). It changes no file and never stops the keeper: the other files still work. Fixed words only, never a
+// path, a name or the cause.
+func checkSaved(logf func(string, ...any), files []savedFile) {
+	if logf == nil {
+		return
+	}
+	for _, f := range files {
+		switch err := f.read(); {
+		case err == nil:
+		case errors.Is(err, sqlconn.ErrCorrupt), errors.Is(err, history.ErrCorrupt), errors.Is(err, bbsaved.ErrCorrupt), errors.Is(err, redisconn.ErrCorrupt):
+			logf("saved-file-damaged: the saved %s cannot be opened (damaged, or sealed for another account). The file was left as it is.", f.name)
+		default:
+			logf("saved-file-unavailable: the saved %s could not be read at the start. The file was left as it is.", f.name)
+		}
+	}
 }
 
 func usage(w io.Writer) {

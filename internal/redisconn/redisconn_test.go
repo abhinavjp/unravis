@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"api-audit-explorer/internal/sealedfile"
 )
 
 type xorProtector struct{}
@@ -22,7 +24,7 @@ func (xorProtector) Protect(v []byte) ([]byte, error) {
 }
 func (xorProtector) Unprotect(v []byte) ([]byte, error) {
 	if !bytes.HasPrefix(v, []byte("sealed:")) {
-		return nil, errors.New("bad")
+		return nil, sealedfile.ErrBadData
 	}
 	out := append([]byte(nil), v[len("sealed:"):]...)
 	for i := range out {
