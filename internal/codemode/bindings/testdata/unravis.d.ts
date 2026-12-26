@@ -1,4 +1,4 @@
-// schema_sha256: ce5b0cb22d6391721cc18a6cb8b864f122cc413cc574261aca8cae9225bbece3
+// schema_sha256: e3caa279f829f4d3e16d5046beb78894ce122cfd216ebb82d51b6fa2909b724b
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2484,6 +2484,14 @@ declare namespace unravis {
     channel: number;
     count: number;
     eventId: number;
+    /**
+     * [format date-time]
+     */
+    firstAt?: string;
+    /**
+     * [format date-time]
+     */
+    lastAt?: string;
     level: number;
     meaning?: string;
     provider?: number;
@@ -4313,12 +4321,15 @@ declare namespace unravis {
     afterOnsetSeconds?: number;
     collections: string[] | null;
     evidence: BlackboxSuspectEvidence[] | null;
+    evidenceCut: boolean;
+    evidenceTotal: number;
     /**
      * [format date-time]
      */
     firstSeen?: string;
     id: string;
     key?: string;
+    reason?: string;
     title: string;
     verdict: string;
     why: string;
@@ -8323,26 +8334,27 @@ declare namespace unravis {
   /**
    * Live query. Event id counts, crash dumps (names only), gaps in the recording and markers of one
    * Blackbox, named by id or host, for a window of at most 24 hours. Answer: id, hostName, start, end,
-   * timeZone, eventIds[] {recordId, channel, eventId, level, count} (at most 20), errorLog[] {recordId,
-   * t, instance, kind, number, severity, state, database, seconds, count, meaning, repeatedHour} (SQL
-   * Server error log events, at most 50, highest severity first, fixed words and numbers only, never
-   * message text), slowCommands[] {recordId, t, command, durationMs} (Redis slow log, at most 50,
-   * longest first, never arguments), latencySpikes[] {recordId, event, t, lastMs, maxMs} (Redis, at most
-   * 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields, firstSeen, lastSeen, samples}
-   * (MongoDB operations seen running 1 second or more, at most 50, never a namespace or query),
-   * rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at most 50), gaps[]
-   * {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind, restart,
-   * heldReason, group, everySeconds} (at most 100; kind deadlock is an exact SQL Server deadlock time
-   * and kind deadlock-seen a reading in which SQL Server counted a deadlock, so its time is approximate;
-   * the app keeps the newest 50 of these two kinds and blackbox_get_series says how many there were in
-   * sql.deadlocksTotal and sql.deadlocksCut; when there are more, the deadlock markers are kept first,
-   * newest first, then deadlock-seen, then the others, and markersTruncated is true; restart after-stop
-   * is a clean stop and restart, after-crash a restart after the earlier run did not stop cleanly;
-   * heldReason says why the recorder held back one reading of group on purpose: own-cpu, read-cap,
-   * own-heap, own-private, still-running or failing; a scheduled marker names the group read less often,
-   * by design, every everySeconds), markersTruncated, hostBreaks[], state, read, note. Each record has a
-   * stable recordId made from the Blackbox id, its kind and its UTC time. All times in the answer are
-   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * timeZone, eventIds[] {recordId, channel, eventId, level, count, firstAt, lastAt (the first and last
+   * time of the row in the window, exact to one round of the recorder; absent when not recorded)} (at
+   * most 20), errorLog[] {recordId, t, instance, kind, number, severity, state, database, seconds,
+   * count, meaning, repeatedHour} (SQL Server error log events, at most 50, highest severity first,
+   * fixed words and numbers only, never message text), slowCommands[] {recordId, t, command, durationMs}
+   * (Redis slow log, at most 50, longest first, never arguments), latencySpikes[] {recordId, event, t,
+   * lastMs, maxMs} (Redis, at most 50), mongoOperations[] {recordId, op, plan, secs, waiting, yields,
+   * firstSeen, lastSeen, samples} (MongoDB operations seen running 1 second or more, at most 50, never a
+   * namespace or query), rowCounts, rowsTruncated, dumps[] {recordId, name, size, mtime, target} (at
+   * most 50), gaps[] {recordId, from, to, seconds, cause} (at most 100), markers[] {recordId, t, kind,
+   * restart, heldReason, group, everySeconds} (at most 100; kind deadlock is an exact SQL Server
+   * deadlock time and kind deadlock-seen a reading in which SQL Server counted a deadlock, so its time
+   * is approximate; the app keeps the newest 50 of these two kinds and blackbox_get_series says how many
+   * there were in sql.deadlocksTotal and sql.deadlocksCut; when there are more, the deadlock markers are
+   * kept first, newest first, then deadlock-seen, then the others, and markersTruncated is true; restart
+   * after-stop is a clean stop and restart, after-crash a restart after the earlier run did not stop
+   * cleanly; heldReason says why the recorder held back one reading of group on purpose: own-cpu,
+   * read-cap, own-heap, own-private, still-running or failing; a scheduled marker names the group read
+   * less often, by design, every everySeconds), markersTruncated, hostBreaks[], state, read, note. Each
+   * record has a stable recordId made from the Blackbox id, its kind and its UTC time. All times in the
+   * answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
@@ -8409,20 +8421,29 @@ declare namespace unravis {
    * Live query. Lines up the recording of one Blackbox, named by id or host, by time and key for one
    * incident window and says for each suspect whether the recording names it, rules it out or cannot
    * tell. Missing or partial data is cannot_tell, never ruled_out; redis and mongo are never ruled_out,
-   * because the recording does not say which of their reads ran. Suspects: processor, memory, disk and
-   * network of the machine, application pool, crash dump, a change on the server, SQL Server blocking,
-   * plan change, query cost, deadlocks, failed sign-ins and error log, Redis and MongoDB. Answer: id,
-   * hostName, start, end, compareStart, compareEnd, timeZone, onset (when the processor became busy;
-   * absent when it did not), suspects[] {id, title, verdict (named, ruled_out or cannot_tell), why, key
-   * (the process, pool, query fingerprint, error number or command, when named), firstSeen,
-   * afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection, key, say} (at most
-   * 8), collections[]}, links[] {a, b, minute, say} (named suspects with a reading in the same minute of
-   * the window: what happened together, timing only), ruledOut[] (ids of suspects ruled out), state,
-   * read, note. Named comes first, earliest first. A named suspect is a place to look, never a proven
-   * cause. ruled_out only when that collection was read through the whole incident window; a collection
-   * that was not recorded or not read is cannot_tell, never quiet. Each window is at most 24 hours; the
-   * comparison window is compareStart and compareEnd, or the same length just before start. All times in
-   * the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * because the recording does not say which of their reads ran. The 16 suspects: processor, memory,
+   * disk and network of the machine, web requests (queued, refused with 503 or answered slowly),
+   * application pool, crash dump, a change on the server, SQL Server blocking, plan change, query cost
+   * (judged by a query's worst reading, so the answer does not change with the length of the window),
+   * deadlocks, failed sign-ins and error log, Redis and MongoDB. Answer: id, hostName, start, end,
+   * compareStart, compareEnd, timeZone, onset (when the processor became busy; absent when it did not),
+   * suspects[] {id, title, verdict (named, ruled_out or cannot_tell), why, reason (only when
+   * cannot_tell, one of: no_data (nothing of it was recorded in the window), disabled (the read is
+   * switched off), insufficient_permissions (the reader or the recorder is not allowed to read it),
+   * service_unavailable (the server behind it is not installed or did not answer), stale (the recording
+   * stops before the window ends), partial (recorded, but with holes or a part cut or unreadable),
+   * inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison
+   * window was not read)), key (the process, pool, query fingerprint, error number or command, when
+   * named), firstSeen, afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection,
+   * key, say} (at most 8: the first reading and the highest ones, in time order), evidenceTotal (how
+   * many readings there were), evidenceCut (true when evidence lists only some of them), collections[]},
+   * links[] {a, b, minute, say} (named suspects with a reading in the same minute of the window: what
+   * happened together, timing only), ruledOut[] (ids of suspects ruled out), state, read, note. Named
+   * comes first, earliest first. A named suspect is a place to look, never a proven cause. ruled_out
+   * only when that collection was read through the whole incident window; a collection that was not
+   * recorded or not read is cannot_tell, never quiet. Each window is at most 24 hours; the comparison
+   * window is compareStart and compareEnd, or the same length just before start. All times in the answer
+   * are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
