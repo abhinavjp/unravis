@@ -259,4 +259,5 @@ which is not a merge check. Changed, with no check removed:
 - A push to develop runs `go-tests`, `go-race` and `linux-tests` two shards at a time (`max-parallel`). Master, the promotion pull request and the
   nightly run keep four. The cost: that develop run finishes later, and more often the pending one is replaced by a newer merge.
 - A new push to a pull request cancels the older `blackbox-reliability` run.
-- The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s).
+- The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s), and
+  `internal/blackbox` runs in five parts instead of three, so no shard holds a third of its test names.
