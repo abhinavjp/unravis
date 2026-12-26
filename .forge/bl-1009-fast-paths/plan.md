@@ -136,7 +136,7 @@ The answers in `decisions.md` win over the recommendations this plan assumed. Wh
 | D-5 | new option: plan the groups, refuse before any query | **P-15 and P-16 are replaced by one planner packet, open, not started.** It no longer depends on the handle. |
 | D-6 | new option: a busiest-processes list per hourly summary | Added to P-03 and P-05 (fold and file) and P-11, P-12 (doors); built 26 Dec. |
 
-Remaining: D-1b answer; P-09, P-10; the D-5 planner packet; P-17 goldens with the other items; P-18 charts after the prototype (BL-1011); P-19 live proof.
+Remaining: P-09, P-10; the D-5 planner packet; P-17 goldens with the other items; P-18 charts after the prototype (BL-1011); P-19 live proof.
 
 ## Replan 2026-12-08
 

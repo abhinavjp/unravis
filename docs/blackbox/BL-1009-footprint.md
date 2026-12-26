@@ -92,9 +92,8 @@ proportionally longer; none measured here did, a slow server with a busy 5 s rec
 
 ## Disk and retention
 
-Decision D-1b (how much disk the summaries may use) is still open. The question was asked with one measured shape (about
-15%); the range above replaces that number.
-Whatever the answer, one rule is built and tested (`TestBL1009RollupsGoBeforeRaw`,
+Decision D-1b (how much disk the summaries may use) was answered on 26 December 2026: yes, use the extra space, at most a
+quarter of the recordings. One rule keeps that space from costing history, built and tested (`TestBL1009RollupsGoBeforeRaw`,
 `TestBL1009BackfillSkipsWhenOverSize`): **summaries go first and real readings last.**
 
 - Summary files count toward the recorder's size limit (`keep.maxGB`) and a summary goes with its hour.
@@ -108,7 +107,7 @@ Whatever the answer, one rule is built and tested (`TestBL1009RollupsGoBeforeRaw
 - What that costs: on a server whose recordings fill the size limit (the limit, not the keep days, decides what is
   kept), the summaries are given up, oldest first, until none is left, and long reads there fall back to the raw
   recordings (named hour by hour in the answer). Summaries stay only where the folder has spare room: room for
-  up to 25% more than the raw recordings. Whether to give the summaries their own room is the open decision D-1b.
+  up to 25% more than the raw recordings.
 - A summary file a reader holds open (Windows) cannot be removed in that pass. Its bytes are left out of both limits for
   that pass, so no recording goes in its place; it is tried again at the next pass. Until then the folder or the drive
   can be over its limit by the size of the held summaries.
