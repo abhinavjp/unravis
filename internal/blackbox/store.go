@@ -195,8 +195,8 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.m.Probe = Probe{Enabled: false}
 	if err := s.writeManifestLocked(true); err != nil {
 		// A drive with no room left is the one start failure the recorder can cure itself: its housekeeping removes old
-		// recordings, and a pause ends when space comes back. Refusing to start would leave the drive full and the service
-		// down until a person frees space and starts it by hand (BL-1500). The manifest is current in memory and is
+		// recordings, and a pause ends when space comes back. Refusing to start leaves a service that is restarted every
+		// minute into the same failure, with no status page and no disk-low state (BL-1500). The manifest is current in memory and is
 		// written by the next event or sample. Any other failure (no right to write, no such drive) still stops the start.
 		if !isDiskFull(err) {
 			return nil, err

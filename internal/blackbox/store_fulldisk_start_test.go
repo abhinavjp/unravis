@@ -9,8 +9,8 @@ import (
 )
 
 // BL-1500. A drive with no room left must not stop the recorder from starting: the recorder is the only thing that
-// removes its own old recordings, so a start that fails on the first manifest write leaves the drive full for good
-// and the service down until a person frees space AND starts it by hand.
+// removes its own old recordings and the only thing that says "disk low", so a start that fails on the first manifest
+// write leaves a service that Windows restarts every minute into the same failure, with no status page.
 func TestOpenStoreStartsOnAFullDriveAndRecoversByItself(t *testing.T) {
 	dir := t.TempDir()
 	c := &clock{t: t0}
