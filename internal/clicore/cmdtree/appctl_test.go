@@ -14,12 +14,16 @@ import (
 	"api-audit-explorer/internal/locator"
 )
 
+// fastApp polls quickly and gives a start plenty of time: a success returns as soon as the owner answers, so a long limit costs nothing, while
+// 400ms was too short on a loaded PC (BL-711). A case that must run into the limit calls giveUpSoon.
 func fastApp(t *testing.T) {
 	t.Helper()
 	ow, os2, op := startWait, stopWait, appPoll
-	startWait, stopWait, appPoll = 400*time.Millisecond, 400*time.Millisecond, 5*time.Millisecond
+	startWait, stopWait, appPoll = 10*time.Second, 400*time.Millisecond, 5*time.Millisecond
 	t.Cleanup(func() { startWait, stopWait, appPoll = ow, os2, op })
 }
+
+func giveUpSoon() { startWait = 400 * time.Millisecond }
 
 // down makes the owner not run: no locator file.
 func (o *owner) down() { _ = os.Remove(locator.FilePath(o.runDir, false)) }
@@ -118,6 +122,7 @@ func TestAppStartStartsAndWaitsForHello(t *testing.T) {
 
 func TestAppStartMapsTheExitOfTheChild(t *testing.T) {
 	fastApp(t)
+	giveUpSoon()
 	for _, c := range []struct {
 		code int
 		want string
@@ -136,6 +141,7 @@ func TestAppStartMapsTheExitOfTheChild(t *testing.T) {
 
 func TestAppStartGivesUpAndRefuses(t *testing.T) {
 	fastApp(t)
+	giveUpSoon()
 	o := newOwner(t, nil)
 	o.down()
 	if r := runStart(t, o, &starter{pid: 1}, "app", "start", "--headless", "--json"); r.code != 6 || errCode(t, r) != "TIMEOUT" {
@@ -340,8 +346,6 @@ func runWithGone(t *testing.T, a clicore.Attacher, gone func(int, time.Time) boo
 // A child that exits 12 found another owner: that owner is the answer when it comes, and OWNER_BUSY only when it never does (review M2).
 func TestAppStartExit12AttachesToTheOtherOwner(t *testing.T) {
 	fastApp(t)
-	// the owner that comes is waited for generously: a success returns as soon as it answers, and a loaded CI runner took more than 400ms
-	startWait = 10 * time.Second
 	o := newOwner(t, nil)
 	o.down()
 	s := &starter{pid: 9999, exit: make(chan int, 1)}
@@ -351,7 +355,7 @@ func TestAppStartExit12AttachesToTheOtherOwner(t *testing.T) {
 	if d["started"] != false || d["alreadyRunning"] != true || d["pid"] != float64(4242) {
 		t.Errorf("%v", d)
 	}
-	startWait = 400 * time.Millisecond // the owner that never answers reaches the deadline
+	giveUpSoon() // the owner that never answers reaches the deadline
 	o = newOwner(t, nil)
 	o.down()
 	s = &starter{pid: 9999, exit: make(chan int, 1)}
@@ -488,6 +492,7 @@ func TestAppStartWaitsThroughAnUnreadableLocator(t *testing.T) {
 	}
 
 	// never readable: the last answer is the error
+	giveUpSoon()
 	o = newOwner(t, nil)
 	o.down()
 	var out2, err2 strings.Builder

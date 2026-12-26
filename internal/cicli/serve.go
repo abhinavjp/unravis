@@ -486,12 +486,17 @@ func storageStatePath(flag string) string {
 	case "none":
 		return ""
 	case "auto":
-		if local := os.Getenv("LOCALAPPDATA"); local != "" {
-			return filepath.Join(local, "Unravis", "maint", "storage-state.json")
-		}
-		return ""
+		return usualStorageState()
 	}
 	return flag
+}
+
+// usualStorageState is the cleanup job's usual file. A variable, so that the tests never depend on how full this PC's drives are.
+var usualStorageState = func() string {
+	if local := os.Getenv("LOCALAPPDATA"); local != "" {
+		return filepath.Join(local, "Unravis", "maint", "storage-state.json")
+	}
+	return ""
 }
 
 // cacheLimitBytes turns --cache-limit-gb into the agent's CacheLimit: a negative number turns trimming off.

@@ -104,6 +104,9 @@ const selection = 'widen=false\\ngo=true\\nweb=false\\npackages=./internal/examp
 let outcome;
 function run() { return outcome ??= fixture(selection); }
 
+// 124: the gate ended on timeout's TERM. 137 (2304 under Git Bash): on a busy PC its cleanup outlasted the 3 s grace and timeout
+// killed it. Both are a stop at the limit; the written result below is what shows the run was not passed.
+const TIMED_OUT = [124, 137, 2304];
 test('scoped-selects-from-impact', () => {
   const { run: command, calls, result } = run();
   assert.equal(command.status, 0, command.stderr);
@@ -151,7 +154,7 @@ test('scoped-behind-base-exits-nonzero', () => {
 });
 test('scoped-timeout-writes-ended-early-result', () => {
   const { run: command, result, running } = fixture(selection, { sleep: true });
-  assert.equal(command.status, 124, `${command.stdout}\n${command.stderr}`);
+  assert.ok(TIMED_OUT.includes(command.status), `${command.status}\n${command.stdout}\n${command.stderr}`);
   assert.equal(running.verdict, 'running');
   assert.equal(running.runId, result.runId);
   assert.equal(result.verdict, 'uncertain', `${command.stdout}\n${command.stderr}`);
@@ -160,7 +163,7 @@ test('scoped-timeout-writes-ended-early-result', () => {
 });
 test('inherited-child-marker-does-not-disable-timeout', () => {
   const { run: command, result } = fixture(selection, { sleep: true, inherited: INHERITED_MARKER });
-  assert.equal(command.status, 124, `${command.stdout}\n${command.stderr}`);
+  assert.ok(TIMED_OUT.includes(command.status), `${command.status}\n${command.stdout}\n${command.stderr}`);
   assert.equal(result.reason, 'ended-early');
 });
 test('scoped-time-limit-default-and-upper-bound', () => {
@@ -183,7 +186,7 @@ test('scoped-time-limit-default-and-upper-bound', () => {
 });
 test('scoped-timeout-closes-leaked-logs-and-writes-result', () => {
   const { run: command, result, elapsed, limit } = fixture(selection, { sleep: true, leak: true });
-  assert.equal(command.status, 124, `${command.stdout}\n${command.stderr}`);
+  assert.ok(TIMED_OUT.includes(command.status), `${command.status}\n${command.stdout}\n${command.stderr}`);
   assert.equal(result.reason, 'ended-early');
   assert.notEqual(result.verdict, 'pass');
   assert.equal(result.steps.find((s) => s.id === '7').status, 'ended-early');

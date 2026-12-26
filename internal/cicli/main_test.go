@@ -78,7 +78,32 @@ func TestMain(m *testing.M) {
 	// the tests never run the real gh
 	ghAuthToken = func([]string) string { return "" }
 	installStatusFakes() // nor post to, read from or start anything on GitHub
+	realUsualStorageState = usualStorageState
+	usualStorageState = func() string { return "" } // nor wait because this PC's own drives are full
 	os.Exit(m.Run())
+}
+
+var realUsualStorageState func() string
+
+func TestStorageStatePath(t *testing.T) {
+	if got := storageStatePath("auto"); got != "" {
+		t.Fatalf("the tests read this PC's own storage state: %q", got)
+	}
+	local := t.TempDir()
+	t.Setenv("LOCALAPPDATA", local)
+	if got, want := realUsualStorageState(), filepath.Join(local, "Unravis", "maint", "storage-state.json"); got != want {
+		t.Fatalf("auto: %q, want %q", got, want)
+	}
+	t.Setenv("LOCALAPPDATA", "")
+	if got := realUsualStorageState(); got != "" {
+		t.Fatalf("auto without LOCALAPPDATA: %q", got)
+	}
+	if got := storageStatePath("none"); got != "" {
+		t.Fatalf("none: %q", got)
+	}
+	if got := storageStatePath("d/x.json"); got != "d/x.json" {
+		t.Fatalf("a named file: %q", got)
+	}
 }
 
 func TestVersionAndUsage(t *testing.T) {
