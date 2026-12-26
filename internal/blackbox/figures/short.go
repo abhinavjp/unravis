@@ -29,7 +29,7 @@ var shortNames = map[string]string{
 	"redis.numbers.instantaneous_ops_per_sec": "Redis commands", "redis.clients.blocked": "Redis clients blocked",
 	"redis.numbers.blocked_clients": "Redis clients blocked (server count)", "redis.numbers.connected_clients": "Redis clients connected",
 	"redis.numbers.used_memory": "Redis memory used",
-	"mongoOps.longestMs": "Longest running MongoDB operation", "mongoOps.slowCount": "Slow MongoDB operations",
+	"mongoOps.longestMs":        "Longest running MongoDB operation", "mongoOps.slowCount": "Slow MongoDB operations",
 	"mongoOps.slowMaxMs": "Slowest MongoDB operation", "mongoOps.ops": "MongoDB operations running", "mongo.status.queueReaders": "MongoDB readers waiting",
 	"mongo.status.queueWriters": "MongoDB writers waiting", "mongo.status.connCurrent": "MongoDB connections open",
 }
@@ -63,7 +63,8 @@ func ofItem(what, name string) string {
 }
 
 // Short is the plain name of a figure for a sentence. It names an app pool, a SQL Server instance, a drive or an IIS site number when
-// that name is safe, and never a program, a service, a path or a counter an owner typed in: those read "one watched program" and so on.
+// that name is safe, and never a program, a service, a path or a counter an owner typed in: those read "one watched
+// program", "one named item" and so on.
 // named says that the figure belongs to a named item (blackbox.RollupFigure.Entity).
 func Short(key string, named bool) string {
 	if s, ok := shortNames[key]; ok {
@@ -87,32 +88,32 @@ func Short(key string, named bool) string {
 		return group + " " + field
 	}
 	switch {
-	case group == "extraCounters":
+	case strings.HasPrefix(key, "extraCounters."):
 		return "A Windows counter the owner added"
 	case strings.HasPrefix(key, "httpErr.pools."):
 		return "Requests in the HTTP error log" + ofItem("app pool", strings.TrimPrefix(key, "httpErr.pools."))
-	case group == "volumes" && len(name) == 1:
+	case strings.HasPrefix(key, "volumes.") && len(name) == 1:
 		return "Free space" + ofItem("drive", name)
-	case group == "iisLog" && name != "":
+	case strings.HasPrefix(key, "iisLog.") && name != "":
 		if l, ok := siteNames[field]; ok {
 			return l + ofItem("IIS site", name)
 		}
 	case !named:
-	case group == "http":
-		return fieldName(poolQueueNames[field]) + ofItem("app pool", name)
-	case group == "iis":
-		return fieldName("") + ofItem("app pool", name)
-	case group == "sqlHost":
-		return fieldName("") + ofItem("SQL Server instance", name)
 	case group == "diskCpu":
 		return "Disk " + field + ofItem("drive", strings.TrimSuffix(name, ":"))
-	case group == "iisSites":
-		return fieldName("") + " (one IIS site)"
-	case group == "netCore", group == "proc10", group == "procIO", group == "clr":
-		return fieldName("") + " (one watched program)"
 	case group == "services":
 		return "Restarts (one Windows service)"
 	default:
+		switch FieldLabels[group].Who {
+		case "pool":
+			return fieldName(poolQueueNames[field]) + ofItem("app pool", name)
+		case "instance":
+			return fieldName("") + ofItem("SQL Server instance", name)
+		case "site":
+			return fieldName("") + " (one IIS site)"
+		case "program":
+			return fieldName("") + " (one watched program)"
+		}
 		return fieldName("") + " (one named item)"
 	}
 	if !SafeName.MatchString(key) {

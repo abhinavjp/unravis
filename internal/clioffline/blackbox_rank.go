@@ -189,13 +189,11 @@ func rankNamed(key string, f *blackbox.RollupFigure) bool {
 
 // rankSkip says whether a figure is no measure that can move: a code, a setting, a running time, or a total that only grows.
 func rankSkip(key string) bool {
-	switch rankGroup(key) {
-	case "facts", "events":
+	if g := rankGroup(key); g == "facts" || g == "events" {
 		return true
-	case "redis":
-		if strings.HasSuffix(key, ".calls") || strings.HasSuffix(key, ".usec") {
-			return true
-		}
+	}
+	if strings.HasPrefix(key, "redis.") && (strings.HasSuffix(key, ".calls") || strings.HasSuffix(key, ".usec")) {
+		return true
 	}
 	switch key[strings.LastIndexByte(key, '.')+1:] {
 	case "state", "myState", "poolState", "health", "freqAdjustPpb", "rangePorts", "rangeStart",
