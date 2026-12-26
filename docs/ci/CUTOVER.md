@@ -85,6 +85,12 @@ Every row must be "go" before the phase it guards. Measure it with the command, 
 
 G1 to G3 are only valid in phase 0. After step 2 GitHub no longer posts `fast-build`, so `compare` would compare the agent with itself.
 
+## Dependabot keeps one small GitHub check (owner decision, 26 December 2026, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP)
+
+Home Stretch refuses to run Dependabot's pull requests on the owner's PC, so when the other checks move off GitHub
+Actions, one small check stays on GitHub for those pull requests only (standard runners, public repository: no cost).
+Everything else still moves off Actions. Nothing changes before the cutover: today every pull request runs both.
+
 ## Phase 0: shadow (now)
 
 1. Build `unravis-ci.exe` from the cutover branch and start the agent: `unravis-ci serve --repo abhinavjp/unravis`. Without `--post-required` it can only post `local/*` names. Keep the PC awake while the queue is not empty (the agent does this itself).
