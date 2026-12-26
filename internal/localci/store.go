@@ -110,6 +110,8 @@ func (s *Store) NewRun(now time.Time, label string) (id, dir string, err error) 
 		dir = filepath.Join(s.RunsPath(), id)
 		err = os.Mkdir(dir, 0o750)
 		if err == nil {
+			// Best effort: without it the trim has only the queue to tell that the run is going.
+			_ = os.WriteFile(filepath.Join(dir, ownerFile), []byte(strconv.Itoa(os.Getpid())), 0o600)
 			return id, dir, nil
 		}
 		if !errors.Is(err, os.ErrExist) {
