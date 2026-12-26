@@ -128,9 +128,10 @@ function claimIds(root, ids, named, { branch, item, pr, dryRun }) {
     bl = [];
     notes = [];
     try {
-      // Ids reserved for an external executor are linked only from its own branches: `<executor>/...`, or an older external page's prefix.
-      const held = /^external\d*\//u.test(branch) ? new Map()
-        : new Map([...reservedIds(readReservations(root))].filter(([, r]) => !branch.toLowerCase().startsWith(`${r.executor}/`.toLowerCase())));
+      // Ids reserved for an external executor are linked only from its own branches: `<executor>/...`, where `external2/` is external-2.
+      const plain = (name) => name.toLowerCase().replaceAll('-', '');
+      const owner = branch.includes('/') ? plain(branch.split('/')[0]) : null;
+      const held = new Map([...reservedIds(readReservations(root))].filter(([, r]) => plain(r.executor) !== owner));
       for (const id of ids.filter((i) => held.has(i))) notes.push(`${id} is reserved for ${held.get(id).executor}; not linked. Do not build it here.`);
       const free = ids.filter((id) => !held.has(id));
       const taken = claimedByOthers(root, free, { branch });

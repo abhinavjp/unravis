@@ -351,6 +351,8 @@ test("auto-start links a reserved id on its executor's own branch, whatever the 
   assert.equal(linked('Codex/bl-1', 'codex'), true);
   assert.equal(linked('external3/bl-1', 'external-3'), true, 'the prefix an older page names');
   assert.equal(linked('codex-two/bl-1', 'codex'), false);
+  assert.equal(linked('external2/bl-1', 'external'), false, 'one external handler does not take the id of another');
+  assert.equal(linked('external/bl-1', 'external-2'), false);
   assert.equal(linked('feat/bl-1', 'codex'), false);
 });
 
