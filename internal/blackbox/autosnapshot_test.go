@@ -128,7 +128,7 @@ func TestBL697AutoSnapshotCrashDump(t *testing.T) {
 	// The bundle itself says what set it off, inside and beside the zip.
 	zip := filepath.Join(r.cfg.Folder, SnapshotsDir, it.Name)
 	var in, out BundleManifest
-	_ = json.Unmarshal([]byte(readZip(t, zip + ".zip")["bundle-manifest.json"]), &in)
+	_ = json.Unmarshal([]byte(readZip(t, zip+".zip")["bundle-manifest.json"]), &in)
 	raw, _ := os.ReadFile(zip + ".manifest.json")
 	_ = json.Unmarshal(raw, &out)
 	if len(in.Triggers) != 1 || in.Triggers[0].Kind != AutoCrashDump || !slices.Equal(in.Triggers, out.Triggers) {
@@ -500,4 +500,100 @@ func BenchmarkBL697AutoSnapshotTick(b *testing.B) {
 		a.sample(now, &s)
 	}
 	a.close()
+}
+
+// The settings verb: each trigger alone, off by default, the minutes kept or forgotten, and taken back by a roll-back.
+func TestBL697AutoSnapshotSettingsChange(t *testing.T) {
+	yes, no := true, false
+	cfg := testConfig(t)
+	set := func(c Config, trigger string, on *bool, minutes int) Config {
+		t.Helper()
+		out, err := ChangeOp{Verb: OpAutoSnapshot, Trigger: trigger, On: on, Minutes: minutes}.Apply(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	one := set(cfg, AutoLowDisk, &yes, 0)
+	if !slices.Equal(one.AutoSnapshotOn(), []string{AutoLowDisk}) || len(cfg.AutoSnapshotOn()) != 0 {
+		t.Fatalf("%v", one.AutoSnapshotOn())
+	}
+	two := set(set(one, AutoSQLBlocking, &yes, 12), AutoSQLBlocking, &yes, 0)
+	if two.AutoSnapshotBlockingMinutes() != 12 || len(two.AutoSnapshotOn()) != 2 {
+		t.Fatalf("%+v", two.AutoSnapshot)
+	}
+	if back := set(set(two, AutoSQLBlocking, &no, 0), AutoLowDisk, &no, 0); back.AutoSnapshot != nil {
+		t.Fatalf("an empty block stays: %+v", back.AutoSnapshot)
+	}
+	if rolled, err := tunables(two, cfg); err != nil || rolled.AutoSnapshot != nil {
+		t.Fatalf("%v %+v", err, rolled.AutoSnapshot)
+	}
+	for _, op := range []ChangeOp{{Verb: OpAutoSnapshot, Trigger: "x", On: &yes}, {Verb: OpAutoSnapshot, Trigger: AutoLowDisk}, {Verb: OpAutoSnapshot, Trigger: AutoSQLBlocking, On: &yes, Minutes: 121}} {
+		if _, err := op.Apply(cfg); err == nil {
+			t.Errorf("%+v was accepted", op)
+		}
+	}
+}
+
+func TestBL697DoctorJudgesAutoSnapshots(t *testing.T) {
+	item := func(result, reason string) []AutoSnapshot { return []AutoSnapshot{{Result: result, Reason: reason}} }
+	on := []string{AutoCrashDump}
+	for _, c := range []struct {
+		s    *AutoSnapshotStatus
+		want string
+	}{
+		{nil, ""}, {&AutoSnapshotStatus{Items: item(AutoFailed, "other")}, ""}, // nothing is on: nothing to judge
+		{&AutoSnapshotStatus{On: on}, autoDoctorReady},
+		{&AutoSnapshotStatus{On: on, Items: item(AutoMade, "")}, autoDoctorReady},
+		{&AutoSnapshotStatus{On: on, Unreadable: true}, autoDoctorUnreadable},
+		{&AutoSnapshotStatus{On: on, NotWatched: on}, autoDoctorNotWatched},
+		{&AutoSnapshotStatus{On: on, Items: item(AutoFailed, "other")}, autoDoctorFailed},
+		{&AutoSnapshotStatus{On: on, Items: item(AutoFailed, string(SnapStopped))}, autoDoctorReady},
+		{&AutoSnapshotStatus{On: on, Items: item(AutoSkipped, string(SnapDriveFull))}, autoDoctorDisk},
+		{&AutoSnapshotStatus{On: on, Items: item(AutoSkipped, string(SnapTooBig))}, autoDoctorSkipped},
+	} {
+		got := judgeAutoSnapshots(c.s)
+		if (got == nil) != (c.want == "") || (got != nil && got.Reason != c.want) {
+			t.Errorf("%+v: %+v, want %q", c.s, got, c.want)
+		}
+	}
+	forged := RebuildAutoDoctor(&DoctorAutoSnapshots{Reason: autoDoctorReady, Say: "hunter2", Fix: []string{"rm"}})
+	if forged.Say == "hunter2" || len(forged.Fix) != 0 || RebuildAutoDoctor(&DoctorAutoSnapshots{Reason: "hunter2"}) != nil {
+		t.Errorf("%+v", forged)
+	}
+	// A full run carries it, and it never changes the verdict.
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now)}
+	env.settings.Config.Folder = t.TempDir()
+	verdict := RunDoctor(env, now).Verdict
+	env.settings.Config.AutoSnapshot = &AutoSnapshotSettings{LowDisk: true}
+	if rep := RunDoctor(env, now); rep.AutoSnapshots == nil || rep.AutoSnapshots.Reason != autoDoctorReady || rep.Verdict != verdict {
+		t.Errorf("%+v, verdict %s then %s", rep.AutoSnapshots, verdict, rep.Verdict)
+	}
+}
+
+// The largest bundle the recorder makes by itself, without the pace, to know what it costs.
+func BenchmarkBL697LargestAutoBundle(b *testing.B) {
+	cfg := Default()
+	cfg.Name, cfg.Folder = "bench", b.TempDir()
+	now := time.Date(2026, 11, 26, 12, 30, 0, 0, time.UTC)
+	var body strings.Builder
+	for i := 0; body.Len() < 49<<20; i++ {
+		fmt.Fprintf(&body, `{"v":1,"seq":%d,"cpuPct":%d.%d,"mem":{"free":%d},"procs":[{"pid":%d,"name":"w3wp","cpuSec":%d.5}]}`+"\n", i, i*7%100, i%10, i*7919, i%9000, i*13%100000)
+	}
+	for _, h := range []string{"11", "12"} {
+		if err := os.WriteFile(filepath.Join(cfg.Folder, "bb-20261126-"+h+".ndjson"), []byte(body.String()), 0o600); err != nil {
+			b.Fatal(err)
+		}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		res, err := MakeBundle(cfg, now, BundleOptions{Since: autoSince, Out: "x", Disk: tinyDisk{free: 1 << 30}, MaxBytes: autoMaxBytes})
+		if err != nil {
+			b.Fatal(err)
+		}
+		b.ReportMetric(float64(res.Bytes)/(1<<20), "unpackedMB")
+		b.ReportMetric(float64(res.ZipBytes)/(1<<20), "zipMB")
+	}
 }

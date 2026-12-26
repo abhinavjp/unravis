@@ -58,8 +58,8 @@ const (
 	autoTooLate        = time.Hour // a trigger older than the window of the bundle is not worth one
 	autoBytesPerSecond = 4 << 20
 	autoStopWait       = 3 * time.Second
-	autoMaxItems       = 20
-	autoMaxTriggers    = 8
+	autoMaxItems       = 10
+	autoMaxTriggers    = 6
 	autoLowMargin      = 5.0 // points above minFreePercent at which a drive counts as low: before the recorder itself has to pause
 	autoLowClear       = 7.0 // points above it at which it no longer does
 	autoClockSlack     = 2 * time.Minute
@@ -186,7 +186,7 @@ type AutoSnapshotStatus struct {
 	SQLBlockingMinutes int            `json:"sqlBlockingMinutes,omitempty"`
 	NotWatched         []string       `json:"notWatched,omitempty"` // on, but the collector they read is off
 	Unreadable         bool           `json:"unreadable,omitempty"` // the list could not be read, so an empty one does not mean none
-	Items              []AutoSnapshot `json:"items"`                // newest first, at most 20
+	Items              []AutoSnapshot `json:"items"`                // newest first, at most 10
 }
 
 // autoState is the file the recorder keeps: what it has already seen, and the last attempts.

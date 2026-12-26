@@ -166,7 +166,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin", "items[].autoSnapshots.items[].triggers[].subject"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -217,7 +217,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]", "autoSnapshots.say", "autoSnapshots.fix[]"},
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},

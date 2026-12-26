@@ -224,4 +224,3 @@ func TestBL697BundleStopsAndLeavesNothing(t *testing.T) {
 		t.Fatalf("left behind: %v", ents)
 	}
 }
-

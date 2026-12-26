@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 29, PENDING 11.
+- **By status:** DONE 69, IN PROGRESS 31, PENDING 9.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -124,9 +124,9 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 103 | Log file catalogue | Files and logs | Lists log files found by a five-minute scan: name, size and time. The content is never read. | DONE |  | v0.1.0-rc.1 | logs.go (e52125188) and the logsCatalogue flag (75e36d868) are in v0.1.0-rc.1; internal/clicore/cmdtree/ops_blackbox_test.go; COVERAGE-MATRIX.md section 4; docs/blackbox/SWP-1129-1-footprint.md |
 | 104 | Kept history and earliest record | Files and logs | Records the earliest record kept and what limited it. The default is 7 days and 30 days on Live hosts. | DONE |  | rc.90 or earlier | docs/blackbox/RETENTION-LIVE.md; retention seen 13 Dec in LIVE-CHECK-2026-12-13.md; BL-994 (Live-host proof owed) |
 | 105 | Recorder settings history | Files and logs | Keeps a signed list of every change to the recorder settings, with roll-back after an unhealthy change. | DONE |  | rc.65 | BL-694; git: first tag containing a commit that names BL-694; round trip skipped 13 Dec (needs UAC) |
-| 106 | Support bundle (zip) | Files and logs | Packs the recordings of a time window, settings and facts into one zip with a file list and hashes. | IN PROGRESS | Partly built: the bundle command exists. Scrubbed log tails and live proof are still open (BL-697). | planned: BL-697 | BL-697 |
-| 107 | Scrubbed log tails in the bundle | Files and logs | Would add the scrubbed end of the SQL error log and Redis log to the bundle. | PENDING | Not built (BL-697). | planned: BL-697 | BL-697 |
-| 108 | Automatic snapshots on a trigger | Files and logs | Would make a small bundle on its own after a crash dump, service restart or low disk. | PENDING | Not built (BL-697). Waiting on owner decision. | planned: BL-697 | BL-697; docs/blackbox/WHOLE-STACK.md section 4.5 |
+| 106 | Support bundle (zip) | Files and logs | Packs the recordings of a time window, settings and facts into one zip with a file list and hashes. | IN PROGRESS | Partly built: the bundle command exists and holds the log tails. SQL service files and live proof are still open (BL-697). | planned: BL-697 | BL-697 |
+| 107 | Scrubbed log tails in the bundle | Files and logs | Adds the end of the SQL Server, Redis and MongoDB logs to the bundle as times, fixed kinds and numbers. Every other line is only counted, and no log text is copied. | IN PROGRESS | Built 26 Dec 2026; not run on a real server (BL-697). | planned: BL-697 | internal/blackbox/bundle_logs.go; docs/blackbox/AUTO-SNAPSHOT-FOOTPRINT.md; BL-697 |
+| 108 | Automatic snapshots on a trigger | Files and logs | Makes a small bundle on its own after a crash dump, a service restart, low disk or long SQL blocking. Each trigger is off until it is switched on. | IN PROGRESS | Built 26 Dec 2026; not run on a real server (BL-697). | planned: BL-697 | internal/blackbox/autosnapshot.go; docs/blackbox/AUTO-SNAPSHOT-FOOTPRINT.md; BL-697 |
 | 109 | SQL blocking chain (bb:blocking) | SQL Server | Records, for each blocked task, who blocks it, its wait and its lock class, so a chain and its first blocker can be read back. Numbers and query fingerprints only, no query text. | IN PROGRESS | rc.94 target | Built in the recorder and served as figures by ops, CLI, MCP and the chart; plain chart names are waiting for the build-fidelity re-attestation of the Blackbox screen (BL-1172). Not live-verified. | internal/bbsql/extras_blocking.go; BL-1172; opt-in (Everything) |
 
 ## How the evidence was gathered

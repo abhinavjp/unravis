@@ -98,6 +98,9 @@ func runStatus(folder, configPath string, d deps, ans answer) int {
 	if doc.LastSample != nil {
 		fields["lastSample"] = doc.LastSample.UTC()
 	}
+	if doc.AutoSnapshots != nil {
+		fields["autoSnapshots"] = doc.AutoSnapshots
+	}
 	if doc.FreePercent != nil {
 		fields["freePercent"] = *doc.FreePercent
 	}
@@ -282,6 +285,7 @@ func statusText(f map[string]any, doc blackbox.StatusDoc, sql blackbox.SQLWords)
 	if sql.Note != "" {
 		lines = append(lines, "SQL note: "+sql.Note)
 	}
+	lines = append(lines, blackbox.AutoSnapshotLines(doc.AutoSnapshots)...)
 	if next, ok := f["next"].(string); ok && next != "" {
 		lines = append(lines, "Next: "+next)
 	}
