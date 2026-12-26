@@ -34,12 +34,13 @@ Last hour
 Last 24 hours
 Last 7 days
 14:00 to 15:00 your time, 10:00 to 11:00 UTC
+
 About 7 deadlocks and 1 new plan
 See top statements
 SQL Server
 Deadlocks
 about 2
-about +2
++2 more
 Processor used by SQL Server
 %
 0
@@ -73,6 +74,8 @@ New plan seen for Statement 7F00A1C
 Seen at 14:31. Often normal. Query Store can show whether it got slower.
 
 Show statement
+Top statements, sorted by CPU time in this range
+Rank
 #	Statement	CPU time
 in this range ▼
 	Total time

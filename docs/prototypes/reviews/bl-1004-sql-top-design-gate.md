@@ -57,7 +57,7 @@ Everything connects
 
 Real data and look
 - [ ] Real snapshot: NOT ticked. Example data in the server's shape (see the top of this file); a real Deep read waits for D-3.
-- [x] Impeccable and AI Slop Detector: run on the owner's PC, see Run 4 (Impeccable by read-through; detect not run).
+- [ ] Impeccable and AI Slop Detector: run on the owner's PC, see Run 4 (Impeccable has an open finding; detect not run).
 - [x] Light and dark both readable (screen 06 is light).
 - [x] The yellow bar says "Example data, not read from a server." and nothing in the app frame pretends otherwise.
 
@@ -122,33 +122,37 @@ AI Slop Detector (step 3.3, `audit-ai-design-slop`): PENDING, same reason.
 
 ## Run 4: steps 3.2 and 3.3 (26 Dec 2026, owner's PC)
 
-How it was run (on the owner's PC, one reviewer context, not the two independent assessments `critique.md` asks for):
-- Impeccable: read-through of the rendered page against `reference/critique.md` and `reference/audit.md`. `impeccable detect` did NOT run (the skill's launcher `scripts/impeccable` is not installed; nothing was installed or fetched).
-- AI Slop Detector: `audit-ai-design-slop` from its SKILL.md only; its `../no-ai-design-slop/ARTICLE.md` catalogue is not installed.
-- Rendered in Chromium at 1440x900 and 390. Contrast: a computed-colour script on the default state, dark and light, at both widths (0 failures). axe-core is not installed here, so precheck skipped its contrast check.
-- States looked at: rows, 20 rows, long numbers, totals low, nothing heavy, not recorded, reader stopped, SQL too old, loading, error, fallback list, an opened row with its "?", a deadlock note.
+How it was run:
+- Impeccable critique. Method: dual-agent (A: aa862cf1e7a997866 · B: afcad46e2c52cb87a). A reviewed the design, B collected browser evidence and ran the audit. `impeccable detect` did NOT run (the launcher `scripts/impeccable` is not installed; nothing was installed or fetched).
+- AI Slop Detector: `audit-ai-design-slop` from its SKILL.md; its `../no-ai-design-slop/ARTICLE.md` catalogue is not installed.
+- After the fixes, one confirmation pass (a single reviewer context, not dual-agent) repeated both checks in Chromium at 1440 and 390, dark and light.
+- axe-core is not installed, so precheck skipped contrast. A computed-colour script checked HTML text and targets on the default state instead (0 failures). Chart (SVG) text contrast, a real screen reader and a real Windows high-contrast theme were not checked.
 
-### 3.2 Impeccable: PASS
+### 3.2 Impeccable: NOT PASSED, one P1 is open (owner's call)
 
-Audit health (read-through): accessibility 3, performance 4, theming 4, responsive 4, integrity 3 = 18/20 before the fixes.
+Heuristics 27/40 (status 3, match 3, control 3, consistency 3, error prevention 3, recognition 2, flexibility 2, minimalist 2, error recovery 3, help 3). Specificity: not generic AI output, though the page structure is. Cognitive load: 3 of 8 fail (chunking, visual hierarchy, working memory). Audit 15/20 before the fixes, 17/20 in the confirmation pass (taken before the last two fixes below).
 
-| # | Sev | Finding | Result |
-|---|---|---|---|
-| 1 | P2 | Small "?" buttons 22x22, under 24 px | Fixed: 24 px |
-| 2 | P2 | "in this range" and the sort arrow in about 10 px text | Fixed: 11 px |
-| 3 | P3 | Coloured left edge on the status card and notes (craft floor bans side stripes) | Not changed: same family pattern as the other chart cards; owner's call |
-| 4 | P3 | Text arrows used as sort icons | Rejected: the app already uses this glyph; aria-sort carries the state |
+| Sev | Finding | Result |
+|---|---|---|
+| P1 | Top statements sits below five approved cards (about 965 px at 1440, 1090 px at 390) | Open for the owner: the prototype places it after the approved cards |
+| P1 | Summary button led to an empty or error card | Fixed |
+| P1 | Silent loading, lost focus; chart had no text alternative | Fixed |
+| P2 | Deadlock note pushes the charts away | Open for the owner (placement) |
+| P2 | "What happened" had no expand cue | Fixed (chevron); event count in the heading not added |
+| P2 | Focus after Try again and resize; hidden table caption; forced colours on SVG text | Fixed |
+| P2 (confirmation pass) | At 390, closing a deadlock note opened from the list sent focus to the chip, not the list item | Fixed |
+| P2 (confirmation pass) | Forced colours left chart lines and legend symbols in theme colours | Fixed (Chromium emulation only) |
+| P2 (read-through) | "?" buttons 22 px; 10 px text | Fixed (commit 732045967) |
+| P3 | Coloured left stripes; shadow; targets under 44 px; sideways table scroll at 500 to 690 px; long names break mid-word; 24h change not re-announced | Open |
+
+Personas: Alex (no chart hover values, no unit on the lock-wait scale, deadlock cannot narrow the list, two sortable columns); Sam (every timeline button is named "Show", tiny "about 2", 7-day bins hard to tell apart); Casey (long list, deadlock times one tap away). Minor: faint loading skeleton; "Nothing heavy" banner beside an amber summary.
+
+States viewed by the design reviewer at 1440 and 390, dark and light: all statement states including Loading, three Why states, all deadlock states, watched list, 24h and 7d, mark note; row open, help, back, narrow list, "What happened" expanded, Total sort, Show all 20 (dark only). Not checked: touch, the real app, copy code.
 
 ### 3.3 AI Slop Detector: PASS
 
-Verdict: no P0 or P1. No decorative layers, filler copy or fake proof found; the page says its data is example data.
-
-| Priority | Class | Pattern | Evidence | Harm | Remove or fix |
-|---|---|---|---|---|---|
-| P2 | Slop pattern | The same new plan is announced several times | Window summary, card banner, row chip, opened row | Repetition | Not changed: each has a job and the wording was settled in goldfish rounds; owner may drop the card banner |
-
-Unknowns: real statement names, procedure names and row counts; no real snapshot.
+No P0 or P1. No decorative layers, filler copy or fake proof; the page says its data is example data. Open P2: the same new plan is announced in the summary, card banner, row chip and opened row (not changed: each has a job; the owner may drop the card banner).
 
 ### Precheck after the fixes
 
-FAIL 0, WARN 3 (contrast skipped; the two empty-gap warnings accepted in run 3). 118 words. Output in `bl-1004-sql-top-precheck/precheck-output-run4.txt`; first screens refreshed. Run 3's contrast and axe results were not repeated here.
+FAIL 0, WARN 3 (contrast skipped; two empty-gap warnings). 118 words. Output in `bl-1004-sql-top-precheck/precheck-output-run4.txt`; first screens refreshed. No real snapshot.

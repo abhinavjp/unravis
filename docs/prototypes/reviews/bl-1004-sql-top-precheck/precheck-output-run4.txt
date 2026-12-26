@@ -8,6 +8,6 @@ WARN contrast - skipped (axe-core not installed)
 WARN empty-gap - [button "Loading"] 335px band with nothing in it inside <div class="card">
 PASS click-dead - 80 clicked, 80 changed, 0 inert (data-proto-inert)
 PASS layout-collisions - no text collisions or far icons
-PASS state-shots - 40 screenshots of changed states in <scratch>
+PASS state-shots - 40 screenshots of changed states in D:\Scratch\ws3-bl1004\docs\prototypes\reviews\bl-1004-sql-top-precheck\states
 PASS console-errors - none during load and clicks
-SUMMARY first-screen words: 118 (budget 120) | clicked 80 | FAIL 0 | WARN 3 | out: <scratch>
+SUMMARY first-screen words: 118 (budget 120) | clicked 80 | FAIL 0 | WARN 3 | out: D:\Scratch\ws3-bl1004\docs\prototypes\reviews\bl-1004-sql-top-precheck
