@@ -1,5 +1,7 @@
 package blackbox
 
+// Backlog: BL-697.
+
 import (
 	"encoding/json"
 	"errors"
@@ -129,7 +131,7 @@ func TestBL697AutoSnapshotCrashDump(t *testing.T) {
 	zip := filepath.Join(r.cfg.Folder, SnapshotsDir, it.Name)
 	var in, out BundleManifest
 	_ = json.Unmarshal([]byte(readZip(t, zip+".zip")["bundle-manifest.json"]), &in)
-	raw, _ := os.ReadFile(zip + ".manifest.json")
+	raw, _ := os.ReadFile(zip + ".manifest.json") //nolint:gosec // G304: a file this test made
 	_ = json.Unmarshal(raw, &out)
 	if len(in.Triggers) != 1 || in.Triggers[0].Kind != AutoCrashDump || !slices.Equal(in.Triggers, out.Triggers) {
 		t.Fatalf("in %+v, beside %+v", in.Triggers, out.Triggers)
@@ -306,7 +308,7 @@ func TestBL697AutoSnapshotKeepsFiveAndNeverAPersonsBundle(t *testing.T) {
 		}
 	}
 	// The size limit counts too, and the one just made is never the one that goes.
-	big, err := os.OpenFile(filepath.Join(dir, files[2].name+".zip"), os.O_WRONLY, 0)
+	big, err := os.OpenFile(filepath.Join(dir, files[2].name+".zip"), os.O_WRONLY, 0) //nolint:gosec // G304: a file this test made
 	if err != nil {
 		t.Fatal(err)
 	}

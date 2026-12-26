@@ -20,7 +20,7 @@ func TestBL697LogTailRealFileSharing(t *testing.T) {
 	path := filepath.Join(dir, "ERRORLOG")
 	raw := []byte{0xFF, 0xFE}
 	for _, u := range utf16.Encode([]rune("2026-12-26 01:02:03.45 spid51      Error: 18456, Severity: 14, State: 8.\r\n")) {
-		raw = append(raw, byte(u), byte(u>>8))
+		raw = append(raw, byte(u), byte(u>>8)) //nolint:gosec // G115: the two halves of a UTF-16 unit
 	}
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestBL697LogTailRealFileSharing(t *testing.T) {
 	if _, reason := readLogTail(filepath.Join(dir, "none"), bundleLogBytes); reason != BundleLogMissing {
 		t.Errorf("missing file: %q", reason)
 	}
-	w, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	w, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0) //nolint:gosec // G304: a file this test made
 	if err != nil {
 		t.Fatal(err)
 	}

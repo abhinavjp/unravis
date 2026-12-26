@@ -1,5 +1,7 @@
 package blackbox
 
+// Backlog: BL-697.
+
 import (
 	"encoding/binary"
 	"encoding/json"

@@ -2,6 +2,8 @@
 
 package capture
 
+// Backlog: BL-823, BL-824.
+
 import (
 	"context"
 	"encoding/json"

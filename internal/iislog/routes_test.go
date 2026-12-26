@@ -1,5 +1,7 @@
 package iislog
 
+// Backlog: BL-800.
+
 import (
 	"fmt"
 	"os"
@@ -35,7 +37,7 @@ func templateOf(path string) string {
 }
 
 func TestRouteTemplate(t *testing.T) {
-	for path, want := range map[string]string{ //nolint:gosec // a table of made-up paths, no credential
+	for path, want := range map[string]string{
 		"/":                                              "/",
 		"//":                                             "/",
 		"/api/employees":                                 "/api/employees",

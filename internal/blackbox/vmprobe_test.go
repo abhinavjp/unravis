@@ -1,5 +1,7 @@
 package blackbox
 
+// Backlog: BL-803.
+
 import (
 	"encoding/json"
 	"errors"

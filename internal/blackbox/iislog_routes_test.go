@@ -1,5 +1,7 @@
 package blackbox
 
+// Backlog: BL-800.
+
 import (
 	"encoding/json"
 	"fmt"
