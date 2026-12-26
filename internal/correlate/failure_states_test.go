@@ -10,7 +10,7 @@ import (
 )
 
 // BL-1178: each way a collection can be missing. None of them is ever "ruled out", and the reason names the cause and the next step.
-func TestFailureStatesAreCannotTellWithTheirReason(t *testing.T) {
+func TestBL1178FailureStatesAreCannotTellWithTheirReason(t *testing.T) {
 	down := func(redis, mongo string, every int) func(int, *blackbox.Sample) {
 		return func(m int, s *blackbox.Sample) {
 			s.Redis, s.MongoOps = &blackbox.RedisGroup{State: blackbox.RedisOK}, &blackbox.MongoOpsGroup{State: blackbox.MongoOK}

@@ -13,7 +13,7 @@ import (
 func on(b bool) blackbox.CollectorSetting { return blackbox.CollectorSetting{On: &b} }
 
 // BL-1177: one table for every data type that is not SQL. The types come from DetailTypes, so a type added later is tested or fails here.
-func TestCollectionStatePerTypeAndCause(t *testing.T) {
+func TestBL1177CollectionStatePerTypeAndCause(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	fresh, old := now.Add(-20*time.Second), now.Add(-2*time.Hour)
 	three, none := 3, 0
