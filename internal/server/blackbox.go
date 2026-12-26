@@ -1864,6 +1864,12 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 	if found != nil && found.Settings != nil && cfg.Record.ProcessScope == "" && found.Settings.Record.ProcessScope != "" {
 		cfg.Record.ProcessScope = found.Settings.Record.ProcessScope
 	}
+	// BL-1009: the same for the per-minute summaries. The page does not send the key, so a body without it keeps the saved choice; an explicit
+	// "summaries": {"minute": false} turns it off.
+	if found != nil && found.Settings != nil && cfg.Summaries == nil && found.Settings.Summaries != nil {
+		keep := *found.Settings.Summaries
+		cfg.Summaries = &keep
+	}
 	if f, locked := bbApplyReaches(found, cfg); locked {
 		writeJSON(w, http.StatusUnprocessableEntity, f, 4096)
 		return

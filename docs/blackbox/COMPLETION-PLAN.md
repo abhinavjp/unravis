@@ -36,7 +36,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | API timing per route | planned:72 | Factory queue, BL-800 | Keep as is; per-site timing exists in `iisLog` | Owner go and an IIS server; route names are sensitive | Nothing running |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Run `unravis-blackbox vm-probe` on one VMware guest: it now shows the raw counter and its type, which settles the unit | A VMware guest | Nothing running |
 | Windows Defender performance, ETW network bytes | planned:92, planned:93 | Deferred (BL-823, BL-824) | Nothing without an owner go | Owner go | Nothing running |
-| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Measure sizes on UK-01, then fix numbers | Real timings from UK-01 | Raw recordings stay as they are |
+| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Backend built (off by default, container numbers in `BL-1009-footprint.md`); check sizes on UK-01, then the charts read them | Real timings from UK-01; chart reader | Raw recordings stay as they are |
 
 Rows 107 (log tails in the bundle) and 108 (automatic snapshots) were built on 26 December (BL-697) and left this table: they pack
 what is recorded and are not collections, so the total falls with them. Still owed: a run on a real Windows server with SQL Server.

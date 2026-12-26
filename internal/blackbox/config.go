@@ -325,6 +325,9 @@ type Config struct {
 	// AutoSnapshot says on which triggers the recorder makes a small bundle by itself (autosnapshot.go). Absent means never. An
 	// older recorder refuses the key (CapAutoSnapshot says whether this one reads it).
 	AutoSnapshot *AutoSnapshotSettings `json:"autoSnapshot,omitempty"`
+	// Summaries asks for per-minute summaries beside the finished hourly recordings (BL-1009, summary.go). Absent writes none.
+	// An older recorder refuses the key (CapMinuteSummaries says whether this one reads it).
+	Summaries *SummarySettings `json:"summaries,omitempty"`
 }
 
 // ServicesSettings is the "services" block of blackbox.json.

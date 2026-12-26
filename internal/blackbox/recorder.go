@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -165,6 +166,13 @@ type Recorder struct {
 	noteMinute    time.Time
 	noteCount     int
 	lastSelf      SelfReading
+
+	// The per-minute summaries (BL-1009): one pass at a time on its own low-priority goroutine. lastSum is the tick
+	// goroutine's alone.
+	lastSum time.Time
+	sumBusy atomic.Bool
+	sumStop atomic.Bool
+	sumWG   sync.WaitGroup
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -297,7 +305,49 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 	return next
 }
 
+// summarize starts a pass over the per-minute summaries when one is due (BL-1009). It never runs on the tick: the pass has
+// its own goroutine on a background-priority thread, one at a time, and rests between slices of work (SummaryOptions.rest).
+// Load limits, not timeouts: no pass starts while the recorder is paused for a full drive (Tick returns before this) or while
+// the light budget has slowed the optional collectors because the recorder itself costs too much; the hours wait for a later
+// pass. Off unless blackbox.json asks for summaries.
+func (r *Recorder) summarize(now time.Time) {
+	if !r.o.Config.MinuteSummaries() {
+		return
+	}
+	if r.lastSum.IsZero() || now.Before(r.lastSum) {
+		r.lastSum = now.Add(summaryFirstDelay - summaryPassEvery) // the first pass waits for the start to be over
+		return
+	}
+	if now.Sub(r.lastSum) < summaryPassEvery {
+		return
+	}
+	r.lastSum = now
+	if r.o.Budget != nil && r.o.Budget.Slowed() {
+		return
+	}
+	if !r.sumBusy.CompareAndSwap(false, true) {
+		return
+	}
+	r.sumWG.Add(1)
+	go func() {
+		defer r.sumWG.Done()
+		defer r.sumBusy.Store(false)
+		runLowPriority(func() {
+			started := time.Now()
+			res := r.o.Store.SummarizePass(now, SummaryOptions{Stop: r.sumStop.Load})
+			if r.o.Diag != nil && (res.Built > 0 || res.Removed > 0 || res.Failed > 0) {
+				r.o.Diag.Line("summaries", "built", res.Built, "rebuilt", res.Rebuilt, "marked", res.Marked, "removed", res.Removed,
+					"pending", res.Pending, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
+			}
+		})
+	}()
+}
+
 func (r *Recorder) stop(reason string) error {
+	// A summary pass in flight ends at its next line (it rests at most summaryMaxRest at a time) and is waited for, so
+	// nothing writes into the folder after the store is closed.
+	r.sumStop.Store(true)
+	r.sumWG.Wait()
 	if r.walk != nil {
 		// Ends the catalogue walk at its next batch or folder boundary; it never waits for it.
 		r.walk.close()
@@ -342,6 +392,7 @@ func (r *Recorder) Tick(now time.Time) {
 		r.diagRound(now, rd, roundStart, true)
 		return
 	}
+	r.summarize(now)
 
 	tickStart := time.Now()
 	reading, haveReading := r.feedBudget(now)

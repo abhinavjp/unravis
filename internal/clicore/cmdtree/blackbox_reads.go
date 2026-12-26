@@ -58,7 +58,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
 
-var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
+var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|minute]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for any window (--start before --end; past 24 hours the answer may hold only the newest part and says which --end reads the rest), cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
 		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
@@ -80,11 +80,13 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"CPU TIME MS, the processor time it used, and TOTAL TIME MS, how long SQL Server took in all to run it, both in milliseconds; DISK READS, pages read; TIMES RUN; PLANS SEEN, how many plan codes (ways to run it) were seen, with the first one; NEW PLAN, yes and the time when New plan seen: SQL Server used a different way to run this statement (often normal; worth a look when the statement also got slower), or - . " +
 		"A line under it says when no statement was heavy (SQL Server was read), when statements are not recorded for the range, or when some readings were cut so the totals are lower than the real ones. " +
 		"Then the Deadlocks: line: how many deadlock markers have an exact time (kind deadlock) and how many SQL Server counted in a reading (kind deadlock-seen, time approximate), or that there was no deadlock, that no deadlock was counted while only SQL Server's counter is read (so exact times are not recorded), or that deadlocks are not recorded; when the app kept only the newest 50 markers it says Showing the newest 50 of N deadlocks, N being every marker of the window. 'unravis blackbox events' lists the markers. " +
+		"With --resolution minute the numbers come from the per-minute summaries the recorder keeps beside its hourly recordings when its settings ask for them (blackbox.json, summaries.minute): a point is a whole number of minutes, and a Resolution: line under the heading says how many hours came from stored summaries and names each hour that was worked out from the raw samples with the reason (missing, not-finished, damaged, stale, unordered, too-many-figures, too-large, source-damaged, source-newer or unreadable), so an answer is never silently different from --resolution raw. A second line lists what such an answer does not carry. " +
 		"A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
 		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal)." +
-		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json",
+		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --group host --resolution minute",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbRangeEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
+		{"resolution", "resolution", "raw (the default: read the recorded samples) or minute (read the recorder's per-minute summaries: the same numbers in whole-minute points, cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw samples, and why; not with the groups processes, sqlDmv and sqlDmv.*)", kString, false},
 		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
@@ -471,6 +473,15 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		Next      *struct{ Start, End string }  `json:"next"`
 		SQL       *bbSeriesSQL                  `json:"sql"`
 		Checks    []blackbox.SQLCheckDoor       `json:"checks"`
+		// Resolution and Summary are in a --resolution minute answer only (BL-1009).
+		Resolution string `json:"resolution"`
+		Summary    *struct {
+			Source       string                `json:"source"`
+			SummaryHours int                   `json:"summaryHours"`
+			RawHours     []blackbox.MinuteHour `json:"rawHours"`
+			Limited      bool                  `json:"limited"`
+			NotIncluded  []string              `json:"notIncluded"`
+		} `json:"summary"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -481,6 +492,11 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 	}
 	if err := writeLine(w, head+"."); err != nil {
 		return err
+	}
+	if d.Resolution == "minute" && d.Summary != nil {
+		if err := bbMinuteLines(w, d.Summary.Source, d.Summary.SummaryHours, d.Summary.RawHours, d.Summary.Limited, d.Summary.NotIncluded); err != nil {
+			return err
+		}
 	}
 	if d.Warning != "" {
 		if err := writeLine(w, d.Warning); err != nil {
@@ -1192,4 +1208,31 @@ func bbMarkerMeaning(kind, restart, held, group string, every int) string {
 		return "Some readings are read less often, by design"
 	}
 	return bbNoteTitles[kind]
+}
+
+// bbMinuteLines prints what a --resolution minute answer rests on (BL-1009): how many hours came from the stored per-minute
+// summaries, each hour worked out from the raw samples with its reason, and what the answer does not carry.
+func bbMinuteLines(w io.Writer, source string, summaryHours int, rawHours []blackbox.MinuteHour, limited bool, notIncluded []string) error {
+	line := "Resolution: per-minute summary. " + itoa(summaryHours) + " hour(s) from stored summaries, " + itoa(len(rawHours)) + " worked out from raw samples"
+	if source == "none" {
+		line = "Resolution: per-minute summary. The recording holds nothing in this window"
+	}
+	if len(rawHours) > 0 {
+		parts := make([]string, 0, len(rawHours))
+		for _, h := range rawHours {
+			parts = append(parts, h.Hour.UTC().Format("2006-01-02T15Z")+" "+h.Reason)
+		}
+		line += " (" + strings.Join(parts, ", ") + ")"
+	}
+	line += "."
+	if limited {
+		line += " The oldest hours were left out: see the line about the part still to read."
+	}
+	if err := writeLine(w, line); err != nil {
+		return err
+	}
+	if len(notIncluded) == 0 {
+		return nil
+	}
+	return writeLine(w, "Not in a per-minute answer (ask with --resolution raw): "+strings.Join(notIncluded, ", ")+".")
 }
