@@ -810,7 +810,10 @@ try {
             Push-Location -LiteralPath $repoRoot
             try { $out = @(& node (Join-Path $PSScriptRoot '..\ci\check-whatsnew-note.mjs') --release --base $baseRef --head $sha --repo $Repo 2>&1) } finally { Pop-Location }
             if ($LASTEXITCODE -eq 0) { return New-GateResult "What's new" 'OK' '' '' }
-            New-GateResult "What's new" 'FAIL' "The missing notes are not proof that nothing visible changed: $($out -join '; ')" 'add a note file in docs/whatsnew/fragments by pull request'
+            # The table cuts Detail at 72 characters (the slot's reason comes from it), so the names go first.
+            $names = @([regex]::Matches(($out -join ' '), '(pull request #|commit )([0-9a-f]+)') | ForEach-Object { if ($_.Groups[1].Value -like 'pull*') { "#$($_.Groups[2].Value)" } else { $_.Groups[2].Value } })
+            $why = if ($names.Count) { "$($names -join ', '): app changed, no What's new note or reason" } else { "cannot check changes: $($out -join '; ')" }
+            New-GateResult "What's new" 'FAIL' $why 'add a note file in docs/whatsnew/fragments by pull request, or "No visible change: <reason>" in the named pull request'
         } $CheckOverrides
         if ($changesGate.Status -eq 'FAIL') {
             $fails[0].Detail = $changesGate.Detail; $fails[0].Action = $changesGate.Action
