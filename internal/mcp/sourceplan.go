@@ -20,7 +20,8 @@ var sourcePlanTools = map[string]bool{
 }
 
 // planSources returns nil for a call that one read can serve (or that names no source: the tool's own validation says so) and otherwise the
-// refusal with the plan. It reads the list of connected sources, never a source. what names the tool's answer in the sentence.
+// refusal with the plan. It reads the list of connected sources, never a source; the app connects at most audit.MaxSources at a time, so until
+// it can open saved sources on demand (BL-1006) a longer list names some that are not connected, and the sentence says so. what names the tool's answer in the sentence.
 func (b *Bridge) planSources(ctx context.Context, ids []string, what string) error {
 	if len(ids) <= audit.MaxSources {
 		return nil
@@ -43,12 +44,12 @@ func (b *Bridge) planSources(ctx context.Context, ids []string, what string) err
 	msg := fmt.Sprintf("%d audit sources were named and one call takes at most %d, so nothing was read.", len(ids), audit.MaxSources)
 	action := sourcePlanAction
 	if len(plan.Batches) == 0 {
-		msg += " None of the names is one connected source."
+		msg += fmt.Sprintf(" None of the names is one connected source; at most %d can be connected at a time.", audit.MaxSources)
 		action = "List the connected sources and name them by id."
 	} else {
 		msg += fmt.Sprintf(" Run one call for each group of the plan, one at a time. Each group is its own %s: rates and ratios are not added across groups.", what)
 		if n := len(plan.Issues); n > 0 {
-			msg += fmt.Sprintf(" Names left out of the groups (unknown, or shared by two sources): %d.", n)
+			msg += fmt.Sprintf(" Names left out (not connected now, or a label two sources share): %d; at most %d sources can be connected at a time.", n, audit.MaxSources)
 		}
 	}
 	return &CodedError{Code: CodeInvalidArguments, Msg: msg, Action: action, Plan: &plan}

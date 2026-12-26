@@ -117,8 +117,11 @@ func TestBL1009PlanNamesAndIssues(t *testing.T) {
 	if n := p.Issues[1].Name; !strings.HasPrefix(n, "nobodyxxx") || len(n) > patMaxName {
 		t.Errorf("the name was not cleaned and cut: %d bytes, %.20q", len(n), n)
 	}
-	if !strings.Contains(env.Error.Message, "left out of the groups (unknown, or shared by two sources): 3") {
+	if !strings.Contains(env.Error.Message, "left out (not connected now, or a label two sources share): 3; at most 8 sources can be connected") {
 		t.Error(env.Error.Message)
+	}
+	if len(env.Error.Message) >= maxErrorMessage {
+		t.Errorf("the message is cut: %s", env.Error.Message)
 	}
 	// nothing usable: no groups, and no advice to run them
 	env, body := planAnswer(t, b, "audit_compare", planCall("audit_compare", strings.Split("a b c d e f g h i", " ")))

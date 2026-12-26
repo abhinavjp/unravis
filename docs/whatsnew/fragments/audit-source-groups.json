@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "headline": "Long audit source lists come back in groups",
+  "headline": "A too-long audit source list gets a plan",
   "highlights": [
     {
-      "text": "If you name more than 8 audit sources in one comparison, Unravis now hands you the list cut into groups of 8, ready to run one after another. Before, it only said the list was too long. Nothing is read from your databases until you run a group. Each group is its own comparison, so do not add its rates to those of another group. This has not been tried on a real server yet."
+      "text": "If you name more than 8 audit sources in one comparison, Unravis now answers which of them are connected, in groups of at most 8 ready to run, and which are not. Before, it only said the list was too long. Unravis connects at most 8 sources at a time, so you still connect the others yourself first. Nothing is read from your databases until you run a group. Each group is its own comparison, so do not add its rates to those of another. This has not been tried on a real server yet."
     }
   ],
   "changes": [
