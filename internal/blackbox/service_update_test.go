@@ -56,6 +56,17 @@ func (s *updateSQLControl) Stop(name string) error {
 	return s.twoSvc.Stop(name)
 }
 
+// installedGrants are the launch grants made on the installed program itself, without those made on a staged copy before the swap (BL-1562).
+func installedGrants(g *svcRig, env *fakeSQLEnv) []string {
+	var out []string
+	for _, call := range env.sqlGranted {
+		if strings.HasPrefix(call, g.installedExe()+" ") {
+			out = append(out, call)
+		}
+	}
+	return out
+}
+
 func TestUpdateSQLService(t *testing.T) {
 	const skippedGrantNote = "The SQL service could not be restarted because its launch permission was not restored (custom or missing install record). Run install-sql again."
 	for _, tc := range []struct {
@@ -101,7 +112,7 @@ func TestUpdateSQLService(t *testing.T) {
 			}
 			sql.onStart = func() {
 				if g.svc.state != SvcRunning || (tc.updated && g.env.alive != 1) ||
-					updText(t, g.installedExe()) != wantProgram || len(env.sqlGranted) != tc.grants {
+					updText(t, g.installedExe()) != wantProgram || len(installedGrants(g, env)) != tc.grants {
 					t.Fatal("SQL start preceded recorder recovery, verification, or its launch grant")
 				}
 			}
@@ -156,16 +167,16 @@ func TestUpdateSQLService(t *testing.T) {
 			if g.svc.state != SvcRunning || sql.state != tc.final || updText(t, g.installedExe()) != wantProgram {
 				t.Fatalf("recorder %s, SQL %s, program %q", g.svc.state, sql.state, updText(t, g.installedExe()))
 			}
-			if svc.stateCalls != tc.states || sql.did("stop") != tc.stops || sql.did("start") != tc.starts || len(env.sqlGranted) != tc.grants {
-				t.Fatalf("SQL calls: state %d, stop %d, start %d, grant %d", svc.stateCalls, sql.did("stop"), sql.did("start"), len(env.sqlGranted))
+			if svc.stateCalls != tc.states || sql.did("stop") != tc.stops || sql.did("start") != tc.starts || len(installedGrants(g, env)) != tc.grants {
+				t.Fatalf("SQL calls: state %d, stop %d, start %d, grant %d", svc.stateCalls, sql.did("stop"), sql.did("start"), len(installedGrants(g, env)))
 			}
 			if tc.grants != 0 {
 				sid, err := sqlServiceSID(SQLServiceName)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if want := strings.Join([]string{g.installedExe(), g.p.ConfigPath, sid}, " "); env.sqlGranted[0] != want {
-					t.Fatalf("grant = %q, want %q", env.sqlGranted[0], want)
+				if want := strings.Join([]string{g.installedExe(), g.p.ConfigPath, sid}, " "); installedGrants(g, env)[0] != want {
+					t.Fatalf("grant = %q, want %q", installedGrants(g, env)[0], want)
 				}
 			}
 			if tc.note == "" {

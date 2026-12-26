@@ -183,11 +183,13 @@ func (m *Manager) swapIn(staged, dst string) error {
 }
 
 // writeProgram writes data to dst through a staged file and a retried rename.
-func (m *Manager) writeProgram(dst string, data []byte) error {
+// prepare gets the staged file just before the rename.
+func (m *Manager) writeProgram(dst string, data []byte, prepare func(staged string)) error {
 	tmp, err := stageProgram(dst, data)
 	if err != nil {
 		return err
 	}
+	prepare(tmp)
 	if err := m.swapIn(tmp, dst); err != nil {
 		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
 		return err
@@ -392,6 +394,14 @@ func (m *Manager) update() (res UpdateResult, err error) {
 			}
 		}()
 	}
+	// BL-1562: a rename keeps the access list of the file moved in, so the SQL service gets its launch entry on the staged program
+	// BEFORE the swap: a helper killed at any later point leaves a program the service can start at the next boot. Best effort: a
+	// grant that fails here is tried again, and reported, by finishSQLUpdate.
+	grantStaged := func(staged string) {
+		if sqlInstalled {
+			_, _ = m.grantSQLLaunch(progDir, staged)
+		}
+	}
 	if sqlWasRunning {
 		if e := m.waitForSQLUpdateStop(); e != nil {
 			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
@@ -434,7 +444,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := m.writeProgram(exe, prev); e == nil {
+				if e := m.writeProgram(exe, prev, grantStaged); e == nil {
 					programReplaced = true
 					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
@@ -495,6 +505,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		haveOld = true
 	}
+	grantStaged(staged)
 	if e := m.swapIn(staged, exe); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld, false)
 	}
@@ -589,6 +600,12 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 }
 
 func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err error) {
+	return m.grantSQLLaunch(progDir, filepath.Join(progDir, InstalledExeName))
+}
+
+// grantSQLLaunch gives the SQL service its launch entries for the program file
+// exe: the installed program, or the staged one that is about to replace it.
+func (m *Manager) grantSQLLaunch(progDir, exe string) (granted bool, err error) {
 	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
 	if err != nil {
 		return false, nil //nolint:nilerr // a missing record means install-sql never finished; nothing to restore
@@ -604,7 +621,7 @@ func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err erro
 	if err != nil {
 		return false, err
 	}
-	err = granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	err = granter.GrantSQLLaunchAccess(exe, installedPaths(progDir).ConfigPath, sid)
 	return err == nil, err
 }
 
