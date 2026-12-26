@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/blackbox"
 )
 
 // BL-1196: set-redis-password for a Redis on another server.
@@ -85,5 +86,44 @@ func TestHandedOverRedisPasswordIsBoundToItsAddress(t *testing.T) {
 		if ok := want == "a.example:6379"; ok != (reason == "" && pw == "x") {
 			t.Fatalf("want %q: reason %q", want, reason)
 		}
+	}
+}
+
+// BL-1205: while the recorder reads a Redis on another server, a password given with no address is not tested against
+// (sent to) the Redis on this machine and does not replace the saved server. Naming this machine is the choice to go back.
+func TestSetRedisPasswordWithoutAddressKeepsTheRemoteServer(t *testing.T) {
+	const pw = "typed-for-the-other-server"
+	r, path, dir, _ := remoteRig(t, pw+"\n")
+	if code, out, errs := r.do("set-redis-password", "--config", path, "-a", "cache.example:6380", "--accept-remote", "--redis-tls", "off"); code != exitOK {
+		t.Fatal(code, out, errs)
+	}
+	sent := 0
+	r.d.redisCheck = func(int, string, string) error { sent++; return nil }
+	stdin := strings.NewReader(pw + "\n")
+	r.d.stdin = stdin
+	code, out, errs := r.do("set-redis-password", "--config", path, "--json")
+	if code != exitFail || !strings.Contains(out, `"redis-saved-remote"`) || strings.Contains(out+errs, pw) {
+		t.Errorf("%d %s %s", code, out, errs)
+	}
+	if sent != 0 || stdin.Len() != len(pw)+1 {
+		t.Errorf("the password was read or sent to this machine's Redis (%d times)", sent)
+	}
+	s, _, err := bbredis.LoadSaved(dir, testSealer{})
+	if err != nil || s.Remote == nil || s.Remote.Address() != "cache.example:6380" {
+		t.Fatalf("the saved server was replaced: %v %+v", err, s.Remote)
+	}
+	r.d.stdin = strings.NewReader(pw + "\n")
+	if code, out, errs = r.do("set-redis-password", "--config", path, "-a", "localhost:6379"); code != exitOK || sent != 1 {
+		t.Fatalf("this machine named on purpose: %d %s %s", code, out, errs)
+	}
+	if s, _, err = bbredis.LoadSaved(dir, testSealer{}); err != nil || s.Remote != nil {
+		t.Fatal(err, s.Remote)
+	}
+}
+
+func TestRedisSavedRemoteWordsAreIdentical(t *testing.T) {
+	app, ok := blackbox.RedisReasonWords("redis-saved-remote")
+	if !ok || app != redisReasonSentences["redis-saved-remote"] {
+		t.Errorf("helper %q, app %q", redisReasonSentences["redis-saved-remote"], app)
 	}
 }
