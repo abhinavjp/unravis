@@ -73,10 +73,17 @@ type sqlOpens struct {
 func (s *sqlOpens) OpenSQLFile(ctx context.Context, name string) (io.ReadCloser, error) {
 	s.n++
 	rc, err := s.Source.(blackbox.SQLSource).OpenSQLFile(ctx, name)
-	if s.open != nil {
-		return s.open(name, rc, err)
+	if s.open == nil {
+		return rc, err
 	}
-	return rc, err
+	if err == nil { // open may drop what it is given, and Windows cannot delete a folder with an open file in it
+		data, readErr := io.ReadAll(rc)
+		if err := errors.Join(readErr, rc.Close()); err != nil {
+			return nil, err
+		}
+		rc = io.NopCloser(bytes.NewReader(data))
+	}
+	return s.open(name, rc, err)
 }
 
 // healthyBefore gives the SQL files as a healthy server writes them: while nothing is blocked the list of blocked tasks is null and the
