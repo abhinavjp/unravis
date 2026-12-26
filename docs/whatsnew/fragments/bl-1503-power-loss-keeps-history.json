@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "A power cut keeps the recording's history",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "After a power cut, the recording keeps its list of what happened and its missing stretches. If that list is damaged anyway, the restart is now shown as a crash, not as a normal stop."
+    }
+  ]
+}

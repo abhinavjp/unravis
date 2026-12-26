@@ -220,7 +220,7 @@ func (g *netCoreGroupReader) open(k netCoreProc, st *netCoreState, now time.Time
 	defer g.closing.Done()
 	ctx, cancel := context.WithTimeout(g.ctx, dotnetdiag.DefaultOptions().ReplyTimeout)
 	defer cancel()
-	s, err := openNetCoreSession(ctx, k.pid, k.start)
+	s, err := openNetCoreSessionSafe(ctx, k.pid, k.start)
 	g.mu.Lock()
 	gone := st.gone
 	st.opening = false
@@ -245,11 +245,22 @@ func netCoreProblem(err error) string {
 	return string(dotnetdiag.ReasonOther)
 }
 
+// openNetCoreSessionSafe turns a panic while attaching to one program into a failed attach; it must not end the recorder.
+func openNetCoreSessionSafe(ctx context.Context, pid uint32, start int64) (s netCoreSession, err error) {
+	defer func() {
+		if recover() != nil {
+			s, err = nil, errGroupPanic
+		}
+	}()
+	return openNetCoreSession(ctx, pid, start)
+}
+
 // closeLater stops a session without holding the tick: a stop can take seconds. g.mu is held.
 func (g *netCoreGroupReader) closeLater(s netCoreSession) {
 	g.closing.Add(1)
 	go func() {
 		defer g.closing.Done()
+		defer func() { _ = recover() }()
 		_ = s.Close()
 	}()
 }
