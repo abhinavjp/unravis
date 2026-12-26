@@ -87,6 +87,37 @@ export async function configureBuilt(page, fixture) {
     const answer = answerOf(sit, Date.parse(asked.start), Date.parse(asked.end));
     return answer ? route.fulfill({ json: answer }) : route.continue();
   });
+  // The Windows events are the prototype's own, for the time each read asks for. The readings (the lines of the charts) stay the demo's.
+  // The read is asked as JSON here, which the app takes as it takes the packed form.
+  await page.route('**/api/blackbox/*/series', async (route) => {
+    let asked = {};
+    try { asked = JSON.parse(route.request().postData() ?? '{}'); } catch { /* the app's own answer stands */ }
+    const headers = { ...route.request().headers(), accept: 'application/json' };
+    const response = await route.fetch({ headers });
+    if (!response.ok() || !/json/.test(response.headers()['content-type'] ?? '')) return route.fulfill({ response });
+    const body = await response.json();
+    // The app's answer says which time it covers; a read without a time of its own (the newest readings) uses that.
+    const start = Date.parse(asked.start ?? body.start), end = Date.parse(asked.end ?? body.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return route.fulfill({ response, json: body });
+    const rows = eventsOf(fixture.sit, start, end);
+    const merged = new Map();
+    for (const { channel, eventId, level, count, firstAt, lastAt } of rows) {
+      const key = channel + ':' + eventId + ':' + level, row = merged.get(key) ?? { channel, eventId, level, count: 0, firstAt, lastAt };
+      row.count += count;
+      if (firstAt < row.firstAt) row.firstAt = firstAt;
+      if (lastAt > row.lastAt) row.lastAt = lastAt;
+      merged.set(key, row);
+    }
+    body.eventIds = [...merged.values()];
+    body.eventProviders = rows;
+    return route.fulfill({ response, json: body });
+  });
+  // Server details shows the prototype's three setup rows and its files list, in the shape the facts route sends.
+  await page.route('**/api/blackbox/*/facts', async (route) => {
+    const response = await route.fetch();
+    const real = response.ok() && /json/.test(response.headers()['content-type'] ?? '') ? await response.json() : {};
+    return route.fulfill({ status: 200, json: factsOf(fixture.sit, real) });
+  });
   // The prototype's recording starts at its minute 0 (24 Dec 03:00) and is 36 hours long; the demo's is 4 hours. The list of
   // Blackboxes says when the first reading was written (facts.firstSample), and the app starts a range there, so it is given the
   // prototype's start: "Last 6 hours" and "Last 24 hours" are then the same times on both sides. A stopped recorder also gets the
@@ -105,6 +136,94 @@ export async function configureBuilt(page, fixture) {
     set(body);
     return route.fulfill({ response, json: body });
   });
+}
+
+/** A constant the prototype's script writes as a plain literal (single-quoted strings, no quote inside one), read from the file. */
+function protoLiteral(name, close) {
+  const html = readFileSync(path.resolve(root, protoPath), 'utf8');
+  const start = html.indexOf('\nconst ' + name + '=');
+  const end = start < 0 ? -1 : html.indexOf(close + ';', start);
+  if (end < 0) throw new Error('The prototype constant ' + name + ' was not found as expected');
+  return JSON.parse(html.slice(start + name.length + 8, end + close.length).replace(/'/g, '"'));
+}
+
+// The recorder's code for each source the prototype's events name (internal/blackbox/events_providers.go: provDisk, provWAS,
+// provAppError, provDotNetRuntime, provTimeService, the first miniport). The plain word of a source is the server's (eventProviderPlain),
+// which the prototype's SRC repeats.
+const PROVIDER = {
+  disk: [1, 'Disk'], 'Microsoft-Windows-WAS': [5, 'Website workers'], 'Application Error': [6, 'Program crashes'], '.NET Runtime': [7, '.NET programs'],
+  'Microsoft-Windows-Time-Service': [17, 'Windows clock'], storvsc: [64, 'Storage driver']
+};
+// The website worker events the server's table gives a meaning (eventMeanings, provWAS): the prototype's data still holds the line from
+// before that entry was added ("Logged by ...") and writes the new one itself (its WASBAD), so the route answer carries the server's line.
+const WORKER_EVENTS = [5002, 5011, 5013, 5074], WORKER_MEANING = 'A website worker failed, restarted or was stopped';
+
+/**
+ * The Windows events of one state for the asked time, as POST /api/blackbox/{id}/series sends them (eventProviders: one row per log,
+ * source, event ID and level). The events are the prototype's own (E in its data block, or OLD for the older recording).
+ */
+export function eventsOf(sit, startMs, endMs) {
+  const lo = (startMs - T0) / 60_000, hi = Math.min((endMs - T0) / 60_000, (sit === 'stale' ? STOP : LAST) + 1);
+  if (sit === 'none') return [];
+  if (sit === 'old') {
+    // An older recording keeps no source: the row has no provider code.
+    return protoLiteral('OLD', ']]').filter((r) => r[6] < hi && r[7] >= lo)
+      .map((r) => ({ channel: r[0], eventId: r[3], level: r[1], count: r[4], firstAt: iso(r[6]), lastAt: iso(r[7]) }));
+  }
+  const rows = new Map();
+  for (const e of protoData().E) {
+    if (e[0] < lo || e[0] >= hi) continue;
+    const key = [e[1], e[3], e[2], e[4]].join('|');
+    const row = rows.get(key) ?? { channel: e[1], source: e[2], eventId: e[4], level: e[3], count: 0, meaning: e[6], first: e[0], last: e[0] };
+    row.count += e[5];
+    row.first = Math.min(row.first, e[0]);
+    row.last = Math.max(row.last, e[0]);
+    rows.set(key, row);
+  }
+  return [...rows.values()].map(({ source, first, last, meaning, ...row }) => {
+    const known = PROVIDER[source];
+    if (!known && source !== 'source not read') throw new Error('The prototype names an event source this fixture does not know: ' + source);
+    return {
+      ...row, ...(known ? { provider: known[0], providerName: source, providerPlain: known[1] } : { provider: 255, providerLabel: source }),
+      meaning: source === 'Microsoft-Windows-WAS' && WORKER_EVENTS.includes(row.eventId) ? WORKER_MEANING : meaning, firstAt: iso(first), lastAt: iso(last)
+    };
+  });
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const BYTES = { bytes: 1, KB: 1024, MB: 1024 ** 2, GB: 1024 ** 3 };
+/**
+ * The files list of the prototype (PATHS and SIZE in its script) as POST /api/blackbox/{id}/facts sends it (`paths`), or undefined
+ * for the state where the files were not recorded.
+ */
+export function pathsOf(sit) {
+  if (sit === 'nopaths') return undefined;
+  const sizes = protoLiteral('SIZE', '}');
+  return protoLiteral('PATHS', ']]').map(([title, name, state, note, hint]) => {
+    const size = sizes[title] ?? '', added = /Added in the settings/.test(size);
+    const amount = /^File, ([\d.]+) (bytes|KB|MB|GB)/.exec(size), day = /^(\d{1,2}) ([A-Z][a-z]{2}) (\d{2}):(\d{2})$/.exec(note);
+    if (state === 'ok' && !day) throw new Error('The prototype file "' + title + '" has no time this fixture can read');
+    return {
+      name: added ? 'added path ' + title.replace(/\D+/g, '') : name, title, exists: state === 'ok', folder: size.startsWith('Folder'),
+      bytes: amount ? Math.round(Number(amount[1]) * BYTES[amount[2]]) : 0,
+      ...(state === 'ok' ? { modified: new Date(Date.UTC(2026, MONTHS.indexOf(day[2]), Number(day[1]), Number(day[3]), Number(day[4]))).toISOString() } : {}),
+      ...(state === 'un' ? { problem: note === 'A link, not followed' ? 'link' : 'unreadable' } : {}),
+      ...(hint === 'On the server, open the newest file.' ? { logFolder: true } : {}), ...(added ? { added: true } : {})
+    };
+  });
+}
+
+/** The answer of POST /api/blackbox/{id}/facts for the prototype's Server details: its three setup rows, no change, and its files. */
+export function factsOf(sit, real = {}) {
+  const paths = pathsOf(sit);
+  return {
+    ...real, missing: false, notice: undefined,
+    facts: {
+      readings: 24, changes: [], changesMore: 0,
+      latest: { t: iso(LAST), os: 'Server 2022', iis: '10.0', pendingReboot: false, sql: [{ instance: 'MSSQLSERVER', version: '16.0.4175.1' }], services: [], certificates: [], unread: [] }
+    },
+    ...(paths ? { paths, pathsAt: iso(LAST) } : {})
+  };
 }
 
 /** Answers a reading that still hangs, in full: in the prototype the staged "Reading" ends when the range changes. */

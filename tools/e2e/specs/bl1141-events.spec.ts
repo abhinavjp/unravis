@@ -70,7 +70,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(storage.locator('td[data-label="Source"] span[title]').first()).toHaveAttribute('title', 'storvsc, System log');
     await expect(storage.locator('td[data-label="Count"]')).toHaveText('4');
     await expect(storage.locator('td[data-label="When"] time')).toHaveText(/\d{2}:\d{2}/);
-    await expect(storage.locator('td[data-label="Meaning"]')).toHaveText('The storage driver gave up waiting for a disk and reset it: disk reads and writes stalled');
+    await expect(storage.locator('td[data-label="Meaning"]')).toHaveText('The storage driver gave up waiting for a disk and reset it');
     await expect(rows129.filter({ hasText: 'Windows clock' }).locator('td[data-label="Source"]')).toHaveText('Windows clock (Time-Service)');
     const unread = rows129.filter({ hasText: 'Could not be read' });
     await expect(unread.locator('td[data-label="Meaning"]')).toHaveText('Unravis has no meaning for this event. Look up 129 in Event Viewer.');

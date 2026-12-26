@@ -194,20 +194,26 @@
   li { display: grid; grid-template-columns: 56px 1fr; gap: var(--space-3); padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
   time { color: var(--text-2); font-variant-numeric: tabular-nums; }
   /* Logs and settings files (BL-1178). */
-  .sd-files > summary, .sd-files-in > summary { cursor: pointer; font-size: 14px; }
+  /* The folds are drawn as their prototype has them (docs/prototypes/blackbox-investigate): the browser's own triangle, one text line high. */
+  .sd-files { font-size: 14px; }
+  .sd-files > summary, .sd-files-in > summary { display: list-item; min-height: 0; cursor: pointer; font-size: 14px; list-style: disclosure-closed inside; }
+  .sd-files[open] > summary, .sd-files-in[open] > summary { list-style-type: disclosure-open; }
+  .sd-files > summary::before, .sd-files-in > summary::before { content: none; }
   .sd-files-top { display: flex; justify-content: space-between; padding-top: 6px; }
   .sd-files-in { padding: 6px 0 0 26px; }
-  .sd-paths { display: grid; }
+  .sd-paths { display: grid; font-size: 14px; }
   .sd-paths li { grid-template-columns: 20px 1fr; gap: 2px 6px; border-bottom: 0; border-top: 1px solid var(--line); }
   .sd-paths li > div { min-width: 0; }
-  .sd-paths code { display: block; font: 12px/1.4 'IBM Plex Mono', Consolas, monospace; color: var(--text-2); overflow-wrap: anywhere; background: transparent; padding: 0; }
+  .sd-paths code { font: 12px/1.4 'IBM Plex Mono', Consolas, monospace; color: var(--text-2); overflow-wrap: anywhere; background: transparent; padding: 0; }
   .sd-file-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
   .sd-file-head strong { font-weight: 600; }
   .sd-file-when { color: var(--text-2); font-size: 13px; font-variant-numeric: tabular-nums; }
   .sd-file-hint { display: block; }
   .sd-ok { color: var(--tone-ok, var(--accent)); font-weight: 700; }
   .sd-un { color: var(--pending, var(--text-2)); font-weight: 700; }
-  @media (max-width: 620px) {
+  /* On a phone the pop-up fills the screen, as Charts does and as the prototype of the files list draws it (docs/prototypes/blackbox-investigate). */
+  @media (max-width: 639px) {
+    .sd { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: 100dvh; border: 0; border-radius: 0; }
     .sd-body, .sd-head, .sd-foot { padding: var(--space-3); }
     dl { grid-template-columns: 1fr; }
     dt { border-bottom: 0; padding-bottom: 0; }

@@ -15,9 +15,10 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
 
 ## How the two sides are made equal
 
-- Fixtures are the states of the prototype toolbar: 11 of Find the cause, 3 of What happened, 2 of Server details and the
-  status window. The toolbar is hidden; it picks the fixture and the layout, it is not the screen. Layouts B and C are not built
-  and are never opened.
+- Fixtures are the states of the prototype toolbar: 11 of Find the cause, 3 of What happened and 2 of Server details, and
+  "Events with sources" once more with every row listed ("Show N more" pressed on both sides). The toolbar is hidden; it picks
+  the fixture and the layout, it is not the screen. Layouts B and C are not built and are never opened. The toolbar's status
+  window is not a fixture: the prototype draws it as a stub (see "Not compared").
 - The built side opens Blackbox, "Open charts: web-a", the range the prototype state shows, the tab (on a phone: the bar's
   "Counters" button first, which opens the list with the three tabs), types the two times, and presses "Check this time" (`entry`
   in `index.mjs`).
@@ -34,11 +35,25 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
   are then the same times on both sides. A stopped recorder also gets the prototype's last reading. The readings stay the demo's.
 - The prototype names IBM Plex Sans and carries no font file. Its page gets the app's own font faces
   (`web/src/brand/tokens.css`), so both sides draw text in the font the prototype names.
+- The Windows events of every read (`POST /api/blackbox/{id}/series`, `eventProviders` and `eventIds`) are the prototype's own
+  for the asked time (`E` in its data block, `OLD` for the older recording), with the source codes, plain source words and the
+  website worker meaning of `internal/blackbox/events_providers.go`. The readings stay the demo's.
+- Server details (`POST /api/blackbox/{id}/facts`) gets the prototype's three setup rows, no change, and its files list (`PATHS`
+  and `SIZE` in its script), in the shape the route sends; "Files and folders not recorded" has no `paths`.
+- The built side opens What happened from Charts (Last hour, the view button, then the fold "Windows events in this range",
+  which the app keeps closed at first), and Server details from the Blackbox's status window, as a person does.
 - The screen is the side column with the three tabs (`.bbc-side` on both sides). The picture check covers the tabs and every part
-  under them. Server details and the status window, reached from a finding, are compared whole.
+  under them.
+- What happened and Server details are screens of their own that the prototype draws only "to place" its additions (SPEC.md). The
+  screen compared there is the addition itself, the same element on both sides: the Windows events table (or the sentence "No
+  events were recorded in this time range."), and the files fold of Server details (or its "Not read" line). The two one-line
+  screens have no part inside them, so they are compared by text and style, without a picture check.
 - Both sides are pictured in a window 2,600 px high, from the top of the column, so the whole column is in the picture. The Charts
   header above the column is today's header in the app and is taller than the prototype's sketch of it; in a short window the two
   columns would be cut at different places.
+- The column starts on a whole pixel on both sides (`wholePixel`): the header and bar above it are not compared, are taller in the
+  app and end on a fraction of a pixel (154.17 px in the prototype, 436.91 px in the app at 390 px), so the same one-pixel lines
+  were drawn over different pixel rows. Nothing inside the column is moved or hidden.
 - No deviation is approved for this screen, so `deviations.mjs` is empty and nothing is masked.
 
 ## Not compared
@@ -51,12 +66,22 @@ Say these with every result.
   the chart area can therefore never be equal. `tools/e2e/specs/bl1178-find-the-cause.spec.ts` checks the charts drawn, the
   marks line on the finding's own chart and the marks.
 - Dragging across a chart to pick a time (a pointer gesture, not a click path).
-- The fixtures of What happened, Server details and the status window have no built entry. The gate reports every one of their
-  states as unreproducible, which blocks readiness. A built entry would not make them equal: the prototype draws three rows of
-  Server details and a stub of the status window, and SPEC.md says the rest of those screens stays as today.
-- "Last 7 days": the prototype shows seven full days although its recording is 36 hours long; the app starts a range at the
-  first reading. Reported as unreproducible.
-- The Counters and Busiest programs tabs (`skipControls`): screens of the blackbox-status prototype.
+- Around the events table: the sentence about the recorder, the heading, the hint and the list of times under the table (SPEC.md,
+  "Drawn shorter than today, the build keeps today's words"), the line "Some events have no source. An older recorder did not
+  save it." and the button "Show N more" itself (both stand beside the table, not in it; the fixture with every row listed
+  presses the button, and `tools/e2e/specs/bl1141-events.spec.ts` checks the line and the button).
+- Around the files fold: the header of Server details, Current setup, What changed, Refresh and the footer. The prototype draws
+  three setup rows and one sentence there; the app has the whole Server details screen, which SPEC.md says stays as today.
+  "Back to Charts" is in that footer: `tools/e2e/specs/bl1178-find-the-cause.spec.ts` presses it and checks the finding it
+  returns to. Under "Not read" the two hint lines are not compared: the app has one line more than the prototype ("A recorder
+  from before this was added does not record them.").
+- The Blackbox status window: a stub in the prototype ("this window is not redrawn", SPEC.md "Simulated") of a screen of the
+  blackbox-status prototype. It is not a fixture, and the button that leads to it from a finding, "Open Blackbox status", is not
+  pressed (`skipControls`); `tools/e2e/specs/bl1178-find-the-cause.spec.ts` presses it.
+- The Counters and Busiest programs tabs, and "Open Busiest programs" on a finding (`skipControls`): screens of the
+  blackbox-status prototype, drawn here as a stub. The e2e spec presses the button and its way back.
+- The range and view buttons above the column, and so "Last 7 days" (the prototype shows seven full days although its recording
+  is 36 hours long; the app starts a range at the first reading).
 - A hand-off to a screen with its own fixtures is compared but not walked again (`leaf`).
 - Live recorder data, a real second server, motion and timing.
 - A column that is scrolled: both sides are pictured from the top (see above).

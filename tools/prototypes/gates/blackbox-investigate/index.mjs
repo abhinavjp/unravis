@@ -10,45 +10,54 @@ export const slug = 'blackbox-investigate';
 export const protoPath = file;
 
 /** The states of the prototype toolbar, per screen (SITS in the prototype). */
+// The toolbar's fourth screen, "Blackbox status", is not a fixture: the prototype draws that window as a stub ("this window is not
+// redrawn. In the app it stays as it is today.", SPEC.md "Simulated"); the window is a screen of the blackbox-status prototype.
 export const sits = {
   charts: ['first', 'found', 'quiet', 'sqloff', 'locked', 'partial', 'stale', 'toolong', 'order', 'loading', 'failed'],
   happened: ['events', 'old', 'none'],
-  details: ['paths', 'nopaths'],
-  status: ['status']
+  details: ['paths', 'nopaths']
 };
-export const fixtures = () => Object.entries(sits).flatMap(([screen, list]) => list.map((sit) => ({ screen, sit })));
+// "Events with sources" is also opened with every row listed ("Show N more" pressed on both sides): that button is beside the table,
+// not in it, so the walk of the table alone never presses it.
+export const fixtures = () => [
+  ...Object.entries(sits).flatMap(([screen, list]) => list.map((sit) => ({ screen, sit }))),
+  { screen: 'happened', sit: 'events', rows: 'all' }
+];
 
 // The side column with the three tabs is the screen: the same element on both sides. The rest of Charts (header, range and view buttons,
 // the charts themselves) belongs to the blackbox-status prototype and is drawn in this prototype only "to place" the new part.
-// Server details and the status window are reached from a finding ("Where are the logs?", "Open Blackbox status") and are compared whole.
+// What happened and Server details are approved screens of their own, and the prototype draws "just enough of each screen to place"
+// its additions (SPEC.md), so the screen compared there is the addition itself: the Windows events table (or the sentence that says there
+// are none), and the files fold of Server details (or its "Not read" line). The same element on both sides.
 // The parts of the column, for the picture check: the tabs and every part under them. One name per part on both sides, so the two
 // pictures cover the same things. (A region is the first element its selector finds inside the container.)
 const PARTS = 12;
 const parts = (selector) => Object.fromEntries(Array.from({ length: PARTS }, (_, i) => ['part' + (i + 1), selector(i + 1)]));
+// The parts of the two additions, for the picture check (a region is found inside its container, so the container itself is no region;
+// the two one-line containers, "No events" and "Not read", have no part inside them and are compared by text and style only).
+const EVENTS = { head: 'thead', rows: 'tbody' };
+const FILES = { summary: ':scope > summary', top: ':scope > p', found: ':scope > ul', unread: ':scope > details:nth-of-type(1)', missing: ':scope > details:nth-of-type(2)' };
 const containers = {
   proto: [
-    { key: 'status', title: 'Blackbox status', selector: '.sd.stub', screenTitle: 'h2', regions: { window: ':scope' } },
+    { key: 'files', title: 'Logs and settings files', selector: '.sd:not(.stub) details[data-fold="paths"]', regions: FILES },
+    { key: 'notread', title: 'Logs and settings files: not read', selector: '.sd:not(.stub) h4 + p', regions: { window: ':scope' } },
     { key: 'details', title: 'Server details', selector: '.sd:not(.stub)', screenTitle: 'h2', regions: { head: '.sd-head', body: '.sd-body' } },
+    { key: 'events', title: 'Windows events', selector: '.bbc-main.wide table.bbc-list-table', regions: EVENTS },
+    { key: 'noevents', title: 'Windows events: none', selector: '.bbc-main.wide .bbc-chart-area > h3.bbc-h + p.bbc-note', regions: { window: ':scope' } },
     { key: 'cause', title: 'Find the cause', selector: '.bbc .bbc-side', regions: { tabs: '.bbc-tabs', ...parts((n) => '.bbc-tabs ~ :nth-child(' + (n + 1) + ')') } },
-    { key: 'charts', title: 'Charts', selector: '.bbc', screenTitle: 'h2', regions: { window: ':scope' } }
+    { key: 'charts', title: 'Charts', selector: '.bbc', screenTitle: 'h2', regions: { window: ':scope' } },
+    { key: 'status', title: 'Blackbox status', selector: '.sd.stub', screenTitle: 'h2', regions: { window: ':scope' } }
   ],
   built: [
+    { key: 'files', title: 'Logs and settings files', selector: 'dialog.sd[open] details.sd-files', regions: FILES },
+    { key: 'notread', title: 'Logs and settings files: not read', selector: 'dialog.sd[open] h4 + p', regions: { window: ':scope' } },
     { key: 'details', title: 'Server details', selector: 'dialog.sd[open]', screenTitle: 'h2', regions: { head: '.sd-head', body: '.sd-body' } },
+    { key: 'events', title: 'Windows events', selector: 'dialog.bbc[open] table.bbc-events', regions: EVENTS },
+    { key: 'noevents', title: 'Windows events: none', selector: 'dialog.bbc[open] details.bbc-extra:has(#bbc-win-title) > summary + p.bbc-note + p.bbc-note', regions: { window: ':scope' } },
     { key: 'cause', title: 'Find the cause', selector: 'dialog.bbc[open] .bbc-side', regions: { tabs: '.bbc-tabs', ...parts((n) => '[data-bbc-cause] > :nth-child(' + n + ')') } },
     { key: 'charts', title: 'Charts', selector: 'dialog.bbc[open]', screenTitle: 'h2', regions: { window: ':scope' } },
     { key: 'status', title: 'Blackbox status', selector: 'dialog[open]', last: true, screenTitle: 'h2', regions: { window: ':scope' } }
   ]
-};
-
-const NOT_BUILT_HERE = 'No built fixture: this state of the prototype is on What happened, Server details or the status window, which this gate does not open by itself yet (see README.md, "Not compared")';
-const HAND_OFF = {
-  'Where are the logs?': 'Server details shows the prototype\'s made-up files list; the gate has no built fixture for the server facts yet, so the demo\'s own facts are shown',
-  'Open Server details': 'Server details shows the prototype\'s made-up files list; the gate has no built fixture for the server facts yet, so the demo\'s own facts are shown',
-  'Open Blackbox status': 'The status window is a stub in the prototype (SPEC.md, "Simulated"); the app shows the real Blackbox status',
-  'Close charts': 'The status window is a stub in the prototype (SPEC.md, "Simulated"); the app shows the real Blackbox status',
-  'Last 7 days': 'The prototype shows the last 7 days in full although its recording is 36 hours long; the app starts a range at the first reading, so its boxes and times differ. This is how Charts works today, outside this prototype',
-  'Open Busiest programs': 'Busiest programs is a screen of the blackbox-status prototype; this prototype draws a stub of it',
-  'See Windows events': 'What happened has no built fixture in this gate yet: the app shows the demo\'s own events'
 };
 
 /** The Custom range form's date and time box (StampField): a date box, then hour and minute lists. */
@@ -109,6 +118,23 @@ const toTop = (page) => page.evaluate(() => {
   for (let node = document.querySelector('dialog[open] .bbc-side, .bbc .bbc-side, dialog.sd[open] .sd-body, .sd .sd-body'); node; node = node.parentElement) if (node.scrollTop) node.scrollTop = 0;
 });
 
+/** A guided tour opens by itself the first time a view is opened: a person presses "Skip tour" first. */
+async function skipTour(page, wait = 1500) {
+  const tour = page.locator('section.tour-pop[role="dialog"]');
+  if (await tour.waitFor({ state: 'visible', timeout: wait }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
+}
+
+// The column starts on a whole pixel on both sides. What stands above it (the header and the bar of Charts) is not compared and is
+// taller in the app, and its text lines are a fraction of a pixel high, so the column would start at 154.17 px on one side and at
+// 436.91 px on the other: the same one-pixel lines would then be drawn over different pixel rows, which the picture check counts.
+const wholePixel = (page) => page.evaluate(() => {
+  const main = document.querySelector('dialog[open] .bbc-side, .bbc .bbc-side')?.closest('.bbc-main');
+  if (!main) return;
+  main.style.marginTop = '';
+  const top = main.getBoundingClientRect().top, gap = Math.ceil(top) - top;
+  if (gap > 0.001) main.style.marginTop = gap + 'px';
+});
+
 const rest = (page) => page.evaluate(() => { document.activeElement?.blur(); });
 
 export const hooks = {
@@ -137,15 +163,15 @@ export const hooks = {
   leaf(snapshot, pending) {
     const names = new Set(pending.path.map((step) => step.name));
     const came = (...list) => list.some((name) => names.has(name));
-    return snapshot.screen === 'charts' && came('See Windows events') ||
-      snapshot.screen === 'status' && came('Open Blackbox status', 'Close charts', 'Close') ||
-      snapshot.screen === 'cause' && came('Open charts', 'Charts') ||
-      snapshot.screen === 'details' && came('Server details');
+    return ['events', 'noevents'].includes(snapshot.screen) && came('See Windows events') ||
+      ['files', 'notread'].includes(snapshot.screen) && came('Where are the logs?', 'Open Server details');
   },
   skipControls: {
     Counters: 'The Counters tab is a screen of the blackbox-status prototype; this prototype draws a stub of it.',
     'Busiest programs': 'The Busiest programs tab is a screen of the blackbox-status prototype; this prototype draws a stub of it.',
-    'What to record': 'The prototype button only shows a "Prototype only" note. In the app it closes the charts and opens What to record, a screen of the blackbox-status gate; tools/e2e/specs/bl1178-find-the-cause.spec.ts presses it.'
+    'What to record': 'The prototype button only shows a "Prototype only" note. In the app it closes the charts and opens What to record, a screen of the blackbox-status gate; tools/e2e/specs/bl1178-find-the-cause.spec.ts presses it.',
+    'Open Busiest programs': 'The button opens the Busiest programs tab, a screen of the blackbox-status prototype; this prototype draws a stub of it. tools/e2e/specs/bl1178-find-the-cause.spec.ts presses it and its way back.',
+    'Open Blackbox status': 'The button closes the charts and shows the Blackbox status window, a screen of the blackbox-status prototype; this prototype draws a stub of it (SPEC.md, "Simulated"). tools/e2e/specs/bl1178-find-the-cause.spec.ts presses it.'
   },
   async preparePrototype(page) {
     await page.route(/^https?:/, (route) => route.abort('blockedbyclient'));
@@ -156,8 +182,7 @@ export const hooks = {
     }, plexFaces());
   },
   async setupPrototype(page, fixture) {
-    // Only the Charts fixtures load a built page; the others keep the plain window on both sides, so the two pictures have one size.
-    if (fixture.screen === 'charts') await tall(page);
+    await tall(page);
     const hash = `#screen=${fixture.screen}&layout=A&state=${fixture.sit}&theme=${fixture.theme ?? 'dark'}`;
     await page.goto(new URL(hash, page.url()).href, { waitUntil: 'load' });
     await page.reload({ waitUntil: 'load' });
@@ -165,11 +190,15 @@ export const hooks = {
     await page.evaluate(() => { document.querySelector('#p-screen').parentElement.hidden = true; dispatchEvent(new Event('resize')); });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(90);
+    if (fixture.rows === 'all') {
+      await page.locator('[data-act="evmore"]').click();
+      await page.waitForTimeout(90);
+    }
     await rest(page);
     await toTop(page);
+    await wholePixel(page);
   },
-  unreproducible: (fixture, steps = []) => fixture.screen !== 'charts' ? NOT_BUILT_HERE : steps.map((step) => HAND_OFF[step.name]).find(Boolean) ?? (failedAtRangeChange(fixture, steps) ? FAILED_THEN_RANGE : undefined),
-  canLoadUnreproducible: (fixture) => fixture.screen === 'charts',
+  unreproducible: (fixture, steps = []) => failedAtRangeChange(fixture, steps) ? FAILED_THEN_RANGE : undefined,
   async setupBuilt(page, fixture) {
     await tall(page);
     await page.addInitScript((theme) => { localStorage.setItem('unravis.theme', theme); localStorage.setItem('unravis.timeZone', 'london'); }, fixture.theme ?? 'dark');
@@ -184,14 +213,37 @@ export const hooks = {
       await more.click();
       await page.getByRole('menuitem', { name: 'Blackbox', exact: true }).click();
     }
+    if (fixture.screen === 'details') {
+      // Server details is reached from the status window of the Blackbox, as today.
+      await page.getByRole('button', { name: 'Open status: ' + HOST, exact: true }).click();
+      await page.locator('dialog[open]').last().getByRole('button', { name: 'Server details', exact: true }).click();
+      await page.locator('dialog.sd[open] .sd-body[aria-busy="false"]').waitFor({ timeout: 10000 });
+      await waitQuiet(page);
+      await rest(page);
+      return;
+    }
     await page.getByRole('button', { name: 'Open charts: ' + HOST, exact: true }).click();
     const charts = page.locator('dialog.bbc[open]');
     await charts.locator('canvas').first().waitFor({ timeout: 10000 });
     // A guided tour opens by itself the first time, and the help strip is open: a person closes both first.
-    const tour = page.locator('section.tour-pop[role="dialog"]');
-    if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
+    await skipTour(page);
     const gotIt = charts.getByRole('button', { name: 'Got it' });
     if (await gotIt.isVisible()) await gotIt.click();
+    if (fixture.screen === 'happened') {
+      // The prototype opens What happened on the last hour. In the app the Windows events are a fold of that view, closed at first.
+      await charts.getByRole('button', { name: 'Last hour', exact: true }).click();
+      await charts.getByRole('button', { name: 'What happened', exact: true }).click();
+      await skipTour(page);
+      await waitQuiet(page);
+      const fold = charts.locator('details.bbc-extra:has(#bbc-win-title)');
+      await fold.locator('> summary').click();
+      if (fixture.rows === 'all') await fold.locator('[data-testid="bb-events-more"]').click();
+      await waitQuiet(page);
+      await rest(page);
+      await toTop(page);
+    await wholePixel(page);
+      return;
+    }
     const start = entry[fixture.sit];
     if (start.custom) {
       await charts.locator('[data-bbc-custom]').click();
@@ -216,6 +268,7 @@ export const hooks = {
     await waitQuiet(page, 120, fixture.sit === 'loading' ? 600 : 5000);
     await rest(page);
     await toTop(page);
+    await wholePixel(page);
   },
   async click(page, side, fixture, step) {
     // "Try again" and "Stop" leave the staged state in the prototype (its `retry` and `cancel`): the next read is answered in full.
@@ -225,11 +278,14 @@ export const hooks = {
     if (side === 'built' && RANGE_STEPS.has(step.name)) await finishReading(page);
     return false;
   },
-  async settle(page, side) {
+  async settle(page, side, step) {
     if (side === 'built') await waitQuiet(page, 120, 1500);
+    // "See Windows events" opens What happened, where the tour opens by itself the first time.
+    if (side === 'built' && step?.name === 'See Windows events') await skipTour(page);
     else await page.waitForTimeout(90); // the prototype redraws its charts 60 ms after a change of size
     await rest(page);
     await toTop(page);
+    await wholePixel(page);
   },
   screenId: (screen) => screen.screen
 };

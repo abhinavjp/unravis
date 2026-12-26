@@ -862,7 +862,7 @@
         {:else if tab === 'cause'}
           <BlackboxCause run={cause} {item} range={win} zoneName={timeZone.named(win.endMs)} markedId={causeMark?.id ?? ''} sourcePlain={(name) => causeSources.get(name) ?? ''} lastReadingMs={facts?.lastSample ? Date.parse(facts.lastSample) : null}
             {onOpenRecord} onStatus={inline ? null : onStatus ?? (() => dialog?.close())}
-            onMark={markCause} onPrograms={() => { tab = 'processes'; sideOpen = true; }} onEvents={() => { view = 'happened'; }}
+            onMark={markCause} onPrograms={() => { tab = 'processes'; sideOpen = true; }} onEvents={() => { view = 'happened'; void showNearbyEvents([]); }}
             onDoor={(_, kind, from) => { causeDoor = { filesOpen: kind === 'logs', from }; }} onLast24={causeLast24} onLastReading={causeLastReading} />
         {:else}
           <label class="bbc-field">{T.procMetric}
@@ -1311,13 +1311,15 @@
   .bbc-list-table thead th { color: var(--text-2); font-weight: 500; border-top: 0; }
   .bbc-list-table th, .bbc-list-table td { border-bottom: 0; }
   /* The Windows events table (BL-1141): a sign and a word for the level, a quiet second word, and a note for an older recording. */
-  .bbc-ev-sign { font-size: 11px; }
   .bbc-ev-sign.l1, .bbc-ev-sign.l2 { color: var(--bad); }
   .bbc-ev-sign.l3 { color: var(--warn); }
   .bbc-ev-sign.l4 { color: var(--text-2); }
   .bbc-ev-muted { color: var(--text-2); }
   .bbc-ev-note { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--warn); font-size: 13px; }
   .bbc-list-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* The events table has the row height and the heading size its prototype draws (docs/prototypes/blackbox-investigate). */
+  .bbc-list-table.bbc-events th, .bbc-list-table.bbc-events td { padding: 5px 8px; font-variant-numeric: normal; }
+  .bbc-list-table.bbc-events thead th { font-size: 12.5px; box-shadow: none; }
   .bbc-list-table th[scope='row'] { font-weight: 500; }
   .bbc-what { display: flex; align-items: flex-start; gap: 6px; }
   .bbc-what .bbc-dot { margin: 5px 0 0; flex: 0 0 auto; }
@@ -1374,6 +1376,9 @@
     /* On a phone each event is a small card: the column name, then the value. */
     .bbc-list-table.bbc-events td { display: grid; grid-template-columns: 76px 1fr; gap: 8px; text-align: left; }
     .bbc-events td::before { content: attr(data-label); color: var(--text-2); }
+    .bbc-stack.bbc-events tr { padding: 5px 0; }
+    .bbc-stack.bbc-events th { display: table-cell; width: auto; max-width: none; }
+    .bbc-list-table.bbc-events td { max-width: none; padding: 2px 8px; }
     .bbc-gap-action { width: 100%; min-height: 44px; }
     .bbc-tutorial { min-height: 44px; }
     .bbc-qmark { width: 44px; height: 44px; border-radius: var(--radius-sm); }

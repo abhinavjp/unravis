@@ -49,7 +49,7 @@ test('BL-1141: the meaning is the server line without its last bracket; a line t
     { channel: 1, eventId: 9999, level: 3, count: 1 }
   ]);
   const by = (source, id) => rows.find((x) => x.source === source && x.eventId === id);
-  assert.equal(by('named', 129).meaning, 'The storage driver gave up waiting for a disk and reset it: disk reads and writes stalled');
+  assert.equal(by('named', 129).meaning, 'The storage driver gave up waiting for a disk and reset it');
   assert.equal(by('named', 5186).meaning, '');
   assert.equal(by('unread', 129).meaning, '');
   assert.equal(by('unlisted', 129).meaning, 'Event 129 from a source the recorder does not list, usually a storage driver resetting a disk');

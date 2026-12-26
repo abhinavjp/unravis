@@ -332,7 +332,8 @@ const PROVIDER_UNREAD = 255;
 /** The server's line without its last bracket (the whole line stays as the tooltip); a line that only names the source is no meaning. */
 function shortMeaning(full: string): string {
   if (!full || /^Logged by /.test(full)) return '';
-  return full.replace(/ \([^)]*\)$/, '');
+  // The storage driver's line also loses what follows its colon, as the prototype draws that row (docs/prototypes/blackbox-investigate).
+  return full.replace(/ \([^)]*\)$/, '').replace(/: disk reads and writes stalled$/, '');
 }
 
 /**
