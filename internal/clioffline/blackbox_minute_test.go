@@ -11,6 +11,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/synth"
+	"api-audit-explorer/internal/clicore"
 )
 
 // synthMinute writes a synthetic whole-stack recording and, when asked, the per-minute summaries a recorder would keep of it.
@@ -90,13 +91,19 @@ func TestBL1009SummaryByMinuteEqualsEveryReading(t *testing.T) {
 // With no summary stored, a minute read costs what a read of every reading costs, plus the hour before the window at most.
 func TestBL1009MinuteReadsNoHourTwice(t *testing.T) {
 	rec, src, m := synthMinute(t, 9*time.Hour, false)
-	cost := func(read func(WindowOptions)) (n int64) {
-		read(WindowOptions{From: rec.Start, To: rec.End, AddRead: func(b int64) bool { n += b; return true }})
+	cost := func(read func(WindowOptions) *clicore.Error) (n int64) {
+		if e := read(WindowOptions{From: rec.Start, To: rec.End, AddRead: func(b int64) bool { n += b; return true }}); e != nil {
+			t.Fatal(e)
+		}
 		return n
 	}
-	raw := cost(func(o WindowOptions) { SummarizeGroups(context.Background(), src, m, o, []string{"cpu"}, nil) })
-	minute := cost(func(o WindowOptions) {
-		SummarizeGroupsByMinute(context.Background(), src, m, o, []string{"cpu"}, rec.End)
+	raw := cost(func(o WindowOptions) *clicore.Error {
+		_, _, e := SummarizeGroups(context.Background(), src, m, o, []string{"cpu"}, nil)
+		return e
+	})
+	minute := cost(func(o WindowOptions) *clicore.Error {
+		_, _, _, e := SummarizeGroupsByMinute(context.Background(), src, m, o, []string{"cpu"}, rec.End)
+		return e
 	})
 	if raw == 0 || minute > raw {
 		t.Errorf("minute read %d bytes, raw %d", minute, raw)
@@ -164,8 +171,8 @@ func TestBL1009MinuteLeftOutIsComplete(t *testing.T) {
 			}
 		}
 		slices.Sort(out)
-		if !slices.Equal(out, MinuteLeftOut[g]) {
-			t.Errorf("%s: left out %v, the answer says %v", g, out, MinuteLeftOut[g])
+		if want := MinuteLeftOut([]string{g}); !slices.Equal(out, want) {
+			t.Errorf("%s: left out %v, the answer says %v", g, out, want)
 		}
 	}
 	if seen < 50 {

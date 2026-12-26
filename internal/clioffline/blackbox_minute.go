@@ -20,14 +20,23 @@ import (
 // a spent budget throws away.
 const minuteChunk = time.Hour
 
-// MinuteLeftOut names, per group, the figures that a summary of every reading lists and the per-minute summaries do not hold: counts of
-// what a reading could not list or reach.
-var MinuteLeftOut = map[string][]string{
-	"dumps":    {"dumps.unreadable"},
-	"iisLog":   {"iisLog.leftOut.central", "iisLog.leftOut.notDaily", "iisLog.leftOut.off"},
-	"iisSites": {"iisSites.rowsMore"},
-	"procs":    {"procStartNamesMore"},
-	"tcp":      {"tcp.discardedInterfaces", "tcp.outErrorsInterfaces", "tcp.outboundQueueInterfaces"},
+// minuteLeftOut names the figures that a summary of every reading lists and the per-minute summaries do not hold: counts of what a reading
+// could not list or reach.
+var minuteLeftOut = []string{
+	"dumps.unreadable", "iisLog.leftOut.central", "iisLog.leftOut.notDaily", "iisLog.leftOut.off", "iisSites.rowsMore", "procStartNamesMore",
+	"tcp.discardedInterfaces", "tcp.outErrorsInterfaces", "tcp.outboundQueueInterfaces",
+}
+
+// MinuteLeftOut is the part of minuteLeftOut that belongs to these groups.
+func MinuteLeftOut(groups []string) []string {
+	out := []string{}
+	for _, name := range minuteLeftOut {
+		top, _, _ := strings.Cut(name, ".")
+		if slices.ContainsFunc(groups, func(g string) bool { return groupFields()[g][top] }) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // reuseSource keeps the last two files that were opened. A minute read opens the hour before each hour for its first network rate, and that
@@ -54,16 +63,16 @@ func (s *reuseSource) OpenFile(ctx context.Context, name string) (io.ReadCloser,
 	if err != nil {
 		return nil, err
 	}
-	data, err := io.ReadAll(io.LimitReader(rc, reuseMax+1))
-	if err == nil && len(data) > reuseMax {
+	data, readErr := io.ReadAll(io.LimitReader(rc, reuseMax+1))
+	if readErr == nil && len(data) > reuseMax {
 		return struct {
 			io.Reader
 			io.Closer
 		}{io.MultiReader(bytes.NewReader(data), rc), rc}, nil
 	}
 	rc.Close() //nolint:errcheck,gosec // a file opened for reading: nothing to lose on close
-	if err != nil {
-		return io.NopCloser(io.MultiReader(bytes.NewReader(data), failingReader{err})), nil
+	if readErr != nil { // told where the file is read, as an error of a source is
+		return io.NopCloser(io.MultiReader(bytes.NewReader(data), failingReader{readErr})), nil
 	}
 	s.names[0], s.data[0], s.names[1], s.data[1] = s.names[1], s.data[1], name, data
 	return io.NopCloser(bytes.NewReader(data)), nil
@@ -216,7 +225,7 @@ var groupFields = sync.OnceValue(func() map[string]map[string]bool {
 	for g, cp := range groupCopiers {
 		var one blackbox.Sample
 		cp(&full, &one)
-		raw, _ := json.Marshal(one) //nolint:errcheck // a sample always marshals
+		raw, _ := json.Marshal(one) // a sample always marshals
 		var doc map[string]any
 		_ = json.Unmarshal(raw, &doc)
 		fields := map[string]bool{}

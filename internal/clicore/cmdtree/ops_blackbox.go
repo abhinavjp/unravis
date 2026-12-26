@@ -696,11 +696,7 @@ func opsBlackboxRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		wr = r
 		data.Summary = append(data.Summary, opsSummaryRows(sums)...)
 		data.Resolution, data.ResolutionMinutes = blackbox.ResolutionMinute, res.Minutes
-		data.MinuteSummary = &opsBBMinutes{Source: mr.Source(), SummaryHours: mr.SummaryHours, RawHours: mr.RawHours, CoveredFrom: mr.CoveredFrom.Format(time.RFC3339), Say: opsMinutesSay}
-		data.MinuteSummary.NotSummarized = []string{}
-		for _, g := range hostGroups {
-			data.MinuteSummary.NotSummarized = append(data.MinuteSummary.NotSummarized, clioffline.MinuteLeftOut[g]...)
-		}
+		data.MinuteSummary = &opsBBMinutes{Source: mr.Source(), SummaryHours: mr.SummaryHours, RawHours: mr.RawHours, NotSummarized: clioffline.MinuteLeftOut(hostGroups), CoveredFrom: mr.CoveredFrom.Format(time.RFC3339), Say: opsMinutesSay}
 		w = ops.Window{From: mr.From, To: mr.To} // the SQL Server groups are read over the same widened window
 		data.Window, end = opsWindowText(w), w.To
 		minutesTo = mr.CoveredFrom.Before(end)

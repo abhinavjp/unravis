@@ -45,6 +45,7 @@ func bl1009Figures(d map[string]any) map[string]any {
 	return out
 }
 
+// BL-1009: a summary from the per-minute summaries has the figures of every reading and opens no hourly file.
 func TestBL1009OpsResolution(t *testing.T) {
 	e := newOpsEnv(t)
 	opened := e.useRecording(bl1009Recording(t))
