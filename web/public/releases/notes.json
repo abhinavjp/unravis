@@ -2,6 +2,66 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.110",
+      "date": "2026-12-26",
+      "headline": "Long Blackbox windows can read faster",
+      "highlights": [
+        {
+          "text": "You can get a week of Blackbox figures in well under a second instead of several: ask for the series with resolution auto. The recorder now keeps a small per-minute summary beside each finished hour. It takes up to a quarter more disk, and when the folder is full the summaries go first, so you lose no history. You can switch it off in blackbox.json. A server gets it only after its recorder is updated. The charts do not use it yet, and the timings come from a test machine, not a real server."
+        },
+        {
+          "label": "Server details",
+          "text": "You can now see where the logs and settings files of a server are, without searching for them. The list says which were found, which could not be read and which are not there, and Unravis never opens the files."
+        },
+        {
+          "label": "Suspects",
+          "text": "You can now see when web requests piled up, were turned away or were answered slowly. The answer names the application pool or the site, from what the web server itself counted."
+        },
+        {
+          "label": "Suspects",
+          "text": "You are no longer told the disks were fine when Windows logged that a disk stalled or was reset in the same minutes. The disks are then named, with the event, how often it was logged and when first."
+        },
+        {
+          "label": "Suspects",
+          "text": "You get the same answer about a costly query whether you look at one hour or a whole day. A short burst is no longer hidden by a longer window."
+        },
+        {
+          "label": "Setup",
+          "text": "Setup now accepts an updated key keeper only when it can answer. Before, one that could not start its work was reported as a good update."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox and the key keeper always stop when asked. Before, one piece of work that never ended could keep them stopping forever and block an update."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now updates even when another program has taken its status port. Before, each new version was put back and never offered again on that server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Automatic recorder updates now succeed on servers with many recordings. Before, a recorder that needed over a minute to open them was put back to the old version, and the new one was never offered again."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Updates no longer fail because SQL recording will not stop. Before, one database read that never came back could keep it stopping forever."
+        }
+      ],
+      "changes": [
+        "Per-minute summaries in the recorder, on unless blackbox.json says \"summaries\": {\"minute\": false}. None is kept for an hour where it would pass a quarter of the recording, or on a server read every 30 seconds or slower.",
+        "unravis blackbox series --resolution raw|auto|1-60, and the same choice in the MCP series tool and in Code mode. Raw stays the default; auto uses the summaries on a window over 2 hours.",
+        "An hour with no summary is named with the reason and worked out from the full recording. The answer also lists the busiest programs of the hours read.",
+        "Server details has a folded section, Logs and settings files, under Current setup. A path added in the settings is counted but its text is not shown.",
+        "The event counts on the command line also show when each event was first and last seen.",
+        "A suspect that cannot be told now carries a fixed reason code beside its sentence: not recorded, switched off, not allowed, server not available, recording stopped, partly read, inconclusive or no comparison.",
+        "A suspect with many readings lists the first one and the highest ones, and says how many there were in all.",
+        "The event counts of a window now say when each event was first and last seen.",
+        "factory: sync gates for local-heavy-slot",
+        "factory: sync gates for project-thread-g27ohe",
+        "Do not call a cleanup ineffective when the drive gained space during it",
+        "Roll rc.110 scope forward: 127 unfinished item(s) to rc.111"
+      ]
+    },
+    {
       "version": "0.1.0-rc.109",
       "date": "2026-12-26",
       "headline": "See closed connections waiting on Windows ports",
