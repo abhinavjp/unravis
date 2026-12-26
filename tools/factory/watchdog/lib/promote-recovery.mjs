@@ -45,6 +45,16 @@ export function probePromote(packet, resolve) {
   try { return JSON.parse(out.stdout.trim().split('\n').at(-1)); } catch { return { verdict: 'unreadable', reason: 'the check gave no readable answer' }; }
 }
 
+/** Closes the replaced release's promotion pull request. {closed} or {error}; never throws for an answer it cannot read. */
+export function closePromote(packet, resolve) {
+  const { sha, repo } = packet.rcCadence;
+  const mapped = resolve(['node', 'tools/release/rc-cadence.mjs', 'promote-close', '--sha', sha, '--repo', repo]);
+  if (mapped.error) return { error: mapped.error };
+  const out = spawnSync(process.execPath, mapped.command.slice(1), { cwd: packet.cwd, encoding: 'utf8', windowsHide: true, timeout: PROBE_TIMEOUT_MS, maxBuffer: 1024 * 1024 });
+  if (out.status !== 0) return { error: `the command ended with ${out.error?.code ?? out.signal ?? `exit ${out.status}`}` };
+  try { return JSON.parse(out.stdout.trim().split('\n').at(-1)); } catch { return { error: 'the command gave no readable answer' }; }
+}
+
 /** Is a Promote-Develop.ps1 for this commit still running, for example one that outlived its killed node worker? null: not known. */
 export async function promoteRunning(sha) {
   if (process.platform !== 'win32') return false;
@@ -115,7 +125,11 @@ export async function recoverPromote({ packet, dir, step, s, jobsDir, now, act, 
     rec.open = false;
     const done = s.jobId ? readJson(path.join(jobsDir, s.jobId, 'done.json')) : null;
     refuse(step, s, { exitCode: done?.exitCode ?? null }, rec.refused ? null : { kind, reason });
-    return s.status === 'refused' ? 'stop' : 'person';
+    if (s.status !== 'refused') return 'person'; // at the limit: the pull request stays for the person who looks
+    const result = (options.close ?? closePromote)(packet, resolve);
+    if (result?.error) note(step.name, `the promotion pull request of the replaced release was not closed (${oneLine(result.error)}); later releases wait until a person closes it`);
+    else if (result?.closed?.length) note(step.name, `closed the replaced release's promotion pull request ${result.closed.join(', ')}; its branch is kept`);
+    return 'stop';
   };
   const held = () => (fs.existsSync(path.join(dir, 'stop')) ? 'the packet has a stop file' : ownerStop({ rcslotDir, ciStore, packetsDir, now }));
 

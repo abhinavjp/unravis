@@ -205,7 +205,8 @@ func scheduledPriority(t *testing.T, exe, account string, interactive bool) {
 			}
 			return
 		}
-		if !errors.Is(err, os.ErrNotExist) {
+		// The probe renames its finished report into place; a scanner can hold the new name for a moment.
+		if !errors.Is(err, os.ErrNotExist) && !errors.Is(err, windows.ERROR_SHARING_VIOLATION) {
 			t.Fatal(err)
 		}
 		if time.Now().After(deadline) {
