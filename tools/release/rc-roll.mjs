@@ -238,12 +238,15 @@ function settle(deps, { repo, pr, waitMs, now0, base = 'develop' }) {
   const oid = String(view.headRefOid ?? '');
   const wrong = verifyContent(deps, { head: view.headRefName ?? pr.headRefName, oid, base });
   if (wrong) return { state: 'failed', pr: pr.number, url: pr.url, reason: `pull request #${pr.number}: ${wrong}; a person looks, never merged automatically` };
+  let moved = 0;
   for (;;) {
     const c = checksOf(deps, repo, pr.number);
     if (c.state === 'fail') return { state: 'failed', pr: pr.number, url: pr.url, reason: `required check failed on the roll pull request: ${c.detail}` };
     if (c.state === 'pass') {
       // Only the commit verified above: a push to the branch after the check makes GitHub refuse the merge.
       const m = deps.gh(['pr', 'merge', String(pr.number), '--repo', repo, '--merge', '--delete-branch', '--match-head-commit', oid]);
+      // Another pull request reached develop between the check and the merge: GitHub asks to try again. The head stays pinned.
+      if (m.code !== 0 && /Base branch was modified/i.test(m.err || m.out) && (moved += 1) < 3) { deps.sleep(10_000); continue; }
       if (m.code !== 0) return { state: 'failed', pr: pr.number, url: pr.url, reason: `merge of the roll pull request failed: ${(m.err || m.out).slice(0, 200)}` };
       return { state: 'merged', pr: pr.number, url: pr.url, checks: c.detail };
     }
