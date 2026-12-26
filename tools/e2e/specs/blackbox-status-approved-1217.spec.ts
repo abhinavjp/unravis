@@ -2,7 +2,7 @@
 // BBST-17a the Redis server is typed, never locked; another computer gets the security warning, Choose encryption and Copy a Redis security note;
 //          the save sends that address with the person's yes (acceptRemote) and the encryption choice.
 // BBST-17b a copied note has a close button (and Escape), and focus goes back to the button that copied it.
-// BBST-17c What to record for SQL lists Full blocking chain, and Everything says 21 extra checks.
+// BBST-17c What to record for SQL lists Full blocking chain and Trace flags, and Everything says 22 extra checks.
 // Every test opens the status screen from the Blackbox panel, as the other status specs do.
 // MOCK: the recorder answers (this-pc, check-connection, redis/credential) are stubbed by support/bbStatus stubWorld; the demo has no recorder.
 import { test, expect } from '../support/fixtures';
@@ -101,14 +101,15 @@ for (const size of SIZES) {
       await expect(statusDialog(page)).toBeVisible();
     });
 
-    test(`BBST-17c SQL What to record lists Full blocking chain and 21 extra checks (${size.name})`, async ({ page, context }) => {
+    test(`BBST-17c SQL What to record lists Full blocking chain, Trace flags and 22 extra checks (${size.name})`, async ({ page, context }) => {
       await context.grantPermissions(["clipboard-read", "clipboard-write"]);
       await stubCardStates(page, 'web-a', 'ok');
       const pop = await openStatus(page, 'web-a');
       await openArea(pop, 'sql');
       await pop.locator('[data-cap="sql"] > summary').click();
-      await expect(pop.getByText('Adds 21 extra checks, all read only.', { exact: true })).toBeVisible();
+      await expect(pop.getByText('Adds 22 extra checks, all read only.', { exact: true })).toBeVisible();
       await expect(pop.getByText('Full blocking chain', { exact: true }).first()).toBeAttached();
+      await expect(pop.getByText('Trace flags', { exact: true }).first()).toBeAttached();
     });
   });
 }

@@ -364,7 +364,7 @@
     "59": {
       "name": "SQL trace flags",
       "matrix": [
-        "planned:59"
+        "sqlkind:traceflags"
       ]
     },
     "60": {

@@ -288,6 +288,8 @@ func HelperArgs(req HelperRequest, cfgPath string) []string {
 		}
 		if req.RedisTLS.Address != "" {
 			args = append(args, "--redis-address", req.RedisTLS.Address)
+		} else if req.RedisTLS.ThisPCPort != 0 {
+			args = append(args, "--redis-address", "127.0.0.1:"+strconv.Itoa(req.RedisTLS.ThisPCPort))
 		}
 		if req.RedisTLS.AcceptRemote {
 			args = append(args, "--accept-remote")
@@ -706,6 +708,9 @@ type RedisTLS struct {
 	ServerName   string
 	Address      string
 	AcceptRemote bool
+	// ThisPCPort, when set, names this PC's Redis on purpose (127.0.0.1 and this port). It is needed only to go back from a Redis on
+	// another server: the helper refuses a password with no address while one is saved (BL-1205). Never with Address.
+	ThisPCPort int
 }
 
 // RedisTLSValid says whether tl is a setting the helper would take (the same rule as the helper's flags). The empty setting is valid: no flag.
@@ -729,6 +734,9 @@ func RedisTLSValid(tl RedisTLS) bool {
 // redisHelperTLS refuses a TLS setting the helper could not take, with the same fixed reason the helper would give.
 func redisHelperTLS(tl RedisTLS) error {
 	if tl.Address != "" && !bbmongo.ValidPinnedAddress(tl.Address) {
+		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis address is not valid."}
+	}
+	if tl.ThisPCPort < 0 || tl.ThisPCPort > 65535 || tl.ThisPCPort != 0 && (tl.Address != "" || tl.AcceptRemote) {
 		return &ThisPCError{Reason: ReasonInvalid, Message: "The Redis address is not valid."}
 	}
 	if !RedisTLSValid(tl) {

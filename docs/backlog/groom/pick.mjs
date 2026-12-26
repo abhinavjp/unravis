@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { names } from '../../../tools/factory/lib/elsewhere.mjs';
 
 const beside = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, import.meta.url)), 'utf8'));
 const executor = process.argv.includes('--executor') ? process.argv[process.argv.indexOf('--executor') + 1] : 'external';
@@ -18,7 +19,7 @@ try {
   console.error('STOP: cannot list open pull requests (is `gh` installed and signed in?). Claims cannot be checked, so do not claim anything.');
   process.exit(1);
 }
-const holders = (id) => prs.filter((p) => new RegExp(`(?<![\\w-])${id}(?![\\w-])`, 'i').test(`${p.title} ${p.headRefName}`)).map((p) => `PR ${p.number} (${p.headRefName})`);
+const holders = (id) => prs.filter((p) => names(p.title, id) || names(p.headRefName, id)).map((p) => `PR ${p.number} (${p.headRefName})`);
 
 const wanted = process.argv.includes('--id') ? process.argv[process.argv.indexOf('--id') + 1] : '';
 for (const r of reservations) {

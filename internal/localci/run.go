@@ -831,6 +831,12 @@ func (in *instance) run(ctx context.Context) {
 			defer cleanup()
 		}
 		if err != nil {
+			// A run cancelled mid-checkout (the pull request was merged, a newer head came) kills git, which on Windows looks
+			// like any failed command. That is not a verdict on the code.
+			if ctx.Err() != nil {
+				in.jr.Status, in.jr.Reason = "cancelled", "cancelled while the job's checkout was being made"
+				return
+			}
 			in.fail("could not make a checkout for this job: " + err.Error())
 			return
 		}

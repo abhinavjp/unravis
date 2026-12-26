@@ -13,7 +13,7 @@ import {
 } from './lib/release-resume.mjs';
 import { probeDependencies } from './lib/deps.mjs';
 import { bundle, claimedThreads, episodeAlerts, isOver, keepShown, keepUnshown, openPulls, planAlerts, redPullAlerts, showToast, slotAlerts, withdrawToast } from './lib/alerts.mjs';
-import { detectReleaseStall, gitFacts, planSlotStart, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
+import { detectReleaseStall, gitFacts, planSlotStart, rcRetriedSince, readSlot, readTriggerState, recordStart, RC_SLOT_TASK, slotLockHeld } from './lib/release-stall.mjs';
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import { quietPulse } from './lib/quiet-watch.mjs';
@@ -54,6 +54,9 @@ async function observe(paths, now, probes, known = {}) {
   if (tasks === null) { unknown.push('unknown: scheduled task lookup failed'); unknownKinds.add('task'); }
   if (hub.status === 'unknown') { unknown.push('unknown: remote Runner Hub unreachable'); unknownKinds.add('job'); }
   const jobs = hub.jobs.filter((job) => !job.stalled && job.deadline !== null);
+  let rcTask;
+  if (paths.rcslotDir) rcTask = tasks === null ? undefined : (tasks.find((t) => t?.name === RC_SLOT_TASK)?.state ?? null);
+  const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
   if (paths.releaseRepo) {
     try {
       // A pid counts as the release's holder only if it started no later than the bootstrap wrote lock-info.json (a reused pid starts later).
@@ -61,9 +64,12 @@ async function observe(paths, now, probes, known = {}) {
         const actual = info ? starts?.get(info.pid) : undefined;
         return filetime(actual) && fileTimeToMs(actual) <= info.started + 10_000;
       };
+      const retried = ({ version, stoppedAt }) => rcRetriedSince({
+        rcslotDir: paths.rcslotDir, packetsDir, jobsDir, version, stoppedAt, now, slotRunning: Boolean(paths.rcslotDir) && slotRunning(),
+      });
       const found = (probes.detectRelease ?? detectRelease)({
         dataDir: paths.releaseData, now, testScript: paths.testScript,
-        probes: { holderAlive, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
+        probes: { holderAlive, retried, findRepo: () => findMasterWorktree(paths.releaseRepo), ...probes.releaseProbes },
       });
       for (const row of found.rows) rows.set(row.id, row);
       // A release that runs (or was only just cut off) leaves its open episode exactly as it was: no close, no new attempt.
@@ -115,11 +121,7 @@ async function observe(paths, now, probes, known = {}) {
     });
   }
   // Release stalled (age, repeated slot failure, packet without progress): deterministic facts from the slot's own files and git.
-  let rcTask;
   if (paths.rcslotDir) {
-    const slotTask = (tasks ?? []).find((t) => t?.name === RC_SLOT_TASK);
-    rcTask = tasks === null ? undefined : (slotTask?.state ?? null);
-    const slotRunning = () => rcTask === 'Running' || (probes.slotLockHeld ?? slotLockHeld)(paths.rcslotDir);
     try {
       const stall = await detectReleaseStall({
         rcslotDir: paths.rcslotDir, packetsDir, jobsDir, ciStore: paths.ciStore, now,

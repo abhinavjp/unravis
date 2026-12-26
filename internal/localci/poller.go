@@ -219,7 +219,7 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 		}
 		now[pr.Number] = true
 		delete(p.closed, pr.Number)
-		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf, PRBody: pr.Body, PRLabels: pr.Labels}
+		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf, PRTitle: pr.Title, PRBody: pr.Body, PRLabels: pr.Labels}
 		seen, known := p.prSeen[pr.Number]
 		if known && seen == pr.HeadSHA+"@"+pr.BaseRef {
 			continue
