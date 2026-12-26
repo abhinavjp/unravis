@@ -36,7 +36,7 @@ func templateOf(path string) string {
 	return list[0].Route
 }
 
-func TestRouteTemplate(t *testing.T) {
+func TestBL800RouteTemplate(t *testing.T) {
 	for path, want := range map[string]string{
 		"/":                                              "/",
 		"//":                                             "/",
@@ -112,10 +112,10 @@ func readNames(t *testing.T) []string {
 	return names
 }
 
-// TestRouteWordsHoldNoNames is the privacy rule of the word list: no listed word is a name, no name can be cut into listed words, and
+// TestBL800RouteWordsHoldNoNames is the privacy rule of the word list: no listed word is a name, no name can be cut into listed words, and
 // joining a name to a listed word never gives something made of listed words. It fails on any overlap, so a word that is also a name
 // cannot be added.
-func TestRouteWordsHoldNoNames(t *testing.T) {
+func TestBL800RouteWordsHoldNoNames(t *testing.T) {
 	names := readNames(t)
 	words := strings.Fields(routeWordList)
 	for _, n := range names {

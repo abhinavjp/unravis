@@ -23,7 +23,7 @@ var routeExtensions = map[string]uint8{
 
 // routeWords is the only text a route can hold, apart from a template the administrator named (routenamed.go). There is one list and
 // one rule: a segment is text only when all of it is made of these words. So a word may be added only when it is not a plausible given
-// name, surname, nickname, company word, place or month, alone or joined to another listed word: TestRouteWordsHoldNoNames checks
+// name, surname, nickname, company word, place or month, alone or joined to another listed word: TestBL800RouteWordsHoldNoNames checks
 // the list, and every way to join its words, against testdata/names.txt and fails on any overlap. When in doubt, leave the word out:
 // an administrator can name the route instead.
 var routeWords = wordSet(routeWordList)

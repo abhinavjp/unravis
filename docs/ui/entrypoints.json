@@ -360,6 +360,7 @@
     "blackbox doctor": {"cli":"blackbox doctor"},
     "blackbox facts": {"cli":"blackbox facts"},
     "blackbox iis-routes": {"cli":"blackbox iis-routes"},
+    "blackbox iisroutes": {"cli":"blackbox iis-routes"},
     "blackbox suspects": {"cli":"blackbox suspects"},
     "blackbox happened": {"cli":"blackbox happened"},
     "blackbox history": {"cli":"blackbox history"},

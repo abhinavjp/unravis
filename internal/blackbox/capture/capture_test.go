@@ -255,7 +255,7 @@ func (f fakeSession) Run(ctx context.Context, started func(), event func(uint16,
 	return f.stats, nil
 }
 
-func TestRunNetworkStates(t *testing.T) {
+func TestBL824RunNetworkStates(t *testing.T) {
 	id := &fakeIdentity{procs: map[uint32]fakeProc{100: {"sqlservr.exe", 1}}}
 	run := func(s Session, stop context.Context) SavedCapture { return RunNetwork(stop, s, id, 5, time.Now, nil) }
 	bg := context.Background()
@@ -355,7 +355,7 @@ const defenderGood = `WARNING: something PowerShell says first
 "extensions":[{"name":".DLL","count":30,"totalMs":700},{"name":"","count":4,"totalMs":1},{"name":".jane-doe-payroll-2026-final","count":1,"totalMs":5},{"name":"log","count":2,"totalMs":3}],
 "scanTypes":[{"name":"RealTimeScan","count":41,"totalMs":800},{"name":"C:\\secret","count":1,"totalMs":1}]}`
 
-func TestRunDefenderStates(t *testing.T) {
+func TestBL823RunDefenderStates(t *testing.T) {
 	bg := context.Background()
 	ran := false
 	absent := RunDefender(bg, fakeDefender{svc: ServiceAbsent, ran: &ran}, 5, time.Now, nil)
