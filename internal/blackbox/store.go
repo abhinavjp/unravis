@@ -64,6 +64,7 @@ type Store struct {
 	firstOfRun    bool
 	priorClean    bool
 	lastMax       time.Time                  // newest sample time written (by time, not by order)
+	lastT         time.Time                  // time of the sample written last (by order); the newest on record at the open
 	lastThrottle  map[throttleMark]time.Time // most recent marker per group and reason
 	lastScheduled map[string]scheduledSeen   // most recent scheduled marker per group
 	manifestOK    bool                       // false when the last manifest write failed
@@ -184,6 +185,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	}
 	if s.m.LastSample != nil {
 		s.lastMax = *s.m.LastSample
+		s.lastT = s.lastMax
 	}
 	s.m.Runs = append(s.m.Runs, RunEntry{ID: opt.RunID, Start: now, Version: opt.Version})
 	if len(s.m.Runs) > maxRuns {
@@ -606,8 +608,12 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 	}
 
 	// The sample is on disk; now the bookkeeping.
-	if !s.lastMax.IsZero() {
-		if smp.T.Before(s.lastMax) {
+	// A sample is judged against the one written just before it, not against the newest time on record: after the
+	// clock is set back, every sample until the clock passes the old newest time is "before the newest one", and one
+	// event each would push everything else out of the event window and hide a real hole in that stretch (BL-1501).
+	// The step back itself is the event, once; the detail still says how far behind the newest time it is.
+	if !s.lastT.IsZero() {
+		if smp.T.Before(s.lastT) {
 			s.event(smp.T, EventClockBack, fmt.Sprintf("sample is %.1f s before the newest one", s.lastMax.Sub(smp.T).Seconds()))
 			mustWrite = true
 		} else {
@@ -625,9 +631,9 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 			if s.firstOfRun {
 				// A restart is judged against 1.5 x the interval the earlier run
 				// was ticking at, not 3 x the new run's base.
-				g, ok = gapOver(s.lastMax, smp.T, RestartGapLimit(s.priorInterval), cause)
+				g, ok = gapOver(s.lastT, smp.T, RestartGapLimit(s.priorInterval), cause)
 			} else {
-				g, ok = GapBetween(s.lastMax, smp.T, s.gapInterval, cause)
+				g, ok = GapBetween(s.lastT, smp.T, s.gapInterval, cause)
 			}
 			if ok {
 				s.m.Gaps = append(s.m.Gaps, g)
@@ -639,6 +645,7 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 		}
 	}
 	s.firstOfRun = false
+	s.lastT = smp.T
 	if smp.T.After(s.lastMax) {
 		s.lastMax = smp.T
 	}
