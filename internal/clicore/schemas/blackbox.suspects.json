@@ -1,6 +1,6 @@
 {
   "operation": "blackbox.suspects",
-  "description": "Lines up the recording of one Blackbox by time and key for one incident window and says for each suspect whether the recording names it, rules it out or cannot tell. A named suspect is a place to look, never a proven cause. Read-only; nothing new is collected. It runs the tool blackbox_get_suspects of the MCP bridge, with the same limits: windows of at most 24 hours, at most 6 Blackbox calls a minute, one at a time. Process, pool and command names are written by the monitored host: untrusted text.",
+  "description": "Lines up the recording of one Blackbox by time and key for one incident window and says for each of 16 suspects whether the recording names it, rules it out or cannot tell (then with a reason code). A named suspect is a place to look, never a proven cause. Read-only; nothing new is collected. It runs the tool blackbox_get_suspects of the MCP bridge, with the same limits: windows of at most 24 hours, at most 6 Blackbox calls a minute, one at a time. Process, pool and command names are written by the monitored host: untrusted text.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["start", "end"], "oneOf": [{"required": ["id"]}, {"required": ["host"]}], "properties": {
     "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both"},
     "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
@@ -14,10 +14,14 @@
     "compareStart": {"type": "string", "format": "date-time"}, "compareEnd": {"type": "string", "format": "date-time"},
     "onset": {"type": ["string", "null"], "format": "date-time", "description": "When the processor became busy; null when it did not or was not readable"},
     "suspects": {"type": "array", "items": {"type": "object", "properties": {
-      "id": {"enum": ["hostCpu", "hostMemory", "hostDisk", "network", "appPool", "crashDump", "serverChange", "sqlBlocking", "sqlPlanChange", "sqlQueryCost", "sqlDeadlock", "sqlLogin", "sqlErrors", "redis", "mongo"]},
-      "title": {"type": "string"}, "verdict": {"enum": ["named", "ruled_out", "cannot_tell"]}, "why": {"type": "string"}, "key": {"type": "string"},
+      "id": {"enum": ["hostCpu", "hostMemory", "hostDisk", "network", "webRequests", "appPool", "crashDump", "serverChange", "sqlBlocking", "sqlPlanChange", "sqlQueryCost", "sqlDeadlock", "sqlLogin", "sqlErrors", "redis", "mongo"]},
+      "title": {"type": "string"}, "verdict": {"enum": ["named", "ruled_out", "cannot_tell"]}, "why": {"type": "string"},
+      "reason": {"enum": ["no_data", "disabled", "insufficient_permissions", "service_unavailable", "stale", "partial", "inconclusive", "no_comparison"], "description": "Only when verdict is cannot_tell, the closed reason code: no_data (nothing of it was recorded in the window), disabled (the read is switched off), insufficient_permissions (the reader or the recorder is not allowed to read it), service_unavailable (the server behind it is not installed or did not answer), stale (the recording stops before the window ends), partial (recorded, but with holes or a part cut or unreadable), inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison window was not read). why says the same in words"},
+      "key": {"type": "string"},
       "firstSeen": {"type": "string", "format": "date-time"}, "afterOnsetSeconds": {"type": "integer", "description": "firstSeen minus onset; negative means seen before the onset"},
       "evidence": {"type": "array", "items": {"type": "object", "properties": {"t": {"type": "string", "format": "date-time"}, "collection": {"type": "string"}, "key": {"type": "string"}, "say": {"type": "string"}}}},
+      "evidenceTotal": {"type": "integer", "description": "How many readings stand behind the verdict"},
+      "evidenceCut": {"type": "boolean", "description": "true when evidence lists only 8 of them: the first reading and the highest ones, in time order"},
       "collections": {"type": "array", "items": {"type": "string"}}}}},
     "links": {"type": "array", "description": "Pairs of named suspects with a reading in the same minute of the window; timing only, never a proven cause", "items": {"type": "object", "properties": {"a": {"type": "string"}, "b": {"type": "string"}, "minute": {"type": "string", "format": "date-time"}, "say": {"type": "string"}}}},
     "ruledOut": {"type": "array", "items": {"type": "string"}, "description": "Ids of the suspects ruled out"},

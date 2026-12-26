@@ -39,7 +39,7 @@ var dailySpec = readSpec{op: opDaily, use: "daily --source ID --start T --end T"
 		"With -o json it prints the data of the MCP tool audit_get_daily. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool." + p4Exits +
 		"\n\nExample:\n  unravis audit daily --source demo-east --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z --zone Europe/London\n  unravis audit daily --source demo-east --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z -o json",
 	example: "  unravis audit daily --source demo-east --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z --zone Europe/London\n  unravis audit daily --source demo-east --start 2026-11-01T00:00:00Z --end 2026-12-01T00:00:00Z -o json",
-	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
+	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
 		{"end", "end", "end of the window (RFC 3339), at most 120 days after --start", kTime, true}, {"zone", "zone", zoneUsage, kString, false}},
 	table: dailyTable}
 
@@ -50,7 +50,7 @@ var hourgridSpec = readSpec{op: opHourgrid, use: "hourgrid --source ID --start T
 		"With -o json it prints the data of the MCP tool audit_get_hourgrid. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool." + p4Exits +
 		"\n\nExample:\n  unravis audit hourgrid --source demo-east --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z --zone Europe/Paris --slow-ms 2000\n  unravis audit hourgrid --source demo-east --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z -o json",
 	example: "  unravis audit hourgrid --source demo-east --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z --zone Europe/Paris --slow-ms 2000\n  unravis audit hourgrid --source demo-east --start 2026-12-01T00:00:00Z --end 2026-12-08T00:00:00Z -o json",
-	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
+	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)", kStrings, true}, {"start", "start", "start of the window (RFC 3339)", kTime, true},
 		{"end", "end", "end of the window (RFC 3339), at most 120 days after --start", kTime, true}, {"zone", "zone", zoneUsage, kString, false},
 		{"slow-ms", "slowMs", "a request at or above this many milliseconds counts as slow in an hour (unset: 1000)", kFloat, false}},
 	table: hourgridTable}
@@ -62,7 +62,7 @@ var endpointDailySpec = readSpec{op: opEndpointDaily, use: "endpoint-daily --sou
 		"With -o json it prints the data of the MCP tool audit_get_endpoint_daily. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool." + p4Exits +
 		"\n\nExample:\n  unravis audit endpoint-daily --source demo-east --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z\n  unravis audit endpoint-daily --source demo-east --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z --zone Europe/London -o json",
 	example: "  unravis audit endpoint-daily --source demo-east --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z\n  unravis audit endpoint-daily --source demo-east --operation Payroll.Run --start 2026-11-20T00:00:00Z --end 2026-12-01T00:00:00Z -o json",
-	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8)", kStrings, true}, {"operation", "operation", "one API, written Controller.Action", kString, true},
+	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read)", kStrings, true}, {"operation", "operation", "one API, written Controller.Action", kString, true},
 		{"start", "start", "start of the window (RFC 3339)", kTime, true}, {"end", "end", "end of the window (RFC 3339)", kTime, true}, {"zone", "zone", zoneUsage, kString, false}},
 	table: endpointDailyTable}
 
@@ -87,7 +87,7 @@ var stallMinutesSpec = readSpec{op: opStallMinutes, use: "stall-minutes --source
 		"With -o json it prints the data of the MCP tool audit_get_stall_minutes. Give the same arguments as one JSON object with --request FILE (or - for the input) to use every field of the tool." + p4Exits +
 		"\n\nExample:\n  unravis audit stall-minutes --source demo-east --start 2026-12-01T06:10:00Z --end 2026-12-01T06:40:00Z --pm 15\n  unravis audit stall-minutes --source demo-east --around 65f1a2b3c4d5e6f708192a3b --pm 10 -o json",
 	example: "  unravis audit stall-minutes --source demo-east --start 2026-12-01T06:10:00Z --end 2026-12-01T06:40:00Z --pm 15\n  unravis audit stall-minutes --source demo-east --around 65f1a2b3c4d5e6f708192a3b --pm 10 -o json",
-	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; exactly one with --around)", kStrings, true}, {"start", "start", "start of the episode (RFC 3339); give with --end", kTime, false},
+	flags: []fieldFlag{{"source", "sourceIds", "source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read; exactly one with --around)", kStrings, true}, {"start", "start", "start of the episode (RFC 3339); give with --end", kTime, false},
 		{"end", "end", "end of the episode (RFC 3339); give with --start", kTime, false}, {"around", "aroundRecordId", "instead of --start and --end: the record id of one call (the app must allow identifiers to list it)", kString, false},
 		{"pm", "padMinutes", "minutes read either side of the episode, 0 to 120 (unset: 15)", kInt, false}, {"stall-ms", "stallMs", "a request that has run this many milliseconds is slow (unset: 45000)", kFloat, false}},
 	table: stallMinutesTable}

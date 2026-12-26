@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,15 +85,38 @@ func TestSynthInvestigationJourneys(t *testing.T) {
 		synthVerdicts(t, "MongoDB", got, correlate.CannotTell, "redis")
 	})
 
-	// The engine has no suspect for a request queue: with 180 requests queued, 55 refused with 503 and waits of 9 seconds in the
-	// recording, it names nothing. This pins today's honest answer (nothing wrongly named, the pool counters read and quiet); it must
-	// change when a queue suspect is added to internal/correlate.
+	// 180 requests queued in one pool, 310 answered 503 a reading and the slowest twentieth taking 9 seconds: the web requests suspect
+	// is named with the pool, and nothing else is (the pool counters were read and did not move, so the pool itself is ruled out).
 	t.Run("IIS queue build-up", func(t *testing.T) {
 		got := e.suspects(t, rec.IISQueue)
-		if named := synthNamed(got); len(named) != 0 {
-			t.Errorf("named %v: update this journey, the engine now names something for a request queue", named)
+		s := got["webRequests"]
+		if s.Verdict != correlate.Named || s.Key != synth.Pool || s.FirstSeen == nil || !s.FirstSeen.Equal(rec.IISQueue.From) || s.Reason != "" {
+			t.Fatalf("webRequests = %+v", s)
+		}
+		from := map[string]bool{}
+		says := ""
+		for _, ev := range s.Evidence {
+			from[ev.Collection] = true
+			says += ev.Say + "\n"
+		}
+		if !from["http"] || !from["iisLog"] || !strings.Contains(says, "180 requests were waiting") || !strings.Contains(says, "answered 503") || !strings.Contains(says, "9.0 s") {
+			t.Errorf("webRequests evidence = %+v", s.Evidence)
+		}
+		// More readings than one answer lists: the answer says so, and keeps the first.
+		if !s.EvidenceCut || s.EvidenceTotal <= len(s.Evidence) || len(s.Evidence) != correlate.MaxEvidence || !s.Evidence[0].T.Equal(rec.IISQueue.From) {
+			t.Errorf("webRequests lists %d of %d readings (cut %v), first at %s", len(s.Evidence), s.EvidenceTotal, s.EvidenceCut, s.Evidence[0].T)
+		}
+		if named := synthNamed(got); len(named) != 1 {
+			t.Errorf("named %v, want only webRequests", named)
 		}
 		synthVerdicts(t, "IIS queue", got, correlate.RuledOut, append(append(host, sql...), "appPool", "crashDump")...)
+	})
+
+	// The quiet stretches: the web requests suspect is ruled out there, never named by an ordinary minute.
+	t.Run("web requests quiet elsewhere", func(t *testing.T) {
+		for label, w := range map[string]synth.Window{"Redis stall": rec.RedisStall, "MongoDB": rec.MongoSlow, "Redis not read": rec.RedisUnread} {
+			synthVerdicts(t, label, e.suspects(t, w), correlate.RuledOut, "webRequests")
+		}
 	})
 
 	// Nothing was sampled for six minutes of the window: no host suspect may be ruled out. The SQL service kept sampling, so its
@@ -110,6 +134,18 @@ func TestSynthInvestigationJourneys(t *testing.T) {
 		got := e.suspects(t, rec.RedisUnread)
 		synthVerdicts(t, "Redis not read", got, correlate.CannotTell, "redis")
 		synthVerdicts(t, "Redis not read", got, correlate.RuledOut, host...)
+		// Every suspect that cannot be told says why in a code from the engine's closed list; no other suspect carries one.
+		if len(got) != len(correlate.IDs()) {
+			t.Errorf("%d suspects, want %d", len(got), len(correlate.IDs()))
+		}
+		for id, s := range got {
+			if (s.Verdict == correlate.CannotTell) != (s.Reason != "") || s.Reason != "" && !slices.Contains(correlate.Reasons(), s.Reason) {
+				t.Errorf("%s is %s with reason %q", id, s.Verdict, s.Reason)
+			}
+		}
+		if r := got["redis"].Reason; r != correlate.ReasonNotRecorded && r != correlate.ReasonServiceUnavailable && r != correlate.ReasonNoPermission && r != correlate.ReasonPartial {
+			t.Errorf("redis reason = %q (%s)", r, got["redis"].Why)
+		}
 		if named := synthNamed(got); len(named) != 0 {
 			t.Errorf("named %v in a quiet stretch", named)
 		}
@@ -149,7 +185,7 @@ func TestBBSeriesUnitOfSecondsAndRedisFigures(t *testing.T) {
 
 // The Server details screen reads the server facts through POST /api/blackbox/{id}/facts: over the synthetic recording the route
 // answers the facts the recorder wrote. This backs the hand-asserted chart door of group:facts (internal/blackbox/matrix/build.go).
-// The watched paths come back in the same answer, but no screen reads them.
+// The watched paths come back in the same answer and the same screen lists them (BL-1178): the door of group:paths.
 func TestSynthServerDetailsRouteAnswersTheFacts(t *testing.T) {
 	e := newSynthEnv(t, synth.Options{})
 	res := e.post("/api/blackbox/"+e.id+"/facts", `{"start":"`+e.rec.Start.Format(time.RFC3339)+`","end":"`+e.rec.End.Format(time.RFC3339)+`"}`)

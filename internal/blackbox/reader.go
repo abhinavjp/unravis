@@ -542,7 +542,7 @@ func (s *FolderSource) Status(ctx context.Context) (*StatusDoc, error) { return 
 // OpenFile opens a recording file. Only names the recorder writes are opened,
 // and only as plain files inside the folder (no links, no reparse aliases).
 func (s *FolderSource) OpenFile(ctx context.Context, name string) (io.ReadCloser, error) {
-	if !ValidFileName(name) {
+	if !ValidFileName(name) && !ValidSummaryName(name) { // a per-minute summary is asked for by its own name only (summary_read.go)
 		return nil, readErr(ReadBadData, "That is not a recording file name.", nil)
 	}
 	f, err := openFileCtx(ctx, s.Access, name, s.sourceSlots())
@@ -913,7 +913,7 @@ func (s *HTTPSource) Status(ctx context.Context) (*StatusDoc, error) {
 
 // OpenFile opens /files/<name>.
 func (s *HTTPSource) OpenFile(ctx context.Context, name string) (io.ReadCloser, error) {
-	if !ValidFileName(name) {
+	if !ValidFileName(name) && !ValidSummaryName(name) {
 		return nil, readErr(ReadBadData, "That is not a recording file name.", nil)
 	}
 	rc, _, rerr := s.open(ctx, "/files/"+name)

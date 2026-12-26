@@ -73,8 +73,8 @@ func TestSyntheticChartEvidenceMatchesTheMatrix(t *testing.T) {
 	}
 }
 
-// The server facts have a chart door through the Server details screen; the watched paths ride on the same route answer but no screen
-// reads them, so their door stays "no".
+// The server facts have a chart door through the Server details screen, and so have the watched paths, which ride on the same route
+// answer and are listed by the same screen (BL-1178).
 func TestFactsChartDoorIsTheServerDetailsScreen(t *testing.T) {
 	m, err := Build(Sources{})
 	if err != nil {
@@ -85,26 +85,28 @@ func TestFactsChartDoorIsTheServerDetailsScreen(t *testing.T) {
 		doors[r.ID] = r.Doors
 	}
 	facts := doors["group:facts"]
-	if facts.Chart.State != "yes" || !strings.Contains(facts.Chart.Reason, "ServerDetails.svelte") || !strings.Contains(facts.Chart.Reason, "blackbox_facts.go") {
+	if facts.Chart.State != "yes" || !strings.Contains(facts.Chart.Reason, "BL-1325") || !strings.Contains(facts.Chart.Reason, "ServerDetails.svelte") || !strings.Contains(facts.Chart.Reason, "blackbox_facts.go") {
 		t.Errorf("group:facts chart = %+v", facts.Chart)
 	}
 	if facts.MCP.State != "yes" {
 		t.Errorf("group:facts mcp = %+v: the facts tool override was lost", facts.MCP)
 	}
-	if paths := doors["group:paths"]; paths.Chart.State != "no" || paths.MCP.State != "yes" {
+	paths := doors["group:paths"]
+	if paths.Chart.State != "yes" || !strings.Contains(paths.Chart.Reason, "Logs and settings files") || !strings.Contains(paths.Chart.Reason, "blackbox_facts.go") || paths.MCP.State != "yes" {
 		t.Errorf("group:paths chart %+v, mcp %+v", paths.Chart, paths.MCP)
 	}
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"web/src/components/ServerDetails.svelte", "web/src/lib/serverDetails.ts"} {
+	// The hand-asserted door of the paths holds only while the screen reads them from the facts answer.
+	for rel, want := range map[string]string{"web/src/components/ServerDetails.svelte": "pathsModel(answer?.paths)", "web/src/lib/serverDetails.ts": "pathsAt"} {
 		src, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel))) //nolint:gosec // a fixed path inside the repo
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(string(src), "pathsAt") || strings.Contains(string(src), ".paths") {
-			t.Errorf("%s now reads the watched paths: give group:paths its chart door (groupDoorOverrides) and a journey proof", rel)
+		if !strings.Contains(string(src), want) {
+			t.Errorf("%s no longer reads the watched paths (%s): the hand-asserted chart door of group:paths is stale", rel, want)
 		}
 	}
 	lib, _ := os.ReadFile(filepath.Join(root, "web", "src", "lib", "serverDetails.ts")) //nolint:gosec // a fixed path inside the repo

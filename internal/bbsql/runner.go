@@ -514,8 +514,11 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		return err
 	}
 	if !r.connected || r.connExpired(now) {
-		if err := r.reconnect(ctx); err != nil {
+		if err := r.reconnect(ctx, parent); err != nil {
 			return err
+		}
+		if parent.Err() != nil {
+			return r.stopped(parent)
 		}
 	}
 	// BL-812: a ceiling timeout drops the connection but does not fail the tick.
@@ -533,6 +536,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		if !r.due(s, now) {
 			continue
 		}
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		limit := itemLimit(s.Interval())
 		timeout := remaining(ctx, limit)
 		if timeout <= 0 {
@@ -541,6 +547,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		}
 		if g, ok := s.(Gate); ok {
 			open, err := r.gateIsOpen(ctx, g, timeout)
+			if parent.Err() != nil {
+				return r.stopped(parent)
+			}
 			if err != nil {
 				return r.fail(err)
 			}
@@ -555,6 +564,9 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		}
 		rows, err := Query(ctx, r.q, text, timeout)
 		if err != nil {
+			if parent.Err() != nil {
+				return r.stopped(parent)
+			}
 			// BL-812: a statement timeout (CodeTimeout) is NOT a failure. Do not
 			// call OnFailure, do not drop the connection, do not change State.
 			// Instead: break continuity, skip the next round for this sampler,
@@ -653,7 +665,7 @@ func (r *Runner) connExpired(now time.Time) bool {
 // else is sent. Rights can change while the service runs, so both happen at
 // every connect and no sample is taken on an unproven connection. An existing
 // connection is closed first: the service holds exactly one (C5).
-func (r *Runner) reconnect(ctx context.Context) error {
+func (r *Runner) reconnect(ctx, parent context.Context) error {
 	if r.connected {
 		r.dropConn()
 	}
@@ -675,6 +687,9 @@ func (r *Runner) reconnect(ctx context.Context) error {
 		q, closeFn, err = DefaultConnectContext(ctx, r.Conn)
 	}
 	if err != nil {
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		return r.failPhase(err, true)
 	}
 	// A legacy ConnectFunc has no context parameter; honour cancellation here
@@ -688,6 +703,9 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	r.q, r.closeConn, r.connected = q, closeFn, true
 	r.connectedAt = r.now()
 	if err := CheckCeiling(ctx, r.q); err != nil {
+		if parent.Err() != nil {
+			return r.stopped(parent)
+		}
 		if warning := RightsWarning(err); warning != "" {
 			// rc.90: extra or unreadable rights are a warning, never a refusal. The recorder goes on reading.
 			r.logf("connect: wide-rights: %s", warning)
@@ -712,6 +730,17 @@ func (r *Runner) reconnect(ctx context.Context) error {
 	}
 	r.rightsNote = "" // this connect proved the login is not wide
 	return nil
+}
+
+// stopped ends a tick that the service stop cut short (BL-1542). A stop is nobody's fault: it is not a failed connect (no
+// strike, no longer interval, no failure reason kept for the next start) and not a slow SQL Server (no slow-read marker).
+// The connection is dropped, so nothing is sampled on a connection whose rights check the stop interrupted, and the next
+// observation rebaselines.
+func (r *Runner) stopped(parent context.Context) error {
+	r.breakContinuity()
+	r.dropConn()
+	_ = r.writeStatus()
+	return Classify(parent.Err())
 }
 
 // gateIsOpen sends a gate statement and asks the sampler whether its feature

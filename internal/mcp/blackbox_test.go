@@ -52,6 +52,7 @@ type bbFake struct {
 	mongoRemote     map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
 	restarting      map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
 	pcExtra         map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
+	suspects        map[string]any                          // when set, the answer of the suspects route
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -125,7 +126,7 @@ func (f *bbFake) series() map[string]any {
 		"groups":        []any{map[string]any{"group": "host", "read": 360, "missing": 0, "slow": 0, "busy": 0, "partial": 0}, map[string]any{"group": "iis", "read": 300, "missing": 60, "slow": 0, "busy": 0, "partial": 0}},
 		"processes":     []any{map[string]any{"name": f.procName, "peakCpuPct": 12.5, "cpu": [][]float64{{1.7e12, 1, 0, 2}}, "workingSet": [][]float64{}, "privateBytes": nil}},
 		"processStarts": []any{map[string]any{"name": f.procName, "samples": 2, "first": "2026-12-01T10:02:00Z", "last": "2026-12-01T10:40:00Z"}},
-		"eventIds":      []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4}},
+		"eventIds":      []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4, "firstAt": "2026-12-01T12:05:00+02:00", "lastAt": "2026-12-01T10:40:00Z"}},
 		"dumps":         []any{map[string]any{"name": f.dumpName, "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": f.procName}},
 		"gaps":          []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": f.gapCause}},
 		"hostBreaks":    []any{map[string]any{"from": "2026-12-01T10:20:00Z", "to": "2026-12-01T10:21:00Z", "seconds": 60, "cause": "ubk-PLANTEDSECRET"}},
@@ -199,6 +200,12 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.Unmarshal(body, &req)
 			out = f.seriesFn(req)
 		}
+	case "POST /api/blackbox/" + bbTestID + "/suspects":
+		if f.suspects == nil {
+			w.WriteHeader(404)
+			return
+		}
+		out = f.suspects
 	default:
 		w.WriteHeader(404)
 		return

@@ -78,6 +78,10 @@
       "id": "group:netCore"
     },
     {
+      "how": "the paths list of the facts route answer (Server details)",
+      "id": "group:paths"
+    },
+    {
       "how": "lines of group proc10",
       "id": "group:proc10"
     },

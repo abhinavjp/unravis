@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"api-audit-explorer/internal/audit"
 )
 
 // The error codes of a tool call, the vocabulary of spec 03 that the command line maps (clicore.FromMCP). The standard-input bridge
@@ -31,6 +33,10 @@ type CodedError struct {
 	// Wire, when set, is the code a client of the MCP server sees instead of the one mapped from Code (see wireCode). Code stays what the
 	// command line reads, so a refusal can be permission_required on the wire and invalid_arguments there.
 	Wire string
+	// Action, when set, is the next step shown instead of the one of the code. Fixed text.
+	Action string
+	// Plan, when set, travels beside the message: the groups of a call that named too many sources (sourceplan.go).
+	Plan *audit.BatchPlan
 }
 
 func (e *CodedError) Error() string { return e.Msg }

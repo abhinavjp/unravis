@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -165,6 +166,15 @@ type Recorder struct {
 	noteMinute    time.Time
 	noteCount     int
 	lastSelf      SelfReading
+
+	// The per-minute summaries (BL-1009): one pass at a time on its own low-priority goroutine. lastSum is the tick
+	// goroutine's alone.
+	lastSum time.Time
+	// sumShort: the last housekeeping pass found the drive at or near its free-space limit, so no summary is built.
+	sumShort bool
+	sumBusy  atomic.Bool
+	sumStop  atomic.Bool
+	sumWG    sync.WaitGroup
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -297,7 +307,76 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 	return next
 }
 
+// summarize starts a pass over the per-minute summaries when one is due (BL-1009). It never runs on the tick: the pass has
+// its own goroutine on a thread one step below normal priority (summaryRunner), one at a time, and rests between slices of work (SummaryOptions.rest).
+// Load limits, not timeouts: no pass starts while the recorder is paused for a full drive (Tick returns before this) or while
+// the light budget has slowed the optional collectors because the recorder itself costs too much; the hours wait for a later
+// pass. On unless blackbox.json switches the summaries off ("summaries": {"minute": false}). A pass builds nothing the folder's
+// size limit or the drive's free-space limit has no room for (SummaryOptions.MaxBytes, SpaceShort).
+func (r *Recorder) summarize(now time.Time) {
+	if !r.o.Config.MinuteSummaries() || time.Duration(r.o.Config.IntervalSeconds)*time.Second >= summarySlowInterval {
+		return // at 30 s or slower a summary saves little; a reader names such hours slow-sampling
+	}
+	if r.lastSum.IsZero() || now.Before(r.lastSum) {
+		r.lastSum = now.Add(summaryFirstDelay - summaryPassEvery) // the first pass waits for the start to be over
+		return
+	}
+	if now.Sub(r.lastSum) < summaryPassEvery {
+		return
+	}
+	r.lastSum = now
+	if r.o.Budget != nil && r.o.Budget.Slowed() {
+		return
+	}
+	if !r.sumBusy.CompareAndSwap(false, true) {
+		return
+	}
+	opts := SummaryOptions{Stop: r.sumStop.Load, MaxBytes: r.limits().MaxBytes, SpaceShort: r.sumShort}
+	r.sumWG.Add(1)
+	go func() {
+		defer r.sumWG.Done()
+		defer r.sumBusy.Store(false)
+		summaryRunner(func() {
+			r.summaryPass(func() SummaryPass {
+				return r.o.Store.SummarizePass(now, opts)
+			})
+		})
+	}()
+}
+
+// summaryRunner is the thread the summary pass runs on: one step below normal priority, never background mode, because
+// the pass takes the store's lock for a moment and the sampler needs that lock (see runBelowNormal). A variable so a test
+// can see the pass go through it.
+var summaryRunner = runBelowNormal
+
+// summaryPass runs one pass and writes its diag line. A panic anywhere in the pass ends that pass and is written to the
+// diag file; it never ends the recorder. (A panic in the build of one hour is caught closer, in the store, which marks
+// that hour failed and goes on with the others.)
+func (r *Recorder) summaryPass(pass func() SummaryPass) {
+	started := time.Now()
+	defer func() {
+		if p := recover(); p != nil && r.o.Diag != nil {
+			r.o.Diag.Line("summaries", "panic", fmt.Sprint(p), "ms", time.Since(started).Milliseconds())
+		}
+	}()
+	res := pass()
+	if r.o.Diag == nil {
+		return
+	}
+	if res.Panics > 0 {
+		r.o.Diag.Line("summaries", "panic", res.Panic, "hours", res.Panics)
+	}
+	if res.Built > 0 || res.Removed > 0 || res.Failed > 0 {
+		r.o.Diag.Line("summaries", "built", res.Built, "rebuilt", res.Rebuilt, "marked", res.Marked, "removed", res.Removed,
+			"pending", res.Pending, "held", res.Held, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
+	}
+}
+
 func (r *Recorder) stop(reason string) error {
+	// A summary pass in flight ends at its next line (it rests at most summaryMaxRest at a time) and is waited for, so
+	// nothing writes into the folder after the store is closed.
+	r.sumStop.Store(true)
+	r.sumWG.Wait()
 	if r.walk != nil {
 		// Ends the catalogue walk at its next batch or folder boundary; it never waits for it.
 		r.walk.close()
@@ -342,6 +421,7 @@ func (r *Recorder) Tick(now time.Time) {
 		r.diagRound(now, rd, roundStart, true)
 		return
 	}
+	r.summarize(now)
 
 	tickStart := time.Now()
 	reading, haveReading := r.feedBudget(now)
@@ -642,8 +722,10 @@ func (r *Recorder) housekeep(now time.Time) {
 		}
 	}()
 	res, err := housekeepFn(r.o.Store, lim, r.o.Disk, now)
-	if len(res.Removed) > 0 || len(res.Skipped) > 0 || err != nil {
-		r.o.Diag.Line("housekeeping", "removed", len(res.Removed), "skipped", len(res.Skipped),
+	// No summary is built while the drive is within summaryFreeMargin of its free-space limit: housekeeping would take it back.
+	r.sumShort = res.DiskLow || res.DiskKnown && lim.MinFreePercent > 0 && res.FreePercent < lim.MinFreePercent+summaryFreeMargin
+	if len(res.Removed) > 0 || len(res.Skipped) > 0 || res.Summaries > 0 || err != nil {
+		r.o.Diag.Line("housekeeping", "removed", len(res.Removed), "summaries", res.Summaries, "skipped", len(res.Skipped),
 			"free", round1(res.FreePercent), "diskKnown", res.DiskKnown, "low", res.DiskLow, "failed", err != nil)
 	}
 	if err != nil {

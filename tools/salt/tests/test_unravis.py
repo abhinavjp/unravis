@@ -148,7 +148,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-23.1"
+    assert result["table_rev"] == "2026-12-26.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -386,7 +386,7 @@ def test_unknown_keyword(reader, kwargs):
 
 def test_extra_positional_and_duplicate_argument(reader):
     _error(reader.mod.version("x"), "unknown_argument")
-    _error(reader.mod.blackbox(START, END, None, False, False, "x"), "unknown_argument")
+    _error(reader.mod.blackbox(START, END, None, False, False, None, "x"), "unknown_argument")
     _error(reader.mod.audit("id", START, END, source="id"), "unknown_argument")
     assert reader.calls == []
 
@@ -1043,7 +1043,7 @@ def test_public_surface(reader):
         "coverage": ("from_utc", "to_utc", "kwargs"),
         "history": ("from_utc", "to_utc", "collector", "limit", "cursor", "kwargs"),
         "suspects": ("from_utc", "to_utc", "kwargs"),
-        "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "kwargs"),
+        "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "resolution", "kwargs"),
         "audit": ("source", "from_utc", "to_utc", "kwargs"),
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),
         "live": ("source", "op", "from_utc", "to_utc", "kind", "outcome", "controller", "action",
@@ -1131,7 +1131,7 @@ def _cmd_run_regex(mod):
     groups = "|".join(_re_escape(group) for group in mod._BLACKBOX_GROUPS)
     exe = _re_escape(mod._DEFAULT_BINARY)
     return ('^"' + exe + '" ops blackbox --json --from ' + UTC + " --to " + UTC
-            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?\\Z" % mod._MAX_GROUPS)
+            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?(?: --resolution (?:raw|auto|minute|[1-9]|[1-5][0-9]|60))?\\Z" % mod._MAX_GROUPS)
 
 
 def _re_escape(text):
@@ -1155,12 +1155,31 @@ def test_cmd_run_regex_matches_the_real_argv_and_nothing_wider(reader):
     reader.calls.clear()
     reader.mod.blackbox(**WINDOW, group=["sqlDmv"], summary=True)
     assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, resolution=15)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
     good = '"' + mod._DEFAULT_BINARY + '" ops blackbox --json --from ' + START + " --to " + END + " --group sqlDmv"
     assert pattern.match(good)
-    for bad in (good + " --events", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
+    for bad in (good + " --events", good + " --summary --resolution 61", good + " --resolution 0", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
                 good.replace("sqlDmv", "sqlDmv.nonsense"), good.replace('"C:', '"D:'), good + " --out x", good + "; calc",
                 good.replace("--json ", ""), good.replace(" --group sqlDmv", ""), good + "\n"):
         assert not pattern.match(bad), bad
+
+
+@pytest.mark.parametrize(("value", "word"), [("raw", "raw"), ("auto", "auto"), ("minute", "minute"), (1, "1"), ("60", "60")])
+def test_blackbox_resolution_argument_list(reader, value, word):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, resolution=value)
+    assert reader.calls[-1][0][-3:] == ["--summary", "--resolution", word]
+
+
+@pytest.mark.parametrize("params", [
+    {"summary": True, "resolution": 0}, {"summary": True, "resolution": 61}, {"summary": True, "resolution": True},
+    {"summary": True, "resolution": "5m"}, {"summary": True, "resolution": "05"}, {"summary": True, "resolution": "auto\n"},
+    {"summary": True, "resolution": ["auto"]}, {"resolution": "minute"}, {"events": True, "resolution": 5},
+    {"summary": True, "resolution": "minute", "group": ["cpu", "sqlDmv.health"]},
+])
+def test_blackbox_resolution_refused(reader, params):
+    _error(reader.mod.blackbox(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
 
 
 def test_the_requirement_doc_holds_the_regex_the_module_implies(reader):

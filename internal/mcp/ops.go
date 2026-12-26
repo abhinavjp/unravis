@@ -268,6 +268,8 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 		Groups  []string `json:"groups"`
 		Events  bool     `json:"events"`
 		Summary bool     `json:"summary"`
+		// Resolution is a word or a number of minutes, as in blackbox_series.
+		Resolution string `json:"resolution"`
 	}
 	if err := b.opArgs(raw, &in); err != nil {
 		return nil, err
@@ -296,6 +298,16 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 	}
 	if in.Summary {
 		args = append(args, "--summary")
+	}
+	res, err := blackbox.ParseResolution(in.Resolution)
+	if err != nil {
+		return nil, opBadArg(blackbox.ResolutionRefusal + ".")
+	}
+	if res.Mode == blackbox.ResolutionMinute && !in.Summary {
+		return nil, opBadArg("resolution: minute or a number of minutes needs summary true; auto works for every read.")
+	}
+	if res.Mode != blackbox.ResolutionRaw {
+		args = append(args, "--resolution", res.String())
 	}
 	return b.opRun(ctx, args, false)
 }
@@ -715,9 +727,10 @@ func opsTools() []map[string]any {
 		{"ops_blackbox", "Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count, min, max and average of each figure; with events the counts of Windows event ids." + common,
 			object(map[string]any{
 				"from": from, "to": to,
-				"groups":  map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}(\\.[A-Za-z][A-Za-z0-9]{0,31})?$"}, "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: " + blackbox.SQLExtraHelp + "). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."},
-				"events":  map[string]any{"type": "boolean", "description": "true lists the events recorded in the window (counts of Windows event ids and recorder notes; no message text). Default false."},
-				"summary": map[string]any{"type": "boolean", "description": "true gives count, min, max and average per figure over the window instead of rows; the window may then be up to 7 days. Default false."},
+				"groups":     map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}(\\.[A-Za-z][A-Za-z0-9]{0,31})?$"}, "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: " + blackbox.SQLExtraHelp + "). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."},
+				"events":     map[string]any{"type": "boolean", "description": "true lists the events recorded in the window (counts of Windows event ids and recorder notes; no message text). Default false."},
+				"summary":    map[string]any{"type": "boolean", "description": "true gives count, min, max and average per figure over the window instead of rows; the window may then be up to 7 days. Default false."},
+				"resolution": map[string]any{"type": "string", "maxLength": 8, "description": "With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's per-minute summaries when the window is over 2 hours, which is much less to read for a long window; minute, or 1 to 60 minutes as text, always uses them and refuses the SQL Server groups. The answer then has minuteSummary with where the hours came from; gaps are whole minutes and a percentile has no avg."},
 			}, "from", "to")},
 		{"ops_coverage", "Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded and readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state, stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule (each type by its own rhythm: a hole is longer than twice the recorder interval for types written every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the process list; events take the host gaps), with three differences: here the count starts at the recording's first sample, so minutes before the recording began are not counted (the Coverage window counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before ops_blackbox to know what exists." + common,
 			object(map[string]any{"from": from, "to": to}, "from", "to")},

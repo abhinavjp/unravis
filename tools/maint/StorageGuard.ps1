@@ -31,11 +31,11 @@ $EveryMinutes = 5
 $Floors = @{ C = 10GB; D = $null }   # D: recording pauses below 10% free
 $Now = [DateTime]::UtcNow
 
-function Get-Drives {
+function Get-Drives([switch]$After) {
     $out = [ordered]@{}
     if ($FakeDrives) {
         $fake = $FakeDrives | ConvertFrom-Json
-        foreach ($p in $fake.PSObject.Properties) { $out[$p.Name] = @{ free = [long]$p.Value.free; total = [long]$p.Value.total } }
+        foreach ($p in $fake.PSObject.Properties) { $free = if ($After -and $null -ne $p.Value.freeAfter) { $p.Value.freeAfter } else { $p.Value.free }; $out[$p.Name] = @{ free = [long]$free; total = [long]$p.Value.total } }
         return $out
     }
     foreach ($name in 'C', 'D') {
@@ -313,11 +313,14 @@ try {
             try { & $step } catch { $failure = $_.Exception.Message }
         }
         if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
-        $after = Get-Drives
+        $after = Get-Drives -After
         $freed = [long]($tally.freed.Values | Measure-Object -Sum).Sum
         $still = @($after.Keys | Where-Object { (Get-DriveState $_ $after[$_] $history).level -ne 'ok' })
+        # Others free space too (the CI agent trims its own store): a pressured drive that gained is not an ineffective run.
+        $gained = [long]0
+        foreach ($n in $still) { if ($before[$n]) { $gained += [Math]::Max([long]0, [long]($after[$n].free - $before[$n].free)) } }
         $result = if ($failure -or ($tally.errors -gt 0 -and $freed -eq 0)) { 'failed' }
-                  elseif ($still.Count -gt 0 -and $freed -lt 1GB) { 'ineffective' }
+                  elseif ($still.Count -gt 0 -and $freed -lt 1GB -and $gained -lt 1GB) { 'ineffective' }
                   elseif ($freed -eq 0) { 'none' } else { 'ok' }
         $streak = if ($result -in 'ineffective', 'failed') { [int]$cleanup.ineffectiveRuns + 1 } else { 0 }
         $perDrive = { param($source) $h = [ordered]@{}; foreach ($n in $before.Keys) { $h[$n] = [long]$source[$n] }; $h }
