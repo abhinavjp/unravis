@@ -377,22 +377,47 @@ function workLeft(root, { branch, folders, at }, remote, ask) {
   return '';
 }
 
-// Days since anything last happened on an item that was built and merged after it was reserved, or null when it still holds: not built,
-// or its branch has a commit naming it that develop lacks. A commit that only touches docs/ (a backlog row) builds nothing.
-function daysSinceMerged({ id, branch, at, renewedAt }, { built, commits, now }) {
-  const named = (list) => list.filter((c) => names(c.subject, id));
-  const merged = named(built).filter((c) => c.at > Date.parse(at));
-  if (branch === DETACHED || !merged.length) return null;
-  const left = commits(branch);
-  if (!left || named(left).length) return null;
-  return (now - Math.max(Date.parse(renewedAt) || 0, ...merged.map((c) => c.at))) / 86_400_000;
+// Every commit of the last 60 days on develop with when it got there and through which merge, from one `git log` of hash, parents, time, subject.
+function landings(text) {
+  const all = new Map(text.split(/\r?\n/u).filter(Boolean).map((l) => {
+    const [hash, parents, seconds, ...subject] = l.split('\t');
+    return [hash, { hash, parents: parents.split(' ').filter(Boolean), at: Number(seconds) * 1000, subject: subject.join('\t') }];
+  }));
+  const line = []; // develop itself, newest first
+  for (let c = all.values().next().value; c; c = all.get(c.parents[0])) line.push(c);
+  for (const merge of line.reverse()) {
+    for (const todo = [merge]; todo.length;) {
+      const c = todo.pop();
+      if (!c || c.landed) continue;
+      c.landed = merge.at;
+      c.through = merge.subject;
+      todo.push(...c.parents.map((h) => all.get(h)));
+    }
+  }
+  return [...all.values()].filter((c) => c.landed && c.parents.length < 2);
+}
+
+// A subject says it builds an item with the number in front ("BL-1, BL-2: ...") or in brackets ("... (BL-1)"). Elsewhere it only mentions it.
+const builds = (subject, id) => names(/^(?:[A-Z]+-[\w-]+[,\s]*)+/u.exec(subject)?.[0], id) || (subject.match(/\([^()]*\)/gu) ?? []).some((group) => names(group, id));
+
+// Days since anything last happened on an item that its own branch built and merged after it was reserved, or null when it still holds.
+// A commit that only touches docs/ (a backlog row) builds nothing. A commit that develop lacks keeps the item when it names it or names none.
+function daysSinceMerged({ id, branch, at, renewedAt }, { built, left, now }) {
+  if (branch === DETACHED) return null;
+  const from = (subject) => /^Merge pull request #\d+ from [^/\s]+\/(\S+)$/u.exec(subject)?.[1];
+  const merged = built.filter((c) => c.landed > Date.parse(at) && from(c.through) === branch && builds(c.subject, id));
+  if (!merged.length) return null;
+  const days = (now - Math.max(Date.parse(renewedAt) || 0, ...merged.map((c) => c.landed))) / 86_400_000;
+  if (days <= STALE_DAYS) return null;
+  const subjects = left(branch);
+  return !subjects || subjects.some((subject) => names(subject, id) || !/\b[A-Z]+-\w*\d/u.test(subject)) ? null : days;
 }
 
 /**
  * Ends the claims nobody works on any more, so the item can be taken again: five days without a commit or a renewal, no open pull request,
  * and nothing on the branch or in its folders that develop lacks. `openBranches`: the head branches of all open pull requests, or null when
  * they could not be read; then nothing is ended. Returns { released, kept }, kept with why. What was ended stays in `ended`.
- * Also ends a claim whose item was built and merged and then not touched for three days, however busy its branch is with other work.
+ * Also ends a claim whose item its branch built and merged at least three days ago, however busy that branch is with other work.
  * An open pull request that names the item (`openTitles`) keeps it.
  * Throws, with nothing ended, when git cannot say how old the branches are.
  */
@@ -409,21 +434,27 @@ export function releaseAbandoned(root, { openBranches, openTitles = [], now = Da
     const heads = ask(root, ['ls-remote', '--heads', 'origin']);
     return heads.status === 0 ? new Map(heads.stdout.split(/\r?\n/u).filter(Boolean).map((l) => { const [sha, ref] = l.split('\t'); return [ref.slice('refs/heads/'.length), sha]; })) : null;
   };
-  const log = (...args) => {
-    const r = ask(root, ['log', '--no-merges', '--format=%ct %s', ...args]);
-    return r.status !== 0 ? null : r.stdout.split(/\r?\n/u).filter(Boolean).map((l) => ({ at: Number(l.slice(0, l.indexOf(' '))) * 1000, subject: l.slice(l.indexOf(' ') + 1) }));
-  };
-  let seen; // asked once. What git cannot say counts as work that is left
+  const github = () => (remote === undefined ? (remote = onGitHub()) : remote);
+  let seen; // asked once
   const history = () => (seen ??= (() => {
-    const open = new Map();
-    const commits = (branch) => {
-      if (!open.has(branch)) {
-        const refs = [`refs/heads/${branch}`, `refs/remotes/origin/${branch}`].filter((ref) => ask(root, ['rev-parse', '--verify', '--quiet', ref]).status === 0);
-        open.set(branch, refs.length ? log(...refs, '--not', 'origin/develop') : []);
-      }
-      return open.get(branch);
+    const log = (...args) => { const r = ask(root, ['log', ...args]); return r.status === 0 ? r.stdout : null; };
+    const recent = ['--since=60 days ago', 'origin/develop'];
+    const all = log('--format=%H%x09%P%x09%ct%x09%s', ...recent);
+    const code = log('--no-merges', '--format=%H', ...recent, '--', '.', ':(exclude)docs');
+    const hashes = new Set(code?.split(/\r?\n/u));
+    const asked = new Map();
+    // The subjects on this branch, here and on GitHub, that develop lacks. Without the bookkeeping commits of prepush.sh. null: the branch is gone or something could not be read.
+    const left = (branch) => {
+      if (asked.has(branch)) return asked.get(branch);
+      const local = ask(root, ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`]);
+      const heads = github();
+      const tips = [local.stdout?.trim(), heads?.get(branch)].filter(Boolean);
+      const known = (local.status === 0 || local.status === 1) && heads && tips.length;
+      const subjects = known ? log('--no-merges', '--format=%s', ...tips, '--not', 'origin/develop', '--', '.', ':(exclude).forge/local-heavy-slot')?.split(/\r?\n/u).filter(Boolean) ?? null : null;
+      asked.set(branch, subjects);
+      return subjects;
     };
-    return { now, built: log('--since=60 days ago', 'origin/develop', '--', '.', ':(exclude)docs') ?? [], commits };
+    return { now, built: all && code !== null ? landings(all).filter((c) => hashes.has(c.hash)) : [], left };
   })());
   const finish = (claim, text, reason) => {
     try {
@@ -438,7 +469,7 @@ export function releaseAbandoned(root, { openBranches, openTitles = [], now = Da
   for (const { text, claim } of judge(root, dir, { now, strict: true })) {
     if (claim.unreadable || claim.state === 'done') continue;
     const mergedDays = Date.now() < end && !openTitles.some((title) => names(title, claim.id)) ? daysSinceMerged(claim, history()) : null;
-    if (mergedDays !== null && mergedDays > STALE_DAYS) {
+    if (mergedDays !== null && Date.now() < end) {
       finish(claim, text, `merged: nothing on ${claim.id} for ${Math.floor(mergedDays)} days (released by the factory)`);
       continue;
     }
@@ -447,8 +478,7 @@ export function releaseAbandoned(root, { openBranches, openTitles = [], now = Da
     let why = reasons.get(key) ?? (openBranches.has(claim.branch) ? 'its pull request is still open' : '');
     if (!why && Date.now() < end) {
       try {
-        if (remote === undefined) remote = onGitHub();
-        why = workLeft(root, claim, remote, ask);
+        why = workLeft(root, claim, github(), ask);
       } catch (error) { why = `it could not be checked: ${error.message}`; }
     }
     if (Date.now() >= end) why ||= 'there was no time left to check it';

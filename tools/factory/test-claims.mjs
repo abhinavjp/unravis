@@ -759,25 +759,64 @@ test('BL-1316: a reservation that cannot be ended does not hide the ones that we
 
 // One thread keeps one branch for all its work, so the branch is never quiet and its finished items stayed reserved for good.
 test('an item that was built and merged is given back although its branch goes on with other work', (t) => {
-  const { main, a } = withOrigin(t);
-  claim(a, ['BL-1', 'BL-2', 'BL-3', 'BL-4'], { branch: 'feat/a' });
+  const { base, main, a } = withOrigin(t);
+  const ids = ['BL-1', 'BL-2', 'BL-3', 'BL-4', 'BL-5'];
+  claim(a, ids, { branch: 'feat/a' });
+  const dated = (days, dir, ...args) => {
+    const when = new Date(later(days)).toISOString();
+    execFileSync('git', args, { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
+  };
   const at = (days, dir, file, subject) => {
     fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
     fs.writeFileSync(path.join(dir, file), subject);
     git(dir, 'add', '.');
-    const when = new Date(later(days)).toISOString();
-    execFileSync('git', ['commit', '-m', subject], { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
+    dated(days, dir, 'commit', '-m', subject);
+  };
+  const mergeAt = (days, branch, pr) => {
+    dated(days, main, 'merge', '--no-ff', '-m', `Merge pull request #${pr} from owner/${branch}`, branch);
+    git(main, 'update-ref', 'refs/remotes/origin/develop', 'develop');
   };
   at(0.1, a, 'one.txt', 'Built it (BL-1)');
   at(0.1, a, 'docs/two.md', 'Backlog: a row for BL-2');
-  at(0.1, a, 'three.txt', 'First half (BL-3)');
-  merge(main, 'feat/a', 1);
-  at(6, a, 'three.txt', 'Second half (BL-3)');
-  const end = (days) => releaseAbandoned(main, { openBranches: new Set(['feat/a']), now: later(days) }).released.map((r) => r.id);
-  assert.deepEqual(end(2.9), [], 'too early');
-  assert.deepEqual(releaseAbandoned(main, { openBranches: new Set(['feat/a']), openTitles: ['feat/a More of BL-1'], now: later(6.5) }).released, [], 'an open pull request names it');
-  assert.deepEqual(end(6.5), ['BL-1'], 'BL-2 only has a row, BL-3 has work develop lacks, BL-4 was never built');
-  assert.deepEqual(readClaims(main).map((c) => c.id), ['BL-2', 'BL-3', 'BL-4']);
+  at(0.1, a, 'three.txt', 'BL-3: first half');
+  at(0.1, a, 'four.txt', 'A helper that BL-4 will need (BL-9)');
+  mergeAt(4, 'feat/a', 1); // committed on day 0, on develop from day 4
+  git(main, 'branch', 'feat/other', 'develop');
+  const other = path.join(base, 'other');
+  git(main, 'worktree', 'add', other, 'feat/other');
+  at(4, other, 'five.txt', 'Somebody else built a part (BL-5)');
+  mergeAt(4.1, 'feat/other', 2);
+  at(9, a, 'three.txt', 'BL-3: second half');
+  const run = (days, extra = {}) => releaseAbandoned(main, { openBranches: new Set(['feat/a']), now: later(days), ...extra }).released.map((r) => r.id);
+  assert.deepEqual(run(6.9), [], 'the days count from the merge, not from the commit');
+  assert.deepEqual(run(9.5, { openTitles: ['feat/a More of BL-1'] }), [], 'an open pull request names it');
+  assert.deepEqual(run(9.5, { limitMs: 1 }), [], 'no time to look');
+
+  const url = git(main, 'remote', 'get-url', 'origin').trim();
+  git(main, 'remote', 'set-url', 'origin', path.join(base, 'nowhere'));
+  assert.deepEqual(run(9.5), [], 'GitHub cannot be asked');
+  git(main, 'remote', 'set-url', 'origin', url);
+
+  // Pushed from another copy and never fetched here: git cannot say what it holds.
+  const clone = path.join(base, 'clone');
+  git(base, 'clone', '-q', main, clone);
+  git(clone, 'checkout', '-q', '-b', 'feat/a', 'origin/feat/a');
+  at(9, clone, 'far.txt', 'More of it (BL-1)');
+  git(clone, 'push', '-q', url, 'feat/a:feat/a');
+  assert.deepEqual(run(9.5), [], 'the branch on GitHub has commits that are not here');
+  git(clone, 'push', '-q', url, ':feat/a');
+
+  git(a, 'branch', '-m', 'feat/a', 'feat/renamed');
+  assert.deepEqual(run(9.5), [], 'the branch is gone');
+  git(a, 'branch', '-m', 'feat/renamed', 'feat/a');
+
+  at(9, a, 'more.txt', 'Second part, still without a number');
+  assert.deepEqual(run(9.5), [], 'work without a number may belong to it');
+  git(a, 'reset', '-q', '--hard', 'HEAD~1');
+
+  at(9, a, '.forge/local-heavy-slot/state.json', 'factory: sync gates for local-heavy-slot');
+  assert.deepEqual(run(9.5), ['BL-1'], 'BL-2 only has a row, BL-3 has work develop lacks, BL-4 is only mentioned, BL-5 was built by another branch');
+  assert.deepEqual(readClaims(main).map((c) => c.id), ids.slice(1));
   const ended = path.join(claimsDir(main), 'ended');
-  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /merged: nothing on BL-1 for 6 days/u);
+  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /merged: nothing on BL-1 for 5 days/u);
 });

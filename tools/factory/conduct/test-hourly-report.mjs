@@ -241,3 +241,29 @@ test('the written report ends an abandoned reservation once, and a dry run ends 
   assert.match(fs.readFileSync(done.file, 'utf8'), /Reservations ended.*BL-1/u);
   assert.equal(readClaims(root).length, 0);
 });
+
+test('an open pull request whose title names a merged item keeps its reservation', async (t) => {
+  const { root, env } = fixture(t);
+  const dates = { GIT_AUTHOR_DATE: new Date(Date.now() + HOUR).toISOString(), GIT_COMMITTER_DATE: new Date(Date.now() + HOUR).toISOString() };
+  const git = (...args) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, ...dates }, windowsHide: true }); assert.equal(r.status, 0, r.stderr); };
+  git('init', '-b', 'develop');
+  git('commit', '--allow-empty', '-m', 'one');
+  git('checkout', '-b', 'feat/old');
+  const { claim, readClaims } = await import('../lib/claims.mjs');
+  fs.mkdirSync(path.join(root, '.git', 'factory', 'claims'), { recursive: true });
+  claim(root, ['BL-1'], { branch: 'feat/old' });
+  fs.writeFileSync(path.join(root, 'built.txt'), 'x');
+  git('add', 'built.txt');
+  git('commit', '-m', 'Built it (BL-1)');
+  git('checkout', 'develop');
+  git('merge', '--no-ff', '-m', 'Merge pull request #1 from owner/feat/old', 'feat/old');
+  git('update-ref', 'refs/remotes/origin/develop', 'develop');
+  git('remote', 'add', 'origin', root);
+  const soon = Date.now() + 4 * 24 * HOUR;
+  const pulls = (list) => async (c, a, ...r) => (a.includes('headRefName,title') ? JSON.stringify(list) : run(c, a, ...r));
+  await writeReport({ root, env, now: soon, run: pulls([{ headRefName: 'feat/next', title: 'More of BL-1' }]) });
+  assert.equal(readClaims(root).length, 1);
+  const done = await writeReport({ root, env, now: soon + HOUR, run: pulls([]) });
+  assert.match(fs.readFileSync(done.file, 'utf8'), /Reservations ended.*BL-1/u);
+  assert.equal(readClaims(root).length, 0);
+});
