@@ -21,6 +21,9 @@
     "at": {
       "type": "string"
     },
+    "autoSnapshots": {
+      "type": "object"
+    },
     "checks": {
       "type": "array"
     },

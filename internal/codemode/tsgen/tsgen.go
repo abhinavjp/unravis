@@ -32,8 +32,9 @@ import (
 // MaxDepth is how deep inline types nest before the walker writes `unknown`.
 const MaxDepth = 12
 
-// maxDefs bounds the named definitions one generation may write.
-const maxDefs = 512
+// maxDefs bounds the named definitions one generation may write. The real catalog reached 512 on 26 Dec 2026 (66 tools), so the bound
+// was raised; it is a guard against a runaway schema, not a budget.
+const maxDefs = 768
 
 // maxTools bounds the tools of one file.
 const maxTools = 256

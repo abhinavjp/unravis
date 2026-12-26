@@ -19,7 +19,7 @@ var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "repair-service", "repair-sql-service", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "version"}},
+	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "capture", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
@@ -241,13 +241,22 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               2h, up to 7d), the settings, the newest server facts and a list of
               every file with its SHA-256, in <folder>\snapshots\. A second copy
               of the list, with the zip's own SHA-256, is written beside it.
+              The end of the SQL Server, Redis and MongoDB logs is in it as
+              times, fixed words and numbers only: a line of any other kind is
+              counted, and no log text is copied. The recorder can also make a
+              small one by itself (config set autoSnapshot...); status lists those.
               Options: --since 2h --out <name>`,
 	"snapshot": `  snapshot    Copy the recordings into <folder>\snapshots\<name>-<date>-<time>.`,
 	"run":      `  run         Record in this window instead of as a service (Ctrl+C to stop).`,
 	"vm-probe": `  vm-probe    Read-only: list which VMware counters this host has and what they
               read. Options: --samples <1-10> --json`,
 	"diag-probe": `  diag-probe  Test, read-only: ask one running .NET process for 20 s of runtime counters, then stop it. Needs --pid.`,
-	"version":    `  version     Print the version.`,
+	"capture": `  capture     On demand, never by itself: capture network (bytes sent and received per
+              program) or capture defender (Defender scan cost per program, file
+              extension and scan type) for --seconds 5-300, from an administrator
+              console. capture list and capture show <id> read saved results.
+              Never records addresses, ports, file paths or command lines.`,
+	"version": `  version     Print the version.`,
 }
 
 // buildUsage assembles the full usage text from the table, in the order of helpGroups.

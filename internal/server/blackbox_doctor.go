@@ -47,6 +47,8 @@ type bbDoctorIn struct {
 		Group  string `json:"group"`
 		Reason string `json:"reason"`
 	} `json:"collections"`
+	// AutoSnapshots says whether the automatic snapshots that are switched on can and do work (BL-697); believed for its reason only.
+	AutoSnapshots *blackbox.DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
 }
 
 type bbDoctorCheckIn struct {
@@ -77,6 +79,8 @@ type bbDoctorAnswer struct {
 	Say       string          `json:"say,omitempty"`
 	// Collections is the per-collection recovery list of a full run (BL-1174).
 	Collections []blackbox.DoctorCollection `json:"collections,omitempty"`
+	// AutoSnapshots says whether the automatic snapshots that are switched on can and do work (BL-697); believed for its reason only.
+	AutoSnapshots *blackbox.DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
 }
 
 // bbDoctor handles GET /api/blackbox/this-pc/doctor.
@@ -230,6 +234,7 @@ func filterBBDoctorAnswer(ans bbDoctorAnswer, only []string) bbDoctorAnswer {
 		}
 	}
 	ans.Checks = filtered
+	ans.AutoSnapshots = nil
 	ans.Collections = nil // a re-check of named checks has no collections, as the recorder itself answers
 	ans.Partial = true
 	ans.Only = append([]string(nil), only...)
@@ -354,6 +359,8 @@ func parseBBDoctorAnswer(raw []byte) (bbDoctorAnswer, bool) {
 		Partial:   in.Partial,
 		Truncated: truncated,
 		Checks:    checks,
+
+		AutoSnapshots: blackbox.RebuildAutoDoctor(in.AutoSnapshots),
 	}
 	for _, c := range in.Collections[:min(len(in.Collections), blackbox.MaxDoctorCollections)] {
 		if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {

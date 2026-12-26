@@ -110,7 +110,7 @@ var stableTypes = map[string]map[string]any{
 		"supported": jsonType("boolean"), "version": jsonType("string"), "at": jsonType("string"),
 		"verdict": map[string]any{"type": "string", "enum": []any{"healthy", "degraded", "failing", "unknown"}},
 		"say":     jsonType("string"), "only": jsonType("array"), "checks": jsonType("array"), "plan": jsonType("array"),
-		"collections": jsonType("array"), "sqlPort": jsonType("object"), "text": jsonType("string"),
+		"collections": jsonType("array"), "autoSnapshots": jsonType("object"), "sqlPort": jsonType("object"), "text": jsonType("string"),
 	},
 	"blackbox_get_series": {
 		"start": jsonType("string"), "end": jsonType("string"), "bucketSeconds": jsonType("integer"), "intervalSeconds": jsonType("integer"), "samples": jsonType("integer"),
@@ -148,6 +148,11 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_get_happened": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "screen": jsonType("object"), "note": jsonType("string"),
 	},
+	"blackbox_get_iis_routes": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"), "sort": jsonType("string"),
+		"recorded": jsonType("boolean"), "partial": jsonType("boolean"), "routes": jsonType("array"), "totalRoutes": jsonType("integer"), "other": jsonType("array"), "sites": jsonType("array"),
+		"state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+	},
 	"blackbox_get_suspects": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "compareStart": jsonType("string"), "compareEnd": jsonType("string"),
 		"timeZone": jsonType("string"), "onset": jsonType("string", "null"), "suspects": jsonType("array"), "links": jsonType("array"), "ruledOut": jsonType("array"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
@@ -160,6 +165,9 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"blackbox_get_captures": {
+		"captures": jsonType("array"), "network": jsonType("object", "null"), "defender": jsonType("object", "null"), "howToStart": jsonType("string"),
 	},
 	"blackbox_get_disks": {
 		"saved": jsonType("boolean"), "selection": jsonType("object"), "recordingDrive": jsonType("string"), "recorderTakesIt": jsonType("boolean"),

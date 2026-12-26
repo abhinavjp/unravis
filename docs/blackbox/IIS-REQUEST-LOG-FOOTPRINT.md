@@ -145,3 +145,66 @@ The `leftOut` budget is at most 64 added bytes per marshalled sample and zero ad
 A second post-change measurement recorded 22,473 bytes and 140 allocations per round. The packet's 24,200-byte check also failed on one post-change run. The standing budget is 44,000 bytes and 290 allocations per round.
 
 The read cap still applies, and the `throttled` marker behaviour is unchanged.
+
+## Per-route split (BL-800, collector `web.iisroutes`, off by default)
+
+Switch it on with `unravis-blackbox config set web.iisroutes on`; `web.iislog` must be on too. There is no second reader: the row that adds to the site's counts is counted per route in the same call (`RouteTable.observe` in `internal/iislog/routes.go`), and no byte more is read.
+
+### What is stored
+
+Per site row, `routes.list[]`: method, path pattern, the site row's own figures (requests, 2xx to 5xx, exact 500, 502, 503 and 504, over 1, 5 and 30 s, p50, p95, p99 and max), `slowMs` (total time of the requests slower than one second) and `hist`, the duration bucket counts. `routes.other` holds the same figures for every request with no listed route. The list and `other` add up to the site row exactly, buckets included. Percentiles of a longer window come from the added buckets with the same nearest-rank rule, so they are upper bounds and never an average.
+
+### What a pattern can say
+
+The rules hold for every request. None of them depends on how often something was asked for (review of 26 December 2026: frequency does not separate a word from a name, and `nino`, `rota`, `maygroup` were shown).
+
+- **One word list.** A path part is text only if all of it is made of words from one list in the program (`internal/iislog/routewords.go`, about 660 words), joined directly or by `-`, `_` or `.`. The list holds no plausible given name, surname, company word, place or month. `TestBL800RouteWordsHoldNoNames` holds it against 3,732 names written for the test (`internal/iislog/testdata/names.txt`: UK, Irish, Indian, Pakistani, Arabic, African, Chinese, European, and words that are also names) and fails if a listed word is a name, if a name can be cut into listed words, or if a name joined to any listed word can. That check removed `count`, `success`, `id`, `single`, `scope`, `state`, `info`, `grid`, `erp` and others. Every word the review named is gone, and there is no longer a second list of words allowed "inside".
+- **First part.** Text only if it is a known root (`api`, `rest`, `odata`, `scripts`, `account`, ... `routeRoots`) or a version; else `{app}`. A client's virtual directory is never shown.
+- **Versions.** `v1` to `v99` only in the first three parts, and never at a closed place.
+- **Closed places.** The place directly after a collection noun (`employees`, `users`, `companies`, `clients`, `documents`, ... `routeNouns`; any part that holds the letters of one) shows only an action from `routeVerbs` (`search`, `export`, `list`, ...); else `{id}`. A place that has taken one value that is not made of listed words (a number, an encoded value, an email, an unknown word, an over-long part) is closed in the same way. It never opens again while the recorder runs, whatever traffic follows, and a full table does not forget it.
+- **Held back.** A listed word is shown only after 20 successful requests for it and 60 through its place.
+- **Named routes.** `iisRouteTemplates` in `blackbox.json` (at most 64, at most 120 characters, validated: `CheckRouteTemplate`). A request that matches one is stored under exactly that text, whatever it was answered. That is the administrator's own choice of words; nothing of the request is stored.
+- **Reader.** `IISRouteRanker` holds every stored route to the same rules again (`iislog.ShownRoute`) and repeats only a template of its own configuration as written. A recording changed by hand shows `{id}` or `{app}`, not `/employees/smith`.
+- Requests answered 3xx (but 304) or 4xx teach nothing and never add a place: they are counted at a place that exists, else in `other`. A scanner cannot shape, close or fill the table.
+- What was learnt is in memory only: after a recorder restart every word is hidden again until it and its place are proven.
+- A file with a static extension is `{file}`; parts after the eighth are `{more}`.
+
+The price is readability. A product's own words show as `{id}`, routes below a collection are counted together unless they end in an action, and one stray value closes a place for good. Named routes are the way back.
+
+### Flags
+
+`reset` (attach): no counts, so no routes. `rollover`, `behind`: the split follows the rows that were read. `noTimeTaken`: counts without times. `layoutUnverified`: the path column could be another column, so every request goes to `other`. No `cs-uri-stem` column: the same, with `noPath`. `unreadable`: no counts, no routes.
+
+### Limits
+
+256 places per site; a full table forgets places idle for 240 rounds (one hour). 40 routes per site and sample, sharing 240 between the sites (at least 5 each), picked in turn by slow time, errors and requests; the rest goes to `other`. So a route's figures over a window are at least what is shown.
+
+### Measured
+
+Synthetic log of 1,000 requests a second in all (15,000 rows of about 220 bytes a round, 11 patterns, ids in half of the paths, one request in ten from a scanner). Linux amd64, Intel Xeon 2.10 GHz, `-cpu=1`, median of three runs of 60 rounds (re-measured on 26 December 2026 after the rules became strict) on a machine shared with other work, so times vary by about a quarter. `ns/op` is elapsed time of one 15 second round.
+
+```
+go test ./internal/blackbox/ -run '^$' -bench BenchmarkIISLogRoutes -benchmem -benchtime=60x -count=3 -cpu=1
+```
+
+| Sites | Split | Elapsed per round | Allocated | Allocs |
+|---|---|---:|---:|---:|
+| 1 | off | 4.53 ms | 1,820 B | 17 |
+| 1 | on | 7.45 ms | 23,042 B | 85 |
+| 8 | off | 4.67 ms | 14,356 B | 123 |
+| 8 | on | 7.62 ms | 184,140 B | 667 |
+
+The split adds about 3 ms a round, 0.02% of one core, or about 200 ns a request (2 to 2.5 ms and 160 ns before the strict rules; the runs vary by about a quarter). One row alone, `BenchmarkRouteObserve` in `internal/iislog`: about 150 ns and no allocation without named routes, about 320 ns with a full list of 64 that the path does not match, so a full list about doubles the cost of the split. The sample sizes below were measured before the strict rules and were not measured again; the same log now gives fewer different routes, not more. With the split off the new code cost nothing measurable: `BenchmarkIISLogGroup` at 100 and 500 requests a second on 8 sites ran in the same range before and after (149 allocations both; medians 3.8 and 17.9 ms before, 3.9 and 19.8 ms after, inside the spread of the runs), with 128 B more a round.
+
+| Resource | Measured | Held by |
+|---|---|---|
+| Sample size, this log | 2.4 kB for 1 site (11 routes), 18.7 kB for 8 sites (88 routes) | not bounded by itself |
+| Sample size, worst case tried | 86 kB for 32 sites, 82 kB for 8 sites (240 routes) | `TestIISRoutesWorstCaseSampleBytes`, 110 KiB |
+| Memory kept, 32 sites with full tables | 4.9 MB | `routeMaxNodes` |
+| Allocations added a round, 8 sites | 544 | `TestIISRoutesAllocationBudget`, 1,500 |
+
+Disk is the real cost, and the reason it is off by default: at one sample every 15 s, 2.4 kB is about 14 MB a day of plain text and 18.7 kB about 107 MB a day. The recording limits (`maxGB`, `keepDays`) still hold, so a busy server with many sites keeps fewer days.
+
+### Not measured or not proven
+
+Nothing was run against real IIS or a real log; the paths above are invented. CPU on Windows was not measured. How many of the owner's own routes the word list shows is unknown until it is switched on; expect few without named routes. The name list is written from memory, not a census: a rare name that is also a listed word is not excluded by the test. A place can show listed words for a while and close later, so earlier samples keep those words (listed words only). A site that answers 200 to every address lets a scanner close places, which hides words but shows nothing. There is no chart (it needs an approved prototype).
