@@ -162,7 +162,7 @@ func (b *builder) sample(t time.Time, run string, seq uint64, first bool) blackb
 	ops := &blackbox.MongoOpsGroup{State: blackbox.MongoOK, Ops: 2, LongestMs: 300}
 	if slow {
 		ops.Ops, ops.LongestMs, ops.SlowCount, ops.SlowMaxMs = 9, MongoLongSecs*1000, MongoSlowCount, MongoLongSecs*1000
-		ops.List = []bbmongo.Op{{OpID: 880000 + int64(seq), Op: "query", NS: "shop.orders", Secs: MongoLongSecs, Plan: "COLLSCAN", Yields: 900}}
+		ops.List = []bbmongo.Op{{OpID: 880000 + int64(seq%1000000), Op: "query", NS: "shop.orders", Secs: MongoLongSecs, Plan: "COLLSCAN", Yields: 900}}
 	}
 	s.MongoOps = ops
 	w3 := blackbox.ServiceRow{Name: "W3SVC", State: 4}

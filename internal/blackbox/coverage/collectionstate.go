@@ -66,7 +66,7 @@ func CollectionState(in CollectionInput) CollectionStateOut {
 	if in.Newest != nil && !in.Now.IsZero() {
 		age = max(int64(in.Now.Sub(*in.Newest)/time.Second), 0)
 	}
-	out := func(ans state.Answer, err error, say string) CollectionStateOut {
+	out := func(ans state.Answer, say string, err error) CollectionStateOut {
 		if err != nil { // the evidence did not hold: never observed
 			ans, _ = state.StaleOrFailed(-1, "error")
 			say = ""
@@ -86,7 +86,7 @@ func CollectionState(in CollectionInput) CollectionStateOut {
 	if in.Recorded {
 		if live && (in.Status == Stopped || in.Status == Behind) {
 			ans, err := state.StaleOrFailed(age, "stale")
-			return out(ans, err, "")
+			return out(ans, "", err)
 		}
 		if in.Newest == nil { // counted, with no time of its own (event id counts): there is no newest to give state.Observed
 			return CollectionStateOut{State: state.StateObserved, Say: state.SayFor(state.StateObserved), Rows: in.Rows}
@@ -96,27 +96,27 @@ func CollectionState(in CollectionInput) CollectionStateOut {
 			n = max(*in.Rows, 1)
 		}
 		ans, err := state.Observed(*in.Newest, n)
-		return out(ans, err, "")
+		return out(ans, "", err)
 	}
 	if setting, say := switchedOff(in.Type, in.Config); setting != "" {
 		ans, err := state.Disabled(setting)
-		return out(ans, err, say)
+		return out(ans, say, err)
 	}
 	if in.NotHere {
 		ans, err := state.ServiceUnavailable("not_installed")
-		return out(ans, err, "The recorder says this does not apply on this server, so there is nothing to record.")
+		return out(ans, "The recorder says this does not apply on this server, so there is nothing to record.", err)
 	}
 	if in.Truncated || in.Status == CannotTell {
 		ans, err := state.StaleOrFailed(-1, "partial")
-		return out(ans, err, "")
+		return out(ans, "", err)
 	}
 	if live && in.LastSample != nil && !in.Now.IsZero() && in.Now.Sub(*in.LastSample) > liveWindowSlack {
 		ans, err := state.StaleOrFailed(int64(in.Now.Sub(*in.LastSample)/time.Second), "stale")
-		return out(ans, err, "The recorder has stopped writing, so nothing new is recorded. Run unravis-blackbox status on that server.")
+		return out(ans, "The recorder has stopped writing, so nothing new is recorded. Run unravis-blackbox status on that server.", err)
 	}
 	if in.Rows != nil && *in.Rows > 0 && in.LastSample != nil {
 		ans, err := state.NoIncident(*in.Rows, *in.LastSample)
-		return out(ans, err, "")
+		return out(ans, "", err)
 	}
 	ans, err := state.NoData("")
 	say := ""
@@ -126,16 +126,16 @@ func CollectionState(in CollectionInput) CollectionStateOut {
 	case in.Type == TypeEvents:
 		say = "No Windows event is recorded in this window. That can mean nothing happened; it is not proof."
 	}
-	return out(ans, err, say)
+	return out(ans, say, err)
 }
 
 // collectionFailure is the state of a server that could not be read. The word goes through state.FromDoctorCheck, so coverage and the
 // doctor give one answer for one cause.
-func collectionFailure(typ, word string) (state.Answer, error, string) {
+func collectionFailure(typ, word string) (state.Answer, string, error) {
 	name := map[string]string{TypeRedis: "Redis", TypeMongo: "MongoDB"}[typ]
 	if word == FailureServiceStopped {
 		ans, err := state.ServiceUnavailable("stopped")
-		return ans, err, "The Windows service that serves the web sites (W3SVC) is stopped, so there is nothing to record."
+		return ans, "The Windows service that serves the web sites (W3SVC) is stopped, so there is nothing to record.", err
 	}
 	st, reason, ok := state.FromDoctorCheck(typ, "", word)
 	look := " Run unravis-blackbox " + typ + "-status on that server."
@@ -148,21 +148,21 @@ func collectionFailure(typ, word string) (state.Answer, error, string) {
 			say = name + " is there, but the user the recorder signs in with may not read its figures."
 		}
 		ans, err := state.InsufficientPermissions(missing)
-		return ans, err, say + look
+		return ans, say + look, err
 	case ok && st == state.StateServiceUnavailable && reason == "not_installed":
 		ans, err := state.ServiceUnavailable(reason)
-		return ans, err, "There is no " + name + " on this server, so there is nothing to record."
+		return ans, "There is no " + name + " on this server, so there is nothing to record.", err
 	case ok && st == state.StateServiceUnavailable:
 		ans, err := state.ServiceUnavailable(reason)
-		return ans, err, name + " is not answering the recorder." + look
+		return ans, name + " is not answering the recorder." + look, err
 	}
 	ans, err := state.ServiceUnavailable("unknown")
-	return ans, err, "The recorder tried and could not read " + name + ": it is not answering, or its sign-in or permission is refused." + look
+	return ans, "The recorder tried and could not read " + name + ": it is not answering, or its sign-in or permission is refused." + look, err
 }
 
 // FailureSay is the sentence for why the server behind a type could not be read, with the next step.
 func FailureSay(typ, word string) string {
-	_, _, say := collectionFailure(typ, word)
+	_, say, _ := collectionFailure(typ, word)
 	return say
 }
 
