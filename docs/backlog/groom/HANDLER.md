@@ -24,7 +24,7 @@ Read `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, the top of `docs/BACKLOG.md` and `.g
 1. `git fetch origin && git checkout origin/develop`, then `node docs/backlog/groom/pick.mjs --executor <EXECUTOR>`. It prints your reserved items with today's state. No items, or it stops because GitHub cannot be read: do not start; report that. Never pick an unreserved item yourself.
 2. Take urgent bugs and security first, then the order printed. `--id <ID>` shows one item. The full line in `docs/BACKLOG.md` is the requirement; `docs/backlog/groom/verified.json` has code notes for some.
 3. Look across the whole repository before you build: open and merged pull requests, pushed branches, and the code itself. Build only what is left. If nothing is left, write the proof on the item's line and go on.
-4. Make the branch, then start the item: `git switch -c <PREFIX>/<id-lower>`, then `node tools/factory/factory.mjs start <id-lower> --title "<ID> short title" --branch <PREFIX>/<id-lower> --bl <ID> --executor <EXECUTOR> --stage implement`. This refuses an item that another pull request builds or built. Read that work first; continue only if something is left, and say what with `--reason`, naming the pull request.
+4. Make the branch, then start the item: `git fetch origin`, then `git switch --no-track -c <PREFIX>/<id-lower> origin/develop` (or `origin/<PREFIX>/integration`, when the page that sent you here names that branch), then `node tools/factory/factory.mjs start <id-lower> --title "<ID> short title" --branch <PREFIX>/<id-lower> --bl <ID> --executor <EXECUTOR> --stage implement`. This refuses an item that another pull request builds or built. Read that work first; continue only if something is left, and say what with `--reason`, naming the pull request.
 5. Make your claim visible to people on other computers: commit `.forge/<id-lower>/`, push the branch and open a **draft** pull request into `develop` at once, with the id in its title. One item per branch and pull request, unless items change the same files. If the page that sent you here names an integration branch, that is your one pull request: commit your items there.
 
 ## 2. Build
@@ -33,7 +33,7 @@ Read `CLAUDE.md`, `docs/ci/THREAD-GATE.md`, the top of `docs/BACKLOG.md` and `.g
 3. Test first: a test that fails without the change. A security or Windows fix needs a test that reproduces the failure on Windows.
 4. Merge `origin/develop` (never rebase or force-push), then `bash tools/ci/prepush.sh` must say ready to push. It may add `.forge` commits: keep them.
 5. Independent review by a fresh agent or a second model that did not write it, using section 4 of `docs/ci/THREAD-GATE.md`, told to break it. A separate security review for credentials, rights, deletion, network input, update or release. Fix, rerun the gate, review the fix. No second reviewer: label it "self-reviewed, not independent".
-6. `factory next <id-lower>` shows the gates. Record one only with a real evidence file. Leave gates that need a dispatcher attestation (including `packets-verified`) unrecorded and say so. Never edit `state.json` by hand.
+6. `node tools/factory/factory.mjs next <id-lower>` shows the gates. Record one only with a real evidence file. Leave gates that need a dispatcher attestation (including `packets-verified`) unrecorded and say so. Never edit `state.json` by hand.
 
 ## 3. Complete on every surface
 For an item that changes behaviour, state each as done or "not applicable: reason" in the pull request:

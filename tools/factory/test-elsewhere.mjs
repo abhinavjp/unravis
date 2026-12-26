@@ -28,7 +28,7 @@ test('another open or merged pull request holds the item; the own branch does no
   assert.ok(!answered(holders, '4 left the chart open'), 'an open pull request must be named');
   assert.ok(!answered(holders, 'after 15'));
   assert.ok(answered(holders, 'agreed with 5: the chart is mine'));
-  assert.ok(!answered(holders, 'blocked by BL-5'), 'a backlog id is not a pull request number');
+  assert.ok(!answered(holders, 'blocked by BL-5') && !answered(holders, 'for rc.5'), 'a backlog id or a release is not a pull request number');
   assert.ok(answered(holders.slice(1), '4 left the chart open') && !answered(holders.slice(1), undefined) && answered([], undefined));
 });
 
@@ -74,6 +74,15 @@ test('claim, start and link refuse a new claim while GitHub cannot be read, unle
   assert.equal(factory('claim', 'add', '--bl', 'BL-1').status, 0, 'a claim this branch holds is renewed without a question');
   assert.equal(factory('start', 'y', '--title', 'Y', '--branch', 'feat/a').status, 0, 'no backlog id, nothing to look up');
   assert.match(factory('link', 'y', '--bl', 'BL-2').out, /GitHub could not be read/);
+});
+
+test('gh is told the repository, whatever the address of the remote looks like', () => {
+  for (const url of ['https://github.com/o/r.git\n', 'http://local_proxy@127.0.0.1:1234/git/o/r', 'git@github.com:o/r', 'work-github:o/r.git']) {
+    const asked = [];
+    assert.ok(readElsewhere('.', (cmd, args) => { if (cmd === 'gh') { asked.push(args); return '[]'; } return args[0] === 'remote' ? url : ''; }));
+    assert.equal(asked.length, 2);
+    for (const args of asked) assert.equal(args[args.indexOf('--repo') + 1], 'o/r', url);
+  }
 });
 
 test('only no remote, or a folder as the remote, means nobody else can have the work', () => {

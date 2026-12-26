@@ -17,8 +17,10 @@ function run(command, args, cwd) {
 
 /** Open pull requests, recently merged ones and pushed branches. null: GitHub could not be read, which is never "nobody has it". */
 export function readElsewhere(root, exec = run) {
+  // Named, because gh does not know a remote that is a proxy or an SSH short name.
+  const repo = /([^/:\s]+\/[^/\s]+?)(?:\.git)?\/?$/u.exec(exec('git', ['remote', 'get-url', 'origin'], root)?.trim() ?? '')?.[1];
   const list = (state, limit, fields) => {
-    const rows = JSON.parse(exec('gh', ['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields], root));
+    const rows = JSON.parse(exec('gh', ['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields, ...(repo ? ['--repo', repo] : [])], root));
     if (!Array.isArray(rows)) throw new Error('not a list');
     return rows;
   };
@@ -49,7 +51,7 @@ export function heldElsewhere({ open, merged, branches }, id, branch) {
 
 /** A reason answers for the work found only when it names it: every open pull request, or one merged one when none is open. */
 export function answered(holders, reason) {
-  const named = (h) => new RegExp(`(?<![\\d-])${h.number}(?!\\d)`, 'u').test(reason ?? '');
+  const named = (h) => new RegExp(`(?<![\\d.-])${h.number}(?!\\d)`, 'u').test(reason ?? '');
   const open = holders.filter((h) => h.state === 'open');
   return open.length ? open.every(named) : !holders.length || holders.some(named);
 }
