@@ -85,6 +85,14 @@ test('gh is told the repository, whatever the address of the remote looks like',
   }
 });
 
+test('in a clone of a fork the pull requests and branches of upstream are read', () => {
+  const asked = [];
+  const url = { origin: 'https://github.com/me/r.git', upstream: 'https://github.com/o/r.git' };
+  assert.ok(readElsewhere('.', (cmd, args) => { if (args[0] === 'remote') return url[args[2]]; asked.push(args); return cmd === 'gh' ? '[]' : ''; }));
+  for (const args of asked.slice(0, 2)) assert.equal(args[args.indexOf('--repo') + 1], 'o/r');
+  assert.deepEqual(asked[2], ['ls-remote', '--heads', 'upstream']);
+});
+
 test('only no remote, or a folder as the remote, means nobody else can have the work', () => {
   const at = (url, remotes = 'origin\n') => onGitHub('.', (_cmd, args) => (args.length === 1 ? remotes : url));
   for (const url of ['https://github.com/o/r.git\n', 'http://local_proxy@127.0.0.1:1234/git/o/r', 'git@github.com:o/r', 'work-github:o/r']) assert.ok(at(url), url);

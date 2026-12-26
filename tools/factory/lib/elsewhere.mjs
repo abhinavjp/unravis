@@ -17,8 +17,10 @@ function run(command, args, cwd) {
 
 /** Open pull requests, recently merged ones and pushed branches. null: GitHub could not be read, which is never "nobody has it". */
 export function readElsewhere(root, exec = run) {
-  // Named, because gh does not know a remote that is a proxy or an SSH short name.
-  const repo = /([^/:\s]+\/[^/\s]+?)(?:\.git)?\/?$/u.exec(exec('git', ['remote', 'get-url', 'origin'], root)?.trim() ?? '')?.[1];
+  // Named, because gh does not know a remote that is a proxy or an SSH short name. In a clone of a fork the shared work is upstream.
+  const address = (name) => exec('git', ['remote', 'get-url', name], root)?.trim();
+  const remote = address('upstream') ? 'upstream' : 'origin';
+  const repo = /([^/:\s]+\/[^/\s]+?)(?:\.git)?\/?$/u.exec(address(remote) ?? '')?.[1];
   const list = (state, limit, fields) => {
     const rows = JSON.parse(exec('gh', ['pr', 'list', '--state', state, '--limit', String(limit), '--json', fields, ...(repo ? ['--repo', repo] : [])], root));
     if (!Array.isArray(rows)) throw new Error('not a list');
@@ -28,7 +30,7 @@ export function readElsewhere(root, exec = run) {
     const open = list('open', LIMIT, 'number,title,headRefName,body');
     if (open.length >= LIMIT) return null;
     const merged = list('merged', MERGED, 'number,title,headRefName');
-    const heads = exec('git', ['ls-remote', '--heads', 'origin'], root);
+    const heads = exec('git', ['ls-remote', '--heads', remote], root);
     if (heads === null) return null;
     const branches = heads.split(/\r?\n/u).map((l) => l.split('\t')[1]?.replace('refs/heads/', '')).filter(Boolean);
     return { open, merged, branches };

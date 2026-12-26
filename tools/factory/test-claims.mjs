@@ -332,6 +332,28 @@ test('auto-start claims ids from the branch and subjects, not ones a commit body
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(a, '.forge', result.item, 'state.json'), 'utf8')).links.backlog, ['BL-1', 'BL-2']);
 });
 
+test("auto-start links a reserved id on its executor's own branch, whatever the executor is called, and on nobody else's", (t) => {
+  const { main, base } = repo(t);
+  const linked = (branch, executor) => {
+    const dir = path.join(base, branch.replace('/', '-'));
+    git(main, 'worktree', 'add', '-b', branch, dir, 'develop');
+    fs.mkdirSync(path.join(dir, 'docs', 'factory'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'factory', 'reservations.json'),
+      JSON.stringify({ schema: 1, reservations: [{ package: 'p', executor, items: ['BL-1'], expiresAt: '2999-01-01' }] }));
+    git(dir, 'add', '-A');
+    commit(dir, 'internal/x.go', 'BL-1: build it');
+    const { item } = autoStart({ root: dir, base: 'develop', dryRun: false });
+    const ids = JSON.parse(fs.readFileSync(path.join(dir, '.forge', item, 'state.json'), 'utf8')).links?.backlog ?? [];
+    if (ids.length) releaseClaims(dir, ['BL-1'], 'next case');
+    return ids.includes('BL-1');
+  };
+  assert.equal(linked('external-2/bl-1', 'external-2'), true);
+  assert.equal(linked('Codex/bl-1', 'codex'), true);
+  assert.equal(linked('external3/bl-1', 'external-3'), true, 'the prefix an older page names');
+  assert.equal(linked('codex-two/bl-1', 'codex'), false);
+  assert.equal(linked('feat/bl-1', 'codex'), false);
+});
+
 test('claims for two branches from one folder belong to those branches, not to the folder', (t) => {
   const { a, b } = repo(t);
   claim(a, ['BL-1'], { branch: 'cloud/x' });
