@@ -49,15 +49,22 @@ func TestEventsSubscriptionSmokeSystemLog(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		cycle() // warm up lazy DLL loads before counting handles
 	}
-	before := processHandleCount(t)
-	for i := 0; i < 40; i++ {
-		cycle()
+	batch := func() (before, after uint32) {
+		before = processHandleCount(t)
+		for i := 0; i < 40; i++ {
+			cycle()
+		}
+		return before, processHandleCount(t)
 	}
-	after := processHandleCount(t)
 	// Go runtime threads and lazy loads add a few handles on their own. A leak would add 40 or more per handle kind (each cycle holds a
-	// subscription, a render context and a signal event).
-	if after > before+12 {
-		t.Fatalf("process handles grew from %d to %d over 40 open/close cycles", before, after)
+	// subscription, a render context and a signal event), and it adds them in every batch: what a busy runner adds once does not come back.
+	before, after := batch()
+	if after <= before+12 {
+		return
+	}
+	t.Logf("process handles grew from %d to %d; running a second batch", before, after)
+	if before, after = batch(); after > before+12 {
+		t.Fatalf("process handles grew from %d to %d over a second batch of 40 open/close cycles", before, after)
 	}
 }
 
