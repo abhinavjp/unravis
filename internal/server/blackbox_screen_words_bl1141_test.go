@@ -81,7 +81,7 @@ func TestBL1141SourceWordsOfUnnamedAndOlderRows(t *testing.T) {
 // settings without its text, and a link or an unreadable path never as missing (BL-1178).
 func TestBL1178FactsRouteServesTheWatchedPathsForServerDetails(t *testing.T) {
 	b := newBBEnv(t, nil)
-	addedPath := `D:\Private\customer-name\app.log`
+	addedPath := `D:\Private\customer-name\app.log` // winok: a string handed to a pure function, never opened as a file
 	b.world.put(share, bbRec("web-f", func(r *simRec) {
 		factsRec(r)
 		fixed := blackbox.FixedPaths()
@@ -152,7 +152,7 @@ func TestBL1178EveryFixedPathHasATitle(t *testing.T) {
 		}
 		seen[title] = true
 	}
-	if title, logs := blackbox.FixedPathTitle(`D:\other`); title != "" || logs {
+	if title, logs := blackbox.FixedPathTitle(`D:\other`); title != "" || logs { // winok: a string handed to a pure function, never opened as a file
 		t.Errorf("an unknown path has a title: %q", title)
 	}
 }
