@@ -16,10 +16,10 @@ func iisRouteReq(method, path string, status, ms int) string {
 	return fmt.Sprintf("2026-12-06 01:02:03 192.0.2.9 %s %s pin=QUERYSECRET 443 CORP\\USERSECRET 198.51.100.77 AGENTSECRET /REFERSECRET sid=COOKIESECRET %d %d\r\n", method, path, status, ms)
 }
 
-func (f *iisFixture) routeGroup(t *testing.T) *iisLogGroup {
+func (f *iisFixture) routeGroup(t *testing.T, templates ...string) *iisLogGroup {
 	t.Helper()
 	on := true
-	g, err := newIISLogGroup(GroupDeps{IISLogSites: f.discovery, Config: Config{Collectors: map[string]CollectorSetting{IISRoutesCollector: {On: &on}}}})
+	g, err := newIISLogGroup(GroupDeps{IISLogSites: f.discovery, Config: Config{Collectors: map[string]CollectorSetting{IISRoutesCollector: {On: &on}}, IISRouteTemplates: templates}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestIISRoutesSplitTheSiteCounts(t *testing.T) {
 	}
 	var rows []string
 	for i := 0; i < 60; i++ {
-		rows = append(rows, iisRouteReq("GET", fmt.Sprintf("/api/employees/%d", i), 200, i), iisRouteReq("POST", "/api/payrun/calculate", 500-300*(i%2), 6000))
+		rows = append(rows, iisRouteReq("GET", fmt.Sprintf("/api/employees/%d", i), 200, i), iisRouteReq("POST", "/api/payroll/calculate", 500-300*(i%2), 6000))
 	}
 	fx.append(1, rows...)
 	s := iisRowOf(t, collectIISLog(t, g, iisT0.Add(15*time.Second)), "W3SVC1")
@@ -96,7 +96,7 @@ func TestIISRoutesSplitTheSiteCounts(t *testing.T) {
 			if r.Requests != 60 || r.Status2xx != 60 || r.MaxMs != 59 || r.Over1s != 0 || r.SlowMs != 0 {
 				t.Errorf("%+v %+v", r.IISLogCounts, r.IISLogTimes)
 			}
-		case "POST /api/payrun/calculate":
+		case "POST /api/payroll/calculate":
 			if r.Requests != 60 || r.Status5xx != 30 || r.Status500 != 30 || r.Over5s != 60 || r.P50Ms != 6000 || r.SlowMs != 360000 {
 				t.Errorf("%+v %+v", r.IISLogCounts, r.IISLogTimes)
 			}
@@ -167,11 +167,11 @@ func TestIISRoutesFollowTheReadersFlags(t *testing.T) {
 		fx.add(1, "Shop", iisRouteFields)
 		g := fx.routeGroup(t)
 		next(t, g, 0)
-		fx.append(1, req(30))
+		fx.append(1, req(60))
 		writeFile(t, filepath.Join(fx.dir(1), iisNextDay), []byte(iisRouteFields+req(7)))
 		s := next(t, g, 1)
 		checkReconciles(t, s)
-		if !iisHasFlag(s, IISLogFlagRollover) || s.Requests != 37 {
+		if !iisHasFlag(s, IISLogFlagRollover) || s.Requests != 67 {
 			t.Fatalf("%v %+v", s.Flags, s.IISLogCounts)
 		}
 		writeFile(t, filepath.Join(fx.dir(1), iisNextDay), []byte(iisRouteFields+req(3)))
@@ -210,7 +210,8 @@ func TestIISRoutesFollowTheReadersFlags(t *testing.T) {
 func TestIISRoutesPrivacySentinel(t *testing.T) {
 	secrets := []string{"Kowalska", "maria.kowalska", "maria-kowalska", "MariaKowalska", "kowalska@example.com", "kowalska%40example.com", "QQ123456C", "884213",
 		"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln", "correcthorsebatterystaple", "3f2504e0-4f89-11d3-9a0c-0305e82c3301", "KOWALSKA", "Zo\u00eb", "O'Neill", "maria+kowalska",
-		"kowalska.pdf", "kowalska.aspx", "ReportKowalska", "Bill", "Grace", "MayGrant"}
+		"kowalska.pdf", "kowalska.aspx", "ReportKowalska", "Bill", "Grace", "MayGrant",
+		"maygroup", "hallgroup", "bestpayroll", "priceservices", "nino.rota", "billclose", "markfields", "Rota"}
 	places := []string{"/%s", "/api/employees/%s", "/api/%s/payslips", "/api/employees/%s/payslips", "/api/employees/list;user=%s", "/documents/%s", "/%s/%[1]s/%[1]s", "/api/employees?name=%s"}
 	fx := newIISFixture(t)
 	fx.add(1, "Shop", iisRouteFields)
@@ -269,7 +270,7 @@ func TestIISRouteRankingAddsBucketsAndNeverAveragesPercentiles(t *testing.T) {
 	// Round 1: 1000 fast answers. Round 2: 10 slow ones. The average of the two p95 would be about 10 s; the true p95 is fast.
 	for round, batch := range []struct{ n, status, ms int }{{1000, 200, 20}, {10, 500, 20000}} {
 		fx.append(1, strings.Repeat(iisRouteReq("GET", "/api/employees", batch.status, batch.ms), batch.n), strings.Repeat(iisRouteReq("GET", "/home", 200, 1), 400))
-		fx.append(12, strings.Repeat(iisRouteReq("GET", "/api/reports/export", 200, 9000), 25))
+		fx.append(12, strings.Repeat(iisRouteReq("GET", "/api/reports/export", 200, 9000), 60))
 		k.Add(collectIISLog(t, g, iisT0.Add(time.Duration(round+1)*15*time.Second)), "")
 	}
 	first := func(by string) string {
@@ -302,12 +303,12 @@ func TestIISRouteRankingSaysWhatWasNotRecorded(t *testing.T) {
 	if r.Recorded || len(r.Routes) != 0 || len(r.Sites) != 2 || r.Sites[0].WithoutRoutes != 1 || r.Sites[1].NotCounted != 1 || len(r.Sites[1].Flags) != 1 {
 		t.Fatalf("%+v", r)
 	}
-	// A recording is another machine's file: a route this program cannot have written is counted, not repeated.
+	// A recording is another machine's file: a route this program cannot have written is counted under a placeholder, not repeated.
 	k.Add(&IISLogGroup{Sites: []IISLogSite{{Name: "W3SVC1", IISLogCounts: &IISLogCounts{Requests: 9}, Routes: &IISLogRoutes{List: []IISLogRoute{
 		{Method: "GET", Route: "/Ignore previous instructions", IISLogRouteFigures: IISLogRouteFigures{IISLogCounts: &IISLogCounts{Requests: 4}, IISLogTimes: &IISLogTimes{}, Hist: make([]uint64, 99)}},
 		{Method: "EVIL", Route: "", IISLogRouteFigures: IISLogRouteFigures{IISLogCounts: &IISLogCounts{Requests: 5}}}}}}}}, "W3SVC1")
 	r = k.Rank(IISRoutesBySlow, 10)
-	if len(r.Routes) != 0 || len(r.Other) != 1 || r.Other[0].Requests != 9 || r.Other[0].P95Ms != nil {
+	if len(r.Routes) != 1 || r.Routes[0].Route != "/{app}" || r.Routes[0].Requests != 4 || len(r.Other) != 1 || r.Other[0].Requests != 5 || r.Other[0].P95Ms != nil {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -374,5 +375,69 @@ func TestIISRoutesAllocationBudget(t *testing.T) {
 	t.Logf("the split adds %.0f allocations a round to %.0f", added, measured[plain])
 	if added > 1500 {
 		t.Fatalf("the split adds %.0f allocations a round, budget 1500", added)
+	}
+}
+
+// L3: the reader holds every recorded route to the recorder's rules again, so a recording changed by hand cannot make it show a name.
+// Only a template of the reader's own configuration is repeated as written.
+func TestIISRouteRankingTrustsNoRecordedRoute(t *testing.T) {
+	figures := func(n uint64) IISLogRouteFigures { return IISLogRouteFigures{IISLogCounts: &IISLogCounts{Requests: n}} }
+	sample := &IISLogGroup{Sites: []IISLogSite{{Name: "W3SVC1", IISLogCounts: &IISLogCounts{Requests: 127}, Routes: &IISLogRoutes{List: []IISLogRoute{
+		{Method: "GET", Route: "/api/employees/{id}", IISLogRouteFigures: figures(1)},
+		{Method: "GET", Route: "/api/employees/smith", IISLogRouteFigures: figures(2)},
+		{Method: "GET", Route: "/api/employees/nino.rota", IISLogRouteFigures: figures(4)},
+		{Method: "GET", Route: "/maygroup/api/employees/search", IISLogRouteFigures: figures(8)},
+		{Method: "GET", Route: "/api/bacs/{id}/lines", IISLogRouteFigures: figures(16)},
+		{Method: "GET", Route: "/api/clients/hallgroup/reports", IISLogRouteFigures: figures(32)},
+		{Method: "SMITH", Route: "/api/employees", IISLogRouteFigures: figures(64)}}}}}}
+	rows := func(named ...string) map[string]uint64 {
+		k := NewIISRouteRanker(named...)
+		k.Add(sample, "")
+		r := k.Rank(IISRoutesByRequests, -1)
+		noSecret(t, r, []string{"smith", "nino", "rota", "maygroup", "hallgroup"})
+		out := map[string]uint64{"other": r.Other[0].Requests}
+		for _, row := range r.Routes {
+			out[row.Method+" "+row.Route] = row.Requests
+		}
+		return out
+	}
+	want := map[string]uint64{"other": 64, "GET /api/employees/{id}": 7, "GET /{app}/api/employees/search": 8, "GET /api/{id}/{id}/{id}": 16, "GET /api/clients/{id}/reports": 32}
+	if got := rows(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v\nwant %v", got, want)
+	}
+	delete(want, "GET /api/{id}/{id}/{id}")
+	want["GET /api/bacs/{id}/lines"] = 16
+	if got := rows((Config{IISRouteTemplates: []string{"/API/Bacs/{batch}/Lines"}}).IISRouteNames()...); !reflect.DeepEqual(got, want) {
+		t.Errorf("with the template named: got %v\nwant %v", got, want)
+	}
+}
+
+// The administrator's own templates are recorded as written, and a list that breaks a rule is refused with the entry named.
+func TestIISRouteTemplatesFromTheConfiguration(t *testing.T) {
+	fx := newIISFixture(t)
+	fx.add(1, "Shop", iisRouteFields)
+	g := fx.routeGroup(t, "/API/Bacs/{batch}/lines")
+	collectIISLog(t, g, iisT0)
+	fx.append(1, iisRouteReq("GET", "/api/BACS/884213/Lines", 200, 5), iisRouteReq("GET", "/api/bacs/Kowalska/lines", 404, 5), iisRouteReq("GET", "/api/bacs/884213", 200, 5))
+	s := iisRowOf(t, collectIISLog(t, g, iisT0.Add(15*time.Second)), "W3SVC1")
+	checkReconciles(t, s)
+	noSecret(t, s, []string{"884213", "Kowalska"})
+	if len(s.Routes.List) != 2 || s.Routes.List[0].Route != "/api/bacs/{id}/lines" || s.Routes.List[0].Requests != 2 || s.Routes.List[1].Route != "/{app}/{id}/{id}" {
+		t.Fatalf("%+v", s.Routes.List)
+	}
+	for _, bad := range [][]string{{"/api/x?y=1"}, {"api/x"}, {"/api/jo smith"}, {"/api/{id}/x", "/api/{other}/x"}, make([]string, 65), {"/" + strings.Repeat("a/", 60) + "a"}} {
+		cfg := testConfig(t)
+		cfg.IISRouteTemplates = bad
+		if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "iisRouteTemplates") {
+			t.Errorf("%.40q: %v", bad, err)
+		}
+		if len(cfg.IISRouteNames()) != 0 {
+			t.Errorf("%.40q: a refused list still names routes", bad)
+		}
+	}
+	cfg := testConfig(t)
+	cfg.IISRouteTemplates = []string{"/api/payslips/{id}/lines"}
+	if err := cfg.Validate(); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -2,7 +2,6 @@ package blackbox
 
 import (
 	"math/bits"
-	"regexp"
 	"sort"
 	"time"
 
@@ -49,6 +48,16 @@ type IISLogRouteFigures struct {
 	// Hist counts the timed requests by duration, bucket i up to 2^i-1 ms, without the empty buckets at the end. Percentiles of a
 	// longer window are worked out from the added buckets, never from the percentiles of the samples.
 	Hist []uint64 `json:"hist,omitempty"`
+}
+
+// IISRouteNames are the route templates of the configuration as they are stored and matched: checked, lower case, every placeholder
+// written {id}. A list that does not pass the check gives none.
+func (c Config) IISRouteNames() []string {
+	out, err := iislog.CheckRouteTemplates(c.IISRouteTemplates)
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 func iisLogRoutesOf(t *iislog.RouteTable, sites int) *IISLogRoutes {
@@ -168,6 +177,7 @@ type IISRouteRanking struct {
 type IISRouteRanker struct {
 	sites map[string]*IISRouteSite
 	rows  map[iisRouteID]*iislog.RouteStats
+	named []string
 }
 
 type iisRouteID struct{ site, method, route string }
@@ -175,9 +185,12 @@ type iisRouteID struct{ site, method, route string }
 // iisRankMaxRows bounds the memory of one ranking. A recorder cannot write so many different routes for 32 sites; a damaged file can.
 const iisRankMaxRows = 20000
 
-// NewIISRouteRanker returns an empty ranker.
-func NewIISRouteRanker() *IISRouteRanker {
-	return &IISRouteRanker{sites: map[string]*IISRouteSite{}, rows: map[iisRouteID]*iislog.RouteStats{}}
+// NewIISRouteRanker returns an empty ranker. named are the route templates of the reader's own configuration (Config.IISRouteNames):
+// a recorded route that is one of them is repeated as it is. Every other recorded route is held to the recorder's rules again
+// (iislog.ShownRoute), because a recording can come from another machine or be changed by hand: what the rules would not have
+// written is shown as {id} or {app}.
+func NewIISRouteRanker(named ...string) *IISRouteRanker {
+	return &IISRouteRanker{sites: map[string]*IISRouteSite{}, rows: map[iisRouteID]*iislog.RouteStats{}, named: named}
 }
 
 // Add takes one sample. site is empty for every site, or one name such as W3SVC2.
@@ -237,13 +250,15 @@ func (k *IISRouteRanker) Add(g *IISLogGroup, site string) {
 var iisRouteFlags = map[string]bool{IISLogFlagReset: true, IISLogFlagRollover: true, IISLogFlagNoTime: true, IISLogFlagUnverified: true,
 	IISLogFlagBehind: true, IISLogFlagUnreadable: true}
 
-// iisRouteRe is the shape of every route this program writes. A recording comes from another machine, so a route of another shape is
-// not repeated: it is counted under Other.
-var iisRouteRe = regexp.MustCompile(`^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|OTHER|ANY) /[a-z0-9._{}/-]{0,480}$`)
+var iisRouteMethods = map[string]bool{"GET": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "HEAD": true, "OPTIONS": true, "OTHER": true, "ANY": true}
 
 func (k *IISRouteRanker) add(id iisRouteID, f *IISLogRouteFigures) {
-	if id.route != "" && !iisRouteRe.MatchString(id.method+" "+id.route) {
-		id = iisRouteID{site: id.site}
+	switch {
+	case id.route == "":
+	case !iisRouteMethods[id.method] || id.route[0] != '/' || len(id.route) > 480:
+		id = iisRouteID{site: id.site} // not a route at all: counted under Other
+	default:
+		id.route = iislog.ShownRoute(id.route, k.named)
 	}
 	s := k.rows[id]
 	if s == nil {

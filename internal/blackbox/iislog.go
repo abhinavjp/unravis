@@ -268,6 +268,8 @@ type iisLogGroup struct {
 	roundBytes uint64
 	// byRoute says the per-route split is on (collector web.iisroutes).
 	byRoute bool
+	// templates are the route templates the administrator named (Config.IISRouteNames).
+	templates []string
 
 	folders  []*iisLogFolder
 	leftOut  *IISLogLeftOut
@@ -292,7 +294,7 @@ func newIISLogGroup(d GroupDeps) (Group, error) {
 		list = iisLogSitesDefault
 	}
 	g := &iisLogGroup{list: list, changed: d.ProcessSetChanged, buf: make([]byte, iisLogMinBuffer), roundBytes: iisLogRoundBytes,
-		byRoute: d.Config.CollectorOn(IISRoutesCollector)}
+		byRoute: d.Config.CollectorOn(IISRoutesCollector), templates: d.Config.IISRouteNames()}
 	disc := list()
 	if disc.Failed || (len(disc.Sites) == 0 && disc.LeftOut == (IISLogLeftOut{})) {
 		why := disc.Why
@@ -340,7 +342,7 @@ func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 		} else {
 			f = &iisLogFolder{dir: s.Dir, rd: iislog.NewWithBuffer(s.Dir, g.buf)}
 			if g.byRoute {
-				f.routes = iislog.NewRouteTable()
+				f.routes = iislog.NewRouteTable(g.templates...)
 				f.rd.CountRoutes(f.routes)
 			}
 		}

@@ -4,6 +4,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/iislog"
 )
 
 // The collector catalogue (B1): every source the recorder reads has one id, a kind, a plain title, a load tag and a
@@ -125,6 +127,9 @@ var allowedEvery = map[int]bool{5: true, 15: true, 30: true, 60: true, 300: true
 func (c Config) validateCollectors() error {
 	if len(c.Collectors) > maxCollectorSettings {
 		return invalidf(`"collectors" holds at most %d entries`, maxCollectorSettings)
+	}
+	if _, err := iislog.CheckRouteTemplates(c.IISRouteTemplates); err != nil {
+		return invalidf(`"iisRouteTemplates": %v`, err)
 	}
 	for id, s := range c.Collectors {
 		info, ok := LookupCollector(id)

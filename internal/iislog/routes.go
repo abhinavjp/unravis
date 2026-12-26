@@ -2,37 +2,45 @@ package iislog
 
 import (
 	"bytes"
-	"hash/maphash"
 	"sort"
 	"strings"
 )
 
 // Per-route counts (BL-800). A route is a method and a path TEMPLATE, never a path: this log belongs to a payroll product, so a
-// path can hold an employee's number, name or email, or a token.
+// path can hold an employee's number, name or email, a client's name, or a token.
 //
-// A path segment is written as text only when all of these hold, else it becomes {id}:
-//   - it is made only of words from a fixed list in this program (routewords.go), or is a version such as v2. A name, a token or a
-//     code is not on the list, so it is never text, however often it is requested. Unknown product words are hidden too.
-//   - it was seen at that place in at least routeMinSeen successful requests since the recorder started.
-//   - the place does not hold many different unknown words (openPlace). Such a place holds names, and a surname can also be a word.
+// What a route may say is decided by rules that hold for every request, not by how often something was seen:
+//   - A segment is text only when all of it is made of words from one list in this program (routewords.go), which holds no plausible
+//     name. Anything else is {id}, however often it is requested. Unknown product words are hidden too.
+//   - The first segment is text only when it is one of routeRoots or a version; else it is {app}.
+//   - A version (v1 to v99) is text only in the first three segments.
+//   - A place directly after a collection noun (employees, clients, ...) is closed: it shows only routeVerbs, else {id}.
+//   - A place that has taken one value that is not made of listed words (a number, an encoded value, an email, an unknown word) is closed
+//     in the same way, for as long as the process lives.
+//   - A listed word is held back until it was asked for routeMinSeen times and its place routeMinPlace times, successfully.
+//   - A request that matches a template the administrator named in blackbox.json is stored under that template, as written
+//     (routenamed.go). That is the administrator's own choice of words.
 //
-// Nothing else of the path is kept. To count different unknown words, a place remembers at most routeMaxOdd hashes under a random
-// key that never leaves the process. The query is not in the path column, and a "?" in it ends the path anyway.
+// ShownRoute applies the same rules to a stored route, so the reader does not have to trust a recording.
 //
-// Requests answered 3xx (but 304) or 4xx teach nothing: a scanner that tries a thousand addresses must not shape the table.
+// Nothing else of the path is kept. The query is not in the path column, and a "?" in it ends the path anyway.
+//
+// Requests answered 3xx (but 304) or 4xx teach nothing and never add a place: they are counted where a place already exists, else in
+// Other. A scanner that tries a thousand addresses must not shape or fill the table.
 //
 // Everything is bounded: routeMaxNodes places per site, routeMaxDepth segments. What finds no room is counted in Other, so the routes
 // and Other always add up to the Stats of the same rounds.
 const (
 	routeMaxNodes  = 256
 	routeMaxDepth  = 8
-	routeMaxOdd    = 32
-	routeMinOdd    = 8
 	routeMinSeen   = 20
+	routeMinPlace  = 60
 	routeMaxText   = 48  // bytes of one segment written as text
 	routeIdleTakes = 240 // one hour at 15 s: a place idle this long may be forgotten when the table is full
+	routeVersionTo = 2   // the deepest segment (from 0) that may be a version
 
 	routeHidden = "{id}"
+	routeApp    = "{app}"
 	routeFile   = "{file}"
 	routeDeeper = "{more}"
 )
@@ -62,13 +70,15 @@ func (s *RouteStats) count(status, ms uint32, timed bool) {
 type routeNode struct {
 	parent *routeNode
 	key    string // the lower-case word; "" for the place of hidden values
-	fixed  bool   // a placeholder of this program ({file}, {more}): always written as it is
+	fixed  bool   // a placeholder of this program ({app}, {file}, {more}): always written as it is
+	named  string // a template the administrator named: written as it is, and not part of the tree
 	kids   map[string]*routeNode
 	hidden *routeNode
 
-	seen     uint64 // successful requests to or below this place
-	oddSeen  uint64 // of them, those whose next segment was an unknown word
-	odd      []uint64
+	seen  uint64 // successful requests to or below this place
+	below uint64 // of them, those that went on to a next segment
+	// closed: the next segment is a member of a collection or has been a value once. It never opens again.
+	closed   bool
 	lastUsed uint64
 	methods  []RouteStats // one per method used; zeroed by Take
 }
@@ -76,17 +86,24 @@ type routeNode struct {
 // RouteTable learns the routes of one site and counts requests per route. It is not safe for concurrent use.
 type RouteTable struct {
 	root  *routeNode
+	named []namedRoute
 	nodes int
 	takes uint64
-	seed  maphash.Seed
 	other RouteStats
 	// noPath: a layout without the cs-uri-stem column was read since the last Take.
 	noPath bool
 }
 
-// NewRouteTable returns an empty table.
-func NewRouteTable() *RouteTable {
-	return &RouteTable{root: &routeNode{}, seed: maphash.MakeSeed()}
+// NewRouteTable returns an empty table. templates are the routes the administrator named, as CheckRouteTemplates returned them; a
+// template that does not pass that check is left out.
+func NewRouteTable(templates ...string) *RouteTable {
+	t := &RouteTable{root: &routeNode{}}
+	for _, text := range templates {
+		if norm, err := CheckRouteTemplate(text); err == nil && len(t.named) < RouteMaxTemplates {
+			t.named = append(t.named, namedRoute{segs: strings.Split(norm[1:], "/"), node: &routeNode{named: norm}})
+		}
+	}
+	return t
 }
 
 var routeMethods = [...]string{"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
@@ -126,10 +143,15 @@ func (t *RouteTable) observe(method, path []byte, known bool, status, ms uint32,
 	n.methods[len(n.methods)-1].count(status, ms, timed)
 }
 
-// place walks the path. It returns nil when the table has no room for it.
+// place walks the path. It returns nil when the table has no place for it.
 func (t *RouteTable) place(path []byte, teach bool) *routeNode {
 	if i := bytes.IndexAny(path, "?#"); i >= 0 {
 		path = path[:i]
+	}
+	if len(t.named) != 0 {
+		if n := t.namedPlace(path); n != nil {
+			return n
+		}
 	}
 	n := t.root
 	if teach {
@@ -149,9 +171,9 @@ func (t *RouteTable) place(path []byte, teach bool) *routeNode {
 			path = nil
 		}
 		if depth == routeMaxDepth {
-			return t.placeholder(n, routeDeeper)
+			return t.placeholder(n, routeDeeper, teach)
 		}
-		if n = t.step(n, seg, len(path) == 0, teach); n == nil {
+		if n = t.step(n, seg, depth, len(bytes.TrimLeft(path, "/")) == 0, teach); n == nil {
 			return nil
 		}
 		if teach {
@@ -160,8 +182,13 @@ func (t *RouteTable) place(path []byte, teach bool) *routeNode {
 	}
 }
 
-func (t *RouteTable) step(n *routeNode, seg []byte, last, teach bool) *routeNode {
+// step goes from n to the place of the next segment. Only a request that teaches adds a place or closes one.
+func (t *RouteTable) step(n *routeNode, seg []byte, depth int, last, teach bool) *routeNode {
+	if teach {
+		n.below++
+	}
 	var buf [routeMaxText]byte
+	kind := segData
 	if len(seg) <= len(buf) {
 		low := buf[:len(seg)]
 		for i, c := range seg {
@@ -173,37 +200,31 @@ func (t *RouteTable) step(n *routeNode, seg []byte, last, teach bool) *routeNode
 		if kid := n.kids[string(low)]; kid != nil && !kid.fixed {
 			return kid
 		}
-		switch kind := classify(seg, low); {
+		switch kind = classify(low, depth, n.closed); {
 		case kind == segFile && last:
-			return t.placeholder(n, routeFile)
+			return t.placeholder(n, routeFile, teach)
 		case kind == segWord && teach:
-			return t.child(n, string(low), false)
-		case kind == segUnknown && teach:
-			n.oddSeen++
-			if h := maphash.Bytes(t.seed, low); len(n.odd) < routeMaxOdd && !containsHash(n.odd, h) {
-				n.odd = append(n.odd, h)
+			kid := t.child(n, string(low), false)
+			if kid != nil {
+				kid.closed = hasNoun(low)
 			}
+			return kid
 		}
 	}
-	if n.hidden == nil {
-		if n.hidden = t.newNode(n, "", false); n.hidden == nil {
-			return nil
-		}
+	if depth == 0 {
+		return t.placeholder(n, routeApp, teach)
+	}
+	if teach && kind != segWord && kind != segOther {
+		n.closed = true
+	}
+	if n.hidden == nil && teach {
+		n.hidden = t.newNode(n, "", false)
 	}
 	return n.hidden
 }
 
-func containsHash(list []uint64, h uint64) bool {
-	for _, x := range list {
-		if x == h {
-			return true
-		}
-	}
-	return false
-}
-
-func (t *RouteTable) placeholder(n *routeNode, text string) *routeNode {
-	if kid := n.kids[text]; kid != nil {
+func (t *RouteTable) placeholder(n *routeNode, text string, teach bool) *routeNode {
+	if kid := n.kids[text]; kid != nil || !teach {
 		return kid
 	}
 	return t.child(n, text, true)
@@ -229,24 +250,30 @@ func (t *RouteTable) newNode(parent *routeNode, key string, fixed bool) *routeNo
 	return &routeNode{parent: parent, key: key, fixed: fixed, lastUsed: t.takes}
 }
 
-// openPlace says the values at this place look like data, not like parts of the program: at least routeMinOdd different unknown words,
-// more than the known ones, in at least one request of twenty. The share keeps a scanner on a site that answers 200 to everything from
-// hiding every route.
-func (n *routeNode) openPlace() bool {
-	return len(n.odd) >= routeMinOdd && (len(n.odd) >= routeMaxOdd || len(n.odd) > len(n.kids)) && n.oddSeen*20 >= n.seen
-}
-
+// text is what the place may say. The rules are the ones of the file header, read from the tree as it is now: a word that was shown
+// is hidden again as soon as its place closes.
 func (n *routeNode) text() string {
 	if n.fixed {
 		return n.key
 	}
-	if n.key == "" || n.seen < routeMinSeen || n.parent.openPlace() {
-		return routeHidden
+	p := n.parent
+	switch {
+	case n.key == "" || n.seen < routeMinSeen:
+	case p.parent == nil:
+		return n.key // only a root or a version gets a place of its own here
+	case p.closed && routeVerbs[n.key], !p.closed && p.below >= routeMinPlace:
+		return n.key
 	}
-	return n.key
+	if p.parent == nil {
+		return routeApp
+	}
+	return routeHidden
 }
 
 func (n *routeNode) template() string {
+	if n.named != "" {
+		return n.named
+	}
 	if n.parent == nil {
 		return "/"
 	}
@@ -266,6 +293,9 @@ type routeKey struct{ method, route string }
 // noPath says the log had no path column, so everything is in other.
 func (t *RouteTable) Take(limit int) (routes []RouteStats, other RouteStats, noPath bool) {
 	byKey := map[routeKey]int{}
+	for i := range t.named {
+		t.collect(t.named[i].node, byKey, &routes)
+	}
 	t.collect(t.root, byKey, &routes)
 	other, noPath = t.other, t.noPath
 	t.other, t.noPath = RouteStats{}, false
@@ -377,82 +407,94 @@ func (t *RouteTable) forget(n *routeNode) bool {
 		n.hidden = nil
 		t.nodes--
 	}
-	return len(n.kids) != 0 || n.hidden != nil || t.takes-n.lastUsed < routeIdleTakes
+	// A place that a value closed is kept: forgetting it would open it again.
+	return len(n.kids) != 0 || n.hidden != nil || t.takes-n.lastUsed < routeIdleTakes || (n.closed && !hasNoun([]byte(n.key)))
 }
 
 type segKind uint8
 
 const (
-	segData    segKind = iota // a number, a code, an encoded or over-long value
-	segUnknown                // letters only, but not words of the list: may be a name
+	segData  segKind = iota // not made of listed words: a number, a code, a name, an encoded or over-long value
+	segOther                // listed words that may not be shown at this place (not a root, not a verb): no value, but hidden
 	segWord
 	segFile
 )
 
-// classify judges one segment. low is the same bytes in lower case; the original case gives the borders of GetEmployeeList.
-func classify(seg, low []byte) segKind {
-	if len(seg) >= 2 && len(seg) <= 3 && low[0] == 'v' && digits(seg[1:]) {
-		return segWord // an API version
+// classify judges one lower-case segment at a depth. closed says its place shows only routeVerbs.
+func classify(low []byte, depth int, closed bool) segKind {
+	if depth == 0 {
+		closed = false
 	}
+	if len(low) >= 2 && len(low) <= 3 && low[0] == 'v' && digits(low[1:]) {
+		if depth <= routeVersionTo && !closed {
+			return segWord // an API version
+		}
+		return segData
+	}
+	name := low
 	if dot := bytes.LastIndexByte(low, '.'); dot > 0 {
 		switch routeExtensions[string(low[dot+1:])] {
 		case extStatic:
 			return segFile
 		case extHandler:
-			seg = seg[:dot]
+			name = low[:dot]
 		}
 	}
-	for _, c := range seg {
-		if !letter(c) && c != '-' && c != '_' && c != '.' {
-			return segData
+	switch {
+	case closed:
+		if routeVerbs[string(low)] {
+			return segWord
 		}
-	}
-	words, own := 0, false
-	for len(seg) != 0 {
-		if !letter(seg[0]) {
-			seg = seg[1:]
-			continue
-		}
-		n := wordLen(seg)
-		if n > routeMaxWord {
-			return segUnknown
-		}
-		var buf [routeMaxWord]byte
-		for i, c := range seg[:n] {
-			buf[i] = c | 0x20
-		}
-		kind := routeWords[string(buf[:n])]
-		if kind == 0 {
-			return segUnknown
-		}
-		own = own || kind == wordAlone
-		words++
-		seg = seg[n:]
-	}
-	if words == 0 || words > 6 || !own {
-		return segUnknown
+		return segData
+	case !listedWords(name):
+		return segData
+	case depth == 0 && !routeRoots[string(name)]:
+		return segOther
 	}
 	return segWord
 }
 
-// wordLen is the length of the first word of a run of letters: "GetList" gives 3, "APIKeys" gives 3, "list" gives 4.
-func wordLen(s []byte) int {
-	upper := func(i int) bool { return i < len(s) && s[i] >= 'A' && s[i] <= 'Z' }
-	lower := func(i int) bool { return i < len(s) && s[i] >= 'a' && s[i] <= 'z' }
-	n := 1
-	if upper(0) && upper(1) {
-		for upper(n) && !lower(n+1) {
+// listedWords says s is made only of words of the list, joined directly or by "-", "_" or ".". It tries every way to cut s, so
+// "getpayrunsummary" passes and no letter is left over.
+func listedWords(s []byte) bool {
+	any := false
+	for len(s) != 0 {
+		if c := s[0]; c == '-' || c == '_' || c == '.' {
+			s = s[1:]
+			continue
+		}
+		n := 0
+		for n < len(s) && letter(s[n]) {
 			n++
 		}
-		return n
+		if n == 0 || !cutsIntoWords(s[:n]) {
+			return false
+		}
+		any, s = true, s[n:]
 	}
-	for lower(n) {
-		n++
-	}
-	return n
+	return any
 }
 
-func letter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+func cutsIntoWords(run []byte) bool {
+	var ok [routeMaxText + 1]bool
+	if len(run) > routeMaxText {
+		return false
+	}
+	ok[0] = true
+	for i := 0; i < len(run); i++ {
+		if !ok[i] {
+			continue
+		}
+		for j := i + 2; j <= len(run) && j-i <= routeMaxWord; j++ {
+			if !ok[j] && routeWords[string(run[i:j])] {
+				ok[j] = true
+			}
+		}
+	}
+	return ok[len(run)]
+}
+
+func letter(c byte) bool { return c >= 'a' && c <= 'z' }
 
 func digits(s []byte) bool {
 	for _, c := range s {
