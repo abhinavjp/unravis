@@ -172,6 +172,7 @@ var routeCases = []routeCase{
 	{disksTestURL, disksTestURL, "POST"},
 	{"/api/blackbox/this-pc/remove", "/api/blackbox/this-pc/remove", "POST"},
 	{"/api/blackbox/this-pc/snapshot", "/api/blackbox/this-pc/snapshot", "POST"},
+	{"/api/blackbox/this-pc/doctor/bundle", "/api/blackbox/this-pc/doctor/bundle", "POST"},
 	{"/api/blackbox/this-pc/update", "/api/blackbox/this-pc/update", "POST"},
 	{"/api/blackbox/this-pc/sql/setup", "/api/blackbox/this-pc/sql/setup", "POST"},
 	{"/api/blackbox/this-pc/sql/this-pc", "/api/blackbox/this-pc/sql/this-pc", "POST"},

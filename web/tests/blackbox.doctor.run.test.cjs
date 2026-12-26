@@ -51,7 +51,8 @@ function make(script = {}) {
     async fixes() { return script.fixes ?? [{ action: 'start-recorder', title: 'Start the Blackbox recorder', consent: 'Unravis will ask Windows ...', needsPort: false, manual: ['unravis-blackbox start'] }]; },
     async sqlPort() { log.ports++; const a = take(script.port, { candidates: [], found: false, say: 'Could not read' }); if (a instanceof Error) throw a; return a; },
     async runFix(action, port) { log.fixes.push({ action, port }); const a = take(script.fix, END('done')); return typeof a === 'function' ? a() : a; },
-    async fullCheck() { log.full++; return take(script.full, { kind: 'not-built' }); }
+    async fullCheck() { log.full++; return take(script.full, { kind: 'not-built' }); },
+    async bundle() { log.bundles = (log.bundles ?? 0) + 1; const a = take(script.bundle, { kind: 'saved', path: 'C:\\b\\bundle-2h-0905.zip', zipBytes: 10, files: 6 }); return typeof a === 'function' ? a() : a; }
   };
   const store = R.createDoctorRun({ api, now: () => t.now, setTimer: t.setTimer, clearTimer: t.clearTimer, visible: () => log.visible, typing: () => log.typing });
   return { store, state: store.state, t, log };
@@ -453,4 +454,62 @@ test('after a quiet re-check changed something, the collection list is asked aga
   assert.equal(log.reports.length, 3);
   assert.deepEqual(log.reports[2], {});
   assert.deepEqual(state.report.collections, [back]);
+});
+
+test('BL-AUD-086: a change that ran after the screen closed is said in the panel until the check opens again; one that did not run is not', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const { store, state } = make({ report: [rep(stopped()), rep(stopped()), rep(stopped())], fix: [() => gate.then(() => END('done'))] });
+  await store.open();
+  const run = store.runStep(D.stepsFor(state.report.checks[1])[0]);
+  await flush();
+  store.close();
+  assert.equal(state.ranClosed, false, 'nothing is said while the change still runs');
+  release();
+  await run;
+  assert.equal(state.ranClosed, true, 'the panel says the command ran');
+  await store.open();
+  assert.equal(state.ranClosed, false, 'opening the check again ends the notice');
+  for (const outcome of ['cancelled', 'not-permitted', 'failed']) {
+    const m = make({ report: [rep(stopped()), rep(stopped())], fix: [END(outcome)] });
+    await m.store.open();
+    const p = m.store.runStep(D.stepsFor(m.state.report.checks[1])[0]);
+    m.store.close();
+    await p;
+    assert.equal(m.state.ranClosed, false, outcome + ' did not run');
+  }
+});
+
+test('the support bundle: saved shows where the zip is; a refusal keeps its ending; pressing again asks again; opening again starts clean', async () => {
+  const { store, state, log } = make({ report: [rep(stopped())], bundle: [{ kind: 'end', end: END('cancelled', { say: 'You did not approve it.' }) }, { kind: 'saved', path: 'C:\\b\\bundle-2h-0905.zip', zipBytes: 10, files: 6 }] });
+  await store.open();
+  await store.saveBundle();
+  assert.equal(state.ends.bundle.outcome, 'cancelled');
+  assert.equal(state.bundle, undefined);
+  assert.equal(state.fixing, undefined);
+  await store.saveBundle();
+  assert.equal(log.bundles, 2);
+  assert.equal(state.ends.bundle, undefined);
+  assert.equal(state.bundle.path, 'C:\\b\\bundle-2h-0905.zip');
+  assert.equal(log.fixes.length, 0, 'saving a bundle changes nothing, so no change is made or re-checked');
+  store.close?.();
+  await store.open();
+  assert.equal(state.bundle, undefined);
+});
+
+test('the support bundle: one at a time with the other steps; a zip that arrives after the person stopped waiting still shows', async () => {
+  let release;
+  const { store, state, log } = make({ report: [rep(stopped())], bundle: [() => new Promise((r) => { release = r; })] });
+  await store.open();
+  const p = store.saveBundle();
+  await flush();
+  assert.equal(state.fixing.key, 'bundle');
+  await store.saveBundle();
+  assert.equal(log.bundles, 1, 'a second press while Windows is asking does nothing');
+  store.cancelWait();
+  assert.equal(state.ends.bundle.outcome, 'stopped');
+  release({ kind: 'saved', path: 'C:\\b\\late.zip', zipBytes: 1, files: 1 });
+  await p;
+  assert.equal(state.ends.bundle, undefined);
+  assert.equal(state.bundle.path, 'C:\\b\\late.zip');
 });

@@ -25,6 +25,8 @@ export interface VerifyRow { id: string; state: string }
 export type EndKind = FixOutcome | 'busy' | 'network' | 'session' | 'unexpected' | 'stopped';
 export interface FixEnd { outcome: EndKind; reason: string; say: string; next: string; manual: string[]; verify: VerifyRow[] }
 export interface PortCandidate { instance: string; port: number; source: string; listening: boolean; dynamic: boolean }
+/** What saving the support bundle came to: the zip, or how it ended without one. */
+export type BundleAnswer = { kind: 'saved'; path: string; zipBytes: number; files: number } | { kind: 'end'; end: FixEnd };
 export interface PortAnswer { candidates: PortCandidate[]; found: boolean; say: string }
 
 export const CHECK_STATES: readonly string[] = ['ok', 'warn', 'fail', 'unknown', 'skipped'];
@@ -246,6 +248,30 @@ export function createDoctorApi(deps: DoctorDeps = {}) {
       return parseFixAnswer(json);
     },
     /**
+     * "Still stuck?": the recorder's own notes from the last 2 hours in one zip, after Windows approval (the recordings folder and the
+     * recorder's settings are for administrators only). The page sends nothing: the server always asks for 2 hours. It never throws for a
+     * refusal: every ending is a FixEnd, and a saved zip is its path and size.
+     */
+    async bundle(signal?: AbortSignal): Promise<BundleAnswer> {
+      let response: Response;
+      try {
+        response = await send('POST', '/bundle', {}, signal);
+      } catch (cause) {
+        if (cause instanceof DoctorFailure) return { kind: 'end', end: endOf(cause.kind === 'session' ? 'session' : 'network', cause.reason) };
+        throw cause;
+      }
+      const { json } = await readBody(response);
+      if (response.status === 409) return { kind: 'end', end: endOf('busy', isRecord(json) && typeof json.reason === 'string' ? json.reason : 'busy-here') };
+      if (!response.ok) {
+        const reason = isRecord(json) && typeof json.reason === 'string' ? json.reason : '';
+        const end = endOfRefusal(response.status, reason, isRecord(json) ? String(json.what ?? json.error ?? '') : '');
+        const next = isRecord(json) && typeof json.next === 'string' ? json.next : '';
+        return { kind: 'end', end: { ...end, next: next || end.next } };
+      }
+      if (!isRecord(json) || typeof json.path !== 'string' || !json.path) return { kind: 'end', end: endOf('unexpected') };
+      return { kind: 'saved', path: json.path, zipBytes: typeof json.zipBytes === 'number' ? json.zipBytes : 0, files: typeof json.files === 'number' ? json.files : 0 };
+    },
+    /**
      * The full check with Windows approval (the skipped, administrator-only checks). The route is not in every build: a 404, a 405 or an
      * answer that is not JSON says "not built", and the screen falls back to the copy command. Asking it raises the Windows box, so it is
      * never probed; it is tried when the person presses the button.
@@ -454,7 +480,7 @@ export function parseStep(line: string, key: string): Step | null {
     const placeholder = /<[^>]+>/.test(cmd);
     const optional = /^Optional/i.test(prefix);
     return {
-      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: action === 'set-sql-port' ? DOC.portTitle : words.title, does: words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
+      kind: action === 'set-sql-port' ? 'port' : 'fix', key, title: action === 'set-sql-port' ? DOC.portTitle : words.title, does: action === 'set-sql-port' ? DOC.portDoes : words.does, worked: words.worked, cmd, action, admin: true, where: 'admin', placeholder,
       detail: prefix && !optional && !/^For a named instance/i.test(prefix) ? prefix.replace(/\.$/, '') + '.' : undefined
     };
   }
@@ -491,6 +517,15 @@ const PLAN_SERVICE = ['not-installed', 'stopped'];
 const PLAN_PORT = ['port-not-set', 'nothing-listening'];
 const PLAN_READER = ['login', 'denied', 'rights', 'turned-off'];
 /** Whether a failing check belongs to the one SQL list. Other reasons (cannot connect, encryption, slow) are listed by themselves. */
+/**
+ * Whether saving the support bundle can work on this PC: the recorder's bundle reads its settings and the recordings folder, so it
+ * cannot when the recorder is not installed, its settings cannot be read, or the recordings folder is missing. The person is then not
+ * asked to approve a Windows box for nothing.
+ */
+export function bundleCanRun(checks: readonly DoctorCheck[]): boolean {
+  return !checks.some((c) => c.state === 'fail' && ((c.id === 'host-service' && c.reason === 'not-installed') || c.id === 'settings' || (c.id === 'recording' && c.reason === 'folder-missing')));
+}
+
 export function inSqlPlan(c: DoctorCheck): boolean {
   if (c.state !== 'fail') return false;
   const r = c.reason ?? '';

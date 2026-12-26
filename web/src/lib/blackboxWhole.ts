@@ -204,9 +204,12 @@ export function offersWhole(c: TechCard): c is TechCard & { id: WholeKind } {
   return c.id === 'sql' && c.tone !== 'good' && c.tone !== 'idle' && [S.sqlGrant, S.sqlTurnedOff, S.sqlRetrying].includes(c.word);
 }
 
-/** The note a person can send to the admin of another server: names the server and what is wrong, never a password or localhost. */
+/**
+ * The note a person can send to the admin of another server: names the server and what is wrong, never a password or localhost, then how to
+ * find the cause there (the recorder's read-only check), as the owner chose on 25 Dec 2026 in place of the design's separate screen (BL-AUD-086).
+ */
 export function adminNote(server: string, cards: readonly { title: string; note: string }[]): string {
-  return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteThanks].join('\n');
+  return [T.noteGreeting, '', T.noteIntro(server), ...cards.map((c) => T.noteLine(c.title, c.note)), '', T.noteCheckLead(server), '', T.noteCheckCommand, '', T.noteCheckSend, '', T.noteThanks].join('\n');
 }
 
 /**

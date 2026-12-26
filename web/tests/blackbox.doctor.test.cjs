@@ -194,6 +194,36 @@ test('the full check refused by Windows or the account is an end, mapped by reas
   assert.equal(await kind(500, ''), 'failed');
 });
 
+test('the support bundle: one POST with no settings; a zip is its path, a refusal or an odd answer is an end', async () => {
+  const f = fakeFetch({ body: { path: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip', zipBytes: 1204567, files: 6 } });
+  const saved = await clientOf(f).bundle();
+  assert.equal(f.calls[0].url, '/api/blackbox/this-pc/doctor/bundle');
+  assert.equal(f.calls[0].method, 'POST');
+  assert.deepEqual(f.calls[0].body, {}, 'the page chooses nothing: the server always saves the last 2 hours');
+  assert.deepEqual(saved, { kind: 'saved', path: 'C:\\ProgramData\\UnravisBlackbox\\snapshots\\bundle-2h-0905.zip', zipBytes: 1204567, files: 6 });
+  const kind = async (status, body) => (await clientOf(fakeFetch({ status, body })).bundle()).end.outcome;
+  assert.equal(await kind(422, { reason: 'declined', what: 'You did not approve it.' }), 'cancelled');
+  assert.equal(await kind(422, { reason: 'no-admin' }), 'not-permitted');
+  assert.equal(await kind(422, { reason: 'helper-changed' }), 'refused');
+  assert.equal(await kind(504, {}), 'timed-out');
+  assert.equal(await kind(409, { reason: 'busy-here' }), 'busy');
+  assert.equal(await kind(500, {}), 'failed');
+  assert.equal(await kind(200, {}), 'unexpected', 'a 200 without a path is never a saved zip');
+  assert.equal(await kind(200, { path: '' }), 'unexpected');
+  const said = await clientOf(fakeFetch({ status: 422, body: { reason: 'declined', what: 'Windows said no.', next: 'Press it again.' } })).bundle();
+  assert.equal(said.end.say, 'Windows said no.');
+  assert.equal(said.end.next, 'Press it again.');
+});
+
+test('the support bundle is offered only where it can work: not without the recorder, its settings or its recordings folder', () => {
+  const c = (id, state, reason) => ({ id, state, reason, say: 'x' });
+  assert.equal(D.bundleCanRun([c('host-service', 'fail', 'stopped'), c('recording', 'fail', 'no-samples')]), true, 'a stopped recorder still has its recordings and settings');
+  assert.equal(D.bundleCanRun([c('host-service', 'fail', 'not-installed')]), false);
+  for (const reason of ['unreadable', 'invalid', 'newer-format', 'missing']) assert.equal(D.bundleCanRun([c('settings', 'fail', reason)]), false, reason);
+  assert.equal(D.bundleCanRun([c('recording', 'fail', 'folder-missing')]), false);
+  assert.equal(D.bundleCanRun([c('settings', 'warn', 'x'), c('recording', 'warn', 'late')]), true, 'a warning does not stop the bundle');
+});
+
 /* ---------------------------------------------------------------- what the checks mean */
 
 test('a stopped recorder: one root (the service), the recording follows from it, the headline is plain', () => {

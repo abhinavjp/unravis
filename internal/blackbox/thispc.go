@@ -36,6 +36,10 @@ const (
 	OpApply    Op = "apply"
 	OpRemove   Op = "remove"
 	OpSnapshot Op = "snapshot"
+	// OpBundle saves the last 2 hours of the recorder's own notes into one zip under <folder>\snapshots (BL-AUD-086, the doctor-journey
+	// design's "Save a bundle for support"). It reads the settings and writes into the recordings folder, which install locks to
+	// administrators, so it runs with Windows approval.
+	OpBundle Op = "bundle"
 	// OpUpdate replaces the installed recorder program with the one Unravis ships.
 	OpUpdate Op = "update"
 	// OpSQLSetup installs the SQL service when needed, saves the SQL login (or goes back to Windows sign-in) and can start the service.
@@ -69,8 +73,11 @@ func (o Op) NeedsAdmin() bool { return o != OpSnapshot }
 //
 // Update fails closed as well: it copies the program that is about to run into
 // Program Files, so that program must be the pinned build.
+//
+// The support bundle (BL-AUD-086) changes no setting but still runs elevated, so it is
+// guarded too: it always runs the program shipped beside Unravis, never an older one.
 func (o Op) NeedsGuard() bool {
-	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials
+	return o == OpInstall || o == OpApply || o == OpStart || o == OpUpdate || o == OpSQLSetup || o == OpEnableSQL || o == OpRepairService || o == OpRepairSQLService || o == OpSetRedisPassword || o == OpSetMongoCredentials || o == OpBundle
 }
 
 // Failure reasons beyond the install and snapshot ones.
@@ -198,6 +205,12 @@ type HelperAnswer struct {
 	Bytes               int64  `json:"bytes"`
 	Recordings          int    `json:"recordings"`
 	Logs                int    `json:"logs"`
+	// bundle: the zip, the list of files beside it, the zip's size and its SHA-256.
+	Path     string `json:"path"`
+	Manifest string `json:"manifest"`
+	ZipBytes int64  `json:"zipBytes"`
+	Files    int    `json:"files"`
+	SHA256   string `json:"sha256"`
 	// RemotePinSaved reports a sealed pin written by set-mongo-credentials.
 	RemotePinSaved      bool `json:"remotePinSaved"`
 	RemoteAuditRecorded bool `json:"remoteAuditRecorded"`
@@ -254,6 +267,9 @@ func (p *ThisPC) AuditLocalCertSkip(kind, address, mode string) error {
 func HelperArgs(req HelperRequest, cfgPath string) []string {
 	args := []string{string(req.Op), "--json"}
 	switch req.Op {
+	case OpBundle:
+		// The window is fixed: the design's bundle is always the last 2 hours. Nothing from the request reaches the command line.
+		args = append(args, "--since", BundleSinceForSupport)
 	case OpInstall, OpApply:
 		args = append(args, "--config", cfgPath)
 		if req.Op == OpApply && req.KeepSettings {
@@ -437,6 +453,9 @@ func (t *ThisPC) do(ctx context.Context, req HelperRequest) (HelperAnswer, error
 	}
 	if req.Op == OpRepairService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairService}) {
 		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-service takes no extra settings."}
+	}
+	if req.Op == OpBundle && !reflect.DeepEqual(req, HelperRequest{Op: OpBundle}) {
+		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "bundle takes no extra settings."}
 	}
 	if req.Op == OpRepairSQLService && !reflect.DeepEqual(req, HelperRequest{Op: OpRepairSQLService}) {
 		return HelperAnswer{}, &ThisPCError{Reason: ReasonInvalid, Message: "repair-sql-service takes no extra settings."}
@@ -940,6 +959,32 @@ func (t *ThisPC) Snapshot(ctx context.Context) (SnapshotOutcome, error) {
 	return SnapshotOutcome{Dir: a.Dir, Bytes: a.Bytes, Recordings: a.Recordings, Logs: a.Logs}, nil
 }
 
+// BundleSinceForSupport is the window of the support bundle the doctor saves (the approved design: "the last 2 hours").
+const BundleSinceForSupport = "2h"
+
+// BundleOutcome is a finished support bundle.
+type BundleOutcome struct {
+	Path     string
+	Manifest string
+	ZipBytes int64
+	Files    int
+	SHA256   string
+}
+
+// Bundle saves the last 2 hours of the recorder's own notes into one zip in <folder>\snapshots. It needs administrator rights (the
+// settings and the recordings folder are locked to administrators), so Windows asks first.
+func (t *ThisPC) Bundle(ctx context.Context) (BundleOutcome, error) {
+	a, err := t.do(ctx, HelperRequest{Op: OpBundle})
+	if err != nil {
+		return BundleOutcome{}, err
+	}
+	// The path goes to the screen as plain text. Only a zip in the recordings folder's snapshots folder is taken as saved.
+	if !bundlePathOK(a.Path) {
+		return BundleOutcome{}, &ThisPCError{Reason: string(ReasonOther), Message: GenericFailure}
+	}
+	return BundleOutcome{Path: a.Path, Manifest: a.Manifest, ZipBytes: a.ZipBytes, Files: a.Files, SHA256: a.SHA256}, nil
+}
+
 // LocalFound is what a look at this PC found (the "Found on this PC" list of
 // wireframe 35). It reads the service and its installed settings; it does not
 // open the network and never reads a key.
@@ -1004,4 +1049,16 @@ func (f LocalFound) LocalURL() string {
 		return ""
 	}
 	return "http://" + net.JoinHostPort(ProbeHost(f.Bind), strconv.Itoa(f.Port))
+}
+
+// bundlePathOK says whether the helper's answer names a zip directly inside a folder called snapshots, as the recorder's
+// bundle command writes it (<folder>\snapshots\<name>.zip). Windows and slash forms are both read.
+func bundlePathOK(p string) bool {
+	q := strings.ReplaceAll(p, `\`, "/")
+	abs := strings.HasPrefix(q, "/") || (len(q) > 2 && q[1] == ':' && q[2] == '/')
+	if !abs || strings.Contains(q, "/../") || strings.ContainsAny(p, "\x00\r\n") || !strings.HasSuffix(strings.ToLower(q), ".zip") {
+		return false
+	}
+	parts := strings.Split(q, "/")
+	return len(parts) >= 3 && strings.EqualFold(parts[len(parts)-2], SnapshotsDir) && len(parts[len(parts)-1]) > len(".zip")
 }

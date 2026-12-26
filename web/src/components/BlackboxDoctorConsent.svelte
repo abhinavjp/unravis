@@ -11,7 +11,7 @@
    * Windows box, reading the result, ended (cancelled, not allowed, failed, timed out, refused, busy, could not be asked), and the copy
    * command that stays collapsed unless running it here is not possible.
    */
-  let { id, consent, label, cmd, where = 'admin', worked = '', canRun, notYet = '', end, waiting, startedAt = 0, now, verifying = false, disabled = false, why = '', primary = false, onRun, onCancel, onCheck }: {
+  let { id, consent, label, cmd, where = 'admin', worked = '', canRun, notYet = '', end, waiting, startedAt = 0, now, verifying = false, disabled = false, why = '', primary = false, rechecks = true, stoppedNext = '', onRun, onCancel, onCheck }: {
     id: string; consent: string; label: string; cmd: string; where?: 'admin' | 'ps'; worked?: string;
     /** False when Unravis cannot make this change (not built yet, or the full check is not in this version). */
     canRun: boolean; notYet?: string;
@@ -19,13 +19,17 @@
     disabled?: boolean; why?: string;
     /** The Enter key in the port box presses this button. */
     primary?: boolean;
+    /** False for a step that changes nothing the check can see (the support bundle): no Check now, and no "Unravis checks by itself". */
+    rechecks?: boolean;
+    /** What to say after Stop waiting when nothing is re-checked. */
+    stoppedNext?: string;
     onRun: () => void; onCancel: () => void; onCheck: () => void;
   } = $props();
 
   let open = $state(false);
   let root = $state<HTMLElement>();
   const left = $derived(Math.max(0, FIX_WAIT_SECONDS - Math.floor((now - startedAt) / 1000)));
-  const lines = $derived(end ? endLines(end) : undefined);
+  const lines = $derived(end ? (!rechecks && end.outcome === 'stopped' && stoppedNext ? { ...endLines(end), next: stoppedNext } : endLines(end)) : undefined);
   /** The copy command opens by itself only when running it here cannot work (or did not). */
   const forced = $derived(!canRun || (!!end && ['not-permitted', 'refused', 'timed-out', 'failed', 'stopped'].includes(end.outcome)));
   const text = $derived(cmd || end?.manual[0] || '');
@@ -53,7 +57,7 @@
       <div class={end.outcome === 'partial' ? 'dc-note' : 'dc-err'} role="alert" data-state={end.outcome} data-doctor-focus tabindex="-1">
         <p>{lines?.say}</p>
         <div class="dc-row">
-          {#if end.outcome === 'timed-out' || end.outcome === 'stopped' || end.outcome === 'network' || end.outcome === 'unexpected'}
+          {#if rechecks && (end.outcome === 'timed-out' || end.outcome === 'stopped' || end.outcome === 'network' || end.outcome === 'unexpected')}
             <button type="button" class="btn primary" data-act="doctor-check-now" data-key={'dc-chk-' + id} onclick={onCheck}>{T.checkNowAfter}</button>
           {/if}
           {#if canRun && end.outcome !== 'not-permitted' && end.outcome !== 'session'}
@@ -80,7 +84,7 @@
       <div class="dc-fb-in">
         {#if where === 'admin'}<p class="dc-see"><span class="dc-where"><Icon kind="shield" size={13} />{T.manualWhere.admin}</span> {T.copyAdminHow}</p>{/if}
         <Cmd {id} {text} />
-        {#if worked}<p class="dc-see"><b>{T.whenItWorked}</b> {worked} {T.noPressNeeded}</p>{/if}
+        {#if worked}<p class="dc-see"><b>{T.whenItWorked}</b> {worked}{#if rechecks} {T.noPressNeeded}{/if}</p>{/if}
       </div>
     </details>
   {/if}

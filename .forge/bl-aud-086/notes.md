@@ -77,3 +77,18 @@ recorder card. develop removed both doors in 14db2ef68 (PR #1030, 15 Dec), with 
 prototype (12 Dec) still has them. So no change to the doctor files can be attested clean on develop as it stands. The item
 stays on external2/bl-aud-086; PR 1156 carries develop's doctor files unchanged, so the doctor-journey attestation there holds.
 Needs nachi: restore the two doors, or approve a NOT EXERCISED limit for them (and point the gate's healthy entry elsewhere).
+
+## Back on develop (25 Dec 2026)
+BL-1177 (7e1a18c2e, b0921d098, 23 Dec) restored both doors, and the doctor-journey attestation on develop passed 1825 of 1825
+states on 24 Dec. The blocker above is gone, so the BL-AUD-086 work is put back on top of develop (a revert of 66d69d61b) and the
+doctor-journey screen is attested again.
+Measured 25 Dec on a fresh GOOS=windows cross-build of this branch: `89%  142/160` (the closed-screen notice added one line).
+minPct 88 -> 89. The 18 left: 9 preview controls, 2 example data, 3 stand-ins under LIM-1/DEV-5, 3 support-bundle lines, 1 other-server
+note confirmation. All 18 go to the owner in one decision list.
+
+## 25 Dec 2026: support bundle, admin note, cited lines
+
+- Support bundle built as the prototype draws it. Helper op `bundle` always runs `--since 2h`, refuses any extra setting, needs administrator approval. Route `POST /api/blackbox/this-pc/doctor/bundle` answers path, zip size and file count only.
+- Note for another server's admin now asks for `unravis-blackbox doctor` (owner's answer "Add the check command", cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).
+- Coverage 145/160 (91%) on a GOOS=windows build. The 15 lines left are cited in docs/requirements/screens.json `deviations`; S5 checks each one.
+- "Take a snapshot" fault recorded as BL-1395 (read in code, not seen on Windows).

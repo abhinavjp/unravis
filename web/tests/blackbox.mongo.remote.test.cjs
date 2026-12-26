@@ -176,6 +176,16 @@ test('BL-1040: every new word is the prototype\'s, copied exactly', () => {
   assert.equal(FORM.caPathPlaceholder, 'C:\\certs\\ca.pem');
 });
 
+test('SWP-1213-5: the CA file hint says the file is on a local disk of this PC (owner, round 5)', () => {
+  // Owner decision ws3-decisions R5 rev1, SWP-1213-5.hint (cmsg_01DwkXosespyiK2P96Piv7XHJ5tRLr5enQohmrZZdF2XET), 25 Dec 2026.
+  const hint = 'Use the CA file (ca.pem) from a local disk of this PC, never the server\'s key file.';
+  assert.equal(FORM.caPathHint, hint);
+  const proto = read('web', 'prototype', 'blackbox-status-charts-PROTOTYPE.html');
+  assert.ok(proto.includes("hint: '" + hint.replace(/'/g, "\\'") + "'"), 'the prototype CA file box has the same hint');
+  // The refusal for a key file keeps its own words.
+  assert.equal(MONGO_STAGE_FALLBACK['mongo-ca-key'], 'This file contains a private key. Use the CA file (ca.pem), never the server\'s key file.');
+});
+
 test('BL-1040: the form wiring: radios click through onEdit, the box sits under Encryption, the result is inside the scrolled form', () => {
   const enc = read('web', 'src', 'components', 'BlackboxStatusEncryption.svelte');
   assert.match(enc, /type="radio" name="\{p\}-tls"/);

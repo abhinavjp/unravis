@@ -69,7 +69,7 @@ export const IIS_FLAGS: IisFlag[] = [
   { k: 'flagNoTimeTaken', name: 'No times', shape: 'square', text: 'This log has no time-taken column, so there are counts but no times.' },
   { k: 'flagLayoutUnverified', name: 'Layout unconfirmed', shape: 'square', text: "The log's column layout could not be confirmed, so only counts are shown." },
   { k: 'flagBehind', name: 'Catching up', shape: 'triangle', text: 'The recorder is catching up on a large log; the rest comes in the next readings.' },
-  { k: 'flagUnreadable', name: 'Not readable', shape: 'cross', text: 'The recorder could not read this log (a missing permission, or the file is gone).' }
+  { k: 'flagUnreadable', name: 'Not readable', shape: 'cross', text: 'The recorder could not read this log (a missing permission, the file is gone, or its folder is a link).' }
 ];
 export const IIS_FLAG: Record<string, IisFlag> = Object.fromEntries(IIS_FLAGS.map((f) => [f.k, f]));
 /** Flags drawn as marks on the card's lane and listed under "Noted in this log". */

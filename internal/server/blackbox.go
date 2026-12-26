@@ -62,6 +62,8 @@ type BlackboxPC interface {
 	ApplyKeep(ctx context.Context, cfg blackbox.Config) (blackbox.ApplyOutcome, error)
 	Remove(ctx context.Context, name string, deleteRecordings bool, confirmName string) (blackbox.RemoveOutcome, error)
 	Snapshot(ctx context.Context) (blackbox.SnapshotOutcome, error)
+	// Bundle saves the last 2 hours of the recorder's own notes into one zip, with Windows approval (BL-AUD-086).
+	Bundle(ctx context.Context) (blackbox.BundleOutcome, error)
 	Update(ctx context.Context) (blackbox.UpdateOutcome, error)
 	// SetupSQL turns SQL collection on (one prompt); ClearSQLLogin deletes the saved SQL login.
 	SetupSQL(ctx context.Context, loginFile, loginSHA string, windows, enable bool) (blackbox.SQLSetupOutcome, error)
@@ -279,6 +281,7 @@ func init() {
 		bbRoute("/api/blackbox/this-pc/mongo/test", bbExact("/api/blackbox/this-pc/mongo/test"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoTest(w, r) })),
 		bbRoute("/api/blackbox/this-pc/mongo/credential/clear", bbExact("/api/blackbox/this-pc/mongo/credential/clear"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbMongoClearCredential(w, r) })),
 		bbRoute("/api/blackbox/this-pc/snapshot", bbExact("/api/blackbox/this-pc/snapshot"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbSnapshot(w, r) })),
+		bbRoute("/api/blackbox/this-pc/doctor/bundle", bbExact("/api/blackbox/this-pc/doctor/bundle"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, _ string) { h.bbBundle(w, r) })),
 		bbRoute("/api/blackbox/{id}/check", bbEntryPath("/check"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCheck(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/diagnostics", bbEntryPath("/diagnostics"), bbM(http.MethodGet, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbDiagnostics(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/key", bbEntryPath("/key"), bbM(http.MethodPut, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSetKey(w, r, id) })),
@@ -2075,6 +2078,51 @@ func (h *handler) bbSnapshot(w http.ResponseWriter, r *http.Request) {
 		Recordings int    `json:"recordings"`
 		Logs       int    `json:"logs"`
 	}{out.Dir, out.Bytes, out.Recordings, out.Logs}, 4096)
+}
+
+// bbBundle saves the support bundle of the doctor (BL-AUD-086): the last 2 hours of the recorder's own notes in one zip, after Windows
+// approval. It takes no input; the answer is where the zip is and how big it is, nothing from inside it.
+func (h *handler) bbBundle(w http.ResponseWriter, r *http.Request) {
+	pc, ok := h.bbPC(w)
+	if !ok {
+		return
+	}
+	if !h.bbLockPC(w) {
+		return
+	}
+	defer h.bb.pcMu.Unlock()
+	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
+	defer cancel()
+	out, err := pc.Bundle(ctx)
+	if err != nil {
+		reason := "other"
+		var te *blackbox.ThisPCError
+		if errors.As(err, &te) && bbReasonWord(te.Reason) {
+			reason = te.Reason
+		}
+		h.event(r, "blackbox_doctor_bundle", "outcome", "failed", "reason", reason)
+		bbPCFailure(w, err)
+		return
+	}
+	h.event(r, "blackbox_doctor_bundle", "outcome", "done", "files", strconv.Itoa(out.Files))
+	writeJSON(w, http.StatusOK, struct {
+		Path     string `json:"path"`
+		ZipBytes int64  `json:"zipBytes"`
+		Files    int    `json:"files"`
+	}{out.Path, out.ZipBytes, out.Files}, 4096)
+}
+
+// bbReasonWord is true for a short fixed reason word (lower case letters and dashes), the only kind written to the log.
+func bbReasonWord(s string) bool {
+	if s == "" || len(s) > 40 {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && c != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 /* -------------------------------------------------------- host reading */

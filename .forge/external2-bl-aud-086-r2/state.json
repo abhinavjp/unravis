@@ -1,0 +1,411 @@
+{
+  "schema": 1,
+  "item": "external2-bl-aud-086-r2",
+  "title": "BL-AUD-086: put the doctor screen work back (revert 66d69d61b)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:4d14a3d"
+          ],
+          "rev": "4d14a3d6d4ac196832a50686c4c9fe8be5ebc289",
+          "at": "2026-12-25T07:25:19.225Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:4d14a3d"
+          ],
+          "rev": "4d14a3d6d4ac196832a50686c4c9fe8be5ebc289",
+          "at": "2026-12-25T07:25:24.359Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:5b17a0b"
+          ],
+          "rev": "5b17a0b5945dab70409c27f789507a94f3f0d14e",
+          "at": "2026-12-25T08:21:00.858Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:5b17a0b"
+          ],
+          "rev": "5b17a0b5945dab70409c27f789507a94f3f0d14e",
+          "at": "2026-12-25T08:21:06.832Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:93371b2"
+          ],
+          "rev": "93371b2bd72fe8f7dc3300639b19238a15c35ca0",
+          "at": "2026-12-25T08:43:03.808Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:93371b2"
+          ],
+          "rev": "93371b2bd72fe8f7dc3300639b19238a15c35ca0",
+          "at": "2026-12-25T08:43:12.010Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:eceab93"
+          ],
+          "rev": "eceab9314ff36a359e6f4461bf468a7f988c23a6",
+          "at": "2026-12-25T09:05:14.262Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:eceab93"
+          ],
+          "rev": "eceab9314ff36a359e6f4461bf468a7f988c23a6",
+          "at": "2026-12-25T09:05:22.093Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:91c29fb"
+          ],
+          "rev": "91c29fb0fe87d88bc036773e330fc7062b706c0e",
+          "at": "2026-12-25T09:45:56.271Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:91c29fb"
+          ],
+          "rev": "91c29fb0fe87d88bc036773e330fc7062b706c0e",
+          "at": "2026-12-25T09:46:04.160Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a614d3a"
+          ],
+          "rev": "a614d3a7b8c02bb53b92acb79d9be280bfc3cdba",
+          "at": "2026-12-25T10:22:04.012Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a614d3a"
+          ],
+          "rev": "a614d3a7b8c02bb53b92acb79d9be280bfc3cdba",
+          "at": "2026-12-25T10:22:12.026Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:36eaf91"
+          ],
+          "rev": "36eaf91d80390b34ec6ab2a56cab573e8f208389",
+          "at": "2026-12-26T00:10:35.559Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:36eaf91"
+          ],
+          "rev": "36eaf91d80390b34ec6ab2a56cab573e8f208389",
+          "at": "2026-12-26T00:10:37.273Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:35acb3f"
+          ],
+          "rev": "35acb3fb0e211085fcabfae035545027733b2b07",
+          "at": "2026-12-26T00:51:24.930Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:35acb3f"
+          ],
+          "rev": "35acb3fb0e211085fcabfae035545027733b2b07",
+          "at": "2026-12-26T00:51:26.711Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:b56252e"
+          ],
+          "rev": "b56252ef7420af5fef8fe992b33073890f1bfbe0",
+          "at": "2026-12-26T05:55:01.173Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:b56252e"
+          ],
+          "rev": "b56252ef7420af5fef8fe992b33073890f1bfbe0",
+          "at": "2026-12-26T05:55:03.056Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-26T05:55:03.056Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-25T07:14:31.833Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-086: put the doctor screen work back (revert 66d69d61b)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-25T07:14:31.833Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/bl-aud-086-r2\",\"thread\":null,\"backlog\":[\"BL-1108\",\"BL-1177\"]}"
+    },
+    {
+      "at": "2026-12-25T07:25:19.225Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T07:25:24.359Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T08:21:00.858Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T08:21:06.832Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T08:43:03.808Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T08:43:12.010Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T09:05:14.262Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T09:05:22.093Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T09:45:56.271Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T09:46:04.160Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-25T10:22:04.012Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-25T10:22:12.026Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-26T00:10:35.559Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-26T00:10:37.273Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-26T00:51:24.930Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-26T00:51:26.711Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-26T05:55:01.173Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-26T05:55:03.056Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/bl-aud-086-r2",
+    "thread": null,
+    "backlog": [
+      "BL-1108",
+      "BL-1177"
+    ]
+  }
+}
