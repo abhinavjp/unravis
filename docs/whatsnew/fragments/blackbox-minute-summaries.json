@@ -3,10 +3,12 @@
   "headline": "Long Blackbox windows can read faster",
   "highlights": [
     {
-      "text": "You can get a week of Blackbox figures in well under a second instead of several. The recorder now keeps a small per-minute summary beside each finished hour (the lowest, average and highest of every figure, and a short list of the busiest programs of the hour), and the tools that read figures use it when you ask with resolution auto on a long window. Every reading stays the default. A summary never costs you history: when the folder is full the summaries are removed first and the recordings last. You can switch the summaries off in blackbox.json. A server gets them only after its recorder is updated. The charts do not use them yet, and none of this has run on a real server: the timings and sizes are from a test machine. There a summary took 4 to 10% extra disk with a reading every 5 seconds and 12 to 25% with one every 15 seconds. An hour whose summary would take more than a quarter of its recording gets none, and a server read every 30 seconds or slower keeps none; both are then read from the full recording, as before."
+      "text": "You can get a week of Blackbox figures in well under a second instead of several: ask for the series with resolution auto. The recorder now keeps a small per-minute summary beside each finished hour. It takes up to a quarter more disk, and when the folder is full the summaries go first, so you lose no history. You can switch it off in blackbox.json. A server gets it only after its recorder is updated. The charts do not use it yet, and the timings come from a test machine, not a real server."
     }
   ],
   "changes": [
-    "Per-minute summaries, on unless blackbox.json says \"summaries\": {\"minute\": false}; unravis blackbox series --resolution raw|auto|1-60 (minute = 1); the same resolution choice in the MCP series tool and in Code mode. Raw stays the default; auto reads the summaries on a window over 2 hours. An hour with no summary is named with the reason and worked out from the raw recording (slow-sampling: read every 30 s or slower; over-quarter: the summary would pass a quarter of the recording). summary.busiestProcesses lists the top 8 programs by peak CPU and top 5 by memory of the hours read."
+    "Per-minute summaries in the recorder, on unless blackbox.json says \"summaries\": {\"minute\": false}. None is kept for an hour where it would pass a quarter of the recording, or on a server read every 30 seconds or slower.",
+    "unravis blackbox series --resolution raw|auto|1-60, and the same choice in the MCP series tool and in Code mode. Raw stays the default; auto uses the summaries on a window over 2 hours.",
+    "An hour with no summary is named with the reason and worked out from the full recording. The answer also lists the busiest programs of the hours read."
   ]
 }
