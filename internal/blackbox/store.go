@@ -109,7 +109,8 @@ const (
 // OpenStore opens (and when needed creates) the recordings folder. It repairs
 // what an unclean stop can leave: a torn last line, a file missing from the
 // manifest, a manifest that is not there or not readable. A folder written by a
-// newer recorder is refused.
+// newer recorder is refused. A drive that is full does not stop the open: the
+// store then reports ManifestWritable false until a later write lands.
 func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	if opt.Now == nil {
 		opt.Now = time.Now
@@ -191,7 +192,14 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.m.State = ManifestRunning
 	s.m.Probe = Probe{Enabled: false}
 	if err := s.writeManifestLocked(true); err != nil {
-		return nil, err
+		// A drive with no room left is the one start failure the recorder can cure itself: its housekeeping removes old
+		// recordings, and a pause ends when space comes back. Refusing to start would leave the drive full and the service
+		// down until a person frees space and starts it by hand (BL-1500). The manifest is current in memory and is
+		// written by the next event or sample. Any other failure (no right to write, no such drive) still stops the start.
+		if !isDiskFull(err) {
+			return nil, err
+		}
+		s.needManifestWrite = true
 	}
 	return s, nil
 }
@@ -889,7 +897,7 @@ func (s *Store) writeManifestLocked(sync bool) error {
 		if i > 0 {
 			s.pause(manifestRetryPause)
 		}
-		if werr = writeFileAtomicSync(path, data, 0o644, sync); werr == nil {
+		if werr = manifestWriteFn(path, data, 0o644, sync); werr == nil {
 			s.manifestOK = true
 			s.needManifestWrite = false
 			s.lastWrite = s.now()
@@ -902,6 +910,9 @@ func (s *Store) writeManifestLocked(sync bool) error {
 	}
 	return nil
 }
+
+// manifestWriteFn writes the manifest file. Tests replace it to stand for a drive with no room left.
+var manifestWriteFn = writeFileAtomicSync
 
 func writeFileAtomicSync(path string, data []byte, perm os.FileMode, sync bool) error {
 	dir := filepath.Dir(path)

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "The recorder restarts on a full drive",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A recorder on a drive with no room left now starts anyway. It waits, and records again by itself when space comes back. Before, it could not start until someone freed space and started it by hand."
+    }
+  ]
+}
