@@ -89,6 +89,11 @@ try {
     $state = Invoke-Guard empty -FreeD 60
     Check 'ineffective runs are counted' ($state.cleanup.ineffectiveRuns -eq 2)
 
+    $drives = @{ C = @{ free = 200GB; total = 500GB }; D = @{ free = 58GB; freeAfter = 62GB; total = 500GB } } | ConvertTo-Json -Compress
+    & pwsh -NoProfile -File $guard -StateDir "$root\trimmed\state" -ScratchRoot "$root\trimmed\scratch" -GoCacheDirs "$root\trimmed\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks | Out-Null
+    $state = Get-Content "$root\trimmed\state\storage-state.json" -Raw | ConvertFrom-Json
+    Check 'space others freed under pressure is not ineffective' ($state.cleanup.result -eq 'none' -and $state.cleanup.ineffectiveRuns -eq 0)
+
     $s = "$root\locked\scratch"
     New-Run "$s\g" 100
     New-Run "$s\n" 1
