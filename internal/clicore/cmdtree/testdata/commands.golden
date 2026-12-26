@@ -32,6 +32,7 @@ unravis blackbox facts | --end string, --host string, --id string, --start strin
 unravis blackbox fix-script | --login string, --why string
 unravis blackbox happened | --from string, --host string, --id string, --to string
 unravis blackbox history | --collector stringArray, --cursor string, --from string, --limit int, --server stringArray, --to string
+unravis blackbox iis-routes | --end string, --host string, --id string, --limit int, --site string, --sort string, --start string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
 unravis blackbox record get | --area string

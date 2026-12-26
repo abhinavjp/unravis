@@ -24,12 +24,13 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/validate":               "gap 11: settings-file validation is only in unravis-blackbox 'config validate'; no read-only unravis command",
 	"POST /api/blackbox/{id}/check":             "blackbox.status", // 'unravis blackbox status --id ID': the one check blackbox_get_status makes
 	"GET /api/blackbox/{id}/diagnostics":        "gap 1: recorder diagnostics; no status verb or tool yet",
-	"POST /api/blackbox/{id}/coverage":          "blackbox.coverage", // the dashboard's Coverage screen: the same tool code
-	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage", // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
-	"POST /api/blackbox/{id}/series":            "blackbox.series",   // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
-	"POST /api/blackbox/history":                "blackbox.history",  // 'unravis blackbox history' (blackbox_get_history)
-	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects", // 'unravis blackbox suspects' (blackbox_get_suspects)
-	"POST /api/blackbox/{id}/facts":             "blackbox.facts",    // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
+	"POST /api/blackbox/{id}/coverage":          "blackbox.coverage",  // the dashboard's Coverage screen: the same tool code
+	"POST /api/blackbox/{id}/coverage-window":   "blackbox.coverage",  // 'unravis blackbox coverage --from --to' (blackbox_get_coverage)
+	"POST /api/blackbox/{id}/series":            "blackbox.series",    // 'unravis blackbox series' and 'blackbox events' read this route (blackbox_get_series, blackbox_get_events)
+	"POST /api/blackbox/history":                "blackbox.history",   // 'unravis blackbox history' (blackbox_get_history)
+	"POST /api/blackbox/{id}/iis-routes":        "blackbox.iisroutes", // 'unravis blackbox iis-routes' (blackbox_get_iis_routes)
+	"POST /api/blackbox/{id}/suspects":          "blackbox.suspects",  // 'unravis blackbox suspects' (blackbox_get_suspects)
+	"POST /api/blackbox/{id}/facts":             "blackbox.facts",     // 'unravis blackbox facts' (blackbox_get_facts): latest host facts and their changes
 	"POST /api/blackbox/{id}/host-reading":      "gap 3: what happened at a time; no command or tool yet",
 	"GET /api/blackbox/this-pc":                 "gap 1: find the recorder on this PC and its state; no status verb yet",
 	"POST /api/blackbox/check-saved":            "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password

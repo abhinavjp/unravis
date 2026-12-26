@@ -220,6 +220,59 @@
       }
     },
     {
+      "id": "iis-routes",
+      "title": "IIS request counts and times per route (off until switched on)",
+      "match": {
+        "ids": [
+          "catalogue:web.iisroutes"
+        ]
+      },
+      "doors": [
+        "mcp",
+        "codemode",
+        "cli"
+      ],
+      "notExpected": {
+        "chart": "A chart needs an approved prototype first (BL-800); the ranking is read through MCP, Code mode and the command line.",
+        "opsReader": "The one-shot reader prints the raw iisLog rows only; the ranking is on the dashboard's own command line.",
+        "coverage": "Coverage reports the IIS request log as a whole; the routes answer says itself whether a split was recorded.",
+        "salt": "Salt runs the one-shot reader, which prints the raw iisLog rows only."
+      },
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "gap",
+          "backlog": "BL-800"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
       "id": "sql-host",
       "title": "SQL Server counters seen from the host (sqlHost) and the SQL error log (sqlLog)",
       "match": {

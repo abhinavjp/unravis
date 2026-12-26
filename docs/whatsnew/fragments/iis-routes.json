@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "See which web routes are slow",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now find which part of a web server is slow or failing, not only which site. The recorder can split its IIS request counts by route, and names, numbers and searches in an address are never kept. It is off until you switch it on, there is no chart yet, and it has not been tried on a real server."
+    }
+  ]
+}

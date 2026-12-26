@@ -20,6 +20,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 |---|---|---|---|---|---|
 | SQL Server readings on a real server | sqlkind:*, sqlselector:*, group:sqlHost, group:sqlLog | Factory queue, BL-1382 | Run the released recorder on a PC or server that has SQL Server and read the recording back | Abhinav's choice of SQL Server (asked in the thread) | Container proof: `tools/blackbox/container-verify/sql.sh` and `dblogs.sh` |
 | IIS, ASP.NET and CLR | group:iis, group:iisLog, group:iisSites, group:aspnet, group:clr | Factory queue, BL-1382 | Read a recording from a Windows server that runs IIS | A Windows server with IIS and the current recorder | Status `LIVE-CHECK` documents say what each check needs |
+| API timing per route | catalogue:web.iisroutes, BL-800 | Factory queue, BL-800 | Switch `web.iisroutes` on at a real IIS server, read the routes back, then design a chart (prototype first) | A Windows server with IIS, and an approved prototype for the chart | Switch `web.iisroutes` off; the per-site counts go on |
 | Redis | group:redis, group:redisLog | Factory queue, BL-1382 | Read a recording from a real Redis or Memurai | A real Redis | `dblogs.sh` and `tools/live-verify` |
 | MongoDB | group:mongo, group:mongoOps, group:mongoLog, catalogue:mongo.slow | Factory queue, BL-1382 | Read a recording from a real MongoDB | A real MongoDB | `tools/blackbox/container-verify/mongo.sh` and `dblogs.sh` |
 | .NET Core figures | group:netCore | Factory queue, BL-1382 | Run a temporary recorder elevated, or with a watched .NET program it can read (25 Dec unelevated run recorded none) | A Windows PC with a .NET service | Delete the temporary folder; repeat |
@@ -32,7 +33,6 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 |---|---|---|---|---|---|
 | SQL missing index counts | planned:56 | Closed by decision 23 Dec (no duplicate collection) | Nothing to build | None | Reopen only with a new owner message |
 | SQL trace flags | planned:59 | Thread "Make screen checks fast and resumable" | Land the prepared change after the screen check | The screen check passing | Patch kept at `/mnt/project-files/handoff/2026-12-25-bl1381-trace-flags-only.patch` |
-| API timing per route | planned:72 | Factory queue, BL-800 | Keep as is; per-site timing exists in `iisLog` | Owner go and an IIS server; route names are sensitive | Nothing running |
 | Dynamic port range and TIME_WAIT share | planned:90 | Closed by decision 1 Dec (BL-818) | Nothing to build | None | Reopen only with a new owner message |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Read a real VMware guest's unit, then build | A VMware guest | Nothing running |
 | Windows Defender performance, ETW network bytes | planned:92, planned:93 | Deferred (BL-823, BL-824) | Nothing without an owner go | Owner go | Nothing running |

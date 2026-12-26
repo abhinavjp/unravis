@@ -243,6 +243,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"range": of(bbhistory.RangeOut{}), "servers": array(of(bbhistory.ServerResult{})), "timeline": array(of(bbhistory.Row{})), "page": of(bbhistory.PageOut{}), "untrustedStatementText": of(bbhistory.StatementText{})}
 	case "blackbox_get_happened":
 		return map[string]any{"screen": of(blackboxwords.Text{})}
+	case "blackbox_get_iis_routes":
+		return map[string]any{"routes": array(of(blackbox.IISRouteRow{})), "other": array(of(blackbox.IISRouteRow{})), "sites": array(of(blackbox.IISRouteSite{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_suspects":
 		return map[string]any{"suspects": array(of(BlackboxSuspect{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_events":

@@ -36,6 +36,8 @@ var blackboxTools = map[string]string{
 	"blackbox.facts": "blackbox_get_facts",
 	// blackbox.suspects: the recording lined up by time and key, each suspect named, ruled out or not tellable (BL-1178).
 	"blackbox.suspects": "blackbox_get_suspects",
+	// blackbox.iisroutes: the recorded per-route counts of the IIS request logs, ranked (BL-800).
+	"blackbox.iisroutes": "blackbox_get_iis_routes",
 	// blackbox.happened: the words of the What happened and Latest compared views (BL-1067).
 	"blackbox.happened": "blackbox_get_happened",
 	// blackbox.history: what saved Blackboxes recorded in a UTC range, with the closed status words (BL-1211).

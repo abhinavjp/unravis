@@ -134,6 +134,7 @@ When the recorder reads the IIS logs of a web server, the charts show one card f
 - **Sites that are not read.** IIS logs are read only for sites with logging on and a daily W3C log file. When the recorder says why some sites were left out (log not daily, logging off, one central log for all sites), the card list ends with that sentence, counted by reason, and **How to turn logging on**; when every site was left out, the sentence shows in place of the cards. A recorder that does not write the reason yet shows no sentence. A site whose log folder is a link or junction (or a mount folder) is not read either: nothing behind the link is listed or read, and its card shows **Not readable** (the reason on the card does not name the link yet). Point IIS at the real folder to read it again.
 - **Switched off.** When the IIS lines stop while the recorder carries on, the charts say that reading the IIS logs was switched off. On this PC, **Open What to record** goes to the recorder's own What to record, where the row **IIS request logs (numbers only)** turns the reading on or off. Only numbers are kept: no address, page name or user name.
 - **AI helpers.** The same numbers come from `unravis blackbox series --group iisLog`, the MCP tool `blackbox_get_series` and `unravis.blackbox_get_series` in Code mode. The group's own lines `iisLog.leftOutNotDaily`, `iisLog.leftOutOff` and `iisLog.leftOutCentral` count the sites left out and why.
+- **Which route is slow.** Off until you switch it on with `unravis-blackbox config set web.iisroutes on` on that server. The recorder then also splits the counts by route: a method and a pattern such as `/api/payslips/{id}`. `{id}` stands for every part that is not a common program word, so names, numbers and tokens are never kept, and some ordinary words are hidden too. Rank the routes by slow time, errors or requests with `unravis blackbox iis-routes`, the MCP tool `blackbox_get_iis_routes` or Code mode. There is no chart for it yet.
 
 ## Waiting requests per pool in the charts
 
@@ -293,7 +294,7 @@ Settings are in `blackbox.json`. Before install it sits next to the program in t
 | `probe` | empty | How the SQL service reaches the local SQL Server: `port` or `instance` (not both), and a certificate to trust (`serverCertificate`, or `certificate` with `hostNameInCertificate`) |
 | `sql` | standard set | `profile` (`standard`, `everything`, `deep`), `extras`, `queryText` |
 | `targets` | none | Up to 32 app pools or Windows services (`kind` `appPool` or `service`, and `name`) to record in detail |
-| `collectors` | every source every sample | Switch single sources on or off and set how often each runs |
+| `collectors` | every source every sample | Switch single sources on or off and set how often each runs. Two are off until switched on: `proc.netcore`, and `web.iisroutes`, which splits the IIS request counts by route (read it with `unravis blackbox iis-routes`) |
 | `counters` | none | `extra`: more Windows performance counters to record |
 | `paths` | none | `extra`: more files or folders to report (path, size and time only) |
 | `redis` | standard set, port 6379 | What is read from Redis on this PC |

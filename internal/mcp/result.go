@@ -366,6 +366,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
 		hint:      "ask for a shorter window",
 	},
+	"blackbox_get_iis_routes": {
+		rows:      "routes",
+		untrusted: []string{"hostName", "routes[].siteName", "routes[].route", "other[].siteName", "sites[].siteName"},
+		stable:    []string{"id", "start", "end", "timeZone", "sort", "recorded", "partial", "routes", "totalRoutes", "other", "sites", "state", "read", "note"},
+		hint:      "ask for fewer routes with limit, or one site",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},

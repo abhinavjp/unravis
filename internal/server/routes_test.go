@@ -193,6 +193,7 @@ var routeCases = []routeCase{
 	{"/api/blackbox/{id}/coverage", "/api/blackbox/bb-1/coverage", "POST"},
 	{"/api/blackbox/{id}/coverage-window", "/api/blackbox/bb-1/coverage-window", "POST"},
 	{"/api/blackbox/{id}/facts", "/api/blackbox/bb-1/facts", "POST"},
+	{"/api/blackbox/{id}/iis-routes", "/api/blackbox/bb-1/iis-routes", "POST"},
 	{"/api/blackbox/{id}/suspects", "/api/blackbox/bb-1/suspects", "POST"},
 	{"/api/blackbox/{id}", "/api/blackbox/bb-1", "DELETE"},
 	{"/api/servers", "/api/servers", "GET, POST"},

@@ -145,3 +145,58 @@ The `leftOut` budget is at most 64 added bytes per marshalled sample and zero ad
 A second post-change measurement recorded 22,473 bytes and 140 allocations per round. The packet's 24,200-byte check also failed on one post-change run. The standing budget is 44,000 bytes and 290 allocations per round.
 
 The read cap still applies, and the `throttled` marker behaviour is unchanged.
+
+## Per-route split (BL-800, collector `web.iisroutes`, off by default)
+
+Switch it on with `unravis-blackbox config set web.iisroutes on`; `web.iislog` must be on too. There is no second reader: the row that adds to the site's counts is counted per route in the same call (`RouteTable.observe` in `internal/iislog/routes.go`), and no byte more is read.
+
+### What is stored
+
+Per site row, `routes.list[]`: method, path pattern, the site row's own figures (requests, 2xx to 5xx, exact 500, 502, 503 and 504, over 1, 5 and 30 s, p50, p95, p99 and max), `slowMs` (total time of the requests slower than one second) and `hist`, the duration bucket counts. `routes.other` holds the same figures for every request with no listed route. The list and `other` add up to the site row exactly, buckets included. Percentiles of a longer window come from the added buckets with the same nearest-rank rule, so they are upper bounds and never an average.
+
+### What a pattern can say
+
+- A path part is text only if it is made of words from a fixed list in the program (`internal/iislog/routewords.go`) or is a version such as `v2`, **and** it was seen at that place in at least 20 successful requests, **and** the place does not hold many different unknown words. Anything else is `{id}`. A file with a static extension is `{file}`; parts after the eighth are `{more}`.
+- The fixed list is the main guard, because frequency alone does not separate a word from a name: a page that polls `/employees/smith/status` asks for `smith` thousands of times. Words that are also names (Page, Bill, Grant, May) are allowed only next to another listed word, as in `PageList`. A test holds the list against about 400 names.
+- The price is that a product's own words, which are not on the list, show as `{id}`, so two such routes are counted together. Add a word to the list to show it.
+- Requests answered 3xx (but 304) or 4xx teach nothing, so a scanner cannot shape the table. A route that has only ever answered that way stays `{id}`.
+- What was learnt is in memory only: after a recorder restart each word is `{id}` again until 20 requests.
+- To count different unknown words, a place keeps at most 32 hashes under a random key that never leaves the process.
+
+### Flags
+
+`reset` (attach): no counts, so no routes. `rollover`, `behind`: the split follows the rows that were read. `noTimeTaken`: counts without times. `layoutUnverified`: the path column could be another column, so every request goes to `other`. No `cs-uri-stem` column: the same, with `noPath`. `unreadable`: no counts, no routes.
+
+### Limits
+
+256 places per site; a full table forgets places idle for 240 rounds (one hour). 40 routes per site and sample, sharing 240 between the sites (at least 5 each), picked in turn by slow time, errors and requests; the rest goes to `other`. So a route's figures over a window are at least what is shown.
+
+### Measured
+
+Synthetic log of 1,000 requests a second in all (15,000 rows of about 220 bytes a round, 11 patterns, ids in half of the paths, one request in ten from a scanner). Linux amd64, Intel Xeon 2.10 GHz, `-cpu=1`, median of five runs of 60 rounds on a machine shared with other work, so times vary by about a quarter. `ns/op` is elapsed time of one 15 second round.
+
+```
+go test ./internal/blackbox/ -run '^$' -bench BenchmarkIISLogRoutes -benchmem -benchtime=60x -count=5 -cpu=1
+```
+
+| Sites | Split | Elapsed per round | Allocated | Allocs |
+|---|---|---:|---:|---:|
+| 1 | off | 4.89 ms | 1,820 B | 17 |
+| 1 | on | 7.32 ms | 23,039 B | 86 |
+| 8 | off | 4.87 ms | 14,356 B | 123 |
+| 8 | on | 6.78 ms | 184,249 B | 676 |
+
+The split adds about 2 to 2.5 ms a round, 0.02% of one core, or about 160 ns a request. With the split off the new code cost nothing measurable: `BenchmarkIISLogGroup` at 100 and 500 requests a second on 8 sites ran in the same range before and after (149 allocations both; medians 3.8 and 17.9 ms before, 3.9 and 19.8 ms after, inside the spread of the runs), with 128 B more a round.
+
+| Resource | Measured | Held by |
+|---|---|---|
+| Sample size, this log | 2.4 kB for 1 site (11 routes), 18.7 kB for 8 sites (88 routes) | not bounded by itself |
+| Sample size, worst case tried | 86 kB for 32 sites, 82 kB for 8 sites (240 routes) | `TestIISRoutesWorstCaseSampleBytes`, 110 KiB |
+| Memory kept, 32 sites with full tables | 4.9 MB | `routeMaxNodes` |
+| Allocations added a round, 8 sites | 544 | `TestIISRoutesAllocationBudget`, 1,500 |
+
+Disk is the real cost, and the reason it is off by default: at one sample every 15 s, 2.4 kB is about 14 MB a day of plain text and 18.7 kB about 107 MB a day. The recording limits (`maxGB`, `keepDays`) still hold, so a busy server with many sites keeps fewer days.
+
+### Not measured or not proven
+
+Nothing was run against real IIS or a real log; the paths above are invented. CPU on Windows was not measured. How many of the owner's own routes the word list shows is unknown until it is switched on. There is no chart (it needs an approved prototype).
