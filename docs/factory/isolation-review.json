@@ -1,10 +1,10 @@
 {
   "verdict": "pass",
   "independent": true,
-  "reviewer": "Claude Opus 5.6 security review subagent (read only, did not write the change)",
+  "reviewer": "Independent security review agent (read only, did not write the change)",
   "reviewedAt": "2026-12-26",
   "base": "48ec7054d5d762d1635372edb0613e1fa3b8f3ae",
-  "scope": "Independent read-only security review of commit 48ec7054d5d762d1635372edb0613e1fa3b8f3ae by Claude Opus 5.6: PASS. Based on code reading and targeted tests. The installer, the probe and a real second account were not exercised; the worker must stay off unless the installer and probe succeed. Known limits in WORKER-ISOLATION.md are accepted as written.",
+  "scope": "Independent read-only security review of commit 48ec7054d5d762d1635372edb0613e1fa3b8f3ae by an independent review agent: PASS. Based on code reading and targeted tests. The installer, the probe and a real second account were not exercised; the worker must stay off unless the installer and probe succeed. Known limits in WORKER-ISOLATION.md are accepted as written.",
   "residual": [
     "test-docker-owner.mjs finds Docker callers by their text, so a command built from variables is missed, and it does not cover Go.",
     "There is no request test per server for a refused account.",
