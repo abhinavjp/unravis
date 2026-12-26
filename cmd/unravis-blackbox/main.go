@@ -1255,6 +1255,31 @@ func loadLiveSQLSettings(read func(string) ([]byte, error), path string, d deps,
 	return blackbox.LoadConfig(path)
 }
 
+// sqlStopLimit is how long a stop waits for the SQL runner to end. It is longer than the slowest query is allowed (6 seconds) and
+// shorter than the 30 seconds an update or setup waits for this service. A test shortens it.
+var sqlStopLimit = 20 * time.Second
+
+// sqlOffLimit is how long a stop that gave up on its runner still tries to publish the off status: the same disk may be what hangs.
+const sqlOffLimit = 2 * time.Second
+
+// endSQLRun waits for the SQL run, without limit while it records and for at most sqlStopLimit once ctx is done. ended is false
+// when the runner did not end in time (BL-1551); the process exits right after, which ends it.
+func endSQLRun(ctx context.Context, run func() error) (ended bool, err error) {
+	done := make(chan error, 1)
+	go func() { done <- run() }()
+	select {
+	case err := <-done:
+		return true, err
+	case <-ctx.Done():
+	}
+	select {
+	case err := <-done:
+		return true, err
+	case <-time.After(sqlStopLimit):
+		return false, nil
+	}
+}
+
 // runSQLService loads the settings and runs the SQL runner until ctx is done.
 // It never starts the host recorder or its status page: no HTTP in this mode.
 // A clean stop publishes the off status (W8-04) so the host never keeps
@@ -1264,7 +1289,21 @@ func runSQLService(ctx context.Context, p blackbox.Paths, d deps, logf func(stri
 	if err != nil {
 		return err
 	}
-	err = d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf, FellBack: fellBack})
+	ended, err := endSQLRun(ctx, func() error {
+		return d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf, FellBack: fellBack})
+	})
+	if !ended {
+		if logf != nil {
+			logf("sql: stop-forced")
+		}
+		off := make(chan struct{})
+		go func() { defer close(off); _ = blackbox.PublishSQLStopped(cfg.Folder) }()
+		select {
+		case <-off:
+		case <-time.After(sqlOffLimit):
+		}
+		return nil // a stop, not a failure: an error would have Windows start the service again
+	}
 	if err == nil {
 		if perr := blackbox.PublishSQLStopped(cfg.Folder); perr != nil && logf != nil {
 			logf("sql: status-off")
