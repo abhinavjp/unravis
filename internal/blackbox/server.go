@@ -70,6 +70,9 @@ type StatusDoc struct {
 	// Disks is the per-drive rows of the Disk space card (FID-22). Present only when blackbox.json has "diskDrives", so a
 	// Blackbox that was never given a selection answers exactly as before. A recorder without CapDiskDrives never sends it.
 	Disks *DiskStatus `json:"disks,omitempty"`
+	// AutoSnapshots is the bundles the recorder made by itself, or did not make and why (autosnapshot.go). Absent when no
+	// trigger is on and none was ever made.
+	AutoSnapshots *AutoSnapshotStatus `json:"autoSnapshots,omitempty"`
 }
 
 // SQLStatus is the only SQL information /status carries (review C11): the four
@@ -486,6 +489,7 @@ func BuildStatusDoc(now time.Time, cfg Config, m Manifest, st RecorderStatus, ma
 		doc.FreePercent = &p
 	}
 	doc.Disks = st.Disks
+	doc.AutoSnapshots = ReadAutoSnapshots(cfg)
 	return doc
 }
 
