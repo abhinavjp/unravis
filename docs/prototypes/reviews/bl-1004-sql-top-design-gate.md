@@ -156,3 +156,38 @@ No P0 or P1. No decorative layers, filler copy or fake proof; the page says its 
 ### Precheck after the fixes
 
 FAIL 0, WARN 3 (contrast skipped; two empty-gap warnings). 118 words. Output in `bl-1004-sql-top-precheck/precheck-output-run4.txt`; first screens refreshed. No real snapshot.
+
+## Run 5: technical fixes after the Impeccable critique (26 Dec 2026, cloud container, author)
+
+Impeccable and the AI Slop Detector were NOT re-run here: both run only on the owner's PC. Everything below is the author's own fix and check, not a new critique verdict.
+
+What changed, per Run 4 finding:
+
+| Run 4 finding | Run 5 |
+|---|---|
+| P1 Top statements below the five approved cards | Order kept (ledger "BL-1004.top-place": one more card after the five). New: a "Top statements ↓" link at the right of the time row, which stays in view while the panel body scrolls. It moves focus to the card heading, and the card then offers "Back to the top". It shows in every state except Loading, also with Nothing heavy, where the summary has no button. The summary's "See top statements" and the deadlock note's "See top statements for this hour" are unchanged. The five cards are not reordered or restyled. The placement itself stays the owner's call. |
+| (for that call) | URL switch `?order=first` draws Top statements before the five cards, everything else the same, for the approval pictures only. Nothing on the page shows it. With no parameter the order is after the five. Card heading at 1440 x 900, from the top of the panel body: 965 px after the five (page y 1175), 718 px with `?order=first` (page y 928). The first screen ends at page y 900 in both. |
+| P3 coloured left stripes | The summary bar goes from 6 px to 3 px, the app's usual width. The status lines in the Top statements card keep 6 px, because the approved SQL Server cards use 6 px (`BlackboxSqlCheckCards.svelte` `.status`), and so do the help notes at 4 px. The five cards are untouched. |
+| P3 shadow | The deadlock note's drop shadow is removed. The note opens in the flow, so its border is enough. |
+| P3 sideways table scroll at 500 to 690 px | When the panel body is under 680 px wide, the rows show as the phone list (with the sort chips), at any window width. Measured: the table needs 604 px, so it never scrolls sideways now. |
+| P3 long names break mid-word | Procedure names break after a dot or an underscore (`<wbr>`), and mid-word only as a last resort. |
+| P3 24h change not re-announced | A range chip now announces the range and the summary, for example "Last 24 hours: About 13 deadlocks and 1 new plan". |
+| Persona: every timeline button named "Show" | The What happened buttons read "Show on chart" and are named "Show on chart, deadlock 14:31:40" or "Show on chart, counted deadlocks 14:35". "Show statement" is named after its statement. |
+| Persona: no unit on the lock-wait scale | The top tick reads "100/s". |
+| Persona: tiny "about 2" | The lane's count labels go from 11 px to 12 px. |
+| Minor: faint loading skeleton | Skeleton bars use the line colour, a step brighter. |
+
+Still open:
+- P1 placement: the owner's call between after the five (default, with the link) and first among the SQL Server cards (`?order=first`).
+- P2 Deadlock note placement (it pushes the charts down): left as it is, the owner's call.
+- P2 (AI Slop) the same new plan is announced four times (summary, card banner, row chip, opened row): left as it is, the owner may drop the card banner.
+- P2 "What happened" has no event count in its heading.
+- P3 targets under 44 px at desktop width (32 px small buttons, 28 px marks, 24 to 28 px "?"). The phone layout uses 44 px.
+- Personas: no hover values on the charts; a deadlock cannot narrow the statement list; 7-day bins are hard to tell apart; the "Nothing heavy" banner next to an amber summary.
+- At 390 the link takes a line of its own under the time text, in the part that does not scroll. See 06-390.png.
+
+Precheck (`node tools/prototypes/precheck.mjs web/prototype/bl-1004-sql-top-PROTOTYPE.html`, Chromium from npm `@sparticuz/chromium`, with axe-core, so contrast ran this time): exit 0, FAIL 0, WARN 2 (the same two empty-gap warnings as Run 3: the chart plot area at 390 and the Loading skeleton). First-screen words: 120 (budget 120; the link adds 2). Labels, sentences, overflow at 390 and 1440, contrast, 80 clicked and 80 changed, collisions, console: PASS. Output in `bl-1004-sql-top-precheck/precheck-output-run5.txt`, first screens and visible text refreshed.
+
+Own Playwright checks: the link moves focus to the card heading by click and by Enter, Back to the top returns focus to the link with the body at the top, it works with Nothing heavy and is hidden while Loading, `?order=first` draws summary, SQL Server, What happened, Top statements, then the five, and "order=" is nowhere in the visible text. At 620 px the list shows, a row opens and Escape closes it. No page error.
+
+Approval pictures (real Chromium screenshots of this file, example data): 01-first (1440 dark, default, the link at the right of the time row), 02-after-five and 03-first-among (the whole panel at 1440 in a tall window, with a dashed mark in the left margin where the 1440 x 900 first screen ends; the mark is added to the picture only), 04-table (the card with the new-plan row open), 05-deadlock (an exact mark and its note), 06-390. No real snapshot: UK-01 is not on Deep.

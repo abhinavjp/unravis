@@ -74,11 +74,15 @@ ul { padding: 0; list-style: none; }
 .tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
 .tg { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .tg > span { font-size: 12px; color: var(--text-2); }
+/* BL-1004: a way to Top statements that stays in view while the body scrolls (the card sits after the five approved SQL Server cards) */
+.jump { margin-left: auto; min-height: 32px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--accent); font-size: 13px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; }
+.jump:hover { border-color: var(--control-line); }
+.win.n .jump { min-height: 44px; margin-left: 0; }
 .cp-body { flex: 1; min-height: 0; overflow: auto; padding: var(--space-5); display: grid; gap: var(--space-5); align-content: start; position: relative; }
 .cp-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); }
 
 /* The one focal line at the top */
-.sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface-2); border: 1px solid var(--line); border-left: 6px solid var(--warn); border-radius: var(--radius-sm); }
+.sum { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); background: var(--surface-2); border: 1px solid var(--line); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); }
 .sum.good { border-left-color: var(--tone-ok); }
 .sum.idle { border-left-color: var(--pending); }
 .sum svg { flex: none; width: 26px; height: 26px; }
@@ -125,7 +129,7 @@ ul { padding: 0; list-style: none; }
 .mk { position: absolute; top: 2px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; color: var(--bad); }
 .mk svg { width: 16px; height: 16px; overflow: visible; }
 .mk.seen { color: var(--bad); }
-.mk .n { position: absolute; top: -2px; left: 22px; font-size: 11px; font-weight: 600; color: var(--text); white-space: nowrap; }
+.mk .n { position: absolute; top: -2px; left: 22px; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
 .mk:hover svg, .mk[aria-expanded="true"] svg { transform: scale(1.3); }
 .mk.bin { align-items: end; padding-bottom: 4px; }
 .mk.bin svg { width: 10px; height: 16px; }
@@ -141,7 +145,7 @@ ul { padding: 0; list-style: none; }
 .axis svg { display: block; }
 .axis text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
 @media (forced-colors: active) { .svgw text, .axis text { fill: CanvasText; } .svgw .ln { stroke: CanvasText !important; } .svgw .dl, .svgw .rs { stroke: CanvasText; } .svgw .gl { stroke: GrayText; } .key svg { color: CanvasText; } }
-.pop { position: relative; margin-top: 4px; width: min(360px, 100%); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: 0 12px 36px rgb(0 0 0 / 35%); font-size: 13px; }
+.pop { position: relative; margin-top: 4px; width: min(360px, 100%); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 13px; }
 .pop::before { content: ""; position: absolute; top: -7px; left: calc(var(--cx, 24px) - 6px); width: 12px; height: 12px; background: var(--surface); border-left: 1px solid var(--control-line); border-top: 1px solid var(--control-line); transform: rotate(45deg); }
 .pop .lst { display: grid; gap: 2px; }
 .pop .lst li { display: flex; align-items: center; gap: var(--space-2); }
@@ -201,7 +205,7 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 .code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); padding: 2px 6px; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
 .plans { display: grid; gap: 2px; font-size: 13px; }
 .plans li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.skel { height: 14px; border-radius: 2px; background: var(--surface-2); }
+.skel { height: 14px; border-radius: 2px; background: var(--line); }
 .skels { display: grid; gap: var(--space-3); }
 .tl { display: grid; gap: var(--space-2); }
 .tl > li { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: var(--space-2); display: grid; gap: var(--space-2); }
@@ -221,7 +225,7 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 .win.n .btn, .win.n .chipb { min-height: 44px; }
 .win.n .cp-foot .btn { width: 100%; }
 .win.n .wh li { grid-template-columns: var(--tmwn, 64px) 18px minmax(0, 1fr); }
-.win.n .rowbtn .proc { white-space: normal; overflow-wrap: anywhere; }
+.win.n .rowbtn .proc, .tl .rowbtn .proc { white-space: normal; overflow-wrap: break-word; }
 .win.n .status { flex-wrap: wrap; }
 .win.n .status > div { flex: 1; min-width: 0; }
 .win.n .status > .btn { flex-basis: 100%; margin-left: 0; }
@@ -279,7 +283,7 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 <div class="win" id="win">
   <div class="cp" role="dialog" aria-labelledby="h">
     <div class="cp-head"><h2 id="h">Charts: BG-SRV-UK-01</h2><button type="button" class="x" aria-label="Close" data-proto-inert title="The existing close button">&times;</button></div>
-    <div class="tools"><span class="tg"><span>Time</span><button type="button" class="chipb" aria-pressed="true" data-range="h">Last hour</button><button type="button" class="chipb" aria-pressed="false" data-range="d">Last 24 hours</button><button type="button" class="chipb" aria-pressed="false" data-range="w">Last 7 days</button></span><span class="quiet" id="rng">14:00 to 15:00 your time, 10:00 to 11:00 UTC</span></div>
+    <div class="tools"><span class="tg"><span>Time</span><button type="button" class="chipb" aria-pressed="true" data-range="h">Last hour</button><button type="button" class="chipb" aria-pressed="false" data-range="d">Last 24 hours</button><button type="button" class="chipb" aria-pressed="false" data-range="w">Last 7 days</button></span><span class="quiet" id="rng">14:00 to 15:00 your time, 10:00 to 11:00 UTC</span><button type="button" class="jump" id="jump" data-go="top" data-from="jump" aria-label="Go to Top statements">Top statements <span aria-hidden="true">↓</span></button></div>
     <p class="vh" id="live" role="status" aria-live="polite"></p>
     <div class="cp-body" id="body"></div>
     <div class="cp-foot"><button type="button" class="btn" data-proto-inert>Close</button></div>
@@ -289,6 +293,8 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
 'use strict';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+/* ?order=first draws Top statements before the five approved SQL Server cards: only for the owner's approval pictures, so nothing in the page shows it. */
+const ORDER_FIRST = new URLSearchParams(location.search).get('order') === 'first';
 const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', sort: 'cpu', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
 
 /* ---------- icons ---------- */
@@ -414,6 +420,7 @@ function scaled(r) {
   if (K === 1) return r;
   return Object.assign({}, r, { cpu: r.cpu * K, el: r.el * K, reads: Math.round(r.reads * K), execs: Math.round(r.execs * K), plans: r.plans.map((p) => p.firstSeen === S(10, 0) ? P(p.qPlanHash, START) : p) });
 }
+const asList = () => ui.narrow || ui.slim;
 const rowsShown = () => ['rows', 'cut', 'long', 'many'].includes(ui.top);
 function topRows() {
   let a = [];
@@ -434,6 +441,7 @@ function labels(rows) {
 }
 const nf = (n) => n.toLocaleString('en-GB');
 const dur = (s) => s >= 3600 ? Math.floor(s / 3600) + ' h ' + Math.round(s % 3600 / 60) + ' m' : s >= 60 ? Math.floor(s / 60) + ' m ' + Math.round(s % 60) + ' s' : s.toFixed(1) + ' s';
+const brk = (s) => esc(s).replace(/([._])/g, '$1<wbr>'); /* long names break after a dot or underscore */
 const procLine = (r) => !r.proc ? 'Not part of a procedure' : r.proc.name ? 'In ' + r.proc.name : 'Procedure ' + r.proc.id + ', name not visible';
 
 /* ---------- copy (one place) ---------- */
@@ -488,7 +496,7 @@ const SER = {
   d: [series(5, 30, 8, [[59, 32], [44, 12], [17, 9]]), series(6, 15, 5, [[59, 60], [49, 40], [40, 35], [28, 30]])],
   w: [series(7, 28, 6, [[60, 30], [30, 14], [12, 10]]), series(8, 14, 4, [[60, 55], [57, 35], [55, 30], [35, 25], [17, 25], [11, 20]])]
 };
-function chart(title, unit, data, max, color, exact) {
+function chart(title, unit, data, max, color, exact, tick) {
   const H = 120, y = (v) => 6 + (1 - v / max) * (H - 14);
   const pts = data.map((v, i) => xOf(START + i * SPAN / 60) + ',' + y(v)).join(' ');
   const lines = exact.map((m) => '<line class="dl" x1="' + xOf(m.t) + '" x2="' + xOf(m.t) + '" y1="2" y2="' + (H - 4) + '"/>').join('');
@@ -497,7 +505,7 @@ function chart(title, unit, data, max, color, exact) {
   const typical = Math.round(data.reduce((a, b) => a + b, 0) / data.length), peak = Math.round(Math.max(...data));
   const pc = unit ? ' ' + unit : '';
   return '<div class="strip"><div class="st-head"><h4>' + title + '</h4><span class="unit">' + unit + '</span></div><div class="svgw"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="' + esc(title + ', averaged ' + typical + pc + ', peak ' + peak + pc + ', ' + rangeText()) + '">' +
-    [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === max / 2 ? '' : '<text x="0" y="' + (y(v) + 4) + '">' + v + '</text>')).join('') + restart + lines + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
+    [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === max / 2 ? '' : '<text x="0" y="' + (y(v) + 4) + '">' + v + (v && tick ? tick : '') + '</text>')).join('') + restart + lines + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
 }
 function ticks() {
   if (ui.range !== 'w') { const step = ui.range === 'h' ? 900 : 21600; return [0, 1, 2, 3, 4].map((k) => [START + k * step, hm(START + k * step)]); }
@@ -588,12 +596,12 @@ function happened() {
   if (ui.dl === 'cut') list = list.slice(-3);
   const items = list.map(([m, i]) => ({ t: m.t, sec: m.kind === 'deadlock', ic: m.kind === 'deadlock' ? IC.diamond : IC.ring, tone: 'bad',
     txt: m.kind === 'deadlock' ? 'Deadlock, exact time' : m.exactIn.length ? 'About ' + more(m) + ' more deadlocks counted (about ' + m.about + ' in all)' : 'About ' + dls(more(m)) + ' counted',
-    act: '<button type="button" class="btn small" data-mark="' + i + '" data-scroll="1">Show</button>' }));
+    act: '<button type="button" class="btn small" data-mark="' + i + '" data-scroll="1" aria-label="' + esc('Show on chart, ' + (m.kind === 'deadlock' ? 'deadlock ' + when(m.t, 1) : 'counted deadlocks ' + when(m.t))) + '">Show on chart</button>' }));
   items.push({ t: S(10, 6), ic: IC.restart, tone: 'info', txt: 'The recorder started again', act: '' });
   const rows = topRows();
   if (rowsShown()) {
     const lb = labels(rows);
-    rows.forEach((r, i) => { if (r.planSeenAt != null) items.push({ t: r.planSeenAt, ic: IC.plan, tone: 'warn', txt: 'A new plan was seen for ' + lb[i], act: '<button type="button" class="btn small" data-row-go="' + i + '">Show statement</button>' }); });
+    rows.forEach((r, i) => { if (r.planSeenAt != null) items.push({ t: r.planSeenAt, ic: IC.plan, tone: 'warn', txt: 'A new plan was seen for ' + lb[i], act: '<button type="button" class="btn small" data-row-go="' + i + '" aria-label="' + esc('Show s' + lb[i].slice(1)) + '">Show statement</button>' }); });
   }
   items.sort((a, b) => b.t - a.t);
   const more2 = ui.dl === 'cut' ? '<li><span class="tm"></span><span></span><span class="quiet">' + (ms.length - 3) + ' more on the chart. ' + (DL_TOTAL.cut - ms.length) + ' older ones have no time kept.</span></li>' : '';
@@ -613,7 +621,7 @@ const helpBtn = (k, label, sm) => '<button type="button" class="help' + (sm ? ' 
 function topCard() {
   const help = ui.help.has('stmt');
   const head = '<div class="card-head"><h3 id="t-top" tabindex="-1">Top statements</h3>' + helpBtn('stmt', 'What do statements and the columns mean?').replace('<button', '<button aria-controls="h-stmt"') +
-    (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'deadlock' ? 'the deadlock' : 'What happened') + '</button>' : '') + '</div>' +
+    (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'deadlock' ? 'the deadlock' : ui.from === 'jump' ? 'the top' : 'What happened') + '</button>' : '') + '</div>' +
     '<p class="note" id="h-stmt"' + (help ? '' : ' hidden') + '>' + T.stmtHelp + '</p>';
   let inner = '';
   if (ui.top === 'none') inner = st('good', 'ok', T.none[0], dlCount().n ? '' : T.none[1]);
@@ -656,14 +664,14 @@ function table() {
   let h = planLine(all, lb);
   if (ui.top === 'cut') h += '<p class="note warn">' + T.cut + '</p>';
   const planChip = '<span class="chip warn">' + IC.plan + 'New plan seen</span>';
-  if (ui.narrow) {
+  if (asList()) {
     h += '<div class="row-btns" role="group" aria-label="Sort, highest first"><span class="quiet">Sort by</span>' + Object.keys(SORTS).map((k) => '<button type="button" class="chipb" data-sort="' + k + '" aria-pressed="' + (ui.sort === k) + '">' + SORTS[k] + '</button>').join('') + '</div>';
   }
   if (!byCpu) h += '<p class="sorted-by">' + T.totalOrder + '</p>';
-  if (ui.narrow) {
+  if (asList()) {
     h += '<ul class="tl">' + shown.map((i) => {
       const r = all[i], o = ui.open.has(i);
-      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (byCpu ? (i + 1) + '. ' : '') + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc">' + esc(procLine(r)) + '</span></button>' +
+      return '<li class="' + (ui.hl === i ? 'hl' : '') + '" id="row-' + i + '"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '"><span class="lbl">' + (byCpu ? (i + 1) + '. ' : '') + lb[i] + (r.planSeenAt != null ? planChip : '') + '</span><span class="proc">' + brk(procLine(r)) + '</span></button>' +
         '<div class="nums"><span>CPU time <b>' + dur(r.cpu) + '</b></span><span>Total time <b>' + dur(r.el) + '</b></span><span>Disk reads <b>' + nf(r.reads) + '</b></span><span>Times run <b>' + nf(r.execs) + '</b></span><span>Plans seen <b>' + (r.plans.length + (r.plansMore || 0)) + '</b></span></div>' + (o ? detail(r, lb[i], i) : '') + '</li>';
     }).join('') + '</ul>';
   } else {
@@ -693,8 +701,8 @@ function detail(r, label, i) {
   } else if (n === 1 && !r.plansMore) plans = '<p class="quiet">Plan code <span class="code">' + r.plans[0].qPlanHash + '</span></p>';
   if (total > 2) plans += '<details><summary class="quiet">All plans seen (' + total + ')</summary><ul class="plans">' + r.plans.map((p) => '<li><span class="code">' + p.qPlanHash + '</span><span class="quiet">first seen ' + when(p.firstSeen) + '</span></li>').join('') + (r.plansMore ? '<li class="quiet">and ' + r.plansMore + ' older plans</li>' : '') + '</ul></details>';
   const copied = ui.copied === i;
-  const name = !r.proc ? 'Not part of a procedure.' : r.proc.name ? 'Procedure <b style="color:var(--text);overflow-wrap:anywhere">' + esc(r.proc.name) + '</b>' : 'Procedure id ' + r.proc.id + ', name not visible ' + helpBtn('name' + i, 'Why is the name not visible?', true);
-  return '<div class="det-in" id="' + (ui.narrow ? 'det-' + i : '') + '">' +
+  const name = !r.proc ? 'Not part of a procedure.' : r.proc.name ? 'Procedure <b style="color:var(--text);overflow-wrap:break-word">' + brk(r.proc.name) + '</b>' : 'Procedure id ' + r.proc.id + ', name not visible ' + helpBtn('name' + i, 'Why is the name not visible?', true);
+  return '<div class="det-in" id="' + (asList() ? 'det-' + i : '') + '">' +
     '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '">' + (copied ? 'Copied' : 'Copy code') + '</button>' + helpBtn('code' + i, 'Where do I use this code?', true) + '</div>' +
     (ui.help.has('code' + i) ? '<p class="note">' + T.codeHelp + '</p>' : '') +
     '<p class="quiet">' + name + '</p>' + (ui.help.has('name' + i) ? '<p class="note">' + T.nameHelp + '</p>' : '') +
@@ -724,10 +732,12 @@ function draw() {
   SPAN = R().span; START = END - SPAN;
   ui.narrow = ui.narrowBtn || window.innerWidth < 500;
   $('#win').classList.toggle('n', ui.narrow);
+  ui.slim = !ui.narrow && $('#body').clientWidth < 680; /* the table would scroll sideways: show the rows as a list */
   $('#rng').textContent = rangeText();
   document.querySelectorAll('[data-range]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.range === ui.range)));
   const body = $('#body');
   body.setAttribute('aria-busy', String(ui.top === 'loading'));
+  $('#jump').hidden = ui.top === 'loading';
   if (ui.top !== drawnTop) { /* say it only when the state changes */
     $('#live').textContent = ui.top === 'loading' ? 'Reading the recording…' : ui.top === 'error' ? T.errHead : ui.top === 'nr' ? T.nrHead : drawnTop === 'loading' || drawnTop === 'error' ? 'Recording read' : '';
     drawnTop = ui.top;
@@ -740,8 +750,8 @@ function draw() {
     const [cpu, lock] = SER[ui.range];
     body.innerHTML = summary() +
       '<section class="card" id="sqlcard" aria-labelledby="t-sql"><div class="card-head"><h3 id="t-sql">SQL Server</h3></div>' + lane() + notePop() +
-      chart('Processor used by SQL Server', '%', cpu, 100, '--c1', exact) + chart('Lock waits per second', '', lock, 100, '--c3', exact) + axis() + key() + '</section>' +
-      happened() + minis() + topCard();
+      chart('Processor used by SQL Server', '%', cpu, 100, '--c1', exact) + chart('Lock waits per second', '', lock, 100, '--c3', exact, '/s') + axis() + key() + '</section>' +
+      happened() + (ORDER_FIRST ? topCard() + minis() : minis() + topCard());
   }
   document.querySelectorAll('[data-top]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.top === ui.top)));
   document.querySelectorAll('[data-why]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.why === ui.why)));
@@ -763,7 +773,7 @@ document.addEventListener('click', (e) => {
   if (d.top) { ui.top = d.top; reset(); draw(); }
   else if (d.why) { ui.why = d.why; ui.top = 'nr'; reset(); draw(); }
   else if (d.dl) { ui.dl = d.dl; reset(); draw(); }
-  else if (d.range) { ui.range = d.range; reset(); draw(); focusSel('[data-range="' + d.range + '"]'); }
+  else if (d.range) { ui.range = d.range; reset(); draw(); const sm = $('.sum h3'); $('#live').textContent = b.textContent + ': ' + (sm ? sm.textContent : ''); focusSel('[data-range="' + d.range + '"]'); }
   else if (d.list) { ui.list = d.list; ui.help.add('watch'); draw(); }
   else if (b.id === 'thbtn') { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; b.setAttribute('aria-pressed', String(l)); }
   else if (b.id === 'wbtn') { ui.narrowBtn = !ui.narrowBtn; b.setAttribute('aria-pressed', String(ui.narrowBtn)); ui.note = null; draw(); }
@@ -781,6 +791,7 @@ document.addEventListener('click', (e) => {
   else if (d.go === 'top') { ui.from = d.from || null; ui.backMark = ui.note; ui.note = null; draw(); const t = $('#top'); if (t) t.scrollIntoView({ block: 'start' }); focusSel('#t-top'); }
   else if (d.back) { const from = ui.from; ui.from = null; ui.hl = null;
     if (from === 'deadlock' && ui.backMark != null) { ui.note = ui.backMark; draw(); $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary, #dl-note [data-close]'); }
+    else if (from === 'jump') { draw(); $('#body').scrollTop = 0; focusSel('#jump'); }
     else { ui.whOpen = true; draw(); $('#wh').scrollIntoView({ block: 'start' }); focusSel('#wh summary'); } }
   else if (d.rowGo != null) { const i = +d.rowGo; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
   else if (d.openRow != null) { const i = +d.openRow; ui.hl = i; ui.open.add(i); if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }

@@ -34,6 +34,7 @@ Last hour
 Last 24 hours
 Last 7 days
 14:00 to 15:00 your time, 10:00 to 11:00 UTC
+Top statements ↓
 
 About 7 deadlocks and 1 new plan
 See top statements
@@ -47,7 +48,7 @@ Processor used by SQL Server
 100
 Lock waits per second
 0
-100
+100/s
 14:00
 14:15
 14:30
