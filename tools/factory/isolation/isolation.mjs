@@ -71,6 +71,8 @@ $u = Get-LocalUser -Name $w.account
 $sid = $u.SID.Value
 $admin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Value -eq $sid }).Count -gt 0
 $t = Get-ScheduledTask -TaskPath $w.taskPath -TaskName $w.taskName
+. $w.folders
+$open = @(Get-OpenFolders "$env:SystemDrive\" @($w.root))
 $deny = foreach ($p in $w.denied) {
   if (-not (Test-Path -LiteralPath $p)) { [pscustomobject]@{ path = $p; present = $false; deny = $false; allow = $false }; continue }
   $rules = (Get-Acl -LiteralPath $p).Access | ForEach-Object {
@@ -81,10 +83,11 @@ $deny = foreach ($p in $w.denied) {
     allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }).Count -gt 0 } }
 [pscustomobject]@{ sid = $sid; enabled = $u.Enabled; admin = $admin; principal = $t.Principal.UserId; logon = [string]$t.Principal.LogonType
   instances = [string]$t.Settings.MultipleInstances; runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
-  paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
+  open = $open; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
 
 export function staticFacts(worker) {
-  const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied });
+  const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied, root: worker.root,
+    folders: fileURLToPath(new URL('./Prepare-WorkerFolders.ps1', import.meta.url)) });
   const r = spawnSync(systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', STATIC_PS],
     { encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, UNRAVIS_WORKER: env } });
   try { return JSON.parse(out(r)); } catch { return null; }
@@ -114,6 +117,10 @@ export function staticProblems(facts, worker, runtimeDir) {
     else if (p.present && (!p.deny || p.allow)) problems.push(`${target} has no full deny entry for the worker (or also an allow entry)`);
   }
   if (!(worker.denied ?? []).length) problems.push('worker.json lists no protected paths');
+  // A folder made on the system drive after the install is open to the worker until the installer runs again.
+  const covered = new Set((worker.denied ?? []).map((p) => path.win32.resolve(p).toLowerCase()));
+  if (!Array.isArray(facts.open)) problems.push('open folders on the system drive could not be listed');
+  else for (const p of facts.open) if (!covered.has(path.win32.resolve(p).toLowerCase())) problems.push(`${p} is open to the worker; run the installer again`);
   return problems;
 }
 

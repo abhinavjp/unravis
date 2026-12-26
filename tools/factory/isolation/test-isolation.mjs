@@ -19,7 +19,7 @@ const worker = { root, account: 'unravis-worker', sid: 'S-1-5-21-9-1001', node: 
   denied: ['C:\\Users\\Owner', 'D:\\secret'], secretFiles: ['C:\\Users\\Owner\\.ssh\\id_ed25519'], ownerExecDirs: ['D:\\Scratch\\node'] };
 const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited', instances: 'Queue',
   execute: [worker.node], arguments: [`"${path.join(runtimeDir, 'launcher.mjs')}"`],
-  paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
+  open: ['c:\\users\\owner'], paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
   checks: [...worker.denied.flatMap((p) => [{ name: `cannot read ${p}`, ok: true }, { name: `cannot write ${p}`, ok: true }]),
     { name: DASHBOARD_CHECK, ok: true }, { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
@@ -425,4 +425,10 @@ test('status requires link hardening: a machine that passes everything else stil
   assert.deepEqual(calls, [systemTool('sc.exe')]); // informational: only a query, nothing changed
   assert.match(hardeningInfo(() => ({ status: 1, stdout: '' }))[0], /unknown/u);
   assert.match(hardeningInfo(() => { throw new Error('x'); })[0], /unknown/u);
+});
+
+test('a folder on the system drive that is open to the worker and not closed means not isolated', () => {
+  assert.deepEqual(staticProblems(goodFacts(), worker, runtimeDir), []);
+  assert.match(staticProblems({ ...goodFacts(), open: ['C:\\new'] }, worker, runtimeDir).join(), /C:\\new is open to the worker/u);
+  for (const open of [undefined, null]) assert.match(staticProblems({ ...goodFacts(), open }, worker, runtimeDir).join(), /could not be listed/u);
 });

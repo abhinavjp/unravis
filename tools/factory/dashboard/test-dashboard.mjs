@@ -47,7 +47,7 @@ function fixture(over = {}) {
   const procs = over.procs ?? [
     { pid: 111, name: 'node.exe', started: iso(NOW - 50 * MIN), cmd: 'node D:\\x\\tools\\factory\\sweep\\sweep.mjs --token ghp_abcdefghijklmnopqrstuvwxyz0123456789', rss: 80 * 1048576, cpuSeconds: 12 },
     { pid: 112, name: 'unravis-ci.exe', started: iso(NOW - 600 * MIN), cmd: 'unravis-ci serve', rss: 40 * 1048576, cpuSeconds: 300 },
-    { pid: 113, name: 'homestretch.exe', started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
+    { pid: 113, name: 'homestretch.exe', path: path.join(root, 'hs', 'homestretch.exe'), started: iso(NOW - 300 * MIN), cmd: 'homestretch.exe -port 50882 -print-link', rss: 30 * 1048576, cpuSeconds: 20 },
   ];
   const hsDir = path.join(root, 'hs');
   write(path.join(hsDir, 'homestretch.exe'), 'MZ\0\npath\tapi-audit-explorer/cmd/unravis-releases\nbuild\tvcs.revision=8c67a8c33deb4a79a80bf08b2f190b410b1e881a\nbuild\tvcs.time=2026-12-02T09:57:02Z\nbuild\tvcs.modified=false\n');

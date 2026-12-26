@@ -74,8 +74,8 @@ test('a folder that cannot be emptied stops the install, and a missing root is a
 
 test('the installer stops the worker, empties the folders, writes, and only then gives the worker its rights', () => {
   const body = installer.slice(installer.indexOf('# 0. A worker from an earlier install'));
-  const order = ['Stop-Worker (Get-WorkerSid)', 'Reset-WorkerFolders $Root', 'Invoke-Icacls $Root @base', "Join-Path $home_ '.gitconfig'", "Join-Path $home_ 'claude.env'",
-    `Invoke-Icacls (Join-Path $Root 'outbox') '/grant:r'`, 'Enable-LocalUser', 'Register-ScheduledTask -TaskPath'].map((s) => [s, body.indexOf(s)]);
+  const order = ['Test-SafeToRemove (Get-WorkerSid)', 'Reset-WorkerFolders $Root', 'Invoke-Icacls $Root @base', "Join-Path $home_ '.gitconfig'", "Join-Path $home_ 'claude.env'",
+    `Invoke-Icacls (Join-Path $Root 'outbox') '/grant:r'`, 'Clear-WorkerStop', 'Enable-LocalUser', 'Register-ScheduledTask -TaskPath'].map((s) => [s, body.indexOf(s)]);
   for (const [s, at] of order) assert.ok(at >= 0, `missing: ${s}`);
   assert.deepEqual(order.map(([, at]) => at), order.map(([, at]) => at).toSorted((a, b) => a - b));
   // No line before the last step gives the worker write access outside runtime and inbox, where it only reads.
@@ -83,4 +83,38 @@ test('the installer stops the worker, empties the folders, writes, and only then
   const grants = early.split(/\r?\n/).filter((l) => l.includes('/grant') && /\$\{sid\}:/.test(l));
   assert.ok(grants.length >= 3);
   for (const l of grants) assert.doesNotMatch(l, /\$\{sid\}:(\(OI\)\(CI\))?\(?[MFW]/, l);
+});
+
+test('files are removed only after a restart since the worker was switched off', { skip: !windows }, (t) => {
+  const key = `SOFTWARE\\UnravisTest-${process.pid}`;
+  t.after(() => pwsh(`[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree('${key}', $false)`));
+  const ask = `Test-RestartedSinceStop ([Microsoft.Win32.Registry]::CurrentUser) '${key}'`;
+  const say = (code) => { const r = pwsh(code); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
+  assert.equal(say(ask), 'False', 'first run only records the stop');
+  assert.equal(say(ask), 'False', 'same Windows session, another process');
+  // What a restart does to a volatile key.
+  assert.equal(say(`[Microsoft.Win32.Registry]::CurrentUser.DeleteSubKey('${key}\\ThisStart'); ${ask}`), 'True');
+  // Installed again: the account ran, so the old restart no longer counts.
+  assert.equal(say(`Clear-WorkerStop ([Microsoft.Win32.Registry]::CurrentUser) '${key}'; ${ask}`), 'False');
+});
+
+test('install and uninstall remove nothing before that restart', () => {
+  const gate = installer.slice(installer.indexOf('function Test-SafeToRemove'), installer.indexOf('function Write-Utf8'));
+  assert.ok(gate.indexOf('Stop-Worker $Sid') < gate.indexOf('Test-RestartedSinceStop'));
+  const uninstall = installer.slice(installer.indexOf('if ($Uninstall) {'), installer.indexOf('if ($HardenLinks)'));
+  const at = uninstall.indexOf('if (-not (Test-SafeToRemove $sid)) { return }');
+  assert.ok(at > 0);
+  for (const s of ['Remove-TreeNoFollow $Root', 'Remove-CimInstance', 'Remove-LocalUser', 'Unregister-ScheduledTask', '/remove:d']) assert.ok(uninstall.indexOf(s) > at, s);
+});
+
+test('folders any account may write to are found, and closed, system and excepted ones are not', { skip: !windows }, (t) => {
+  const { dir } = setup(t);
+  const drive = path.join(dir, 'drive');
+  for (const d of ['open', 'closed', 'mine', 'Windows', 'Users/Public']) fs.mkdirSync(path.join(drive, d), { recursive: true });
+  const r = pwsh(`foreach ($d in 'open','closed','mine','Windows') { icacls (Join-Path ${quoted(drive)} $d) /inheritance:r /grant "*$([Security.Principal.WindowsIdentity]::GetCurrent().User.Value):(OI)(CI)F" | Out-Null }
+    foreach ($d in 'open','mine','Windows') { icacls (Join-Path ${quoted(drive)} $d) /grant '*S-1-5-11:(OI)(CI)M' | Out-Null }
+    icacls (Join-Path ${quoted(drive)} 'closed') /grant '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+    Get-OpenFolders ${quoted(drive)} @(${quoted(path.join(drive, 'mine'))})`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), [path.join(drive, 'open'), path.join(drive, 'Users\\Public')]);
 });

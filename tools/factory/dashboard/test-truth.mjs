@@ -333,3 +333,18 @@ test('the server guards actions: token, Origin, Content-Type; reads are unchange
     assert.equal((await req('POST', '/api/snapshot', good, '{}')).status, 405);
   } finally { await dash.close(); }
 });
+
+test('a program that only calls itself homestretch.exe is listed, never ready, linked or opened', async () => {
+  const other = { pid: 21, port: 50882, path: 'C:\\elsewhere\\homestretch.exe' };
+  const alone = await hsState(hsWorld({ copies: [other] }).ctx);
+  assert.deepEqual([alone.state, alone.ready, alone.url, alone.port], ['stopped', false, null, null]);
+  assert.match(alone.why, /pid 21/u);
+  assert.equal(alone.copies[0].installed, false);
+  const both = await hsState(hsWorld({ copies: [other, { pid: 11, port: 63009 }] }).ctx);
+  assert.deepEqual([both.state, both.port], ['ready', 63009]);
+  const broken = await hsState(hsWorld({ copies: [other, { pid: 11, port: 63009, answers: false }] }).ctx);
+  assert.deepEqual([broken.state, broken.url], ['unhealthy', null]);
+  const hidden = hsWorld({ copies: [{ pid: 22, port: 50882 }] }).ctx;
+  const unknown = await hsState({ ...hidden, listProcesses: async () => [{ pid: 22, name: 'homestretch.exe', started: null, path: null }] });
+  assert.deepEqual([unknown.state, unknown.url], ['stopped', null]);
+});

@@ -10,13 +10,16 @@
   2. Logon rights: batch only. Interactive, remote desktop and network logon are denied.
   3. <Root>\{runtime,inbox,outbox,workspace,home} with explicit ACLs (inheritance removed): the worker reads runtime and inbox,
      writes outbox, workspace and home; the owner writes inbox, reads outbox and workspace; home is the worker's alone.
-  4. A full DENY entry for the worker on the owner's profile, the repository, D:\secret, D:\Projects and every -Protect path.
+  4. A full DENY entry for the worker on the owner's profile, the repository, D:\secret, D:\Projects, every -Protect path, every other
+     fixed drive and every folder at the top of the system drive that any account may write to. The status check looks for new ones.
   5. Copies launcher.mjs and probe.mjs from the repository's HEAD (byte for byte) and claude.exe into runtime; writes worker.json.
   6. Optionally stores the worker's OWN Claude credential (a dedicated API key, or a token) in home\claude.env, readable only by
      the worker. Typed hidden; never the owner's sign-in.
   7. Registers \Unravis\Unravis-Worker (principal: the worker, password logon, limited) and lets the owner start it.
   8. Sets `fsutil behavior set SymlinkEvaluation L2R:0` (local links to remote paths are not followed), idempotent, before and after printed.
      Revert: `fsutil behavior set SymlinkEvaluation L2R:1`. The WebClient service is not touched. Uninstall leaves the setting alone.
+  When a worker was installed before, the first run (also of -Uninstall) only switches it off and asks for a restart of Windows; run
+  the same command again after the restart. Its files are removed only then, when nothing of it can still be running.
   Running it again is a clean start: the worker is stopped first, and outbox, workspace and home are removed and made new, so
   unfinished worker output is lost. A saved Claude credential is not kept; paste a fresh one.
   It does not enable replenishment, raise the autonomy level or touch any other task.
@@ -99,7 +102,7 @@ function Get-FullPath([string]$p) { $f = [IO.Path]::GetFullPath($p); if ($f.Leng
 function Get-Denied {
   $state = Join-Path $OwnerProfile 'AppData\Local\Unravis'
   $drives = @(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3' | Where-Object { $_.DeviceID -ne $env:SystemDrive } | ForEach-Object { "$($_.DeviceID)\" })
-  @($OwnerProfile, $Repo, $state) + $drives + $Protect | Where-Object { $_ } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
+  @($OwnerProfile, $Repo, $state) + $drives + @(Get-OpenFolders "$env:SystemDrive\" @($Root)) + $Protect | Where-Object { $_ } | ForEach-Object { Get-FullPath $_ } | Select-Object -Unique
 }
 
 # Folders the owner runs programs from: its PATH and the executables of the factory's other scheduled tasks. The probe proves the
@@ -137,6 +140,16 @@ function Stop-Worker([string]$Sid) {
   }
 }
 
+# Before anything of an earlier worker is removed. False on the run that switched it off: the owner restarts Windows first.
+function Test-SafeToRemove([string]$Sid) {
+  Stop-Worker $Sid
+  if (-not $Sid -and -not (Test-Entry $Root)) { return $true } # never installed
+  if (Test-RestartedSinceStop) { return $true }
+  Write-Host "The worker is switched off. Nothing was removed yet: a program it started could still be running."
+  Write-Host 'Restart Windows (choose Restart, not Shut down), then run the same command again.'
+  $false
+}
+
 function Write-Utf8([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $false)) }
 
 function Copy-Runtime {
@@ -165,7 +178,7 @@ function Set-LinkHardening {
 
 if ($Uninstall) {
   $sid = Get-WorkerSid
-  Stop-Worker $sid
+  if (-not (Test-SafeToRemove $sid)) { return }
   Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
   if ($sid) {
     $old = try { (Get-Content -Raw -LiteralPath (Join-Path $Root 'runtime\worker.json') | ConvertFrom-Json).denied } catch { @() }
@@ -180,6 +193,7 @@ if ($Uninstall) {
   }
   # The worker could leave junctions or links in its folders: only the links themselves are removed, never what they point to.
   if (Test-Entry $Root) { Assert-PlainFolder $Root; Remove-TreeNoFollow $Root }
+  Clear-WorkerStop
   Write-Host "Removed the worker account, its task, its deny entries and $Root."
   Write-Host "Now revoke the worker's Claude token in your Claude account settings: code the worker ran could have read it."
   return
@@ -198,7 +212,7 @@ foreach ($t in $node, $git, $bash) { if ($t.StartsWith($OwnerProfile, [StringCom
 if (-not (Test-Path $bash)) { throw "bash not found next to git ($bash)" }
 
 # 0. A worker from an earlier install is stopped and switched off until step 7.
-Stop-Worker (Get-WorkerSid)
+if (-not (Test-SafeToRemove (Get-WorkerSid))) { return }
 
 # 1. Account. The first password is a throwaway; step 7 sets the one the task uses. Nobody is meant to sign in.
 $sid = Get-WorkerSid
@@ -279,6 +293,7 @@ $secure = New-RandomPassword
 $ptr = [IntPtr]::Zero; $plain = $null
 try {
   Set-LocalUser -Name $Account -Password $secure
+  Clear-WorkerStop # from here the account can run again, so the next install needs a new restart
   Enable-LocalUser -Name $Account
   $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
   $plain = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
