@@ -8,7 +8,8 @@ import { goHome } from '../support/ui';
 import { openChartsFromRow } from '../support/bbStatus';
 
 const SERIES = /\/api\/blackbox\/[^/]+\/series$/;
-const isRead = (r: Request) => r.method() === 'POST' && SERIES.test(new URL(r.url()).pathname);
+// The read of every reading. The quick ask for the stored per-minute summary that goes before it on a range over 2 hours (BL-1009) is not one.
+const isRead = (r: Request) => r.method() === 'POST' && SERIES.test(new URL(r.url()).pathname) && !r.postDataJSON()?.storedOnly;
 
 async function openCharts(page: Page): Promise<Locator> {
   await goHome(page);

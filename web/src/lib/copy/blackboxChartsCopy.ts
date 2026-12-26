@@ -27,7 +27,7 @@ export const BBC_TEXT = {
   reading: 'Reading the recording…',
   summaryWhile: 'Showing the per-minute summary while every reading loads.',
   summaryWhileFrom: (from: string) => `Showing the per-minute summary from ${from} while every reading loads.`,
-  summaryBefore: (until: string) => `Before ${until} the lines show the per-minute summary until every reading is loaded.`,
+  summaryBefore: 'Before the loaded part, the lines show the per-minute summary until every reading is loaded.',
   summaryOnlyFailed: (reason: string) => `These lines show per-minute figures, not every reading. Every reading could not be loaded: ${reason}`,
   readFailed: 'The recording could not be read.',
   badAnswer: 'Unravis answered in a shape this page does not know. Reload the page; if it stays, the app and page are out of step.',

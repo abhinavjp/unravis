@@ -94,7 +94,11 @@ export function summaryChart(full: SeriesAnswer | null, status: LoadStatus | und
     ...full.lines.map((l) => { const pts = older.get(l.key); return pts?.length ? { ...l, points: [...pts, ...l.points] } : l; }),
     ...s.lines.filter((l) => !have.has(l.key) && older.get(l.key)?.length).map((l) => ({ ...l, points: older.get(l.key)! }))
   ];
-  const gaps = [...s.gaps.filter((g) => Date.parse(g.to) <= fullFromMs), ...full.gaps];
+  // The summary's gaps before the loaded part; one that reaches into it ends where the loaded part starts, so the line still breaks there.
+  const gaps = [
+    ...s.gaps.filter((g) => Date.parse(g.from) < fullFromMs).map((g) => (Date.parse(g.to) > fullFromMs ? { ...g, to: new Date(fullFromMs).toISOString(), seconds: Math.floor((fullFromMs - Date.parse(g.from)) / 1000) } : g)),
+    ...full.gaps
+  ];
   return { answer: { ...full, lines, gaps }, stage: 'mixed', summaryFromMs: preview.fromMs, fullFromMs };
 }
 

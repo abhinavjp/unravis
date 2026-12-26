@@ -204,6 +204,9 @@ test('what is drawn: the summary alone, then full points with the summary before
   assert.equal(mixed.answer.groups, newest.groups);
   assert.equal(newest.lines[0].points.length, 2, 'the full answer itself is not changed');
 
+  // A summary gap that reaches into the loaded part ends where that part starts, so the line still breaks there.
+  const across = sf.summaryChart(newest, 'loading', T0 + 50.5 * H, pv);
+  assert.deepEqual(across.answer.gaps.map((g) => [g.from, g.to, g.seconds]), [[iso(T0 + 10 * H), iso(T0 + 11 * H), 3600], [iso(T0 + 50 * H), iso(T0 + 50.5 * H), 1800]]);
   // A line only the summary has is drawn before the loaded part.
   const older = sf.summaryChart(newest, 'loading', T0 + 66 * H, pv);
   assert.equal(older.answer.lines.find((l) => l.key === 'mem').points.length, 1);
@@ -224,7 +227,7 @@ test('the lines drawn from a summary are the person\'s picks, or the usual first
 });
 
 test('the words are plain, in the copy file, and the charts wire the summary only into the lines', () => {
-  const words = [BBC_TEXT.summaryWhile, BBC_TEXT.summaryWhileFrom('18 Nov 06:00'), BBC_TEXT.summaryBefore('18 Nov 06:00'), BBC_TEXT.summaryOnlyFailed('x')];
+  const words = [BBC_TEXT.summaryWhile, BBC_TEXT.summaryWhileFrom('18 Nov 06:00'), BBC_TEXT.summaryBefore, BBC_TEXT.summaryOnlyFailed('x')];
   for (const w of words) {
     assert.match(w, /per-minute/);
     assert.doesNotMatch(w, /roll-?up|resolution|handle|downsampl|aggregat|stored only|raw/i, w);

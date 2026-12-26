@@ -212,7 +212,7 @@
   let formOpen = $state(false);
   let customButton = $state<HTMLButtonElement>();
   const atZone = (ms: number) => { const iso = new Date(ms).toISOString(); return shownTime(iso, timeZone.zone); };
-  const summaryNote = $derived(!summaryView || problem ? '' : summaryView.stage === 'mixed' ? T.summaryBefore(atZone(summaryView.fullFromMs)) : preview?.whole ? T.summaryWhile : T.summaryWhileFrom(atZone(summaryView.summaryFromMs)));
+  const summaryNote = $derived(!summaryView || problem ? '' : summaryView.stage === 'mixed' ? T.summaryBefore : preview?.whole ? T.summaryWhile : T.summaryWhileFrom(atZone(summaryView.summaryFromMs)));
   const wallAt = (ms: number) => utcToWall(formatStamp(ms), timeZone.zone);
   function closeForm() { formOpen = false; customButton?.focus(); }
   function showRange(startMs: number, endMs: number) {
