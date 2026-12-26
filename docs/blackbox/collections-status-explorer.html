@@ -101,13 +101,13 @@ dd{margin:0}
 <h2 id="sum-h" style="font-size:1.1rem;margin:0 0 8px">Summary</h2>
 <p><strong>What it is:</strong> The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.</p>
 <p><strong>How many:</strong> 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.</p>
-<p><strong>By status:</strong> DONE 69, IN PROGRESS 27, PENDING 13.</p>
+<p><strong>By status:</strong> DONE 69, IN PROGRESS 29, PENDING 11.</p>
 <div class="tiles">
 <div class="tile done"><div class="big">69</div><div class="lbl"><span aria-hidden="true">✔</span> DONE</div></div>
-<div class="tile prog"><div class="big">27</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
-<div class="tile pend"><div class="big">13</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
+<div class="tile prog"><div class="big">29</div><div class="lbl"><span aria-hidden="true">◐</span> IN PROGRESS</div></div>
+<div class="tile pend"><div class="big">11</div><div class="lbl"><span aria-hidden="true">○</span> PENDING</div></div>
 </div>
-<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 27, PENDING 13 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:24.77%"><span aria-hidden="true">◐</span> 27</span><span class="seg pend" style="width:11.93%"><span aria-hidden="true">○</span> 13</span></div>
+<div class="bar" role="img" aria-label="DONE 69, IN PROGRESS 29, PENDING 11 of 109"><span class="seg done" style="width:63.30%"><span aria-hidden="true">✔</span> 69</span><span class="seg prog" style="width:26.61%"><span aria-hidden="true">◐</span> 29</span><span class="seg pend" style="width:10.09%"><span aria-hidden="true">○</span> 11</span></div>
 </section>
 <section aria-labelledby="list-h">
 <h2 id="list-h" style="font-size:1.1rem;margin:0">Collections</h2>
@@ -115,8 +115,8 @@ dd{margin:0}
 <div role="group" aria-label="Filter by status" style="display:flex;gap:8px;flex-wrap:wrap">
 <button type="button" class="chip" data-status="" aria-pressed="true">All <span class="cnt">109</span></button>
 <button type="button" class="chip" data-status="DONE" aria-pressed="false"><span aria-hidden="true">✔</span> DONE <span class="cnt">69</span></button>
-<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">27</span></button>
-<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">13</span></button>
+<button type="button" class="chip" data-status="IN PROGRESS" aria-pressed="false"><span aria-hidden="true">◐</span> IN PROGRESS <span class="cnt">29</span></button>
+<button type="button" class="chip" data-status="PENDING" aria-pressed="false"><span aria-hidden="true">○</span> PENDING <span class="cnt">11</span></button>
 </div>
 <label for="src">Source <select id="src"><option value="">All sources</option><option value="Disk">Disk</option><option value="Files and logs">Files and logs</option><option value="IIS">IIS</option><option value="Machine">Machine</option><option value="MongoDB">MongoDB</option><option value="Network">Network</option><option value="Processes">Processes</option><option value="Recorder">Recorder</option><option value="Redis">Redis</option><option value="Services">Services</option><option value="SQL Server">SQL Server</option><option value="Time and clock">Time and clock</option><option value="Windows events">Windows events</option></select></label>
 <label for="q">Search <input id="q" type="search" placeholder="Name, id, BL number, words"></label>
@@ -1070,19 +1070,19 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-795; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="60 redis settings (config get) redis records the memory limit, eviction policy and saving settings, once an hour. needs a redis account that may run config get. in progress open pr. not checked on a live server. open pr bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="60 redis settings (config get) redis records the memory limit, eviction policy and saving settings, once an hour. needs a redis account that may run config get. in progress merged. not checked on a live server. merged, #1472 bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container">
 <td class="num">60</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r59"><span class="chev" aria-hidden="true">▸</span> Redis settings (CONFIG GET)</button></td>
 <td>Redis</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
-<td>Open PR</td>
+<td>merged, #1472</td>
 </tr>
 <tr class="detail" id="r59" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the memory limit, eviction policy and saving settings, once an hour. Needs a Redis account that may run CONFIG GET.</dd>
-<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
-<dt>Release</dt><dd>Open PR</dd>
+<dt>Why pending</dt><dd>Merged. Not checked on a live server.</dd>
+<dt>Release</dt><dd>merged, #1472</dd>
 <dt>Evidence</dt><dd>BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container</dd>
 </dl></td>
 </tr>
@@ -1102,52 +1102,52 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-796; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="62 redis data file size and age redis records the size and age of the snapshot and write log files of a redis on this machine. in progress open pr. not checked on a live server. open pr bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container, not on windows">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="62 redis data file size and age redis records the size and age of the snapshot and write log files of a redis on this machine. in progress merged. not checked on a live server. merged, #1472 bl-1381; internal/blackbox/redis_settings.go; run against redis 7 in a container, not on windows">
 <td class="num">62</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r61"><span class="chev" aria-hidden="true">▸</span> Redis data file size and age</button></td>
 <td>Redis</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
-<td>Open PR</td>
+<td>merged, #1472</td>
 </tr>
 <tr class="detail" id="r61" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records the size and age of the snapshot and write log files of a Redis on this machine.</dd>
-<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
-<dt>Release</dt><dd>Open PR</dd>
+<dt>Why pending</dt><dd>Merged. Not checked on a live server.</dd>
+<dt>Release</dt><dd>merged, #1472</dd>
 <dt>Evidence</dt><dd>BL-1381; internal/blackbox/redis_settings.go; run against Redis 7 in a container, not on Windows</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="63 redis cluster, sentinel and error counts redis records error counts by kind, cluster state and slots, and sentinel totals. no names or addresses. in progress open pr. not checked on a live server. open pr bl-1381; internal/bbredis/settings.go; run against a redis 7 cluster node and sentinel in containers">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="63 redis cluster, sentinel and error counts redis records error counts by kind, cluster state and slots, and sentinel totals. no names or addresses. in progress merged. not checked on a live server. merged, #1472 bl-1381; internal/bbredis/settings.go; run against a redis 7 cluster node and sentinel in containers">
 <td class="num">63</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r62"><span class="chev" aria-hidden="true">▸</span> Redis cluster, Sentinel and error counts</button></td>
 <td>Redis</td>
 <td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
-<td>Open PR</td>
+<td>merged, #1472</td>
 </tr>
 <tr class="detail" id="r62" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
 <dt>What it is</dt><dd>Records error counts by kind, cluster state and slots, and Sentinel totals. No names or addresses.</dd>
-<dt>Why pending</dt><dd>Open PR. Not checked on a live server.</dd>
-<dt>Release</dt><dd>Open PR</dd>
+<dt>Why pending</dt><dd>Merged. Not checked on a live server.</dd>
+<dt>Release</dt><dd>merged, #1472</dd>
 <dt>Evidence</dt><dd>BL-1381; internal/bbredis/settings.go; run against a Redis 7 cluster node and Sentinel in containers</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="Redis" data-hay="64 redis on another machine redis would record a redis that runs on a different server. the recorder reads the local redis only. pending waiting on owner decision (local only by design, bl-693) not planned docs/blackbox/coverage-matrix.md section 2; internal/bbredis/resp.go">
+<tr class="item" data-status="IN PROGRESS" data-source="Redis" data-hay="64 redis on another machine redis records a redis that runs on a different server, after you accept a security warning for its address. in progress built. not checked against a real remote redis (bl-1196). merged, #1179 bl-1196; checked against redis 7 in a container, plain and tls">
 <td class="num">64</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r63"><span class="chev" aria-hidden="true">▸</span> Redis on another machine</button></td>
 <td>Redis</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>not planned</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>merged, #1179</td>
 </tr>
-<tr class="detail" id="r63" data-for-status="PENDING" data-for-source="Redis" hidden>
+<tr class="detail" id="r63" data-for-status="IN PROGRESS" data-for-source="Redis" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record a Redis that runs on a different server. The recorder reads the local Redis only.</dd>
-<dt>Why pending</dt><dd>waiting on owner decision (local only by design, BL-693)</dd>
-<dt>Release</dt><dd>not planned</dd>
-<dt>Evidence</dt><dd>docs/blackbox/COVERAGE-MATRIX.md section 2; internal/bbredis/resp.go</dd>
+<dt>What it is</dt><dd>Records a Redis that runs on a different server, after you accept a security warning for its address.</dd>
+<dt>Why pending</dt><dd>Built. Not checked against a real remote Redis (BL-1196).</dd>
+<dt>Release</dt><dd>merged, #1179</dd>
+<dt>Evidence</dt><dd>BL-1196; checked against Redis 7 in a container, plain and TLS</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="DONE" data-source="MongoDB" data-hay="65 mongodb cache mongodb records how full the mongodb cache is and how much it evicts. it comes from the same read as mongodb status. numbers only. done  rc.76 internal/blackbox/catalogue.go (comment on mongo.status: status, cache, replica set); mongo-collector.md">
@@ -1198,20 +1198,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="MongoDB" data-hay="68 mongodb on another machine mongodb would record a mongodb that runs on a different server. the recorder reads the local mongodb only. pending not built (bl-797 status 2 dec). waiting on owner decision. planned: bl-797 bl-797; internal/bbmongo/thismachine.go">
+<tr class="item" data-status="IN PROGRESS" data-source="MongoDB" data-hay="68 mongodb on another machine mongodb records a mongodb that runs on a different server, after you accept a security warning for its exact address. in progress built. not checked against a real remote mongodb (bl-1040). merged, #913 bl-1040; internal/bbmongo/remote_bl1040_test.go; checked against mongodb 7 with tls in a container">
 <td class="num">68</td>
 <td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r67"><span class="chev" aria-hidden="true">▸</span> MongoDB on another machine</button></td>
 <td>MongoDB</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-797</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>merged, #913</td>
 </tr>
-<tr class="detail" id="r67" data-for-status="PENDING" data-for-source="MongoDB" hidden>
+<tr class="detail" id="r67" data-for-status="IN PROGRESS" data-for-source="MongoDB" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record a MongoDB that runs on a different server. The recorder reads the local MongoDB only.</dd>
-<dt>Why pending</dt><dd>Not built (BL-797 status 2 Dec). Waiting on owner decision.</dd>
-<dt>Release</dt><dd>planned: BL-797</dd>
-<dt>Evidence</dt><dd>BL-797; internal/bbmongo/thismachine.go</dd>
+<dt>What it is</dt><dd>Records a MongoDB that runs on a different server, after you accept a security warning for its exact address.</dd>
+<dt>Why pending</dt><dd>Built. Not checked against a real remote MongoDB (BL-1040).</dd>
+<dt>Release</dt><dd>merged, #913</dd>
+<dt>Evidence</dt><dd>BL-1040; internal/bbmongo/remote_bl1040_test.go; checked against MongoDB 7 with TLS in a container</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="69 iis bindings and app pool settings iis records a count and a fingerprint of the iis site bindings and of the app pool settings, once an hour. no names, addresses or accounts. in progress built, not merged and never run on windows. planned: bl-798 bl-798; docs/blackbox/coverage-matrix.md">

@@ -2,6 +2,24 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.107",
+      "date": "2026-12-26",
+      "headline": "MongoDB slow operations are counted",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder now counts MongoDB slow operations. Before, every reading was cancelled."
+        }
+      ],
+      "changes": [
+        "rc slot: never freeze a commit older than a set-aside attempt",
+        "factory: sync gates for project-thread-g27ohe",
+        "BL-1383: name the test for the item",
+        "BL-1383: mark the verification tests' file reads for gosec",
+        "Roll rc.107 scope forward: 106 unfinished item(s) to rc.108"
+      ]
+    },
+    {
       "version": "0.1.0-rc.106",
       "date": "2026-12-25",
       "headline": "Clearer Blackbox charts",

@@ -44,6 +44,19 @@ function stopTree(child) {
   else try { process.kill(-child.pid, 'SIGKILL') } catch { /* it ended */ }
 }
 
+// What still runs under a command that is about to be stopped: a test that blocks synchronously prints nothing, so this is
+// the only thing that says what it was waiting for. Best effort, never a reason not to stop it.
+function describeTree(rootPid) {
+  const win = process.platform === 'win32'
+  const listed = win
+    ? spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', 'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId) $($_.ParentProcessId) $($_.CommandLine)" }'], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
+    : spawnSync('ps', ['-eo', 'pid=,ppid=,args='], { encoding: 'utf8', windowsHide: true, timeout: 30_000, maxBuffer: 16 << 20 })
+  const rows = String(listed.stdout ?? '').split('\n').map(line => /^\s*(\d+)\s+(\d+)\s*(.*?)\s*$/.exec(line)).filter(Boolean)
+  const tree = new Set([rootPid])
+  for (let before = 0; before !== tree.size;) { before = tree.size; for (const [, pid, parent] of rows) if (tree.has(Number(parent))) tree.add(Number(pid)) }
+  return rows.filter(([, pid]) => tree.has(Number(pid))).map(([, pid, , args]) => `  ${pid} ${args.slice(0, 200)}`).join('\n')
+}
+
 // limitSecs (0 = none): a command that runs longer is stopped and fails by name. Without it one hanging test uses up the whole CI job,
 // and the job's log does not say which test it was (PR 1345, BL-1250).
 export async function runTests(entries, jobs, print = block => process.stdout.write(block), quiet = false, retry = process.env.LOCAL_CI_RUNNER === 'true', nice = false, memo = null, limitSecs = 0) {
@@ -69,7 +82,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
     const result = await new Promise(resolve => {
       const child = spawn(bash, ['-c', entry.command], { windowsHide: true, cwd: root, env: traced ? { ...process.env, ...traced.env } : process.env, stdio: ['ignore', 'pipe', 'pipe'], detached: limitSecs > 0 && process.platform !== 'win32' })
       let timedOut = false
-      const timer = limitSecs > 0 ? setTimeout(() => { timedOut = true; stopTree(child); setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 2000).unref() }, limitSecs * 1000) : null
+      const timer = limitSecs > 0 ? setTimeout(() => { timedOut = true; chunks.push(Buffer.from(`\nrun-tool-tests: still running at the limit:\n${describeTree(child.pid)}\n`)); stopTree(child); setTimeout(() => { child.stdout.destroy(); child.stderr.destroy() }, 2000).unref() }, limitSecs * 1000) : null
       // nice: below-normal priority, so a pool on a shared PC yields to the person and to other threads (best effort)
       if (nice && child.pid) { try { os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL) } catch { /* not allowed: run at normal priority */ } }
       child.stdout.on('data', chunk => chunks.push(chunk))
@@ -78,7 +91,7 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
       child.on('close', (code, signal) => {
         clearTimeout(timer)
         if (timedOut) chunks.push(Buffer.from(`\nrun-tool-tests: stopped after ${limitSecs} s, the limit for one command: it hung, or it is too slow for this job.\n`))
-        resolve({ ...entry, code: timedOut ? 1 : code, signal, seconds: (performance.now() - start) / 1000 })
+        resolve({ ...entry, timedOut, code: timedOut ? 1 : code, signal, seconds: (performance.now() - start) / 1000 })
       })
     })
     results.push(result)
@@ -103,7 +116,8 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   // up to two more goes, alone and after the pool is idle; a real failure fails every time. GitHub's runner is not shared: no second chance.
   const flaky = []
   if (retry) {
-    for (const first of results.filter(result => result.code !== 0)) {
+    // A command stopped at the limit is not a busy-PC flake: two more waits of that length would use up the job.
+    for (const first of results.filter(result => result.code !== 0 && !result.timedOut)) {
       results.splice(results.indexOf(first), 1)
       for (let attempt = 1; attempt <= 2; attempt++) {
         print(`[retry] ${first.command} failed (exit ${results.at(-1)?.command === first.command ? results.at(-1).code : first.code}); running it once more, alone (retry ${attempt} of 2)\n`)
@@ -125,14 +139,25 @@ export async function runTests(entries, jobs, print = block => process.stdout.wr
   return failed.length ? 1 : 0
 }
 
+// Home Stretch runs a pull request with tools/ci taken from its base, so a test the pull request adds to the list is not in the
+// list that is read. Such a line is added from HEAD's list, and only in this shape: one test file outside tools/ci (inside it,
+// the new test would run against the base's scripts). It only ever adds: no line of the base list can be removed or changed.
+const ADDABLE = /^(?:@\d+ )?node (?:--test )?(tools\/(?!ci\/)[\w./-]*\/test-[\w.-]+\.mjs)$/
+export function addedByHead(entries, headText) {
+  const known = new Set(entries.map(entry => entry.command))
+  const lines = headText.split(/\r?\n/).map(line => line.trim()).filter(line => { const m = ADDABLE.exec(line); return m && !m[1].includes('..') })
+  return parseList(lines.join('\n')).filter(entry => !known.has(entry.command)).map((entry, i) => ({ ...entry, index: entries.length + i }))
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   try {
     let jobs = Math.min(4, os.availableParallelism())
     let list = path.join(root, 'tools/ci/tool-tests.txt')
     let quiet = false
     let nice = false
-    // On GitHub the slowest command takes about 70 s and the job ends at 300 s. On the local runner a busy PC makes tests slow: no limit.
-    let limitSecs = process.env.GITHUB_ACTIONS === 'true' && process.env.LOCAL_CI_RUNNER !== 'true' ? 150 : 0
+    // On GitHub the slowest command takes about 70 s and the job ends at 300 s. On the local runner a busy PC makes tests slow
+    // (slowest measured: 294 s), but with no limit one hang used up the whole 45 minute job and the log never named it.
+    let limitSecs = process.env.GITHUB_ACTIONS === 'true' && process.env.LOCAL_CI_RUNNER !== 'true' ? 150 : 900
     let memoFile = null
     let retry = process.env.LOCAL_CI_RUNNER === 'true'
     for (let i = 2; i < process.argv.length; i++) {
@@ -154,7 +179,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       memo = new Memo({ root, file: memoFile === 'default' ? defaultMemoFile() : memoFile })
       process.on('exit', () => memo.close())
     }
-    process.exitCode = await runTests(parseList(fs.readFileSync(list, 'utf8')), jobs, undefined, quiet, retry, nice, memo, limitSecs)
+    const entries = parseList(fs.readFileSync(list, 'utf8'))
+    if (process.env.LOCAL_CI_RUNNER === 'true' && list === path.join(root, 'tools/ci/tool-tests.txt')) {
+      const head = spawnSync('git', ['show', 'HEAD:tools/ci/tool-tests.txt'], { cwd: root, encoding: 'utf8', windowsHide: true })
+      const added = head.status === 0 ? addedByHead(entries, head.stdout) : []
+      for (const entry of added) console.log(`added by this change: ${entry.command}`)
+      entries.push(...added)
+    }
+    process.exitCode = await runTests(entries, jobs, undefined, quiet, retry, nice, memo, limitSecs)
   } catch (error) {
     console.error(error.message)
     process.exitCode = 1
