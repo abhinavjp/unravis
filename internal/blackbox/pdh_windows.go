@@ -634,7 +634,7 @@ func (p *PDHSource) RawCounters() map[string]VMProbeRaw {
 	for _, c := range p.counters {
 		var kind uint32
 		var raw pdhRawCounter
-		r, _, _ := procPdhGetRawCounter.Call(c.handle, uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&raw)))
+		r, _, _ := procPdhGetRawCounter.Call(c.handle, uintptr(unsafe.Pointer(&kind)), uintptr(unsafe.Pointer(&raw))) //nolint:gosec // G103: a syscall argument, alive for the call
 		if r == 0 && CounterStatusOK(raw.cStatus) {
 			out[c.path] = VMProbeRaw{Type: fmt.Sprintf("0x%08X", kind), First: raw.firstValue, Second: raw.secondValue}
 		}

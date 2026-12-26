@@ -45,7 +45,7 @@ func tcpNativeSize() (uint32, error) { return tableSize(procGetTcpTable2) }
 
 func tableSize(proc *windows.LazyProc) (uint32, error) {
 	var size uint32
-	r, _, _ := proc.Call(0, uintptr(unsafe.Pointer(&size)), 0)
+	r, _, _ := proc.Call(0, uintptr(unsafe.Pointer(&size)), 0) //nolint:gosec // G103: a syscall argument, alive for the call
 	if r != 0 && r != uintptr(windows.ERROR_INSUFFICIENT_BUFFER) {
 		return 0, errTCPTableUnreadable
 	}
@@ -58,7 +58,7 @@ func tcpNativeRead(buf []byte) (uint32, error) { return tableRead(procGetTcpTabl
 
 func tableRead(proc *windows.LazyProc, buf []byte) (uint32, error) {
 	size := uint32(len(buf))
-	r, _, _ := proc.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0)
+	r, _, _ := proc.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)), 0) //nolint:gosec // G103: a syscall argument, alive for the call
 	if r == uintptr(windows.ERROR_INSUFFICIENT_BUFFER) {
 		return 0, errTCPTableGrew
 	}

@@ -58,8 +58,8 @@ type comObject struct{ vtbl *[32]uintptr }
 //
 //go:uintptrescapes
 func (o *comObject) call(slot int, args ...uintptr) uint32 {
-	r, _, _ := syscall.SyscallN(o.vtbl[slot], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...)
-	return uint32(r) //nolint:gosec // an HRESULT is 32 bits
+	r, _, _ := syscall.SyscallN(o.vtbl[slot], append([]uintptr{uintptr(unsafe.Pointer(o))}, args...)...) //nolint:gosec // G103: a syscall argument, alive for the call
+	return uint32(r)                                                                                     //nolint:gosec // an HRESULT is 32 bits
 }
 
 func (o *comObject) release() {
@@ -72,8 +72,8 @@ func (o *comObject) release() {
 // security of the recorder is not touched.
 func (o *comObject) blanket() uint32 {
 	const authnWinNT, authzNone, levelPktPrivacy, impImpersonate = 10, 0, 6, 3
-	r, _, _ := procCoSetProxyBlanket.Call(uintptr(unsafe.Pointer(o)), authnWinNT, authzNone, 0, levelPktPrivacy, impImpersonate, 0, 0)
-	return uint32(r) //nolint:gosec // an HRESULT is 32 bits
+	r, _, _ := procCoSetProxyBlanket.Call(uintptr(unsafe.Pointer(o)), authnWinNT, authzNone, 0, levelPktPrivacy, impImpersonate, 0, 0) //nolint:gosec // G103: a syscall argument, alive for the call
+	return uint32(r)                                                                                                                   //nolint:gosec // an HRESULT is 32 bits
 }
 
 // variant is a VARIANT, at least as large as the native one on 32 and 64 bit.
@@ -118,7 +118,7 @@ func bstr(s string) uintptr {
 	if err != nil {
 		return 0
 	}
-	b, _, _ := procSysAllocString.Call(uintptr(unsafe.Pointer(p)))
+	b, _, _ := procSysAllocString.Call(uintptr(unsafe.Pointer(p))) //nolint:gosec // G103: a syscall argument, alive for the call
 	return b
 }
 
@@ -150,8 +150,8 @@ func readDynamicPortRange() (portRange, string) {
 
 func queryPortRanges() ([]portRange, uint32) {
 	var loc, svc, enum *comObject
-	r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidWbemLocator)), 0, clsctxInprocServer,
-		uintptr(unsafe.Pointer(&iidIWbemLocator)), uintptr(unsafe.Pointer(&loc)))
+	r, _, _ := procCoCreateInstance.Call(uintptr(unsafe.Pointer(&clsidWbemLocator)), 0, clsctxInprocServer, //nolint:gosec // G103: a syscall argument, alive for the call
+		uintptr(unsafe.Pointer(&iidIWbemLocator)), uintptr(unsafe.Pointer(&loc))) //nolint:gosec // G103: a syscall argument, alive for the call
 	if hr := uint32(r); failed(hr) || loc == nil { //nolint:gosec // an HRESULT is 32 bits
 		return nil, hr | 0x80000000
 	}
@@ -166,14 +166,14 @@ func queryPortRanges() ([]portRange, uint32) {
 	if ns == 0 || lang == 0 || query == 0 {
 		return nil, 0x8007000E // E_OUTOFMEMORY
 	}
-	if hr := loc.call(slotConnectServer, ns, 0, 0, 0, wbemConnectMaxWait, 0, 0, uintptr(unsafe.Pointer(&svc))); failed(hr) || svc == nil {
+	if hr := loc.call(slotConnectServer, ns, 0, 0, 0, wbemConnectMaxWait, 0, 0, uintptr(unsafe.Pointer(&svc))); failed(hr) || svc == nil { //nolint:gosec // G103: a syscall argument, alive for the call
 		return nil, hr | 0x80000000
 	}
 	defer svc.release()
 	if hr := svc.blanket(); failed(hr) {
 		return nil, hr
 	}
-	if hr := svc.call(slotExecQuery, lang, query, wbemQueryFlags, 0, uintptr(unsafe.Pointer(&enum))); failed(hr) || enum == nil {
+	if hr := svc.call(slotExecQuery, lang, query, wbemQueryFlags, 0, uintptr(unsafe.Pointer(&enum))); failed(hr) || enum == nil { //nolint:gosec // G103: a syscall argument, alive for the call
 		return nil, hr | 0x80000000
 	}
 	defer enum.release()
@@ -192,7 +192,7 @@ func queryPortRanges() ([]portRange, uint32) {
 	for len(rows) < maxTCPSettingRow {
 		var obj *comObject
 		var got uint32
-		hr := enum.call(slotEnumNext, wbemNextWaitMs, 1, uintptr(unsafe.Pointer(&obj)), uintptr(unsafe.Pointer(&got)))
+		hr := enum.call(slotEnumNext, wbemNextWaitMs, 1, uintptr(unsafe.Pointer(&obj)), uintptr(unsafe.Pointer(&got))) //nolint:gosec // G103: a syscall argument, alive for the call
 		if failed(hr) || hr == wbemSTimedOut {
 			obj.release()
 			return nil, hr
@@ -216,10 +216,10 @@ func queryPortRanges() ([]portRange, uint32) {
 // number reads one integer property. ok is false when it is NULL (a template that has no range).
 func (o *comObject) number(name *uint16) (v uint32, ok bool, hr uint32) {
 	var out variant
-	if hr = o.call(slotObjectGet, uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&out)), 0, 0); failed(hr) {
+	if hr = o.call(slotObjectGet, uintptr(unsafe.Pointer(name)), 0, uintptr(unsafe.Pointer(&out)), 0, 0); failed(hr) { //nolint:gosec // G103: a syscall argument, alive for the call
 		return 0, false, hr
 	}
 	v, ok = out.number()
-	_, _, _ = procVariantClear.Call(uintptr(unsafe.Pointer(&out)))
+	_, _, _ = procVariantClear.Call(uintptr(unsafe.Pointer(&out))) //nolint:gosec // G103: a syscall argument, alive for the call
 	return v, ok, hr
 }

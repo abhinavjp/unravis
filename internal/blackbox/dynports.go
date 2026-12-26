@@ -235,9 +235,9 @@ func timeWaitInRange(buf []byte, rng portRange) uint32 {
 	n := min(int(binary.LittleEndian.Uint32(buf)), maxTCPStateRows, (len(buf)-4)/tcpRowStride)
 	var in uint32
 	for i := 0; i < n; i++ {
-		row := buf[4+i*tcpRowStride:][:tcpRowStride] // n was cut to whole rows above
+		row := buf[4+i*tcpRowStride:][:tcpRowStride] //nolint:gosec // G602: n was cut to the whole rows of buf above
 		if binary.LittleEndian.Uint32(row) == tcpStateTimeWait &&
-			rng.holds(uint32(binary.BigEndian.Uint16(row[tcpLocalPortOffset:]))) { //nolint:gosec // G602: row is a whole row, longer than the offset
+			rng.holds(uint32(binary.BigEndian.Uint16(row[tcpLocalPortOffset:]))) {
 			in++
 		}
 	}
