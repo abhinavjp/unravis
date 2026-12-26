@@ -883,7 +883,13 @@ const RROWS = [
      in web/src/lib/blackboxIisLog.ts; the recorder reads the logs at its 15 s cadence. */
   { id: 'iisLog', key: 'iisLog', t: 'IIS request logs (numbers only)', d: 'Counts and times of web requests for each website. Numbers only: no address, page name or user name is kept.', tag: 'new', f: ['Requests and their status classes (2xx to 5xx)', 'Exact server error codes (500, 502, 503, 504)', 'Requests slower than 1, 5 and 30 seconds', 'Typical, slowest 5% and slowest times'], extra: 'iisnote' },
   { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
-  { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
+  { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] },
+  { id: 'iisRoutes', key: 'iisRoutes', t: 'IIS requests by page pattern', d: 'Counts and times for each method and path pattern, with ids and values taken out. Never a full address.', tag: 'new', f: ['Requests by method and path pattern'] },
+  { id: 'tcpPorts', key: 'tcpPorts', t: 'Outgoing port use', d: 'The range of ports Windows hands out, and how many closed connections still wait on it.', tag: 'new', f: ['Dynamic port range and waiting connections'] },
+  { id: 'autoCrashDump', key: 'autoCrashDump', t: 'Snapshot when a program crashes', d: 'Saves a small bundle by itself when a new crash file appears. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot after a crash'] },
+  { id: 'autoServiceRestart', key: 'autoServiceRestart', t: 'Snapshot when a service restarts', d: 'Saves a small bundle by itself when a watched service restarts. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot after a restart'] },
+  { id: 'autoLowDisk', key: 'autoLowDisk', t: 'Snapshot when a disk runs low', d: 'Saves a small bundle by itself when a drive is nearly full. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot on low disk space'] },
+  { id: 'autoSqlBlocking', key: 'autoSqlBlocking', t: 'Snapshot when SQL Server is blocked', d: 'Saves a small bundle by itself when SQL Server reports blocked work without a break. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot during blocking'] }
 ];
 const XROWS = {
   redis: [
@@ -946,7 +952,7 @@ const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext' && k !== 'deadl
 const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), ...Object.fromEntries(SQLXK.map((k) => [k, on.includes(k) ? 1 : 0])) });
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
-const DEPS = { sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
+const DEPS = { recorder: { iisRoutes: 'iisLog' }, sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
 const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
@@ -959,7 +965,7 @@ const PNL = {
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
     opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 22 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
-const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
+const ALLR = { recorder: RROWS, sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
 const PNAME = { recommended: 'Recommended', light: 'Light', standard: 'Standard', everything: 'Everything', deep: 'Deep', custom: 'Custom' };
 const FIGS_ALL = RROWS.reduce((n, r) => n + r.f.length, 0);
