@@ -324,3 +324,33 @@ func TestBL1009GoldenAnswer(t *testing.T) {
 		t.Fatalf("answer differs from %s (regenerate with UPDATE_GOLDEN=1 and read the diff)", bl1009Golden)
 	}
 }
+
+// BL-1009: the Blackbox page does not send the summaries key. Saving its settings keeps a saved opt-in; only an explicit false turns it off.
+func TestBL1009ApplyingWholeSettingsKeepsTheSummariesChoice(t *testing.T) {
+	b := recordEnv(t, true, nil)
+	cfg := b.pc.cfg
+	cfg.Summaries = &blackbox.SummarySettings{Minute: true}
+	on, err := cfg.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res := b.post("/api/blackbox/this-pc/apply", string(on)); res.Code != http.StatusOK || !b.pc.cfg.MinuteSummaries() {
+		t.Fatalf("turn on = %d %s", res.Code, res.Body)
+	}
+	cfg = b.pc.cfg
+	cfg.Summaries = nil
+	cfg.IntervalSeconds = 30
+	page, _ := cfg.Marshal()
+	if strings.Contains(string(page), "summaries") {
+		t.Fatalf("a body without the key still names it: %s", page)
+	}
+	if res := b.post("/api/blackbox/this-pc/apply", string(page)); res.Code != http.StatusOK || !b.pc.cfg.MinuteSummaries() || b.pc.cfg.IntervalSeconds != 30 {
+		t.Fatalf("page save = %d, summaries %v, interval %d", res.Code, b.pc.cfg.MinuteSummaries(), b.pc.cfg.IntervalSeconds)
+	}
+	cfg = b.pc.cfg
+	cfg.Summaries = &blackbox.SummarySettings{Minute: false}
+	off, _ := cfg.Marshal()
+	if res := b.post("/api/blackbox/this-pc/apply", string(off)); res.Code != http.StatusOK || b.pc.cfg.MinuteSummaries() {
+		t.Fatalf("turn off = %d, summaries %v", res.Code, b.pc.cfg.MinuteSummaries())
+	}
+}

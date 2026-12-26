@@ -36,7 +36,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | Dynamic port range and TIME_WAIT share | planned:90 | Closed by decision 1 Dec (BL-818) | Nothing to build | None | Reopen only with a new owner message |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Read a real VMware guest's unit, then build | A VMware guest | Nothing running |
 | Windows Defender performance, ETW network bytes | planned:92, planned:93 | Deferred (BL-823, BL-824) | Nothing without an owner go | Owner go | Nothing running |
-| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Measure sizes on UK-01, then fix numbers | Real timings from UK-01 | Raw recordings stay as they are |
+| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Backend built (off by default, container numbers in `BL-1009-footprint.md`); check sizes on UK-01, then the charts read them | Real timings from UK-01; chart reader | Raw recordings stay as they are |
 | Log tails in the bundle | planned:107 | Factory queue, BL-697 | Design what may leave the server: log lines can hold statement text | Owner decision on log text | Nothing running |
 | Automatic snapshots on a trigger | planned:108 | Factory queue, BL-697 | Ask which triggers | Owner decision | Nothing running |
 
