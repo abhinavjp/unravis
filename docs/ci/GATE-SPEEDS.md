@@ -249,3 +249,14 @@ The step "Checks that always run" ran 53 `node` commands one after another: 83 s
 Two master pushes (CI runs 48262530048 at 08:37 UTC and 48271819234 at 09:32 UTC) both found a green CI tree proof in the `changes` job ("CI tree proof: reuse true", proof runs 48260736198 and 48265477036), so the heavy jobs were skipped and only `changes`, `linux-gates` and `build` ran. Work time was 75 s and about 47 s. The second run took 242 s end to end because GitHub left it waiting: 59 s before `changes` started, 120 s between `changes` and `linux-gates`, 16 s before `build`. That wait is runner pick-up, not our jobs. The `desktop-windows` workflow (9.4 and 5.9 min) is separate and is not part of the CI run time.
 
 The `Supply chain` workflow failed on both pushes in `cargo-deny` (`advisories FAILED`): `desktop/Cargo.lock` held four yanked crates (serde, serde_core, serde_derive 1.0.229 and pin-project-lite 0.2.18). That was ours; the lockfile is updated to serde 1.0.230 and pin-project-lite 0.2.19, no deny rule changed. Yanked crates will recur whenever upstream yanks a pinned version; the failure is the intended signal.
+
+## 7. Runner slots (26 Dec 2026, BL-1370)
+
+Measured over the runs from 08:30 UTC on 26 December: the pull request jobs of the fast gate waited 78 s on average (83 of 238 waited over a
+minute), with 20 jobs running, the account's limit. Half of the slots held while they waited belonged to `ci.yml`'s push-to-develop run,
+which is not a merge check. Changed, with no check removed:
+
+- A push to develop runs `go-tests`, `go-race` and `linux-tests` two shards at a time (`max-parallel`). Master, the promotion pull request and the
+  nightly run keep four. The cost: that develop run finishes later, and more often the pending one is replaced by a newer merge.
+- A new push to a pull request cancels the older `blackbox-reliability` run.
+- The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s).
