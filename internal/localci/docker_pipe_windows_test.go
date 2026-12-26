@@ -11,7 +11,7 @@ import (
 )
 
 func TestPipeServedByAnotherAccountIsRefused(t *testing.T) {
-	name := fmt.Sprintf(`\\.\pipe\unravis-test-%d`, os.Getpid())
+	name := fmt.Sprintf(`\\.\pipe\localci-test-%d`, os.Getpid())
 	path, err := windows.UTF16PtrFromString(name)
 	if err != nil {
 		t.Fatal(err)
