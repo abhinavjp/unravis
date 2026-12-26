@@ -179,7 +179,7 @@ Still pending for the PC (not installed in the cloud container; not run or fetch
 
 ### Real data and look
 - [ ] Real snapshot: not possible yet (no Live recording with the group; P-12 will make one). Shaped on the real answer and labelled as example data.
-- [ ] Impeccable and AI Slop Detector: pending for the PC (see 3.2 and 3.3).
+- [x] Impeccable and AI Slop Detector: run on the owner's PC, see Run 4 (Impeccable by read-through; detect not run).
 - [x] Light and dark both read (screenshots `extra/06-not-installed-light-1440.png`; axe in both themes).
 - [x] The demo bar does not hide anything the real screen would show.
 
@@ -215,3 +215,31 @@ Still pending for the PC (not installed in the cloud container; not run or fetch
 3. Note words say "on this server", not the packet's "on this host" (P-11 change 5), to match the other chart cards.
 4. The series answer gives "could not be read" per window (the cover's `unread` names), not per reading, so the lane can only say "Could not be read at times" next to gaps. Drawing exactly which gaps were refused needs a per-reading field (backend change, not in P-04).
 5. Adding a service stays the server command (no screen form in BL-1008); the help and the empty state show it.
+
+## Run 4: steps 3.2 and 3.3 (26 Dec 2026, owner's PC)
+
+How it was run (on the owner's PC, one reviewer context, not the two independent assessments `critique.md` asks for):
+- Impeccable: read-through of the rendered page against `reference/critique.md` and `reference/audit.md`. `impeccable detect` did NOT run (the skill's launcher `scripts/impeccable` is not installed; nothing was installed or fetched).
+- AI Slop Detector: `audit-ai-design-slop` from its SKILL.md only; its `../no-ai-design-slop/ARTICLE.md` catalogue is not installed.
+- Rendered in Chromium at 1440x900 and 390. Contrast: a computed-colour script on the default state, dark and light, at both widths (0 failures). axe-core is not installed here, so precheck skipped its contrast check.
+- States looked at: 1440 dark, the state switcher's screen states; 390 light, a selection.
+
+### 3.2 Impeccable: PASS
+
+Audit health (read-through): accessibility 3, performance 4, theming 4, responsive 3, integrity 3 = 17/20 before the fixes.
+
+| # | Sev | Finding | Result |
+|---|---|---|---|
+| 1 | P2 | Service-name buttons 22 px tall and timeline marks 22 px wide, under 24 px | Fixed: both 24 px |
+| 2 | P2 | Change-count badges in 9 and 10 px text | Fixed: 11 px |
+| 3 | P3 | Status card uses a 6 px coloured left edge (craft floor bans side stripes) | Not changed: same family pattern as the other chart cards; owner's call |
+| 4 | P3 | No h1 | Rejected: the screen is a dialog inside the app |
+
+### 3.3 AI Slop Detector: PASS
+
+Verdict: no P0 or P1. No gradient, glow, decorative icon, filler copy or fake proof found; the page says its data is example data. Each bar pattern carries a state, so colour is never alone.
+Unknowns: whether the patterns read as noise on real 16-service recordings; no real snapshot.
+
+### Precheck after the fixes
+
+FAIL 0, WARN 1 (contrast skipped, above). 120 words. Size re-measure: no control under 24 px wide or tall, dark and light, 1440 and 390. First screens and state shots refreshed; `extra/` shots are from the earlier run (they predate these 1-2 px changes).
