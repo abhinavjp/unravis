@@ -496,7 +496,7 @@ const ownerFile = "owner.pid"
 // ownedElsewhere says whether another process that is still running made the run. The agent's own runs are
 // covered by ActiveSince. A process id that was reused keeps the folders, which is the safe side.
 func (s *Store) ownedElsewhere(runID string) bool {
-	b, err := os.ReadFile(filepath.Join(s.RunsPath(), runID, ownerFile))
+	b, err := os.ReadFile(filepath.Join(s.RunsPath(), runID, ownerFile)) //nolint:gosec // path inside the store
 	if err != nil {
 		return false
 	}
