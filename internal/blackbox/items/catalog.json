@@ -1093,7 +1093,7 @@
         {
           "id": "included",
           "label": "Included"
-        }
+        }, {"id": "optional", "label": "Off until you switch it on"}
       ],
       "items": [
         {
@@ -1336,7 +1336,113 @@
           "mergedNote": "",
           "tag": "new",
           "collector": "paths.files"
-        }
+        },
+{
+ "id": "iisRoutes",
+ "kind": "check",
+ "group": "optional",
+ "label": "IIS requests by page pattern",
+ "plain": "Counts and times for each method and path pattern, with ids and values taken out. Never a full address.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Requests by method and path pattern"
+ ],
+ "needs": [
+  "iisLog"
+ ],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "web.iisroutes",
+ "defaultOff": true
+},
+{
+ "id": "tcpPorts",
+ "kind": "check",
+ "group": "optional",
+ "label": "Outgoing port use",
+ "plain": "The range of ports Windows hands out, and how many closed connections still wait on it.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Dynamic port range and waiting connections"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "host.tcpports",
+ "defaultOff": true
+},
+{
+ "id": "autoCrashDump",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a program crashes",
+ "plain": "Saves a small bundle by itself when a new crash file appears. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a crash"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "crash-dump"
+},
+{
+ "id": "autoServiceRestart",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a service restarts",
+ "plain": "Saves a small bundle by itself when a watched service restarts. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a restart"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "service-restart"
+},
+{
+ "id": "autoLowDisk",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a disk runs low",
+ "plain": "Saves a small bundle by itself when a drive is nearly full. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot on low disk space"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "low-disk"
+},
+{
+ "id": "autoSqlBlocking",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when SQL Server is blocked",
+ "plain": "Saves a small bundle by itself when SQL Server reports blocked work without a break. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot during blocking"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "sql-blocking"
+}
       ]
     }
   }

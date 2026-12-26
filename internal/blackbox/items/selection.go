@@ -280,7 +280,15 @@ func recorderSelection(a AreaCatalog, cfg blackbox.Config) Selection {
 	ticks["copyLogsOnSnapshot"] = cfg.Record.CopyLogsOnSnapshot
 	for row, id := range recorderCollectors {
 		on := cfg.Collectors[id].On
-		ticks[row] = on == nil || *on
+		if on == nil {
+			ticks[row] = !defaultOffCollectors[id]
+		} else {
+			ticks[row] = *on
+		}
+	}
+	triggers := cfg.AutoSnapshotOn()
+	for row, trigger := range autoRows {
+		ticks[row] = slices.Contains(triggers, trigger)
 	}
 	ticks["counters"] = cfg.Counters != nil && len(cfg.Counters.Extra) > 0
 	sel := SelectionFor(a, "", DefaultTextSize).withTicks(a, ticks)

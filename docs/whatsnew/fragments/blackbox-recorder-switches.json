@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "New Blackbox recording switches",
+  "highlights": [
+    {
+      "text": "What to record now has switches for IIS routes, TCP ports, automatic crash dumps, service restarts, low disk space and SQL blocking. They are off until you turn them on. This has been tested with made-up data only, not on a real server."
+    }
+  ],
+  "changes": [
+    "IIS routes needs the IIS request log switched on.",
+    "Pick items one by one stays closed after you close it.",
+    "What happened now says when recordings were deleted to keep free disk space."
+  ]
+}

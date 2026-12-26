@@ -1,6 +1,6 @@
 import { extraCountersProblem, type Settings } from './blackbox';
 import { levelOf } from './blackboxLevels';
-import { recorderCollectorsOf, type Catalog, type Selection } from './blackboxChecks';
+import { autoRowsOf, type Catalog, type Selection } from './blackboxChecks';
 
 export const DEFAULT_LOG_FOLDER = 'C:\\inetpub\\logs\\LogFiles';
 export const captureLines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
@@ -16,12 +16,21 @@ export function captureProblem(selection: Selection, fields: RecorderFields): 'f
 export function settingsWithCapture(catalog: Catalog, settings: Settings, selection: Selection, fields: RecorderFields): Settings {
   const { ticks } = selection;
   const collectors = { ...settings.collectors };
-  for (const [row, id] of Object.entries(recorderCollectorsOf(catalog))) {
-    if (ticks[row]) delete collectors[id];
-    else collectors[id] = { ...collectors[id], on: false };
+  for (const i of catalog.areas.recorder.items) {
+    if (!i.collector) continue;
+    const { on: _, ...rest } = collectors[i.collector] ?? {};
+    // The default is stored as no override; only the other state is written.
+    if (!!ticks[i.id] === !!i.defaultOff) collectors[i.collector] = { ...rest, on: !!i.defaultOff };
+    else if (Object.keys(rest).length > 0) collectors[i.collector] = rest;
+    else delete collectors[i.collector];
+  }
+  const autoSnapshot = { ...settings.autoSnapshot };
+  for (const [row, key] of autoRowsOf(catalog)) {
+    if (ticks[row]) autoSnapshot[key] = true;
+    else delete autoSnapshot[key];
   }
   return {
-    ...settings, collectors, intervalSeconds: fields.every,
+    ...settings, collectors, autoSnapshot: Object.keys(autoSnapshot).length > 0 ? autoSnapshot : undefined, intervalSeconds: fields.every,
     record: { processes: !!ticks.processes, logsCatalogue: !!ticks.logsCatalogue, copyLogsOnSnapshot: !!ticks.copyLogsOnSnapshot, processScope: levelOf(selection) },
     logPaths: ticks.logsCatalogue ? captureLines(fields.folders) : settings.logPaths,
     counters: { ...settings.counters, extra: ticks.counters ? captureLines(fields.counters) : [] }

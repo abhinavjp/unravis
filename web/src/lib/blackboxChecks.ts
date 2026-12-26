@@ -34,8 +34,11 @@ export interface CatalogItem {
   tag?: string;
   /** The recorder ids one tick stands for, when it is more than its own id (Server facts is three queries read together). */
   recorderIds?: string[];
-  /** Recorder rows only: the collector this row switches (an absent collector setting is on). */
+  /** Recorder rows only: the collector this row switches (an absent collector setting is on, unless `defaultOff`). */
   collector?: string;
+  defaultOff?: boolean;
+  /** Recorder rows only: the automatic-snapshot trigger this row switches. */
+  autoTrigger?: string;
 }
 
 export interface StartingPoint {
@@ -245,13 +248,18 @@ export interface SavedSettings {
   mongo?: { profile?: string; ops?: boolean; slow?: boolean };
   record?: { processes?: boolean; logsCatalogue?: boolean; copyLogsOnSnapshot?: boolean };
   collectors?: Record<string, { on?: boolean }>;
+  autoSnapshot?: Partial<Record<'crashDump' | 'serviceRestart' | 'lowDisk' | 'sqlBlocking', boolean>> & { sqlBlockingMinutes?: number };
   counters?: { extra?: string[] };
 }
 
-/** The Recorder rows that are collectors, row id to the collector id the recorder uses (an absent id is on). Read from the catalog, which every door shares. */
+/** The Recorder rows that are collectors, row id to the collector id the recorder uses (an absent id is the row's default). Read from the catalog, which every door shares. */
 export function recorderCollectorsOf(catalog: Catalog): Record<string, string> {
   return Object.fromEntries(catalog.areas.recorder.items.filter((i) => !!i.collector).map((i) => [i.id, i.collector as string]));
 }
+/** Trigger word to its key in the saved `autoSnapshot` block. */
+export const AUTO_KEYS = { 'crash-dump': 'crashDump', 'service-restart': 'serviceRestart', 'low-disk': 'lowDisk', 'sql-blocking': 'sqlBlocking' } as const;
+export const autoRowsOf = (catalog: Catalog) =>
+  catalog.areas.recorder.items.filter((i) => !!i.autoTrigger).map((i) => [i.id, AUTO_KEYS[i.autoTrigger as keyof typeof AUTO_KEYS]] as const);
 const RECORD_SWITCHES = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot'] as const;
 const SQL_HOST_COLLECTOR = 'sql.host';
 
@@ -281,8 +289,9 @@ function settingsFor(catalog: Catalog, area: Area, selection: Selection): Record
   const on = (i: CatalogItem): boolean => !!selection.ticks[i.id];
   if (area === 'recorder') {
     const record = Object.fromEntries(RECORD_SWITCHES.map((k) => [k, !!selection.ticks[k]]));
-    const off = Object.entries(recorderCollectorsOf(catalog)).filter(([row]) => !selection.ticks[row]).map(([, id]) => [id, { on: false }]);
-    return off.length > 0 ? { record, collectors: Object.fromEntries(off) } : { record };
+    const collectors = Object.fromEntries(a.items.filter((i) => !!i.collector && !!selection.ticks[i.id] === !!i.defaultOff).map((i) => [i.collector as string, { on: !!i.defaultOff }]));
+    const auto = Object.fromEntries(autoRowsOf(catalog).filter(([row]) => selection.ticks[row]).map(([, key]) => [key, true]));
+    return { record, ...(Object.keys(collectors).length > 0 ? { collectors } : {}), ...(Object.keys(auto).length > 0 ? { autoSnapshot: auto } : {}) };
   }
   const exact = matchingSet(catalog, area, selection.ticks);
   if (exact) return { profile: exact };
@@ -318,7 +327,8 @@ export function fromRecorderSettings(catalog: Catalog, area: Area, saved: SavedS
     const ticks: Record<string, boolean> = {};
     for (const i of items) ticks[i.id] = false;
     for (const k of RECORD_SWITCHES) ticks[k] = s.record?.[k] ?? k !== 'copyLogsOnSnapshot';
-    for (const [row, id] of Object.entries(recorderCollectorsOf(catalog))) ticks[row] = s.collectors?.[id]?.on !== false;
+    for (const i of items) if (i.collector) ticks[i.id] = s.collectors?.[i.collector]?.on ?? !i.defaultOff;
+    for (const [row, key] of autoRowsOf(catalog)) ticks[row] = s.autoSnapshot?.[key] === true;
     ticks.counters = known(s.counters?.extra).length > 0;
     return withTicks(catalog, area, selectionFor(catalog, area, a.startingPoints[0].id), ticks);
   }

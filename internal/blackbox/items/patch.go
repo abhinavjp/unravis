@@ -35,6 +35,8 @@ type Patch struct {
 	// Record is the Recorder's three switches; Collectors is the Recorder's two collector rows by recorder id (true is on).
 	Record     map[string]bool
 	Collectors map[string]bool
+	// Auto is the Recorder's automatic-snapshot switches by trigger word (true is on).
+	Auto map[string]bool
 	// ProcessScope is the Recorder area only: "all" writes record.processScope, "top5"/"top10"/"top20"/"top50"/"top100" write their value (top10 clears the key), and empty clears it.
 	ProcessScope string
 }
@@ -63,6 +65,10 @@ func ConfigPatchFromSelection(area string, sel Selection) (Patch, error) {
 		}
 		for row, id := range recorderCollectors {
 			p.Collectors[id] = sel.Ticks[row]
+		}
+		p.Auto = map[string]bool{}
+		for row, trigger := range autoRows {
+			p.Auto[trigger] = sel.Ticks[row]
 		}
 		return p, nil
 	case AreaSQL:
@@ -140,14 +146,23 @@ func (p Patch) Settings() map[string]any {
 			}
 		}
 		out["record"] = record
-		off := map[string]any{}
+		changed := map[string]any{}
 		for _, id := range recorderCollectors {
-			if on, set := p.Collectors[id]; set && !on {
-				off[id] = map[string]any{"on": false}
+			if on, set := p.Collectors[id]; set && on == defaultOffCollectors[id] {
+				changed[id] = map[string]any{"on": on}
 			}
 		}
-		if len(off) > 0 {
-			out["collectors"] = off
+		if len(changed) > 0 {
+			out["collectors"] = changed
+		}
+		auto := map[string]any{}
+		for trigger, on := range p.Auto {
+			if on {
+				auto[autoKeys[trigger]] = true
+			}
+		}
+		if len(auto) > 0 {
+			out["autoSnapshot"] = auto
 		}
 	case AreaSQL:
 		out["profile"] = p.Profile
@@ -250,14 +265,41 @@ func (p Patch) Apply(cfg *blackbox.Config) {
 			cfg.Record.ProcessScope = p.ProcessScope
 		}
 		for id, on := range p.Collectors {
-			var off *bool
-			if !on {
-				f := false
-				off = &f
+			// The default is stored as no override; only the other state is written.
+			var set *bool
+			if on == defaultOffCollectors[id] {
+				v := on
+				set = &v
 			}
-			cfg.Collectors = withCollector(cfg.Collectors, id, off)
+			cfg.Collectors = withCollector(cfg.Collectors, id, set)
+		}
+		cfg.AutoSnapshot = withTriggers(cfg.AutoSnapshot, p.Auto)
+	}
+}
+
+// withTriggers returns a copy of the autoSnapshot block with the named triggers set. It stays nil while nothing is on and there was
+// no block, so an older recorder, which refuses the key, never gets it by surprise. The blocking minutes are kept.
+func withTriggers(in *blackbox.AutoSnapshotSettings, on map[string]bool) *blackbox.AutoSnapshotSettings {
+	out := blackbox.AutoSnapshotSettings{}
+	if in != nil {
+		out = *in
+	}
+	for trigger, v := range on {
+		switch trigger {
+		case blackbox.AutoCrashDump:
+			out.CrashDump = v
+		case blackbox.AutoServiceRestart:
+			out.ServiceRestart = v
+		case blackbox.AutoLowDisk:
+			out.LowDisk = v
+		case blackbox.AutoSQLBlocking:
+			out.SQLBlocking = v
 		}
 	}
+	if out == (blackbox.AutoSnapshotSettings{}) {
+		return nil
+	}
+	return &out
 }
 
 // countersWanted is true unless the patch is a Custom one that chose no Windows counters.

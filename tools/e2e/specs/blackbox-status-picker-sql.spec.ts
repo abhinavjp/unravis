@@ -225,6 +225,11 @@ for (const size of SIZES) {
       await expect(fold).toHaveJSProperty('open', true);
       await expect(fold.locator('details.cap-grp').first()).toBeVisible();
 
+      const figures = picker.locator('[data-figures="counters"]');
+      await figures.locator('summary').click();
+      const tick = figures.locator('[data-tick="deadlocksPerSec"]');
+      await tick.setChecked(!(await tick.isChecked()));
+
       const summary = fold.locator(':scope > summary');
       await expect(summary).toHaveText('Pick items one by one');
       await summary.click();
@@ -238,6 +243,17 @@ for (const size of SIZES) {
         return Date.now() >= deadline ? 'stayed-closed' : 'waiting';
       }, { intervals: [200], timeout: 2500 }).toBe('stayed-closed');
       await expect(custom).toBeChecked();
+
+      // The close is the person's choice: Custom coming back through Undo, or a save drawing the picker again, does not open the list.
+      await picker.locator('input[type="radio"][value="standard"]').check();
+      await picker.locator('[data-picker-undo]').click();
+      await expect(custom).toBeChecked();
+      await expect(fold).toHaveJSProperty('open', false);
+      const before = await fold.elementHandle();
+      await panel.locator('[data-record-save]').click();
+      await expect.poll(() => before!.evaluate((el) => el.isConnected)).toBe(false);
+      await expect(custom).toBeChecked();
+      await expect(fold).toHaveJSProperty('open', false);
       await expect(fold).toHaveJSProperty('open', false);
 
       await picker.locator('input[type="radio"][value="standard"]').check();

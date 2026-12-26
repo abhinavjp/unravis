@@ -16,10 +16,6 @@ type PickButton = typeof PICK_BUTTONS[keyof typeof PICK_BUTTONS];
 const DRAFT_TICK: Record<Area, string> = { sql: 'deadlocksPerSec', redis: 'slowlog', mongo: 'ops', recorder: 'processes' };
 const SAVED_POINT: Record<Area, string> = { sql: 'standard', redis: 'standard', mongo: 'standard', recorder: 'recommended' };
 const pickerPoint = (panel: Locator, point: string) => panel.locator(`input[value="${point}"]`);
-// KNOWN PRODUCT DEFECT BL-1163 (docs/BACKLOG.md): the "Pick items one by one" fold can re-open itself after a close when a late toggle event of its initial open lands after the click (two owners of the open state in web/src/components/BlackboxStatusRecordPicker.svelte:80). Fix is ready (commit acfb01360) and waits for the screen's re-attestation (rc.92). This wait removes the test's timing race only; it does not hide the defect from a person who clicks fast, and BL-1163 stays open.
-async function settleFold(page: Page): Promise<void> {
-  await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))));
-}
 const pickDestinations: Record<PickButton, (panel: Locator, world: RecordWorld, area: Area) => Promise<void>> = {
   all: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('13 of 13'); },
   none: async (p) => { await expect(p.locator('[data-counter-count]')).toHaveText('0 of 13'); },
@@ -142,11 +138,9 @@ for (const size of SIZES) {
               // cap-list is "Pick items one by one", cap-grp is a SQL theme group ("<label> N of M on"): both only open or close in place, never navigate.
               if (key === 'record-fold' || key === 'cap-list' || key === 'cap-grp' || key === 'figures' || key === 'text:Cost and history details') {
                 const disclosure = target.locator('..');
-                await settleFold(page);
                 const wasOpen = await disclosure.evaluate((el: HTMLDetailsElement) => el.open);
                 await target.click();
                 await expect(disclosure).toHaveJSProperty('open', !wasOpen);
-                await settleFold(page);
                 await target.click();
                 await expect(disclosure).toHaveJSProperty('open', wasOpen);
               } else {
