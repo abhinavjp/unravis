@@ -76,6 +76,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 			in.PartialSQL = true
 		}
 		if sql != nil {
+			in.SQLLocked = in.SQLLocked || sql.Report.Locked
 			*part.into = append(*part.into, sql.Samples...)
 		}
 	}

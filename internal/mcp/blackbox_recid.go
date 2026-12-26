@@ -29,10 +29,10 @@ const BlackboxStaleAfter = bbStaleAfter
 func BlackboxTypeStale(kind string, last, hostLast *time.Time, now time.Time) bool {
 	ref := last
 	// A queue or service reading that was never there is not stale by itself (a server with no IIS): only the host's age says so.
-	if (kind == bbTypeQueue || kind == bbTypeServices) && last == nil {
+	if (kind == bbTypeQueue || kind == bbTypeServices || kind == bbTypeExtraCounters) && last == nil {
 		ref = hostLast
 	}
-	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL || kind == BlackboxTypeRedis || kind == BlackboxTypeMongo || kind == BlackboxTypeIISLog {
+	if kind == BlackboxTypeEvents || kind == BlackboxTypeSQL || kind == BlackboxTypeRedis || kind == BlackboxTypeMongo || kind == BlackboxTypeIISLog || kind == bbTypeHostConfig || kind == bbTypePaths {
 		ref = hostLast
 	}
 	return ref == nil || now.Sub(*ref) > bbStaleAfter

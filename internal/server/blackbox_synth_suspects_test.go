@@ -1,0 +1,183 @@
+package server
+
+import (
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/blackbox/synth"
+	"api-audit-explorer/internal/correlate"
+)
+
+// The investigation journeys the synthetic whole-stack recording adds: a Redis stall, MongoDB slow operations, an IIS queue build-up, a
+// recorder restart and a stretch with one reading off. The blocking freeze, the plan change with its long query and the host spike
+// with a SQL cause already have journeys (internal/clicore/cmdtree/ops_incident_journey_test.go, blackbox_suspects_test.go) and are
+// not repeated here.
+
+func (e *synthEnv) suspects(t *testing.T, w synth.Window) map[string]correlate.Suspect {
+	t.Helper()
+	res := e.post("/api/blackbox/"+e.id+"/suspects", `{"start":"`+w.From.Format(time.RFC3339)+`","end":"`+w.To.Format(time.RFC3339)+`"}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("suspects = %d %s", res.Code, res.Body)
+	}
+	e.raw = append(e.raw, res.Body.String())
+	var ans bbSuspectsAnswer
+	decodeBody(t, res, &ans)
+	out := map[string]correlate.Suspect{}
+	for _, s := range ans.Suspects {
+		out[s.ID] = s
+	}
+	return out
+}
+
+func synthVerdicts(t *testing.T, label string, got map[string]correlate.Suspect, want string, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		s, ok := got[id]
+		if !ok || s.Verdict != want {
+			t.Errorf("%s: %s = %q (%s), want %s", label, id, s.Verdict, s.Why, want)
+		}
+	}
+}
+
+func synthNamed(got map[string]correlate.Suspect) []string {
+	var out []string
+	for id, s := range got {
+		if s.Verdict == correlate.Named {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+func TestSynthInvestigationJourneys(t *testing.T) {
+	e := newSynthEnv(t, synth.Options{})
+	rec := e.rec
+	host := []string{"hostCpu", "hostMemory", "hostDisk", "network"}
+	sql := []string{"sqlBlocking", "sqlPlanChange", "sqlQueryCost"}
+
+	t.Run("Redis stall", func(t *testing.T) {
+		got := e.suspects(t, rec.RedisStall)
+		s := got["redis"]
+		if s.Verdict != correlate.Named || len(s.Evidence) == 0 || s.Evidence[0].Collection != "redis" || !strings.Contains(s.Evidence[0].Say, "0.8 s") && !strings.Contains(s.Evidence[0].Say, "0.9 s") {
+			t.Fatalf("redis = %+v", s)
+		}
+		if named := synthNamed(got); len(named) != 1 {
+			t.Errorf("named %v, want only redis", named)
+		}
+		synthVerdicts(t, "Redis stall", got, correlate.RuledOut, append(host, sql...)...)
+		// The running-operations read of MongoDB does not say that it ran, so a quiet MongoDB is never ruled out.
+		synthVerdicts(t, "Redis stall", got, correlate.CannotTell, "mongo")
+	})
+
+	t.Run("MongoDB slow operations", func(t *testing.T) {
+		got := e.suspects(t, rec.MongoSlow)
+		s := got["mongo"]
+		if s.Verdict != correlate.Named || !strings.Contains(s.Key, "COLLSCAN") || len(s.Evidence) == 0 || s.Evidence[0].Collection != "mongoOps" || !strings.Contains(s.Evidence[0].Say, "14.0 s") {
+			t.Fatalf("mongo = %+v", s)
+		}
+		if named := synthNamed(got); len(named) != 1 {
+			t.Errorf("named %v, want only mongo", named)
+		}
+		synthVerdicts(t, "MongoDB", got, correlate.RuledOut, append(host, sql...)...)
+		synthVerdicts(t, "MongoDB", got, correlate.CannotTell, "redis")
+	})
+
+	// The engine has no suspect for a request queue: with 180 requests queued, 55 refused with 503 and waits of 9 seconds in the
+	// recording, it names nothing. This pins today's honest answer (nothing wrongly named, the pool counters read and quiet); it must
+	// change when a queue suspect is added to internal/correlate.
+	t.Run("IIS queue build-up", func(t *testing.T) {
+		got := e.suspects(t, rec.IISQueue)
+		if named := synthNamed(got); len(named) != 0 {
+			t.Errorf("named %v: update this journey, the engine now names something for a request queue", named)
+		}
+		synthVerdicts(t, "IIS queue", got, correlate.RuledOut, append(append(host, sql...), "appPool", "crashDump")...)
+	})
+
+	// Nothing was sampled for six minutes of the window: no host suspect may be ruled out. The SQL service kept sampling, so its
+	// suspects are still judged; the dump written four minutes before the window is named.
+	t.Run("recorder restart", func(t *testing.T) {
+		got := e.suspects(t, synth.Window{From: rec.RestartHole.From.Add(-4 * time.Minute), To: rec.RestartHole.To.Add(4 * time.Minute)})
+		synthVerdicts(t, "restart", got, correlate.CannotTell, append(host, "appPool", "redis", "mongo", "serverChange")...)
+		synthVerdicts(t, "restart", got, correlate.RuledOut, sql...)
+		if s := got["crashDump"]; s.Verdict != correlate.Named || s.Key != synth.Pool {
+			t.Errorf("crashDump = %+v", s)
+		}
+	})
+
+	t.Run("Redis not read", func(t *testing.T) {
+		got := e.suspects(t, rec.RedisUnread)
+		synthVerdicts(t, "Redis not read", got, correlate.CannotTell, "redis")
+		synthVerdicts(t, "Redis not read", got, correlate.RuledOut, host...)
+		if named := synthNamed(got); len(named) != 0 {
+			t.Errorf("named %v in a quiet stretch", named)
+		}
+	})
+
+	for i, raw := range e.raw {
+		if strings.Contains(raw, synth.StatementSentinel) || strings.Contains(raw, "WHERE k =") {
+			t.Errorf("suspects answer %d holds the recorded statement text", i)
+		}
+	}
+}
+
+// The units the synthetic recording showed wrong: seconds and Redis INFO figures were all "count".
+func TestBBSeriesUnitOfSecondsAndRedisFigures(t *testing.T) {
+	for key, want := range map[string]string{
+		"sqlDmv.jobs.longestRunningSec":           "sec",
+		"sqlDmv.jobs.j4d5e6f70.runningSec":        "sec",
+		"sqlDmv.queryStore.db5_p71.lastRunAgeSec": "sec",
+		"iisSites.shop.example.siteUptimeSec":     "sec",
+		"redis.numbers.uptime_in_seconds":         "sec",
+		"redis.numbers.instantaneous_ops_per_sec": "perSec",
+		"redis.numbers.used_memory":               "bytes",
+		"redis.numbers.used_memory_rss":           "bytes",
+		"redis.numbers.used_memory_peak":          "bytes",
+		"redis.numbers.maxmemory":                 "bytes",
+		// Unchanged neighbours.
+		"sqlHost.MSSQLSERVER.batchRequestsPerSec": "perSec",
+		"procIO.ShopPool.ioReadBytesPerSec":       "bytesPerSec",
+		"redis.numbers.connected_clients":         "count",
+		"mongoOps.longestMs":                      "ms",
+	} {
+		if got := bbSeriesUnit(key); got != want {
+			t.Errorf("bbSeriesUnit(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// The Server details screen reads the server facts through POST /api/blackbox/{id}/facts: over the synthetic recording the route
+// answers the facts the recorder wrote. This backs the hand-asserted chart door of group:facts (internal/blackbox/matrix/build.go).
+// The watched paths come back in the same answer, but no screen reads them.
+func TestSynthServerDetailsRouteAnswersTheFacts(t *testing.T) {
+	e := newSynthEnv(t, synth.Options{})
+	res := e.post("/api/blackbox/"+e.id+"/facts", `{"start":"`+e.rec.Start.Format(time.RFC3339)+`","end":"`+e.rec.End.Format(time.RFC3339)+`"}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("facts = %d %s", res.Code, res.Body)
+	}
+	var ans bbFactsAnswer
+	decodeBody(t, res, &ans)
+	l := ans.Facts.Latest
+	if ans.Missing || l == nil || l.OS != synth.FactsOS || l.DotNetRelease != 533320 || l.IIS != "10.0" || len(l.Services) != 2 || len(l.Certificates) != 1 || len(l.Hotfixes) != 2 {
+		t.Fatalf("facts = %+v (missing %v)", l, ans.Missing)
+	}
+	// One reading at the start, one at 07:00 and 08:00, and one when the recorder came back from its restart (09:00 fell in the hole).
+	if ans.Facts.Readings != 4 || len(ans.Facts.Changes) != 0 {
+		t.Errorf("%d facts readings and %d changes, want 4 and none", ans.Facts.Readings, len(ans.Facts.Changes))
+	}
+	if len(l.SQL) != 1 || l.SQL[0].Version != "16.0.4135.4" {
+		t.Errorf("SQL instances = %+v", l.SQL)
+	}
+	// The view never shows a watched path itself, only a numbered name with its size and time.
+	found := false
+	for _, p := range ans.Paths {
+		found = found || p.Exists && !p.Folder && p.Bytes == 4096
+		if strings.Contains(p.Name, "inetpub") {
+			t.Errorf("the paths view shows the path itself: %q", p.Name)
+		}
+	}
+	if !found || ans.PathsAt == nil {
+		t.Errorf("watched paths = %+v", ans.Paths)
+	}
+}

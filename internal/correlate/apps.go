@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/investigate"
 )
 
@@ -100,7 +101,7 @@ func (c *ctx) sqlBlocking() Suspect {
 	return decide(s, c.sqlThrough("blocking"),
 		"Sessions waited behind others for 5 seconds or more. The key, when there is one, is the fingerprint of the head blocker's query.",
 		"The blocking chain was read through the whole incident window and no session waited 5 seconds or more.",
-		"The blocking chain was not read through the whole window. It needs the SQL collector with the Everything profile.")
+		"The blocking chain was not read through the whole window. It needs the SQL collector with the Everything profile."+coverageHint)
 }
 
 func (c *ctx) sqlPlanChange() Suspect {
@@ -124,7 +125,7 @@ func (c *ctx) sqlPlanChange() Suspect {
 	return decide(s, c.sqlThrough("qhash"),
 		"A query that already had a plan got a new one in the incident window.",
 		"The query statistics were read through the whole incident window and no plan change was seen.",
-		"The query statistics were not read through the whole window. They need the SQL collector.")
+		"The query statistics were not read through the whole window. They need the SQL collector."+coverageHint)
 }
 
 // queryCPU sums each query's processor time in a window, per minute of the window.
@@ -174,7 +175,7 @@ func (c *ctx) sqlQueryCost() Suspect {
 			}
 		}
 	}
-	unread := "The query statistics were not read through the whole window. They need the SQL collector."
+	unread := "The query statistics were not read through the whole window. They need the SQL collector." + coverageHint
 	if through && heavy && !refRead {
 		unread = "A query used a lot of processor time, but the comparison window was not read, so a rise cannot be told."
 	}
@@ -276,7 +277,7 @@ func (c *ctx) sqlDeadlock() Suspect {
 	return decide(s, c.deadlocksThrough(),
 		"Deadlocks happened in the incident window.",
 		"The deadlock events were read from the start of the incident window to after its end and there were none.",
-		"The deadlock events were not read up to a reading after the incident window. They are read once an hour and need the SQL collector.")
+		"The deadlock events were not read up to a reading after the incident window. They are read once an hour and need the SQL collector."+coverageHint)
 }
 
 func (c *ctx) sqlLogin() Suspect {
@@ -345,17 +346,23 @@ func (c *ctx) redis() Suspect {
 	s := Suspect{ID: "redis", Title: "Redis was slow", Collections: []string{"redis"}}
 	c.rowEvidence(&s, "redisSlow", redisSlowMs, "A Redis command took %s.")
 	c.rowEvidence(&s, "redisLatency", redisSlowMs, "Redis noted a delay of up to %s.")
+	unread := c.serverUnread(coverage.TypeRedis, "Redis")
+	if unread == "" {
+		unread = "No slow command or delay was recorded, which is not proof: the recording does not say that both of those reads ran (the delay read is off unless set up)."
+	}
 	// The recording does not say which slow-command and delay reads ran (the delay read is off unless set up, and a reading
 	// without them looks the same), so quiet is never proven.
 	return decide(s, false,
-		"Redis recorded slow commands or delays in the incident window. The key is the command or delay that took longest.", "",
-		"No slow command or delay was recorded, which is not proof: the recording does not say that both of those reads ran (the delay read is off unless set up).")
+		"Redis recorded slow commands or delays in the incident window. The key is the command or delay that took longest.", "", unread)
 }
 
 func (c *ctx) mongo() Suspect {
 	s := Suspect{ID: "mongo", Title: "MongoDB operations ran long", Collections: []string{"mongoOps"}}
 	c.rowEvidence(&s, "mongoOp", mongoSlowMs, "A MongoDB operation had been running for %s.")
+	unread := c.serverUnread(coverage.TypeMongo, "MongoDB")
+	if unread == "" {
+		unread = "No long operation was recorded, which is not proof: the running-operations read can be off or refused, and the recording does not say that it ran."
+	}
 	return decide(s, false,
-		"MongoDB operations ran for 5 seconds or more in the incident window. The key is the kind of the longest one.", "",
-		"No long operation was recorded, which is not proof: the running-operations read can be off or refused, and the recording does not say that it ran.")
+		"MongoDB operations ran for 5 seconds or more in the incident window. The key is the kind of the longest one.", "", unread)
 }
