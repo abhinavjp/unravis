@@ -49,9 +49,15 @@ export function heldElsewhere({ open, merged, branches }, id, branch) {
 
 /** A reason answers for the work found only when it names it: every open pull request, or one merged one when none is open. */
 export function answered(holders, reason) {
-  const named = (h) => new RegExp(`(?<!\\d)${h.number}(?!\\d)`, 'u').test(reason ?? '');
+  const named = (h) => new RegExp(`(?<![\\d-])${h.number}(?!\\d)`, 'u').test(reason ?? '');
   const open = holders.filter((h) => h.state === 'open');
   return open.length ? open.every(named) : !holders.length || holders.some(named);
 }
 
-export const onGitHub = (root, exec = run) => /github\.com[/:]/u.test(exec('git', ['remote', 'get-url', 'origin'], root) ?? '');
+/** Whether other people can have work this PC does not know. Only no remote at all, or a folder as the remote, means no: the address of
+ * GitHub can also be a proxy or a short name from the SSH settings. */
+export function onGitHub(root, exec = run) {
+  const url = exec('git', ['remote', 'get-url', 'origin'], root)?.trim();
+  if (!url) return exec('git', ['remote'], root)?.trim() !== '';
+  return !/^(?:file:|[/\\.]|[a-z]:[/\\])/iu.test(url);
+}

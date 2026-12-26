@@ -2,7 +2,8 @@
 
 Your executor name is `external-2`. Follow [HANDLER.md](HANDLER.md): it holds the rules for every handler. This page only adds the allocation of 16 December and what differs.
 
-- Your branches start with `external2/`, not with the executor name, and `external2/PROGRESS.md` on `external2/integration` stays your progress board.
+- Your prefix is `external2`: branches start with `external2/`, not with the executor name.
+- Your one pull request into `develop` is the draft from `external2/integration`, with `external2/PROGRESS.md` there as the progress board. Make each `external2/<id-lower>` branch from it, run the gate and the review, then merge it back with `git merge --no-ff`. Merge `develop` into it daily. CI runs only on that pull request.
 - `node docs/backlog/groom/pick.mjs --executor external-2` is the truth about what is still yours; the table below is the original order.
 
 ## Your allocation (about 78 h primary, 44 h reserve; estimates, not a target; finish by Monday 21 December)

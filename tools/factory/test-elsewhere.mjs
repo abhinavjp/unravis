@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { answered, heldElsewhere, names, readElsewhere } from './lib/elsewhere.mjs';
+import { answered, heldElsewhere, names, onGitHub, readElsewhere } from './lib/elsewhere.mjs';
 import { claimsDir, readClaims } from './lib/claims.mjs';
 
 const FACTORY = fileURLToPath(new URL('./factory.mjs', import.meta.url));
@@ -28,6 +28,7 @@ test('another open or merged pull request holds the item; the own branch does no
   assert.ok(!answered(holders, '4 left the chart open'), 'an open pull request must be named');
   assert.ok(!answered(holders, 'after 15'));
   assert.ok(answered(holders, 'agreed with 5: the chart is mine'));
+  assert.ok(!answered(holders, 'blocked by BL-5'), 'a backlog id is not a pull request number');
   assert.ok(answered(holders.slice(1), '4 left the chart open') && !answered(holders.slice(1), undefined) && answered([], undefined));
 });
 
@@ -73,4 +74,36 @@ test('claim, start and link refuse a new claim while GitHub cannot be read, unle
   assert.equal(factory('claim', 'add', '--bl', 'BL-1').status, 0, 'a claim this branch holds is renewed without a question');
   assert.equal(factory('start', 'y', '--title', 'Y', '--branch', 'feat/a').status, 0, 'no backlog id, nothing to look up');
   assert.match(factory('link', 'y', '--bl', 'BL-2').out, /GitHub could not be read/);
+});
+
+test('only no remote, or a folder as the remote, means nobody else can have the work', () => {
+  const at = (url, remotes = 'origin\n') => onGitHub('.', (_cmd, args) => (args.length === 1 ? remotes : url));
+  for (const url of ['https://github.com/o/r.git\n', 'http://local_proxy@127.0.0.1:1234/git/o/r', 'git@github.com:o/r', 'work-github:o/r']) assert.ok(at(url), url);
+  for (const url of ['C:\\repos\\r', 'C:/repos/r', '/srv/r.git', '../r', 'file:///srv/r']) assert.ok(!at(url), url);
+  assert.ok(!at(null, ''));
+  assert.ok(at(null) && at(null, null), 'an address that cannot be read is not "nobody"');
+});
+
+test('a push that claims an item without looking says so, and goes on', (t) => {
+  const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'elsewhere-push-')));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  const env = { ...process.env, GIT_CONFIG_GLOBAL: '', GIT_CONFIG_NOSYSTEM: '1', GH_CONFIG_DIR: path.join(dir, 'no-login'), GH_TOKEN: '', GITHUB_TOKEN: '' };
+  for (const key of Object.keys(env)) if (/^(GIT_DIR|GIT_WORK_TREE|GIT_INDEX_FILE|FACTORY_ROOT)$/u.test(key)) delete env[key];
+  const run = (command, ...args) => spawnSync(command, args, { cwd: dir, encoding: 'utf8', env, windowsHide: true });
+  const commit = (m) => { run('git', 'add', '-A'); assert.equal(run('git', '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', 'commit', '-m', m).status, 0); };
+  run('git', 'init', '-b', 'main');
+  fs.mkdirSync(path.join(dir, 'docs'));
+  fs.writeFileSync(path.join(dir, 'docs', 'BACKLOG.md'), '## Planned now\n- [ ] **BL-1** [Must, urgent] one\n');
+  commit('base');
+  run('git', 'switch', '-c', 'feat/a');
+  fs.mkdirSync(path.join(dir, 'internal'));
+  fs.writeFileSync(path.join(dir, 'internal', 'a.go'), 'package x\n');
+  commit('BL-1 one');
+  run('git', 'remote', 'add', 'origin', 'https://github.com/example/example.git');
+  const push = () => run(process.execPath, fileURLToPath(new URL('./auto-start.mjs', import.meta.url)), '--base', 'main');
+  const first = push();
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stderr, /GitHub could not be read/u);
+  assert.equal(readClaims(dir)[0]?.id, 'BL-1');
+  assert.doesNotMatch(push().stderr, /GitHub could not be read/u, 'the next push of the same branch does not ask again');
 });
