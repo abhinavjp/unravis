@@ -92,9 +92,12 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 	// end, not after every removal.
 	files := s.fileEntries()
 	cur := s.CurrentFile()
+	// The per-minute summaries (BL-1009) are part of what the recordings cost: each counts with its recording, toward the size
+	// limit and in what a removal frees, and is removed with it (Store.remove).
+	sums := s.summarySizes()
 	var total int64
 	for _, f := range files {
-		total += f.Bytes
+		total += f.Bytes + sums[f.Name]
 	}
 	skipped := map[string]bool{}
 	gone := map[string]bool{}
@@ -106,7 +109,7 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 			return
 		}
 		gone[f.Name] = true
-		total -= f.Bytes
+		total -= f.Bytes + sums[f.Name]
 		res.Removed = append(res.Removed, f.Name)
 	}
 	// next is the oldest file that may go.
@@ -201,7 +204,7 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 		var removable uint64
 		for _, c := range files {
 			if c.Name != cur && c.Name != protected && !skipped[c.Name] && !gone[c.Name] && !inFloor(c) && c.Bytes > 0 {
-				removable += uint64(c.Bytes)
+				removable += uint64(c.Bytes + sums[c.Name])
 			}
 		}
 		asked := false

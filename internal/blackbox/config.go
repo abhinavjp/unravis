@@ -322,6 +322,9 @@ type Config struct {
 	// Services lists the Windows services the owner added to the services recorder's default list (BL-1008). Absent or
 	// empty means the default list only; an empty block is not written. An older recorder refuses the key.
 	Services *ServicesSettings `json:"services,omitempty"`
+	// Summaries asks for per-minute summaries beside the finished hourly recordings (BL-1009, summary.go). Absent writes none.
+	// An older recorder refuses the key (CapMinuteSummaries says whether this one reads it).
+	Summaries *SummarySettings `json:"summaries,omitempty"`
 }
 
 // ServicesSettings is the "services" block of blackbox.json.

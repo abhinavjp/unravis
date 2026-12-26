@@ -594,7 +594,8 @@ func openRecordingFile(dir, name string) (*os.File, error) {
 // being followed out of the recordings folder.
 func (s *Server) handleFile(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/files/")
-	if !ValidFileName(name) || name != filepath.Base(name) {
+	// A per-minute summary (BL-1009) is served by its own name, under the same guard and the same no-follow open.
+	if (!ValidFileName(name) && !ValidSummaryName(name)) || name != filepath.Base(name) {
 		s.errorJSON(w, http.StatusNotFound, "no such recording file")
 		return
 	}

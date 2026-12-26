@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -33,34 +34,59 @@ func FoldRollup(samples []Sample) Rollup {
 		samples = slices.Clone(samples)
 		slices.SortStableFunc(samples, compareTime)
 	}
-	rollup := make(Rollup)
-	var previous *Sample
+	folder := newRollupFolder(nil)
 	for i := range samples {
-		sample := &samples[i]
-		raw, err := json.Marshal(sample)
-		if err != nil {
-			continue
-		}
-		var tree map[string]any
-		if json.Unmarshal(raw, &tree) != nil {
-			continue
-		}
-		minute := sample.T.UTC().Truncate(time.Minute)
-		if previous != nil && previous.Run == sample.Run {
-			seconds := sample.T.Sub(previous.T).Seconds()
-			if seconds > 0 {
-				rollup.addRate("netInBps", minute, sample.NetIn, previous.NetIn, seconds)
-				rollup.addRate("netOutBps", minute, sample.NetOut, previous.NetOut, seconds)
-			}
-		}
-		previous = sample
-		delete(tree, "netIn")
-		delete(tree, "netOut")
-		delete(tree, "iisLog")
-		rollup.addIISLog(minute, sample.IISLog)
-		rollup.walk("", minute, tree)
+		folder.add(&samples[i])
 	}
-	return rollup
+	return folder.rollup
+}
+
+// rollupSeed is what the fold keeps of the sample before: enough to work out the network rates of the next one. A stored
+// per-minute summary carries the seed of its hour's last sample, so the next hour starts where this one ended (summary.go).
+type rollupSeed struct {
+	T      time.Time `json:"t"`
+	Run    string    `json:"run"`
+	NetIn  *uint64   `json:"netIn,omitempty"`
+	NetOut *uint64   `json:"netOut,omitempty"`
+}
+
+// rollupFolder folds samples one at a time, in time order, so an hour is never held in memory at once. FoldRollup and the
+// stored summaries share it: one implementation of the fold.
+type rollupFolder struct {
+	rollup   Rollup
+	previous *rollupSeed
+}
+
+// newRollupFolder starts a fold. seed is the sample before the first one (nil when there is none).
+func newRollupFolder(seed *rollupSeed) *rollupFolder {
+	return &rollupFolder{rollup: make(Rollup), previous: seed}
+}
+
+func (f *rollupFolder) add(sample *Sample) {
+	seed := &rollupSeed{T: sample.T, Run: sample.Run, NetIn: sample.NetIn, NetOut: sample.NetOut}
+	raw, err := json.Marshal(sample)
+	if err != nil {
+		return
+	}
+	var tree map[string]any
+	if json.Unmarshal(raw, &tree) != nil {
+		return
+	}
+	rollup := f.rollup
+	minute := sample.T.UTC().Truncate(time.Minute)
+	if previous := f.previous; previous != nil && previous.Run == sample.Run {
+		seconds := sample.T.Sub(previous.T).Seconds()
+		if seconds > 0 {
+			rollup.addRate("netInBps", minute, sample.NetIn, previous.NetIn, seconds)
+			rollup.addRate("netOutBps", minute, sample.NetOut, previous.NetOut, seconds)
+		}
+	}
+	f.previous = seed
+	delete(tree, "netIn")
+	delete(tree, "netOut")
+	delete(tree, "iisLog")
+	rollup.addIISLog(minute, sample.IISLog)
+	rollup.walk("", minute, tree)
 }
 
 func (r Rollup) addRate(key string, minute time.Time, cur, was *uint64, seconds float64) {
@@ -105,7 +131,10 @@ func (r Rollup) walk(prefix string, minute time.Time, value any) {
 	case float64:
 		r.add(prefix, minute, value)
 	case map[string]any:
-		for key, child := range value {
+		// Sorted, so two paths that land on one figure key always add in the same order: a fold of the same samples gives the
+		// same sums, first and last every time (a stored summary must equal a fold of the raw samples exactly).
+		for _, key := range slices.Sorted(maps.Keys(value)) {
+			child := value[key]
 			if rollupSkip[key] {
 				continue
 			}
@@ -140,7 +169,8 @@ func (r Rollup) walk(prefix string, minute time.Time, value any) {
 				}
 				continue
 			}
-			for key, child := range object {
+			for _, key := range slices.Sorted(maps.Keys(object)) {
+				child := object[key]
 				if slices.Contains(rollupNameFields, key) || rollupSkip[key] {
 					continue
 				}
