@@ -433,6 +433,9 @@ type stoppingEnv struct {
 }
 
 func (e *stoppingEnv) ProbeAlive(h string, p int) error {
+	if !e.fakeEnv.baseSeen { // the look before the update: the previous program answers
+		return e.fakeEnv.ProbeAlive(h, p)
+	}
 	e.svc.state = SvcStopped
 	return e.fakeEnv.ProbeAlive(h, p)
 }
@@ -663,5 +666,42 @@ func TestUpdateFailureCauseIsPlainAndHasNoFolders(t *testing.T) {
 	}
 	if (&UpdateError{}).Detail() != "" {
 		t.Fatal("a failure with no cause has no detail")
+	}
+}
+
+// BL-1541: a recorder whose status port is taken by another program still records ("still recording, will try again"). Its
+// status page was silent before the update, so a silent page after it says nothing about the new program: the update must
+// stay, not be rolled back (a rollback also puts the version on the list of versions that are never offered again).
+func TestUpdateIsNotRolledBackWhenTheStatusPageWasSilentBefore(t *testing.T) {
+	g := updateRig(t)
+	g.env.silentBefore = true
+	g.env.aliveFails = answerRounds // and it stays silent with the new program
+	res, err := g.m.Update()
+	if err != nil {
+		t.Fatalf("rolled back: %v", err)
+	}
+	if !res.Updated || !res.Restarted || !res.StatusSilent {
+		t.Fatalf("%+v", res)
+	}
+	if updText(t, g.installedExe()) != "MZ program, newer" || g.svc.state != SvcRunning {
+		t.Fatal("the new program is not the one running")
+	}
+}
+
+// BL-1541: silence before the update forgives silence after it, never a recorder that stops.
+func TestUpdateSilentBeforeStillRollsBackAStoppedRecorder(t *testing.T) {
+	g := updateRig(t)
+	g.env.silentBefore = true
+	g.env.aliveFails = answerRounds
+	probe := &stoppingEnv{fakeEnv: g.env, svc: g.svc}
+	m := *g.m
+	m.Env = probe
+	_, err := m.Update()
+	var ue *UpdateError
+	if !errors.As(err, &ue) || !ue.RolledBack || !ue.Running {
+		t.Fatalf("%#v", err)
+	}
+	if updText(t, g.installedExe()) != "MZ program" {
+		t.Fatal("not rolled back")
 	}
 }
