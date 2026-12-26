@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-26.1"
+_TABLE_REV = "2026-12-26.2"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -68,10 +68,13 @@ _READERS = {
         "argv": ("ops", "suspects"), "window": True, "max_window_hours": 6, "fixed": _LOG_OUT,
     },
     "blackbox": {
-        "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168, "optional": ("resolution",),
+        "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
+        "optional": ("resolution", "compare_from_utc", "compare_to_utc"),
         "params": {
             "group": ("--group", "groups"), "events": ("--events", "flag"),
             "summary": ("--summary", "flag"), "resolution": ("--resolution", "resolution"),
+            "rank": ("--rank", "flag"), "compare_from_utc": ("--compare-from", "stamp"),
+            "compare_to_utc": ("--compare-to", "stamp"),
         },
     },
     "audit": {
@@ -248,6 +251,12 @@ def _value(kind, value):
             except _Refusal:
                 raise _Refusal("bad_value") from None
             return value
+    elif kind == "stamp":
+        if type(value) is str:
+            try:
+                return _utc(value).strftime("%Y-%m-%dT%H:%M:%SZ")  # always this form, so an anchored allow-list can name it
+            except _Refusal:
+                raise _Refusal("bad_value") from None
     elif kind == "text":
         if (type(value) is str and 2 <= len(value) <= 128 and _clean(value) == value
                 and chr(10) not in value and chr(9) not in value):
@@ -348,6 +357,10 @@ def _command(name, values, limits):
     # The per-minute summaries hold host figures only, so the reader refuses them for rows, events and the SQL Server groups.
     if validated.get("resolution") not in (None, "raw", "auto") and (
             not validated.get("summary") or any(group.startswith("sqlDmv") for group in validated.get("group", ()))):
+        raise _Refusal("bad_value")
+    # The comparison time is for the ranked lists only, and its two ends go together.
+    compare = [key for key in ("compare_from_utc", "compare_to_utc") if key in validated]
+    if compare and (len(compare) != 2 or not validated.get("rank")):
         raise _Refusal("bad_value")
     if reader.get("window"):
         hours = min(limits["max_window_hours"], reader.get("max_window_hours", limits["max_window_hours"]))
@@ -1176,9 +1189,11 @@ def suspects(from_utc, to_utc, **kwargs):
 
 
 @_endpoint
-def blackbox(from_utc, to_utc, group=None, events=False, summary=False, resolution=None, **kwargs):
+def blackbox(from_utc, to_utc, group=None, events=False, summary=False, resolution=None, rank=False,
+             compare_from_utc=None, compare_to_utc=None, **kwargs):
     """Read Blackbox recordings within a UTC window. With summary, resolution=auto reads a window over 2 hours from the
-    recorder's per-minute summaries; minute or 1 to 60 always does; raw, the default, reads every reading."""
+    recorder's per-minute summaries; minute or 1 to 60 always does; raw, the default, reads every reading. With rank the answer also lists which figures changed first and
+    which changed most (order and size, not cause), against the time just before the window or compare_from_utc to compare_to_utc."""
 
 
 @_endpoint
