@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// TestBL1009StoredOnlyIsTheQuickFirstAnswer: "storedOnly" (the charts' first ask on a long window) answers the same lines
+// TestBL1009StoredOnlyIsTheQuickFirstAnswer (BL-1009 P-18): "storedOnly" (the charts' first ask on a long window) answers the same lines
 // as the plain summary read when the recorder kept summaries, and on a recorder that kept none it works out only the two
 // newest hours and says from when the answer is complete, instead of folding every hour beside the full read.
 func TestBL1009StoredOnlyIsTheQuickFirstAnswer(t *testing.T) {
