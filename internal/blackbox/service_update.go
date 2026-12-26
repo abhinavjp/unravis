@@ -29,18 +29,31 @@ const updateSettle = 2 * time.Second
 // recordings first, which can take many seconds on a busy server. One probe
 // lasts only about 4 seconds where a refused connection answers at once, so the
 // probe is repeated: up to answerRounds times, and no longer than answerWindow.
+//
+// BL-1190: a recorder with a lot of recordings on a slow disk can need more than
+// that minute. A person waits at most that long, but nobody waits for the
+// recorder's own updater, whose rollback also puts the version on the list that
+// is never offered again: that update waits selfAnswerMinutes windows. A program
+// that stops still ends the wait at once.
 const (
-	answerRounds = 15
-	answerWindow = time.Minute
+	answerRounds      = 15
+	answerWindow      = time.Minute
+	selfAnswerMinutes = 10
 )
 
+// selfUpdateConfirm is how long the new program stays up before its own updater
+// drops the pending marker. It must be longer than the helper can wait and roll
+// back: a rollback that finds no marker records nothing, and the same version
+// would be offered and rolled back again and again.
+const selfUpdateConfirm = selfAnswerMinutes*answerWindow + 2*time.Minute
+
 // waitAnswer repeats probe until it succeeds, the service is no longer running,
-// or the window is over. It returns the last probe error.
-func (m *Manager) waitAnswer(probe func() error) error {
+// or the given number of answer windows is over. It returns the last probe error.
+func (m *Manager) waitAnswer(windows int, probe func() error) error {
 	start := time.Now()
 	for round := 1; ; round++ {
 		err := probe()
-		if err == nil || round >= answerRounds || time.Since(start) >= answerWindow {
+		if err == nil || round >= windows*answerRounds || time.Since(start) >= time.Duration(windows)*answerWindow {
 			return err
 		}
 		if st, serr := m.Svc.State(ServiceName); serr != nil || st != SvcRunning {
@@ -506,7 +519,11 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
 	if canAsk {
-		if e := m.waitAnswer(func() error { return ap.ProbeAlive(host, port) }); e != nil {
+		windows := 1
+		if m.ForMarker != "" && !silentBefore { // the recorder's own updater; a page that was silent before is not worth the longer wait
+			windows = selfAnswerMinutes
+		}
+		if e := m.waitAnswer(windows, func() error { return ap.ProbeAlive(host, port) }); e != nil {
 			if !silentBefore {
 				return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
 			}
