@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { listNames, partRegexes } from './go-test-parts.mjs'
 import { readDesktopPackages, commandWords } from './desktop-packages.mjs'
 
@@ -73,9 +73,27 @@ export function run(packages, flags, desktop = readDesktopPackages(), only = '')
   let header = null
   try {
     if (cover) fs.writeFileSync(cover, '')
+    // UNRAVIS_CI_PARTS_JOBS runs the parts of different packages side by side. Not with -coverprofile or -json, whose output
+    // each part writes to the same place.
+    const jobs = cover || flags.includes('-json') ? 1 : Number(process.env.UNRAVIS_CI_PARTS_JOBS || 1)
     for (let i = 0; i < calls.length; i++) {
       const call = calls[i]
       try {
+        if (jobs > 1 && call.pkg && calls.filter(c => c.pkg).length > 1) {
+          const together = calls.filter(c => c.pkg)
+          calls.splice(0, calls.length, ...calls.filter(c => !c.pkg))
+          i--
+          const spec = together.flatMap(c => {
+            if (!names.has(c.pkg)) names.set(c.pkg, listNames(c.pkg, flags))
+            return partRegexes(names.get(c.pkg), c.part, c.of).map(regex => ({ group: c.pkg, argv: ['go', 'test', ...scaleLocalTestTimeout([...flags, '-run', regex], process.env), ...c.pkgs] }))
+          })
+          const file = path.join(dir, 'parallel.json')
+          fs.writeFileSync(file, JSON.stringify({ jobs, calls: spec }))
+          const result = spawnSync(process.execPath, [fileURLToPath(new URL('./go-test-parallel.mjs', import.meta.url)), file], { windowsHide: true, stdio: 'inherit' })
+          if (result.error || result.signal || result.status === 2) throw result.error ?? new Error('a part could not run')
+          if (!code && result.status) code = result.status
+          continue
+        }
         const args = [...flags]
         if (cover) {
           const profile = path.join(dir, `${i}.cover`)

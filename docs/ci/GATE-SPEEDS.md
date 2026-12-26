@@ -261,3 +261,8 @@ which is not a merge check. Changed, with no check removed:
 - A new push to a pull request cancels the older `blackbox-reliability` run.
 - The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s), and
   `internal/blackbox` runs in five parts instead of three, so no shard holds a third of its test names.
+
+**Parts side by side (26 Dec 2026).** A split package's part ran alone, so one shard spent 429 s on four parts one after another (run 51971100577: shards of 659 s and 658 s against 391 s).
+The Windows shards now run two parts of different packages at once (`UNRAVIS_CI_PARTS_JOBS`), as `go test -p 2` does for whole packages. Desktop packages stay alone.
+
+Queue after PR 1525 (runs from 16:12 UTC, a quieter window): 14 s average wait for a pull request gate job, 3 of 46 over a minute, against 78 s and 83 of 238 before.

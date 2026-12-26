@@ -301,6 +301,7 @@ jobs:
         shell: bash
         env:
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
+          UNRAVIS_CI_PARTS_JOBS: '2' # As in fast-gate.yml (BL-1370).
         run: |
           set -euo pipefail
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).
