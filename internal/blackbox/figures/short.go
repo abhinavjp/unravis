@@ -81,6 +81,9 @@ func Short(key string, named bool) string {
 		if other != "" {
 			return other
 		}
+		if named && name == "" || !SafeName.MatchString(field) {
+			return "A figure of the group " + safeOr(group, "this server") // the last part may be the item's own name
+		}
 		return group + " " + field
 	}
 	switch {

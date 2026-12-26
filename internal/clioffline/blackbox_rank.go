@@ -80,7 +80,7 @@ func RankWindow(ctx context.Context, src blackbox.Source, m blackbox.Manifest, o
 		}
 	}
 	for key, f := range window {
-		if rankSkip(key) || opt.MachineOnly && f.Entity || kept != nil && !kept[key] {
+		if rankSkip(key) || opt.MachineOnly && rankNamed(key, f) || kept != nil && !kept[key] {
 			continue
 		}
 		fig := bbrank.Figure{Key: key, Group: rankGroup(key), Unit: figures.Unit(key), Label: figures.Short(key, f.Entity), Minutes: rankMinutes(f)}
@@ -180,6 +180,11 @@ func rankGroup(key string) string {
 		return g
 	}
 	return "host"
+}
+
+// rankNamed says whether a figure belongs to one named item. The HTTP error log counts its app pools by name without being a list of items.
+func rankNamed(key string, f *blackbox.RollupFigure) bool {
+	return f.Entity || strings.HasPrefix(key, "httpErr.pools.")
 }
 
 // rankSkip says whether a figure is no measure that can move: a code, a setting, a running time, or a total that only grows.
