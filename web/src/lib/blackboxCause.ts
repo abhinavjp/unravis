@@ -197,9 +197,11 @@ export function causeTiming(s: CauseSuspect): string {
 
 /**
  * Why a check cannot tell, in plain words: chosen by the engine's reason code. A check with a more exact sentence uses it only when
- * nothing was recorded or nothing was clear. An unknown code shows the engine's own words.
+ * nothing was recorded or nothing was clear. An unknown code shows the engine's own words. `sqlOff`: the answer has no SQL Server reading.
  */
-export function causeWhy(s: CauseSuspect): string {
+export function causeWhy(s: CauseSuspect, sqlOff = false): string {
+  // With SQL Server not recorded at all, its checks say so (the line above the findings says the same).
+  if (sqlOff && SQL_CHECKS.includes(s.id) && s.reason === NOT_RECORDED) return T.sqlWasNotRecorded;
   if (Object.hasOwn(CAUSE_QUIET, s.id) && (s.reason === NOT_RECORDED || s.reason === NOT_CLEAR) && (s.id !== 'redis' || s.reason === NOT_CLEAR)) return CAUSE_QUIET[s.id];
   return Object.hasOwn(CAUSE_REASON, s.reason) ? CAUSE_REASON[s.reason] : s.why;
 }

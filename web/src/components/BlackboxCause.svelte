@@ -146,7 +146,6 @@
     {:else if run.status === 'failed'}
       <div class="inline-error cause-failed" role="alert" data-cause-failed>
         <span id="cause-h" tabindex="-1">{T.failed}</span>
-        {#if run.failText && run.failText !== T.failed}<span class="cause-fail-why">{run.failText}</span>{/if}
         <button type="button" class="primary-button" data-cause-retry onclick={() => run.retry()}>{T.retry}</button>
       </div>
       <p class="cause-note">{T.failedHint}</p>
@@ -158,13 +157,13 @@
     {:else if a && groups && lead && run.win}
       {@const n = groups.named.length}
       <div class="cause-head">
-        <h3 id="cause-h" tabindex="-1" data-cause-title>{causeTitle(a)}{#if !n}<span class="cause-when">{T.span(box(a.startMs), box(a.endMs))}</span>{/if}
+        <h3 id="cause-h" tabindex="-1" data-cause-title>{causeTitle(a)}{#if !n}{' '}<span class="cause-when">{T.span(box(a.startMs), box(a.endMs))}</span>{/if}
           <button type="button" class="cause-why" data-cause-compare aria-expanded={run.compareOpen} aria-label={T.compareLabel} title={T.compareLabel} onclick={() => { run.compareOpen = !run.compareOpen; }}>?</button>
         </h3>
         {#if n}<p class="cause-note">{T.notProof}</p>{/if}
         {#if run.compareOpen && Number.isFinite(a.compareStartMs) && Number.isFinite(a.compareEndMs)}<p class="cause-note" data-cause-compared>{T.compared(box(a.compareStartMs), box(a.compareEndMs))}</p>{/if}
         {#if a.endMs - a.startMs > LONG_WINDOW_MS}<p class="cause-tip">{T.pickSlowPart}</p>{/if}
-        {#if n >= 2}<p class="cause-lead" data-cause-lead>{lead.linked ? T.startWith(lead.lead.length) : T.earliestFirst}</p>{/if}
+        {#if n >= 2 && !sql && !a.unread}<p class="cause-lead" data-cause-lead>{lead.linked ? T.startWith(lead.lead.length) : T.earliestFirst}</p>{/if}
       </div>
 
       {#if sql === 'off'}
@@ -212,7 +211,7 @@
             {#if unrecorded}
               <li><span class="cause-un" aria-hidden="true">–</span><div>{T.allChecks(groups.cannot.length)}: <span class="cause-muted">{T.notRunning}</span></div></li>
             {:else}
-              {#each groups.cannot as s (s.id)}<li data-cause-check-id={s.id} data-cause-reason={s.reason}><span class="cause-un" aria-hidden="true">–</span><div title={s.why}>{area(s)}: <span class="cause-muted">{causeWhy(s)}</span></div></li>{/each}
+              {#each groups.cannot as s (s.id)}<li data-cause-check-id={s.id} data-cause-reason={s.reason}><span class="cause-un" aria-hidden="true">–</span><div title={s.why}>{area(s)}: <span class="cause-muted">{causeWhy(s, sql === 'off')}</span></div></li>{/each}
             {/if}
           </ul>
         </details>
@@ -283,7 +282,6 @@
   .cause-flag { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--warn); font-size: 13px; }
   .cause-flag.good { border-left-color: var(--tone-ok); }
   .cause-failed { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin: 0; }
-  .cause-fail-why { color: var(--text-2); overflow-wrap: anywhere; }
   .cause-stop { align-self: flex-start; }
   .cause-touch { display: none; }
   .cause-why:focus-visible, .cause-link:focus-visible, .cause-fold > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }

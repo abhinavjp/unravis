@@ -70,6 +70,7 @@ export const CAUSE_TEXT = {
   wholeRange: 'Use the whole range shown',
   longerRange: 'You can choose a longer time range above.',
   sqlOff: 'SQL Server not recorded.',
+  sqlWasNotRecorded: 'SQL Server was not recorded.',
   whatToRecord: 'What to record',
   sqlLocked: 'SQL: ask an administrator.',
   partial: 'Part was unreadable.',
