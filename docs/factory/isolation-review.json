@@ -10,7 +10,7 @@
     "There is no request test per server for a refused account.",
     "tools/release/Invoke-Smoke.ps1 sends a recorder key to port 7788 without checking who listens: do not run it on this PC while the worker is on.",
     "The worker must never join the docker-users group.",
-    "The Linux container run against real Docker was not repeated after the change."
+    "The Linux container run against real Docker was not part of the review; its author ran it afterwards on the develop merge: 32 of 32 passed."
   ],
   "hashes": {
     "tools/factory/isolation": "a483d5d41b2eaeacdf1d5e827db9f4aee6c25c7f",
