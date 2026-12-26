@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "SQL recording survives an interrupted update",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "If a Blackbox update is cut off halfway, SQL recording can start again when the PC restarts. Before, it could stay off until it was set up again."
+    }
+  ]
+}

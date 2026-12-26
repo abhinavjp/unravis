@@ -183,11 +183,13 @@ func (m *Manager) swapIn(staged, dst string) error {
 }
 
 // writeProgram writes data to dst through a staged file and a retried rename.
-func (m *Manager) writeProgram(dst string, data []byte) error {
+// prepare gets the staged file just before the rename.
+func (m *Manager) writeProgram(dst string, data []byte, prepare func(staged string)) error {
 	tmp, err := stageProgram(dst, data)
 	if err != nil {
 		return err
 	}
+	prepare(tmp)
 	if err := m.swapIn(tmp, dst); err != nil {
 		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
 		return err
@@ -257,6 +259,35 @@ func stageProgram(dst string, data []byte) (string, error) {
 	}
 	ok = true
 	return name, nil
+}
+
+// stagedLeftoverAge is how old a staged program must be before an update takes it for the leftover of a killed helper (BL-1563). An
+// update is done within minutes, so a younger one may belong to another helper that is still running.
+const stagedLeftoverAge = time.Hour
+
+// removeStagedPrograms removes the staged programs (stageProgram: the program name, ".new-" and digits) in progDir that are at least
+// olderThan old. Best effort: a file that is in use stays for the next time.
+func removeStagedPrograms(progDir string, olderThan time.Duration) {
+	ents, err := os.ReadDir(progDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		digits, ok := strings.CutPrefix(e.Name(), InstalledExeName+".new-")
+		if !ok || digits == "" || strings.Trim(digits, "0123456789") != "" || !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) >= olderThan {
+			_ = os.Remove(filepath.Join(progDir, e.Name())) //nolint:gosec // a staged copy an update made, by its exact name
+		}
+	}
+}
+
+// RemoveProgramCopies removes the copies of the program that updates left in progDir: the previous program and any staged one. It is
+// for removing the Blackbox (BL-1563): with a copy left there its program folder never goes.
+func RemoveProgramCopies(progDir string) {
+	_ = os.Remove(filepath.Join(progDir, InstalledExeName+OldProgramSuffix)) //nolint:gosec // the previous program an update kept
+	removeStagedPrograms(progDir, 0)
 }
 
 // Update replaces the installed recorder program with the one this process is
@@ -392,6 +423,14 @@ func (m *Manager) update() (res UpdateResult, err error) {
 			}
 		}()
 	}
+	// BL-1562: a rename keeps the access list of the file moved in, so the SQL service gets its launch entry on the staged program
+	// BEFORE the swap: a helper killed at any later point leaves a program the service can start at the next boot. Best effort: a
+	// grant that fails here is tried again, and reported, by finishSQLUpdate.
+	grantStaged := func(staged string) {
+		if sqlInstalled {
+			_, _ = m.grantSQLLaunch(progDir, staged)
+		}
+	}
 	if sqlWasRunning {
 		if e := m.waitForSQLUpdateStop(); e != nil {
 			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
@@ -434,7 +473,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := m.writeProgram(exe, prev); e == nil {
+				if e := m.writeProgram(exe, prev, grantStaged); e == nil {
 					programReplaced = true
 					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
@@ -472,6 +511,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	// Stage and check the new program beside the old one, then keep a copy of the
 	// old one and swap.
+	removeStagedPrograms(progDir, stagedLeftoverAge)
 	staged, e := stageProgram(exe, data)
 	if e != nil {
 		return res, m.afterNoChange(wasRunning, updateFailed("The new recorder program could not be written, so nothing was changed. Antivirus may block it: allow unravis-blackbox.exe, then retry.", e, false, false))
@@ -495,6 +535,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		haveOld = true
 	}
+	grantStaged(staged)
 	if e := m.swapIn(staged, exe); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld, false)
 	}
@@ -589,6 +630,12 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 }
 
 func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err error) {
+	return m.grantSQLLaunch(progDir, filepath.Join(progDir, InstalledExeName))
+}
+
+// grantSQLLaunch gives the SQL service its launch entries for the program file
+// exe: the installed program, or the staged one that is about to replace it.
+func (m *Manager) grantSQLLaunch(progDir, exe string) (granted bool, err error) {
 	rec, err := readSQLInstallRecord(sqlInstallMarkerPath(progDir))
 	if err != nil {
 		return false, nil //nolint:nilerr // a missing record means install-sql never finished; nothing to restore
@@ -604,7 +651,7 @@ func (m *Manager) restoreSQLLaunchAccess(progDir string) (granted bool, err erro
 	if err != nil {
 		return false, err
 	}
-	err = granter.GrantSQLLaunchAccess(filepath.Join(progDir, InstalledExeName), installedPaths(progDir).ConfigPath, sid)
+	err = granter.GrantSQLLaunchAccess(exe, installedPaths(progDir).ConfigPath, sid)
 	return err == nil, err
 }
 
