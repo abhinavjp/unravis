@@ -6,6 +6,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { spawn, spawnSync } from 'node:child_process'
+import { dockerOwner } from './docker-owner.mjs'
 import { parseList, root } from './run-tool-tests.mjs'
 
 const IMAGE = 'node:22'
@@ -52,7 +53,7 @@ function runIn(commit, tests) {
     tar.stdout.pipe(box.stdin)
     box.stdout.on('data', (c) => { text += c })
     for (const p of [tar, box]) p.on('error', (e) => { clearTimeout(timer); reject(e) })
-    box.on('close', () => { clearTimeout(timer); resolve(text) })
+    box.on('close', (code) => { clearTimeout(timer); resolve(code === 0 ? text : `${text}\nlinux-tools: the container ended with ${code}`.replace(/^linux-tools: done$/gm, '')) })
   })
 }
 
@@ -65,6 +66,9 @@ async function main(argv) {
     (t) => { try { return fs.readFileSync(path.join(root, t), 'utf8') } catch { return '' } })
   if (!tests.length) { console.log('linux tool tests: no tool with a test changed'); return 0 }
   if (process.platform === 'linux') { console.log('linux tool tests: this is Linux already'); return 0 }
+  const docker = await dockerOwner()
+  if (docker.state === 'refused') { console.log(`linux tool tests: FAILED, nothing was sent to Docker: ${docker.reason}`); return 1 }
+  if (docker.state === 'absent') { console.log(`linux tool tests: NOT RUN, ${docker.reason}; GitHub runs these ${tests.length} on Linux`); return 0 }
   const there = spawnSync('docker', ['image', 'inspect', '--format', 'ok', IMAGE], { encoding: 'utf8', windowsHide: true, timeout: 30_000 })
   if (there.status !== 0) { console.log(`linux tool tests: NOT RUN, Docker or its ${IMAGE} image is not available here; GitHub runs these ${tests.length} on Linux`); return 0 }
   const text = await runIn(git('rev-parse', 'HEAD').trim(), tests)

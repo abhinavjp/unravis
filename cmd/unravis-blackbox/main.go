@@ -104,7 +104,9 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe      func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	diagProbe func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	// capture is the Windows side of the capture command. nil means the real one; tests inject fakes.
+	capture        *captureDeps
 	restartStatus  func(context.Context) []byte
 	sqlSampleCheck func(folder string, now time.Time) bool
 }
@@ -389,7 +391,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 	}
 	// These commands bypass the shared flag set below.
-	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe"}, cmd) {
+	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe", "capture"}, cmd) {
 		if short := firstShortFlag(rest); short != "" {
 			return rejectShortFlag(stderr, cmd, short)
 		}
@@ -409,6 +411,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	if cmd == "vm-probe" {
 		return runVMProbe(rest, stdout, stderr, d.vmProbe)
+	}
+	// capture needs no config, key or manager either (BL-823, BL-824).
+	if cmd == "capture" {
+		return runCapture(rest, stdout, stderr, d.capture)
 	}
 	// diag-probe needs no config, key or manager: dispatch before all of that.
 	if cmd == "diag-probe" {
@@ -1289,6 +1295,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
+	b.WriteString(autoSnapshotShowText(cfg))
 	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {
 		state := "on"

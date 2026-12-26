@@ -56,6 +56,14 @@ test('a folder junction or symlink planted by the worker is never entered or lis
   if (tryLink(outside, path.join(base, 'jobs3'), process.platform === 'win32' ? 'junction' : 'dir')) assert.equal(listFolders(base, path.join(base, 'jobs3')), null);
 });
 
+test('a base folder swapped for a link is refused, not only what lies below it', (t) => {
+  const swapped = path.join(base, 'outbox-link');
+  if (!tryLink(outside, swapped, process.platform === 'win32' ? 'junction' : 'dir')) return t.skip('junction creation not permitted');
+  assert.equal(readTail(swapped, path.join(swapped, 'log.txt')), null);
+  assert.equal(readJsonBelow(swapped, path.join(swapped, 'secret.json')), null);
+  assert.equal(plainFileBelow(swapped, path.join(swapped, 'log.txt')), false);
+});
+
 test('cli-usage.mjs and safe-read.mjs are covered by the isolation review', () => {
   assert.ok(REVIEW_PATHS.includes('tools/factory/conduct/cli-usage.mjs'));
   assert.ok(REVIEW_PATHS.includes('tools/factory/isolation')); // safe-read.mjs lives in the reviewed folder

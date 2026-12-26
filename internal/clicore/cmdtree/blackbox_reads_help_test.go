@@ -39,6 +39,7 @@ func TestBlackboxReadsHelpNamesEveryColumn(t *testing.T) {
 		"blackbox.facts":       {bbFactHeader, bbServiceHeader, bbCertHeader, bbChangeHeader},
 		"blackbox.events":      {bbEventIDHeader, bbDumpHeader, bbGapHeader, bbMarkerHeader, bbBreakHeader, bbSlowHeader, bbSpikeHeader, bbMongoOpHeader},
 		"blackbox.suspects":    {bbSuspectHeader, bbEvidenceHeader},
+		"blackbox.iisroutes":   {bbIISRouteHeader},
 		"blackbox.happened":    {bbHappenedHeader, bbHappenedEventHeader, bbHappenedCounterHeader},
 		"blackbox.history":     {bbHistorySpanHeader, bbHistoryRowHeader},
 		"blackbox.coverage":    {bbTypeHeader, bbWhyHeader},

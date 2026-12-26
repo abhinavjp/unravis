@@ -1,0 +1,12 @@
+{
+  "operation": "blackbox.captures",
+  "description": "The saved results of the on-demand captures on this PC: network bytes per program, and Microsoft Defender scan cost per program, file extension and scan type. Read-only; it runs the tool blackbox_get_captures of the MCP bridge, with the same limits: at most 6 Blackbox calls a minute, one at a time. It cannot start a capture: a person starts one on the server from PowerShell opened as administrator (unravis-blackbox capture network --seconds 30, or capture defender). A result never holds an address, a port, a file path or a command line.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
+  "output": {"type": "object", "required": ["captures", "network", "defender", "howToStart"], "properties": {
+    "captures": {"type": "array", "description": "every saved result, newest first", "items": {"type": "object", "properties": {"id": {"type": "string"}, "kind": {"enum": ["network", "defender"]}, "startedUtc": {"type": "string"}, "seconds": {"type": "integer"}, "state": {"enum": ["ok", "incomplete", "failed", "absent", "off"]}, "say": {"type": "string"}}}},
+    "network": {"type": ["object", "null"], "description": "the newest network capture in full, null when none was saved: network.programs[] has name, sentBytes, receivedBytes, tcpBytes, udpBytes, ipv6Bytes; network.lostEvents above 0 means the totals are a lower bound"},
+    "defender": {"type": ["object", "null"], "description": "the newest Defender capture in full, null when none was saved: defender.processes[], defender.extensions[] and defender.scanTypes[] have name, count and totalMs (left out when the unit is not known); state absent or off says Defender does not scan on this PC"},
+    "howToStart": {"type": "string", "description": "the command a person runs on the server to start a capture"}}},
+  "errors": ["INVALID_ARGUMENT", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox captures"}, {"command": "unravis blackbox captures -o json"}]
+}

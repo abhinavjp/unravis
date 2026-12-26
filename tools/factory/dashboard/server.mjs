@@ -7,6 +7,7 @@
 // Sec-Fetch-Site header, it must be this same origin (refuses another web page reading it). GET and HEAD, plus POST /api/action/<id>,
 // which also needs: Origin exactly this page, Sec-Fetch-Site same-origin when sent, Content-Type application/json, and the header
 // X-Factory-Token with this process's random token (GET /api/session; another site cannot read it). Anything else is 405.
+// Every route that is not in OPEN also needs the connection to come from this same Windows account (peer.mjs): other accounts share 127.0.0.1.
 // The page is refreshed by the browser every 5 s; the collector reads each source at most as often as its own cache allows (gh: 60 s).
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
@@ -18,6 +19,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createCollector, realContext } from './collect.mjs';
 import { createActions } from './actions.mjs';
 import { createTracer } from './trace.mjs';
+import { createPeerCheck } from './peer.mjs';
 
 const pageFile = fileURLToPath(new URL('./index.html', import.meta.url));      // the full status page, at /status
 const homeFile = fileURLToPath(new URL('./home.html', import.meta.url));       // the home page, at /
@@ -27,6 +29,8 @@ const fontDir = fileURLToPath(new URL('../../../cmd/unravis-releases/ui/', impor
 const FONTS = new Set(['font-plex-sans-400.woff2', 'font-plex-sans-500.woff2', 'font-plex-sans-600.woff2', 'font-plex-mono-400.woff2']);
 // The home page builds its HTML from escaped data; this policy also refuses any inline script or handler, so only home.js runs.
 const HOME_CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+// The page files and two health answers hold no data, so any local account may read them. Everything else is the owner's.
+const OPEN = /^\/(?:home|home\.js|status|index\.html|healthz|api\/version|fonts\/[a-z0-9-]+\.woff2)?$/u;
 export const DEFAULT_PORT = 8791;
 export const EXIT_CHANGED = 75; // the code on disk is another build: the supervisor starts it
 export const EXIT_PORT_IN_USE = 3;
@@ -47,10 +51,10 @@ export function headCommit(root = repoRoot) {
   } catch { return ''; }
 }
 
-// What is loaded: the commit, plus the bytes of the two server modules (a local edit counts too). The pages are read on every request.
+// What is loaded: the commit, plus the bytes of the server modules (a local edit counts too). The pages are read on every request.
 export function buildStamp(root = repoRoot) {
   const hash = createHash('sha256').update(headCommit(root));
-  for (const name of ['server.mjs', 'collect.mjs']) {
+  for (const name of ['server.mjs', 'peer.mjs', 'collect.mjs']) {
     try { hash.update(fs.readFileSync(path.join(root, 'tools', 'factory', 'dashboard', name))); } catch { hash.update('missing'); }
   }
   return hash.digest('hex');
@@ -82,7 +86,7 @@ export function supervise(args, { start = (argv) => spawn(process.execPath, argv
   });
 }
 
-export function createDashboard({ ctx = realContext(), collector = createCollector(ctx), stamp = buildStamp, actions = null } = {}) {
+export function createDashboard({ ctx = realContext(), collector = createCollector(ctx), stamp = buildStamp, actions = null, sameAccount = createPeerCheck() } = {}) {
   const loaded = { commit: headCommit(), stamp: stamp(), startedAt: new Date().toISOString() };
   let cache = null; let inFlight = null;
   let actions0 = actions; const act = (...args) => (actions0 ??= createActions(ctx))(...args);   // made on first use
@@ -90,6 +94,7 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
   const tokenOk = (value) => { if (typeof value !== 'string') return false; const a = Buffer.from(value); const b = Buffer.from(token); return a.length === b.length && timingSafeEqual(a, b); };   // byte lengths: a non-ASCII header must not throw
   const readBody = (req) => new Promise((resolve, reject) => { let size = 0; const parts = []; req.on('data', (c) => { size += c.length; if (size > 4096) { reject(new Error('too large')); req.destroy(); } else parts.push(c); }); req.on('end', () => resolve(Buffer.concat(parts).toString('utf8'))); req.on('error', reject); });
   const tracer = createTracer(ctx);
+  const owners = new WeakMap();   // connection -> promise of true only for this account, asked once when it opens
   const snapshot = () => {
     const now = Date.now();
     if (cache && now - cache.at < 4000) return Promise.resolve(cache.value);
@@ -105,6 +110,7 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
     try {
       const address = server.address();
       if (!address || req.headers.host !== `127.0.0.1:${address.port}`) return send(res, 403, 'Forbidden');
+      if (!OPEN.test((req.url ?? '/').split('?')[0]) && await owners.get(req.socket) !== true) return send(res, 403, 'Forbidden: this page answers only the Windows account it runs as');
       const origin = req.headers.origin;
       const actionRoute = /^\/api\/action\/([a-z]+\.[a-z]+)$/u.exec((req.url ?? '').split('?')[0]);
       if (req.method === 'POST' && actionRoute) {
@@ -164,6 +170,10 @@ export function createDashboard({ ctx = realContext(), collector = createCollect
       return send(res, 404, 'Not found');
     } catch { if (!res.headersSent) send(res, 500, 'Error'); else res.destroy(); }
   });
+  server.on('connection', (socket) => {
+    owners.set(socket, Promise.resolve(sameAccount({ remoteAddress: socket.remoteAddress, remotePort: socket.remotePort, localPort: socket.localPort })).catch(() => false));
+  });
+  server.keepAliveTimeout = 65_000;   // longer than the page's 5 s refresh, so the check is made once and not on every read
   return {
     listen: (port = 0) => new Promise((resolve, reject) => { server.once('error', reject); server.listen(port, '127.0.0.1', () => { server.removeListener('error', reject); resolve(server.address()); }); }),
     close: () => new Promise((resolve) => { server.closeAllConnections?.(); server.close(() => resolve()); }),

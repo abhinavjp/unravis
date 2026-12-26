@@ -3,6 +3,7 @@
 # Needs Docker and Go. Usage: tools/blackbox/container-verify/mongo.sh [report.json]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+node "tools/ci/docker-owner.mjs" || exit 2 # the containers get passwords: only this account's own Docker
 report=$(realpath -m "${1:-blackbox-mongo-container.json}")
 work=$(mktemp -d)
 name=unravis-verify-mongo-$$

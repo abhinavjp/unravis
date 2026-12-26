@@ -115,6 +115,10 @@ func (b *builder) sample(t time.Time, run string, seq uint64, first bool) blackb
 		RetransmitsPerSec: f(0.2), ResetsPerSec: f(0.1), OutboundQueue: f(0), ConnFailuresPerSec: f(0), DiscardedPerSec: f(0), OutErrorsPerSec: f(0),
 		States: []blackbox.TCPStateCount{{State: 5, Count: uint32(pick(queue, 240, 900))}, {State: 11, Count: 12}},
 	}
+	// The dynamic port range and the TIME_WAIT connections on it (host.tcpports): the Windows default range, busier while requests queue.
+	rangeStart, rangePorts, timeWait := uint32(49152), uint32(16384), uint32(pick(queue, 12, 2400))
+	inRange := timeWait - 2
+	s.TCP.DynamicPorts = &blackbox.TCPDynamicPorts{V4: &blackbox.DynamicPortUse{RangeStart: &rangeStart, RangePorts: &rangePorts, TimeWait: &timeWait, TimeWaitInRange: &inRange}}
 	s.ASPNET = &blackbox.ASPNETGroup{
 		RequestsQueued: f(pick(queue, 0, 150)), RequestsCurrent: f(pick(queue, 14, 260)), RequestsRejected: f(pick(queue, 0, 25)),
 		RequestWaitTimeMs: f(pick(queue, 2, 8500)), ApplicationRestarts: f(0),

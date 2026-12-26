@@ -53,7 +53,8 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"Then, for a card that a script fixes, its steps and the command to run. When more than one drive or path is watched, Disk space says Low on space or Could not read and names it, a share or folder by its last name only ('unravis blackbox disks get' lists every row). A card the recorder cannot tell says so. For the Blackbox on this PC, while a recorder is installed, a line above its cards says what the recorder service is and runs with: the service name, whether it runs, the port and listen address, and the folder it records into by its last name and drive letter (never the full path); with -o json it is the recorder object (serviceName, running, port, bind, folderName, folderDrive). " +
 		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
 		"When the recorder on this PC reads another server's MongoDB (you accepted the other-server warning), a line above the table says: This PC reads HOST:PORT over the network (encryption: MODE). Accepted on YYYY-MM-DD. With -o json the answer carries a mongoAcceptedRemote object (address, tlsMode, acceptedAt); the date and mode are left out when this app cannot tell them, and the whole object is left out for a local MongoDB. It never holds a login. " +
-		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, recorder (this PC only), headline and cards, and restarting and mongoAcceptedRemote when set)." +
+		"Last, for a Blackbox whose recorder may make a small bundle by itself (off unless switched on with 'unravis-blackbox config set autoSnapshot...'): which triggers are on, and one line per automatic snapshot, newest first, with its time (UTC), the result (made, skipped or failed), what set it off, the file and its size, and why when none was made. " +
+		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, recorder (this PC only), autoSnapshots (on, notWatched and items[] with at, triggers, result, reason, name, bytes, heldBack and gone), headline and cards, and restarting and mongoAcceptedRemote when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
@@ -154,7 +155,7 @@ var (
 )
 
 func blackboxReadSpecs() []readSpec {
-	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxSuspectsSpec, blackboxHappenedSpec, blackboxHistorySpec, blackboxDiagnosticsSpec, blackboxCoverageSpec}
+	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxSuspectsSpec, blackboxIISRoutesSpec, blackboxHappenedSpec, blackboxHistorySpec, blackboxDiagnosticsSpec, blackboxCoverageSpec}
 }
 
 // The tables read the data of the tool, which is the JSON of the MCP answer. Times print as UTC to the second.
@@ -220,6 +221,8 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 				SQLSignIn   string `json:"sqlSignIn"`
 				SQLLogin    string `json:"sqlLogin"`
 			} `json:"recorder"`
+			// AutoSnapshots is the bundles the recorder made by itself (BL-697).
+			AutoSnapshots *blackbox.AutoSnapshotStatus `json:"autoSnapshots"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Items == nil {
@@ -289,6 +292,17 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		}
 		if err := bbOpenStatus(w, it.Name, it.Headline, it.Cards); err != nil {
 			return err
+		}
+	}
+	for _, it := range d.Items {
+		lines := blackbox.AutoSnapshotLines(it.AutoSnapshots)
+		if len(lines) > 0 {
+			lines[0] = "\n" + it.Name + ": " + lines[0]
+		}
+		for _, l := range lines {
+			if err := writeLine(w, l); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

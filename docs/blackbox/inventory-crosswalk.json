@@ -440,9 +440,9 @@
       ]
     },
     "72": {
-      "name": "API timing per route",
+      "name": "API timing per route `web.iisroutes`",
       "matrix": [
-        "planned:72"
+        "catalogue:web.iisroutes"
       ]
     },
     "73": {
@@ -545,9 +545,9 @@
       ]
     },
     "90": {
-      "name": "Dynamic port range and TIME_WAIT share",
+      "name": "Dynamic port range and TIME_WAIT share `host.tcpports`",
       "matrix": [
-        "planned:90"
+        "catalogue:host.tcpports"
       ]
     },
     "91": {
@@ -558,15 +558,13 @@
     },
     "92": {
       "name": "Windows Defender performance",
-      "matrix": [
-        "planned:92"
-      ]
+      "matrix": [],
+      "excluded": "an on-demand capture a person starts (unravis-blackbox capture defender), not a recorder collection; its saved results are read with blackbox captures and blackbox_get_captures"
     },
     "93": {
       "name": "Network bytes per program (ETW)",
-      "matrix": [
-        "planned:93"
-      ]
+      "matrix": [],
+      "excluded": "an on-demand capture a person starts (unravis-blackbox capture network), not a recorder collection; its saved results are read with blackbox captures and blackbox_get_captures"
     },
     "94": {
       "name": "Per-minute summaries",
@@ -624,15 +622,13 @@
     },
     "107": {
       "name": "Scrubbed log tails in the bundle",
-      "matrix": [
-        "planned:107"
-      ]
+      "matrix": [],
+      "excluded": "a part of the support bundle command: it reads the end of logs that group:sqlLog, group:redisLog and group:mongoLog already count, and records nothing itself"
     },
     "108": {
       "name": "Automatic snapshots on a trigger",
-      "matrix": [
-        "planned:108"
-      ]
+      "matrix": [],
+      "excluded": "the recorder packs existing recordings into a bundle on a trigger, it records nothing new; the list is in the status of every door"
     },
     "109": {
       "name": "SQL blocking chain (bb:blocking)",

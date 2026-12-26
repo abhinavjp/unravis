@@ -2,6 +2,10 @@
   "note": "Rows of docs/blackbox/collection-matrix.json whose chart the series route drew from the synthetic recording (internal/blackbox/synth). Written and checked by TestSynthChartJourneyDrawsEveryMatrixRow (internal/server); synthetic data, never a real recording.",
   "charts": [
     {
+      "how": "lines tcp.dynamicPorts.*",
+      "id": "catalogue:host.tcpports"
+    },
+    {
       "how": "lines mongoOps.slowCount and mongoOps.slowMaxMs",
       "id": "catalogue:mongo.slow"
     },

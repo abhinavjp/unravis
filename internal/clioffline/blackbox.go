@@ -329,6 +329,10 @@ func readInto(ctx context.Context, src blackbox.Source, m blackbox.Manifest, fro
 		first := append([]blackbox.Sample(nil), samples[:n]...) // a copy: the rest can be freed
 		if opt.Group != "" {
 			first = onlyGroup(first, opt.Group)
+		} else {
+			for i := range first {
+				first[i].IISLog = first[i].IISLog.WithShownRoutes()
+			}
 		}
 		res.Samples.First = first
 	}

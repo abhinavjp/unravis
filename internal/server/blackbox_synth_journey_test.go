@@ -353,6 +353,10 @@ func TestSynthChartJourneyDrawsEveryMatrixRow(t *testing.T) {
 			if len(lines.find("mongoOps", "slowCount")) == 1 && len(lines.find("mongoOps", "slowMaxMs")) == 1 {
 				how = "lines mongoOps.slowCount and mongoOps.slowMaxMs"
 			}
+		case row.ID == "catalogue:host.tcpports":
+			if n := len(lines.find("tcp", "dynamicPorts", "timeWaitInRange")); n > 0 {
+				how = "lines tcp.dynamicPorts.*"
+			}
 		case row.Kind == "sqlkind" && synthKindCards[name] != "":
 			if slices.Contains(blackbox.SQLCardKinds(), name) && cards[synthKindCards[name]] && kinds[name] > 0 {
 				how = "SQL Server card " + synthKindCards[name]

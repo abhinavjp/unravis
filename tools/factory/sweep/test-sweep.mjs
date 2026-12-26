@@ -11,7 +11,7 @@ import { readMergedLedger } from '../lib/ledger.mjs';
 import { init, block } from '../lib/state.mjs';
 import { closedFile, writeClosed } from '../lib/derived-done.mjs';
 import { detectBusy, main, shouldSkip } from './sweep.mjs';
-import { fetchUsage, parseUsage } from './hub-jobs.mjs';
+import { fetchUsage, loadLocalHub, parseUsage } from './hub-jobs.mjs';
 import { buildStatus } from './status.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -71,6 +71,15 @@ async function sweep(s, extra = []) {
   return { code, out: out.join('\n') };
 }
 const ledgerRepo = (s) => path.join(s.root, 'docs', 'factory', 'ledger.jsonl');
+
+// 0. Without an address no local hub is asked, and the owner's token stays here.
+{
+  const s = setup({ local: 'http://127.0.0.1:1' });
+  assert.equal(loadLocalHub(s.env).url, 'http://127.0.0.1:1');
+  assert.equal(loadLocalHub({ ...s.env, HUB_LOCAL_URL: '' }), null);
+  const { HUB_LOCAL_URL: _, ...unset } = s.env;
+  assert.equal(loadLocalHub(unset), null);
+}
 
 // 1. Mapping: done, failed, running, foreign owner.
 {
