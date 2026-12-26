@@ -150,10 +150,11 @@ func runCapture(args []string, stdout, stderr io.Writer, d *captureDeps) int {
 		st, _ := d.store(false)
 		res, err := st.Read(id)
 		if err != nil {
+			say := "The saved capture could not be shown: " + err.Error() + "."
 			if errors.Is(err, capture.ErrNotFound) || errors.Is(err, capture.ErrNoStore) {
-				err = errors.New("There is no saved capture with that id. Run: unravis-blackbox capture list")
+				say = "There is no saved capture with that id. Run: unravis-blackbox capture list"
 			}
-			emit(map[string]any{"ok": false, "error": err.Error()}, err.Error()+"\n")
+			emit(map[string]any{"ok": false, "error": say}, say+"\n")
 			return exitFail
 		}
 		emit(res, capture.FormatText(res))

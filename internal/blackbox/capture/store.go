@@ -89,6 +89,12 @@ func kindOf(id string) string { return id[:strings.IndexByte(id, '-')] }
 
 // prune deletes results past the retention. Best effort.
 func (s Store) prune(now time.Time) {
+	// A write cut short by a crash leaves its temporary file beside the results.
+	if left, err := filepath.Glob(filepath.Join(s.Dir, filePrefix+"*.json.tmp-*")); err == nil {
+		for _, p := range left {
+			_ = os.Remove(p)
+		}
+	}
 	oldest := now.Add(-KeepFor).UTC().Format("20060102T150405Z")
 	seen := map[string]int{}
 	for _, id := range s.ids() {

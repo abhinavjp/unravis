@@ -28,7 +28,7 @@ const (
 	processTraceModeEventRec  = 0x10000000
 	eventTraceControlStop     = 1
 	eventControlCodeEnable    = 1
-	traceLevelInformation     = 4
+	traceLevelVerbose         = 5 // every level: only the byte events are read, the rest are skipped by id
 	errorWMIInstanceNotFound  = windows.Errno(4201)
 	invalidProcessTraceHandle = ^uintptr(0)
 )
@@ -140,7 +140,7 @@ var sessionNamePtr = windows.StringToUTF16Ptr(sessionName)
 func stopByName() (found bool, stats SessionStats, err error) {
 	b := newProperties()
 	b.P.LogFileNameOffset = uint32(unsafe.Offsetof(b.LogFile))
-	r, _, _ := procControlTrace.Call(0, uintptr(unsafe.Pointer(sessionNamePtr)), uintptr(unsafe.Pointer(b)), eventTraceControlStop)
+	r, _, _ := procControlTrace.Call(0, uintptr(unsafe.Pointer(sessionNamePtr)), uintptr(unsafe.Pointer(b)), eventTraceControlStop) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	switch windows.Errno(r) {
 	case 0:
 		return true, SessionStats{LostEvents: uint64(b.P.EventsLost), LostBuffers: uint64(b.P.RealTimeBuffersLost) + uint64(b.P.LogBuffersLost)}, nil
@@ -202,7 +202,7 @@ func RunWatchdog(pid uint32, seconds int) {
 	}
 	parentGone := true
 	if h, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid); err == nil {
-		ev, _ := windows.WaitForSingleObject(h, uint32(seconds)*1000) //nolint:gosec // bounded above
+		ev, _ := windows.WaitForSingleObject(h, uint32(seconds)*1000)
 		parentGone = ev != uint32(windows.WAIT_TIMEOUT)
 		_ = windows.CloseHandle(h)
 	}
@@ -231,7 +231,7 @@ var (
 	current      atomic.Pointer[runState]
 	callbackOnce sync.Once
 	callbackPtr  uintptr
-	providerGUID = *(*windows.GUID)(unsafe.Pointer(&KernelNetworkGUID))
+	providerGUID = *(*windows.GUID)(unsafe.Pointer(&KernelNetworkGUID)) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 )
 
 // onEvent is the EventRecordCallback. Windows calls it on the thread that runs ProcessTrace.
@@ -255,7 +255,7 @@ func onEvent(rec *eventRecord) uintptr {
 	}
 	var payload []byte
 	if rec.UserData != nil {
-		payload = unsafe.Slice(rec.UserData, int(rec.UserDataLength))
+		payload = unsafe.Slice(rec.UserData, int(rec.UserDataLength)) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	}
 	st.event(id, payload)
 	return 0
@@ -264,12 +264,12 @@ func onEvent(rec *eventRecord) uintptr {
 // readLayout asks tdh for the event's description and checks it starts with the two numbers this capture reads.
 func readLayout(rec *eventRecord) layoutState {
 	var size uint32
-	r, _, _ := procTdhGetEventInformation.Call(uintptr(unsafe.Pointer(rec)), 0, 0, 0, uintptr(unsafe.Pointer(&size)))
+	r, _, _ := procTdhGetEventInformation.Call(uintptr(unsafe.Pointer(rec)), 0, 0, 0, uintptr(unsafe.Pointer(&size))) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	if windows.Errno(r) != windows.ERROR_INSUFFICIENT_BUFFER || size == 0 || size > 1<<16 {
 		return layoutDocumented
 	}
 	buf := make([]byte, size)
-	r, _, _ = procTdhGetEventInformation.Call(uintptr(unsafe.Pointer(rec)), 0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size)))
+	r, _, _ = procTdhGetEventInformation.Call(uintptr(unsafe.Pointer(rec)), 0, 0, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&size))) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	if r != 0 || int(size) > len(buf) {
 		return layoutDocumented
 	}
@@ -317,7 +317,7 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 
 	props := newProperties()
 	var session uintptr
-	r, _, _ := procStartTrace.Call(uintptr(unsafe.Pointer(&session)), uintptr(unsafe.Pointer(sessionNamePtr)), uintptr(unsafe.Pointer(props)))
+	r, _, _ := procStartTrace.Call(uintptr(unsafe.Pointer(&session)), uintptr(unsafe.Pointer(sessionNamePtr)), uintptr(unsafe.Pointer(props))) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	switch windows.Errno(r) {
 	case 0:
 	case windows.ERROR_ACCESS_DENIED:
@@ -334,14 +334,14 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 		stopped = true
 		b := newProperties()
 		b.P.LogFileNameOffset = uint32(unsafe.Offsetof(b.LogFile))
-		if r, _, _ := procControlTrace.Call(session, 0, uintptr(unsafe.Pointer(b)), eventTraceControlStop); r == 0 {
+		if r, _, _ := procControlTrace.Call(session, 0, uintptr(unsafe.Pointer(b)), eventTraceControlStop); r == 0 { //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 			stats.LostEvents = uint64(b.P.EventsLost)
 			stats.LostBuffers = uint64(b.P.RealTimeBuffersLost) + uint64(b.P.LogBuffersLost)
 		}
 	}
 	defer stop()
 
-	r, _, _ = procEnableTraceEx2.Call(session, uintptr(unsafe.Pointer(&providerGUID)), eventControlCodeEnable, traceLevelInformation,
+	r, _, _ = procEnableTraceEx2.Call(session, uintptr(unsafe.Pointer(&providerGUID)), eventControlCodeEnable, traceLevelVerbose, //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 		KernelNetworkKeywords, 0, 0, 0)
 	if r != 0 {
 		return SessionStats{}, &ReasonError{Word: "enable-provider", Err: windows.Errno(r)}
@@ -352,7 +352,7 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	defer current.Store(nil)
 	callbackOnce.Do(func() { callbackPtr = windows.NewCallback(onEvent) })
 	logfile := &eventTraceLogfile{LoggerName: sessionNamePtr, ProcessTraceMode: processTraceModeRealTime | processTraceModeEventRec, EventRecordCallback: callbackPtr}
-	reader, _, lerr := procOpenTrace.Call(uintptr(unsafe.Pointer(logfile)))
+	reader, _, lerr := procOpenTrace.Call(uintptr(unsafe.Pointer(logfile))) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 	if reader == invalidProcessTraceHandle {
 		return SessionStats{}, &ReasonError{Word: "open-session", Err: lerr}
 	}
@@ -368,7 +368,7 @@ func (s etwSession) Run(ctx context.Context, event func(uint16, []byte), skip fu
 	done := make(chan uintptr, 1)
 	go func() {
 		h := reader
-		r, _, _ := procProcessTrace.Call(uintptr(unsafe.Pointer(&h)), 1, 0, 0)
+		r, _, _ := procProcessTrace.Call(uintptr(unsafe.Pointer(&h)), 1, 0, 0) //nolint:gosec // fixed Windows structures, sizes checked by structSizesOK
 		done <- r
 	}()
 	early := false
@@ -426,7 +426,7 @@ func (winIdentity) Lookup(pid uint32) (string, int64, bool) {
 		return "", 0, false
 	}
 	buf := make([]uint16, 1024)
-	n := uint32(len(buf))
+	n := uint32(len(buf)) //nolint:gosec // 1024
 	if err := windows.QueryFullProcessImageName(h, 0, &buf[0], &n); err != nil || int(n) > len(buf) {
 		return "", 0, false
 	}

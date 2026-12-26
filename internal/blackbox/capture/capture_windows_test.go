@@ -173,4 +173,4 @@ func TestWindowsDefenderCapture(t *testing.T) {
 }
 
 // unsafePointer is unsafe.Pointer for the tests of this package.
-func unsafePointer[T any](p *T) unsafe.Pointer { return unsafe.Pointer(p) }
+func unsafePointer[T any](p *T) unsafe.Pointer { return unsafe.Pointer(p) } //nolint:gosec // test helper

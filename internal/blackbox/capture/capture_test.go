@@ -68,12 +68,12 @@ type prop struct {
 
 func eventInfo(props []prop) []byte {
 	buf := make([]byte, teiProperties+len(props)*epiSize)
-	binary.LittleEndian.PutUint32(buf[teiPropertyCount:], uint32(len(props)))
-	binary.LittleEndian.PutUint32(buf[teiTopLevelCount:], uint32(len(props)))
+	binary.LittleEndian.PutUint32(buf[teiPropertyCount:], uint32(len(props))) //nolint:gosec // a handful
+	binary.LittleEndian.PutUint32(buf[teiTopLevelCount:], uint32(len(props))) //nolint:gosec // a handful
 	for i, p := range props {
 		e := buf[teiProperties+i*epiSize:]
 		binary.LittleEndian.PutUint32(e[epiFlags:], p.flags)
-		binary.LittleEndian.PutUint32(e[epiNameOffset:], uint32(len(buf)))
+		binary.LittleEndian.PutUint32(e[epiNameOffset:], uint32(len(buf))) //nolint:gosec // small
 		binary.LittleEndian.PutUint16(e[epiInType:], p.inType)
 		for _, c := range utf16.Encode([]rune(p.name)) {
 			buf = binary.LittleEndian.AppendUint16(buf, c)
@@ -463,9 +463,13 @@ func TestStoreRetentionAndReading(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	_ = os.WriteFile(s.path(NewID(KindNetwork, now))+".tmp-0011223344556677", []byte("{"), 0o600)
 	last := mk(KindDefender, now)
 	if err := s.Save(last, now); err != nil {
 		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp-*")); len(left) != 0 {
+		t.Errorf("a cut-short write was left behind: %v", left)
 	}
 	list := s.List()
 	if len(list) != KeepPerKind+1 || list[0].ID != last.ID {
