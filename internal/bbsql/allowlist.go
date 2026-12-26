@@ -1,6 +1,7 @@
 // Package bbsql holds the fixed, allowlisted SQL statements for the Blackbox
 // SQL samplers. Every statement is a compile-time constant: the C3 SET prefix
-// plus exactly one read-only SELECT plus a tag comment. Nothing is built from
+// plus exactly one read-only SELECT plus a tag comment (the one exception is the pinned DBCC TRACESTATUS text,
+// extras_traceflags.go). Nothing is built from
 // input and no statement takes parameters; deltas are computed in Go by the
 // samplers, never in SQL. Statement and IsAllowed are the only send gates.
 //
@@ -405,6 +406,14 @@ func lintStatementFrags(id, text string, frags []string) error {
 		return fmt.Errorf("missing the trailing tag %s", tag)
 	}
 	sql := strings.TrimSpace(body[:len(body)-len(tag)])
+	// The one statement that is not a SELECT (extras_traceflags.go): the whole text must equal the reviewed constant, so no other
+	// DBCC, no other argument and no other id is ever admitted by it.
+	if id == lintTraceFlagsID {
+		if text != stmtTraceFlags {
+			return fmt.Errorf("%s must equal the reviewed statement exactly", lintTraceFlagsID)
+		}
+		return nil
+	}
 	if strings.Contains(sql, "/*") || strings.Contains(sql, "--") {
 		return fmt.Errorf("comment inside the statement body")
 	}
