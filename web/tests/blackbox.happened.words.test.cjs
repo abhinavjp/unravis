@@ -39,7 +39,7 @@ const PINNED = [
   "const chips = $derived(partial ? [] : statusChips(answer));",
   "{#each chips as c (c.id)}<li><span class=\"bbc-chip {c.id}\" title={c.hint}>{c.text}<span class=\"bbc-sr\">. {c.hint}</span></span></li>{/each}",
   "{#if evDots.more}<p class=\"bbc-note\">{T.drawnMore(evDots.more)}</p>{/if}",
-  "return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES)",
+  "return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && (!isIisLogLine(l) || isWebLine(l))).slice(0, MAX_LINES)",
   "const MAX_LINES = 24;",
   "keys = defaultSelection(a.lines)",
   "const levelWord = (l: number) => l === 1 ? 'Critical' : l === 2 ? 'Error' : l === 3 ? 'Warning' : 'Information';",

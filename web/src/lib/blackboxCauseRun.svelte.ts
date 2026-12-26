@@ -8,13 +8,14 @@ import { BB_REFUSAL } from './copy/blackboxCopy';
 import { CAUSE_TEXT } from './copy/blackboxCauseCopy';
 import { MAX_WINDOW_MS, fitsRange, readCauseAnswer, readTimes, type CauseAnswer, type TimesError } from './blackboxCause';
 
+const MINUTE = 60_000;
 export type CauseStatus = 'first' | 'loading' | 'failed' | 'toolong' | 'answer';
 export interface CauseWindow { startMs: number; endMs: number }
 export interface CauseRunDeps {
   /** POST /api/blackbox/{id}/suspects for one window. */
   read: (body: { start: string; end: string }, signal: AbortSignal) => Promise<unknown>;
-  /** A moment as the text of a time box (wall time in the chosen zone). */
-  wall: (ms: number) => string;
+  /** A moment as a time box holds it ("14:05", with its day when the range shown covers two days), in the chosen zone. */
+  box: (ms: number, range: CauseWindow) => string;
   /** The zone the boxes are read in. */
   zone: () => string;
   /** A failure in plain words; '' when it has none. */
@@ -41,6 +42,8 @@ export class CauseRun {
   sent = 0;
   private deps: CauseRunDeps;
   private abort: AbortController | null = null;
+  /** The range the charts show, as rangeChanged last gave it: the boxes say a day when it covers two. */
+  private range: CauseWindow | null = null;
 
   constructor(deps: CauseRunDeps) { this.deps = deps; }
 
@@ -49,10 +52,11 @@ export class CauseRun {
 
   private halt() { this.abort?.abort(); this.abort = null; }
   private fold() { this.more = false; this.compareOpen = false; this.open = {}; }
-  private boxes(w: CauseWindow) { this.from = this.deps.wall(w.startMs); this.to = this.deps.wall(w.endMs); }
+  private boxes(w: CauseWindow) { const r = this.range ?? w; this.from = this.deps.box(w.startMs, r); this.to = this.deps.box(w.endMs, r); }
 
   /** The range the charts show changed: a checked time that still fits is kept with its answer; one that does not is cleared and named. */
   rangeChanged(range: CauseWindow) {
+    this.range = range;
     this.error = '';
     this.lost = null;
     if (this.win && !fitsRange(this.win, range)) {
@@ -67,10 +71,11 @@ export class CauseRun {
   }
 
   /** The zone choice changed: the boxes say the same moments in the new zone. */
-  rezone(range: CauseWindow) { if (!this.error) this.boxes(this.win ?? range); }
+  rezone(range: CauseWindow) { this.range = range; if (!this.error) this.boxes(this.win ?? range); }
 
   /** Check this time: reads the boxes, says what is wrong with them, and sends nothing for a wrong or too long time. */
   submit(range: CauseWindow): void {
+    this.range = range;
     const r = readTimes(this.from, this.to, this.deps.zone(), range);
     if ('error' in r) { this.error = r.error; return; }
     this.error = '';
@@ -79,6 +84,9 @@ export class CauseRun {
 
   /** Checks a time when it is 24 hours or less; a longer one is not sent, and the page says so. */
   ask(startMs: number, endMs: number): void {
+    // The boxes hold whole minutes, so a whole minute is what is checked: the time on the screen is the time that was asked.
+    const from = Math.floor(startMs / MINUTE) * MINUTE, to = Math.floor(endMs / MINUTE) * MINUTE;
+    if (to - from >= MINUTE) { startMs = from; endMs = to; }
     if (endMs - startMs <= MAX_WINDOW_MS) { void this.check(startMs, endMs); return; }
     this.halt();
     this.error = '';
@@ -137,10 +145,10 @@ export class CauseRun {
 }
 
 /** The run of one Blackbox: it reads POST /api/blackbox/{id}/suspects, the route behind `unravis blackbox suspects` and blackbox_get_suspects. */
-export function causeRunFor(id: string, wall: (ms: number) => string, zone: () => string): CauseRun {
+export function causeRunFor(id: string, box: (ms: number, range: CauseWindow) => string, zone: () => string): CauseRun {
   return new CauseRun({
     read: (body, signal) => blackboxApi.suspects(id, body, signal),
-    wall, zone,
+    box, zone,
     failure: (error) => refusalText(error, BB_REFUSAL),
     badAnswer: CAUSE_TEXT.badAnswer
   });

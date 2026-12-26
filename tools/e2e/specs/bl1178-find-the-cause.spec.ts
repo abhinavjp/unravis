@@ -44,18 +44,21 @@ async function openCause(page: Page, host: string, range = 'Last 6 hours'): Prom
   await charts.getByRole('button', { name: 'Got it' }).click();
   if (range) await charts.getByRole('button', { name: range, exact: true }).click();
   const tab = charts.locator('[data-bbc-tab="cause"]');
-  // On a phone the list of counters is folded away, so the bar has its own Find the cause button.
-  if (await tab.isVisible()) await tab.click(); else await charts.locator('[data-bbc-cause-open]').click();
+  // On a phone the list of counters is folded away: its button in the bar opens the list, where the three tabs are.
+  if (!await tab.isVisible()) await charts.locator('[data-bbc-side-toggle]').click();
+  await tab.click();
   const cause = charts.locator('[data-bbc-cause]');
   await expect(cause).toBeVisible();
   return { charts, cause };
 }
-/** Picks a time in one of the two boxes (the app's date and time box: hour and minute lists). */
+/** Types a time in one of the two boxes (text boxes, as the approved prototype has them). */
 async function setTime(cause: Locator, box: 'from' | 'to', time: string) {
-  const [h, m] = time.split(':');
-  const selects = cause.locator(`[data-cause-${box}] select`);
-  await selects.nth(0).selectOption(String(Number(h)));
-  await selects.nth(1).selectOption(String(Number(m)));
+  await cause.locator(`[data-cause-${box}]`).fill(time);
+}
+/** Takes the marks off: the button beside the marks on a narrow screen, the finding's own button on a wide one. */
+async function clearMarks(charts: Locator, cause: Locator, id: string) {
+  const beside = charts.locator('[data-bbc-onchart-clear]');
+  if (await beside.isVisible()) await beside.click(); else await cause.locator(`[data-cause-chart="${id}"]`).click();
 }
 async function check(cause: Locator, from: string, to: string) {
   await setTime(cause, 'from', from);
@@ -97,10 +100,11 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
     await expect(cause).toContainText(phone ? 'Change the times.' : 'Drag across the slow part of a chart, or change the times.');
     await expect(cause).toContainText('Unravis then checks 16 usual causes.');
-    await expect(cause.locator('[data-cause-from] input')).toHaveValue('2026-10-20');
-    await expect(cause.locator('[data-cause-from] select').first()).toHaveValue('5');
-    await expect(cause.locator('[data-cause-to] select').first()).toHaveValue('8');
-    await expect(cause.locator('.cause-zone')).toHaveText('UTC');
+    await expect(cause.locator('[data-cause-from]')).toHaveValue(/^05:\d\d$/);
+    await expect(cause.locator('[data-cause-to]')).toHaveValue(/^0[89]:\d\d$/);
+    // A text box, as the approved prototype has it: the time is typed.
+    expect(await cause.locator('[data-cause-from]').evaluate((box) => [box.tagName, (box as HTMLInputElement).type])).toEqual(['INPUT', 'text']);
+    await expect(cause.locator('[data-cause-zone]')).toHaveText('UTC');
     await expect(cause.locator('[data-cause-check]')).toHaveText('Check this time');
     await expect(title(cause)).toHaveCount(0);
     expect(asked).toHaveLength(0);
@@ -114,10 +118,10 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(cause.locator('[data-cause-lead]')).toHaveText('Earliest first.');
     await expect(cause.locator('[data-cause-check]')).toHaveText('Check again');
     const lead = cause.locator('[data-cause-list="lead"] > li');
-    await expect(lead.locator('.cause-t')).toHaveText(['A crash file was saved', 'The processor was too busy']);
+    await expect(lead.locator('.inv-t')).toHaveText(['A crash file was saved', 'The processor was too busy']);
     // One time per finding, and the highest reading the answer lists.
-    await expect(lead.nth(0).locator('.cause-n')).toHaveText('from 07:20');
-    await expect(lead.nth(1).locator('.cause-n')).toHaveText('94% busy, from 07:40');
+    await expect(lead.nth(0).locator('.inv-n')).toHaveText('from 07:20');
+    await expect(lead.nth(1).locator('.inv-n')).toHaveText('94% busy, from 07:40');
     await expect(lead.nth(1)).toContainText('Next: Open Busiest programs');
     await expect(lead.nth(0)).toContainText('Next: Give the crash file to the program’s owner.');
     await expect(lead.nth(0).getByRole('button', { name: 'Where are the logs?' })).toBeVisible();
@@ -137,9 +141,9 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(more).toHaveText('Show fewer');
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await expect(cause).toContainText('Also stood out, earliest first:');
-    await expect(cause.locator('[data-cause-list="rest"] .cause-t')).toHaveText(['Queries blocked each other for good']);
+    await expect(cause.locator('[data-cause-list="rest"] .inv-t')).toHaveText(['Queries blocked each other for good']);
     // The same findings stay first.
-    await expect(lead.locator('.cause-t')).toHaveText(['A crash file was saved', 'The processor was too busy']);
+    await expect(lead.locator('.inv-t')).toHaveText(['A crash file was saved', 'The processor was too busy']);
 
     // Details: who was busiest, in plain text.
     await lead.nth(1).getByRole('button', { name: 'Details: The processor was too busy' }).click();
@@ -151,11 +155,16 @@ for (const size of SIZES) for (const scheme of THEMES) {
     // Marks: on the finding's own chart, with how many; on a phone the marked chart comes into view.
     await lead.nth(1).getByRole('button', { name: 'Chart: The processor was too busy' }).click();
     const onchart = charts.locator('[data-bbc-onchart]');
-    await expect(onchart).toContainText('The processor was too busy. Marked: 1 reading.');
+    await expect(onchart).toContainText('Marked: 1 reading.');
+    await expect(onchart).not.toContainText('The processor');
     await expect(onchart).toBeInViewport();
+    // The marks line sits on the finding's own chart: inside the chart's box, not above all the charts.
+    const [lineBox, chartBox] = [await onchart.boundingBox(), await charts.locator('.bbc-canvas').boundingBox()];
+    expect(lineBox!.y).toBeGreaterThanOrEqual(chartBox!.y);
     await expect(cause.locator('[data-cause-finding="hostCpu"]')).toHaveClass(/\bon\b/);
     await shot(page, `marks-${tag}`);
-    await onchart.getByRole('button', { name: 'Clear marks' }).click();
+    await expect(onchart.getByRole('button', { name: 'Clear marks' })).toHaveCount(phone ? 1 : 0);
+    await clearMarks(charts, cause, 'hostCpu');
     await expect(onchart).toHaveCount(0);
     await expect(cause.locator('[data-cause-chart="hostCpu"]')).toBeFocused();
     await expect(cause.locator('[data-cause-chart="hostCpu"]')).toBeInViewport();
@@ -237,11 +246,11 @@ for (const size of SIZES) for (const scheme of THEMES) {
 
     // From after To: the boxes keep what was picked, the error names the fix, and the earlier answer is not shown beside it.
     await check(cause, '08:00', '07:35');
-    const error = cause.locator('#cause-err');
+    const error = cause.locator('#inv-err');
     await expect(error).toHaveText('From must be before To.');
     await expect(error).toHaveAttribute('role', 'alert');
-    await expect(cause.locator('[data-cause-from] select').first()).toHaveValue('8');
-    await expect(cause.locator('[data-cause-from] select').first()).toHaveAttribute('aria-invalid', 'true');
+    await expect(cause.locator('[data-cause-from]')).toHaveValue('08:00');
+    await expect(cause.locator('[data-cause-from]')).toHaveAttribute('aria-invalid', 'true');
     await expect(title(cause)).toHaveCount(0);
     await expect(cause.locator('[data-cause-finding]')).toHaveCount(0);
     await cause.locator('[data-cause-form]').scrollIntoViewIfNeeded();
@@ -249,15 +258,20 @@ for (const size of SIZES) for (const scheme of THEMES) {
     expect(asked).toBe(1);
     await cause.getByRole('button', { name: 'Swap them' }).click();
     await expect(title(cause)).toContainText('3 things stand out');
-    await expect(cause.locator('[data-cause-from] select').first()).toHaveValue('7');
+    await expect(cause.locator('[data-cause-from]')).toHaveValue('07:35');
     expect(asked).toBe(2);
 
     // An empty box.
-    await cause.locator('[data-cause-to] input').fill('');
+    await cause.locator('[data-cause-to]').fill('');
     await cause.locator('[data-cause-check]').click();
     await expect(error).toHaveText('Enter both From and To.');
     await expect(title(cause)).toHaveCount(0);
-    await cause.locator('[data-cause-to] input').fill('2026-10-20');
+    // Something that is not a time: the text stays in the box and the error says how to write one.
+    await cause.locator('[data-cause-to]').fill('half past eight');
+    await cause.locator('[data-cause-check]').click();
+    await expect(error).toHaveText('Write a time like 14:05.');
+    await expect(cause.locator('[data-cause-to]')).toHaveValue('half past eight');
+    expect(asked).toBe(2);
     // A time that is not on the chart.
     await setTime(cause, 'to', '08:00');
     await setTime(cause, 'from', '01:00');
@@ -272,10 +286,12 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await from.blur();
     await charts.locator('[data-bbc-range-show]').click();
     // The checked time still fits the longer range, so it is kept with its boxes.
-    await expect(cause.locator('[data-cause-from] input')).toHaveValue('2026-10-20');
-    await expect(cause.locator('#cause-err')).toHaveCount(0);
-    await cause.locator('[data-cause-from] input').fill('2026-10-18');
-    await cause.locator('[data-cause-from] input').blur();
+    await expect(cause.locator('#inv-err')).toHaveCount(0);
+    // A range of two days: the boxes say the day.
+    await expect(cause.locator('[data-cause-from]')).toHaveValue(/^\d{1,2} Oct \d\d:\d\d$/);
+    await expect(cause.locator('[data-cause-form]')).toHaveClass(/\bdated\b/);
+    await cause.locator('[data-cause-from]').fill('18 Oct 07:35');
+    await cause.locator('[data-cause-to]').fill('20 Oct 08:00');
     await cause.locator('[data-cause-check]').click();
     const tooLong = cause.locator('[data-cause-toolong]');
     await expect(tooLong).toContainText('This time is too long to check. Choose 24 hours or less.');
@@ -287,8 +303,11 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(title(cause)).toBeVisible();
     expect(asked).toBe(3);
     await expect(charts.getByRole('button', { name: 'Last 24 hours', exact: true })).toHaveAttribute('aria-pressed', 'true');
-    await expect(cause.locator('[data-cause-from] input')).toHaveValue('2026-10-20');
-    await expect(cause.locator('[data-cause-to] input')).toHaveValue('2026-10-20');
+    // The demo recording is four hours of one day, so its last 24 hours are on one day and the boxes hold times only (the day is
+    // shown when the range covers two days, as a few lines above).
+    await expect(cause.locator('[data-cause-from]')).toHaveValue(/^05:\d\d$/);
+    await expect(cause.locator('[data-cause-to]')).toHaveValue(/^0[89]:\d\d$/);
+    await expect(cause.locator('[data-cause-form]')).not.toHaveClass(/\bdated\b/);
     await noSideways(page);
   });
 
@@ -314,8 +333,8 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await cause.getByRole('button', { name: 'Stop', exact: true }).click();
     release();
     await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
-    await expect(cause.locator('[data-cause-from] select').nth(1)).toHaveValue('35');
-    await expect(cause.locator('[data-cause-to] select').first()).toHaveValue('8');
+    await expect(cause.locator('[data-cause-from]')).toHaveValue('07:35');
+    await expect(cause.locator('[data-cause-to]')).toHaveValue('08:00');
     await expect(title(cause)).toHaveCount(0);
 
     mode = 'fail';
@@ -347,7 +366,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await expect(cause.locator('[data-cause-note="quiet"]')).toContainText('0 of 16 checks were read in full and showed nothing. 16 cannot tell.');
     const fold = cause.locator('[data-cause-fold="cannot"]');
     await fold.locator('> summary').click();
-    await expect(fold.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: Not fully read.');
+    await expect(fold.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: Part was unreadable.');
     await title(cause).scrollIntoViewIfNeeded();
     await shot(page, `partial-${tag}`);
     await note.getByRole('button', { name: 'Try again' }).click();
@@ -402,14 +421,14 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await cause.locator('[data-cause-fold="cannot"] > summary').click();
     await expect(cause.locator('[data-cause-check-id="sqlQueryCost"]')).toContainText('Costly queries: Needs an administrator.');
     const cpu = cause.locator('[data-cause-finding="hostCpu"]');
-    await expect(cpu.locator('.cause-n')).toHaveText('99% busy, from 07:40');
+    await expect(cpu.locator('.inv-n')).toHaveText('99% busy, from 07:40');
     await cpu.locator('[data-cause-details="hostCpu"]').click();
-    await expect(cpu.locator('.cause-bars li')).toHaveCount(8);
+    await expect(cpu.locator('.bars li')).toHaveCount(8);
     await expect(cpu).toContainText('The first and the highest, 8 of 18 readings.');
     await cpu.locator('[data-cause-chart="hostCpu"]').click();
     await expect(charts.locator('[data-bbc-onchart]')).toContainText('Marked: 8 of 18, first and highest.');
     await shot(page, `marks-cut-${tag}`);
-    await charts.locator('[data-bbc-onchart-clear]').click();
+    await clearMarks(charts, cause, 'hostCpu');
     await cause.locator('[data-cause-note="sql-locked"]').scrollIntoViewIfNeeded();
     await shot(page, `sql-locked-${tag}`);
 
@@ -431,8 +450,7 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await shot(page, `stopped-${tag}`);
     await stopped.getByRole('button', { name: 'Go to the last reading' }).click();
     await expect(title(cause)).toContainText('Nothing was recorded then');
-    await expect(cause.locator('[data-cause-from] select').first()).toHaveValue('8');
-    await expect(cause.locator('[data-cause-from] select').nth(1)).toHaveValue('29');
+    await expect(cause.locator('[data-cause-from]')).toHaveValue('08:30');
     // The checked time now holds the last reading, so the button is gone.
     await expect(cause.locator('[data-cause-note="stopped"]').getByRole('button', { name: 'Go to the last reading' })).toHaveCount(0);
     await noSideways(page);
@@ -461,13 +479,13 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await check(cause, '07:35', '08:00');
     await expect(title(cause)).toContainText('1 thing stands out');
     const web = cause.locator('[data-cause-finding="webRequests"]');
-    await expect(web.locator('.cause-t')).toHaveText('Web requests were slow');
-    await expect(web.locator('.cause-n')).toHaveText('5 in 100 took 7.9 s, from 07:41');
+    await expect(web.locator('.inv-t')).toHaveText('Web requests were slow');
+    await expect(web.locator('.inv-n')).toHaveText('5 in 100 took 7.9 s, from 07:41');
     const door = web.getByRole('button', { name: 'Where are the logs?' });
     await expect(web).toContainText('Next: Where are the logs?');
     await web.locator('[data-cause-details="webRequests"]').click();
     await expect(web).toContainText('Slowest website: orders.example.com.');
-    await expect(web.locator('.cause-bars li')).toHaveCount(2);
+    await expect(web.locator('.bars li')).toHaveCount(2);
     await web.scrollIntoViewIfNeeded();
     await shot(page, `web-finding-${tag}`);
     // The screen asks for the last 24 hours of the PC's own clock; the demo recording ends at the demo's pinned time.
@@ -511,20 +529,22 @@ test('BL-1178: dragging across a chart checks that time, and a recorded file nam
   await page.mouse.up();
   await expect(charts.locator('.bbc-band')).toHaveCount(0);
   await expect(title(cause)).toContainText(/things? stands? out/);
-  await expect(cause.locator('[data-cause-from] select').first()).toHaveValue('8');
-  const minute = Number(await cause.locator('[data-cause-from] select').nth(1).inputValue());
+  await expect(cause.locator('[data-cause-from]')).toHaveValue(/^08:\d\d$/);
+  const minute = Number((await cause.locator('[data-cause-from]').inputValue()).slice(3));
   expect(Math.abs(minute - 10)).toBeLessThanOrEqual(2);
   // The crash file of that time has a hostile name: it is printed as text, in the card's details.
   const crash = cause.locator('[data-cause-finding="crashDump"]');
   await crash.locator('[data-cause-details="crashDump"]').click();
-  await expect(crash).toContainText('<img src=x onerror=alert(1)>.dmp');
+  // The approved prototype puts no sentence about the crashed program in Details, so the recorded name is not on the page at all.
+  await expect(crash).toContainText('A memory dump file was written.');
+  await expect(crash).not.toContainText('onerror');
   await expect(charts.locator('img')).toHaveCount(0);
   await expect(cause.locator('a')).toHaveCount(0);
   // The disks were named from Windows events, not from a number.
   const disk = cause.locator('[data-cause-finding="hostDisk"]');
-  await expect(disk.locator('.cause-n')).toContainText('Windows recorded stalls');
+  await expect(disk.locator('.inv-n')).toContainText('Windows recorded stalls');
   await disk.locator('[data-cause-details="hostDisk"]').click();
-  await expect(disk).toContainText('Windows event 129 (storvsc), 4 times.');
+  await expect(disk).toContainText('Windows event 129 (Storage driver), 4 times.');
   await expect(disk).not.toContainText('moved the most data');
 });
 
@@ -538,5 +558,5 @@ test('BL-1178: the first check works by keyboard alone', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(title(cause)).toBeVisible();
   // The result takes the focus, so it is read out.
-  await expect(cause.locator('#cause-h')).toBeFocused();
+  await expect(cause.locator('#inv-h')).toBeFocused();
 });

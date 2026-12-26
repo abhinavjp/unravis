@@ -60,37 +60,73 @@ export function answerOf(sit, startMs, endMs) {
   };
 }
 
-/** Stages the suspects answer of one prototype state. `page.__asked` counts the requests, for the states that must send none. */
+/**
+ * Stages the suspects answer of one prototype state. `page.__asked` counts the requests, for the states that must send none.
+ *
+ * "Reading", "Read failed" and "Part could not be read" are staged states of the prototype: only the read the state opens with hangs,
+ * fails or is partly unreadable. As in the
+ * prototype, every later read ("Check this time", "Try again", a read after "Stop") is answered in full, and a reading that still
+ * hangs is answered when the range changes (finishReading).
+ */
 export async function configureBuilt(page, fixture) {
   page.__asked = 0;
   page.__left = false;
+  page.__retried = false;
+  page.__pending = null;
   await page.route('**/api/blackbox/*/suspects', async (route) => {
     page.__asked += 1;
-    // As in the prototype: "Stop" and "Try again" leave the state, and the next read is answered in full.
-    const sit = page.__left ? 'found' : fixture.sit;
-    if (sit === 'loading') return; // "Reading": never answered
+    // The partly unreadable recording stays so for every check ("Check again", a new range) until "Try again" (the prototype's `retry`).
+    const staged = fixture.sit === 'partial' ? !page.__retried : !page.__left && page.__asked === 1;
+    const sit = staged || !['loading', 'failed', 'partial'].includes(fixture.sit) ? fixture.sit : 'found';
+    let asked = {};
+    try { asked = JSON.parse(route.request().postData() ?? '{}'); } catch { /* answered by the app itself below */ }
+    if (sit === 'loading') { page.__pending = { route, asked }; return; } // "Reading": not answered until the range changes
     if (sit === 'failed') {
       return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-fidelity-expected': '1' }, body: JSON.stringify({ error: 'The recording could not be read.' }) });
     }
-    let asked = {};
-    try { asked = JSON.parse(route.request().postData() ?? '{}'); } catch { /* answered by the app itself below */ }
     const answer = answerOf(sit, Date.parse(asked.start), Date.parse(asked.end));
     return answer ? route.fulfill({ json: answer }) : route.continue();
   });
-  if (fixture.sit === 'stale') {
-    // The recorder was stopped at the prototype's STOP. The list of Blackboxes says when the last reading was written (facts.lastSample).
-    await page.route(/\/api\/blackbox(\?|$)/, async (route) => {
-      if (route.request().method() !== 'GET') return route.fallback();
-      const response = await route.fetch();
-      if (!response.ok() || !/json/.test(response.headers()['content-type'] ?? '')) return route.fulfill({ response });
-      const body = await response.json();
-      const set = (node) => {
-        if (!node || typeof node !== 'object') return;
-        if (typeof node.lastSample === 'string') node.lastSample = iso(STOP);
-        for (const value of Object.values(node)) set(value);
-      };
-      set(body);
-      return route.fulfill({ response, json: body });
-    });
-  }
+  // The prototype's recording starts at its minute 0 (24 Dec 03:00) and is 36 hours long; the demo's is 4 hours. The list of
+  // Blackboxes says when the first reading was written (facts.firstSample), and the app starts a range there, so it is given the
+  // prototype's start: "Last 6 hours" and "Last 24 hours" are then the same times on both sides. A stopped recorder also gets the
+  // prototype's last reading (STOP). The readings themselves stay the demo's.
+  await page.route(/\/api\/blackbox(\?|$)/, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    if (!response.ok() || !/json/.test(response.headers()['content-type'] ?? '')) return route.fulfill({ response });
+    const body = await response.json();
+    const set = (node) => {
+      if (!node || typeof node !== 'object') return;
+      if (typeof node.firstSample === 'string') node.firstSample = iso(0);
+      if (fixture.sit === 'stale' && typeof node.lastSample === 'string') node.lastSample = iso(STOP);
+      for (const value of Object.values(node)) set(value);
+    };
+    set(body);
+    return route.fulfill({ response, json: body });
+  });
+}
+
+/** Answers a reading that still hangs, in full: in the prototype the staged "Reading" ends when the range changes. */
+export async function finishReading(page) {
+  const pending = page.__pending;
+  page.__pending = null;
+  page.__left = true;
+  if (!pending) return;
+  const answer = answerOf('found', Date.parse(pending.asked.start), Date.parse(pending.asked.end));
+  // The app may have stopped that read already (Stop, or a newer check): then there is nothing to answer.
+  await (answer ? pending.route.fulfill({ json: answer }) : pending.route.continue()).catch(() => {});
+}
+
+/**
+ * The prototype names "IBM Plex Sans" first and carries no font file, so on a PC without that font its text is drawn in another one
+ * and every width differs from the app, which ships the font. The gate gives the prototype page the app's own font faces (the
+ * @font-face lines of web/src/brand/tokens.css, with the files inlined), so both sides draw the font the prototype names.
+ */
+export function plexFaces() {
+  const dir = path.resolve(root, 'web/src/brand');
+  const css = readFileSync(path.join(dir, 'tokens.css'), 'utf8');
+  const faces = css.split('\n').filter((line) => line.startsWith('@font-face') && line.includes('IBM Plex'));
+  if (!faces.length) throw new Error('The IBM Plex font faces were not found in web/src/brand/tokens.css');
+  return faces.map((face) => face.replace(/url\("([^"]+)"\)/, (_, file) => 'url("data:font/woff2;base64,' + readFileSync(path.resolve(dir, file)).toString('base64') + '")')).join('\n');
 }

@@ -71,15 +71,21 @@ test('BL-1178 the numbers on a card are read from the engine\'s own sentences', 
     named('appPool', '14:12', [ev('14:12', 'Windows logged an application-pool recycle, failure or stop.', 'WAS 5011')], { key: 'OrdersPool', afterOnsetSeconds: 30 })
   ]);
   const by = Object.fromEntries(a.suspects.map((s) => [s.id, s]));
-  assert.deepEqual(a.suspects.map((s) => c.causeFact(s).text), ['97% busy', '45 ms per transfer', '5 in 100 took 7.9 s', 'one task waited 38 s', '213 s of processor', 'OrdersPool']);
+  assert.deepEqual(a.suspects.map((s) => c.causeFact(s).text), ['97% busy', '45 ms per transfer', '5 in 100 took 7.9 s', 'one task waited 38 s', '213 s of processor in 5 min', 'OrdersPool']);
   assert.ok(a.suspects.every((s) => c.causeFact(s).hint));
   // Details: bars for two or more numbers, the other readings as sentences, a known program by its plain name.
   const disk = c.causeDetails(by.hostDisk);
   assert.deepEqual([disk.bars.map((b) => b.v), disk.unit, disk.top, disk.lines.length, disk.more], [[31, 45], 'ms', 45, 0, 'Windows antivirus (MsMpEng) moved the most data then.']);
+  // The processor's readings are the number on the card: Details lists no sentence for them (as the approved prototype has it).
   const cpu = c.causeDetails(by.hostCpu);
-  assert.deepEqual([cpu.bars.length, cpu.lines.length, cpu.more, cpu.top], [0, 2, 'SQL Server (sqlservr) was the busiest program.', 100]);
+  assert.deepEqual([cpu.bars.length, cpu.lines.length, cpu.more, cpu.top], [0, 0, 'SQL Server (sqlservr) was the busiest program.', 100]);
+  // A reading that is the number on the card is not said again as a sentence; the other readings are.
   const web = c.causeDetails(by.webRequests);
-  assert.deepEqual([web.more, web.lines.length, web.queryCode], ['Slowest website: orders.example.com.', 2, '']);
+  assert.deepEqual([web.more, web.lines.map((l) => l.say), web.queryCode], ['Slowest website: orders.example.com.', ['12 of 300 requests since the reading before were answered 503 (service unavailable).'], '']);
+  // A Windows event source is said by the server's everyday word when the charts' answer has one, else as recorded.
+  const stalls = answer([named('hostDisk', '14:06', [ev('14:06', 'Windows logged event 153 from disk 12 time(s) in the incident window.', 'disk 153')], { key: 'disk 153' })]).suspects[0];
+  assert.deepEqual(c.causeDetails(stalls, (name) => ({ disk: 'Disk' })[name] ?? '').lines.map((l) => l.say), ['Windows event 153 (Disk), 12 times.']);
+  assert.deepEqual(c.causeDetails(stalls).lines.map((l) => l.say), ['Windows event 153 (disk), 12 times.']);
   // A query is its fingerprint: the code is shown, never as part of a sentence.
   const block = c.causeDetails(by.sqlBlocking);
   assert.deepEqual([block.queryCode, block.more], ['0x0011223344556677', 'Give them this query code. It held the others up.']);
@@ -134,6 +140,9 @@ test('BL-1178 "cannot tell" has a plain reason for each code, and an unknown cod
   assert.equal(why('mongo', 'service_unavailable'), 'That server did not answer.');
   assert.equal(why('hostCpu', 'stale'), 'The recording stops before the end.');
   assert.equal(why('hostCpu', 'partial'), 'Not fully read.');
+  // With the line "Part was unreadable." above the findings, the check says the same words (prototype, plainWhy).
+  assert.equal(c.causeWhy(answer([sus('hostCpu', 'cannot_tell', { reason: 'partial' })]).suspects[0], false, true), 'Part was unreadable.');
+  assert.equal(c.causeWhy(answer([sus('hostCpu', 'cannot_tell', { reason: 'stale' })]).suspects[0], false, true), 'The recording stops before the end.');
   assert.equal(why('hostDisk', 'inconclusive'), 'Raised a little, not clearly.');
   assert.equal(why('hostDisk', 'no_comparison'), 'No earlier recording to compare with.');
   assert.equal(why('hostDisk', 'a_code_from_later'), 'Engine reason of hostDisk.');
@@ -203,7 +212,9 @@ test('BL-1178 text recorded on the server is made safe, and an answer in another
   assert.equal(s.evidence[0].say, 'A memory dump file was written.');
   assert.equal(s.title, 'A title on two lines');
   assert.equal(s.why.length, 600);
-  assert.equal(c.causeDetails(s).more, 'The program that crashed: <img src=x onerror=alert(1)>.dmp.');
+  // The approved prototype has no sentence about the crashed program in Details; the file name is never put into one.
+  assert.equal(c.causeDetails(s).more, '');
+  assert.deepEqual(c.causeDetails(s).lines.map((l) => l.say), ['A memory dump file was written.']);
   for (const bad of [null, 'text', [], {}, { suspects: [] }, { start: at('14:05'), end: 'never', suspects: [] }, { start: at('14:05'), end: at('14:30'), suspects: [{ id: 7, verdict: 'named' }] }, { start: at('14:05'), end: at('14:30'), suspects: 'none' }]) assert.equal(c.readCauseAnswer(bad), null);
   // Missing lists and readings without a time do not break the page.
   const thin = c.readCauseAnswer({ start: at('14:05'), end: at('14:30'), suspects: [{ id: 'hostCpu', verdict: 'named', evidence: [{ say: 'no time' }, null] }] });
@@ -239,20 +250,42 @@ test('BL-1178 the page shows no SQL statement text, no HTML from the answer and 
 
 test('BL-1178 the two time boxes: a wrong order, an empty box and a time off the chart are named before anything is sent', () => {
   const range = { startMs: Date.parse('2026-12-25T14:00:20Z'), endMs: Date.parse('2026-12-25T15:00:20Z') };
-  assert.deepEqual(c.readTimes('2026-12-25T14:05', '2026-12-25T14:30', 'UTC', range), { startMs: ms('14:05'), endMs: ms('14:30') });
-  assert.deepEqual(c.readTimes('2026-12-25T14:30', '2026-12-25T14:05', 'UTC', range), { error: 'order' });
-  assert.deepEqual(c.readTimes('2026-12-25T14:30', '2026-12-25T14:30', 'UTC', range), { error: 'order' });
-  assert.deepEqual(c.readTimes('', '2026-12-25T14:05', 'UTC', range), { error: 'missing' });
-  assert.deepEqual(c.readTimes('2026-12-25T14:05', '', 'UTC', range), { error: 'missing' });
-  assert.deepEqual(c.readTimes('2026-12-25T14:05', 'half past two', 'UTC', range), { error: 'bad' });
-  assert.deepEqual(c.readTimes('2026-12-25T13:05', '2026-12-25T14:30', 'UTC', range), { error: 'outside' });
-  assert.deepEqual(c.readTimes('2026-12-25T14:05', '2026-12-25T15:30', 'UTC', range), { error: 'outside' });
-  // The boxes hold whole minutes: the range's own edges are the range.
-  assert.deepEqual(c.readTimes('2026-12-25T14:00', '2026-12-25T15:00', 'UTC', range), { startMs: range.startMs, endMs: ms('15:00') });
+  // The boxes are text boxes, as the approved prototype has them: a time as a person writes it.
+  assert.deepEqual(c.readTimes('14:05', '14:30', 'UTC', range), { startMs: ms('14:05'), endMs: ms('14:30') });
+  for (const [from, to] of [['14.05', '14.30'], ['1405', '1430'], [' 14:05 ', '14:30 '], ['25 Dec 14:05', '25 Dec 14:30'], ['25 dec 14:05', '25 December 1430']]) {
+    assert.deepEqual(c.readTimes(from, to, 'UTC', range), { startMs: ms('14:05'), endMs: ms('14:30') }, from + ' to ' + to);
+  }
+  assert.deepEqual(c.readTimes('14:30', '14:05', 'UTC', range), { error: 'order' });
+  assert.deepEqual(c.readTimes('14:30', '14:30', 'UTC', range), { error: 'order' });
+  assert.deepEqual(c.readTimes('', '14:05', 'UTC', range), { error: 'missing' });
+  assert.deepEqual(c.readTimes('14:05', '   ', 'UTC', range), { error: 'missing' });
+  for (const bad of ['half past two', '25:00', '14:60', '14:5', '2pm', '14:05:30', '2026-12-25T14:05']) assert.deepEqual(c.readTimes('14:05', bad, 'UTC', range), { error: 'bad' }, bad);
+  assert.deepEqual(c.readTimes('13:05', '14:30', 'UTC', range), { error: 'outside' });
+  assert.deepEqual(c.readTimes('14:05', '15:30', 'UTC', range), { error: 'outside' });
+  // A day that is not the chart's day is not on the chart.
+  assert.deepEqual(c.readTimes('24 Dec 14:05', '14:30', 'UTC', range), { error: 'outside' });
+  // The boxes hold whole minutes: the minute the range starts in is on the chart, and is what is checked.
+  assert.deepEqual(c.readTimes('14:00', '15:00', 'UTC', range), { startMs: ms('14:00'), endMs: ms('15:00') });
+  assert.deepEqual(c.readTimes('14:00', '15:01', 'UTC', range), { startMs: ms('14:00'), endMs: range.endMs });
   // The boxes are wall time in the chosen zone.
   const summer = { startMs: Date.parse('2026-07-01T13:00:00Z'), endMs: Date.parse('2026-07-01T14:00:00Z') };
-  assert.deepEqual(c.readTimes('2026-07-01T14:05', '2026-07-01T14:30', 'Europe/London', summer), { startMs: Date.parse('2026-07-01T13:05:00Z'), endMs: Date.parse('2026-07-01T13:30:00Z') });
+  assert.deepEqual(c.readTimes('14:05', '14:30', 'Europe/London', summer), { startMs: Date.parse('2026-07-01T13:05:00Z'), endMs: Date.parse('2026-07-01T13:30:00Z') });
   assert.deepEqual(Object.keys(T.errors).sort(), ['bad', 'missing', 'order', 'outside']);
+  // A range that covers two days: the boxes say the day, a time without one is the latest such time on the chart, and a To at or
+  // before From means From on the day before.
+  const two = { startMs: Date.parse('2026-12-24T15:00:00Z'), endMs: Date.parse('2026-12-25T15:00:00Z') };
+  assert.equal(c.rangeDated(two, 'UTC'), true);
+  assert.equal(c.rangeDated(range, 'UTC'), false);
+  assert.deepEqual([c.causeBox(two.startMs, 'UTC', two), c.causeBox(ms('14:05'), 'UTC', range), c.causeBox(Date.parse('2026-12-24T23:50:00Z'), 'UTC', range), c.causeClock(two.startMs, 'UTC')], ['24 Dec 15:00', '14:05', '24 Dec 23:50', '15:00']);
+  assert.deepEqual(c.readTimes('24 Dec 15:00', '25 Dec 15:00', 'UTC', two), two);
+  assert.deepEqual(c.readTimes('22:00', '02:00', 'UTC', two), { startMs: Date.parse('2026-12-24T22:00:00Z'), endMs: Date.parse('2026-12-25T02:00:00Z') });
+  assert.deepEqual(c.readTimes('09:00', '10:00', 'UTC', two), { startMs: Date.parse('2026-12-25T09:00:00Z'), endMs: Date.parse('2026-12-25T10:00:00Z') });
+  assert.deepEqual(c.readTimes('25 Dec 10:00', '25 Dec 09:00', 'UTC', two), { error: 'order' });
+  // What a box holds is read back as the same moment.
+  for (const r of [range, two]) for (const t of [r.startMs + 5 * 60_000 - (r.startMs % 60_000), r.endMs - (r.endMs % 60_000)]) {
+    const read = c.readTimes(c.causeBox(r.startMs - (r.startMs % 60_000) + 60_000, 'UTC', r), c.causeBox(t, 'UTC', r), 'UTC', r);
+    assert.equal(read.endMs, t);
+  }
 
   assert.equal(c.fitsRange({ startMs: ms('14:05'), endMs: ms('14:30') }, range), true);
   assert.equal(c.fitsRange({ startMs: range.startMs - 20_000, endMs: range.endMs }, range), true);
@@ -264,8 +297,10 @@ test('BL-1178 the two time boxes: a wrong order, an empty box and a time off the
 });
 
 test('BL-1178 the charts drawn for an answer: processor, disk and web first, then the charts of the findings to start with', () => {
-  const lines = ['cpu', 'diskMs', 'memCommit', 'http.A.currentQueueSize', 'http.B.currentQueueSize', 'http.C.currentQueueSize', 'http.D.currentQueueSize', 'sqlDmv.requests.blocked', 'sqlDmv.health.deadlocks', 'tcp.retransmitsPerSec'].map((key) => ({ key }));
-  assert.deepEqual(c.causeChartKeys(null, lines), ['cpu', 'diskMs', 'http.A.currentQueueSize', 'http.B.currentQueueSize', 'http.C.currentQueueSize']);
+  // The web chart is how long the slowest 5 in 100 requests took (the IIS request log), as the approved prototype draws it.
+  const lines = ['cpu', 'diskMs', 'memCommit', 'http.A.currentQueueSize', 'iisLog.W3SVC1.p95Ms', 'iisLog.W3SVC2.p95Ms', 'iisLog.W3SVC3.p95Ms', 'iisLog.W3SVC4.p95Ms', 'iisLog.W3SVC1.maxMs', 'sqlDmv.requests.blocked', 'sqlDmv.health.deadlocks', 'tcp.retransmitsPerSec'].map((key) => ({ key }));
+  assert.deepEqual(c.causeChartKeys(null, lines), ['cpu', 'diskMs', 'iisLog.W3SVC1.p95Ms', 'iisLog.W3SVC2.p95Ms', 'iisLog.W3SVC3.p95Ms']);
+  assert.deepEqual([c.causeFields('webRequests'), c.causeFields('appPool')], [[c.WEB_FIELD], [c.WEB_FIELD]]);
   const a = answer([named('sqlBlocking', '14:06'), named('hostMemory', '14:07'), named('network', '14:20')]);
   assert.deepEqual(c.causeChartKeys(a, lines).slice(5), ['sqlDmv.requests.blocked', 'memCommit']);
   // "Chart" on a later finding adds its chart at the end: the others do not move.
@@ -277,7 +312,7 @@ function makeRun(reply) {
   const sent = [];
   const run = new CauseRun({
     read: (body, signal) => { sent.push(body); return reply(body, signal, sent.length); },
-    wall: (v) => new Date(v).toISOString().slice(0, 16), zone: () => 'UTC', failure: (e) => 'Refused: ' + e.message, badAnswer: 'Unknown shape.'
+    box: (v, range) => c.causeBox(v, 'UTC', range), zone: () => 'UTC', failure: (e) => 'Refused: ' + e.message, badAnswer: 'Unknown shape.'
   });
   return { run, sent };
 }
@@ -287,20 +322,20 @@ const body = (suspects = [named('hostCpu', '14:06')]) => ({ start: at('14:05'), 
 test('BL-1178 the boxes hold the range shown, then the checked time; a wrong time shows no answer and sends nothing', async () => {
   const { run, sent } = makeRun(async () => body());
   run.rangeChanged(RANGE);
-  assert.deepEqual([run.from, run.to, run.status, run.shown], ['2026-12-25T14:00', '2026-12-25T15:00', 'first', null]);
-  run.from = '2026-12-25T14:05';
-  run.to = '2026-12-25T14:30';
+  assert.deepEqual([run.from, run.to, run.status, run.shown], ['14:00', '15:00', 'first', null]);
+  run.from = '14:05';
+  run.to = '14:30';
   run.submit(RANGE);
   assert.equal(run.status, 'loading');
   await Promise.resolve(); await Promise.resolve();
   assert.deepEqual([run.status, run.shown.suspects.length, sent], ['answer', 1, [{ start: '2026-12-25T14:05:00.000Z', end: '2026-12-25T14:30:00.000Z' }]]);
   // From after To: the text stays, the answer for the other time is not shown, nothing is sent; Swap them fixes it.
-  run.from = '2026-12-25T14:30';
-  run.to = '2026-12-25T14:05';
+  run.from = '14:30';
+  run.to = '14:05';
   run.submit(RANGE);
-  assert.deepEqual([run.error, run.shown, run.from, sent.length], ['order', null, '2026-12-25T14:30', 1]);
+  assert.deepEqual([run.error, run.shown, run.from, sent.length], ['order', null, '14:30', 1]);
   run.swap(RANGE);
-  assert.deepEqual([run.error, run.from, run.to, sent.length], ['', '2026-12-25T14:05', '2026-12-25T14:30', 2]);
+  assert.deepEqual([run.error, run.from, run.to, sent.length], ['', '14:05', '14:30', 2]);
   await Promise.resolve(); await Promise.resolve();
   assert.equal(run.shown.suspects.length, 1);
   run.to = '';
@@ -313,7 +348,7 @@ test('BL-1178 a time over 24 hours is not sent; a new range keeps a time that st
   const week = { startMs: Date.parse('2026-12-18T15:00:00Z'), endMs: ms('15:00') };
   run.rangeChanged(week);
   run.submit(week);
-  assert.deepEqual([run.status, sent.length, run.win], ['toolong', 0, week]);
+  assert.deepEqual([run.status, sent.length, run.win, run.from, run.to], ['toolong', 0, week, '18 Dec 15:00', '25 Dec 15:00']);
   run.whole(week);
   assert.deepEqual([run.status, sent.length], ['toolong', 0]);
   // Exactly 24 hours is sent.
@@ -324,9 +359,9 @@ test('BL-1178 a time over 24 hours is not sent; a new range keeps a time that st
   await run.check(ms('14:05'), ms('14:30'));
   run.more = true;
   run.rangeChanged({ startMs: ms('13:00'), endMs: ms('15:00') });
-  assert.deepEqual([run.status, run.lost, run.more, run.from], ['answer', null, true, '2026-12-25T14:05']);
+  assert.deepEqual([run.status, run.lost, run.more, run.from], ['answer', null, true, '14:05']);
   run.rangeChanged({ startMs: ms('14:45'), endMs: ms('15:00') });
-  assert.deepEqual([run.status, run.answer, run.win, run.lost, run.more, run.from, run.to], ['first', null, null, { startMs: ms('14:05'), endMs: ms('14:30') }, false, '2026-12-25T14:45', '2026-12-25T15:00']);
+  assert.deepEqual([run.status, run.answer, run.win, run.lost, run.more, run.from, run.to], ['first', null, null, { startMs: ms('14:05'), endMs: ms('14:30') }, false, '14:45', '15:00']);
   assert.equal(T.cleared('14:05', '14:30'), '14:05 to 14:30 is outside this range, so its answer was cleared.');
   // The next range change, or the next check, drops the sentence.
   run.rangeChanged(RANGE);
@@ -340,7 +375,7 @@ test('BL-1178 Stop keeps the times and drops the late answer; a failed read says
   const first = run.check(ms('14:05'), ms('14:30'));
   assert.equal(run.status, 'loading');
   run.stop();
-  assert.deepEqual([run.status, run.win, run.from, run.to], ['first', null, '2026-12-25T14:05', '2026-12-25T14:30']);
+  assert.deepEqual([run.status, run.win, run.from, run.to], ['first', null, '14:05', '14:30']);
   finish();
   await first;
   assert.deepEqual([run.status, run.answer], ['first', null]);

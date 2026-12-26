@@ -90,9 +90,7 @@ export const CAUSE_TEXT = {
   costTiming: 'At its worst, at least twice what it used before.',
   seconds: (n: number) => n + ' s',
   minutes: (n: number) => n + ' min',
-  windowsEvent: (id: string, source: string, n: number) => 'Windows event ' + id + ' (' + source + '), ' + n + (n === 1 ? ' time.' : ' times.'),
-  causeToggle: 'Find the cause',
-  causeToggleHint: 'Choose a slow time and see what stands out in it.'
+  windowsEvent: (id: string, source: string, n: number) => 'Windows event ' + id + ' (' + source + '), ' + n + (n === 1 ? ' time.' : ' times.')
 } as const;
 
 /** One plain name per check, used on the cards and the marks. */
@@ -155,7 +153,7 @@ export const CAUSE_FACT: Record<string, { say: (peak: number) => string; hint: s
   hostCpu: { say: (p) => Math.round(p) + '% busy', hint: 'The highest reading.' },
   hostDisk: { say: (p) => Math.round(p) + ' ms per transfer', hint: 'The slowest minute, on average. Over 25 ms is slow.' },
   webRequests: { say: (p) => '5 in 100 took ' + p.toFixed(1) + ' s', hint: 'In the slowest minute, 5 in 100 requests took this long or longer.' },
-  sqlQueryCost: { say: (p) => Math.round(p) + ' s of processor', hint: 'Processor time used between two readings.' },
+  sqlQueryCost: { say: (p) => Math.round(p) + ' s of processor in 5 min', hint: 'Processor time used between two readings.' },
   sqlBlocking: { say: (p) => 'one task waited ' + Math.round(p) + ' s', hint: 'One task waited this long behind another.' }
 };
 export const CAUSE_FACT_POOL_HINT = 'The group of websites whose worker failed or restarted.';
@@ -173,8 +171,7 @@ export const CAUSE_MORE: Record<string, (key: string) => string> = {
   hostDisk: (k) => k ? k + ' moved the most data then.' : '',
   hostCpu: (k) => k ? k + ' was the busiest program.' : '',
   hostMemory: (k) => k ? k + ' grew the most.' : '',
-  appPool: () => 'It is the group of websites named above.',
-  crashDump: (k) => k ? 'The program that crashed: ' + k + '.' : ''
+  appPool: () => 'It is the group of websites named above.'
 };
 
 /** The engine's sentences that have a plainer form on screen. */

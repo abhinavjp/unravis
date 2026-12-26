@@ -6,7 +6,9 @@
  * query is its fingerprint.
  */
 import { safeLine, safeText } from './blackboxHappened';
-import { parseRange } from './blackboxRange';
+import { chartTime } from './chartTime';
+import { formatStamp, parseStamp } from './tracing/pickerModel';
+import { utcToWall, wallToUtc } from './zoneStamp';
 import {
   CAUSE_DISK_STALLS, CAUSE_FACT, CAUSE_FACT_POOL_HINT, CAUSE_MORE, CAUSE_PROGRAM, CAUSE_QUIET, CAUSE_REASON, CAUSE_SAY, CAUSE_TEXT as T
 } from './copy/blackboxCauseCopy';
@@ -144,10 +146,14 @@ export function causeFact(s: CauseSuspect): { text: string; hint: string } {
 }
 
 const WIN_EVENT = /^Windows logged event (\d+) from (.+?) (\d+) time\(s\)/;
-/** One reading as the screen says it: the engine's sentence, or its plainer form where there is one. */
-export function causeSay(say: string): string {
+/**
+ * One reading as the screen says it: the engine's sentence, or its plainer form where there is one. `sourcePlain` gives the everyday
+ * word of a Windows event source ("Disk" for disk), as the server's own table says it in the charts' answer; without one the
+ * recorded name stays.
+ */
+export function causeSay(say: string, sourcePlain: (name: string) => string = () => ''): string {
   const m = WIN_EVENT.exec(say);
-  if (m) return T.windowsEvent(m[1], m[2], Number(m[3]));
+  if (m) return T.windowsEvent(m[1], sourcePlain(m[2]) || m[2], Number(m[3]));
   return CAUSE_SAY[say] ?? say.replace("The same query's longest single execution on record took", 'Its longest single run took');
 }
 
@@ -159,8 +165,11 @@ const FINGERPRINT = /^0x[0-9A-Fa-f]{4,}$/;
 export const programName = (key: string): string => (Object.hasOwn(CAUSE_PROGRAM, key) ? CAUSE_PROGRAM[key] + ' (' + key + ')' : key);
 const PROGRAM_KEYS = new Set(['hostCpu', 'hostMemory', 'hostDisk']);
 
+/** The checks whose every reading is the number on the card and the bars: Details lists no sentence for them. */
+const NUMBERS_ONLY = new Set(['hostCpu']);
+
 /** What Details shows for one finding: one sentence, the query code, the readings as bars (two or more numbers) and the other readings. */
-export function causeDetails(s: CauseSuspect): CauseDetails {
+export function causeDetails(s: CauseSuspect, sourcePlain: (name: string) => string = () => ''): CauseDetails {
   const nums = causeNumbers(s);
   const n = CAUSE_NUMBERS[s.id];
   const query = FINGERPRINT.test(s.key);
@@ -169,8 +178,8 @@ export function causeDetails(s: CauseSuspect): CauseDetails {
   const key = query || event ? '' : PROGRAM_KEYS.has(s.id) ? programName(s.key) : s.key;
   const more = Object.hasOwn(CAUSE_MORE, s.id) ? CAUSE_MORE[s.id](key) : '';
   const bars = nums.length > 1 ? nums : [];
-  // A sentence that became a bar is not said twice; a single number has no bar, so its sentence stays.
-  const lines = s.evidence.filter((e) => !(bars.length && n && n.re.test(e.say))).map((e) => ({ t: e.t, say: causeSay(e.say) }));
+  // A reading that is a number is on the card and in the bars, so its sentence is not said again.
+  const lines = NUMBERS_ONLY.has(s.id) ? [] : s.evidence.filter((e) => !(n && n.re.test(e.say))).map((e) => ({ t: e.t, say: causeSay(e.say, sourcePlain) }));
   return {
     more, queryCode: query ? s.key : '', unit: n?.unit ?? '', top: n?.unit === '%' ? 100 : Math.max(1, ...nums.map((x) => x.v)), bars, lines,
     cut: s.evidenceCut ? { shown: s.evidence.length, total: Math.max(s.evidenceTotal, s.evidence.length) } : null
@@ -198,8 +207,10 @@ export function causeTiming(s: CauseSuspect): string {
 /**
  * Why a check cannot tell, in plain words: chosen by the engine's reason code. A check with a more exact sentence uses it only when
  * nothing was recorded or nothing was clear. An unknown code shows the engine's own words. `sqlOff`: the answer has no SQL Server reading.
+ * `partRead`: part of the recording could not be read, so a check it stopped says the words of the line above the findings.
  */
-export function causeWhy(s: CauseSuspect, sqlOff = false): string {
+export function causeWhy(s: CauseSuspect, sqlOff = false, partRead = false): string {
+  if (partRead && s.reason === 'partial') return T.partial;
   // With SQL Server not recorded at all, its checks say so (the line above the findings says the same).
   if (sqlOff && SQL_CHECKS.includes(s.id) && s.reason === NOT_RECORDED) return T.sqlWasNotRecorded;
   if (Object.hasOwn(CAUSE_QUIET, s.id) && (s.reason === NOT_RECORDED || s.reason === NOT_CLEAR) && (s.id !== 'redis' || s.reason === NOT_CLEAR)) return CAUSE_QUIET[s.id];
@@ -233,13 +244,15 @@ export function causeTitle(a: CauseAnswer): string {
   return n ? T.standOut(n) : causeUnrecorded(a) ? T.nothingRecorded : T.nothing;
 }
 
+/** The web chart: how long the slowest 5 in 100 requests took, from the IIS request log (one line per website). */
+export const WEB_FIELD = 'p95Ms';
 /** The counters of a finding's own chart, by the last part of a line's key (as the quick questions pick theirs). */
 const CAUSE_FIELDS: Record<string, string[]> = {
-  hostCpu: ['cpu'], hostMemory: ['memCommit'], hostDisk: ['diskMs'], network: ['retransmitsPerSec'], webRequests: ['currentQueueSize'], appPool: ['currentQueueSize'],
+  hostCpu: ['cpu'], hostMemory: ['memCommit'], hostDisk: ['diskMs'], network: ['retransmitsPerSec'], webRequests: [WEB_FIELD], appPool: [WEB_FIELD],
   sqlBlocking: ['blocked'], sqlQueryCost: ['cpu'], sqlDeadlock: ['deadlocks']
 };
 /** The charts drawn without asking, in this fixed order: processor, disk, web. */
-export const USUAL_FIELDS = ['cpu', 'diskMs', 'currentQueueSize'];
+export const USUAL_FIELDS = ['cpu', 'diskMs', WEB_FIELD];
 /** A finding with no chart of its own is marked on the processor chart. */
 export const causeFields = (id: string): string[] => (Object.hasOwn(CAUSE_FIELDS, id) ? CAUSE_FIELDS[id] : ['cpu']);
 
@@ -265,21 +278,62 @@ export function causeChartKeys(a: CauseAnswer | null, lines: Array<{ key: string
 export type TimesError = 'missing' | 'bad' | 'order' | 'outside';
 export type TimesRead = { error: TimesError } | { startMs: number; endMs: number };
 const MINUTE = 60_000;
+const DAY = 24 * 3_600_000;
+
+const clock = (ms: number, zone: string, date: boolean) => chartTime(ms, zone, { seconds: false, zone: false, date });
+const dayOf = (ms: number, zone: string) => chartTime(ms, zone, { zone: false, time: false });
+/** True when the range covers two days in the zone: the boxes and the times then say the day. */
+export const rangeDated = (range: { startMs: number; endMs: number }, zone: string): boolean => dayOf(range.startMs, zone) !== dayOf(range.endMs, zone);
+/** A moment as a time box holds it and as the page says it: "14:05", or "25 Dec 14:05" when the range covers two days or the moment is on another day than its end. */
+export const causeBox = (ms: number, zone: string, range: { startMs: number; endMs: number }): string =>
+  clock(ms, zone, rangeDated(range, zone) || dayOf(ms, zone) !== dayOf(range.endMs, zone));
+/** A moment as a time only ("14:05"), for a list of readings. */
+export const causeClock = (ms: number, zone: string): string => clock(ms, zone, false);
+
+// "14:05", "14.05", "1405" or "905", with its day in front when the person wrote one: "25 Dec 14:05".
+const TYPED = /^\s*(?:(\d{1,2})\s*[a-z]{3,}\.?\s+)?(\d{1,2})[:.]?(\d{2})\s*$/i;
+const HAS_DAY = /[a-z]/i;
 
 /**
- * Reads the two time boxes (wall time in the chosen zone) against the range the charts show. The boxes hold whole minutes, so a time
- * within one minute of the range's edge is the edge. The route refuses a wrong order and a time over 24 hours with one general
+ * Every moment inside the range that a typed time can mean, latest first: the same wall time on each day the range touches (and the
+ * day typed, when there is one). 'bad' when the text is not a time; an empty list when the time is not on the chart.
+ */
+function typedMoments(text: string, zone: string, range: { startMs: number; endMs: number }): number[] | 'bad' {
+  const m = TYPED.exec(text);
+  if (!m || Number(m[2]) > 23 || Number(m[3]) > 59) return 'bad';
+  const hhmm = m[2].padStart(2, '0') + ':' + m[3];
+  const out: number[] = [];
+  const first = parseStamp(utcToWall(formatStamp(range.startMs), zone).slice(0, 10) + 'T00:00');
+  if (!Number.isFinite(first)) return 'bad';
+  for (let d = first + Math.ceil((range.endMs - range.startMs) / DAY) * DAY + DAY; d >= first - DAY; d -= DAY) {
+    const wall = formatStamp(d).slice(0, 10) + 'T' + hhmm;
+    const at = parseStamp(wallToUtc(wall, zone));
+    if (!Number.isFinite(at) || at < range.startMs - MINUTE || at > range.endMs + MINUTE) continue;
+    if (m[1] && Number(wall.slice(8, 10)) !== Number(m[1])) continue;
+    if (!out.includes(at)) out.push(at);
+  }
+  return out;
+}
+
+/**
+ * Reads the two time boxes against the range the charts show. A box holds a time as the person writes it ("14:05", or with its day,
+ * "25 Dec 14:05"), in the chosen zone; a time means the latest moment on the chart with that time. The boxes hold whole minutes, so a
+ * time within one minute of the range's edge is on the chart. The route refuses a wrong order and a time over 24 hours with one general
  * message, so the page checks first and says which: the order here, the length (MAX_WINDOW_MS) before it sends.
  */
 export function readTimes(from: string, to: string, zone: string, range: { startMs: number; endMs: number }): TimesRead {
-  const r = parseRange(from, to, zone, Number.POSITIVE_INFINITY);
-  if (r.error === 'missing') return { error: 'missing' };
-  if (r.error === 'order') return { error: 'order' };
-  if (r.error) return { error: 'bad' };
-  if (r.startMs < range.startMs - MINUTE || r.endMs > range.endMs + MINUTE) return { error: 'outside' };
-  const startMs = Math.max(r.startMs, range.startMs), endMs = Math.min(r.endMs, range.endMs);
-  if (endMs <= startMs) return { error: 'order' };
-  return { startMs, endMs };
+  if (!from.trim() || !to.trim()) return { error: 'missing' };
+  const a = typedMoments(from, zone, range), b = typedMoments(to, zone, range);
+  if (a === 'bad' || b === 'bad') return { error: 'bad' };
+  if (!a.length || !b.length) return { error: 'outside' };
+  const end = b[0];
+  // Without a day, a To at or before From on a range of two days means From on the day before.
+  const start = HAS_DAY.test(from) ? a[0] : a.find((x) => x < end) ?? a[0];
+  if (start >= end) return { error: 'order' };
+  // The typed minute is what is checked, also when the range starts some seconds into it; nothing after the range's end is asked.
+  const endMs = Math.min(end, range.endMs);
+  if (endMs <= start) return { error: 'order' };
+  return { startMs: start, endMs };
 }
 
 /** Whether a checked time still fits the range the charts show now. */

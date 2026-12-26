@@ -33,9 +33,9 @@
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import BlackboxCause from './BlackboxCause.svelte';
   import ServerDetails from './ServerDetails.svelte';
-  import { causeChartKeys, causeFields, causeMarks, dragTimes, fieldKeys, type CauseSuspect } from '../lib/blackboxCause';
+  import { WEB_FIELD, causeBox, causeChartKeys, causeFields, causeMarks, dragTimes, fieldKeys, type CauseSuspect } from '../lib/blackboxCause';
   import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
-  import { CAUSE_PLAIN, CAUSE_TEXT as CT } from '../lib/copy/blackboxCauseCopy';
+  import { CAUSE_TEXT as CT } from '../lib/copy/blackboxCauseCopy';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
   import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
@@ -247,9 +247,9 @@
   // Find the cause (BL-1178): the slow time the person picks, read by the suspects engine. The run lives here, not in the panel, so
   // its answer stays while another tab, What happened or Server details is open.
   // svelte-ignore state_referenced_locally
-  const cause = causeRunFor(item.id, (ms) => wallAt(ms), () => timeZone.zone);
+  const cause = causeRunFor(item.id, (ms, range) => causeBox(ms, timeZone.zone, range), () => timeZone.zone);
   // The finding whose readings are marked on its own chart: the line that chart is found by, and the marked times.
-  let causeMark = $state.raw<{ id: string; name: string; key: string; times: number[]; text: string } | null>(null);
+  let causeMark = $state.raw<{ id: string; key: string; times: number[]; text: string } | null>(null);
   // Server details opened from a finding ("Where are the logs?"); `from` gets the focus back.
   let causeDoor = $state.raw<{ filesOpen: boolean; from: HTMLElement } | null>(null);
   let causeBand = $state.raw<{ left: number; width: number } | null>(null);
@@ -266,12 +266,15 @@
   let causeDrawnFor = '';
   $effect(() => {
     const a = cause.shown, w = cause.win, lines = answer?.lines, k = shownKey;
-    if (!a || !w || !lines) { if (!a) causeDrawnFor = ''; return; }
-    const id = w.startMs + '-' + w.endMs + '|' + k;
+    // A check that is still reading, or that failed, draws the usual three; its answer then adds the charts of its findings.
+    if (!w || !lines || cause.status === 'toolong') { if (!w) causeDrawnFor = ''; return; }
+    const id = w.startMs + '-' + w.endMs + '|' + k + '|' + (a ? 'answer' : 'usual');
     if (id === causeDrawnFor) return;
     causeDrawnFor = id;
     untrack(() => { const next = causeChartKeys(a, lines, causeMark?.id ?? ''); if (next.length) keys = next; });
   });
+  // The everyday word of a Windows event source ("Disk"), from the server's fixed table in the charts' answer (BL-1141).
+  const causeSources = $derived(new Map((answer?.eventProviders ?? []).filter((e) => e.providerName && e.providerPlain).map((e) => [e.providerName!, e.providerPlain!])));
   async function markCause(s: CauseSuspect) {
     const wide = !window.matchMedia('(max-width: 899px)').matches;
     if (causeMark?.id === s.id) {
@@ -286,7 +289,7 @@
     const base = cause.shown ? causeChartKeys(cause.shown, lines, s.id) : own;
     keys = [...base, ...keys.filter((k) => !base.includes(k))];
     const m = causeMarks(s);
-    causeMark = { id: s.id, name: Object.hasOwn(CAUSE_PLAIN, s.id) ? CAUSE_PLAIN[s.id] : s.title, key: own[0] ?? '', times: m.times, text: m.cut ? CT.markedCut(m.shown, m.total) : CT.marked(m.shown) };
+    causeMark = { id: s.id, key: own[0] ?? '', times: m.times, text: m.cut ? CT.markedCut(m.shown, m.total) : CT.marked(m.shown) };
     await tick();
     dialog?.querySelector<HTMLElement>('[data-bbc-onchart]')?.scrollIntoView({ block: wide ? 'nearest' : 'start' });
   }
@@ -307,11 +310,13 @@
     const last = facts?.lastSample ? Date.parse(facts.lastSample) : NaN;
     if (!Number.isFinite(last)) return;
     const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
-    const from = Math.max(last - 3_600_000, Number.isFinite(first) ? first : -Infinity);
+    // The hour ends with the minute that holds the last reading, so the boxes (whole minutes) hold it.
+    const end = Math.floor(last / 60_000) * 60_000 + 60_000;
+    const from = Math.max(end - 3_600_000, Number.isFinite(first) ? first : -Infinity);
     back = [];
     preset = 'custom';
-    win = { startMs: from, endMs: last };
-    cause.ask(Math.max(from, last - 30 * 60_000), last);
+    win = { startMs: from, endMs: end };
+    cause.ask(Math.max(from, end - 30 * 60_000), end);
   }
   function closeCauseDoor() {
     const from = causeDoor?.from;
@@ -361,9 +366,12 @@
       return answer.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
     const byKey = new Map(answer.lines.map((l) => [l.key, l]));
-    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
+    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && (!isIisLogLine(l) || isWebLine(l))).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
   });
-  const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
+  // Find the cause draws how long the slowest web requests took (a line of the IIS request log) as the web chart: a chart of its own,
+  // never on the axis of the disk times.
+  const isWebLine = (l: Pick<SeriesLine, 'key' | 'group'>) => isIisLogLine(l) && l.key.split('.').pop() === WEB_FIELD;
+  const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] })), isWebLine));
   const groups = $derived(answer ? pickerGroups(answer.lines.filter((l) => !isIisLogLine(l))) : []);
   // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
   // picked here per site. iisPicks[site] is the list of ticked fields; the cards fill in the usual lines for a new site.
@@ -411,7 +419,7 @@
   const fullTitle = (key: string, shown: string): string => { const l = lineByKey.get(key); return (l && siteLabel(l)) || shown; };
   const legends = $derived(strips.map((s) => {
     const names = s.keys.map((k) => ({ key: k, title: drawn.find((d) => d.key === k)?.title ?? k, c: colourOf.get(k) }));
-    return { unit: s.unit, shown: names.slice(0, 4), more: Math.max(0, names.length - 4) };
+    return { unit: s.unit, id: s.unit + (s.apart ? ':apart' : ''), shown: names.slice(0, 4), more: Math.max(0, names.length - 4) };
   }));
   let hidden = $state(0);
   const MAX_LINES = 24;
@@ -533,7 +541,11 @@
   const GAP = 54;
   const LEFT = 86;
   const BOTTOM = 56;
-  const height = $derived(Math.max(1, strips.length) * (STRIP_H + GAP) - GAP + TOP + BOTTOM);
+  // The line "Marked: 6 of 18" sits on the finding's own chart, above its legend: that chart and the ones under it move down for it.
+  const MARK_H = 38;
+  const markAt = $derived(causeMark && causeOn ? strips.findIndex((s) => s.keys.includes(causeMark!.key)) : -1);
+  const stripTop = (i: number, at: number) => TOP + i * (STRIP_H + GAP) + (at >= 0 && i >= at ? MARK_H : 0);
+  const height = $derived(Math.max(1, strips.length) * (STRIP_H + GAP) - GAP + TOP + BOTTOM + (markAt >= 0 ? MARK_H : 0));
 
   const ticks = (w: Win) => {
     const longSpan = w.endMs - w.startMs > 20 * 3_600_000;
@@ -604,7 +616,8 @@
     const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
     const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
     let hiddenNow = 0;
-    const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: TOP + i * (STRIP_H + GAP), height: STRIP_H }));
+    const markedAt = markAt;
+    const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: stripTop(i, markedAt), height: STRIP_H }));
     const xAxes = strips.map((_, i) => ({
       type: 'time', gridIndex: i, min: Math.min(w.startMs, Date.parse(a.start) || w.startMs), max: Math.max(w.endMs, Date.parse(a.end) || w.endMs), ...axis, splitLine: { show: false },
       axisLabel: { color: p.text2, formatter: ticks(w), hideOverlap: true }
@@ -758,7 +771,6 @@
         {/if}
         {#if zoom}<button type="button" class="secondary-button" data-bbc-zoom-read title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
         {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen && tab !== 'cause'} title={T.sideToggleHint} onclick={() => { if (tab === 'cause') tab = 'counters'; else sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
-        {#if narrow}<button type="button" class="secondary-button" data-bbc-cause-open aria-pressed={tab === 'cause'} title={CT.causeToggleHint} onclick={() => { if (tab === 'cause') { tab = 'counters'; sideOpen = false; } else tab = 'cause'; }}>{CT.causeToggle}</button>{/if}
       {/if}
       {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
     </div>
@@ -848,7 +860,7 @@
             </div>
           {/if}
         {:else if tab === 'cause'}
-          <BlackboxCause run={cause} {item} range={win} zoneName={timeZone.named(win.endMs)} markedId={causeMark?.id ?? ''} lastReadingMs={facts?.lastSample ? Date.parse(facts.lastSample) : null}
+          <BlackboxCause run={cause} {item} range={win} zoneName={timeZone.named(win.endMs)} markedId={causeMark?.id ?? ''} sourcePlain={(name) => causeSources.get(name) ?? ''} lastReadingMs={facts?.lastSample ? Date.parse(facts.lastSample) : null}
             {onOpenRecord} onStatus={inline ? null : onStatus ?? (() => dialog?.close())}
             onMark={markCause} onPrograms={() => { tab = 'processes'; sideOpen = true; }} onEvents={() => { view = 'happened'; }}
             onDoor={(_, kind, from) => { causeDoor = { filesOpen: kind === 'logs', from }; }} onLast24={causeLast24} onLastReading={causeLastReading} />
@@ -885,8 +897,8 @@
               </div>
             {/if}
           {/if}
-          {#if causeMark && causeOn}
-            <div class="bbc-onchart" data-bbc-onchart role="status"><span><strong>{causeMark.name}.</strong> {causeMark.text}</span><button type="button" class="quiet-button" data-bbc-onchart-clear onclick={clearCauseMark}>{CT.clearMarks}</button></div>
+          {#if causeMark && causeOn && markAt >= 0}
+            <div class="bbc-onchart-at"><div class="bbc-onchart" data-bbc-onchart role="status" style:top={(stripTop(markAt, -1) - 24) + 'px'}><span>{causeMark.text}</span><button type="button" class="quiet-button" data-bbc-onchart-clear onclick={clearCauseMark}>{CT.clearMarks}</button></div></div>
           {/if}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
           <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}
@@ -894,8 +906,8 @@
             <div class="bbc-canvas" bind:this={node} bind:clientWidth={chartWidth}></div>
             {#if causeBand}<div class="bbc-band" aria-hidden="true" style:left={causeBand.left + 'px'} style:width={causeBand.width + 'px'} style:top={TOP + 'px'} style:bottom={BOTTOM + 'px'}></div>{/if}
             <div class="bbc-legends" aria-hidden="true">
-              {#each legends as lg, i (lg.unit)}
-                <ul class="bbc-legend" style:top={(TOP + i * (STRIP_H + GAP) - 24) + 'px'} style:left={LEFT + 'px'}>
+              {#each legends as lg, i (lg.id)}
+                <ul class="bbc-legend" style:top={(stripTop(i, markAt) - 24) + 'px'} style:left={LEFT + 'px'}>
                   {#each lg.shown as n (n.key)}<li><span class="bbc-swatch {n.c?.dash ?? 'solid'}" style:--sw={n.c?.color ?? 'transparent'}></span><span class="bbc-lgt" title={fullTitle(n.key, n.title)}>{n.title}</span></li>{/each}
                   {#if lg.more}<li class="bbc-legend-more">{T.legendMore(lg.more)}</li>{/if}
                 </ul>
@@ -1263,9 +1275,13 @@
   /* Find the cause needs room for a finding's sentence beside the charts. */
   .bbc-main.inv { grid-template-columns: 380px minmax(0, 1fr); }
   .bbc-main.inv .bbc-tabs button { padding: 5px 6px; white-space: nowrap; }
-  .bbc-onchart { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: 6px; padding: 6px 10px; background: var(--surface-2); border-left: 4px solid var(--accent); font-size: 13px; }
+  .bbc-main.inv .bbc-side { gap: var(--space-3); font-size: 14px; line-height: 1.45; }
+  .bbc-main.inv .bbc-tabs { border-radius: 4px; }
+  .bbc-onchart-at { position: relative; z-index: 1; height: 0; }
+  .bbc-onchart { position: absolute; left: 0; right: 0; display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: 6px 10px; background: var(--surface-2); border-left: 4px solid var(--accent); font-size: 13px; scroll-margin-top: 8px; }
+  /* "Clear marks" is beside the marks only where the finding is out of sight: on a narrow screen. */
+  [data-bbc-onchart-clear] { display: none; }
   .bbc-canvas-wrap.picking { cursor: crosshair; }
-  [data-bbc-cause-open][aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); }
   .bbc-band { position: absolute; background: var(--accent); opacity: 0.18; pointer-events: none; }
   .bbc-h { margin: var(--space-4) 0 0; font-size: var(--fs-5, 15px); font-weight: 600; }
   .bbc-cap { caption-side: top; text-align: left; padding: 0 8px 4px; color: var(--text-2); font-size: 12px; }
@@ -1327,6 +1343,7 @@
     .bbc-side { order: 2; border-right: 0; border-top: 1px solid var(--line); max-height: none; overflow: visible; }
     /* Find the cause comes before the charts: the answer says which chart to look at. */
     .bbc-main.inv .bbc-side { order: 0; border-top: 0; border-bottom: 1px solid var(--line); }
+    [data-bbc-onchart-clear] { display: inline-block; }
     .bbc-lane { grid-template-columns: 84px minmax(0, 1fr); }
     .bbc-axis { margin-left: 92px; }
   }
@@ -1365,5 +1382,8 @@
     .bbc.inline { width: 100%; height: auto; min-height: 640px; }
     .bbc:not(.inline) { width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
     .bbc-legend { max-width: calc(100% - 40px); }
+  }
+  @media (max-width: 639px) {
+    .bbc-main.inv .bbc-side { padding: 10px 12px; }
   }
 </style>

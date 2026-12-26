@@ -512,16 +512,20 @@ export function pickerGroups(lines: SeriesLine[]): Array<{ group: string; title:
   }));
 }
 
-/** The units of the picked lines, in first-picked order: one chart strip per unit, so no two scales share an axis. */
-export function unitStrips(keys: string[], lines: SeriesLine[]): Array<{ unit: SeriesUnit; keys: string[] }> {
+/**
+ * The units of the picked lines, in first-picked order: one chart strip per unit, so no two scales share an axis. A line that `apart`
+ * names never shares a strip with the others, whatever its unit (the web times of Find the cause beside the disk times).
+ */
+export function unitStrips(keys: string[], lines: SeriesLine[], apart: (l: SeriesLine) => boolean = () => false): Array<{ unit: SeriesUnit; keys: string[]; apart?: true }> {
   const byKey = new Map(lines.map((l) => [l.key, l]));
-  const strips: Array<{ unit: SeriesUnit; keys: string[] }> = [];
+  const strips: Array<{ unit: SeriesUnit; keys: string[]; apart?: true }> = [];
   for (const k of keys) {
     const l = byKey.get(k);
     if (!l) continue;
     const u = seriesUnit(l.key, l.unit);
-    let s = strips.find((x) => x.unit === u);
-    if (!s) { s = { unit: u, keys: [] }; strips.push(s); }
+    const own = apart(l);
+    let s = strips.find((x) => x.unit === u && !!x.apart === own);
+    if (!s) { s = own ? { unit: u, keys: [], apart: true } : { unit: u, keys: [] }; strips.push(s); }
     s.keys.push(k);
   }
   return strips;
