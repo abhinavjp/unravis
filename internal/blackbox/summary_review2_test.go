@@ -209,12 +209,17 @@ func TestBL1009ReviewCheckingTheSummariesAfterAStartRests(t *testing.T) {
 	}
 	var rested time.Duration
 	opts := SummaryOptions{sleep: func(d time.Duration) { rested += d }}
-	s2 := openT(t, g.dir, "after-restart", g.clk)
-	started := time.Now()
-	if res := s2.SummarizePass(g.clk.t, opts); res.Built != 0 || res.Pending != 0 {
-		t.Fatalf("after a restart: %+v", res)
+	var s2 *Store
+	var took time.Duration
+	// The clock of Windows moves in steps, so one quick check can measure as no work at all: more starts are tried until one is seen.
+	for try := 0; try < 100 && rested == 0; try++ {
+		s2 = openT(t, g.dir, "after-restart", g.clk)
+		started := time.Now()
+		if res := s2.SummarizePass(g.clk.t, opts); res.Built != 0 || res.Pending != 0 {
+			t.Fatalf("after a restart: %+v", res)
+		}
+		took = time.Since(started)
 	}
-	took := time.Since(started)
 	if rested == 0 || rested > took*summarySlowRestFactor {
 		t.Fatalf("the check of 6 summaries rested %s in a pass of %s", rested, took)
 	}
@@ -244,7 +249,8 @@ func TestBL1009ReviewAPassStopsAtItsWorkAllowance(t *testing.T) {
 		t.Fatalf("%d passes for 6 hours", passes)
 	}
 	var rested time.Duration
-	o := SummaryOptions{sleep: func(d time.Duration) { rested += d }, meter: &summaryMeter{started: time.Now()}, passWork: time.Hour}
+	// A minute of work so far: more than any step of the clock of Windows.
+	o := SummaryOptions{sleep: func(d time.Duration) { rested += d }, meter: &summaryMeter{started: time.Now().Add(-time.Minute)}, passWork: time.Hour}
 	o.rest(time.Millisecond)
 	if rested != summaryRestFactor*time.Millisecond {
 		t.Fatalf("inside the allowance 1 ms of work rests %s", rested)
