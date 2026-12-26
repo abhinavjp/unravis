@@ -24,7 +24,9 @@ import (
 // how many took longer than 1, 5 and 30 seconds, the 50th, 95th and 99th percentile and the longest time-taken, how
 // many lines it could not read and how many bytes it has not read yet. Nothing per request is ever kept: no URL, query,
 // client address, user name, referer, user agent or cookie reaches a sample (internal/iislog parses the columns it needs
-// by position and throws the rest away; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md says how).
+// by position and throws the rest away; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md says how). With the collector web.iisroutes on,
+// which is off by default, the same pass also splits the counts by route: a method and a path template of known words, never a
+// path (iislog_routes.go, internal/iislog/routes.go).
 //
 // Where the folders are comes from the same read of applicationHost.config the sources manifest uses
 // (iisLogLayoutOf in sources_discover.go), at most every sourcesRefreshMin minutes, and sooner (not more often than every
@@ -118,6 +120,8 @@ type IISLogSite struct {
 	// BehindBytes is what the reader has not read yet: a backlog, or a line IIS is still writing.
 	BehindBytes uint64   `json:"behindBytes,omitempty"`
 	Flags       []string `json:"flags,omitempty"`
+	// Routes is the per-route split of the same counts, only while the collector web.iisroutes is on (iislog_routes.go).
+	Routes *IISLogRoutes `json:"routes,omitempty"`
 }
 
 // IISLogCounts are the request and status counts of one interval.
@@ -252,6 +256,8 @@ type iisLogFolder struct {
 	name string // the configuration's site name, cleaned
 	dir  string
 	rd   *iislog.Reader
+	// routes is nil unless the per-route split is on.
+	routes *iislog.RouteTable
 }
 
 type iisLogGroup struct {
@@ -260,6 +266,8 @@ type iisLogGroup struct {
 	buf     []byte
 	// roundBytes is the shared byte cap of one round (iisLogRoundBytes; a test lowers it).
 	roundBytes uint64
+	// byRoute says the per-route split is on (collector web.iisroutes).
+	byRoute bool
 
 	folders  []*iisLogFolder
 	leftOut  *IISLogLeftOut
@@ -283,7 +291,8 @@ func newIISLogGroup(d GroupDeps) (Group, error) {
 	if list == nil {
 		list = iisLogSitesDefault
 	}
-	g := &iisLogGroup{list: list, changed: d.ProcessSetChanged, buf: make([]byte, iisLogMinBuffer), roundBytes: iisLogRoundBytes}
+	g := &iisLogGroup{list: list, changed: d.ProcessSetChanged, buf: make([]byte, iisLogMinBuffer), roundBytes: iisLogRoundBytes,
+		byRoute: d.Config.CollectorOn(IISRoutesCollector)}
 	disc := list()
 	if disc.Failed || (len(disc.Sites) == 0 && disc.LeftOut == (IISLogLeftOut{})) {
 		why := disc.Why
@@ -330,6 +339,10 @@ func (g *iisLogGroup) apply(disc IISLogDiscovery) {
 			delete(old, dirKey)
 		} else {
 			f = &iisLogFolder{dir: s.Dir, rd: iislog.NewWithBuffer(s.Dir, g.buf)}
+			if g.byRoute {
+				f.routes = iislog.NewRouteTable()
+				f.rd.CountRoutes(f.routes)
+			}
 		}
 		f.key, f.name = "W3SVC"+strings.TrimLeft(s.ID, "0"), iisShownSiteName(s.ID, cleanIISSiteName(s.Name))
 		if f.key == "W3SVC" {
@@ -482,6 +495,12 @@ func (g *iisLogGroup) Collect(now time.Time, dt float64) (any, error) {
 			out.ReadCapped = true
 		}
 		row, ok := iisLogRow(f, g.stats[k], started[k], f.rd.Started(), f.rd.Attached() && g.opened[k], capped, errs[k])
+		if f.routes != nil {
+			// Taken even when the row has no counts, so nothing read before a reset is added to a later sample.
+			if routes := iisLogRoutesOf(f.routes, n); row.IISLogCounts != nil && row.Requests > 0 {
+				row.Routes = routes
+			}
+		}
 		if ok {
 			rows = append(rows, row)
 		}
@@ -520,17 +539,8 @@ func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, attached
 			flags = append(flags, IISLogFlagReset)
 		}
 	default:
-		row.IISLogCounts = &IISLogCounts{
-			Requests: st.Requests, Status2xx: st.Status2xx, Status3xx: st.Status3xx, Status4xx: st.Status4xx, Status5xx: st.Status5xx,
-			Status500: st.Status500, Status502: st.Status502, Status503: st.Status503, Status504: st.Status504,
-		}
+		row.IISLogCounts, row.IISLogTimes = iisLogFigures(st)
 		row.Skipped = st.LinesSkipped
-		if st.TimedRequests > 0 {
-			row.IISLogTimes = &IISLogTimes{
-				Timed: st.TimedRequests, Over1s: st.Over1s, Over5s: st.Over5s, Over30s: st.Over30s,
-				P50Ms: st.P50Ms, P95Ms: st.P95Ms, P99Ms: st.P99Ms, MaxMs: st.MaxMs,
-			}
-		}
 	}
 	if st.Markers&iislog.Reset != 0 {
 		flags = append(flags, IISLogFlagReset)
@@ -552,6 +562,21 @@ func iisLogRow(f *iisLogFolder, st iislog.Stats, wasStarted, isStarted, attached
 	}
 	row.Flags = flags
 	return row, true
+}
+
+// iisLogFigures are the counts and, when a request had a duration, the times of one aggregate.
+func iisLogFigures(st iislog.Stats) (*IISLogCounts, *IISLogTimes) {
+	counts := &IISLogCounts{
+		Requests: st.Requests, Status2xx: st.Status2xx, Status3xx: st.Status3xx, Status4xx: st.Status4xx, Status5xx: st.Status5xx,
+		Status500: st.Status500, Status502: st.Status502, Status503: st.Status503, Status504: st.Status504,
+	}
+	if st.TimedRequests == 0 {
+		return counts, nil
+	}
+	return counts, &IISLogTimes{
+		Timed: st.TimedRequests, Over1s: st.Over1s, Over5s: st.Over5s, Over30s: st.Over30s,
+		P50Ms: st.P50Ms, P95Ms: st.P95Ms, P99Ms: st.P99Ms, MaxMs: st.MaxMs,
+	}
 }
 
 // Close releases every reader.

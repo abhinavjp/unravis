@@ -64,6 +64,7 @@ type Reader struct {
 	dailyDiscovery
 	buffer []byte
 	limit  uint64
+	routes *RouteTable
 
 	// beforeRestat is a test seam: it runs between the first look at a file
 	// that is being left for its successor and the second one.
@@ -87,6 +88,10 @@ func NewWithBuffer(folder string, buffer []byte) *Reader {
 	}
 	return &Reader{folder: filepath.Clean(folder), buffer: buffer[:bufferBytes]}
 }
+
+// CountRoutes makes every later round also count its rows per route in t (nil
+// stops it). It is the same single pass: a row that adds to Stats adds to t.
+func (r *Reader) CountRoutes(t *RouteTable) { r.routes = t }
 
 // Started says an earlier round already attached to the folder, so the next
 // round counts requests. The round that attaches counts nothing.
@@ -504,7 +509,7 @@ func (r *Reader) tail(f *os.File, c *cursor, size int64, stats *Stats) error {
 			if !complete {
 				break
 			}
-			c.consumeLine(line, stats)
+			c.consumeLine(line, stats, r.routes)
 			c.offset = pos - int64(len(rest))
 			c.discardTo, c.initialEOF = 0, 0
 			data = rest
@@ -524,7 +529,7 @@ func (r *Reader) tail(f *os.File, c *cursor, size int64, stats *Stats) error {
 	return nil
 }
 
-func (c *cursor) consumeLine(line []byte, stats *Stats) {
+func (c *cursor) consumeLine(line []byte, stats *Stats, routes *RouteTable) {
 	historical := c.offset < c.initialEOF || (c.discardTo != 0 && c.initialEOF != 0)
 	if c.discardTo != 0 || len(line) > maxLineBytes {
 		if c.discardTo == 0 {
@@ -553,7 +558,7 @@ func (c *cursor) consumeLine(line []byte, stats *Stats) {
 		}
 		return
 	}
-	if !historical && !c.cols.readRowWith(line, stats, !c.unverified) {
+	if !historical && !c.cols.readRowWith(line, stats, !c.unverified, routes) {
 		stats.LinesSkipped++
 	}
 }
