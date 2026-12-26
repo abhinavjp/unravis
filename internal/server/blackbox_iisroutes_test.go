@@ -34,7 +34,7 @@ func routeRec(t *testing.T, name string) *simBB {
 		other := figures(1, 0, 3, 0, 0, 1)
 		s.IISLog.Sites[0].Routes = &blackbox.IISLogRoutes{Other: &other, List: []blackbox.IISLogRoute{
 			{Method: "GET", Route: "/api/employees/{id}", IISLogRouteFigures: figures(10, 1, 7, 0, 0, 0, 10)},
-			{Method: "POST", Route: "/api/payrun/calculate", IISLogRouteFigures: figures(3, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3)},
+			{Method: "POST", Route: "/api/payroll/calculate", IISLogRouteFigures: figures(3, 0, 2000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3)},
 		}}
 	}
 	for file, data := range rec.files {
@@ -75,7 +75,7 @@ func TestBlackboxIISRoutesRouteRanksAndRefuses(t *testing.T) {
 	}
 	win := `"start":"` + at(50*time.Minute) + `","end":"` + at(80*time.Minute) + `"`
 	ans := ask(`{` + win + `}`)
-	if !ans.Recorded || len(ans.Routes) != 2 || ans.Routes[0].Route != "/api/payrun/calculate" || len(ans.Other) != 1 || len(ans.Sites) != 1 {
+	if !ans.Recorded || len(ans.Routes) != 2 || ans.Routes[0].Route != "/api/payroll/calculate" || len(ans.Other) != 1 || len(ans.Sites) != 1 {
 		t.Fatalf("%+v", ans)
 	}
 	site, slow := ans.Sites[0], ans.Routes[0]

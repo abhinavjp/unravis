@@ -1,4 +1,4 @@
-// schema_sha256: 08703591383bd361725923cee4550c6a4ea1a68ee0f8795250cac588de46fcf9
+// schema_sha256: 3e7f63784244424a4bd79b706ef3cd8f95125658b19176082084e39d4aeeb761
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -8081,18 +8081,21 @@ declare namespace unravis {
    * Blackbox, named by id or host, recorded from the IIS request logs in a window of at most 24 hours,
    * added up and ranked. Recorded only while the collector web.iisroutes is on (off until switched on);
    * recorded false means no split was recorded, never that the server was quiet. A route is a method and
-   * a path pattern: {id} stands for any part that is not a common program word, so no name, number,
-   * token, address or query is ever recorded. Answer: id, hostName, start, end, timeZone, sort,
-   * recorded, partial (part of the window could not be read), routes[] {site, siteName, method, route,
-   * requests, status2xx, status3xx, status4xx, status5xx, timed (requests with a duration), over1s,
-   * over5s, over30s, slowMs (total time of the requests slower than one second), p50Ms, p95Ms, p99Ms
-   * (upper bounds worked out from all requests of the window, never averaged), maxMs}, totalRoutes,
-   * other[] (per site, the same figures for requests with no route of their own; routes and other add up
-   * to the site's requests), sites[] {site, siteName, requests, samples, quietSamples, withoutRoutes,
-   * notCounted, noPath, flags} (what the figures cover), state, read, note. The times are absent when no
-   * duration was recorded. For one site over time use blackbox_get_series with group iisLog.W3SVC<id>.
-   * All times in the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone.
-   * Example:
+   * a path pattern, never an address: a part is shown only when it is made of words from the program's
+   * own short list of technical words, the first part only when it is a known root such as api (else
+   * {app}), and after a collection such as employees only an action such as search; every other part is
+   * {id}, so no name, number, token, address or query is recorded, and many ordinary words are hidden
+   * too. Only a route template that the administrator named in blackbox.json (iisRouteTemplates) is
+   * shown as written. Answer: id, hostName, start, end, timeZone, sort, recorded, partial (part of the
+   * window could not be read), routes[] {site, siteName, method, route, requests, status2xx, status3xx,
+   * status4xx, status5xx, timed (requests with a duration), over1s, over5s, over30s, slowMs (total time
+   * of the requests slower than one second), p50Ms, p95Ms, p99Ms (upper bounds worked out from all
+   * requests of the window, never averaged), maxMs}, totalRoutes, other[] (per site, the same figures
+   * for requests with no route of their own; routes and other add up to the site's requests), sites[]
+   * {site, siteName, requests, samples, quietSamples, withoutRoutes, notCounted, noPath, flags} (what
+   * the figures cover), state, read, note. The times are absent when no duration was recorded. For one
+   * site over time use blackbox_get_series with group iisLog.W3SVC<id>. All times in the answer are
+   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","sort":"errors"}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys

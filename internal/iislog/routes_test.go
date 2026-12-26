@@ -530,3 +530,22 @@ func onlyListedWords(part string, depth int) bool {
 	}
 	return true
 }
+
+// BenchmarkRouteObserve is the cost of one row, without and with a full list of named templates that the path does not match.
+func BenchmarkRouteObserve(b *testing.B) {
+	paths := [][]byte{[]byte("/api/employees/12345/payslips"), []byte("/api/payroll/GetPayrollSummary"), []byte("/Clients/Acme/api/reports/monthly"), []byte("/scripts/app.min.js")}
+	for _, named := range []int{0, RouteMaxTemplates} {
+		var templates []string
+		for i := 0; i < named; i++ {
+			templates = append(templates, fmt.Sprintf("/api/product%d/{id}/lines", i))
+		}
+		b.Run(fmt.Sprintf("named=%d", named), func(b *testing.B) {
+			table := NewRouteTable(templates...)
+			get := []byte("GET")
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				table.observe(get, paths[i%len(paths)], true, 200, 5, true)
+			}
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api-audit-explorer/internal/bbsaved"
 	"net/http"
 	"slices"
 	"time"
@@ -66,11 +67,28 @@ func (h *handler) bbIISRoutes(w http.ResponseWriter, r *http.Request, id string)
 		failFromLook(w, bbLook{Err: err, State: st})
 		return
 	}
-	ranker := blackbox.NewIISRouteRanker()
+	ranker := blackbox.NewIISRouteRanker(h.bb.iisRouteNames(e)...)
 	for i := range samples {
 		ranker.Add(samples[i].IISLog, body.Site)
 	}
 	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep})
 	writeJSON(w, http.StatusOK, bbIISRoutesAnswer{Start: win.Start, End: win.End, State: state, Read: summarize(rep), Partial: rep.CoverageIncomplete(),
 		IISRouteRanking: ranker.Rank(body.Sort, body.Limit)}, maxResponseBytes)
+}
+
+// iisRouteNames are the route templates the administrator named in the blackbox.json of this PC's own recorder, when e is that
+// recorder. Only those are repeated as written. A recording of another machine is read without them: its named routes are held to
+// the program's own word list like any other, so what that list does not know is shown as {id}.
+func (b *blackboxHub) iisRouteNames(e bbsaved.Entry) []string {
+	found, err := b.scan()
+	if err != nil || found == nil || !found.Installed || found.Settings == nil {
+		return nil
+	}
+	if !e.ThisPC {
+		loc, err := blackbox.ParseLocation(e.Location)
+		if err != nil || !found.IsEntry(loc, e.RecorderHost, e.RecorderName, b.localNames()) {
+			return nil
+		}
+	}
+	return found.Settings.IISRouteNames()
 }

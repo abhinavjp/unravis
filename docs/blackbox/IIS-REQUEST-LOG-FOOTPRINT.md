@@ -156,12 +156,20 @@ Per site row, `routes.list[]`: method, path pattern, the site row's own figures 
 
 ### What a pattern can say
 
-- A path part is text only if it is made of words from a fixed list in the program (`internal/iislog/routewords.go`) or is a version such as `v2`, **and** it was seen at that place in at least 20 successful requests, **and** the place does not hold many different unknown words. Anything else is `{id}`. A file with a static extension is `{file}`; parts after the eighth are `{more}`.
-- The fixed list is the main guard, because frequency alone does not separate a word from a name: a page that polls `/employees/smith/status` asks for `smith` thousands of times. Words that are also names (Page, Bill, Grant, May) are allowed only next to another listed word, as in `PageList`. A test holds the list against about 400 names.
-- The price is that a product's own words, which are not on the list, show as `{id}`, so two such routes are counted together. Add a word to the list to show it.
-- Requests answered 3xx (but 304) or 4xx teach nothing, so a scanner cannot shape the table. A route that has only ever answered that way stays `{id}`.
-- What was learnt is in memory only: after a recorder restart each word is `{id}` again until 20 requests.
-- To count different unknown words, a place keeps at most 32 hashes under a random key that never leaves the process.
+The rules hold for every request. None of them depends on how often something was asked for (review of 26 December 2026: frequency does not separate a word from a name, and `nino`, `rota`, `maygroup` were shown).
+
+- **One word list.** A path part is text only if all of it is made of words from one list in the program (`internal/iislog/routewords.go`, about 660 words), joined directly or by `-`, `_` or `.`. The list holds no plausible given name, surname, company word, place or month. `TestRouteWordsHoldNoNames` holds it against 3,732 names written for the test (`internal/iislog/testdata/names.txt`: UK, Irish, Indian, Pakistani, Arabic, African, Chinese, European, and words that are also names) and fails if a listed word is a name, if a name can be cut into listed words, or if a name joined to any listed word can. That check removed `count`, `success`, `id`, `single`, `scope`, `state`, `info`, `grid`, `erp` and others. Every word the review named is gone, and there is no longer a second list of words allowed "inside".
+- **First part.** Text only if it is a known root (`api`, `rest`, `odata`, `scripts`, `account`, ... `routeRoots`) or a version; else `{app}`. A client's virtual directory is never shown.
+- **Versions.** `v1` to `v99` only in the first three parts, and never at a closed place.
+- **Closed places.** The place directly after a collection noun (`employees`, `users`, `companies`, `clients`, `documents`, ... `routeNouns`; any part that holds the letters of one) shows only an action from `routeVerbs` (`search`, `export`, `list`, ...); else `{id}`. A place that has taken one value that is not made of listed words (a number, an encoded value, an email, an unknown word, an over-long part) is closed in the same way. It never opens again while the recorder runs, whatever traffic follows, and a full table does not forget it.
+- **Held back.** A listed word is shown only after 20 successful requests for it and 60 through its place.
+- **Named routes.** `iisRouteTemplates` in `blackbox.json` (at most 64, at most 120 characters, validated: `CheckRouteTemplate`). A request that matches one is stored under exactly that text, whatever it was answered. That is the administrator's own choice of words; nothing of the request is stored.
+- **Reader.** `IISRouteRanker` holds every stored route to the same rules again (`iislog.ShownRoute`) and repeats only a template of its own configuration as written. A recording changed by hand shows `{id}` or `{app}`, not `/employees/smith`.
+- Requests answered 3xx (but 304) or 4xx teach nothing and never add a place: they are counted at a place that exists, else in `other`. A scanner cannot shape, close or fill the table.
+- What was learnt is in memory only: after a recorder restart every word is hidden again until it and its place are proven.
+- A file with a static extension is `{file}`; parts after the eighth are `{more}`.
+
+The price is readability. A product's own words show as `{id}`, routes below a collection are counted together unless they end in an action, and one stray value closes a place for good. Named routes are the way back.
 
 ### Flags
 
@@ -173,20 +181,20 @@ Per site row, `routes.list[]`: method, path pattern, the site row's own figures 
 
 ### Measured
 
-Synthetic log of 1,000 requests a second in all (15,000 rows of about 220 bytes a round, 11 patterns, ids in half of the paths, one request in ten from a scanner). Linux amd64, Intel Xeon 2.10 GHz, `-cpu=1`, median of five runs of 60 rounds on a machine shared with other work, so times vary by about a quarter. `ns/op` is elapsed time of one 15 second round.
+Synthetic log of 1,000 requests a second in all (15,000 rows of about 220 bytes a round, 11 patterns, ids in half of the paths, one request in ten from a scanner). Linux amd64, Intel Xeon 2.10 GHz, `-cpu=1`, median of three runs of 60 rounds (re-measured on 26 December 2026 after the rules became strict) on a machine shared with other work, so times vary by about a quarter. `ns/op` is elapsed time of one 15 second round.
 
 ```
-go test ./internal/blackbox/ -run '^$' -bench BenchmarkIISLogRoutes -benchmem -benchtime=60x -count=5 -cpu=1
+go test ./internal/blackbox/ -run '^$' -bench BenchmarkIISLogRoutes -benchmem -benchtime=60x -count=3 -cpu=1
 ```
 
 | Sites | Split | Elapsed per round | Allocated | Allocs |
 |---|---|---:|---:|---:|
-| 1 | off | 4.89 ms | 1,820 B | 17 |
-| 1 | on | 7.32 ms | 23,039 B | 86 |
-| 8 | off | 4.87 ms | 14,356 B | 123 |
-| 8 | on | 6.78 ms | 184,249 B | 676 |
+| 1 | off | 4.53 ms | 1,820 B | 17 |
+| 1 | on | 7.45 ms | 23,042 B | 85 |
+| 8 | off | 4.66 ms | 14,356 B | 123 |
+| 8 | on | 7.62 ms | 184,140 B | 667 |
 
-The split adds about 2 to 2.5 ms a round, 0.02% of one core, or about 160 ns a request. With the split off the new code cost nothing measurable: `BenchmarkIISLogGroup` at 100 and 500 requests a second on 8 sites ran in the same range before and after (149 allocations both; medians 3.8 and 17.9 ms before, 3.9 and 19.8 ms after, inside the spread of the runs), with 128 B more a round.
+The split adds about 3 ms a round, 0.02% of one core, or about 200 ns a request (2 to 2.5 ms and 160 ns before the strict rules; the runs vary by about a quarter). One row alone, `BenchmarkRouteObserve` in `internal/iislog`: about 150 ns and no allocation without named routes, about 320 ns with a full list of 64 that the path does not match, so a full list about doubles the cost of the split. The sample sizes below were measured before the strict rules and were not measured again; the same log now gives fewer different routes, not more. With the split off the new code cost nothing measurable: `BenchmarkIISLogGroup` at 100 and 500 requests a second on 8 sites ran in the same range before and after (149 allocations both; medians 3.8 and 17.9 ms before, 3.9 and 19.8 ms after, inside the spread of the runs), with 128 B more a round.
 
 | Resource | Measured | Held by |
 |---|---|---|
@@ -199,4 +207,4 @@ Disk is the real cost, and the reason it is off by default: at one sample every 
 
 ### Not measured or not proven
 
-Nothing was run against real IIS or a real log; the paths above are invented. CPU on Windows was not measured. How many of the owner's own routes the word list shows is unknown until it is switched on. There is no chart (it needs an approved prototype).
+Nothing was run against real IIS or a real log; the paths above are invented. CPU on Windows was not measured. How many of the owner's own routes the word list shows is unknown until it is switched on; expect few without named routes. The name list is written from memory, not a census: a rare name that is also a listed word is not excluded by the test. A place can show listed words for a while and close later, so earlier samples keep those words (listed words only). A site that answers 200 to every address lets a scanner close places, which hides words but shows nothing. There is no chart (it needs an approved prototype).
