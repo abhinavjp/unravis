@@ -184,10 +184,11 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 			}
 			r.Kinds[k] += n
 		}
+		// A read that the context ends in the middle of a file comes back as a dropped file without an error, so the context is asked itself.
+		out.Interrupted = ctx.Err() != nil
 		if err != nil {
 			switch {
-			case ctx.Err() != nil:
-				out.Interrupted = true
+			case out.Interrupted:
 			case blackbox.KindOf(err) == blackbox.ReadBusy:
 				return out, clicore.NewError(clicore.CodeIncomplete, "Too many Blackbox reads are running in this process.", "")
 			default:
@@ -431,7 +432,15 @@ func maxFloat(a, b float64) float64 {
 // SQLFigures is the figures of one sample of the sqlDmv group, under the names of the chart lines without "sqlDmv.". Health events and
 // query fingerprints have their own groups and give none here. A reading the service did not take is absent, never 0; a request list
 // with no rows is a real zero, as in the chart.
-func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
+func SQLFigures(s *blackbox.SQLSample) map[string]float64 { return sqlFigures(s, topNames) }
+
+// sqlPick chooses which of the named things of one sample get lines of their own: topNames for a row, everyName for the ranked lists,
+// which choose over the whole window.
+type sqlPick func(m map[string]float64, n int) map[string]bool
+
+func everyName(m map[string]float64, _ int) map[string]bool { return topNames(m, len(m)) }
+
+func sqlFigures(s *blackbox.SQLSample, pick sqlPick) map[string]float64 {
 	f := map[string]float64{}
 	switch s.Kind {
 	case "requests":
@@ -445,7 +454,7 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 			maxBlock = maxFloat(maxBlock, float64(r.MaxBlockMs))
 			byWait[r.WaitType] += float64(r.Tasks)
 		}
-		for w := range topNames(byWait, sqlMaxReqWaitLines) {
+		for w := range pick(byWait, sqlMaxReqWaitLines) {
 			f["requestsByWait."+w+".tasks"] = byWait[w]
 		}
 		f["requests.tasks"], f["requests.blocked"], f["requests.headBlockers"] = tasks, blocked, heads
@@ -457,7 +466,7 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 			ms[w.WaitType] += float64(w.DeltaMs)
 			tasks[w.WaitType] += float64(w.DeltaTasks)
 		}
-		for w := range topNames(ms, sqlMaxWaitLines) {
+		for w := range pick(ms, sqlMaxWaitLines) {
 			f["waits."+w+".deltaMs"] = ms[w]
 			f["waits."+w+".deltaTasks"] = tasks[w]
 		}
@@ -487,15 +496,15 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 			f["tempdb.userBytes"] = float64(s.Tempdb.UserPages) * sqlPageBytes
 		}
 	case "filestats":
-		sqlFileFigures(s, f)
+		sqlFileFigures(s, f, pick)
 	case "waiting":
-		sqlWaitingFigures(s, f)
+		sqlWaitingFigures(s, f, pick)
 	case "blocking":
 		for k, v := range blackbox.SQLBlockingFigures(s) {
 			f[k] = v
 		}
 	case "locks":
-		sqlLockFigures(s, f)
+		sqlLockFigures(s, f, pick)
 	case "ag":
 		if len(s.AG) == 0 {
 			break
@@ -519,7 +528,7 @@ func SQLFigures(s *blackbox.SQLSample) map[string]float64 {
 	return f
 }
 
-func sqlFileFigures(s *blackbox.SQLSample, f map[string]float64) {
+func sqlFileFigures(s *blackbox.SQLSample, f map[string]float64, pick sqlPick) {
 	if len(s.FileStats) == 0 {
 		return
 	}
@@ -553,13 +562,13 @@ func sqlFileFigures(s *blackbox.SQLSample, f map[string]float64) {
 	}
 	latency("fileStats.", all)
 	f["fileStats.reads"], f["fileStats.writes"] = all.reads, all.writes
-	for name := range topNames(stall, sqlMaxDBLines) {
+	for name := range pick(stall, sqlMaxDBLines) {
 		id, _ := strconv.ParseUint(name[2:], 10, 32)
 		latency("fileStats."+name+".", *byDB[uint32(id)])
 	}
 }
 
-func sqlWaitingFigures(s *blackbox.SQLSample, f map[string]float64) {
+func sqlWaitingFigures(s *blackbox.SQLSample, f map[string]float64, pick sqlPick) {
 	var tasks, blocked, maxWait, maxBlock float64
 	byType := map[string]float64{}
 	for _, w := range s.Waiting {
@@ -569,7 +578,7 @@ func sqlWaitingFigures(s *blackbox.SQLSample, f map[string]float64) {
 		maxBlock = maxFloat(maxBlock, float64(w.MaxBlockMs))
 		byType[w.WaitType] += float64(w.Tasks)
 	}
-	for w := range topNames(byType, sqlMaxWaitingLines) {
+	for w := range pick(byType, sqlMaxWaitingLines) {
 		f["waitingByType."+w+".tasks"] = byType[w]
 	}
 	f["waiting.tasks"] = tasks // a cut sample keeps the busiest groups: a lower bound
@@ -579,7 +588,7 @@ func sqlWaitingFigures(s *blackbox.SQLSample, f map[string]float64) {
 	f["waiting.blocked"], f["waiting.maxWaitMs"], f["waiting.maxBlockMs"] = blocked, maxWait, maxBlock
 }
 
-func sqlLockFigures(s *blackbox.SQLSample, f map[string]float64) {
+func sqlLockFigures(s *blackbox.SQLSample, f map[string]float64, pick sqlPick) {
 	var total, notGranted float64
 	byType := map[string]float64{}
 	byDB := map[string]float64{}
@@ -596,10 +605,10 @@ func sqlLockFigures(s *blackbox.SQLSample, f map[string]float64) {
 	if !s.Truncated { // waiters sit in small groups, which a cut drops first: never give a made-up low count
 		f["locks.notGranted"] = notGranted
 	}
-	for t := range topNames(byType, sqlMaxLockTypeLines) {
+	for t := range pick(byType, sqlMaxLockTypeLines) {
 		f["locksByType."+t+".count"] = byType[t]
 	}
-	for d := range topNames(byDB, sqlMaxLockDBLines) {
+	for d := range pick(byDB, sqlMaxLockDBLines) {
 		f["locksByDb."+d+".count"] = byDB[d]
 	}
 }

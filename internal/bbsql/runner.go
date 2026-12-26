@@ -1074,8 +1074,9 @@ func (r *Runner) writeStatus() error {
 
 // appendSample writes one line with bounded integrity handling (W10-10): a
 // pre-write offset, short-write/close/sync error propagation, rollback to that
-// offset on any failure, and a one-time torn-tail repair per file so a partial
-// line from a previous fault is never glued to the next record. Files are 0600
+// offset on any failure, and a torn-tail repair per file (once, and again after a
+// rollback that failed) so a partial line from a previous fault is never glued
+// to the next record. Files are 0600
 // and the folder's DACL already limits readers to SYSTEM, Administrators and the
 // SQL service account. Every error is the fixed filesystem code, never a raw os
 // error whose "permission" wording could be misclassified as a SQL denial.
@@ -1088,7 +1089,7 @@ func (r *Runner) appendSample(path string, doc SampleDoc) error {
 		return errWriteFailed
 	}
 	data = append(data, '\n')
-	// Repair a torn tail once per path per process, before the first append.
+	// Repair a torn tail before the first append of a path, and after a rollback that failed.
 	if !r.repaired[path] {
 		if err := repairTornTail(path); err != nil {
 			return errWriteFailed
@@ -1107,29 +1108,35 @@ func (r *Runner) appendSample(path string, doc SampleDoc) error {
 	n, werr := f.Write(data)
 	if werr != nil || n < len(data) {
 		_ = f.Close()
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	if err := f.Sync(); err != nil {
 		_ = f.Close()
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	if err := f.Close(); err != nil {
-		truncateTo(path, before)
+		r.rollbackSample(path, before)
 		return errWriteFailed
 	}
 	return nil
 }
 
-// truncateTo cuts a sample file back to a pre-write offset. It truncates by
+// rollbackSample cuts a sample file back to a pre-write offset. It truncates by
 // name (a plain write handle, never O_APPEND): on Windows a handle opened with
 // O_APPEND has no right to change the file's length, so this mirrors the host
 // Store's rollback. Best effort: a failure here is logged by the caller's fixed
-// code, and the next append's torn-tail repair recovers the boundary.
-func truncateTo(path string, off int64) {
-	_ = os.Truncate(path, off)
+// code, and the file is marked for the torn-tail repair again, so the next
+// append is not glued onto the half line (BL-1564).
+func (r *Runner) rollbackSample(path string, off int64) {
+	if truncateSample(path, off) != nil {
+		delete(r.repaired, path)
+	}
 }
+
+// truncateSample is os.Truncate; tests make it fail to stand for a drive that is gone.
+var truncateSample = os.Truncate
 
 // repairTornTail cuts a partial last line off a sample file: a tail with no
 // final newline is cut after the last newline, and a final line that is not

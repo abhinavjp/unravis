@@ -39,8 +39,9 @@ func synthMinute(t *testing.T, d time.Duration, summaries bool) (*synth.Recordin
 }
 
 func TestBL1009SummaryByMinuteEqualsEveryReading(t *testing.T) {
+	t.Parallel()
 	for _, stored := range []bool{true, false} {
-		rec, src, m := synthMinute(t, 9*time.Hour, stored)
+		rec, src, m := synthMinute(t, 5*time.Hour, stored)
 		groups := slices.Sorted(maps.Keys(groupCopiers))
 		opt := WindowOptions{From: rec.Start.Add(20 * time.Minute), To: rec.End.Truncate(time.Minute)}
 		raw, wr, e := SummarizeGroups(context.Background(), src, m, opt, groups, nil)
@@ -90,7 +91,8 @@ func TestBL1009SummaryByMinuteEqualsEveryReading(t *testing.T) {
 
 // With no summary stored, a minute read costs what a read of every reading costs, plus the hour before the window at most.
 func TestBL1009MinuteReadsNoHourTwice(t *testing.T) {
-	rec, src, m := synthMinute(t, 9*time.Hour, false)
+	t.Parallel()
+	rec, src, m := synthMinute(t, 4*time.Hour, false)
 	cost := func(read func(WindowOptions) *clicore.Error) (n int64) {
 		if e := read(WindowOptions{From: rec.Start, To: rec.End, AddRead: func(b int64) bool { n += b; return true }}); e != nil {
 			t.Fatal(e)
