@@ -44,6 +44,8 @@ no `--post-required`, so it shadows GitHub and nothing requires its result. Cuto
 3. BL-1371, BL-1372, BL-1373: the private-repository blockers.
 4. BL-1375: move Home Stretch to another host (`docs/ci/SECOND-MACHINE.md` is the start). No paid host.
 
+The one exception (owner, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP): a small GitHub check for Dependabot's pull requests only stays.
+
 ## Disk pressure
 
 The agent reads the cleanup job's state file (`unravis-ci serve --storage-state`, by default
