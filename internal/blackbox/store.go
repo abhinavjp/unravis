@@ -123,7 +123,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	now := s.now().UTC()
 
 	m, err := readManifest(dir)
-	rebuilt := false
+	rebuilt, unreadable := false, false
 	switch {
 	case err == nil:
 	case errors.Is(err, os.ErrNotExist):
@@ -136,7 +136,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 		bad := filepath.Join(dir, fmt.Sprintf("%s.bad-%s", ManifestName, now.Format("20060102T150405Z")))
 		_ = os.Rename(filepath.Join(dir, ManifestName), bad)
 		m = Manifest{Format: FormatVersion, Created: now}
-		rebuilt = true
+		rebuilt, unreadable = true, true
 	}
 	// The interval the previous run ticked at, before this run's settings go in.
 	prior := m.EffectiveIntervalSeconds
@@ -163,7 +163,9 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	s.reconcile(now)
 
 	// A manifest that still says running means the last run did not stop cleanly.
-	s.priorClean = s.m.State != ManifestRunning
+	// So does a manifest that could not be read: a clean stop writes "stopped" with a flush, so what is left unreadable
+	// is what a crash or a power loss leaves (BL-1503). Its runs are gone with it; the restart is still told as one.
+	s.priorClean = s.m.State != ManifestRunning && !unreadable
 	if !s.priorClean && len(s.m.Runs) > 0 {
 		last := &s.m.Runs[len(s.m.Runs)-1]
 		if last.Stop == nil {
@@ -176,7 +178,7 @@ func OpenStore(dir string, opt StoreOptions) (*Store, error) {
 	}
 	// Every start after an earlier run says so, whether or not the hole is long
 	// enough to be a gap (a short restart is otherwise invisible).
-	if len(s.m.Runs) > 0 {
+	if len(s.m.Runs) > 0 || unreadable {
 		detail := RestartAfterCrash
 		if s.priorClean {
 			detail = RestartAfterStop
@@ -878,8 +880,9 @@ func (s *Store) pause(d time.Duration) {
 // writeManifestLocked rewrites the manifest through a temporary file and a
 // rename. A remote reader holding the file open can make the rename fail on
 // Windows; a write on the way is left for the next sample and a write that must
-// land is retried once, so a reader never stops the recording. sync forces the
-// data to disk first.
+// land is retried once, so a reader never stops the recording. sync says the
+// write must land (one retry, and the error is returned); the data is flushed
+// to disk before the rename either way.
 func (s *Store) writeManifestLocked(sync bool) error {
 	s.m.normalize()
 	s.m.Updated = s.now().UTC()
@@ -904,7 +907,10 @@ func (s *Store) writeManifestLocked(sync bool) error {
 		if i > 0 {
 			s.pause(manifestRetryPause)
 		}
-		if werr = manifestWriteFn(path, data, 0o644, sync); werr == nil {
+		// Always flushed before the rename (BL-1503): a rename can outlive a power loss that the bytes did not, which
+		// leaves a manifest of the right length holding nothing, and with it the events, gaps and runs of the recording.
+		// The file is small and is written on an event, an hour roll or every manifestWriteEvery, never per sample.
+		if werr = manifestWriteFn(path, data, 0o644, true); werr == nil {
 			s.manifestOK = true
 			s.needManifestWrite = false
 			s.lastWrite = s.now()
