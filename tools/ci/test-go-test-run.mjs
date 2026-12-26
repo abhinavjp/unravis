@@ -93,17 +93,6 @@ if (/^go(?:\\.exe)?$/.test(path.basename(process.execPath)) || process.argv[1] =
   r=run(parts,[],{LIST_FAIL:'1'}); assert.equal(r.status,2); assert.match(r.stderr,/listing exploded/); assert.ok(r.calls.every(a=>a.includes('-list')))
   r=run(parts,[],{LIST_EMPTY:'1'}); assert.equal(r.status,2); assert.match(r.stderr,/empty part/); assert.ok(r.calls.every(a=>a.includes('-list')))
   r=run(parts,[],{PART_FAIL:'1'}); assert.equal(r.status,7); assert.equal(r.calls.filter(a=>!a.includes('-list')).length,2, 'later calls run after a failed part; first failure wins')
-  // UNRAVIS_CI_PARTS_JOBS runs parts side by side: every part still runs once, the first failure still wins, and cover or -json stay serial.
-  const two={UNRAVIS_CI_PARTS_JOBS:'2'}, both=[...parts,'m/other@1/2','m/other@2/2']
-  r=run(['m/a',...both,'m/desktop'],['-count=1'],two); assert.equal(r.status,0,r.stderr)
-  const ran=r.calls.filter(a=>!a.includes('-list'))
-  assert.equal(ran.length,6); assert.deepEqual(ran[0].slice(-1),['m/a']); assert.deepEqual(ran.at(-1).slice(-1),['m/desktop'])
-  assert.deepEqual(ran.filter(a=>a.includes('-run')).map(a=>a.at(-1)+' '+a[a.indexOf('-run')+1]).sort(),
-    ['m/other ^(ExampleX|TestA|TestC)$','m/other ^(FuzzY|TestB|TestD)$','m/split ^(ExampleX|TestA|TestC)$','m/split ^(FuzzY|TestB|TestD)$'])
-  assert.match(r.stdout,/unchanged stdout/); assert.match(r.stdout,/unchanged stderr/)
-  r=run(both,[],{...two,PART_FAIL:'1'}); assert.ok([7,9].includes(r.status)); assert.equal(r.calls.filter(a=>!a.includes('-list')).length,4)
-  r=run(both,[],{...two,LIST_FAIL:'1'}); assert.equal(r.status,2)
-  r=run(both,['-json'],two); assert.equal(r.status,0,r.stderr); assert.match(r.stderr,/unchanged stderr/)
   for(const packages of [['m/a',...parts],parts,['m/a']]) {
     const cover=path.join(dir,'out.cover'); r=run(packages,[`-coverprofile=${cover}`]); assert.equal(r.status,0,r.stderr)
     const lines=fs.readFileSync(cover,'utf8').trim().split('\n')

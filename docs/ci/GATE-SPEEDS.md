@@ -262,7 +262,8 @@ which is not a merge check. Changed, with no check removed:
 - The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s), and
   `internal/blackbox` runs in five parts instead of three, so no shard holds a third of its test names.
 
-**Parts side by side (26 Dec 2026).** A split package's part ran alone, so one shard spent 429 s on four parts one after another (run 51971100577: shards of 659 s and 658 s against 391 s).
-The Windows shards now run two parts of different packages at once (`UNRAVIS_CI_PARTS_JOBS`), as `go test -p 2` does for whole packages. Desktop packages stay alone.
+**Slowest Windows shard (26 Dec 2026).** Tried running the parts of different packages side by side (PR 1533, run 51978944418): rejected. The tests
+slowed each other down (`casestore/sqlite` 187 s, `clicore/cmdtree` 165 s) and shard 1 was still cut off at 12 minutes. Instead `internal/localci`,
+about 300 s in one shard of a run of every package, runs in two parts.
 
 Queue after PR 1525 (runs from 16:12 UTC, a quieter window): 14 s average wait for a pull request gate job, 3 of 46 over a minute, against 78 s and 83 of 238 before.

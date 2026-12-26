@@ -297,11 +297,11 @@ jobs:
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
+      # A package that alone takes minutes runs in parts (tools/ci/go-shard-weights.json, "parts").
       - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
         env:
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
-          UNRAVIS_CI_PARTS_JOBS: '2' # As in fast-gate.yml (BL-1370).
         run: |
           set -euo pipefail
           # The split itself is tested first, and a shard that comes back empty fails (it would otherwise run no tests and pass).

@@ -361,8 +361,6 @@ jobs:
 
       - name: Go - tests of the affected packages (Windows)
         if: ${{ steps.mine.outputs.any == 'true' }}
-        env:
-          UNRAVIS_CI_PARTS_JOBS: '2' # Parts of different packages run side by side: run one after another they were half a shard's time (BL-1370).
         run: |
           set -euo pipefail
           packages="$(tr '\n' ' ' < "$RUNNER_TEMP/mine.txt")"
