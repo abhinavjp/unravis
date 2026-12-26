@@ -230,7 +230,8 @@ test('evidence is resolved at the gate revision and external references remain u
     assert.equal(result.status, 0, result.stderr);
     return result.stdout.trim();
   };
-  git(dir, ['clone', '--no-hardlinks', source, root]);
+  // Shared objects: copying them was 1.7 GB per run, and on a busy CI PC the test sat in this clone past the 900 s limit.
+  git(dir, ['clone', '--shared', source, root]);
   const head = git(root, ['rev-parse', 'HEAD']);
   git(root, ['remote', 'set-url', 'origin', 'https://dummy:secret@example.test/owner/project.git']);
   const tracked = 'tools/factory/board/collect.mjs';
