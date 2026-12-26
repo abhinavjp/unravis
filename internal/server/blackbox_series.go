@@ -1067,7 +1067,7 @@ func bbValidSQLGroups(groups []string, rank bool) bool {
 	}
 	seen := map[string]bool{}
 	for _, g := range groups {
-		if !blackbox.IsSQLExtraSelector(g) && !(rank && clioffline.IsSQLGroup(g)) || seen[g] {
+		if known := blackbox.IsSQLExtraSelector(g) || rank && clioffline.IsSQLGroup(g); !known || seen[g] {
 			return false
 		}
 		seen[g] = true

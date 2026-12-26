@@ -301,8 +301,8 @@ func TestBL1012SQLAbsentIsNotZero(t *testing.T) {
 		if err != nil {
 			return rc, err
 		}
-		defer rc.Close()
 		data, err := io.ReadAll(rc)
+		_ = rc.Close()
 		var kept [][]byte
 		for _, line := range bytes.SplitAfter(data, []byte("\n")) {
 			i := bytes.Index(line, []byte(`"t":"`))
