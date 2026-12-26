@@ -295,7 +295,7 @@ jobs:
     # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-2022
-    timeout-minutes: 18 # As ci.yml (BL-REV-08). A run of every package took 9 to 11 minutes of 12 on 26 Dec 2026 and one shard was cut off (BL-1370).
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:
