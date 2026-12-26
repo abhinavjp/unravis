@@ -20,6 +20,7 @@ unravis audit timeline | --api-key string, --result-id string, --zone string
 unravis audit timelines compare | --api-key stringArray, --result-id string, --zone string
 unravis audit timelines | 
 unravis audit | 
+unravis blackbox captures | 
 unravis blackbox check | --connection string
 unravis blackbox coverage | --compare-from string, --compare-to string, --from string, --host string, --id string, --to string
 unravis blackbox diagnostics | --host string, --id string

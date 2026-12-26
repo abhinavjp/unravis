@@ -48,6 +48,8 @@ var blackboxTools = map[string]string{
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
 	"blackbox.doctor": "blackbox_doctor",
+	// blackbox.captures: the saved results of the on-demand captures on this PC (BL-823, BL-824). Reading only.
+	"blackbox.captures": "blackbox_get_captures",
 	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",

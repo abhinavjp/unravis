@@ -36,6 +36,7 @@ var blackboxRouteMap = map[string]string{
 	"POST /api/blackbox/check-saved":            "blackbox.check.saved", // 'unravis blackbox check KIND --connection NAME' (blackbox_check_connection): a SAVED connection, no typed password
 	"GET /api/blackbox/items":                   "blackbox.items",       // 'unravis blackbox items' (blackbox_list_items): BBCK-7
 	"GET /api/blackbox/this-pc/doctor":          "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): the recorder's own dependency check of this PC, including --only quiet re-check
+	"GET /api/blackbox/this-pc/captures":        "blackbox.captures",    // 'unravis blackbox captures' (blackbox_get_captures): the saved on-demand captures of this PC, read only (BL-823, BL-824)
 	"GET /api/blackbox/this-pc/doctor/sql-port": "blackbox.doctor",      // 'unravis blackbox doctor' (blackbox_doctor): read-only SQL port candidates attached as sqlPort when a plan item has needsPort
 	"GET /api/blackbox/this-pc/record":          "blackbox.record.get",  // 'unravis blackbox record get' (blackbox_get_record): BBCK-7
 	"POST /api/blackbox/this-pc/record/plan":    "blackbox.record.plan", // 'unravis blackbox record set' (blackbox_set_record): says what a change would do, writes nothing

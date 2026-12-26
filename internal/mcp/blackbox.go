@@ -150,6 +150,7 @@ const (
 	opIISRoutes
 	opDiagnostics
 	opHistory
+	opCaptures
 )
 
 // bbOps is the whole allow-list of the Blackbox tools. A route not in this table cannot be reached.
@@ -165,6 +166,7 @@ var bbOps = map[bbOp]struct{ method, suffix string }{
 	opIISRoutes:      {http.MethodPost, "/iis-routes"},
 	opDiagnostics:    {http.MethodGet, "/diagnostics"},
 	opHistory:        {http.MethodPost, "/history"},
+	opCaptures:       {http.MethodGet, "/this-pc" + "/captures"},
 }
 
 // bbPath builds the exact path of an operation. The id is checked first; the path is built with net/url and parsed back, and must come
@@ -177,7 +179,7 @@ func bbPath(op bbOp, id string) (string, error) {
 	// Written in two parts: internal/clicore/cmdtree scans this package for whole "/api/..." literals as the allow-list of the raw
 	// request, and bbOps (not a path string) is the allow-list here.
 	want := "/api" + "/blackbox"
-	if op == opList || op == opDoctor || op == opSQLPort || op == opHistory {
+	if op == opList || op == opDoctor || op == opSQLPort || op == opHistory || op == opCaptures {
 		if id != "" {
 			return "", coded(CodeInternal, "audit operation is not allowed")
 		}

@@ -33,13 +33,16 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 | Work | Covers | Owner | Next action | Depends on | Recovery |
 |---|---|---|---|---|---|
 | SQL missing index counts | planned:56 | Closed by decision 23 Dec (no duplicate collection) | Nothing to build | None | Reopen only with a new owner message |
-| SQL trace flags | planned:59 | Thread "Make screen checks fast and resumable" | Land the prepared change after the screen check | The screen check passing | Patch kept at `/mnt/project-files/handoff/2026-12-25-bl1381-trace-flags-only.patch` |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Run `unravis-blackbox vm-probe` on one VMware guest: it now shows the raw counter and its type, which settles the unit | A VMware guest | Nothing running |
-| Windows Defender performance, ETW network bytes | planned:92, planned:93 | Deferred (BL-823, BL-824) | Nothing without an owner go | Owner go | Nothing running |
 | Per-minute summaries | planned:94 | Factory queue, BL-1009 | Measure sizes on UK-01, then fix numbers | Real timings from UK-01 | Raw recordings stay as they are |
 
 Rows 107 (log tails in the bundle) and 108 (automatic snapshots) were built on 26 December (BL-697) and left this table: they pack
 what is recorded and are not collections, so the total falls with them. Still owed: a run on a real Windows server with SQL Server.
+
+Rows 92 (Defender scan cost) and 93 (network bytes per program) were built on 26 December (BL-823, BL-824) and left this table: they are
+on-demand captures, not recorder collections, so the total falls with them. An administrator starts one on the server with
+`unravis-blackbox capture defender` or `unravis-blackbox capture network`; every door reads the saved results. Still owed: a run on a
+real Windows server, elevated, with Defender on (the Windows tests are written and have not run).
 
 ## Investigation stages (27 open: 9 collection classes, 3 stages)
 

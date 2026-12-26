@@ -8,6 +8,7 @@ POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/history	cli	blackbox.history
 POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
+GET /api/blackbox/this-pc/captures	cli	blackbox.captures
 GET /api/blackbox/this-pc/doctor	cli	blackbox.doctor
 POST /api/blackbox/this-pc/doctor/fix	ui-only	a person must be at the Windows approval prompt
 POST /api/blackbox/this-pc/doctor/full-check	ui-only	a person must be at the Windows approval prompt

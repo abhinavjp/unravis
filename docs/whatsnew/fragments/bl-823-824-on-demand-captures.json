@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "headline": "Two short captures you start yourself",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "You can now find out which program is using the network, and what the built-in antivirus costs each program. An administrator starts a short capture on the server; it stops by itself and saves a small result. It keeps program names and totals only, never addresses or file names. It has not run on a real server yet."
+    }
+  ],
+  "changes": [
+    "unravis-blackbox capture network --seconds 30 (administrator): bytes sent and received per program, TCP and UDP, IPv4 and IPv6. Says how many events Windows lost, so a total is marked as a lower bound.",
+    "unravis-blackbox capture defender --seconds 30 (administrator): Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is not installed, is off or runs in passive mode.",
+    "Read saved results: unravis-blackbox capture list / show, unravis blackbox captures, the AI tool blackbox_get_captures and Code mode. Nothing in the app, the AI tools or Code mode can start a capture.",
+    "Not yet verified on a real Windows server (BL-823, BL-824)."
+  ]
+}

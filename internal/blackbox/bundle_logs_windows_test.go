@@ -16,7 +16,7 @@ import (
 // BL-697, against the real Windows file calls: a log another program holds with no sharing is "locked", a missing one is "missing",
 // and a log its server still has open for writing (how SQL Server holds the ERRORLOG) is read, UTF-16 included.
 func TestBL697LogTailRealFileSharing(t *testing.T) {
-	dir := t.TempDir()
+	dir := logTempDir(t)
 	path := filepath.Join(dir, "ERRORLOG")
 	raw := []byte{0xFF, 0xFE}
 	for _, u := range utf16.Encode([]rune("2026-12-26 01:02:03.45 spid51      Error: 18456, Severity: 14, State: 8.\r\n")) {

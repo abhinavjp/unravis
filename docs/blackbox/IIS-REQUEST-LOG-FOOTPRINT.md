@@ -191,7 +191,7 @@ go test ./internal/blackbox/ -run '^$' -bench BenchmarkIISLogRoutes -benchmem -b
 |---|---|---:|---:|---:|
 | 1 | off | 4.53 ms | 1,820 B | 17 |
 | 1 | on | 7.45 ms | 23,042 B | 85 |
-| 8 | off | 4.66 ms | 14,356 B | 123 |
+| 8 | off | 4.67 ms | 14,356 B | 123 |
 | 8 | on | 7.62 ms | 184,140 B | 667 |
 
 The split adds about 3 ms a round, 0.02% of one core, or about 200 ns a request (2 to 2.5 ms and 160 ns before the strict rules; the runs vary by about a quarter). One row alone, `BenchmarkRouteObserve` in `internal/iislog`: about 150 ns and no allocation without named routes, about 320 ns with a full list of 64 that the path does not match, so a full list about doubles the cost of the split. The sample sizes below were measured before the strict rules and were not measured again; the same log now gives fewer different routes, not more. With the split off the new code cost nothing measurable: `BenchmarkIISLogGroup` at 100 and 500 requests a second on 8 sites ran in the same range before and after (149 allocations both; medians 3.8 and 17.9 ms before, 3.9 and 19.8 ms after, inside the spread of the runs), with 128 B more a round.
