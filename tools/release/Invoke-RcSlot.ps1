@@ -276,7 +276,17 @@ function Invoke-RcNative {
     return [pscustomobject]@{ Code = $code; Lines = $lines }
 }
 
-function Invoke-RcGit { param([string]$Dir, [string[]]$GitArgs) return (Invoke-RcNative -Exe 'git' -CmdArgs (@('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs)) }
+# A fetch is tried three times: it failed once beside another git run (26 Dec) and cost a two hour slot.
+function Invoke-RcGit {
+    param([string]$Dir, [string[]]$GitArgs)
+    $all = @('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs
+    $tries = if ($GitArgs[0] -ceq 'fetch') { 3 } else { 1 }
+    for ($i = 1; ; $i++) {
+        $r = Invoke-RcNative -Exe 'git' -CmdArgs $all
+        if ($r.Code -eq 0 -or $i -ge $tries) { return $r }
+        Wait-RcSeconds (10 * $i)
+    }
+}
 
 function Invoke-RcGh { param([string[]]$GhArgs) return (Invoke-RcNative -Exe 'gh' -CmdArgs $GhArgs) }
 
@@ -631,7 +641,8 @@ function Invoke-NotesPr {
         if (-not $j) { return (New-SlotResult 'failed' ('release notes pull request could not be read: ' + (Format-OneLine (($m.Lines | Select-Object -Last 2) -join ' ') 200)) '' $Prev $G) }
         switch ([string]$j.state) {
             'merged' {
-                if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')).Code -ne 0) { return (New-SlotResult 'failed' "What's new notes for $v merged (pull request #$($j.pr)); git fetch origin failed" '' $Prev $G) }
+                $f = Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')
+                if ($f.Code -ne 0) { return (New-SlotResult 'failed' ("What's new notes for $v merged (pull request #$($j.pr)); git fetch origin failed: " + (Format-OneLine ([string](@($f.Lines) | Select-Object -Last 1)) 200)) '' $Prev $G) }
                 $done = New-SlotResult 'skipped' "What's new notes for $v merged (pull request #$($j.pr)); the next slot freezes at a green develop commit that holds them" '' $Prev $G
                 if ((Test-NotesWaiting 'origin/develop') -ne $true) { $done.Again = $true; return $done }
                 # A note file that landed after the merge leaves the merge commit itself covered: go on to that one, not to more notes.
