@@ -196,6 +196,7 @@ var matrix = []Row{
 	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
 	{Op: "blackbox.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},     // blackbox_get_history (BL-1211): the same
 	{Op: "blackbox.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_suspects (BL-1178): the same
+	{Op: "blackbox.iisroutes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},   // blackbox_get_iis_routes (BL-800): the same
 	{Op: "blackbox.happened", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_happened (BL-1067): the same
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_coverage (RC R7): the same
 	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},      // blackbox_doctor: read-only this-PC dependency check

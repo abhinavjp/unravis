@@ -4,6 +4,8 @@ import (
 	"sort"
 	"sync"
 	"time"
+
+	"api-audit-explorer/internal/iislog"
 )
 
 // The collector catalogue (B1): every source the recorder reads has one id, a kind, a plain title, a load tag and a
@@ -51,6 +53,7 @@ type CollectorInfo struct {
 // mongo.status is the core group mongo (status, cache, replica set). mongo.ops is the optional group mongoOps,
 // which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
 // host.tcpports is the same: its figures are part of the tcp group (dynports.go).
+// web.iisroutes is a split of what web.iislog reads, in the same group iisLog, so it names no Group either.
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Class: ClassRedis, Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
 	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
@@ -74,6 +77,7 @@ var catalogue = []CollectorInfo{
 	{ID: "web.httperr", Class: ClassIISWeb, Kind: KindFile, Title: "HTTP.sys error log: requests refused or dropped, by reason and app pool (numbers only)", Group: "httpErr", Load: LoadLight, Needs: "read access to the HTTPERR log folder"},
 	{ID: "web.iissites", Class: ClassIISWeb, Kind: KindCounter, Title: "IIS sites: connections, requests and data for each site", Group: "iisSites", Load: LoadLight},
 	{ID: "web.iislog", Class: ClassIISWeb, Kind: KindFile, Title: "IIS request logs: requests, errors and slow requests per site (numbers only)", Group: "iisLog", Load: LoadLight, Needs: "read access to the IIS log folders (daily W3C logs with logging on)"},
+	{ID: IISRoutesCollector, Kind: KindFile, Title: "IIS request logs: the same counts for each route, a method and a path pattern, never an address (off until switched on)", Load: LoadLight, DefaultOff: true, Needs: "the collector web.iislog on, and the cs-uri-stem column in the IIS logs"},
 	{ID: "web.aspnet", Class: ClassIISWeb, Kind: KindCounter, Title: "ASP.NET requests and restarts", Group: "aspnet", Load: LoadLight},
 	{ID: "web.clr", Class: ClassIISWeb, Kind: KindCounter, Title: ".NET memory and threads", Group: "clr", Load: LoadLight},
 	{ID: "sql.host", Class: ClassSQLHost, Kind: KindCounter, Title: "SQL Server counters in Windows", Group: "sqlHost", Load: LoadLight},
@@ -125,6 +129,9 @@ var allowedEvery = map[int]bool{5: true, 15: true, 30: true, 60: true, 300: true
 func (c Config) validateCollectors() error {
 	if len(c.Collectors) > maxCollectorSettings {
 		return invalidf(`"collectors" holds at most %d entries`, maxCollectorSettings)
+	}
+	if _, err := iislog.CheckRouteTemplates(c.IISRouteTemplates); err != nil {
+		return invalidf(`"iisRouteTemplates": %v`, err)
 	}
 	for id, s := range c.Collectors {
 		info, ok := LookupCollector(id)

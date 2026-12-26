@@ -305,6 +305,10 @@ type Config struct {
 	// Collectors switches single sources (by catalogue id) on or off and sets how often they run. Absent means every
 	// source runs every sample. It can name only known ids: settings never add a collector.
 	Collectors map[string]CollectorSetting `json:"collectors,omitempty"`
+	// IISRouteTemplates are route templates the administrator names for the collector web.iisroutes, such as
+	// "/api/payslips/{id}/lines". A request that matches one is recorded under exactly that text; every other route is held to the
+	// program's own strict word list (internal/iislog/routes.go). At most 64 entries of at most 120 characters.
+	IISRouteTemplates []string `json:"iisRouteTemplates,omitempty"`
 	// Counters lists extra Windows performance counters to record, by path (B7).
 	Counters *CounterSettings `json:"counters,omitempty"`
 	// Paths lists extra files or folders whose path, size and time are reported (never their content) (B7).

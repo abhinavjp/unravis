@@ -49,6 +49,7 @@ POST /api/blackbox/{id}/check	cli	blackbox.status
 GET /api/blackbox/{id}/diagnostics	cli	blackbox.diagnostics
 POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
+POST /api/blackbox/{id}/iis-routes	cli	blackbox.iisroutes
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
 POST /api/blackbox/{id}/coverage	cli	blackbox.coverage

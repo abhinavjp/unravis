@@ -285,6 +285,7 @@ func init() {
 		bbRoute("/api/blackbox/{id}/reveal-key", bbEntryPath("/reveal-key"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbRevealKey(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/host-reading", bbEntryPath("/host-reading"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbHostReading(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/facts", bbEntryPath("/facts"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbFacts(w, r, id) })),
+		bbRoute("/api/blackbox/{id}/iis-routes", bbEntryPath("/iis-routes"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbIISRoutes(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/suspects", bbEntryPath("/suspects"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbSuspects(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage", bbEntryPath("/coverage"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageScreen(w, r, id) })),
 		bbRoute("/api/blackbox/{id}/coverage-window", bbEntryPath("/coverage-window"), bbM(http.MethodPost, func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.bbCoverageWindow(w, r, id) })),

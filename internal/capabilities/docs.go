@@ -179,6 +179,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "query text, command arguments, message text, paths, addresses and read keys"},
 	},
+	"blackbox_get_iis_routes": {
+		Summary: "Rank the API routes of a web server over a window by slow time, errors or requests, from the per-route counts one Blackbox recorded from the IIS request logs. A route is a method and a path pattern such as /api/payslips/{id}, never an address. Recorded only while the collector web.iisroutes is on.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","sort":"slow"}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 100 routes (default 20)", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "addresses, query strings, names, numbers and tokens of a path: they are never recorded"},
+	},
 	"blackbox_get_happened": {
 		Summary: "Give the sentences of the screen's What happened and Latest compared views for one Blackbox and window: the recorder's state, what it noted (gaps, crash dumps, notes), Windows events, and how processor, free memory, disk time and disk queue stand against their own range.",
 		Needs:   []string{"app", "blackbox"},
@@ -724,6 +731,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox suspects --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T09:30:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"query text, command arguments, message text, paths, addresses and read keys"},
+	},
+	"blackbox iis-routes": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox iis-routes --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --sort errors -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 100 routes (default 20)", "at most 6 Blackbox calls a minute, one at a time", "recorded only while the collector web.iisroutes is on"},
+		Refuses: []string{"addresses, query strings, names, numbers and tokens of a path: they are never recorded"},
 	},
 	"blackbox happened": {
 		Needs:   []string{"app", "blackbox"},

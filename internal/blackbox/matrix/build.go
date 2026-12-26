@@ -243,6 +243,18 @@ func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn fu
 // host.tcpports is TCPGroup.DynamicPorts (internal/blackbox/dynports.go).
 var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps", "host.tcpports": "tcp"}
 
+// catalogueOwnDoors answers the doors of a catalogue entry whose figures sit in another group's block but are not read by every door that
+// reads that group. Hand-asserted, each with the code that does the reading.
+var catalogueOwnDoors = map[string]Doors{blackbox.IISRoutesCollector: {
+	Chart:     DoorState{State: "no", Reason: "no approved prototype yet (BL-800)"},
+	MCP:       DoorState{State: "yes", Reason: "hand-asserted: the blackbox_get_iis_routes tool (internal/mcp/blackbox_iisroutes.go)"},
+	CodeMode:  DoorState{State: "yes", Reason: "via mcp: unravis.blackbox_get_iis_routes, generated from the tool"},
+	CLI:       DoorState{State: "yes", Reason: "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"},
+	OpsReader: DoorState{State: "no", Reason: "group iisLog prints the raw rows, but nothing adds them up or ranks them"},
+	Coverage:  DoorState{State: "not_applicable", Reason: "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"},
+	Salt:      DoorState{State: "no", Reason: "as the ops reader, which it runs"},
+}}
+
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
 // into the mongoOps group's output), so it gets its own row instead of a group's.
 func buildCatalogueRow(c blackbox.CollectorInfo, defaultOn func(string) bool, doors doorLists, hasGroup func(string) bool, legacyDoc string) Row {
@@ -250,6 +262,9 @@ func buildCatalogueRow(c blackbox.CollectorInfo, defaultOn func(string) bool, do
 	// Its figures are fields of another group's sample block, so every door that reads that group reads them.
 	if g, ok := catalogueCarriedBy[c.ID]; ok {
 		d = computeDoors("group", g, doors, hasGroup)
+	}
+	if own, ok := catalogueOwnDoors[c.ID]; ok {
+		d = own
 	}
 	on := defaultOn(c.ID)
 	id := c.ID

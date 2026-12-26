@@ -2,7 +2,7 @@
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
 - **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 33, PENDING 7.
+- **By status:** DONE 69, IN PROGRESS 34, PENDING 6.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -90,7 +90,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 69 | IIS bindings and app pool settings | IIS | Records a count and a fingerprint of the IIS site bindings and of the app pool settings, once an hour. No names, addresses or accounts. | IN PROGRESS | Built, not merged and never run on Windows. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 70 | HTTPERR log counts `web.httperr` | IIS | Would count lines in the Windows HTTPERR log. Today only the path and size are recorded. | IN PROGRESS | Built in PR 1401, not merged and never read from a real HTTP.sys log. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 71 | IIS per-site web service counters `web.iissites` | IIS | Records connections, requests, data, not-found errors and running time for each IIS site. | IN PROGRESS | Built on Linux with fake counters, never read from a real IIS. | group:iisSites; BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
-| 72 | API timing per route | IIS | Would record the time and status of each API route. IIS log counts give this per site only. | PENDING | deferred: needs a new collector or agent (owner has not given the go); BL-800 | planned: BL-800 | BL-800; docs/blackbox/COVERAGE-MATRIX.md |
+| 72 | API timing per route `web.iisroutes` | IIS | Splits the IIS request counts and times by route: a method and a path pattern, never an address. Off until switched on. | IN PROGRESS | Built and tested on synthetic logs, never read from a real IIS. | catalogue:web.iisroutes; BL-800 | BL-800; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md |
 | 73 | .NET Core and ASP.NET Core counters `proc.netcore` | Processes | Records runtime, ASP.NET Core and Kestrel counters of watched .NET 5 and later programs, with no restart. Off until switched on. | IN PROGRESS | Read from a real .NET 8 program on Linux, never on a Windows server. | group:netCore; BL-799 | BL-799; docs/blackbox/COVERAGE-MATRIX.md |
 | 74 | Core reading: processor, memory and drive space | Machine | Records processor busy percent, free and committed memory, and disk delay and queue. It also records free space of the recordings drive. It runs every 15 seconds. | DONE |  | rc.1 (package first tag) | docs/blackbox/WHOLE-STACK.md section 2 (base group); series seen 13 Dec in docs/blackbox/LIVE-CHECK-2026-12-13.md |
 | 75 | Free space of every drive | Disk | Adds the free percent and free bytes of each fixed drive, by drive letter. Checked once a minute. | DONE |  | rc.76 | BL-802; docs/blackbox/BL-802-footprint.md; git: first tag containing a commit that names BL-802 |

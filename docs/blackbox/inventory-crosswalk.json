@@ -440,9 +440,9 @@
       ]
     },
     "72": {
-      "name": "API timing per route",
+      "name": "API timing per route `web.iisroutes`",
       "matrix": [
-        "planned:72"
+        "catalogue:web.iisroutes"
       ]
     },
     "73": {

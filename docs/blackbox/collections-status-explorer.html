@@ -1262,20 +1262,20 @@ dd{margin:0}
 <dt>Evidence</dt><dd>BL-798; docs/blackbox/COVERAGE-MATRIX.md</dd>
 </dl></td>
 </tr>
-<tr class="item" data-status="PENDING" data-source="IIS" data-hay="72 api timing per route iis would record the time and status of each api route. iis log counts give this per site only. pending deferred: needs a new collector or agent (owner has not given the go); bl-800 planned: bl-800 bl-800; docs/blackbox/coverage-matrix.md">
+<tr class="item" data-status="IN PROGRESS" data-source="IIS" data-hay="72 api timing per route `web.iisroutes` iis splits the iis request counts and times by route: a method and a path pattern, never an address. off until switched on. in progress built and tested on synthetic logs, never read from a real iis. catalogue:web.iisroutes; bl-800 bl-800; docs/blackbox/iis-request-log-footprint.md">
 <td class="num">72</td>
-<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r71"><span class="chev" aria-hidden="true">▸</span> API timing per route</button></td>
+<td class="name"><button type="button" class="toggle" aria-expanded="false" aria-controls="r71"><span class="chev" aria-hidden="true">▸</span> API timing per route <code>web.iisroutes</code></button></td>
 <td>IIS</td>
-<td><span class="badge pend"><span aria-hidden="true">○</span> PENDING</span></td>
-<td>planned: BL-800</td>
+<td><span class="badge prog"><span aria-hidden="true">◐</span> IN PROGRESS</span></td>
+<td>catalogue:web.iisroutes; BL-800</td>
 </tr>
-<tr class="detail" id="r71" data-for-status="PENDING" data-for-source="IIS" hidden>
+<tr class="detail" id="r71" data-for-status="IN PROGRESS" data-for-source="IIS" hidden>
 <td></td>
 <td colspan="4"><dl>
-<dt>What it is</dt><dd>Would record the time and status of each API route. IIS log counts give this per site only.</dd>
-<dt>Why pending</dt><dd>deferred: needs a new collector or agent (owner has not given the go); BL-800</dd>
-<dt>Release</dt><dd>planned: BL-800</dd>
-<dt>Evidence</dt><dd>BL-800; docs/blackbox/COVERAGE-MATRIX.md</dd>
+<dt>What it is</dt><dd>Splits the IIS request counts and times by route: a method and a path pattern, never an address. Off until switched on.</dd>
+<dt>Why pending</dt><dd>Built and tested on synthetic logs, never read from a real IIS.</dd>
+<dt>Release</dt><dd>catalogue:web.iisroutes; BL-800</dd>
+<dt>Evidence</dt><dd>BL-800; docs/blackbox/IIS-REQUEST-LOG-FOOTPRINT.md</dd>
 </dl></td>
 </tr>
 <tr class="item" data-status="IN PROGRESS" data-source="Processes" data-hay="73 .net core and asp.net core counters `proc.netcore` processes records runtime, asp.net core and kestrel counters of watched .net 5 and later programs, with no restart. off until switched on. in progress read from a real .net 8 program on linux, never on a windows server. group:netcore; bl-799 bl-799; docs/blackbox/coverage-matrix.md">
