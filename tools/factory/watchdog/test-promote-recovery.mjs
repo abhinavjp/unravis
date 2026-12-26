@@ -39,6 +39,7 @@ function sandbox(t) {
   fs.writeFileSync(path.join(s.runtimeRoot, 'tools', 'release', 'rc-cadence.mjs'), `import fs from 'node:fs';
 const verb = process.argv[2];
 if (verb === 'promote-state') { console.log(fs.readFileSync('answer.txt', 'utf8')); process.exit(0); }
+if (verb === 'promote-close') { console.log(JSON.stringify({ closed: [1541] })); process.exit(0); }
 if (verb !== 'promote') process.exit(0);
 const exits = JSON.parse(fs.readFileSync('exits.json', 'utf8'));
 const code = exits.shift() ?? 0; fs.writeFileSync('exits.json', JSON.stringify(exits));
@@ -283,6 +284,16 @@ test('a run that may still be alive, or cannot be looked up, is waited for', TIM
   await s.pass(Date.now() + 12 * 60_000);
   assert.equal(s.asked, 1, 'the number now belongs to another program');
   assert.ok(await s.ended(id, 2));
+});
+
+test('closing asks the runtime rc-cadence.mjs and reads its answer', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-realclose';
+  s.verdict = { verdict: 'red', reason: 'the build of the promotion failed' };
+  s.extra = { close: undefined };
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1);
+  await s.pass();
+  assert.match(JSON.stringify(s.progress(id).history), /closed the replaced release's promotion pull request 1541/u);
 });
 
 test('a promotion pull request that cannot be closed is recorded and the release is still replaced', TIMEOUT, async (t) => {

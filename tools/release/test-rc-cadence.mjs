@@ -164,6 +164,7 @@ test('promote: a commit master already contains is done, also with a stale gate 
   assert.equal(stepPromote(o, world({ compare: null }).deps), 0);
   assert.equal(stepPromote(o, world({ compare: 'ahead', head: NEXT }).deps), 1, 'a moved tree is still refused first');
   assert.throws(() => parseArgs(['promote-state', '--sha', G]), Usage);
+  assert.equal(parseArgs(['promote-close', '--sha', G]).verb, 'promote-close');
   assert.throws(() => parseArgs(['promote-state', '--sha', G, '--tag', 'x;y']), Usage);
 });
 
