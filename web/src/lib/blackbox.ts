@@ -657,6 +657,8 @@ export const blackboxApi = {
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
   hostReading: (id: string, body: { incident: { start: string; end: string }; reference: { start: string; end: string } }) =>
     call<HostAnswer>('POST', '/' + encodeURIComponent(id) + '/host-reading', body),
+  /** What stands out in one time window: each usual cause named, ruled out or marked as not tellable (Find the cause, BL-1178). Reads only. */
+  suspects: (id: string, body: { start: string; end: string }, signal?: AbortSignal) => call<unknown>('POST', '/' + encodeURIComponent(id) + '/suspects', body, signal),
   /** Every recorded measurement for one window. Browser charts opt into packed M4 data; JSON remains the fallback. */
   series: async (id: string, body: SeriesRequest, signal?: AbortSignal, binary = false): Promise<unknown> => {
     const path = '/' + encodeURIComponent(id) + '/series';

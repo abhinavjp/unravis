@@ -1,0 +1,392 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const { loadTypeScript } = require('./helpers/loadTs.cjs');
+
+// BL-1178: "Find the cause" in the Blackbox charts (docs/prototypes/blackbox-investigate, layout A). The answer is the engine's
+// (POST /api/blackbox/{id}/suspects, internal/correlate); the page gives it plain words and keeps its order. These tests read the
+// source under web/src and the engine's source, never a built copy.
+const c = loadTypeScript('src/lib/blackboxCause.ts');
+const { CauseRun } = loadTypeScript('src/lib/blackboxCauseRun.svelte.ts');
+const copy = loadTypeScript('src/lib/copy/blackboxCauseCopy.ts');
+const T = copy.CAUSE_TEXT;
+const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8').replace(/\r\n/g, '\n');
+const engine = ['correlate.go', 'host.go', 'apps.go'].map((f) => read('../internal/correlate/' + f)).join('\n');
+const engineIds = [...engine.matchAll(/Suspect\{ID: "([A-Za-z]+)"/g)].map((m) => m[1]);
+
+const at = (hm) => '2026-12-25T' + hm + ':00Z';
+const ms = (hm) => Date.parse(at(hm));
+const sus = (id, verdict, more = {}) => ({ id, title: 'Engine title of ' + id, verdict, why: 'Engine reason of ' + id + '.', evidence: [], evidenceTotal: 0, evidenceCut: false, collections: [], ...more });
+const named = (id, first, evidence = [], more = {}) => sus(id, 'named', { firstSeen: at(first), evidence, evidenceTotal: evidence.length, ...more });
+const ev = (hm, say, key) => ({ t: at(hm), collection: 'x', key, say });
+const answer = (suspects, more = {}) => c.readCauseAnswer({
+  start: at('14:05'), end: at('14:30'), compareStart: at('13:40'), compareEnd: at('14:05'), state: { state: 'running' }, read: { files: 1, samples: 100, torn: 0, dropped: [], missing: [] },
+  suspects, links: [], ruledOut: [], ...more
+});
+const every = (verdict, reason) => engineIds.map((id) => sus(id, verdict, reason ? { reason } : {}));
+
+test('BL-1178 the page has plain words for every check of the engine, and says the engine\'s count', () => {
+  assert.equal(engineIds.length, 16);
+  assert.equal(new Set(engineIds).size, 16);
+  assert.equal(c.CAUSE_COUNT, engineIds.length);
+  for (const map of ['CAUSE_PLAIN', 'CAUSE_AREA', 'CAUSE_NEXT']) assert.deepEqual(Object.keys(copy[map]).sort(), [...engineIds].sort(), map);
+  for (const map of ['CAUSE_OUT', 'CAUSE_DOOR', 'CAUSE_FACT', 'CAUSE_MORE', 'CAUSE_QUIET']) for (const id of Object.keys(copy[map])) assert.ok(engineIds.includes(id), map + ' ' + id);
+  for (const id of Object.keys(c.CAUSE_NUMBERS)) assert.ok(engineIds.includes(id), id);
+  // Redis and MongoDB can only stand out or be "cannot tell": the page has no "ruled out" words for them.
+  assert.equal('redis' in copy.CAUSE_OUT, false);
+  assert.equal('mongo' in copy.CAUSE_OUT, false);
+  // A finding whose next step is empty has a doorway instead.
+  for (const [id, next] of Object.entries(copy.CAUSE_NEXT)) if (!next) assert.ok(copy.CAUSE_DOOR[id], id);
+  assert.equal(T.thenChecks(c.CAUSE_COUNT), 'Unravis then checks 16 usual causes.');
+  assert.equal(T.checking(c.CAUSE_COUNT), 'Checking 16 usual causes…');
+});
+
+test('BL-1178 the SQL checks and the reason codes are the engine\'s own lists', () => {
+  const sqlOnly = /var sqlOnly = map\[string\]bool\{([^}]*)\}/.exec(engine)[1];
+  assert.deepEqual([...sqlOnly.matchAll(/"([A-Za-z]+)": true/g)].map((m) => m[1]).sort(), [...c.SQL_CHECKS].sort());
+  const state = read('../internal/blackbox/state/state.go');
+  const word = (name) => new RegExp(name + '\\s+(?:State\\s+)?= "([a-z_]+)"').exec(state)[1];
+  const codes = [word('StateNoData'), word('StateDisabled'), word('StateInsufficientPermissions'), word('StateServiceUnavailable'), word('ReasonStale'), word('ReasonPartial'),
+    /ReasonInconclusive = "([a-z_]+)"/.exec(engine)[1], /ReasonNoComparison = "([a-z_]+)"/.exec(engine)[1]];
+  assert.deepEqual(Object.keys(copy.CAUSE_REASON).sort(), [...codes].sort());
+  // The engine still lists exactly these eight.
+  assert.equal(/return \[\]string\{([^}]*)\}/.exec(engine.slice(engine.indexOf('func Reasons()')))[1].split(',').length, codes.length);
+  for (const v of ['Named      = "named"', 'RuledOut   = "ruled_out"', 'CannotTell = "cannot_tell"']) assert.ok(engine.includes(v), v);
+  assert.deepEqual([c.NAMED, c.RULED_OUT, c.CANNOT_TELL], ['named', 'ruled_out', 'cannot_tell']);
+  // The route's own limit is the page's limit.
+  assert.ok(read('../internal/server/blackbox_suspects.go').includes('const bbSuspectsMaxWindow = 24 * time.Hour'));
+  assert.equal(c.MAX_WINDOW_MS, 24 * 3_600_000);
+});
+
+test('BL-1178 the numbers on a card are read from the engine\'s own sentences', () => {
+  for (const format of ['"Highest processor reading: %.0f%% of the whole machine."', '"A disk transfer took %.0f ms on average."', 'took up to %.1f s or longer."', 'had waited %s ', '"Used %s of processor in %d executions since the reading before."',
+    'return fmt.Sprintf("%.1f s", float64(us)/1e6)', '"Windows logged event %d from %s %.0f time(s) in the incident window']) assert.ok(engine.includes(format), format);
+  const a = answer([
+    named('hostCpu', '14:06', [ev('14:06', 'Processor time became busy and stayed busy from here.', 'sqlservr'), ev('14:06', 'Highest processor reading: 97% of the whole machine. The busiest process then used 73%.', 'sqlservr')], { key: 'sqlservr', afterOnsetSeconds: 0 }),
+    named('hostDisk', '14:06', [ev('14:06', 'A disk transfer took 31 ms on average.', 'MsMpEng'), ev('14:09', 'A disk transfer took 45 ms on average.', 'MsMpEng')], { key: 'MsMpEng', afterOnsetSeconds: -60 }),
+    named('webRequests', '14:06', [ev('14:06', "The slowest twentieth of the site's requests took up to 7.9 s or longer.", 'orders.example.com'), ev('14:07', '12 of 300 requests since the reading before were answered 503 (service unavailable).', 'orders.example.com')], { key: 'orders.example.com', afterOnsetSeconds: 0 }),
+    named('sqlBlocking', '14:10', [ev('14:10', 'Session 71 had waited 38.4 s behind session 55 at the head of the chain.', '0x0011223344556677')], { key: '0x0011223344556677', afterOnsetSeconds: 240 }),
+    named('sqlQueryCost', '14:10', [ev('14:10', 'Used 212.6 s of processor in 40 executions since the reading before.', '0x0011223344556677')], { key: '0x0011223344556677' }),
+    named('appPool', '14:12', [ev('14:12', 'Windows logged an application-pool recycle, failure or stop.', 'WAS 5011')], { key: 'OrdersPool', afterOnsetSeconds: 30 })
+  ]);
+  const by = Object.fromEntries(a.suspects.map((s) => [s.id, s]));
+  assert.deepEqual(a.suspects.map((s) => c.causeFact(s).text), ['97% busy', '45 ms per transfer', '5 in 100 took 7.9 s', 'one task waited 38 s', '213 s of processor', 'OrdersPool']);
+  assert.ok(a.suspects.every((s) => c.causeFact(s).hint));
+  // Details: bars for two or more numbers, the other readings as sentences, a known program by its plain name.
+  const disk = c.causeDetails(by.hostDisk);
+  assert.deepEqual([disk.bars.map((b) => b.v), disk.unit, disk.top, disk.lines.length, disk.more], [[31, 45], 'ms', 45, 0, 'Windows antivirus (MsMpEng) moved the most data then.']);
+  const cpu = c.causeDetails(by.hostCpu);
+  assert.deepEqual([cpu.bars.length, cpu.lines.length, cpu.more, cpu.top], [0, 2, 'SQL Server (sqlservr) was the busiest program.', 100]);
+  const web = c.causeDetails(by.webRequests);
+  assert.deepEqual([web.more, web.lines.length, web.queryCode], ['Slowest website: orders.example.com.', 2, '']);
+  // A query is its fingerprint: the code is shown, never as part of a sentence.
+  const block = c.causeDetails(by.sqlBlocking);
+  assert.deepEqual([block.queryCode, block.more], ['0x0011223344556677', 'Give them this query code. It held the others up.']);
+  // How long before or after the processor got busy.
+  assert.deepEqual(a.suspects.map((s) => c.causeTiming(s)), ['', '1 min before the processor got busy.', '', '4 min after the processor got busy.', 'At its worst, at least twice what it used before.', '30 s after the processor got busy.']);
+});
+
+test('BL-1178 a finding without a number has none, and a Windows event is said by its own reading', () => {
+  const say = 'Windows logged event 129 from storvsc 4 time(s) in the incident window, first at 08:10:00 UTC. It means: the storage driver gave up waiting for a disk and reset it.';
+  const a = answer([named('hostDisk', '14:10', [ev('14:10', say, 'storvsc 129')], { key: 'storvsc 129' }), named('crashDump', '14:20', [ev('14:20', 'A memory dump file was written.', 'w3wp.exe')], { key: 'w3wp.exe' }),
+    named('aCheckFromLater', '14:21', [ev('14:21', 'Something new was seen.')])]);
+  const [disk, crash, later] = a.suspects;
+  assert.deepEqual(c.causeFact(disk), { text: 'Windows recorded stalls', hint: '' });
+  assert.deepEqual(c.causeFact(crash), { text: '', hint: '' });
+  const d = c.causeDetails(disk);
+  assert.equal(d.more, '');
+  assert.deepEqual(d.lines.map((l) => l.say), ['Windows event 129 (storvsc), 4 times.']);
+  assert.equal(c.causeSay('Windows logged event 153 from disk 1 time(s) in the incident window, first at 08:19:00 UTC.'), 'Windows event 153 (disk), 1 time.');
+  assert.equal(c.causeSay('The same query got a new execution plan.'), 'The same query began running a new way.');
+  assert.equal(c.causeSay('Any other sentence of the engine.'), 'Any other sentence of the engine.');
+  // A check this page does not know is shown with the engine's words, and marked on the processor chart.
+  assert.deepEqual([c.causeFact(later).text, c.causeDetails(later).more, c.causeFields(later.id), later.title], ['', '', ['cpu'], 'Engine title of aCheckFromLater']);
+});
+
+test('BL-1178 the order and the verdicts are the engine\'s: the page never ranks a finding', () => {
+  const list = [sus('network', 'ruled_out'), named('sqlDeadlock', '14:20'), sus('redis', 'cannot_tell', { reason: 'no_data' }), named('hostDisk', '14:06'), named('webRequests', '14:06'), named('hostCpu', '14:07'), sus('later', 'a_verdict_from_later')];
+  const plain = answer(list);
+  const g = c.causeGroups(plain);
+  assert.deepEqual(g.named.map((s) => s.id), ['sqlDeadlock', 'hostDisk', 'webRequests', 'hostCpu']);
+  assert.deepEqual(g.ruled.map((s) => s.id), ['network']);
+  // A verdict this page does not know is never drawn as fine.
+  assert.deepEqual(g.cannot.map((s) => s.id), ['redis', 'later']);
+  // No shared minute: the first two in the engine's order, the others after them in the engine's order.
+  const first = c.causeLead(plain);
+  assert.deepEqual([first.lead.map((s) => s.id), first.rest.map((s) => s.id), first.linked], [['sqlDeadlock', 'hostDisk'], ['webRequests', 'hostCpu'], false]);
+  // The engine's earliest shared minute picks where to start: at most three, in the engine's order.
+  const linked = answer(list, { links: [{ a: 'hostCpu', b: 'sqlDeadlock', minute: at('14:20'), say: '' }, { a: 'hostDisk', b: 'webRequests', minute: at('14:06'), say: '' }] });
+  const start = c.causeLead(linked);
+  assert.deepEqual([start.lead.map((s) => s.id), start.rest.map((s) => s.id), start.linked], [['hostDisk', 'webRequests'], ['sqlDeadlock', 'hostCpu'], true]);
+  assert.equal(T.startWith(2), 'Start with these two.');
+  assert.equal(T.startWith(3), 'Start with these three.');
+  assert.equal(c.causeTitle(plain), '4 things stand out');
+  assert.equal(c.causeTitle(answer([named('hostCpu', '14:06')])), '1 thing stands out');
+  assert.equal(T.showMore(5), 'Show 5 more');
+});
+
+test('BL-1178 "cannot tell" has a plain reason for each code, and an unknown code shows the engine\'s own words', () => {
+  const why = (id, reason) => c.causeWhy(answer([sus(id, 'cannot_tell', { reason })]).suspects[0]);
+  assert.equal(why('hostMemory', 'no_data'), 'Not recorded: off, or not on this server.');
+  assert.equal(why('sqlBlocking', 'disabled'), 'Switched off.');
+  assert.equal(why('sqlBlocking', 'insufficient_permissions'), 'Needs an administrator.');
+  assert.equal(why('mongo', 'service_unavailable'), 'That server did not answer.');
+  assert.equal(why('hostCpu', 'stale'), 'The recording stops before the end.');
+  assert.equal(why('hostCpu', 'partial'), 'Not fully read.');
+  assert.equal(why('hostDisk', 'inconclusive'), 'Raised a little, not clearly.');
+  assert.equal(why('hostDisk', 'no_comparison'), 'No earlier recording to compare with.');
+  assert.equal(why('hostDisk', 'a_code_from_later'), 'Engine reason of hostDisk.');
+  assert.equal(why('hostDisk', ''), 'Engine reason of hostDisk.');
+  // A more exact sentence is used only when nothing was recorded or nothing was clear, never over "not allowed" or "switched off".
+  assert.equal(why('crashDump', 'no_data'), 'No crash file was recorded. There may be one.');
+  assert.equal(why('crashDump', 'insufficient_permissions'), 'Needs an administrator.');
+  assert.equal(why('sqlLogin', 'no_data'), 'No new log line. Check the log on the server.');
+  assert.equal(why('sqlErrors', 'disabled'), 'Switched off.');
+  assert.equal(why('redis', 'inconclusive'), 'Nothing slow recorded, but maybe not fully read.');
+  assert.equal(why('redis', 'no_data'), 'Not recorded: off, or not on this server.');
+  assert.equal(why('redis', 'service_unavailable'), 'That server did not answer.');
+});
+
+test('BL-1178 SQL not recorded, SQL not allowed, a part unread and nothing recorded are told apart from the answer', () => {
+  const set = (reasons) => answer(engineIds.map((id) => (c.SQL_CHECKS.includes(id) ? sus(id, 'cannot_tell', { reason: reasons[c.SQL_CHECKS.indexOf(id)] }) : sus(id, 'ruled_out'))));
+  assert.equal(c.causeSql(set(['no_data', 'no_data', 'disabled', 'no_data'])), 'off');
+  assert.equal(c.causeSql(set(['no_data', 'insufficient_permissions', 'no_data', 'no_data'])), 'locked');
+  // One SQL check that was read (here: only partly) means SQL Server is recorded.
+  assert.equal(c.causeSql(set(['no_data', 'partial', 'no_data', 'no_data'])), '');
+  assert.equal(c.causeSql(answer(every('ruled_out'))), '');
+  assert.equal(c.causeSql(answer([sus('hostCpu', 'ruled_out')])), '');
+
+  const none = answer(every('cannot_tell', 'no_data'));
+  assert.equal(c.causeUnrecorded(none), true);
+  assert.equal(c.causeTitle(none), 'Nothing was recorded then');
+  const partly = answer(every('cannot_tell', 'no_data').map((s) => (s.id === 'hostCpu' ? { ...s, reason: 'partial' } : s)));
+  assert.equal(c.causeUnrecorded(partly), false);
+  assert.equal(c.causeTitle(partly), 'Nothing stands out');
+  // "Nothing stands out" counts what was read in full and what cannot tell; it never says all is fine.
+  const quiet = answer(engineIds.map((id, i) => (i < 11 ? sus(id, 'ruled_out') : sus(id, 'cannot_tell', { reason: 'no_data' }))));
+  const g = c.causeGroups(quiet);
+  assert.equal(T.readInFull(g.ruled.length, quiet.suspects.length, g.cannot.length), '11 of 16 checks were read in full and showed nothing. 5 cannot tell.');
+  assert.doesNotMatch(Object.values(T).filter((v) => typeof v === 'string').join(' '), /all (is )?fine|healthy|no problems?\b/i);
+
+  assert.equal(answer([]).unread, false);
+  assert.equal(answer([], { read: { torn: 0, dropped: ['bb-20261225-14.ndjson'], missing: [] } }).unread, true);
+  assert.equal(answer([], { read: { torn: 2, dropped: [], missing: [] } }).unread, true);
+  assert.equal(answer([], { state: { state: 'stopped' } }).state, 'stopped');
+  assert.equal(T.stopped('14:39'), 'The recorder was stopped. Last reading: 14:39.');
+});
+
+test('BL-1178 marks and details say how many readings of how many when the engine cut the list', () => {
+  const readings = [91, 97, 93, 96, 99, 94, 92, 98].map((v, i) => ev('14:0' + (i + 1), 'A disk transfer took ' + v + ' ms on average.', 'sqlservr'));
+  const cutList = answer([named('hostDisk', '14:01', [...readings.slice(0, 6), ev('14:03', 'Windows logged event 153 from disk 2 time(s) in the incident window, first at 14:03:10 UTC.', 'disk 153'), ev('14:04', 'Another sentence.', '')], { evidenceTotal: 18, evidenceCut: true })]).suspects[0];
+  const m = c.causeMarks(cutList);
+  assert.deepEqual([m.times.length, m.shown, m.total, m.cut], [6, 6, 16, true]);
+  assert.equal(T.markedCut(m.shown, m.total), 'Marked: 6 of 16, first and highest.');
+  assert.deepEqual(c.causeDetails(cutList).cut, { shown: 8, total: 18 });
+  assert.equal(T.cutReadings(8, 18), 'The first and the highest, 8 of 18 readings.');
+  // The number on the card is the highest reading the answer lists.
+  assert.equal(c.causeFact(cutList).text, '99 ms per transfer');
+  const whole = answer([named('crashDump', '14:20', [ev('14:20', 'A memory dump file was written.', 'a.dmp'), ev('14:20', 'A memory dump file was written.', 'b.dmp'), ev('14:25', 'A memory dump file was written.', 'c.dmp')])]).suspects[0];
+  const w = c.causeMarks(whole);
+  assert.deepEqual([w.times, w.shown, w.cut], [[ms('14:20'), ms('14:25')], 2, false]);
+  assert.equal(c.causeDetails(whole).cut, null);
+  assert.equal(T.marked(1), 'Marked: 1 reading.');
+  assert.equal(T.marked(2), 'Marked: 2 readings.');
+});
+
+test('BL-1178 text recorded on the server is made safe, and an answer in another shape is refused', () => {
+  const a = answer([named('crashDump', '14:20', [ev('14:20', 'A memory dump\u202e file was\nwritten.', 'C:\\dumps\\<img src=x onerror=alert(1)>.dmp')], { key: 'C:\\dumps\\<img src=x onerror=alert(1)>.dmp', title: 'A title\u0000 on\ttwo\nlines', why: 'x'.repeat(900) })]);
+  const s = a.suspects[0];
+  // A file name only, no folder; no control or direction characters; one line; cut short. It is printed as text by the page.
+  assert.equal(s.key, '<img src=x onerror=alert(1)>.dmp');
+  assert.equal(s.evidence[0].key, '<img src=x onerror=alert(1)>.dmp');
+  assert.equal(s.evidence[0].say, 'A memory dump file was written.');
+  assert.equal(s.title, 'A title on two lines');
+  assert.equal(s.why.length, 600);
+  assert.equal(c.causeDetails(s).more, 'The program that crashed: <img src=x onerror=alert(1)>.dmp.');
+  for (const bad of [null, 'text', [], {}, { suspects: [] }, { start: at('14:05'), end: 'never', suspects: [] }, { start: at('14:05'), end: at('14:30'), suspects: [{ id: 7, verdict: 'named' }] }, { start: at('14:05'), end: at('14:30'), suspects: 'none' }]) assert.equal(c.readCauseAnswer(bad), null);
+  // Missing lists and readings without a time do not break the page.
+  const thin = c.readCauseAnswer({ start: at('14:05'), end: at('14:30'), suspects: [{ id: 'hostCpu', verdict: 'named', evidence: [{ say: 'no time' }, null] }] });
+  assert.deepEqual([thin.suspects[0].evidence, thin.suspects[0].firstSeen, thin.links, thin.state, thin.unread], [[], null, [], '', false]);
+});
+
+test('BL-1178 the page shows no SQL statement text, no HTML from the answer and no link', () => {
+  const panel = read('src/components/BlackboxCause.svelte');
+  const charts = read('src/components/BlackboxCharts.svelte');
+  assert.doesNotMatch(panel, /\{@html/);
+  assert.doesNotMatch(panel, /<a[\s>]|href=/);
+  assert.doesNotMatch(panel, /innerHTML/);
+  // The page keeps a fixed set of fields of the answer: a statement, were one ever sent beside them, is dropped when the answer is read.
+  const SENTINEL = 'SELECT secret_column FROM payroll';
+  const extra = { text: SENTINEL, statement: SENTINEL, sql: SENTINEL, query: { text: SENTINEL } };
+  const kept = answer([{ ...named('sqlQueryCost', '14:10', [{ ...ev('14:10', 'Used 212.6 s of processor in 40 executions since the reading before.', '0x0011223344556677'), ...extra }], { key: '0x0011223344556677' }), ...extra }], extra);
+  assert.equal(JSON.stringify(kept).includes('secret_column'), false);
+  assert.equal(JSON.stringify(c.causeDetails(kept.suspects[0])).includes('secret_column'), false);
+  // The mark and the window on the chart carry fixed words, never recorded text.
+  assert.match(charts, /name: CT\.windowLabel/);
+  assert.match(charts, /name: CT\.markLabel/);
+  // No list of Blackbox group or collection names lives in this door: fewer than three matrix names appear as literals in its files.
+  const matrix = JSON.parse(read('../docs/blackbox/collection-matrix.json'));
+  const names = new Set();
+  const walk = (v, key) => { if (Array.isArray(v)) v.forEach((x) => walk(x, key)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, k); else if (typeof v === 'string' && (key === 'collection' || key === 'group') && v) names.add(v); };
+  walk(matrix, '');
+  assert.ok(names.size > 20);
+  for (const file of ['src/lib/blackboxCause.ts', 'src/lib/blackboxCauseRun.svelte.ts', 'src/lib/copy/blackboxCauseCopy.ts', 'src/components/BlackboxCause.svelte']) {
+    const hits = new Set([...read(file).matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)].map((m) => m[1] ?? m[2]).filter((s) => names.has(s)));
+    assert.ok(hits.size < 3, file + ': ' + [...hits].join(', '));
+  }
+});
+
+test('BL-1178 the two time boxes: a wrong order, an empty box and a time off the chart are named before anything is sent', () => {
+  const range = { startMs: Date.parse('2026-12-25T14:00:20Z'), endMs: Date.parse('2026-12-25T15:00:20Z') };
+  assert.deepEqual(c.readTimes('2026-12-25T14:05', '2026-12-25T14:30', 'UTC', range), { startMs: ms('14:05'), endMs: ms('14:30') });
+  assert.deepEqual(c.readTimes('2026-12-25T14:30', '2026-12-25T14:05', 'UTC', range), { error: 'order' });
+  assert.deepEqual(c.readTimes('2026-12-25T14:30', '2026-12-25T14:30', 'UTC', range), { error: 'order' });
+  assert.deepEqual(c.readTimes('', '2026-12-25T14:05', 'UTC', range), { error: 'missing' });
+  assert.deepEqual(c.readTimes('2026-12-25T14:05', '', 'UTC', range), { error: 'missing' });
+  assert.deepEqual(c.readTimes('2026-12-25T14:05', 'half past two', 'UTC', range), { error: 'bad' });
+  assert.deepEqual(c.readTimes('2026-12-25T13:05', '2026-12-25T14:30', 'UTC', range), { error: 'outside' });
+  assert.deepEqual(c.readTimes('2026-12-25T14:05', '2026-12-25T15:30', 'UTC', range), { error: 'outside' });
+  // The boxes hold whole minutes: the range's own edges are the range.
+  assert.deepEqual(c.readTimes('2026-12-25T14:00', '2026-12-25T15:00', 'UTC', range), { startMs: range.startMs, endMs: ms('15:00') });
+  // The boxes are wall time in the chosen zone.
+  const summer = { startMs: Date.parse('2026-07-01T13:00:00Z'), endMs: Date.parse('2026-07-01T14:00:00Z') };
+  assert.deepEqual(c.readTimes('2026-07-01T14:05', '2026-07-01T14:30', 'Europe/London', summer), { startMs: Date.parse('2026-07-01T13:05:00Z'), endMs: Date.parse('2026-07-01T13:30:00Z') });
+  assert.deepEqual(Object.keys(T.errors).sort(), ['bad', 'missing', 'order', 'outside']);
+
+  assert.equal(c.fitsRange({ startMs: ms('14:05'), endMs: ms('14:30') }, range), true);
+  assert.equal(c.fitsRange({ startMs: range.startMs - 20_000, endMs: range.endMs }, range), true);
+  assert.equal(c.fitsRange({ startMs: ms('13:05'), endMs: ms('14:30') }, range), false);
+  // A drag is whole minutes inside the range; a slip of the hand (under a sixtieth of the range) is not a time.
+  assert.deepEqual(c.dragTimes(ms('14:30') + 20_000, ms('14:05') - 10_000, range), { startMs: ms('14:05'), endMs: ms('14:30') });
+  assert.equal(c.dragTimes(ms('14:05'), ms('14:05') + 30_000, range), null);
+  assert.deepEqual(c.dragTimes(ms('13:00'), ms('14:10'), range), { startMs: range.startMs, endMs: ms('14:10') });
+});
+
+test('BL-1178 the charts drawn for an answer: processor, disk and web first, then the charts of the findings to start with', () => {
+  const lines = ['cpu', 'diskMs', 'memCommit', 'http.A.currentQueueSize', 'http.B.currentQueueSize', 'http.C.currentQueueSize', 'http.D.currentQueueSize', 'sqlDmv.requests.blocked', 'sqlDmv.health.deadlocks', 'tcp.retransmitsPerSec'].map((key) => ({ key }));
+  assert.deepEqual(c.causeChartKeys(null, lines), ['cpu', 'diskMs', 'http.A.currentQueueSize', 'http.B.currentQueueSize', 'http.C.currentQueueSize']);
+  const a = answer([named('sqlBlocking', '14:06'), named('hostMemory', '14:07'), named('network', '14:20')]);
+  assert.deepEqual(c.causeChartKeys(a, lines).slice(5), ['sqlDmv.requests.blocked', 'memCommit']);
+  // "Chart" on a later finding adds its chart at the end: the others do not move.
+  assert.deepEqual(c.causeChartKeys(a, lines, 'network').slice(5), ['sqlDmv.requests.blocked', 'memCommit', 'tcp.retransmitsPerSec']);
+  assert.deepEqual(c.fieldKeys(['deadlocks', 'nothingRecorded'], lines), ['sqlDmv.health.deadlocks']);
+});
+
+function makeRun(reply) {
+  const sent = [];
+  const run = new CauseRun({
+    read: (body, signal) => { sent.push(body); return reply(body, signal, sent.length); },
+    wall: (v) => new Date(v).toISOString().slice(0, 16), zone: () => 'UTC', failure: (e) => 'Refused: ' + e.message, badAnswer: 'Unknown shape.'
+  });
+  return { run, sent };
+}
+const RANGE = { startMs: ms('14:00'), endMs: ms('15:00') };
+const body = (suspects = [named('hostCpu', '14:06')]) => ({ start: at('14:05'), end: at('14:30'), compareStart: at('13:40'), compareEnd: at('14:05'), suspects, links: [] });
+
+test('BL-1178 the boxes hold the range shown, then the checked time; a wrong time shows no answer and sends nothing', async () => {
+  const { run, sent } = makeRun(async () => body());
+  run.rangeChanged(RANGE);
+  assert.deepEqual([run.from, run.to, run.status, run.shown], ['2026-12-25T14:00', '2026-12-25T15:00', 'first', null]);
+  run.from = '2026-12-25T14:05';
+  run.to = '2026-12-25T14:30';
+  run.submit(RANGE);
+  assert.equal(run.status, 'loading');
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([run.status, run.shown.suspects.length, sent], ['answer', 1, [{ start: '2026-12-25T14:05:00.000Z', end: '2026-12-25T14:30:00.000Z' }]]);
+  // From after To: the text stays, the answer for the other time is not shown, nothing is sent; Swap them fixes it.
+  run.from = '2026-12-25T14:30';
+  run.to = '2026-12-25T14:05';
+  run.submit(RANGE);
+  assert.deepEqual([run.error, run.shown, run.from, sent.length], ['order', null, '2026-12-25T14:30', 1]);
+  run.swap(RANGE);
+  assert.deepEqual([run.error, run.from, run.to, sent.length], ['', '2026-12-25T14:05', '2026-12-25T14:30', 2]);
+  await Promise.resolve(); await Promise.resolve();
+  assert.equal(run.shown.suspects.length, 1);
+  run.to = '';
+  run.submit(RANGE);
+  assert.deepEqual([run.error, run.shown, sent.length], ['missing', null, 2]);
+});
+
+test('BL-1178 a time over 24 hours is not sent; a new range keeps a time that still fits and names one it cleared', async () => {
+  const { run, sent } = makeRun(async () => body());
+  const week = { startMs: Date.parse('2026-12-18T15:00:00Z'), endMs: ms('15:00') };
+  run.rangeChanged(week);
+  run.submit(week);
+  assert.deepEqual([run.status, sent.length, run.win], ['toolong', 0, week]);
+  run.whole(week);
+  assert.deepEqual([run.status, sent.length], ['toolong', 0]);
+  // Exactly 24 hours is sent.
+  run.ask(week.endMs - c.MAX_WINDOW_MS, week.endMs);
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([run.status, sent.length], ['answer', 1]);
+
+  await run.check(ms('14:05'), ms('14:30'));
+  run.more = true;
+  run.rangeChanged({ startMs: ms('13:00'), endMs: ms('15:00') });
+  assert.deepEqual([run.status, run.lost, run.more, run.from], ['answer', null, true, '2026-12-25T14:05']);
+  run.rangeChanged({ startMs: ms('14:45'), endMs: ms('15:00') });
+  assert.deepEqual([run.status, run.answer, run.win, run.lost, run.more, run.from, run.to], ['first', null, null, { startMs: ms('14:05'), endMs: ms('14:30') }, false, '2026-12-25T14:45', '2026-12-25T15:00']);
+  assert.equal(T.cleared('14:05', '14:30'), '14:05 to 14:30 is outside this range, so its answer was cleared.');
+  // The next range change, or the next check, drops the sentence.
+  run.rangeChanged(RANGE);
+  assert.equal(run.lost, null);
+});
+
+test('BL-1178 Stop keeps the times and drops the late answer; a failed read says why and Try again repeats the same time', async () => {
+  let finish = () => {};
+  const { run, sent } = makeRun((_, __, n) => (n === 1 ? new Promise((done) => { finish = () => done(body()); }) : n === 2 ? Promise.reject(new Error('the share dropped')) : n === 3 ? Promise.resolve({ not: 'an answer' }) : Promise.resolve(body())));
+  run.rangeChanged(RANGE);
+  const first = run.check(ms('14:05'), ms('14:30'));
+  assert.equal(run.status, 'loading');
+  run.stop();
+  assert.deepEqual([run.status, run.win, run.from, run.to], ['first', null, '2026-12-25T14:05', '2026-12-25T14:30']);
+  finish();
+  await first;
+  assert.deepEqual([run.status, run.answer], ['first', null]);
+
+  run.submit(RANGE);
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([run.status, run.failText, run.shown], ['failed', 'Refused: the share dropped', null]);
+  run.retry();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([run.status, run.failText], ['failed', 'Unknown shape.']);
+  run.retry();
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.equal(run.status, 'answer');
+  assert.equal(new Set(sent.map((b) => JSON.stringify(b))).size, 1);
+  assert.equal(sent.length, 4);
+  // A newer check wins over an older one that answers late.
+  const { run: two } = makeRun((b) => new Promise((done) => setTimeout(() => done(body(b.start === at('14:05') + '.000Z' ? [] : [named('hostCpu', '14:06')])), b.start.startsWith('2026-12-25T14:05') ? 20 : 1)));
+  two.rangeChanged(RANGE);
+  const slow = two.check(ms('14:05'), ms('14:30'));
+  const quick = two.check(ms('14:10'), ms('14:30'));
+  await Promise.all([slow, quick]);
+  assert.deepEqual([two.status, two.answer.suspects.length, two.win.startMs], ['answer', 1, ms('14:10')]);
+});
+
+test('BL-1178 the screen wires the panel as drawn: a third tab, the real route, Server details opened with the files list', () => {
+  const charts = read('src/components/BlackboxCharts.svelte');
+  const panel = read('src/components/BlackboxCause.svelte');
+  const api = read('src/lib/blackbox.ts');
+  const details = read('src/components/ServerDetails.svelte');
+  assert.match(charts, /data-bbc-tab="cause".*\{CT\.tab\}<\/button>/);
+  assert.equal(T.tab, 'Find the cause');
+  // The tab comes after Counters and Busiest programs.
+  assert.ok(charts.indexOf('data-bbc-tab="counters"') < charts.indexOf('data-bbc-tab="processes"') && charts.indexOf('data-bbc-tab="processes"') < charts.indexOf('data-bbc-tab="cause"'));
+  assert.match(api, /suspects: \(id: string, body: \{ start: string; end: string \}, signal\?: AbortSignal\) => call<unknown>\('POST', '\/' \+ encodeURIComponent\(id\) \+ '\/suspects', body, signal\)/);
+  assert.match(read('src/lib/blackboxCauseRun.svelte.ts'), /read: \(body, signal\) => blackboxApi\.suspects\(id, body, signal\)/);
+  assert.match(charts, /const cause = causeRunFor\(item\.id, /);
+  assert.match(charts, /<ServerDetails \{item\} filesOpen=\{causeDoor\.filesOpen\} backLabel=\{CT\.backToCharts\}/);
+  assert.match(details, /<details class="sd-files" open=\{filesOpen\}>/);
+  assert.match(details, /\{backLabel \|\| T\.close\}/);
+  assert.equal(T.whereLogs, 'Where are the logs?');
+  assert.equal(T.backToCharts, 'Back to Charts');
+  // "What to record" and "Open Blackbox status" appear only where the app offers them.
+  assert.match(panel, /\{#if onOpenRecord\}<button[^>]*data-cause-record/);
+  assert.match(panel, /\{#if item\.thisPc\}\s*<span>\{T\.startAgain\}<\/span>\s*\{#if onStatus\}/);
+  assert.match(panel, /\{:else\}\s*<span>\{T\.startAgainRemote\}<\/span>/);
+  // Every word of the panel comes from the copy file: no sentence is typed into the markup.
+  const markup = panel.slice(panel.indexOf('</script>'), panel.indexOf('<style>')).replace(/<!--[\s\S]*?-->/g, '');
+  assert.deepEqual([...markup.matchAll(/>\s*([A-Z][a-z]+(?: [a-z]+)+[.:?]?)\s*</g)].map((m) => m[1]), []);
+});

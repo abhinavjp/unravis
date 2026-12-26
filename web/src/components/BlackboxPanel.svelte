@@ -907,7 +907,7 @@
     {/if}
   </div>
 </Drawer>
-{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; chartsRange = null; }} onCoverage={() => { coverageFor = chartsFor; }} initialRange={chartsRange} onKeepDays={(range) => { if (chartsFor) void openDaysToKeep(chartsFor, range); }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
+{#if chartsFor}{#key chartsFor.id}<BlackboxCharts item={chartsFor} onClose={() => { chartsFor = null; chartsRange = null; }} onStatus={() => { const it = chartsFor; chartsFor = null; chartsRange = null; if (it) void show({ kind: 'status', id: it.id }); }} onCoverage={() => { coverageFor = chartsFor; }} initialRange={chartsRange} onKeepDays={(range) => { if (chartsFor) void openDaysToKeep(chartsFor, range); }} onOpenRecord={chartsFor.thisPc ? () => { if (chartsFor) void openRecordFromCharts(chartsFor); } : null} />{/key}{/if}
 {#if coverageFor}{#key coverageFor.id}<RecordingCoverage item={coverageFor} onClose={() => { coverageFor = null; }} onOpenCase={openCaseFromCoverage} />{/key}{/if}
 {#if detailsFor}{#key detailsFor.id}<ServerDetails item={detailsFor} onClose={() => { detailsFor = null; }} />{/key}{/if}
 {#if fullSteps}<Tour steps={fullSteps} launcher={fullLauncher} prepare={fullPrepare} fallbackFocus={fullFocus} onDone={() => endFull(true)} onSkip={() => endFull(true)} onLater={() => endFull(false)} />{/if}

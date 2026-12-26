@@ -1169,6 +1169,8 @@
    "bb-coverage-case.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
+    "bl1178-find-the-cause.spec.ts": ["blackbox", "blackbox-charts"],
+    "bl1141-events.spec.ts": ["blackbox", "blackbox-charts"],
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],

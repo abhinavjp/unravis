@@ -21,6 +21,26 @@ export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint
 export interface SeriesGap { from: string; to: string; seconds: number; cause: string }
 export interface SeriesMarker { t: string; kind: string; detail?: string }
 export interface SeriesEventId { channel: number; eventId: number; level: number; count: number }
+/**
+ * One Windows event row split by its source (BL-1141). provider is the recorder's fixed code: absent on a recording made before
+ * the source was kept, 254 an unlisted source, 255 a source that could not be read. The words (providerName, providerPlain,
+ * providerLabel, meaning) come from the server's fixed table, never from the recorded PC.
+ */
+export interface SeriesEventProvider extends SeriesEventId {
+  provider?: number; providerName?: string; providerPlain?: string; providerLabel?: string; meaning?: string; firstAt?: string; lastAt?: string;
+}
+const text = (v: unknown): string | undefined => typeof v === 'string' && v ? v : undefined;
+/** Keeps only the known fields of an event row, each in its own type, so nothing else from the answer reaches the table. */
+function eventProvider(e: SeriesEventId): SeriesEventProvider {
+  const r = e as unknown as Record<string, unknown>;
+  const stamp = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v)) ? v : undefined;
+  return {
+    channel: e.channel, eventId: e.eventId, level: e.level, count: e.count,
+    provider: typeof r.provider === 'number' && Number.isFinite(r.provider) && r.provider > 0 ? r.provider : undefined,
+    providerName: text(r.providerName), providerPlain: text(r.providerPlain), providerLabel: text(r.providerLabel), meaning: text(r.meaning),
+    firstAt: stamp(r.firstAt), lastAt: stamp(r.lastAt)
+  };
+}
 export interface SeriesDump { name: string; size: number; mtime: string; target?: string }
 export interface SeriesAnswer {
   start: string; end: string; bucketSeconds: number; intervalSeconds: number; samples: number; first?: string; last?: string;
@@ -28,6 +48,8 @@ export interface SeriesAnswer {
   /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
   coveredFrom?: string; oldestSaved?: string; keepDays?: number;
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
+  /** The event rows split by source, with their words and times. Absent from an older server: the table then reads eventIds. */
+  eventProviders?: SeriesEventProvider[];
   gaps: SeriesGap[];
   /** Runs of samples whose reading of the PC itself (CPU, memory, disk, network) was slow: those lines break across them, the other lines carry on. Absent from an older server. */
   hostBreaks?: SeriesGap[];
@@ -79,6 +101,7 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
     targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),
+    eventProviders: isArr(v.eventProviders) ? v.eventProviders.filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))).map(eventProvider) : undefined,
     dumps: (isArr(v.dumps) ? v.dumps : []).filter((d): d is SeriesDump => isObj(d) && typeof d.name === 'string' && typeof d.mtime === 'string' && typeof d.size === 'number'),
     state: isObj(v.state) && typeof v.state.label === 'string' ? { state: typeof v.state.state === 'string' ? v.state.state : '', label: v.state.label, detail: typeof v.state.detail === 'string' ? v.state.detail : '', tone: typeof v.state.tone === 'string' ? v.state.tone : '' } : undefined,
     gaps: (v.gaps as unknown[]).filter(isGap),

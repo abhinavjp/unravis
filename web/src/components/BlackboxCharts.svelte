@@ -21,7 +21,7 @@
     presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
-  import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
+  import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, type EventRow, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
   import { POSITION_WORDS, QUICK_QUESTIONS, compareLatest, meaningOf, quickKeys, shapePath, type QuickQuestion } from '../lib/blackboxCompare';
   import Tour from './Tour.svelte';
   import { COVERAGE_TEXT } from '../lib/copy/coverageScreenCopy';
@@ -31,6 +31,11 @@
   import IisLogCards from './BlackboxIisLogCards.svelte';
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
+  import BlackboxCause from './BlackboxCause.svelte';
+  import ServerDetails from './ServerDetails.svelte';
+  import { causeChartKeys, causeFields, causeMarks, dragTimes, fieldKeys, type CauseSuspect } from '../lib/blackboxCause';
+  import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
+  import { CAUSE_PLAIN, CAUSE_TEXT as CT } from '../lib/copy/blackboxCauseCopy';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
   import { HTTP_POOL_TEXT } from '../lib/copy/blackboxHttpPoolsCopy';
   import { IIS_FIELD, IIS_QUICK, IIS_STRIPS, defaultPicks as iisDefaultPicks, iisLogModel, iisOnServer, isIisLogLine, siteFullLabel } from '../lib/blackboxIisLog';
@@ -43,7 +48,7 @@
 
   // `inline` puts the same charts in the page instead of a pop-up (Unravis Lite). Nothing closes it, so there is no close button and Esc does nothing.
   // onOpenRecord opens What to record for this Blackbox (the IIS request logs group points to it); null where there is none to open.
-  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null, onKeepDays = null, initialRange = null }: { onKeepDays?: ((range: { startMs: number; endMs: number }) => void) | null; initialRange?: { startMs: number; endMs: number } | null; item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
+  let { item, onClose = () => {}, inline = false, onCoverage, onOpenRecord = null, onKeepDays = null, initialRange = null, onStatus = null }: { /** Goes back to Blackbox status (Find the cause points there to start a stopped recorder); null where there is none. */ onStatus?: (() => void) | null; onKeepDays?: ((range: { startMs: number; endMs: number }) => void) | null; initialRange?: { startMs: number; endMs: number } | null; item: BlackboxItem; onClose?: () => void; inline?: boolean; onCoverage?: () => void; onOpenRecord?: (() => void) | null } = $props();
 
   const POINTS = 600;
   const STORE = 'unravis.bbCharts.';
@@ -74,7 +79,7 @@
   $effect(() => { const measured = chartWidth; untrack(() => { pixelWidth = settleWidth(pixelWidth, measured); }); });
   let log = $state(saved.log === true);
   let keys = $state<string[]>(Array.isArray(saved.keys) ? saved.keys : []);
-  let tab = $state<'counters' | 'processes'>('counters');
+  let tab = $state<'counters' | 'processes' | 'cause'>('counters');
   let view = $state<'charts' | 'happened' | 'latest' | 'everything'>('charts');
   const INTRO = 'unravis.bbCharts.intro';
   const introWasHidden = (): boolean => { try { return localStorage.getItem(INTRO) === 'hidden'; } catch { return false; } };
@@ -239,6 +244,114 @@
 
   function toggle(key: string) { keys = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]; }
 
+  // Find the cause (BL-1178): the slow time the person picks, read by the suspects engine. The run lives here, not in the panel, so
+  // its answer stays while another tab, What happened or Server details is open.
+  // svelte-ignore state_referenced_locally
+  const cause = causeRunFor(item.id, (ms) => wallAt(ms), () => timeZone.zone);
+  // The finding whose readings are marked on its own chart: the line that chart is found by, and the marked times.
+  let causeMark = $state.raw<{ id: string; name: string; key: string; times: number[]; text: string } | null>(null);
+  // Server details opened from a finding ("Where are the logs?"); `from` gets the focus back.
+  let causeDoor = $state.raw<{ filesOpen: boolean; from: HTMLElement } | null>(null);
+  let causeBand = $state.raw<{ left: number; width: number } | null>(null);
+  const causeOn = $derived(tab === 'cause' && view === 'charts');
+  // On a phone the list of counters is folded away; Find the cause is never folded, it comes before the charts.
+  $effect(() => { if (narrow && tab === 'cause') sideOpen = true; });
+  const causeWin = $derived(cause.win && !cause.error && cause.status !== 'toolong' ? cause.win : null);
+  $effect(() => { const w = win; if (w) untrack(() => cause.rangeChanged(w)); });
+  $effect(() => { void timeZone.zone; const w = untrack(() => win); if (w) untrack(() => cause.rezone(w)); });
+  $effect(() => () => cause.dispose());
+  $effect(() => { if (!cause.shown) causeMark = null; });
+  // The charts drawn without asking: processor, disk and web, then the charts of the findings to start with. Set once for each answer
+  // and each range read, so a counter ticked afterwards stays.
+  let causeDrawnFor = '';
+  $effect(() => {
+    const a = cause.shown, w = cause.win, lines = answer?.lines, k = shownKey;
+    if (!a || !w || !lines) { if (!a) causeDrawnFor = ''; return; }
+    const id = w.startMs + '-' + w.endMs + '|' + k;
+    if (id === causeDrawnFor) return;
+    causeDrawnFor = id;
+    untrack(() => { const next = causeChartKeys(a, lines, causeMark?.id ?? ''); if (next.length) keys = next; });
+  });
+  async function markCause(s: CauseSuspect) {
+    const wide = !window.matchMedia('(max-width: 899px)').matches;
+    if (causeMark?.id === s.id) {
+      causeMark = null;
+      await tick();
+      // On a narrow screen "Clear marks" goes back to the finding.
+      dialog?.querySelector<HTMLElement>('[data-cause-chart="' + s.id + '"]')?.scrollIntoView({ block: 'nearest' });
+      return;
+    }
+    const lines = answer?.lines ?? [];
+    const own = fieldKeys(causeFields(s.id), lines);
+    const base = cause.shown ? causeChartKeys(cause.shown, lines, s.id) : own;
+    keys = [...base, ...keys.filter((k) => !base.includes(k))];
+    const m = causeMarks(s);
+    causeMark = { id: s.id, name: Object.hasOwn(CAUSE_PLAIN, s.id) ? CAUSE_PLAIN[s.id] : s.title, key: own[0] ?? '', times: m.times, text: m.cut ? CT.markedCut(m.shown, m.total) : CT.marked(m.shown) };
+    await tick();
+    dialog?.querySelector<HTMLElement>('[data-bbc-onchart]')?.scrollIntoView({ block: wide ? 'nearest' : 'start' });
+  }
+  function clearCauseMark() {
+    const id = causeMark?.id;
+    causeMark = null;
+    const b = id ? dialog?.querySelector<HTMLElement>('[data-cause-chart="' + id + '"]') : null;
+    b?.focus({ preventScroll: true });
+    b?.scrollIntoView({ block: 'nearest' });
+  }
+  function causeLast24() {
+    pickPreset('24h');
+    const w = win;
+    if (w) cause.ask(w.startMs, w.endMs);
+  }
+  // The hour that ends at the last reading, with its last half hour checked.
+  function causeLastReading() {
+    const last = facts?.lastSample ? Date.parse(facts.lastSample) : NaN;
+    if (!Number.isFinite(last)) return;
+    const first = facts?.firstSample ? Date.parse(facts.firstSample) : NaN;
+    const from = Math.max(last - 3_600_000, Number.isFinite(first) ? first : -Infinity);
+    back = [];
+    preset = 'custom';
+    win = { startMs: from, endMs: last };
+    cause.ask(Math.max(from, last - 30 * 60_000), last);
+  }
+  function closeCauseDoor() {
+    const from = causeDoor?.from;
+    causeDoor = null;
+    void tick().then(() => from?.isConnected && from.focus());
+  }
+  // Dragging across a chart while Find the cause is open picks the slow time. The press is taken before the chart sees it, so the chart
+  // does not pan; the wheel, the bar under the charts and the tooltip stay the chart's own.
+  let dragFrom: { x: number; ms: number } | null = null;
+  const dragAt = (e: MouseEvent): { x: number; ms: number; inGrid: boolean } | null => {
+    if (!chart || !node) return null;
+    const r = node.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    let inGrid = false;
+    for (let i = 0; i < strips.length && !inGrid; i++) inGrid = chart.containPixel({ gridIndex: i }, [x, y]);
+    const v = chart.convertFromPixel({ xAxisIndex: 0 }, x);
+    return typeof v === 'number' && Number.isFinite(v) ? { x, ms: v, inGrid } : null;
+  };
+  function causeDragStart(e: PointerEvent | MouseEvent) {
+    if (!causeOn || e.button !== 0 || ('pointerType' in e && e.pointerType === 'touch') || !win || !strips.length) return;
+    const at = dragAt(e);
+    if (!at || !at.inGrid) return;
+    e.stopPropagation();
+    if (e.type !== 'pointerdown') return;
+    e.preventDefault();
+    dragFrom = { x: at.x, ms: at.ms };
+    const move = (ev: PointerEvent) => { const now = dragAt(ev); if (dragFrom && now) causeBand = { left: Math.min(dragFrom.x, now.x), width: Math.abs(now.x - dragFrom.x) }; };
+    const up = (ev: PointerEvent) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      const from = dragFrom, now = dragAt(ev), w = win;
+      dragFrom = null;
+      causeBand = null;
+      const picked = from && now && w ? dragTimes(from.ms, now.ms, w) : null;
+      if (picked) cause.ask(picked.startMs, picked.endMs);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  }
+
   // The lines the chart draws: picked counters, or the busiest programs for one measure.
   type Drawn = { key: string; title: string; unit: SeriesUnit; points: SeriesPoint[] };
   const drawn = $derived.by((): Drawn[] => {
@@ -364,7 +477,7 @@
     void tick().then(() => { if (view === 'happened') startTour(null); });
   });
   const tourFocus = () => dialog?.querySelector<HTMLElement>('.bbc-views button.on') ?? null;
-  $effect(() => { void shownKey; void win; helpOpen = ''; markedTimes = []; });
+  $effect(() => { void shownKey; void win; helpOpen = ''; markedTimes = []; evAll = false; });
   $effect(() => { if (!eventsOpen) markedTimes = []; });
   const helpId = (id: string) => 'bbc-help-' + id.replace(/[^A-Za-z0-9]/g, '-');
   async function toggleHelp(id: string) {
@@ -381,7 +494,20 @@
     heading?.scrollIntoView({ block: 'start' });
     heading?.focus({ preventScroll: true });
   }
-  const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds) : { rows: [], more: 0 });
+  const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds, answer.eventProviders) : { rows: [], more: 0, noSource: false });
+  // The events table lists four rows until "Show N more" is pressed (BL-1141); a new answer folds it again.
+  const EV_FIRST = 4;
+  let evAll = $state(false);
+  const evShown = $derived(evAll ? evRows.rows : evRows.rows.slice(0, EV_FIRST));
+  // As the prototype draws it: the clock time alone, with the day in front when the range shown covers more than one day. The zone is
+  // named in the header.
+  const evDayOf = (ms: number) => chartTime(ms, timeZone.zone, { seconds: false, zone: false }).replace(clock(ms), '').trim();
+  const evTime = (ms: number | undefined) => ms === undefined ? '' : win && evDayOf(win.startMs) === evDayOf(win.endMs) ? clock(ms) : chartTime(ms, timeZone.zone, { seconds: false, zone: false });
+  const evWhen = (r: EventRow) => {
+    const from = evTime(r.firstAt), to = evTime(r.lastAt);
+    return !from ? '' : to && to !== from ? T.eventSpan(from, to) : from;
+  };
+  const evSign = (level: number) => level <= 2 ? '■' : level === 3 ? '▲' : '●';
   const evDots = $derived(answer && view === 'happened' ? eventDots(answer.lines) : { dots: [], more: 0 });
   const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
@@ -468,6 +594,10 @@
     const drawnNow = untrack(() => happened).drawn;
     const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
     const focus = untrack(() => focusKey);
+    // Find the cause: the checked time is shaded on every chart, and a finding's readings are dashed lines on its own chart only.
+    const cw = causeWin, cm = causeMark;
+    const causeArea = cw ? [[{ xAxis: cw.startMs, name: CT.windowLabel, label: { show: false }, itemStyle: { color: p.accent, opacity: 0.14, borderColor: p.accent, borderWidth: 1 } }, { xAxis: cw.endMs }]] : [];
+    const causeLines = cm ? cm.times.map((t) => ({ xAxis: t, name: CT.markLabel, label: { show: false }, lineStyle: { color: p.warn, type: 'dashed', width: 1.5 } })) : [];
     // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
     const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
     const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
@@ -501,8 +631,8 @@
         series.push({
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
-          markArea: j === 0 && gapAreas.length ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: i === 0 ? areas : gapAreas } : undefined,
-          markLine: j === 0 && markerLines.length ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: i === 0 ? lines : markerLines } : undefined
+          markArea: j === 0 && (gapAreas.length || causeArea.length) ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? areas : gapAreas), ...causeArea] } : undefined,
+          markLine: j === 0 && (markerLines.length || (cm && s.keys.includes(cm.key))) ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? lines : markerLines), ...(cm && s.keys.includes(cm.key) ? causeLines : [])] } : undefined
         });
       });
     });
@@ -563,7 +693,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !causeDoor && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -627,7 +757,8 @@
           </div>
         {/if}
         {#if zoom}<button type="button" class="secondary-button" data-bbc-zoom-read title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
-        {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen} title={T.sideToggleHint} onclick={() => { sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
+        {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen && tab !== 'cause'} title={T.sideToggleHint} onclick={() => { if (tab === 'cause') tab = 'counters'; else sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
+        {#if narrow}<button type="button" class="secondary-button" data-bbc-cause-open aria-pressed={tab === 'cause'} title={CT.causeToggleHint} onclick={() => { if (tab === 'cause') { tab = 'counters'; sideOpen = false; } else tab = 'cause'; }}>{CT.causeToggle}</button>{/if}
       {/if}
       {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
     </div>
@@ -645,12 +776,13 @@
         onKeepDays={onKeepDays && win ? () => onKeepDays?.({ startMs: shown!.plan.fromMs, endMs: shown!.plan.toMs }) : null}
         onStop={stopLoad} onLoadRest={loadRest} />
     {/if}
-    <div class="bbc-main" class:wide={view !== 'charts'}>
+    <div class="bbc-main" class:wide={view !== 'charts'} class:inv={causeOn}>
       {#if view === 'charts'}
       <aside class="bbc-side" class:folded={narrow && !sideOpen}>
         <div class="bbc-tabs" role="group" aria-label={T.sideLabel}>
           <button type="button" data-bbc-tab="counters" aria-pressed={tab === 'counters'} class:on={tab === 'counters'} title={T.tabCountersHint} onclick={() => { tab = 'counters'; }}>{T.tabCounters}</button>
           <button type="button" data-bbc-tab="processes" aria-pressed={tab === 'processes'} class:on={tab === 'processes'} title={T.tabProcessesHint} onclick={() => { tab = 'processes'; }}>{T.tabProcesses}</button>
+          <button type="button" data-bbc-tab="cause" aria-pressed={tab === 'cause'} class:on={tab === 'cause'} title={CT.tabHint} onclick={() => { tab = 'cause'; }}>{CT.tab}</button>
         </div>
         {#if tab === 'counters'}
           {#if quick.length}
@@ -715,6 +847,11 @@
               <ul>{#each notRead as x (x.c.group)}<li>{own(GROUP_TITLES, x.c.group) ?? x.c.group}: {x.note}</li>{/each}{#each answer?.targetStates ?? [] as t (t.kind + '/' + t.name + '/' + t.state)}<li>{targetNote(t, answer?.samples ?? 0)}</li>{/each}{#if sqlNoteText}<li>{own(GROUP_TITLES, 'sqlDmv')}: {sqlNoteText}</li>{/if}</ul>
             </div>
           {/if}
+        {:else if tab === 'cause'}
+          <BlackboxCause run={cause} {item} range={win} zoneName={timeZone.named(win.endMs)} markedId={causeMark?.id ?? ''} lastReadingMs={facts?.lastSample ? Date.parse(facts.lastSample) : null}
+            {onOpenRecord} onStatus={inline ? null : onStatus ?? (() => dialog?.close())}
+            onMark={markCause} onPrograms={() => { tab = 'processes'; sideOpen = true; }} onEvents={() => { view = 'happened'; }}
+            onDoor={(_, kind, from) => { causeDoor = { filesOpen: kind === 'logs', from }; }} onLast24={causeLast24} onLastReading={causeLastReading} />
         {:else}
           <label class="bbc-field">{T.procMetric}
             <select bind:value={procMetric} title={T.procMetricHint}>
@@ -724,6 +861,7 @@
             </select>
           </label>
           <p class="bbc-note">{T.procHelp}</p>
+          {#if cause.win}<button type="button" class="secondary-button" data-bbc-cause-back onclick={() => { tab = 'cause'; }}>{CT.backToCause}</button>{/if}
         {/if}
       </aside>
       {/if}
@@ -747,8 +885,14 @@
               </div>
             {/if}
           {/if}
-          <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}>
+          {#if causeMark && causeOn}
+            <div class="bbc-onchart" data-bbc-onchart role="status"><span><strong>{causeMark.name}.</strong> {causeMark.text}</span><button type="button" class="quiet-button" data-bbc-onchart-clear onclick={clearCauseMark}>{CT.clearMarks}</button></div>
+          {/if}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}
+            class:picking={causeOn} title={causeOn ? CT.dragHint : undefined} onpointerdowncapture={causeDragStart} onmousedowncapture={causeDragStart}>
             <div class="bbc-canvas" bind:this={node} bind:clientWidth={chartWidth}></div>
+            {#if causeBand}<div class="bbc-band" aria-hidden="true" style:left={causeBand.left + 'px'} style:width={causeBand.width + 'px'} style:top={TOP + 'px'} style:bottom={BOTTOM + 'px'}></div>{/if}
             <div class="bbc-legends" aria-hidden="true">
               {#each legends as lg, i (lg.unit)}
                 <ul class="bbc-legend" style:top={(TOP + i * (STRIP_H + GAP) - 24) + 'px'} style:left={LEFT + 'px'}>
@@ -912,14 +1056,27 @@
               <p class="bbc-note">{T.happenedEventsHint}</p>
               {#if !evRows.rows.length}<p class="bbc-note">{T.happenedEmpty}</p>
               {:else}
-                <table class="bbc-list-table">
-                  <thead><tr><th scope="col">{T.colLog}</th><th scope="col">{T.colLevel}</th><th scope="col" class="num">{T.colId}</th><th scope="col" class="num">{T.colCount}</th><th scope="col">{T.colMeaningShort}</th></tr></thead>
+                {#if evRows.noSource}<p class="bbc-ev-note">{T.eventsNoSource}</p>{/if}
+                <table class="bbc-list-table bbc-stack bbc-events">
+                  <thead><tr><th scope="col">{T.colLevel}</th><th scope="col">{T.colSource}</th><th scope="col" class="num">{T.colId}</th><th scope="col" class="num">{T.colEventCount}</th><th scope="col">{T.colWhen}</th><th scope="col">{T.colMeaningShort}</th></tr></thead>
                   <tbody>
-                    {#each evRows.rows as r (r.id)}
-                      <tr><td>{r.log}</td><td>{r.level}</td><td class="num">{r.eventId}</td><td class="num">{r.count}</td><td>{r.meaning}</td></tr>
+                    {#each evShown as r (r.id)}
+                      {@const short = r.sourceName.replace(/^Microsoft-Windows-/, '')}
+                      <tr>
+                        <td data-label={T.colLevel}><span><span class="bbc-ev-sign l{r.levelNum}" aria-hidden="true">{evSign(r.levelNum)}</span> {r.level}</span></td>
+                        <td data-label={T.colSource}>
+                          {#if r.source === 'named'}<span title={T.sourceTitle(r.sourceName, r.log)}>{#if r.sourcePlain && r.sourcePlain.toLowerCase() !== short.toLowerCase()}{r.sourcePlain} <span class="bbc-ev-muted">({short})</span>{:else}{r.sourcePlain || short}{/if}</span>
+                          {:else}<span class="bbc-ev-muted" title={T.logTitle(r.log)}>{r.source === 'unread' ? T.sourceUnread : r.source === 'unlisted' ? T.sourceUnlisted : T.sourceNotRecorded}</span>{/if}
+                        </td>
+                        <td data-label={T.colId} class="num">{r.eventId}</td>
+                        <td data-label={T.colEventCount} class="num">{r.count}</td>
+                        <td data-label={T.colWhen}>{#if r.firstAt !== undefined}<time datetime={new Date(r.firstAt).toISOString()}>{evWhen(r)}</time>{:else}<span class="bbc-ev-muted">{T.sourceNotRecorded}</span>{/if}</td>
+                        <td data-label={T.colMeaningShort}><span title={r.meaningFull || undefined}>{r.meaning || T.eventNoMeaning(r.eventId)}</span></td>
+                      </tr>
                     {/each}
                   </tbody>
                 </table>
+                {#if evRows.rows.length > EV_FIRST}<div><button type="button" class="secondary-button" data-testid="bb-events-more" aria-expanded={evAll} onclick={() => (evAll = !evAll)}>{evAll ? T.eventsShowFewer : T.eventsShowMore(evRows.rows.length - EV_FIRST)}</button></div>{/if}
                 {#if evRows.more}<p class="bbc-note">{T.happenedMore(evRows.more)}</p>{/if}
               {/if}
               {#if evDots.dots.length}
@@ -988,6 +1145,7 @@
       </section>
     </div>
   {/if}
+  {#if causeDoor}<ServerDetails {item} filesOpen={causeDoor.filesOpen} backLabel={CT.backToCharts} onClose={closeCauseDoor} />{/if}
   {#if tourSteps}<Tour steps={tourSteps} launcher={tourLauncher} prepare={tourPrepare} fallbackFocus={tourFocus} onDone={() => endTour(true)} onSkip={() => endTour(true)} onLater={() => endTour(false)} />{/if}
 </dialog>
 
@@ -1102,6 +1260,13 @@
   .bbc-evtimes { margin: 4px 0 0; padding-left: 18px; font-size: 12.5px; }
   .bbc-nearby-time { font-weight: 700; text-decoration: underline; }
   .bbc-main.wide { grid-template-columns: minmax(0, 1fr); }
+  /* Find the cause needs room for a finding's sentence beside the charts. */
+  .bbc-main.inv { grid-template-columns: 380px minmax(0, 1fr); }
+  .bbc-main.inv .bbc-tabs button { padding: 5px 6px; white-space: nowrap; }
+  .bbc-onchart { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: 6px; padding: 6px 10px; background: var(--surface-2); border-left: 4px solid var(--accent); font-size: 13px; }
+  .bbc-canvas-wrap.picking { cursor: crosshair; }
+  [data-bbc-cause-open][aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); }
+  .bbc-band { position: absolute; background: var(--accent); opacity: 0.18; pointer-events: none; }
   .bbc-h { margin: var(--space-4) 0 0; font-size: var(--fs-5, 15px); font-weight: 600; }
   .bbc-cap { caption-side: top; text-align: left; padding: 0 8px 4px; color: var(--text-2); font-size: 12px; }
   .bbc-rowbtn { box-sizing: border-box; min-height: 24px; padding: 3.5px 0; margin-block: -3.5px; font: inherit; color: inherit; text-align: left; background: transparent; border: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
@@ -1129,6 +1294,13 @@
   .bbc-list-table th, .bbc-list-table td { padding: 4px 8px; text-align: left; vertical-align: top; border-top: 1px solid var(--line); background: transparent; font-family: inherit; letter-spacing: normal; text-transform: none; overflow-wrap: anywhere; }
   .bbc-list-table thead th { color: var(--text-2); font-weight: 500; border-top: 0; }
   .bbc-list-table th, .bbc-list-table td { border-bottom: 0; }
+  /* The Windows events table (BL-1141): a sign and a word for the level, a quiet second word, and a note for an older recording. */
+  .bbc-ev-sign { font-size: 11px; }
+  .bbc-ev-sign.l1, .bbc-ev-sign.l2 { color: var(--bad); }
+  .bbc-ev-sign.l3 { color: var(--warn); }
+  .bbc-ev-sign.l4 { color: var(--text-2); }
+  .bbc-ev-muted { color: var(--text-2); }
+  .bbc-ev-note { margin-top: var(--space-2); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 4px solid var(--warn); font-size: 13px; }
   .bbc-list-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .bbc-list-table th[scope='row'] { font-weight: 500; }
   .bbc-what { display: flex; align-items: flex-start; gap: 6px; }
@@ -1150,9 +1322,11 @@
   @media (max-width: 899px) {
     .bbc-intro { grid-template-columns: minmax(0, 1fr); }
     .bbc-intro ol { grid-template-columns: minmax(0, 1fr); gap: 2px; }
-    .bbc-main { grid-template-columns: 1fr; }
+    .bbc-main, .bbc-main.inv { grid-template-columns: minmax(0, 1fr); }
     /* The chart comes first and the list of counters under it. */
     .bbc-side { order: 2; border-right: 0; border-top: 1px solid var(--line); max-height: none; overflow: visible; }
+    /* Find the cause comes before the charts: the answer says which chart to look at. */
+    .bbc-main.inv .bbc-side { order: 0; border-top: 0; border-bottom: 1px solid var(--line); }
     .bbc-lane { grid-template-columns: 84px minmax(0, 1fr); }
     .bbc-axis { margin-left: 92px; }
   }
@@ -1180,6 +1354,9 @@
     .bbc-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .bbc-stack tr { border-top: 1px solid var(--line); padding: 4px 0; }
     .bbc-stack th, .bbc-stack td { border-top: 0; padding: 2px 8px; }
+    /* On a phone each event is a small card: the column name, then the value. */
+    .bbc-list-table.bbc-events td { display: grid; grid-template-columns: 76px 1fr; gap: 8px; text-align: left; }
+    .bbc-events td::before { content: attr(data-label); color: var(--text-2); }
     .bbc-gap-action { width: 100%; min-height: 44px; }
     .bbc-tutorial { min-height: 44px; }
     .bbc-qmark { width: 44px; height: 44px; border-radius: var(--radius-sm); }

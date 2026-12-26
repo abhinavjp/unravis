@@ -66,7 +66,11 @@ const PINNED = [
   "{:else if it.detail}<div class=\"bbc-sub\">{it.detail}</div>{/if}",
   "{#if happened.more}<p class=\"bbc-note\">{T.happenedMore(happened.more)}</p>{/if}",
   "<p class=\"bbc-note\">{T.untrustedHint}</p>",
-  "<td>{r.log}</td><td>{r.level}</td><td class=\"num\">{r.eventId}</td><td class=\"num\">{r.count}</td><td>{r.meaning}</td>",
+  // BL-1141: the screen's events table now has one row per source, with its time and the server's meaning. The sentences of this
+  // helper and of internal/blackboxwords still list the rows merged across sources; `unravis blackbox events` and
+  // blackbox_get_events carry the source, the meaning and the times.
+  "<td data-label={T.colId} class=\"num\">{r.eventId}</td>",
+  "<td data-label={T.colEventCount} class=\"num\">{r.count}</td>",
   "{#if evRows.more}<p class=\"bbc-note\">{T.happenedMore(evRows.more)}</p>{/if}",
   "{whenText(e.t)} · {T.eventTimeRow(levelWord(e.level), e.count)}",
   "{#each health as h (h.label)}",

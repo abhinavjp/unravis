@@ -612,7 +612,8 @@ test('UIFIX-16a Blackbox charts: the Counters and Programs tabs are 24 px or mor
       sideScrolls: side.scrollHeight > side.clientHeight
     };
   });
-  expect(facts.buttons.length).toBe(2);
+  // Counters, Busiest programs and Find the cause (BL-1178).
+  expect(facts.buttons.length).toBe(3);
   for (const b of facts.buttons) {
     expect(b.h, b.text + ' tab height').toBeGreaterThanOrEqual(24);
     expect(b.w, b.text + ' tab width').toBeGreaterThanOrEqual(24);

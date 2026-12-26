@@ -5,7 +5,7 @@
  * folders), drops control and direction-changing characters, and cuts it short. The view prints it as plain text, never as HTML.
  */
 import { own, GROUP_TITLES } from './blackboxSeries';
-import type { SeriesAnswer, SeriesDump, SeriesGap, SeriesMarker, SeriesEventId, SeriesLine } from './blackboxSeries';
+import type { SeriesAnswer, SeriesDump, SeriesGap, SeriesMarker, SeriesEventId, SeriesEventProvider, SeriesLine } from './blackboxSeries';
 
 /** At most this many marks are drawn on one chart or timeline, and this many rows are listed, however much the answer carries. */
 export const MAX_DRAWN = 60;
@@ -315,17 +315,61 @@ const KNOWN_EVENTS: Record<string, string> = {
   '2:1000': 'A program crashed',
   '2:1002': 'A program stopped responding'
 };
-export interface EventRow { id: string; log: string; level: string; levelNum: number; eventId: number; count: number; meaning: string }
+/**
+ * One row of the Windows events table (BL-1141). `source` says what is known of the event's source: 'named' (name, and plain when
+ * the server has an everyday word for it), 'unlisted' and 'unread' (the recorder's two codes without a name) or 'none' (a recording
+ * made before the source was kept). `meaning` is the line to show ('' when there is none) and `meaningFull` the server's whole line.
+ * `firstAt` and `lastAt` are times in ms, absent when the recording holds none. Every word comes from the server's fixed table.
+ */
+export type EventSource = 'named' | 'unlisted' | 'unread' | 'none';
+export interface EventRow {
+  id: string; log: string; level: string; levelNum: number; eventId: number; count: number; meaning: string; meaningFull: string;
+  source: EventSource; sourceName: string; sourcePlain: string; firstAt?: number; lastAt?: number;
+}
 
-export function eventRows(ids: SeriesEventId[]): { rows: EventRow[]; more: number } {
-  const rows = ids.filter((e) => Number.isFinite(e.eventId) && Number.isFinite(e.count)).map((e): EventRow => ({
-    id: e.channel + ':' + e.eventId + ':' + e.level,
-    log: own(CHANNELS, String(e.channel)) ?? 'Log ' + Math.trunc(e.channel),
-    level: own(LEVELS, String(e.level)) ?? 'Level ' + Math.trunc(e.level), levelNum: e.level,
-    eventId: Math.trunc(e.eventId), count: Math.trunc(e.count),
-    meaning: own(KNOWN_EVENTS, e.channel + ':' + e.eventId) ? 'Usually means: ' + own(KNOWN_EVENTS, e.channel + ':' + e.eventId) : ''
-  })).sort((x, y) => (x.levelNum - y.levelNum) || (y.count - x.count) || (x.eventId - y.eventId));
-  return { rows: rows.slice(0, MAX_LISTED), more: Math.max(0, rows.length - MAX_LISTED) };
+const PROVIDER_UNLISTED = 254;
+const PROVIDER_UNREAD = 255;
+/** The server's line without its last bracket (the whole line stays as the tooltip); a line that only names the source is no meaning. */
+function shortMeaning(full: string): string {
+  if (!full || /^Logged by /.test(full)) return '';
+  return full.replace(/ \([^)]*\)$/, '');
+}
+
+/**
+ * The rows of the Windows events table. With `providers` (the answer's eventProviders) there is one row per channel, event id, level
+ * and source, so two entries that differ only in the source are two rows with two keys. Without it (an older server) the merged
+ * `ids` are listed with no source.
+ */
+export function eventRows(ids: SeriesEventId[], providers?: SeriesEventProvider[]): { rows: EventRow[]; more: number; noSource: boolean } {
+  const list: SeriesEventProvider[] = providers ?? ids;
+  const rows = list.filter((e) => Number.isFinite(e.eventId) && Number.isFinite(e.count)).map((e): EventRow & { prov: number } => {
+    const prov = Math.trunc(e.provider ?? 0);
+    const source: EventSource = prov === PROVIDER_UNREAD ? 'unread' : prov === PROVIDER_UNLISTED ? 'unlisted' : prov > 0 && e.providerName ? 'named' : 'none';
+    const known = own(KNOWN_EVENTS, e.channel + ':' + e.eventId);
+    // An older line keeps today's "Usually means" text; a line with a source says what the server's table says of it.
+    const full = source === 'none' ? (known ? 'Usually means: ' + known : '') : source === 'unread' ? '' : safeLine(e.meaning);
+    const first = e.firstAt ? Date.parse(e.firstAt) : NaN, last = e.lastAt ? Date.parse(e.lastAt) : NaN;
+    return {
+      id: e.channel + ':' + e.eventId + ':' + e.level + ':' + prov, prov,
+      log: own(CHANNELS, String(e.channel)) ?? 'Log ' + Math.trunc(e.channel),
+      level: own(LEVELS, String(e.level)) ?? 'Level ' + Math.trunc(e.level), levelNum: e.level,
+      eventId: Math.trunc(e.eventId), count: Math.trunc(e.count),
+      meaning: source === 'none' ? full : shortMeaning(full), meaningFull: full,
+      source, sourceName: source === 'named' ? safeLine(e.providerName) : '', sourcePlain: source === 'named' ? safeLine(e.providerPlain) : '',
+      firstAt: Number.isFinite(first) ? first : undefined, lastAt: Number.isFinite(last) ? last : Number.isFinite(first) ? first : undefined
+    };
+  }).sort((x, y) => (x.levelNum - y.levelNum) || (y.count - x.count) || (x.eventId - y.eventId) || (x.prov - y.prov))
+    .map(({ prov: _prov, ...row }): EventRow => row);
+  const listed = rows.slice(0, MAX_LISTED);
+  return { rows: listed, more: Math.max(0, rows.length - MAX_LISTED), noSource: providers !== undefined && listed.some((r) => r.source === 'none') };
+}
+
+/** A fixed word of the server made safe to show anyway: one line, no control or direction characters, cut short. */
+export function safeLine(raw: unknown, max = 200): string {
+  if (typeof raw !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  const s = raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
 }
 
 /** Times where Windows wrote events at each level (from the per-level count lines the recorder keeps). Newest kept when capped. */

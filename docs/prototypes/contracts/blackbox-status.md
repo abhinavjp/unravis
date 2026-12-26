@@ -72,3 +72,25 @@ Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcVte17MjmjWPkzCTwRtVorF
 
 - SQL "What to record" gains six Light checks: "Processor split", "Running Agent jobs" and "Failed Agent jobs" under Sessions and work; "Backup age", "Last consistency check" and "Damaged pages" under Disk and availability.
 - Everything reads "Adds 22 extra checks, all read only."
+
+### 26 Dec 2026: event source, time and meaning in "What happened" (BL-1141)
+
+A minor, reversible addition under the owner's standing authority of 26 Dec 2026, drawn in
+`docs/prototypes/blackbox-investigate/index.html` (screen "What happened") and described in its SPEC.md. The approved status
+prototype does not draw the inside of the charts pop-up, so no drawn state of it changes.
+
+- The table under "Windows events in this range" has the columns Level, Source, Event ID, Count, When and Meaning; on a phone each
+  event is a small card. The Log column is gone: the log is in the tooltip of the source.
+- One row per log, event ID, level and source, so the same event ID from two sources is two rows. Four rows are listed, then
+  "Show N more" and "Show fewer".
+- Source: the everyday word with the Windows name in brackets ("Storage driver (storvsc)"), or the name alone; "Could not be
+  read" and "Unlisted source" for the recorder's two codes without a name; "Not recorded" for a recording made before the
+  source was kept, with the line "Some events have no source. An older recorder did not save it." above the table.
+- When: the first time, or "first to last"; with the day when the range covers more than one day.
+- Meaning: the fixed line of the recorder's table without its last bracket (the whole line is the tooltip); an older row keeps
+  "Usually means: ..."; with none, "Unravis has no meaning for this event. Look up ID in Event Viewer."
+- Kept from today: the fold, its heading, the hint under it and "No events were recorded in this time range."
+- Data: `eventProviders` of the series answer; the words come from `internal/blackbox/events_providers.go`, as for
+  `unravis blackbox events` and `blackbox_get_events`.
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L

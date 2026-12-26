@@ -1,0 +1,17 @@
+{
+  "schema": 1,
+  "headline": "Find the cause of a slow time",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "You can now choose a slow time in Open charts and see what stands out in it. Find the cause checks 16 usual causes, such as a busy processor, slow disks, slow web requests and held-up database work. It says what stands out, what it ruled out and what it cannot tell, and why."
+    }
+  ],
+  "changes": [
+    "Open charts has a third tab, Find the cause, beside Counters and Busiest programs. Drag across the slow part of a chart, or set From and To, then press Check this time.",
+    "Each finding has one number, the time it was first seen and a next step. Chart marks its readings on its own chart, and Details lists them.",
+    "A finding about the website has Where are the logs?, which opens Server details with the files list open. Back to Charts returns to the finding.",
+    "A time longer than 24 hours is not checked. The page says so and offers the last 24 hours.",
+    "No SQL statement text is shown. A query is named by its query code only."
+  ]
+}

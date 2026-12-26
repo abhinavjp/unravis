@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Windows events name their source",
+  "highlights": [
+    {
+      "label": "Charts",
+      "text": "You can now see which part of Windows wrote each event, when it was first and last seen and what it means in one plain line. Two events with the same number from different sources are listed apart, so a disk reset is no longer mixed up with a clock warning."
+    }
+  ],
+  "changes": [
+    "The Windows events table in What happened shows Level, Source, Event ID, Count, When and Meaning. A recording made before the source was kept says Not recorded and keeps the earlier meaning."
+  ]
+}
