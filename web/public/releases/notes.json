@@ -44,6 +44,20 @@
         {
           "label": "Blackbox",
           "text": "Updates no longer fail because SQL recording will not stop. Before, one database read that never came back could keep it stopping forever."
+        },
+        {
+          "text": "If you name more than 8 audit sources in one comparison, Unravis now answers which of them are connected, in groups of at most 8 ready to run, and which are not. Before, it only said the list was too long. Unravis connects at most 8 sources at a time, so you still connect the others yourself first. Nothing is read from your databases until you run a group. Each group is its own comparison, so do not add its rates to those of another. This has not been tried on a real server yet."
+        },
+        {
+          "text": "The server command that sums up a long Blackbox window can now use the small per-minute summaries instead of opening every reading: add resolution auto to a summary. Lowest, highest, count and average stay the same as from every reading. An hour with no summary is read in full and named with the reason. A percentile has no average there. Every reading stays the default. This was tried on synthetic recordings only, not on a real server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If the recording drive disconnects for a moment, recording goes on as soon as it is back. Before, the rest of that hour could be lost."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If a Blackbox update is cut off halfway, SQL recording can start again when the PC restarts. Before, it could stay off until it was set up again."
         }
       ],
       "changes": [
@@ -58,7 +72,14 @@
         "factory: sync gates for local-heavy-slot",
         "factory: sync gates for project-thread-g27ohe",
         "Do not call a cleanup ineffective when the drive gained space during it",
-        "Roll rc.110 scope forward: 127 unfinished item(s) to rc.111"
+        "Roll rc.110 scope forward: 127 unfinished item(s) to rc.111",
+        "unravis audit compare and the other audit commands that take --source print the groups for 9 to 40 sources; the AI tools and Code mode answer the same groups. You can name a source by its id or its label there.",
+        "A name that matches no connected source, or matches two, is listed with the reason instead of failing the whole list.",
+        "With 8 sources or fewer nothing changes.",
+        "unravis ops blackbox --summary --resolution raw|auto|minute|1-60, with the same choice in the AI tools, Code mode and the Salt module. Auto uses the summaries when the window is over 2 hours.",
+        "The answer says where the hours came from and from when it is complete. Gaps are then given in whole minutes.",
+        "The Salt module's pattern for the blackbox line changed: update an allow-list that uses it.",
+        "Regenerate the generated files after merging develop"
       ]
     },
     {
