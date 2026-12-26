@@ -1255,29 +1255,23 @@ func loadLiveSQLSettings(read func(string) ([]byte, error), path string, d deps,
 	return blackbox.LoadConfig(path)
 }
 
-// sqlStopLimit is how long a stop waits for the SQL runner to end. It is longer than the slowest query is allowed (6 seconds) and
-// shorter than the 30 seconds an update or setup waits for this service. A test shortens it.
-var sqlStopLimit = 20 * time.Second
+// sqlStopLimit and hostStopLimit are how long a stop waits for the SQL runner and for the recorder to end. Tests shorten them.
+var (
+	sqlStopLimit  = blackbox.ServiceStopLimit
+	hostStopLimit = blackbox.ServiceStopLimit
+)
 
 // sqlOffLimit is how long a stop that gave up on its runner still tries to publish the off status: the same disk may be what hangs.
 const sqlOffLimit = 2 * time.Second
 
-// endSQLRun waits for the SQL run, without limit while it records and for at most sqlStopLimit once ctx is done. ended is false
-// when the runner did not end in time (BL-1551); the process exits right after, which ends it.
-func endSQLRun(ctx context.Context, run func() error) (ended bool, err error) {
-	done := make(chan error, 1)
-	go func() { done <- run() }()
-	select {
-	case err := <-done:
-		return true, err
-	case <-ctx.Done():
+// runHostService runs the recorder until ctx is done. A recorder that does not end in time after a stop is left behind (BL-1552): the
+// process exits right after, and the next start finds the recordings as after a power cut.
+func runHostService(ctx context.Context, d deps, o blackbox.HostOptions) error {
+	ended, err := blackbox.EndRun(ctx, hostStopLimit, func() error { return d.hostRun(ctx, o) })
+	if !ended && o.Log != nil {
+		o.Log("recorder: stop-forced")
 	}
-	select {
-	case err := <-done:
-		return true, err
-	case <-time.After(sqlStopLimit):
-		return false, nil
-	}
+	return err
 }
 
 // runSQLService loads the settings and runs the SQL runner until ctx is done.
@@ -1289,7 +1283,7 @@ func runSQLService(ctx context.Context, p blackbox.Paths, d deps, logf func(stri
 	if err != nil {
 		return err
 	}
-	ended, err := endSQLRun(ctx, func() error {
+	ended, err := blackbox.EndRun(ctx, sqlStopLimit, func() error {
 		return d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf, FellBack: fellBack})
 	})
 	if !ended {
