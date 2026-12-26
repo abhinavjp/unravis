@@ -314,7 +314,9 @@ func (g *tcpGroup) Collect(now time.Time, _ float64) (any, error) {
 	var err error
 	if g.ports != nil {
 		res, grp.DynamicPorts, err = g.ports.collect(now)
-		have = true
+		// Only a count or a range that was obtained is a reading: when every read failed the figures hold reasons alone,
+		// and a group of reasons alone would record a total failure as a reading.
+		have = have || grp.DynamicPorts.obtained()
 	} else {
 		res, err = g.counts()
 	}

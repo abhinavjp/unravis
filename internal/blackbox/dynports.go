@@ -223,6 +223,19 @@ func (p *dynamicPorts) collect(now time.Time) (tcpStates, *TCPDynamicPorts, erro
 	return st, &TCPDynamicPorts{V4: v4, V6: v6}, err
 }
 
+// obtained says whether any count or range was read (not only the reasons why one is absent).
+func (d *TCPDynamicPorts) obtained() bool {
+	if d == nil {
+		return false
+	}
+	for _, u := range []*DynamicPortUse{d.V4, d.V6} {
+		if u != nil && (u.TimeWait != nil || u.TimeWaitInRange != nil || u.RangeStart != nil) {
+			return true
+		}
+	}
+	return false
+}
+
 // MIB_TCPROW2 keeps the local port at offset 8, in network byte order, in the low 16 bits.
 const tcpLocalPortOffset = 8
 

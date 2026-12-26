@@ -191,10 +191,15 @@ type AutoSnapshotStatus struct {
 
 // autoState is the file the recorder keeps: what it has already seen, and the last attempts.
 type autoState struct {
-	Version   int            `json:"version"`
-	Known     []string       `json:"known,omitempty"` // triggers whose starting point was taken
-	DumpMark  time.Time      `json:"dumpMark"`        // newest dump already accounted for
-	Low       []string       `json:"low,omitempty"`   // drives that are low and have fired
+	Version  int       `json:"version"`
+	Known    []string  `json:"known,omitempty"` // triggers whose starting point was taken
+	DumpMark time.Time `json:"dumpMark"`        // newest dump already accounted for
+	Low      []string  `json:"low,omitempty"`   // drives that are low and have fired
+	// Drives are the other drives whose starting point was taken, each on its own first reading: a drive that shows up
+	// later and is already short is where it started, not news.
+	Drives []string `json:"drives,omitempty"`
+	// Partials are half bundles of an interrupted run that could not be removed yet; each is tried again until it is gone.
+	Partials  []string       `json:"partials,omitempty"`
 	Blocked   []string       `json:"blocked,omitempty"`
 	Pending   []AutoTrigger  `json:"pending,omitempty"`
 	PendingAt time.Time      `json:"pendingAt"`
@@ -205,6 +210,7 @@ type autoState struct {
 
 func (s autoState) clone() autoState {
 	s.Known, s.Low, s.Blocked, s.Pending = slices.Clone(s.Known), slices.Clone(s.Low), slices.Clone(s.Blocked), slices.Clone(s.Pending)
+	s.Drives, s.Partials = slices.Clone(s.Drives), slices.Clone(s.Partials)
 	s.Items = slices.Clone(s.Items)
 	return s
 }
@@ -510,9 +516,21 @@ func newAutoSnap(cfg Config, disk DiskSpace, diag *DiagLog) *autoSnap {
 	// A trigger that was off is forgotten, so switching it on again starts from what is true then.
 	st.Known = slices.DeleteFunc(st.Known, func(t string) bool { return !slices.Contains(on, strings.TrimSuffix(t, "-others")) })
 	st.Pending = cleanAutoTriggers(st.Pending)
+	if !slices.Contains(on, AutoLowDisk) {
+		st.Drives = nil
+	}
+	st.Drives = st.Drives[:min(len(st.Drives), autoMaxDrives)]
+	dir := filepath.Join(cfg.Folder, SnapshotsDir)
+	st.Partials = retryPartials(dir, st.Partials)
 	if autoNameRe.MatchString(st.Making) {
-		st.addItem(settleMaking(filepath.Join(cfg.Folder, SnapshotsDir), st))
+		it, left := settleMaking(dir, st)
+		st.addItem(it)
 		st.Pending = nil
+		if left {
+			// The half bundle is still there (something holds it): it stays on record until its removal succeeds.
+			st.Partials = append(st.Partials, st.Making)
+			st.Partials = st.Partials[max(0, len(st.Partials)-autoMaxPartials):]
+		}
 	}
 	st.Making = ""
 	a.st, a.dirty = st, true
@@ -520,21 +538,51 @@ func newAutoSnap(cfg Config, disk DiskSpace, diag *DiagLog) *autoSnap {
 }
 
 // settleMaking says how a bundle ended that was being made when the recorder ended. The list beside the zip is written last: a
-// complete one is a finished bundle, and an empty or missing one is a half bundle of ours, which is removed.
-func settleMaking(dir string, st autoState) AutoSnapshot {
-	it := AutoSnapshot{At: st.MakingAt, Triggers: st.Pending, Result: AutoFailed, Reason: autoReasonInterrupted}
+// complete one is a finished bundle, and an empty or missing one is a half bundle of ours, which is removed. left says the
+// half bundle could not be removed.
+func settleMaking(dir string, st autoState) (it AutoSnapshot, left bool) {
+	it = AutoSnapshot{At: st.MakingAt, Triggers: st.Pending, Result: AutoFailed, Reason: autoReasonInterrupted}
 	for _, f := range listAutoFiles(dir) {
 		if fi, err := os.Lstat(filepath.Join(dir, st.Making+".zip")); f.name == st.Making && err == nil {
 			it.Result, it.Reason, it.Name, it.Bytes = AutoMade, "", f.name, fi.Size()
-			return it
+			return it, false
 		}
 	}
-	man, err := os.Lstat(filepath.Join(dir, st.Making+".manifest.json"))
-	zip, zerr := os.Lstat(filepath.Join(dir, st.Making+".zip"))
+	return it, !removePartial(dir, st.Making)
+}
+
+// autoMaxPartials bounds the half bundles kept on record, and autoMaxDrives the drives with a starting point.
+const (
+	autoMaxPartials = 4
+	autoMaxDrives   = 32
+)
+
+// removePartial removes a half bundle of ours (the list beside the zip is empty, or there is none and the zip is empty).
+// gone is false only when such a half bundle is still there after the try.
+func removePartial(dir, name string) (gone bool) {
+	man, err := os.Lstat(filepath.Join(dir, name+".manifest.json"))
+	zip, zerr := os.Lstat(filepath.Join(dir, name+".zip"))
 	if (err == nil && man.Mode().IsRegular() && man.Size() == 0) || (errors.Is(err, os.ErrNotExist) && zerr == nil && zip.Size() == 0) {
-		_ = removeAutoFile(dir, st.Making)
+		if removeAutoFile(dir, name) {
+			return true
+		}
+		_, err = os.Lstat(filepath.Join(dir, name+".manifest.json"))
+		_, zerr = os.Lstat(filepath.Join(dir, name+".zip"))
+		return errors.Is(err, os.ErrNotExist) && errors.Is(zerr, os.ErrNotExist)
 	}
-	return it
+	return true
+}
+
+// retryPartials tries again to remove the half bundles on record and returns the ones still there. A name that is not an
+// automatic bundle's is dropped unread: the state file is only a file.
+func retryPartials(dir string, names []string) []string {
+	var left []string
+	for _, name := range names {
+		if autoNameRe.MatchString(name) && !removePartial(dir, name) && len(left) < autoMaxPartials {
+			left = append(left, name)
+		}
+	}
+	return left
 }
 
 func (s *autoState) addItem(it AutoSnapshot) {
@@ -594,8 +642,7 @@ func (a *autoSnap) drive(now time.Time, name string, free float64, first bool) {
 }
 
 const (
-	autoRecordingDrive = "recordings"      // the recordings drive when it has no letter to name it by
-	autoOtherDrives    = "low-disk-others" // the starting point of every other drive: their first reading comes later
+	autoRecordingDrive = "recordings" // the recordings drive when it has no letter to name it by
 )
 
 // tick runs every round, also while the recorder is paused: the recordings drive, and the work that is due.
@@ -661,11 +708,17 @@ func (a *autoSnap) sample(now time.Time, s *Sample) {
 		}
 	}
 	if a.has(AutoLowDisk) && len(s.Volumes) > 0 {
-		first := a.firstLook(autoOtherDrives)
 		for _, v := range s.Volumes {
-			if v.D != RecordingLetter(a.cfg.Folder) {
-				a.drive(now, v.D, v.P, first)
+			if v.D == RecordingLetter(a.cfg.Folder) {
+				continue
 			}
+			// The starting point is per drive: one that is first read later (it was unreadable, or was just attached) and
+			// is already short must not fire. A drive past the bound never gets one and so never fires.
+			first := !slices.Contains(a.st.Drives, v.D)
+			if first && len(a.st.Drives) < autoMaxDrives {
+				a.st.Drives, a.dirty = append(a.st.Drives, v.D), true
+			}
+			a.drive(now, v.D, v.P, first)
 		}
 	}
 	if a.has(AutoSQLBlocking) && s.SQLHost != nil {
@@ -714,6 +767,17 @@ func (a *autoSnap) work(now time.Time, due bool, done chan struct{}) {
 		a.mu.Unlock()
 		close(done)
 	}()
+	a.mu.Lock()
+	partials := slices.Clone(a.st.Partials)
+	a.mu.Unlock()
+	if len(partials) > 0 { // a half bundle that could not be removed at the start: tried again here, off the tick
+		left := retryPartials(filepath.Join(a.cfg.Folder, SnapshotsDir), partials)
+		a.mu.Lock()
+		if len(left) != len(a.st.Partials) {
+			a.st.Partials, a.dirty = left, true
+		}
+		a.mu.Unlock()
+	}
 	if !due {
 		a.save()
 		return

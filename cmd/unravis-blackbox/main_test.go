@@ -486,7 +486,7 @@ func TestConfigShowListsEveryCollector(t *testing.T) {
 	}
 	for _, col := range got.Collectors {
 		// Every collector runs every sample unless the settings or the collector's own default say otherwise.
-		wantOn, wantEvery := col.ID != "host.tcp" && col.ID != "proc.netcore" && col.ID != blackbox.IISRoutesCollector, int(cfg.CollectorEvery(col.ID)/time.Second) // those two are off until switched on
+		wantOn, wantEvery := col.ID != "host.tcp" && col.ID != "proc.netcore" && col.ID != blackbox.IISRoutesCollector && col.ID != "host.tcpports", int(cfg.CollectorEvery(col.ID)/time.Second) // those are off until switched on
 		if col.ID == "web.iis" {
 			wantEvery = 60
 		}
