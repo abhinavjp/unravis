@@ -192,7 +192,7 @@ func runCapture(args []string, stdout, stderr io.Writer, d *captureDeps) int {
 	if !*asJSON {
 		_, _ = fmt.Fprintf(stderr, "Capturing for %d seconds...\n", *seconds)
 	}
-	var res capture.Result
+	var res capture.SavedCapture
 	if sub == "network" {
 		res = capture.RunNetwork(ctx, d.session, d.identity, *seconds, d.now)
 	} else {

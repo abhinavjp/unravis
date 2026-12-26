@@ -32,7 +32,7 @@ type Aggregator struct {
 	id         Identity
 	now        func() time.Time
 	pids       map[uint32]*pidEntry
-	progs      map[string]*Program
+	progs      map[string]*ProgramBytes
 	reuses     uint64
 	events     uint64
 	notCounted uint64
@@ -41,7 +41,7 @@ type Aggregator struct {
 
 // NewAggregator returns an empty aggregation. now is the clock (time.Now outside tests).
 func NewAggregator(id Identity, now func() time.Time) *Aggregator {
-	return &Aggregator{id: id, now: now, pids: map[uint32]*pidEntry{}, progs: map[string]*Program{}}
+	return &Aggregator{id: id, now: now, pids: map[uint32]*pidEntry{}, progs: map[string]*ProgramBytes{}}
 }
 
 // nameOf returns the program name of pid. A process id is asked about once and then again at most once a second, so a new process
@@ -87,7 +87,7 @@ func (a *Aggregator) Add(ev NetEvent) {
 			p = a.progs[name]
 		}
 		if p == nil {
-			p = &Program{Name: name}
+			p = &ProgramBytes{Name: name}
 			a.progs[name] = p
 		}
 	}
@@ -127,10 +127,10 @@ func (a *Aggregator) Feed(id uint16, payload []byte) {
 }
 
 // Network returns the totals, largest first, with at most maxResultRows rows.
-func (a *Aggregator) Network() (*Network, []string) {
-	n := &Network{Events: a.events, NotCounted: a.notCounted, PidReuses: a.reuses, Programs: []Program{}}
-	rows := make([]Program, 0, len(a.progs))
-	var other *Program
+func (a *Aggregator) Network() (*NetworkBytes, []string) {
+	n := &NetworkBytes{Events: a.events, NotCounted: a.notCounted, PidReuses: a.reuses, Programs: []ProgramBytes{}}
+	rows := make([]ProgramBytes, 0, len(a.progs))
+	var other *ProgramBytes
 	for _, p := range a.progs {
 		n.SentBytes += p.SentBytes
 		n.ReceivedBytes += p.ReceivedBytes
@@ -150,7 +150,7 @@ func (a *Aggregator) Network() (*Network, []string) {
 	})
 	if len(rows) > maxResultRows {
 		if other == nil {
-			other = &Program{Name: NameOther}
+			other = &ProgramBytes{Name: NameOther}
 		}
 		for _, p := range rows[maxResultRows:] {
 			other.SentBytes += p.SentBytes
@@ -185,9 +185,9 @@ type Session interface {
 }
 
 // RunNetwork runs one network capture of the given length and returns its result. stop ends it early (a person pressed Ctrl+C).
-func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now func() time.Time) Result {
+func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now func() time.Time) SavedCapture {
 	start := now()
-	res := Result{Schema: 1, Kind: KindNetwork, ID: NewID(KindNetwork, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
+	res := SavedCapture{Schema: 1, Kind: KindNetwork, ID: NewID(KindNetwork, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
 	ctx, cancel := context.WithTimeout(stop, time.Duration(seconds)*time.Second)
 	defer cancel()
 	agg := NewAggregator(id, now)
@@ -217,7 +217,7 @@ func RunNetwork(stop context.Context, s Session, id Identity, seconds int, now f
 }
 
 // refused turns an error of a capture that did not run into its state and sentence.
-func refused(res Result, err error) Result {
+func refused(res SavedCapture, err error) SavedCapture {
 	switch {
 	case errors.Is(err, ErrNoAdmin):
 		res.State, res.Say = StateNoAdmin, "A capture needs administrator rights. Open PowerShell as administrator and run the command again."

@@ -38,7 +38,7 @@ var (
 func (s Store) path(id string) string { return filepath.Join(s.Dir, filePrefix+id+".json") }
 
 // Save writes res and then applies the retention.
-func (s Store) Save(res Result, now time.Time) error {
+func (s Store) Save(res SavedCapture, now time.Time) error {
 	if s.Dir == "" {
 		return ErrNoStore
 	}
@@ -100,9 +100,9 @@ func (s Store) prune(now time.Time) {
 }
 
 // Read returns the result with that id; "latest", "latest-network" and "latest-defender" name the newest one.
-func (s Store) Read(id string) (Result, error) {
+func (s Store) Read(id string) (SavedCapture, error) {
 	if s.Dir == "" {
-		return Result{}, ErrNoStore
+		return SavedCapture{}, ErrNoStore
 	}
 	if kind, ok := strings.CutPrefix(id, "latest"); ok {
 		kind = strings.TrimPrefix(kind, "-")
@@ -115,35 +115,35 @@ func (s Store) Read(id string) (Result, error) {
 		}
 	}
 	if !ValidID(id) {
-		return Result{}, ErrNotFound
+		return SavedCapture{}, ErrNotFound
 	}
 	p := s.path(id)
 	if s.Trust != nil {
 		if _, err := os.Lstat(p); err != nil {
-			return Result{}, ErrNotFound
+			return SavedCapture{}, ErrNotFound
 		}
 		if err := s.Trust(p); err != nil {
-			return Result{}, errors.New("the capture result is not a file the administrators wrote, so it is not shown")
+			return SavedCapture{}, errors.New("the capture result is not a file the administrators wrote, so it is not shown")
 		}
 	}
 	f, err := os.Open(p) //nolint:gosec // the name is built from a checked id
 	if err != nil {
-		return Result{}, ErrNotFound
+		return SavedCapture{}, ErrNotFound
 	}
 	defer func() { _ = f.Close() }()
 	data, err := io.ReadAll(io.LimitReader(f, maxResultSize+1))
 	if err != nil || len(data) > maxResultSize {
-		return Result{}, errors.New("the capture result cannot be read")
+		return SavedCapture{}, errors.New("the capture result cannot be read")
 	}
-	var res Result
+	var res SavedCapture
 	if err := json.Unmarshal(data, &res); err != nil || res.ID != id || res.Kind != kindOf(id) {
-		return Result{}, errors.New("the capture result is damaged")
+		return SavedCapture{}, errors.New("the capture result is damaged")
 	}
 	return res, nil
 }
 
-// Summary is one line of the list of results.
-type Summary struct {
+// SavedSummary is one line of the list of results.
+type SavedSummary struct {
 	ID         string `json:"id"`
 	Kind       string `json:"kind"`
 	StartedUTC string `json:"startedUtc"`
@@ -153,11 +153,11 @@ type Summary struct {
 }
 
 // List returns the readable results, newest first.
-func (s Store) List() []Summary {
-	out := []Summary{}
+func (s Store) List() []SavedSummary {
+	out := []SavedSummary{}
 	for _, id := range s.ids() {
 		if res, err := s.Read(id); err == nil {
-			out = append(out, Summary{ID: res.ID, Kind: res.Kind, StartedUTC: res.StartedUTC, Seconds: res.Seconds, State: res.State, Say: res.Say})
+			out = append(out, SavedSummary{ID: res.ID, Kind: res.Kind, StartedUTC: res.StartedUTC, Seconds: res.Seconds, State: res.State, Say: res.Say})
 		}
 	}
 	return out
@@ -167,3 +167,23 @@ func (s Store) List() []Summary {
 const HowToStart = "A capture is started by a person on the server itself, from PowerShell opened as administrator: " +
 	"unravis-blackbox capture network --seconds 30, or unravis-blackbox capture defender --seconds 30. " +
 	"It cannot be started from here."
+
+// Overview is what the reading doors return: the list, the newest result of each kind in full, and how a capture is started.
+type Overview struct {
+	Captures   []SavedSummary `json:"captures"`
+	Network    *SavedCapture  `json:"network,omitempty"`  // the newest network capture
+	Defender   *SavedCapture  `json:"defender,omitempty"` // the newest Defender capture
+	HowToStart string         `json:"howToStart"`
+}
+
+// Overview reads the store once for the doors.
+func (s Store) Overview() Overview {
+	o := Overview{Captures: s.List(), HowToStart: HowToStart}
+	if r, err := s.Read("latest-" + KindNetwork); err == nil {
+		o.Network = &r
+	}
+	if r, err := s.Read("latest-" + KindDefender); err == nil {
+		o.Defender = &r
+	}
+	return o
+}

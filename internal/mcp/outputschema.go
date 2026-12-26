@@ -161,6 +161,9 @@ var stableTypes = map[string]map[string]any{
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"blackbox_get_captures": {
+		"captures": jsonType("array"), "network": jsonType("object", "null"), "defender": jsonType("object", "null"), "howToStart": jsonType("string"),
+	},
 	"blackbox_get_disks": {
 		"saved": jsonType("boolean"), "selection": jsonType("object"), "recordingDrive": jsonType("string"), "recorderTakesIt": jsonType("boolean"),
 		"tooOld": jsonType("string", "null"), "drives": jsonType("array"), "disks": jsonType("object", "null"), "note": jsonType("string"),

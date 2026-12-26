@@ -95,9 +95,9 @@ type costRow struct {
 const maxDefenderOutput = 1 << 20
 
 // RunDefender runs one Defender capture and returns its result.
-func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() time.Time) Result {
+func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() time.Time) SavedCapture {
 	start := now()
-	res := Result{Schema: 1, Kind: KindDefender, ID: NewID(KindDefender, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
+	res := SavedCapture{Schema: 1, Kind: KindDefender, ID: NewID(KindDefender, start), StartedUTC: start.UTC().Format(time.RFC3339), Seconds: seconds}
 	svc, err := r.Service()
 	if err != nil {
 		return refused(res, err)
@@ -120,8 +120,8 @@ func RunDefender(ctx context.Context, r DefenderRunner, seconds int, now func() 
 
 // ParseDefender fills res from the script's output. Every name is reduced again here, so a path can never pass even if the script's
 // output were not what it should be.
-func ParseDefender(res Result, raw []byte) Result {
-	fail := func(word string) Result {
+func ParseDefender(res SavedCapture, raw []byte) SavedCapture {
+	fail := func(word string) SavedCapture {
 		res.State, res.Reason = StateFailed, word
 		res.Say = "The Defender capture could not finish (" + word + "). Nothing was left running by Unravis."
 		return res
@@ -151,7 +151,7 @@ func ParseDefender(res Result, raw []byte) Result {
 			return fail(out.Stage + "-failed")
 		}
 	}
-	res.Defender = &Defender{RunningMode: cleanWord(out.RunningMode), Processes: []ScanCost{}, Extensions: []ScanCost{}, ScanTypes: []ScanCost{}}
+	res.Defender = &DefenderCost{RunningMode: cleanWord(out.RunningMode), Processes: []ScanCost{}, Extensions: []ScanCost{}, ScanTypes: []ScanCost{}}
 	if (out.ServiceEnabled != nil && !*out.ServiceEnabled) || (out.AntivirusEnabled != nil && !*out.AntivirusEnabled) {
 		res.State, res.Say = StateOff, "Microsoft Defender Antivirus is turned off on this PC, so it scans nothing and nothing was recorded. This is usual when another antivirus product has replaced it."
 		return res

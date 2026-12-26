@@ -147,19 +147,19 @@ type fakeClock struct{ t time.Time }
 
 func (c *fakeClock) now() time.Time { return c.t }
 
-func program(n *Network, name string) Program {
+func program(n *NetworkBytes, name string) ProgramBytes {
 	for _, p := range n.Programs {
 		if p.Name == name {
 			return p
 		}
 	}
-	return Program{}
+	return ProgramBytes{}
 }
 
 func TestAggregatorNamesExitAndPidReuse(t *testing.T) {
 	id := &fakeIdentity{procs: map[uint32]fakeProc{
 		100: {`C:\inetpub\Site of Jane Doe\w3wp.exe`, 11},
-		200: {`C:\Program Files\Redis\redis-server.exe`, 22},
+		200: {`C:\ProgramBytes Files\Redis\redis-server.exe`, 22},
 	}}
 	clock := &fakeClock{t: time.Unix(1_800_000_000, 0)}
 	a := NewAggregator(id, clock.now)
@@ -254,7 +254,7 @@ func (f fakeSession) Run(ctx context.Context, event func(uint16, []byte), skip f
 
 func TestRunNetworkStates(t *testing.T) {
 	id := &fakeIdentity{procs: map[uint32]fakeProc{100: {"sqlservr.exe", 1}}}
-	run := func(s Session, stop context.Context) Result { return RunNetwork(stop, s, id, 5, time.Now) }
+	run := func(s Session, stop context.Context) SavedCapture { return RunNetwork(stop, s, id, 5, time.Now) }
 	bg := context.Background()
 
 	ok := run(fakeSession{events: 3, stats: SessionStats{LayoutVerified: true}}, bg)
@@ -320,7 +320,7 @@ func noPrivateText(t *testing.T, v any) {
 
 func TestProgramName(t *testing.T) {
 	for in, want := range map[string]string{
-		`C:\Program Files\App\w3wp.exe`: "w3wp.exe", `\\server\share\x.exe`: "x.exe", "/usr/bin/redis": "redis", "plain.exe": "plain.exe",
+		`C:\ProgramBytes Files\App\w3wp.exe`: "w3wp.exe", `\\server\share\x.exe`: "x.exe", "/usr/bin/redis": "redis", "plain.exe": "plain.exe",
 		`C:\dir\`: "dir", "": "", `\`: "", "a\x00b\n.exe": "ab.exe", `C:evil.exe`: "Cevil.exe",
 		strings.Repeat("x", 300): strings.Repeat("x", 64),
 	} {
@@ -415,7 +415,7 @@ func TestRunDefenderStates(t *testing.T) {
 		noPrivateText(t, r)
 	}
 	// Passive mode is said in plain words, and so is a recording that timed out.
-	passive := ParseDefender(Result{}, []byte(`{"stage":"done","runningMode":"SxS Passive Mode","realTimeEnabled":true}`))
+	passive := ParseDefender(SavedCapture{}, []byte(`{"stage":"done","runningMode":"SxS Passive Mode","realTimeEnabled":true}`))
 	if !strings.Contains(passive.Say, "another antivirus product is the active one") {
 		t.Errorf("passive say: %s", passive.Say)
 	}
@@ -444,8 +444,8 @@ func TestStoreRetentionAndReading(t *testing.T) {
 	dir := t.TempDir()
 	s := Store{Dir: dir}
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
-	mk := func(kind string, at time.Time) Result {
-		return Result{Schema: 1, Kind: kind, ID: NewID(kind, at), StartedUTC: at.Format(time.RFC3339), Seconds: 30, State: StateOK, Say: "x"}
+	mk := func(kind string, at time.Time) SavedCapture {
+		return SavedCapture{Schema: 1, Kind: kind, ID: NewID(kind, at), StartedUTC: at.Format(time.RFC3339), Seconds: 30, State: StateOK, Say: "x"}
 	}
 	if got := FormatList(s.List()); !strings.Contains(got, "No capture has been saved") || !strings.Contains(got, "unravis-blackbox capture network") {
 		t.Errorf("empty list: %s", got)

@@ -80,15 +80,15 @@ func TestCaptureCommand(t *testing.T) {
 		t.Errorf("a path reached the output, or the folder was not prepared once: %d\n%s", *prepared, out)
 	}
 	code, out, _ = do("defender", "--json")
-	var res capture.Result
+	var res capture.SavedCapture
 	if code != exitOK || json.Unmarshal([]byte(out), &res) != nil || res.Kind != capture.KindDefender || res.Seconds != capture.DefaultSeconds || res.Defender.Processes[0].Name != "w3wp.exe" {
 		t.Fatalf("defender --json: %d %s", code, out)
 	}
 
 	code, out, _ = do("list", "--json")
 	var list struct {
-		Captures   []capture.Summary `json:"captures"`
-		HowToStart string            `json:"howToStart"`
+		Captures   []capture.SavedSummary `json:"captures"`
+		HowToStart string                 `json:"howToStart"`
 	}
 	if code != exitOK || json.Unmarshal([]byte(out), &list) != nil || len(list.Captures) != 2 || list.HowToStart == "" {
 		t.Fatalf("list --json: %d %s", code, out)

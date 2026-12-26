@@ -42,7 +42,7 @@ const (
 	StateOff         = "off"         // Defender is installed and turned off
 )
 
-// Reasons a total is a lower bound (Result.Incomplete). A closed list: no free text.
+// Reasons a total is a lower bound (SavedCapture.Incomplete). A closed list: no free text.
 const (
 	WhyLostEvents    = "lost-events"      // Windows dropped events because the reader was too slow
 	WhyUnknownLayout = "unknown-layout"   // an event did not have the layout this capture reads, so it was not counted
@@ -55,8 +55,8 @@ const (
 	WhyRealtimeOff   = "realtime-off"     // Defender's real-time protection is off
 )
 
-// Result is one saved capture.
-type Result struct {
+// SavedCapture is one saved capture.
+type SavedCapture struct {
 	Schema     int      `json:"schema"`
 	Kind       string   `json:"kind"`
 	ID         string   `json:"id"`
@@ -68,29 +68,29 @@ type Result struct {
 	Say        string   `json:"say"`              // one plain sentence
 	Incomplete []string `json:"incomplete,omitempty"`
 
-	Network  *Network  `json:"network,omitempty"`
-	Defender *Defender `json:"defender,omitempty"`
+	Network  *NetworkBytes `json:"network,omitempty"`
+	Defender *DefenderCost `json:"defender,omitempty"`
 }
 
-// Network is the result of a network capture: bytes by program.
-type Network struct {
+// NetworkBytes is the result of a network capture: bytes by program.
+type NetworkBytes struct {
 	// Layout says how the event layout was established: "verified" (read from the provider's manifest on this PC) or "documented"
 	// (the manifest could not be read, the documented layout was used).
-	Layout        string    `json:"layout"`
-	Programs      []Program `json:"programs"`
-	SentBytes     uint64    `json:"sentBytes"`
-	ReceivedBytes uint64    `json:"receivedBytes"`
-	Events        uint64    `json:"events"`
-	LostEvents    uint64    `json:"lostEvents"`
-	LostBuffers   uint64    `json:"lostBuffers"`
-	NotCounted    uint64    `json:"notCounted"` // events left out for unknown-layout or malformed
-	PidReuses     uint64    `json:"pidReuses"`  // times a process id was seen to belong to a new process
+	Layout        string         `json:"layout"`
+	Programs      []ProgramBytes `json:"programs"`
+	SentBytes     uint64         `json:"sentBytes"`
+	ReceivedBytes uint64         `json:"receivedBytes"`
+	Events        uint64         `json:"events"`
+	LostEvents    uint64         `json:"lostEvents"`
+	LostBuffers   uint64         `json:"lostBuffers"`
+	NotCounted    uint64         `json:"notCounted"` // events left out for unknown-layout or malformed
+	PidReuses     uint64         `json:"pidReuses"`  // times a process id was seen to belong to a new process
 	// OrphanStopped is true when a capture session a crashed run had left behind was stopped first.
 	OrphanStopped bool `json:"orphanStopped,omitempty"`
 }
 
-// Program is one program's bytes. Name is the executable's file name only.
-type Program struct {
+// ProgramBytes is one program's bytes. Name is the executable's file name only.
+type ProgramBytes struct {
 	Name          string `json:"name"`
 	SentBytes     uint64 `json:"sentBytes"`
 	ReceivedBytes uint64 `json:"receivedBytes"`
@@ -100,8 +100,8 @@ type Program struct {
 	Events        uint64 `json:"events"`
 }
 
-// Defender is the result of a Defender capture: scan cost by program, by file extension and by scan type.
-type Defender struct {
+// DefenderCost is the result of a Defender capture: scan cost by program, by file extension and by scan type.
+type DefenderCost struct {
 	RunningMode string     `json:"runningMode,omitempty"` // Defender's own word: Normal, Passive Mode, ...
 	Processes   []ScanCost `json:"processes"`
 	Extensions  []ScanCost `json:"extensions"`

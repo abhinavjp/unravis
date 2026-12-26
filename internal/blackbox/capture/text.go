@@ -20,7 +20,7 @@ func HumanBytes(n uint64) string {
 }
 
 // FormatText is the console form of a result.
-func FormatText(r Result) string {
+func FormatText(r SavedCapture) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Capture %s (%s, asked for %d s)\nState: %s\n%s\n", r.ID, r.StartedUTC, r.Seconds, r.State, r.Say)
 	if n := r.Network; n != nil {
@@ -32,7 +32,7 @@ func FormatText(r Result) string {
 		if len(n.Programs) == 0 {
 			b.WriteString("No program sent or received anything in this time.\n")
 		} else {
-			fmt.Fprintf(&b, "\n%-40s %12s %12s %12s %12s\n", "Program", "Sent", "Received", "TCP", "UDP")
+			fmt.Fprintf(&b, "\n%-40s %12s %12s %12s %12s\n", "ProgramBytes", "Sent", "Received", "TCP", "UDP")
 		}
 		for _, p := range n.Programs {
 			fmt.Fprintf(&b, "%-40s %12s %12s %12s %12s\n", p.Name, HumanBytes(p.SentBytes), HumanBytes(p.ReceivedBytes), HumanBytes(p.TCPBytes), HumanBytes(p.UDPBytes))
@@ -63,7 +63,7 @@ func FormatText(r Result) string {
 }
 
 // FormatList is the console form of the list of results.
-func FormatList(list []Summary) string {
+func FormatList(list []SavedSummary) string {
 	if len(list) == 0 {
 		return "No capture has been saved on this PC.\n" + HowToStart + "\n"
 	}

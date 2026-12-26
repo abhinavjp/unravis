@@ -221,6 +221,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},
+	"blackbox_get_captures": {
+		rows: "captures",
+		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
+			"defender.defender.processes[].name", "defender.defender.extensions[].name", "defender.defender.scanTypes[].name"},
+		stable: []string{"captures", "network", "defender", "howToStart"},
+		hint:   "run unravis-blackbox capture show <id> on the host for one result",
+	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
 		stable:    []string{"saved", "selection", "recordingDrive", "recorderTakesIt", "tooOld", "drives", "disks", "note"},

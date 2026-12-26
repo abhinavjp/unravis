@@ -4,6 +4,7 @@ import (
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/bbhistory"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/capture"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/dbhealth"
@@ -186,6 +187,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"counters": of(BlackboxCounters{})}
 	case "blackbox_set_record":
 		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
+	case "blackbox_get_captures":
+		return map[string]any{"captures": array(of(capture.SavedSummary{})), "network": of(capture.SavedCapture{}), "defender": of(capture.SavedCapture{})}
 	case "blackbox_get_disks":
 		return map[string]any{"selection": of(BlackboxDisksSelection{}), "drives": array(of(BlackboxDiskDrive{})), "disks": of(BlackboxDiskStatus{})}
 	case "blackbox_plan_disks":

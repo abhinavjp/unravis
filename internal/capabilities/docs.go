@@ -256,6 +256,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"text only: nothing is run and no server is read", "why is for SQL Server only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
 	},
+	"blackbox_get_captures": {
+		Summary: "Read the saved results of the on-demand captures on the machine the app runs on: network bytes per program, and Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is absent, off or passive, and how a person starts a capture.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{}`,
+		Limits:  []string{"read-only: it cannot start a capture, and no tool can", "this PC only", "the newest result of each kind in full, the others by id and state", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"starting a capture: a person starts it from an administrator console on the server", "a host with a limited source grant"},
+	},
 	"blackbox_doctor": {
 		Summary: "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, optionally re-check a subset with only, list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt, and include read-only sqlPort candidates when a plan item has needsPort. Read-only: it fixes nothing.",
 		Needs:   []string{"app", "blackbox"},
@@ -766,6 +773,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
+	},
+	"blackbox captures": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox captures -o json",
+		Limits:  []string{"read-only: it cannot start a capture", "this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"starting a capture: a person starts it from an administrator console on the server"},
 	},
 	"blackbox disks get": {
 		Needs:   []string{"blackbox"},
