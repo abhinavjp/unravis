@@ -30,7 +30,9 @@ var (
 	markerRecoveredRe = regexp.MustCompile(`^rounds=([0-9]{1,9}) seconds=([0-9]{1,9})$`)
 	markerCrashRe     = regexp.MustCompile(`^crashes=([0-9]{1,6}) at=`)
 	markerHeldRe      = regexp.MustCompile(`^([a-z]{1,16}(?:-[a-z]{1,16})?):([A-Za-z0-9]{1,32})$`)
-	markerEveryRe     = regexp.MustCompile(`^([A-Za-z0-9]{1,32}):([0-9]{1,5})$`)
+	// The housekeeping note when files went only because the drive was nearly full (ForSpaceDetail in housekeeping.go).
+	markerForSpaceRe = regexp.MustCompile(`^removed [0-9]{1,9} file\(s\), ([0-9]{1,9}) of them to keep ([0-9]{1,3})% of the drive free, oldest first: [A-Za-z0-9.-]{1,64} to [A-Za-z0-9.-]{1,64}$`)
+	markerEveryRe    = regexp.MustCompile(`^([A-Za-z0-9]{1,32}):([0-9]{1,5})$`)
 )
 
 func markerRounds(s string) string {
@@ -123,6 +125,21 @@ func MarkerWords(kind, detail string) string {
 			saved = strconv.Itoa(n) + markerText.Text["crashMany"]
 		}
 		return saved + markerText.Text["crashWhere"]
+	case EventHousekeeping:
+		m := markerForSpaceRe.FindStringSubmatch(detail)
+		if m == nil {
+			return ""
+		}
+		n, _ := strconv.Atoi(m[1])
+		if n == 0 {
+			return ""
+		}
+		files := "1 recording file was"
+		if n != 1 {
+			files = strconv.Itoa(n) + " recording files were"
+		}
+		pct, _ := strconv.Atoi(m[2])
+		return files + " deleted to keep " + strconv.Itoa(pct) + "% of the drive free. Free some space on that drive to keep a longer history."
 	case EventThrottled:
 		m := markerHeldRe.FindStringSubmatch(detail)
 		if m == nil || markerText.Held[m[1]] == "" {

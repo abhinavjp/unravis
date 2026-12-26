@@ -845,8 +845,15 @@ try {
     # 2b. Only the What's new notes are missing -> exit 6 (Promote-Develop and the rc slot read it as "nothing to release"); anything else -> 1
     $noNotes = $okMap.Clone()
     $noNotes["What's new"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "There are no What's new notes for the release this promotion leads to (the newest entry is none)."; Action = 'write notes' } }
+    $noNotes["What's new changes"] = { [pscustomobject]@{ Name = "What's new"; Status = 'OK'; Detail = ''; Action = '' } }
     $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
     Assert-That 'preflight: only the notes missing exits 6' ($LASTEXITCODE -eq 6) "exit=$LASTEXITCODE"
+    $unexplained = $noNotes.Clone()
+    $unexplained["What's new changes"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = 'pull request #9 changed the app'; Action = 'add a note' } }
+    & git -C $pfRoot tag v0.1.0-rc.1
+    $unexplainedOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $unexplained -Json | Out-String)
+    Assert-That 'preflight: an unexplained app change is a failure, not a skip' ($LASTEXITCODE -eq 1 -and $unexplainedOut -match 'pull request #9') "exit=$LASTEXITCODE"
+    & git -C $pfRoot tag -d v0.1.0-rc.1 | Out-Null
     $noNotes['Drift gate'] = $twoFail['Drift gate']
     $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
     Assert-That 'preflight: notes missing plus another failure exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"

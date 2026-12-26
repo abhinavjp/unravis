@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "SQL recording continues after a SQL Server restart",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "SQL recording no longer switches itself off when SQL Server is restarted or updated. It waits and carries on once SQL Server accepts logins again."
+    }
+  ]
+}

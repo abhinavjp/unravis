@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "The recorder restarts on a full drive",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A recorder on a drive with no room left now starts anyway. It says the disk is low, waits, and records again by itself when space comes back. Before, it stopped and started over and over, and its status could not be read."
+    }
+  ]
+}

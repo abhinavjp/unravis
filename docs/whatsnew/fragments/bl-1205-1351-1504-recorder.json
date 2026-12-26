@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "headline": "Safer Redis password, clearer recording clean-up",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "A Redis password given without an address is now refused while the recorder reads a Redis on another server. Nothing is sent or replaced, and a message says what to do."
+    },
+    {
+      "label": "Blackbox",
+      "text": "When old recording files are deleted to keep room on the drive, command line and AI tool answers now say so in plain words."
+    },
+    {
+      "label": "Blackbox",
+      "text": "A fault while reading one figure in the background no longer stops the whole recorder."
+    }
+  ]
+}

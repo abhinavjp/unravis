@@ -423,6 +423,9 @@ func (s *Store) createWith(ctx context.Context, title, requestID string, pass []
 	}
 	dir := filepath.Join(s.root, string(id))
 	if err := os.Mkdir(dir, 0o700); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			err = casestore.ErrRootMissing
+		}
 		return casestore.CaseInfo{}, err
 	}
 	ok := false
@@ -672,6 +675,9 @@ func (s *Store) List(ctx context.Context) ([]casestore.CaseInfo, error) {
 		return nil, err
 	}
 	entries, err := os.ReadDir(s.root)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, casestore.ErrRootMissing
+	}
 	if err != nil {
 		return nil, err
 	}

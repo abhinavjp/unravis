@@ -704,9 +704,15 @@ func (r *Recorder) housekeep(now time.Time) {
 		}
 		r.event(EventPausedDiskLow, fmt.Sprintf("free space %.1f%% is below %d%% and %s", res.FreePercent, r.o.Config.MinFreePercent, why))
 	case !res.DiskLow && r.paused:
+		// Only a reading that says there is room ends the pause. A pass that could not read the drive at all also has
+		// DiskLow false: "not read" is not "enough", and resuming on it wrote onto the drive just judged too full and
+		// said "free space 0.0%" (BL-1502). Without any disk reader there is no rule to pause on, so the pause ends.
+		if r.o.Disk != nil && (!fresh || freshPct < float64(r.o.Config.MinFreePercent)) {
+			break
+		}
 		r.paused = false
 		r.resumedFlag = true
-		r.event(EventResumed, fmt.Sprintf("free space %.1f%%", res.FreePercent))
+		r.event(EventResumed, fmt.Sprintf("free space %.1f%%", freshPct))
 	}
 }
 
