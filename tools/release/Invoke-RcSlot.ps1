@@ -493,7 +493,8 @@ function Get-NextRcVersion {
 # ---- One run carries the notes to the freeze -------------------------------------------------------------------------------------------
 # INVARIANT: once a green develop commit holds the next version's notes and has no waiting note file of its own, a later merge can neither
 # invalidate it nor push it out: Step-Green keeps offering it until it is frozen or refused once. Note files that land later belong to the
-# next rc. Reaching such a commit still needs one notes pull request during which no other note file lands; a run tries that up to
+# next rc. One exception: a commit no newer than a set-aside (stopped) rc packet of the same version is not offered, because it cannot hold
+# the fix for what was set aside (rc.106, 25 Dec 2026: an untried commit between the refused one and the fix was frozen). Reaching such a commit still needs one notes pull request during which no other note file lands; a run tries that up to
 # $NotesTries times, back to back. No gate changes: every check of the slot and of the promotion judges the chosen commit.
 $script:ChainMinutes = 150; $script:GreenWaitMinutes = 45; $script:NotesTries = 3; $script:RoundLimit = 6
 $script:ChainEnd = [datetime]::MaxValue
@@ -526,12 +527,40 @@ function Test-PacketMade {
     return [bool]@(Get-ChildItem -LiteralPath (Join-Path $script:Auto.FactoryStateDir 'packets') -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -eq $id -or $_.Name -like "$id-r*" }).Count
 }
 
+# When the newest rc packet of this version was set aside (its stop file), in unix seconds; 0 when none was. A time that cannot be read
+# from the file's first word is the file's write time.
+function Get-SetAsideTime {
+    param([string]$Version)
+    $slug = $Version -creplace '[^0-9a-z]+', '-'
+    $last = [long]0
+    foreach ($d in @(Get-ChildItem -LiteralPath (Join-Path $script:Auto.FactoryStateDir 'packets') -Directory -Filter "rc-$slug-*" -ErrorAction SilentlyContinue)) {
+        $f = Get-Item -LiteralPath (Join-Path $d.FullName 'stop') -ErrorAction SilentlyContinue
+        if (-not $f) { continue }
+        $at = [datetimeoffset]::MinValue
+        $word = [string](([string](Get-Content -LiteralPath $f.FullName -TotalCount 1 -ErrorAction SilentlyContinue)) -split ' ')[0]
+        if (-not [datetimeoffset]::TryParse($word, [cultureinfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::AssumeUniversal, [ref]$at)) { $at = [datetimeoffset]$f.LastWriteTimeUtc }
+        $last = [math]::Max($last, $at.ToUnixTimeSeconds())
+    }
+    return $last
+}
+
+# Was the commit made at or before that time? Also true when git cannot say.
+function Test-CommitNotAfter {
+    param([string]$Sha, [long]$Time)
+    $r = Invoke-RcGit $script:Cfg.RepoFolder @('show', '-s', '--format=%ct', $Sha)
+    $made = [long]0
+    if ($r.Code -ne 0 -or -not [long]::TryParse([string]($r.Lines | Select-Object -First 1), [ref]$made)) { return $true }
+    return ($made -le $Time)
+}
+
 # The first covered commit of a list (newest first) that is on develop and not on master, or ''. The walk ends at a commit that
 # already had a packet or was refused earlier in this run ($Refused): anything older lacks whatever fixes that refusal, so a refused commit costs one try, not one per ancestor.
 function Find-CoveredCommit {
     param([string[]]$Shas, [string]$Version, [string[]]$Refused = @())
+    $setAside = Get-SetAsideTime $Version
     foreach ($s in $Shas) {
         if ($Refused -contains $s -or (Test-PacketMade $s $Version)) { return '' }
+        if ($setAside -and (Test-CommitNotAfter $s $setAside)) { return '' }
         if (-not (Test-NotesCovered $s $Version)) { continue }
         if ((Test-GitAncestor $s 'origin/develop') -eq $true -and (Test-GitAncestor $s 'origin/master') -eq $false) { return $s }
     }
@@ -884,7 +913,9 @@ function Invoke-SlotAct {
         if (Test-Path -LiteralPath $preflightPath -PathType Leaf) {
             $pfRun = Invoke-RcScript $wt $preflightPath @('-Ref', $g, '-Repo', $script:Cfg.Repo)
             Save-LastOutput 'preflight' $pfRun
-            if ($pfRun.Code -ne 0) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
+            # Only the What's new notes missing: Promote-Develop.ps1 below refuses that itself, and it is recorded as a skip.
+            $noNotesOnly = $pfRun.Code -eq $script:PromoteNoNotesExit -and -not $Ctx.ReleaseOnly
+            if ($pfRun.Code -ne 0 -and -not $noNotesOnly) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
         }
         if (-not $Ctx.ReleaseOnly) {
             $dev = Get-RefSha 'origin/develop'

@@ -823,7 +823,7 @@ try {
     & git -C $pfRoot tag v0.1.0-rc.1
 
     $okMap = @{}
-    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
+    foreach ($g in 'Tools present', 'Release lock free', 'Drift gate', 'Release scope', 'Requirements chain', 'Markers in sources', 'Markers in the programs', 'Untagged commitments', 'Feature groups', 'Completeness static', 'Blackbox expectations', 'Completeness', 'Click matrix', 'Blackbox reliability', 'Fidelity attestation', "What's new", 'Owner words', 'Passphrase logging') {
         $name = $g
         $okMap[$name] = { [pscustomobject]@{ Name = $name; Status = 'OK'; Detail = 'ok'; Action = '' } }.GetNewClosure()
     }
@@ -832,7 +832,7 @@ try {
     $jsonOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $okMap -Json | Out-String)
     Assert-That 'preflight: all OK exits 0' ($LASTEXITCODE -eq 0) "exit=$LASTEXITCODE"
     $parsed = $jsonOut | ConvertFrom-Json
-    Assert-That 'preflight: json reports 17 gates' (@($parsed.checks).Count -eq 17 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
+    Assert-That 'preflight: json reports 18 gates' (@($parsed.checks).Count -eq 18 -and $parsed.ok -eq $true) "count=$(@($parsed.checks).Count)"
 
     # 2. Two checks fail -> both appear in ONE table, exit 1
     $twoFail = $okMap.Clone()
@@ -841,6 +841,19 @@ try {
     $tableOut = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $twoFail 2>&1 | Out-String)
     Assert-That 'preflight: two failures exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
     Assert-That 'preflight: both failures appear in ONE table' ($tableOut -match 'Drift gate\s*\|\s*FAIL' -and $tableOut -match 'Release scope\s*\|\s*FAIL' -and $tableOut -match 'Passphrase logging\s*\|\s*OK') $tableOut
+
+    # 2b. Only the What's new notes are missing -> exit 6 (Promote-Develop and the rc slot read it as "nothing to release"); anything else -> 1
+    $noNotes = $okMap.Clone()
+    $noNotes["What's new"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "There are no What's new notes for the release this promotion leads to (the newest entry is none)."; Action = 'write notes' } }
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
+    Assert-That 'preflight: only the notes missing exits 6' ($LASTEXITCODE -eq 6) "exit=$LASTEXITCODE"
+    $noNotes['Drift gate'] = $twoFail['Drift gate']
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $noNotes -Json | Out-String)
+    Assert-That 'preflight: notes missing plus another failure exits 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
+    $waitingMap = $okMap.Clone()
+    $waitingMap["What's new"] = { [pscustomobject]@{ Name = "What's new"; Status = 'FAIL'; Detail = "1 What's new note file(s) are still waiting in docs/whatsnew/fragments (a.json)."; Action = 'prepare' } }
+    $null = (& $pfScript -Version '0.1.0-rc.2' -Ref 'HEAD' -Root $pfRoot -CheckOverrides $waitingMap -Json | Out-String)
+    Assert-That 'preflight: waiting note files exit 1' ($LASTEXITCODE -eq 1) "exit=$LASTEXITCODE"
 
     # 3. Throwing check -> becomes FAIL, not a crash, exit 1
     $throwMap = $okMap.Clone()
@@ -856,6 +869,7 @@ try {
     Assert-That 'preflight: bad ref exits 2' ($LASTEXITCODE -eq 2) "exit=$LASTEXITCODE"
 
     # 5. Wiring checks
+    Assert-That 'preflight: Promote-Develop carries exit 6 to its own notes check and never promotes past it' ((Get-Content -Raw -LiteralPath (Join-Path $PSScriptRoot 'Promote-Develop.ps1')) -match '(?s)\$LASTEXITCODE -eq 6\) \{ \$preflightNoNotes = \$true \}.*\$notesVerdict\.State -eq ''missing''.*if \(\$preflightNoNotes\) \{ Stop-Here')
     foreach ($caller in 'Promote-Develop.ps1', 'Invoke-RcSlot.ps1', 'Release.ps1') {
         $txt = Get-Content -LiteralPath (Join-Path $PSScriptRoot $caller) -Raw
         Assert-That "preflight: $caller is wired" ($txt -match 'Preflight-Release\.ps1')
@@ -863,6 +877,34 @@ try {
             Assert-That 'preflight: Release.ps1 passes LockId' ($txt -match 'pfArgs\.LockId\s*=\s*\$LockId')
         }
     }
+
+    # 5b. Markers in the programs (BL-1384): only a complete answer about this exact commit passes; every other answer is a FAIL that says which kind it is
+    . $pfScript
+    $mbRoot = Join-Path $pfRoot 'markers-built'
+    New-Item -ItemType Directory -Force -Path (Join-Path $mbRoot 'tools/requirements') | Out-Null
+    $mbScript = Join-Path $mbRoot 'tools/requirements/markers-built.mjs'
+    $mbSha = 'a' * 40
+    $mbAsk = { param([string]$Body) Set-Content -LiteralPath $mbScript -Value $Body -Encoding utf8; Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0-rc.106' 5 20 }
+    $mb = & $mbAsk "console.log(JSON.stringify({ sha: '$mbSha', checked: 3, missing: [], later: [{ id: 'BL-2' }] }))"
+    Assert-That 'markers built: a full answer passes and names what waits' ($mb.Status -eq 'OK' -and $mb.Detail -match '3 promised' -and $mb.Detail -match '1 screen text') $mb.Detail
+    $mb = & $mbAsk "console.log(JSON.stringify({ sha: '$mbSha', checked: 1, missing: [{ id: 'BL-1350', marker: 'No SQL Server', program: 'app' }], later: [] })); process.exitCode = 1"
+    Assert-That 'markers built: a missing text names the item and the program' ($mb.Status -eq 'FAIL' -and $mb.Detail -match 'BL-1350: No SQL Server \(not in the app program\)') $mb.Detail
+    foreach ($bad in @(
+            @{ n = 'another commit'; b = "console.log(JSON.stringify({ sha: 'b', checked: 1, missing: [], later: [] }))" },
+            @{ n = 'no answer at all'; b = '' },
+            @{ n = 'an answer without its lists'; b = "console.log(JSON.stringify({ sha: '$mbSha' }))" },
+            @{ n = 'a failed build'; b = "console.error('could not run: go build failed'); process.exitCode = 2" },
+            @{ n = 'missing text with exit 0'; b = "console.log(JSON.stringify({ sha: '$mbSha', checked: 1, missing: [{ id: 'BL-1' }], later: [] }))" })) {
+        $mb = & $mbAsk $bad.b
+        Assert-That "markers built: $($bad.n) is could not run, never a pass" ($mb.Status -eq 'FAIL' -and $mb.Detail -match 'could not run') $mb.Detail
+    }
+    Set-Content -LiteralPath $mbScript -Value 'setInterval(() => {}, 1000)' -Encoding utf8
+    $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0-rc.106' 1 1
+    Assert-That 'markers built: a timeout is a FAIL that says so' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 3 s on a busy machine; rerun') $mb.Detail
+    $mb = & $mbAsk "console.error('could not run: go build did not finish in 900 s'); process.exit(2);"
+    Assert-That 'markers built: a build that ran out of time uses the wording of a timeout, so the commit gets its second try' ($mb.Status -eq 'FAIL' -and $mb.Detail -match '^timed out after 900 s on a busy machine; rerun') $mb.Detail
+    $mb = Test-PreflightMarkersBuilt $mbRoot $mbSha '0.1.0' 1 1
+    Assert-That 'markers built: a stable version is skipped' ($mb.Status -eq 'INFO') $mb.Detail
 
     # 6. Waiting What's new fragments only count .json files (not .gitkeep or README.md)
     . $pfScript

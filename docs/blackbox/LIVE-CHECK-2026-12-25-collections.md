@@ -17,3 +17,16 @@ Not proven here: aspnet, clr, iis, iisLog, iisSites, mongo, mongoLog, mongoOps, 
 extraCounters, sqlLog, mongo.slow (nothing recorded), and every SQL Server reading (the SQL files are readable only by an administrator).
 
 Defects found: BL-1360, BL-1361, BL-1362, BL-1363.
+
+## Second check, the same day: a temporary recorder (13 samples over 3 minutes)
+
+A recorder built from develop `b7d412f26` ran unelevated into a temporary folder with `netCore` and one extra counter switched on. The
+installed app and services were not touched.
+
+| What | Result |
+|---|---|
+| extraCounters (`\System\Processes`) | Verified: values in 13 of 13 samples (596 to 672), no error words. |
+| netCore | Not verified: 0 of 13 samples had values, each listed it as missing. No .NET program was visible to an unelevated process. |
+| iisLog on a PC without IIS (BL-1360) | Correct in the judging function: not applicable and absent. The `ops coverage` command reads the installed recordings and was not run. |
+| Network peak (BL-1361) | 0.92 MB/s at most, no spike. No adapter dropped in the window, so the fix is not proven. |
+

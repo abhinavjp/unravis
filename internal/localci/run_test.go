@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1251,6 +1252,37 @@ jobs:
 	}
 	if _, err := os.Stat(filepath.Join(h.work, "in-run-checkout.txt")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestACheckoutStoppedByCancellationIsNotAFailure(t *testing.T) {
+	h := newHarness(t, `
+name: n
+on: push
+jobs:
+  a:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo a
+  b:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: echo b
+`)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	h.opts.JobTree = func(context.Context, string) (string, func(), error) {
+		cancel()
+		return "", nil, errors.New("git worktree: exit status 1")
+	}
+	res, err := Run(ctx, h.opts)
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, j := range res.Jobs {
+		if j.Status != "cancelled" {
+			t.Errorf("job %s: %s (%s), want cancelled", j.Key, j.Status, j.Reason)
+		}
 	}
 }
 

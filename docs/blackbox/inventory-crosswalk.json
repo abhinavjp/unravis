@@ -394,7 +394,7 @@
     "64": {
       "name": "Redis on another machine",
       "matrix": [
-        "planned:64"
+        "group:redis"
       ]
     },
     "65": {
@@ -418,7 +418,7 @@
     "68": {
       "name": "MongoDB on another machine",
       "matrix": [
-        "planned:68"
+        "group:mongo"
       ]
     },
     "69": {

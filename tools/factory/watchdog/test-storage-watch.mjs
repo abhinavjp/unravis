@@ -1,9 +1,11 @@
 // The cleanup watch (BL-1380): real files and the real watchdog pass; the scheduler and the hub are replaced. Run: node --test tools/factory/watchdog/test-storage-watch.mjs
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { executeAction, executeAllowed, recoveryFor, STORAGE_TASK, startTask } from './lib/actions.mjs';
 import { episodeAlerts } from './lib/alerts.mjs';
 import { withWatchdogLock } from './lib/episodes.mjs';
@@ -268,6 +270,81 @@ test('an enormous state file is refused unread', (t) => {
   r.guard(T0);
   fs.appendFileSync(r.file, ' '.repeat(1024 * 1024));
   assert.match(r.look(0).evidence[0], /far too large/u);
+});
+
+test('the lock of a process that is gone is taken over at once; a live, empty or unreadable one is respected', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dead-lock-')), 'state.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  // A real pass that ends itself while it holds the lock, as the 150 s limit does.
+  const lib = new URL('./lib/episodes.mjs', import.meta.url).href;
+  const dead = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `import { withWatchdogLock } from ${JSON.stringify(lib)}; await withWatchdogLock(process.env.LOCKED_FILE, () => process.exit(1));`],
+  { env: { ...process.env, LOCKED_FILE: file }, windowsHide: true, encoding: 'utf8' });
+  assert.equal(dead.status, 1, dead.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(`${file}.lock`, 'utf8')).pid, dead.pid, 'the lock was left behind');
+  assert.equal(await withWatchdogLock(file, () => 'done'), 'done');
+  assert.equal(fs.existsSync(`${file}.lock`), false);
+  for (const content of [JSON.stringify({ pid: process.pid, time: Date.now() }), JSON.stringify({ pid: 0, time: Date.now() }), '', '{']) {
+    fs.writeFileSync(`${file}.lock`, content);
+    assert.equal(await withWatchdogLock(file, () => 'done'), null, content);
+  }
+});
+
+test('several processes that find the same abandoned lock never run at the same time', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-race-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'state.json');
+  const lib = new URL('./lib/episodes.mjs', import.meta.url).href;
+  const gone = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  const rounds = 40;
+  // Each round starts all three at the same instant on a fresh abandoned lock. "inside" can be created only while nobody else is in.
+  const code = `import fs from 'node:fs'; import { withWatchdogLock } from ${JSON.stringify(lib)};
+    const { DIR: dir, FILE: file, ME: me } = process.env; let overlaps = 0, runs = 0;
+    for (let round = 0; round < ${rounds}; round++) {
+      fs.writeFileSync(dir + '/ready-' + round + '-' + me, '');
+      while (!fs.existsSync(dir + '/go-' + round)) ;
+      await withWatchdogLock(file, async () => {
+        runs++; let mine = false;
+        try { fs.closeSync(fs.openSync(dir + '/inside', 'wx')); mine = true; } catch { overlaps++; }
+        await new Promise((resolve) => setTimeout(resolve, 15));
+        if (mine) fs.rmSync(dir + '/inside');
+      });
+      fs.writeFileSync(dir + '/done-' + round + '-' + me, '');
+    }
+    console.log(JSON.stringify({ overlaps, runs }));`;
+  const names = ['a', 'b', 'c'];
+  const results = names.map((ME) => new Promise((resolve) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, DIR: dir, FILE: file, ME }, windowsHide: true });
+    let out = ''; child.stdout.on('data', (part) => { out += part; }); child.stderr.on('data', (part) => { out += part; });
+    child.on('close', (status) => resolve({ status, out }));
+  }));
+  let failed = false;
+  for (const result of results) result.then(({ status }) => { failed ||= status !== 0; });
+  const all = async (kind, round) => { while (!failed && !names.every((me) => fs.existsSync(path.join(dir, `${kind}-${round}-${me}`)))) await sleep(2); };
+  for (let round = 0; round < rounds && !failed; round++) {
+    await all('ready', round);
+    fs.writeFileSync(`${file}.lock`, JSON.stringify({ pid: gone, time: Date.now() }));
+    fs.writeFileSync(path.join(dir, `go-${round}`), '');
+    await all('done', round);
+  }
+  const ended = await Promise.all(results);
+  assert.deepEqual(ended.map((r) => r.status), [0, 0, 0], JSON.stringify(ended));
+  const counts = ended.map((r) => JSON.parse(r.out));
+  assert.equal(counts.reduce((sum, c) => sum + c.overlaps, 0), 0, 'two processes held the lock at once');
+  assert(counts.reduce((sum, c) => sum + c.runs, 0) >= rounds, 'an abandoned lock was taken over in every round');
+  assert.deepEqual(fs.readdirSync(dir).filter((name) => /lock/u.test(name)), []);
+});
+
+test('a takeover that was itself cut off is cleared, and the next try gets the lock', async (t) => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cut-takeover-')), 'state.json');
+  t.after(() => fs.rmSync(path.dirname(file), { recursive: true, force: true }));
+  const gone = spawnSync(process.execPath, ['-e', ''], { windowsHide: true }).pid;
+  fs.writeFileSync(`${file}.lock`, JSON.stringify({ pid: gone, time: Date.now() }));
+  fs.writeFileSync(`${file}.lock.takeover`, '');
+  assert.equal(await withWatchdogLock(file, () => 'done'), null, 'another process may be busy with it');
+  fs.utimesSync(`${file}.lock.takeover`, new Date(Date.now() - 120_000), new Date(Date.now() - 120_000));
+  assert.equal(await withWatchdogLock(file, () => 'done'), null);
+  assert.equal(await withWatchdogLock(file, () => 'done'), 'done');
 });
 
 test('a lock file that Windows refuses for a moment is waited for; a refusal that lasts is an error, and the lock is always given back', async (t) => {

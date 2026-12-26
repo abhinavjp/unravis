@@ -18,7 +18,8 @@
        `git worktree remove` (never forced, never deleting a branch) only when: clean (no untracked files), no process names the
        path, untouched for a day, HEAD contained in origin/develop or origin/master after a fresh fetch (a failed fetch keeps
        everything), not the main checkout or the checkout running this script. Missing worktree folders are pruned.
-    4. %TEMP%\unravis-probe* and %TEMP%\unravis-dev-* folders, with the Clean-Scratch age, link, in-use and clone-at-risk rules.
+    4. %TEMP%\unravis-probe*, unravis-dev-* and board-rev-test-* folders, with the Clean-Scratch age, link, in-use and clone-at-risk
+       rules (no clone check for board-rev-test-XXXXXX: a test fixture, often half-cloned).
     5. Every Go build cache over -GoCacheLimitGB (default 8): go env GOCACHE, %LOCALAPPDATA%\go-build, the Claude desktop app's
        Packages\Claude_*\LocalCache\Local\go-build and D:\GoCache\build (Clean-Scratch.ps1 has the rules). The log line shows the GB
        freed per location and the module cache size (measured, never deleted). A cache over 3x the limit that cannot be cleaned
@@ -132,13 +133,13 @@ function Remove-OneFolder {
     return $null
 }
 
-# Invoke-TempPatternClean: %TEMP%\unravis-probe* and unravis-dev-* (this repository's own throwaway folders).
+# Invoke-TempPatternClean: %TEMP%\unravis-probe*, unravis-dev-* and board-rev-test-* (this repository's own throwaway folders).
 function Invoke-TempPatternClean {
     param([string]$TempRoot, [bool]$DoApply, [int]$AgeDays, [datetime]$Clock, [string[]]$Running)
     $r = [pscustomobject]@{ FreedBytes = 0L; WouldFreeBytes = 0L; Kept = 0 }
     if (-not $TempRoot -or -not (Test-Path -LiteralPath $TempRoot -PathType Container)) { return $r }
     $cutoff = $Clock.ToUniversalTime().AddDays(-[math]::Max(1, $AgeDays))
-    foreach ($pat in 'unravis-probe*', 'unravis-dev-*') {
+    foreach ($pat in 'unravis-probe*', 'unravis-dev-*', 'board-rev-test-*') {
         foreach ($d in @(Get-ChildItem -LiteralPath $TempRoot -Directory -Filter $pat -Force -ErrorAction SilentlyContinue)) {
             $v = Get-SessionVerdict -Dir $d -Cutoff $cutoff -Running $Running -WithWorktrees $false
             if (-not $v.Delete) { $r.Kept++; Write-Host ("keep  {0}  [{1}]  {2}" -f $v.Path, (Format-Size $v.Bytes), $v.Why); continue }

@@ -24,7 +24,8 @@ const (
 	CmdListDatabases
 )
 
-// profileMaxTimeMS bounds the count on system.profile so a large profile cannot hold the server.
+// profileMaxTimeMS bounds the count on system.profile so a large profile cannot hold the server. It travels as the deadline of the
+// request (ProfileCount): the driver turns a deadline into maxTimeMS itself, and a second one in the command is refused by the server.
 const profileMaxTimeMS = 500
 
 // currentOpLimit is the most operations one $currentOp round returns.
@@ -84,7 +85,7 @@ func currentOpDoc() bson.D {
 		bson.D{{Key: "$match", Value: bson.D{{Key: "active", Value: true}, {Key: "secs_running", Value: bson.D{{Key: "$gte", Value: 2}}}}}},
 		bson.D{{Key: "$project", Value: proj}},
 		bson.D{{Key: "$limit", Value: currentOpLimit}},
-	}, 0)
+	})
 }
 
 // profileCount counts the profiler entries since start and keeps the slowest millis; no entry body is read.
@@ -92,13 +93,9 @@ func profileCount(since time.Time) bson.D {
 	return aggregateDoc("system.profile", bson.A{
 		bson.D{{Key: "$match", Value: bson.D{{Key: "ts", Value: bson.D{{Key: "$gte", Value: bson.NewDateTimeFromTime(since)}}}}}},
 		bson.D{{Key: "$group", Value: bson.D{{Key: "_id", Value: nil}, {Key: "n", Value: bson.D{{Key: "$sum", Value: 1}}}, {Key: "maxMillis", Value: bson.D{{Key: "$max", Value: "$millis"}}}}}},
-	}, profileMaxTimeMS)
+	})
 }
 
-func aggregateDoc(target any, pipeline bson.A, maxTimeMS int) bson.D {
-	d := bson.D{{Key: "aggregate", Value: target}, {Key: "pipeline", Value: pipeline}, {Key: "cursor", Value: bson.D{}}}
-	if maxTimeMS > 0 {
-		d = append(d, bson.E{Key: "maxTimeMS", Value: maxTimeMS})
-	}
-	return d
+func aggregateDoc(target any, pipeline bson.A) bson.D {
+	return bson.D{{Key: "aggregate", Value: target}, {Key: "pipeline", Value: pipeline}, {Key: "cursor", Value: bson.D{}}}
 }
