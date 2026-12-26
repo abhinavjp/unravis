@@ -925,7 +925,7 @@
       },
       {
         "name": "blackbox_get_suspects",
-        "summary": "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
+        "summary": "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 16 suspects cover the machine, web requests, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -979,7 +979,7 @@
           "read-only: nothing new is collected, it reads the recording",
           "id or host, not both",
           "incident and comparison windows of at most 24 hours each, not overlapping",
-          "at most 8 readings for each suspect",
+          "at most 8 readings for each suspect: the first and the highest (evidenceCut and evidenceTotal say when there were more)",
           "at most 6 Blackbox calls a minute, one at a time"
         ],
         "refuses": [

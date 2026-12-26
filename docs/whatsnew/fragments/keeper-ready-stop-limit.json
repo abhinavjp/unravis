@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Safer key keeper and Blackbox updates",
+  "highlights": [
+    {
+      "label": "Setup",
+      "text": "Setup now accepts an updated key keeper only when it can answer. Before, one that could not start its work was reported as a good update."
+    },
+    {
+      "label": "Blackbox",
+      "text": "The Blackbox and the key keeper always stop when asked. Before, one piece of work that never ended could keep them stopping forever and block an update."
+    }
+  ]
+}

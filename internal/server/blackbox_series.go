@@ -224,10 +224,45 @@ type bbSeriesEventID struct {
 	// not read); ProviderName and Meaning are looked up from the fixed table in internal/blackbox, never text from the host.
 	Provider     uint8  `json:"provider,omitempty"`
 	ProviderName string `json:"providerName,omitempty"`
-	Meaning      string `json:"meaning,omitempty"`
-	EventID      uint32 `json:"eventId"`
-	Level        uint8  `json:"level"`
-	Count        uint32 `json:"count"`
+	// ProviderPlain is the everyday word for the source ("Storage driver"), for the sources the fixed table has one for;
+	// ProviderLabel says "unlisted source" or "source not read" for the two codes without a name (BL-1141).
+	ProviderPlain string `json:"providerPlain,omitempty"`
+	ProviderLabel string `json:"providerLabel,omitempty"`
+	Meaning       string `json:"meaning,omitempty"`
+	EventID       uint32 `json:"eventId"`
+	Level         uint8  `json:"level"`
+	Count         uint32 `json:"count"`
+	// FirstAt and LastAt are the earliest and the latest time the recorder gave for this row in the window. The recorder writes
+	// one count a round with the time of the newest record it counted, so FirstAt is exact to one round, not to the second.
+	// Absent when the recording holds no time for the row.
+	FirstAt *time.Time `json:"firstAt,omitempty"`
+	LastAt  *time.Time `json:"lastAt,omitempty"`
+}
+
+// bbEventTally is the count of one event row and the first and last time it was seen, kept in the pass that counts it.
+type bbEventTally struct {
+	n           uint32
+	first, last time.Time
+}
+
+func (a *bbEventTally) add(n uint32, first, last time.Time) {
+	a.n += n
+	if !first.IsZero() && (a.first.IsZero() || first.Before(a.first)) {
+		a.first = first
+	}
+	if last.After(a.last) {
+		a.last = last
+	}
+}
+
+// row fills the count and the times of an answer row.
+func (a *bbEventTally) row(r bbSeriesEventID) bbSeriesEventID {
+	r.Count = a.n
+	if !a.first.IsZero() {
+		first, last := a.first.UTC(), a.last.UTC()
+		r.FirstAt, r.LastAt = &first, &last
+	}
+	return r
 }
 
 type bbSeriesDump struct {
@@ -1149,7 +1184,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
 	}
-	ids := map[bbEventKey]uint32{}
+	ids := map[bbEventKey]*bbEventTally{}
 	dumps := map[string]bbSeriesDump{}
 	starts := map[string]*bbSeriesProcStart{}
 	targetStates := map[blackbox.TargetState]*bbSeriesTargetState{}
@@ -1269,7 +1304,11 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
-				ids[bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}] += ev.Count
+				key := bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}
+				if ids[key] == nil {
+					ids[key] = &bbEventTally{}
+				}
+				ids[key].add(ev.Count, ev.T, ev.T)
 				bk.add("events.level"+strconv.Itoa(int(ev.Level)), ev.T, float64(ev.Count))
 			}
 			bk.add("events.lost", s.T, float64(s.Events.Lost))
@@ -1451,15 +1490,20 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	// (web/src/lib/blackboxHappened.ts) and two rows with one key break its keyed list: an older line without a provider and a newer one
 	// with it, or storvsc 129 beside Time-Service 129, would otherwise share a key. The web provider column is BL-1141.
 	byProvider := make([]bbSeriesEventID, 0, len(ids))
-	merged := map[bbEventKey]uint32{}
+	merged := map[bbEventKey]*bbEventTally{}
 	for k, c := range ids {
-		byProvider = append(byProvider, bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
-			EventID: k.id, Level: k.lvl, Count: c})
-		merged[bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}] += c
+		byProvider = append(byProvider, c.row(bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), ProviderPlain: blackbox.EventProviderPlain(k.prov),
+			ProviderLabel: bbEventProviderLabel(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
+			EventID: k.id, Level: k.lvl}))
+		key := bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}
+		if merged[key] == nil {
+			merged[key] = &bbEventTally{}
+		}
+		merged[key].add(c.n, c.first, c.last)
 	}
 	evs := make([]bbSeriesEventID, 0, len(merged))
 	for k, c := range merged {
-		evs = append(evs, bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl, Count: c})
+		evs = append(evs, c.row(bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl}))
 	}
 	sortBBSeriesEventIDs(byProvider)
 	sortBBSeriesEventIDs(evs)
@@ -1536,6 +1580,15 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		ans.First, ans.Last = &f, &l
 	}
 	return ans
+}
+
+// bbEventProviderLabel is the word for a source the table cannot name (unlisted, or not read); "" for a named one, whose name
+// is already in the row.
+func bbEventProviderLabel(code uint8) string {
+	if code == blackbox.EventProviderUnlisted || code == blackbox.EventProviderUnread {
+		return blackbox.EventProviderLabel(code)
+	}
+	return ""
 }
 
 // sortBBSeriesEventIDs orders event counts most first, then by event id, provider, channel and level, so the order never depends on map order.

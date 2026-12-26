@@ -15,6 +15,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/blackbox/state"
 	"api-audit-explorer/internal/investigate"
 )
 
@@ -42,8 +43,39 @@ const FactsLead = 2 * time.Hour
 // FactsTail is how far after the incident the next hourly facts reading is read, so a change during the incident is still seen.
 const FactsTail = 75 * time.Minute
 
-// MaxEvidence is how many readings one suspect lists.
+// MaxEvidence is how many readings one suspect lists. A suspect with more keeps its first reading and its highest ones, in time order,
+// and says so (EvidenceCut, EvidenceTotal).
 const MaxEvidence = 8
+
+// Reasons a suspect cannot be told: the closed set of Suspect.Reason. The words for "not recorded", "switched off", "not allowed",
+// "the server is not there or not answering", "stopped before the window ended" and "part is missing" are the state package's own
+// (internal/blackbox/state), so every Blackbox door says one thing one way; the last two exist only here.
+var (
+	// ReasonNotRecorded: the window holds no reading of what the suspect needs (off, not set up or absent; coverage says which).
+	ReasonNotRecorded = string(state.StateNoData)
+	// ReasonDisabled: the recording itself says the read is switched off.
+	ReasonDisabled = string(state.StateDisabled)
+	// ReasonNoPermission: the reading account, or the recorder's sign-in, may not read it.
+	ReasonNoPermission = string(state.StateInsufficientPermissions)
+	// ReasonServiceUnavailable: the server behind it (Redis, MongoDB) is not installed or did not answer.
+	ReasonServiceUnavailable = string(state.StateServiceUnavailable)
+	// ReasonStale: the recording stops before the incident window ends.
+	ReasonStale = state.ReasonStale
+	// ReasonPartial: it was recorded, but not all the way through the window, or a part was cut or could not be read.
+	ReasonPartial = state.ReasonPartial
+)
+
+const (
+	// ReasonInconclusive: it was read through the window and is neither over the mark nor provably quiet.
+	ReasonInconclusive = "inconclusive"
+	// ReasonNoComparison: the incident window was read, but the comparison window was not, so a rise cannot be told.
+	ReasonNoComparison = "no_comparison"
+)
+
+// Reasons lists every reason code, for the schemas, the help and the tests of the doors.
+func Reasons() []string {
+	return []string{ReasonNotRecorded, ReasonDisabled, ReasonNoPermission, ReasonServiceUnavailable, ReasonStale, ReasonPartial, ReasonInconclusive, ReasonNoComparison}
+}
 
 // Evidence is one reading behind a verdict.
 type Evidence struct {
@@ -56,6 +88,10 @@ type Evidence struct {
 	// leaves it out. Neither is part of the answer.
 	HostKey bool `json:"-"`
 	HostSay bool `json:"-"`
+	// Weight is the size of the reading (milliseconds, a count, processor time): when a suspect has more readings than it lists, the
+	// highest are kept. Pin keeps a reading whatever its size. Neither is part of the answer.
+	Weight float64 `json:"-"`
+	Pin    bool    `json:"-"`
 }
 
 // Suspect is one place to look and what the recording says about it.
@@ -64,6 +100,9 @@ type Suspect struct {
 	Title   string `json:"title"`
 	Verdict string `json:"verdict"`
 	Why     string `json:"why"`
+	// Reason is the closed code of why the suspect cannot be told (one of Reasons); absent for the other verdicts. Why says the same
+	// in words.
+	Reason string `json:"reason,omitempty"`
 	// Key names the thing: a process, a pool, a query fingerprint, an error number. Set only when named and the reading has one.
 	Key string `json:"key,omitempty"`
 	// HostKey is Evidence.HostKey for Key.
@@ -73,6 +112,10 @@ type Suspect struct {
 	FirstSeen         *time.Time `json:"firstSeen,omitempty"`
 	AfterOnsetSeconds *int       `json:"afterOnsetSeconds,omitempty"`
 	Evidence          []Evidence `json:"evidence"`
+	// EvidenceTotal is how many readings stand behind the verdict. EvidenceCut says Evidence lists only MaxEvidence of them: the first
+	// one and the highest ones, in time order.
+	EvidenceTotal int  `json:"evidenceTotal"`
+	EvidenceCut   bool `json:"evidenceCut"`
 	// Collections are the collections the verdict stands on.
 	Collections []string `json:"collections"`
 }
@@ -169,16 +212,20 @@ func Run(in Input) Result {
 	lanes := investigate.HostLane(investigate.Input{Incident: in.Incident, Reference: in.Reference}, in.Host)
 	c := &ctx{in: in, host: lanes}
 	res := Result{Onset: lanes.Onset}
-	for _, f := range []func() Suspect{
-		c.hostCPU, c.hostMemory, c.hostDisk, c.network, c.appPool, c.crashDump, c.serverChange,
-		c.sqlBlocking, c.sqlPlanChange, c.sqlQueryCost, c.sqlDeadlock, c.sqlLogin, c.sqlErrors, c.redis, c.mongo,
-	} {
+	// The recorder writes a sample every round, so a newest sample well before the incident end means the recording stops there.
+	ended := len(in.Samples) > 0 && in.Samples[len(in.Samples)-1].T.Before(in.Incident.End.Add(-holeGroup))
+	for _, f := range c.suspects() {
 		s := f()
 		if s.Verdict == RuledOut && (in.Partial && !sqlOnly[s.ID] || in.PartialSQL && sqlOnly[s.ID]) {
-			s.Verdict, s.Why = CannotTell, "Part of the recording could not be read, so nothing can be ruled out from it."
+			s.Verdict, s.Why, s.Reason = CannotTell, "Part of the recording could not be read, so nothing can be ruled out from it.", ReasonPartial
 		}
 		if s.Verdict == CannotTell && in.SQLLocked && sqlOnly[s.ID] {
-			s.Why = coverage.SQLLockedSay
+			s.Why, s.Reason = coverage.SQLLockedSay, ReasonNoPermission
+		}
+		if s.Verdict != CannotTell {
+			s.Reason = ""
+		} else if ended && !sqlOnly[s.ID] && (s.Reason == ReasonNotRecorded || s.Reason == ReasonPartial || s.Reason == ReasonInconclusive) {
+			s.Reason = ReasonStale
 		}
 		if s.Evidence == nil {
 			s.Evidence = []Evidence{}
@@ -192,9 +239,8 @@ func Run(in Input) Result {
 				s.AfterOnsetSeconds = &d
 			}
 		}
-		if len(s.Evidence) > MaxEvidence {
-			s.Evidence = s.Evidence[:MaxEvidence]
-		}
+		s.EvidenceTotal = len(s.Evidence)
+		s.Evidence, s.EvidenceCut = capEvidence(s.Evidence)
 		res.Suspects = append(res.Suspects, s)
 	}
 	rank := map[string]int{Named: 0, CannotTell: 1, RuledOut: 2}
@@ -213,6 +259,55 @@ func Run(in Input) Result {
 		}
 	}
 	return res
+}
+
+// suspects are the checks of one run, in the order they are judged.
+func (c *ctx) suspects() []func() Suspect {
+	return []func() Suspect{
+		c.hostCPU, c.hostMemory, c.hostDisk, c.network, c.webRequests, c.appPool, c.crashDump, c.serverChange,
+		c.sqlBlocking, c.sqlPlanChange, c.sqlQueryCost, c.sqlDeadlock, c.sqlLogin, c.sqlErrors, c.redis, c.mongo,
+	}
+}
+
+// IDs are the ids of every suspect an answer holds, in the order they are judged. The doors take the list and its length from here.
+func IDs() []string {
+	var out []string
+	for _, f := range (&ctx{}).suspects() {
+		out = append(out, f().ID)
+	}
+	return out
+}
+
+// capEvidence cuts readings in time order to MaxEvidence: the first one (when the suspect was first seen), every pinned one and then
+// the highest, still in time order. Readings of equal size keep the earlier one.
+func capEvidence(ev []Evidence) ([]Evidence, bool) {
+	if len(ev) <= MaxEvidence {
+		return ev, false
+	}
+	keep := map[int]bool{0: true}
+	for i, e := range ev {
+		if e.Pin && len(keep) < MaxEvidence {
+			keep[i] = true
+		}
+	}
+	order := make([]int, len(ev))
+	for i := range order {
+		order[i] = i
+	}
+	sort.SliceStable(order, func(a, b int) bool { return ev[order[a]].Weight > ev[order[b]].Weight })
+	for _, i := range order {
+		if len(keep) >= MaxEvidence {
+			break
+		}
+		keep[i] = true
+	}
+	out := make([]Evidence, 0, MaxEvidence)
+	for i, e := range ev {
+		if keep[i] {
+			out = append(out, e)
+		}
+	}
+	return out, true
 }
 
 // sqlOnly are the suspects that stand on the SQL recording; the others stand on the host samples.
@@ -268,8 +363,9 @@ const eventsUnseen = " No Windows event was recorded around the incident, so the
 // coverageHint is the next step of a SQL suspect that was not read.
 const coverageHint = " Blackbox coverage says whether that is off, stopped or not allowed."
 
-// serverUnread is why Redis or MongoDB cannot be told in the incident window, or "" when it was read at least once and never failed.
-func (c *ctx) serverUnread(typ, name string) string {
+// serverUnread is why Redis or MongoDB cannot be told in the incident window, with its reason code, or "" when it was read at least once
+// and never failed.
+func (c *ctx) serverUnread(typ, name string) (why, reason string) {
 	read := false
 	word := ""
 	for i := range c.in.Samples {
@@ -283,15 +379,39 @@ func (c *ctx) serverUnread(typ, name string) string {
 			read = true
 		}
 	}
+	// The failure word goes through the state package, like coverage and the doctor, so the code is the one they give for it.
+	failed := ReasonServiceUnavailable
+	if st, _, ok := state.FromDoctorCheck(typ, "", word); ok && slices.Contains(Reasons(), string(st)) {
+		failed = string(st)
+	}
 	switch {
 	case word != "" && read:
-		return "Part of the incident window has no " + name + " reading. " + coverage.FailureSay(typ, word)
+		return "Part of the incident window has no " + name + " reading. " + coverage.FailureSay(typ, word), ReasonPartial
 	case word != "":
-		return "The incident window has no " + name + " reading. " + coverage.FailureSay(typ, word)
+		return "The incident window has no " + name + " reading. " + coverage.FailureSay(typ, word), failed
 	case !read:
-		return name + " was not recorded in the incident window: it may be switched off, not set up or not on this server. Blackbox coverage says which."
+		return name + " was not recorded in the incident window: it may be switched off, not set up or not on this server. Blackbox coverage says which.", ReasonNotRecorded
 	}
-	return ""
+	return "", ""
+}
+
+// unreadReason is the reason code of a figure that was not read all the way through: no reading at all in the window, or holes.
+func unreadReason(readings int) string {
+	if readings == 0 {
+		return ReasonNotRecorded
+	}
+	return ReasonPartial
+}
+
+// inWindow counts the times inside w.
+func inWindow(times []time.Time, w investigate.Window) int {
+	n := 0
+	for _, t := range times {
+		if w.Contains(t) {
+			n++
+		}
+	}
+	return n
 }
 
 // sqlCut says a SQL reading of this kind between from and to was cut short.
@@ -351,15 +471,16 @@ func (c *ctx) sqlSampled(kind string) []time.Time {
 
 func (c *ctx) inIncident(t time.Time) bool { return c.in.Incident.Contains(t.UTC()) }
 
-// decide sets the verdict from whether anything was seen and whether the collection was read all the way through.
-func decide(s Suspect, readThrough bool, named, quiet, unread string) Suspect {
+// decide sets the verdict from whether anything was seen and whether the collection was read all the way through. reason is the code
+// of unread.
+func decide(s Suspect, readThrough bool, named, quiet, unread, reason string) Suspect {
 	switch {
 	case len(s.Evidence) > 0:
 		s.Verdict, s.Why = Named, named
 	case readThrough:
 		s.Verdict, s.Why, s.Key = RuledOut, quiet, ""
 	default:
-		s.Verdict, s.Why, s.Key = CannotTell, unread, ""
+		s.Verdict, s.Why, s.Key, s.Reason = CannotTell, unread, "", reason
 	}
 	return s
 }

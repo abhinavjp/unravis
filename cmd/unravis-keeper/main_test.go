@@ -100,7 +100,7 @@ func TestServeKeepsSecretsSealedInItsOwnFolder(t *testing.T) {
 	l := keeper.NewMemoryListener()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serve(ctx, testDeps(l), dir, `\\.\pipe\x`, nil) }()
+	go func() { done <- serve(ctx, testDeps(l), dir, `\\.\pipe\x`, nil, nil) }()
 
 	c := keeper.NewClient(l.Dialer(keeper.Caller{SID: "S-1-5-21-test", Session: 1}))
 	deadline := time.Now().Add(3 * time.Second)
@@ -133,10 +133,10 @@ func TestServeKeepsSecretsSealedInItsOwnFolder(t *testing.T) {
 func TestServeStopsWhenSealingIsMissing(t *testing.T) {
 	d := testDeps(keeper.NewMemoryListener())
 	d.protector = func() (sealedfile.Protector, error) { return nil, sealedfile.ErrUnavailable }
-	if err := serve(context.Background(), d, t.TempDir(), "p", nil); err == nil || !strings.Contains(err.Error(), "sealing") {
+	if err := serve(context.Background(), d, t.TempDir(), "p", nil, nil); err == nil || !strings.Contains(err.Error(), "sealing") {
 		t.Fatalf("got %v", err)
 	}
-	if err := serve(context.Background(), d, "", "p", nil); err == nil {
+	if err := serve(context.Background(), d, "", "p", nil, nil); err == nil {
 		t.Fatal("no folder must fail")
 	}
 }

@@ -96,7 +96,7 @@ var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T 
 		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
-		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged) and MEANING (one plain line on what it usually means). " +
+		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged), FIRST and LAST (the earliest and the latest time the recorder gave for the row in the window, UTC, exact to one recording round; left out when the recording holds no time) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the fixed sentence on what the recorder noted or else the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
 		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
@@ -141,7 +141,7 @@ var (
 	bbCoverageHeader    = []string{"GROUP", "READ", "MISSING", "SLOW", "BUSY", "PARTIAL", "UNREAD"}
 	bbTargetStateHeader = []string{"KIND", "NAME", "STATE", "SAMPLES"}
 	bbProcessHeader     = []string{"PROCESS", "PEAK CPU %"}
-	bbEventIDHeader     = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "MEANING", "RECORD ID"}
+	bbEventIDHeader     = []string{"CHANNEL", "SOURCE", "EVENT ID", "LEVEL", "COUNT", "FIRST", "LAST", "MEANING", "RECORD ID"}
 	bbDumpHeader        = []string{"NAME", "BYTES", "TIME", "TARGET", "RECORD ID"}
 	bbGapHeader         = []string{"FROM", "TO", "SECONDS", "CAUSE", "RECORD ID"}
 	bbMarkerHeader      = []string{"TIME", "KIND", "MEANING", "RECORD ID"}
@@ -727,14 +727,16 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		Start    bbStamp `json:"start"`
 		End      bbStamp `json:"end"`
 		EventIDs []struct {
-			RecordID     string `json:"recordId"`
-			Channel      int    `json:"channel"`
-			Provider     int    `json:"provider"`
-			ProviderName string `json:"providerName"`
-			Meaning      string `json:"meaning"`
-			EventID      int    `json:"eventId"`
-			Level        int    `json:"level"`
-			Count        int    `json:"count"`
+			RecordID     string  `json:"recordId"`
+			Channel      int     `json:"channel"`
+			Provider     int     `json:"provider"`
+			ProviderName string  `json:"providerName"`
+			Meaning      string  `json:"meaning"`
+			EventID      int     `json:"eventId"`
+			Level        int     `json:"level"`
+			Count        int     `json:"count"`
+			FirstAt      bbStamp `json:"firstAt"`
+			LastAt       bbStamp `json:"lastAt"`
 		} `json:"eventIds"`
 		Dumps []struct {
 			RecordID string  `json:"recordId"`
@@ -846,7 +848,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 				src, mean = n, blackbox.EventMeaning(uint8(e.Provider), uint32(e.EventID)) // #nosec G115 -- bounded to 0..65535 just above
 			}
 		}
-		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), mean, e.RecordID})
+		ev = append(ev, []string{itoa(e.Channel), src, itoa(e.EventID), itoa(e.Level), itoa(e.Count), e.FirstAt.String(), e.LastAt.String(), mean, e.RecordID})
 	}
 	for _, x := range d.Dumps {
 		du = append(du, []string{x.Name, strconv.FormatInt(x.Size, 10), x.MTime.String(), x.Target, x.RecordID})

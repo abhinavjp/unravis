@@ -147,6 +147,8 @@ type simRec struct {
 	// Facts, when set, gives the server facts block of a sample (called for every sample; return nil for none). The real
 	// recorder reads them once an hour, so a demo returns them only on the hour.
 	Facts func(time.Time) *blackbox.FactsGroup
+	// Paths, when set, gives the watched-paths block of a sample, like Facts (hourly on the real recorder).
+	Paths func(time.Time) *blackbox.PathsGroup
 }
 
 func f64(v float64) *float64 { return &v }
@@ -199,6 +201,9 @@ func (r simRec) build() *simBB {
 		}
 		if r.Facts != nil {
 			s.Facts = r.Facts(t)
+		}
+		if r.Paths != nil {
+			s.Paths = r.Paths(t)
 		}
 		top, share := "System", 1.0
 		if c > 80 && r.Busy != "" {
@@ -957,6 +962,48 @@ func (b bytesProgram) Open() (io.ReadCloser, error) {
 
 // demoBlackboxes builds the demo world around the demo clock now: one Blackbox in
 // each state the page can show.
+// demoOnTheHour is true for the first sample of an hour (at the default interval), when the demo writes its hourly blocks.
+func demoOnTheHour(t time.Time) bool {
+	return t.Sub(t.Truncate(time.Hour)) < time.Duration(blackbox.DefaultIntervalSecond)*time.Second
+}
+
+// demoFacts is a made-up server facts reading, on the hour like the real recorder's. None of it is a real reading.
+func demoFacts(t time.Time) *blackbox.FactsGroup {
+	if !demoOnTheHour(t) {
+		return nil
+	}
+	return &blackbox.FactsGroup{OS: "Windows Server 2022 Standard 20348.2700", IIS: "10.0", DotNetRelease: 533320, TimeZone: "GMT Standard Time",
+		SQL: map[string]string{"MSSQLSERVER": "16.0.4175.1"}, Hotfixes: []string{}}
+}
+
+// demoPaths is a made-up watched-paths reading on the hour: five paths found (one added in the settings), a link and an
+// unreadable one, and three not found. None of it is a real reading.
+func demoPaths(now time.Time) func(time.Time) *blackbox.PathsGroup {
+	at := func(d time.Duration) int64 { return now.Add(-d).Unix() }
+	fixed := blackbox.FixedPaths()
+	facts := map[string]blackbox.PathFact{
+		fixed[0]: {Exists: true, Dir: true, ModT: at(19 * time.Hour)},
+		fixed[2]: {Exists: true, Size: 61 << 10, ModT: at(13 * 24 * time.Hour)},
+		fixed[3]: {Exists: true, Dir: true, ModT: at(52 * 24 * time.Hour)},
+		fixed[6]: {Err: "link"},
+		fixed[7]: {Exists: true, Size: 2202009, ModT: at(18 * time.Hour)},
+		fixed[8]: {Err: "access denied"},
+	}
+	list := make([]blackbox.PathFact, 0, len(fixed)+1)
+	for _, p := range fixed {
+		f := facts[p]
+		f.Path = p
+		list = append(list, f)
+	}
+	list = append(list, blackbox.PathFact{Path: `D:\Apps\orders\logs\orders.log`, Exists: true, Size: 50541363, ModT: at(18*time.Hour + time.Minute)})
+	return func(t time.Time) *blackbox.PathsGroup {
+		if !demoOnTheHour(t) {
+			return nil
+		}
+		return &blackbox.PathsGroup{Paths: append([]blackbox.PathFact{}, list...)}
+	}
+}
+
 func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 	world := newSimWorld()
 	store := newMemBBStore(func() time.Time { return now })
@@ -1000,6 +1047,12 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 				// A storage stall: the Hyper-V disk driver reset the disk (event 129 under the miniport's name), then the disk retried.
 				{Channel: 1, Provider: blackbox.EventProviderCode("storvsc"), EventID: 129, Level: 3, Count: 4, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
 				{Channel: 1, Provider: blackbox.EventProviderCode("disk"), EventID: 153, Level: 3, Count: 2, T: now.Add(-50 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderCode("disk"), EventID: 153, Level: 3, Count: 1, T: now.Add(-41 * time.Minute).Truncate(time.Second)},
+				// The same event number from another source: the clock service's 129 is a different event (BL-1141).
+				{Channel: 1, Provider: blackbox.EventProviderCode("Microsoft-Windows-Time-Service"), EventID: 129, Level: 3, Count: 1, T: now.Add(-45 * time.Minute).Truncate(time.Second)},
+				// A website worker event and one whose source the recorder could not read.
+				{Channel: 1, Provider: blackbox.EventProviderCode("Microsoft-Windows-WAS"), EventID: 5011, Level: 3, Count: 1, T: now.Add(-99 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, Provider: blackbox.EventProviderUnread, EventID: 129, Level: 3, Count: 1, T: now.Add(-48 * time.Minute).Truncate(time.Second)},
 			},
 			Markers: []blackbox.Event{
 				{T: now.Add(-3*time.Hour + 90*time.Second), Kind: blackbox.EventRestart, Detail: "after-crash"},
@@ -1009,16 +1062,27 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 			Name: "web-b", Start: four, End: now.Add(-2 * time.Minute), Now: now, CPU: spike, Busy: "w3wp",
 			// A 3-minute gap: too long to test those minutes.
 			Skip: [][2]time.Time{{now.Add(-2 * time.Hour), now.Add(-2*time.Hour + 3*time.Minute)}},
+			// A recording from before the recorder kept the source of an event (no provider code, BL-1141).
+			WinEvents: []blackbox.EventEntry{
+				{Channel: 2, EventID: 1000, Level: 2, Count: 1, T: now.Add(-90 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, EventID: 7031, Level: 2, Count: 1, T: now.Add(-88 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, EventID: 129, Level: 3, Count: 2, T: now.Add(-95 * time.Minute).Truncate(time.Second)},
+				{Channel: 1, EventID: 129, Level: 3, Count: 1, T: now.Add(-60 * time.Minute).Truncate(time.Second)},
+			},
 		}},
 		{name: "web-old", loc: `D:\Boxes\web-old`, rec: simRec{
 			Name: "web-old", Start: four, End: now.Add(-6 * time.Hour), Now: now, Stopped: true,
 		}},
 		{name: "web-c", loc: "http://web-c:7788", rec: simRec{
 			Name: "web-c", Start: four, End: now.Add(-5 * time.Second), Now: now, FreePercent: 6, Key: "ubk-demo-c-NOT-A-REAL-KEY",
+			// Server facts and the watched paths (found, not found, could not be read), for Server details (BL-1178).
+			Facts: demoFacts, Paths: demoPaths(now),
 		}},
 		{name: "web-d", loc: "http://web-d:7788", rec: simRec{
 			Name: "web-d", Start: four, End: now.Add(-5 * time.Second), Now: now, ClockSkew: 3400 * time.Millisecond,
 			Key: "ubk-demo-d-NOT-A-REAL-KEY",
+			// Server facts with no watched paths: the paths collector is off, or the recorder is older (BL-1178).
+			Facts: demoFacts,
 		}},
 		{name: "web-e", loc: "http://web-e:7788", rec: simRec{
 			Name: "web-e", Start: four, End: now.Add(-5 * time.Second), Now: now, Key: "ubk-demo-e-NOT-A-REAL-KEY",

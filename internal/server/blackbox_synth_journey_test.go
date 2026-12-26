@@ -345,6 +345,16 @@ func TestSynthChartJourneyDrawsEveryMatrixRow(t *testing.T) {
 			if len(plain.Dumps) == 1 {
 				how = "the dumps list of the answer"
 			}
+		case row.Kind == "group" && name == "paths":
+			// Not a series line: the Server details screen lists the watched paths from the facts route answer (BL-1178).
+			res := e.post("/api/blackbox/"+e.id+"/facts", `{"start":"`+rec.Start.Format(time.RFC3339)+`","end":"`+rec.End.Format(time.RFC3339)+`"}`)
+			var facts bbFactsAnswer
+			if res.Code == http.StatusOK {
+				decodeBody(t, res, &facts)
+			}
+			if len(facts.Paths) > 0 && facts.PathsAt != nil {
+				how = "the paths list of the facts route answer (Server details)"
+			}
 		case row.Kind == "group":
 			if n := len(lines.find(name)); n > 0 {
 				how = "lines of group " + name

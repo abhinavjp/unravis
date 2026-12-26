@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Recorder updates no longer undone needlessly",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The recorder now updates even when another program has taken its status port. Before, each new version was put back and never offered again on that server."
+    }
+  ]
+}

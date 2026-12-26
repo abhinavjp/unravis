@@ -97,8 +97,22 @@ func filesIn(dir string) keeperFiles {
 	}
 }
 
-// serve opens the keeper's stores and answers on the pipe until ctx ends.
-func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...any)) error {
+// stopLimit is how long a stop waits for calls that still run. A test shortens it.
+var stopLimit = blackbox.ServiceStopLimit
+
+// serveService is serve for the Windows service: a call that does not end after a stop is left behind (BL-1552); the process exits
+// right after.
+func serveService(ctx context.Context, d deps, dir, pipe string, logf func(string, ...any), ready func()) error {
+	ended, err := blackbox.EndRun(ctx, stopLimit, func() error { return serve(ctx, d, dir, pipe, logf, ready) })
+	if !ended && logf != nil {
+		logf("stop-forced: a call did not end in time")
+	}
+	return err
+}
+
+// serve opens the keeper's stores and answers on the pipe until ctx ends. ready (optional) is called once, when the pipe is open and
+// every operation is registered.
+func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...any), ready func()) error {
 	if dir == "" {
 		return errors.New("no keeper folder")
 	}
@@ -148,6 +162,9 @@ func serve(ctx context.Context, d deps, dir, pipe string, logf func(string, ...a
 	if logf != nil {
 		logf("Unravis Key Keeper %s is answering on %s", version, pipe)
 	}
+	if ready != nil {
+		ready()
+	}
 	err = s.Serve(ctx, l)
 	if ctx.Err() != nil {
 		return nil
@@ -185,7 +202,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()
 		logf := func(f string, a ...any) { fmt.Fprintf(stdout, f+"\n", a...) }
-		if err := serve(ctx, d, dir, pipe, logf); err != nil {
+		if err := serve(ctx, d, dir, pipe, logf, nil); err != nil {
 			fmt.Fprintln(stderr, "The key keeper stopped:", err)
 			return exitFail
 		}
