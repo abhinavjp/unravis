@@ -48,6 +48,10 @@ const (
 	summaryRestFactor = 4
 	// summaryMaxRest caps one rest, so a stop is noticed quickly.
 	summaryMaxRest = 200 * time.Millisecond
+	// summaryRetryFirst and summaryRetryMax: a build that failed on a read or a write is tried again after the first, then
+	// twice as long after each failure in a row, at most the last.
+	summaryRetryFirst = 5 * time.Minute
+	summaryRetryMax   = 6 * time.Hour
 	// MaxMinuteRawHours is how many hours one minute-resolution read folds from raw samples when their summaries cannot be
 	// used. Older hours are left out and the answer says from when it is complete (MinuteReport.CoveredFrom).
 	MaxMinuteRawHours = 26

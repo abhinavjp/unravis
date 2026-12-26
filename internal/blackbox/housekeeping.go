@@ -94,6 +94,8 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 	cur := s.CurrentFile()
 	// The per-minute summaries (BL-1009) are part of what the recordings cost: each counts with its recording, toward the size
 	// limit and in what a removal frees, and is removed with it (Store.remove).
+	// A summary with no recording is swept here whatever the setting: nothing else looks once the summaries are off.
+	s.sweepOrphanSummaries(files, s.summaryFiles())
 	sums := s.summarySizes()
 	var total int64
 	for _, f := range files {

@@ -5,7 +5,9 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -20,8 +22,57 @@ type summaryBook struct {
 	mu sync.Mutex
 	// known holds the header of each summary file already checked, by recording name, with the size and time the file had.
 	known map[string]summaryKnown
-	// failed holds the size a recording had when a build of it failed, so the build is tried again only once it changed.
-	failed map[string]int64
+	// failed holds what a failed build of a recording left: the size the recording had, so a build that failed on what the
+	// recording holds is tried again only once it changed, and for a failed read or write when to try again.
+	failed map[string]summaryFailure
+}
+
+// summaryFailure is one failed build. retryAt is zero for a failure of the content (latched until the recording changes);
+// for a failed read or write it is when the next try is due, later after each failure in a row (tries).
+type summaryFailure struct {
+	bytes   int64
+	tries   int
+	retryAt time.Time
+}
+
+// summaryBuildProbe is called at the start of each build. Only tests set it.
+var summaryBuildProbe func(FileEntry)
+
+// summaryIOError says whether a failed build failed on the file system (a read, a write, a rename: worth another try
+// later) and not on what the recording holds.
+func summaryIOError(err error) bool {
+	var pe *fs.PathError
+	var le *os.LinkError
+	var se *os.SyscallError
+	return errors.As(err, &pe) || errors.As(err, &le) || errors.As(err, &se)
+}
+
+// summaryRetryAfter is how long a build that failed on the file system waits: summaryRetryFirst, doubled per failure in a
+// row, at most summaryRetryMax.
+func summaryRetryAfter(tries int) time.Duration {
+	d := summaryRetryFirst
+	for i := 1; i < tries && d < summaryRetryMax; i++ {
+		d *= 2
+	}
+	return min(d, summaryRetryMax)
+}
+
+// sweepOrphanSummaries removes each summary whose recording is not in files. Housekeeping runs it whatever the setting, so
+// a summary whose removal failed (a reader held it) does not stay for good once the summaries are switched off.
+func (s *Store) sweepOrphanSummaries(files []FileEntry, onDisk map[string]os.FileInfo) (removed int) {
+	byHour := map[time.Time]bool{}
+	for _, f := range files {
+		byHour[f.Hour] = true
+	}
+	for name := range onDisk {
+		if h, ok := SummaryHourOfName(name); ok && !byHour[h] {
+			if os.Remove(filepath.Join(s.dir, name)) == nil {
+				removed++
+				delete(onDisk, name)
+			}
+		}
+	}
+	return removed
 }
 
 type summaryKnown struct {
@@ -47,7 +98,9 @@ type SummaryPass struct {
 	Marked  int // of Built: the hour could not be summarized and the file says why
 	Removed int // summaries with no recording any more
 	Pending int // finished hours left for a later pass
-	Failed  int // builds that failed (tried again when the recording changes or the recorder restarts)
+	Failed  int // builds that failed (a failed read or write is tried again later, any other when the recording changes)
+	Panics  int // of Failed: the build panicked; Panic is the text of the last one
+	Panic   string
 	Bytes   int64
 }
 
@@ -124,18 +177,7 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 	sortFiles(files)
 	cur := s.CurrentFile()
 	onDisk := s.summaryFiles()
-	byHour := map[time.Time]bool{}
-	for _, f := range files {
-		byHour[f.Hour] = true
-	}
-	for name := range onDisk {
-		if h, ok := SummaryHourOfName(name); ok && !byHour[h] {
-			if os.Remove(filepath.Join(s.dir, name)) == nil {
-				res.Removed++
-				delete(onDisk, name)
-			}
-		}
-	}
+	res.Removed = s.sweepOrphanSummaries(files, onDisk)
 	type job struct {
 		i       int
 		rebuilt bool
@@ -155,9 +197,9 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 			continue
 		}
 		s.sum.mu.Lock()
-		failedAt, failed := s.sum.failed[f.Name]
+		was, failed := s.sum.failed[f.Name]
 		s.sum.mu.Unlock()
-		if failed && failedAt == f.Bytes {
+		if failed && was.bytes == f.Bytes && (was.retryAt.IsZero() || now.Before(was.retryAt)) {
 			res.Failed++
 			continue
 		}
@@ -179,9 +221,16 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 		if j.i > 0 {
 			prev = &files[j.i-1]
 		}
-		marked, err := s.buildSummary(files[j.i], prev, o)
+		marked, err, panicked := s.buildSummaryGuarded(files[j.i], prev, o)
+		if panicked != "" {
+			res.Panics++
+			res.Panic = panicked
+		}
 		switch {
 		case err == nil:
+			s.sum.mu.Lock()
+			delete(s.sum.failed, files[j.i].Name)
+			s.sum.mu.Unlock()
 			res.Built++
 			if j.rebuilt {
 				res.Rebuilt++
@@ -195,9 +244,18 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 			res.Failed++
 			s.sum.mu.Lock()
 			if s.sum.failed == nil {
-				s.sum.failed = map[string]int64{}
+				s.sum.failed = map[string]summaryFailure{}
 			}
-			s.sum.failed[files[j.i].Name] = files[j.i].Bytes
+			fail := summaryFailure{bytes: files[j.i].Bytes}
+			if summaryIOError(err) {
+				// A failed read or write says nothing about the recording: tried again, later each time.
+				if was := s.sum.failed[files[j.i].Name]; was.bytes == fail.bytes {
+					fail.tries = was.tries
+				}
+				fail.tries++
+				fail.retryAt = now.Add(summaryRetryAfter(fail.tries))
+			}
+			s.sum.failed[files[j.i].Name] = fail
 			s.sum.mu.Unlock()
 		}
 	}
@@ -255,8 +313,25 @@ func (o SummaryOptions) rest(worked time.Duration) {
 	}
 }
 
+// buildSummaryGuarded is buildSummary that survives a panic: an hour whose build panics is a failed build of that hour
+// (latched like any failure of the content, so it is not built again until the recording changes), never the end of the
+// recorder. panicked is the text of the panic.
+func (s *Store) buildSummaryGuarded(f FileEntry, prev *FileEntry, o SummaryOptions) (marked bool, err error, panicked string) { //nolint:revive // the error is the middle result on purpose: it reads as buildSummary plus one
+	defer func() {
+		if p := recover(); p != nil {
+			panicked = fmt.Sprint(p)
+			marked, err = false, fmt.Errorf("blackbox: the summary build of %s panicked: %v", f.Name, p)
+		}
+	}()
+	marked, err = s.buildSummary(f, prev, o)
+	return marked, err, ""
+}
+
 // buildSummary writes the summary of one finished hour. marked says the file holds a reason and no figures.
 func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (marked bool, err error) {
+	if summaryBuildProbe != nil {
+		summaryBuildProbe(f)
+	}
 	h := summaryHeader{Hour: f.Hour, Src: summarySrc{Name: f.Name, Bytes: f.Bytes}}
 	var seed *rollupSeed
 	if prev != nil {

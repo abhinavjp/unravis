@@ -306,7 +306,7 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 }
 
 // summarize starts a pass over the per-minute summaries when one is due (BL-1009). It never runs on the tick: the pass has
-// its own goroutine on a background-priority thread, one at a time, and rests between slices of work (SummaryOptions.rest).
+// its own goroutine on a thread one step below normal priority (summaryRunner), one at a time, and rests between slices of work (SummaryOptions.rest).
 // Load limits, not timeouts: no pass starts while the recorder is paused for a full drive (Tick returns before this) or while
 // the light budget has slowed the optional collectors because the recorder itself costs too much; the hours wait for a later
 // pass. Off unless blackbox.json asks for summaries.
@@ -332,15 +332,40 @@ func (r *Recorder) summarize(now time.Time) {
 	go func() {
 		defer r.sumWG.Done()
 		defer r.sumBusy.Store(false)
-		runLowPriority(func() {
-			started := time.Now()
-			res := r.o.Store.SummarizePass(now, SummaryOptions{Stop: r.sumStop.Load})
-			if r.o.Diag != nil && (res.Built > 0 || res.Removed > 0 || res.Failed > 0) {
-				r.o.Diag.Line("summaries", "built", res.Built, "rebuilt", res.Rebuilt, "marked", res.Marked, "removed", res.Removed,
-					"pending", res.Pending, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
-			}
+		summaryRunner(func() {
+			r.summaryPass(func() SummaryPass {
+				return r.o.Store.SummarizePass(now, SummaryOptions{Stop: r.sumStop.Load})
+			})
 		})
 	}()
+}
+
+// summaryRunner is the thread the summary pass runs on: one step below normal priority, never background mode, because
+// the pass takes the store's lock for a moment and the sampler needs that lock (see runBelowNormal). A variable so a test
+// can see the pass go through it.
+var summaryRunner = runBelowNormal
+
+// summaryPass runs one pass and writes its diag line. A panic anywhere in the pass ends that pass and is written to the
+// diag file; it never ends the recorder. (A panic in the build of one hour is caught closer, in the store, which marks
+// that hour failed and goes on with the others.)
+func (r *Recorder) summaryPass(pass func() SummaryPass) {
+	started := time.Now()
+	defer func() {
+		if p := recover(); p != nil && r.o.Diag != nil {
+			r.o.Diag.Line("summaries", "panic", fmt.Sprint(p), "ms", time.Since(started).Milliseconds())
+		}
+	}()
+	res := pass()
+	if r.o.Diag == nil {
+		return
+	}
+	if res.Panics > 0 {
+		r.o.Diag.Line("summaries", "panic", res.Panic, "hours", res.Panics)
+	}
+	if res.Built > 0 || res.Removed > 0 || res.Failed > 0 {
+		r.o.Diag.Line("summaries", "built", res.Built, "rebuilt", res.Rebuilt, "marked", res.Marked, "removed", res.Removed,
+			"pending", res.Pending, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
+	}
 }
 
 func (r *Recorder) stop(reason string) error {

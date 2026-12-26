@@ -3,8 +3,11 @@ package blackbox
 import (
 	"context"
 	"io"
+	"maps"
 	"slices"
+	"strings"
 	"time"
+	"unsafe"
 )
 
 // MinuteHour is one hour of a minute-resolution read that was folded from the raw samples, and why its stored summary was
@@ -67,10 +70,13 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		rep.Raw.Capped, rep.Raw.OmittedFiles = true, len(names)-MaxReadFiles
 		names = names[len(names)-MaxReadFiles:]
 	}
-	cache := map[string]minuteLoaded{}
+	// One decoded summary is kept at a time: the hour before a raw-folded hour is loaded for its seed and is the next hour
+	// of the walk, so it is not read twice, and no older one stays in memory.
+	var keptName string
+	var kept minuteLoaded
 	load := func(f FileEntry) (minuteLoaded, error) {
-		if l, ok := cache[f.Name]; ok {
-			return l, nil
+		if keptName == f.Name {
+			return kept, nil
 		}
 		var l minuteLoaded
 		rc, err := src.OpenFile(ctx, SummaryNameOf(f.Name))
@@ -93,17 +99,48 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		default:
 			l.reason = SummaryUnreadable
 		}
-		cache[f.Name] = l
+		keptName, kept = f.Name, l
 		return l, nil
 	}
-	type part struct {
-		rollup  Rollup
-		samples []MinuteBin
+	// Each hour is merged into the answer as it is loaded and then let go, newest first, so what is held is the answer and
+	// one hour. The answer itself is bounded: once it holds minuteRollupBudget bytes of bins the older hours are left out
+	// and named through Limited and CoveredFrom, as with the file cap.
+	out := make(Rollup)
+	var held int64
+	var counts [][]MinuteBin // per hour, newest hour first
+	merge := func(r Rollup, samples []MinuteBin) {
+		for key, fig := range r {
+			var dst *RollupFigure
+			for _, b := range fig.Bins {
+				if b.T.Before(from) || !b.T.Before(to) {
+					continue
+				}
+				if dst == nil {
+					if dst = out[key]; dst == nil {
+						dst = &RollupFigure{Percentile: fig.Percentile}
+						out[key] = dst
+					}
+				}
+				dst.Bins = append(dst.Bins, b)
+				held += minuteBinBytes
+			}
+		}
+		var in []MinuteBin
+		for _, b := range samples {
+			if !b.T.Before(from) && b.T.Before(to) {
+				in = append(in, b)
+			}
+		}
+		counts = append(counts, in)
 	}
-	var parts []part // newest hour first
 	for k := len(names) - 1; k >= 0; k-- {
 		i := names[k]
 		f := all[i]
+		if held >= minuteRollupBudget {
+			leftOut(f)
+			rep.Raw.OmittedFiles += k + 1
+			break
+		}
 		var prev *FileEntry
 		if i > 0 {
 			prev = &all[i-1]
@@ -118,7 +155,8 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		}
 		if reason == "" {
 			rep.SummaryHours++
-			parts = append(parts, part{l.sum.Rollup, l.sum.Samples})
+			merge(l.sum.Rollup, l.sum.Samples)
+			keptName, kept = "", minuteLoaded{}
 			continue
 		}
 		if len(rep.RawHours) >= MaxMinuteRawHours {
@@ -151,18 +189,18 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		rep.Raw.Corrupt = append(rep.Raw.Corrupt, rr.Corrupt...)
 		rep.Raw.Newer = rep.Raw.Newer || rr.Newer
 		folder := newRollupFolder(seed)
-		var counts []MinuteBin
+		var hourCounts []MinuteBin
 		for j := range samples {
 			folder.add(&samples[j])
 			minute := samples[j].T.UTC().Truncate(time.Minute)
-			if n := len(counts); n > 0 && counts[n-1].T.Equal(minute) {
-				counts[n-1].Count++
+			if n := len(hourCounts); n > 0 && hourCounts[n-1].T.Equal(minute) {
+				hourCounts[n-1].Count++
 			} else {
-				counts = append(counts, MinuteBin{T: minute, Count: 1})
+				hourCounts = append(hourCounts, MinuteBin{T: minute, Count: 1})
 			}
 		}
 		rep.RawHours = append(rep.RawHours, MinuteHour{Hour: f.Hour, Reason: reason})
-		parts = append(parts, part{folder.rollup, counts})
+		merge(folder.rollup, hourCounts)
 	}
 	slices.Reverse(rep.RawHours)
 	slices.Reverse(rep.Raw.Torn)
@@ -170,31 +208,79 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 	slices.Reverse(rep.Raw.Missing)
 	slices.Reverse(rep.Raw.Corrupt)
 	rep.Raw.CoveredFrom = rep.CoveredFrom
-	inWindow := func(t time.Time) bool { return !t.Before(rep.CoveredFrom) && t.Before(to) }
-	out := make(Rollup)
-	for p := len(parts) - 1; p >= 0; p-- {
-		for key, fig := range parts[p].rollup {
-			var dst *RollupFigure
-			for _, b := range fig.Bins {
-				if !inWindow(b.T) {
-					continue
-				}
-				if dst == nil {
-					if dst = out[key]; dst == nil {
-						dst = &RollupFigure{Percentile: fig.Percentile}
-						out[key] = dst
-					}
-				}
-				dst.Bins = append(dst.Bins, b)
-			}
-		}
-		for _, b := range parts[p].samples {
-			if inWindow(b.T) {
-				rep.Samples = append(rep.Samples, b)
-			}
-		}
+	// The hours came newest first, each with its minutes oldest first: one stable sort per figure puts them in time order.
+	// Every hour that was merged lies after CoveredFrom (the walk stops at the first hour it leaves out).
+	for _, fig := range out {
+		slices.SortStableFunc(fig.Bins, func(a, b MinuteBin) int { return a.T.Compare(b.T) })
+	}
+	unifyPoolSpelling(out)
+	for p := len(counts) - 1; p >= 0; p-- {
+		rep.Samples = append(rep.Samples, counts[p]...)
 	}
 	return out, rep, nil
+}
+
+// minuteBinBytes is what one minute of one figure holds in memory.
+const minuteBinBytes = int64(unsafe.Sizeof(MinuteBin{}))
+
+// MaxMinuteRollupBytes bounds the bins one minute-resolution read holds (about 1.7 million minutes of figures). A read that
+// would hold more answers its newest hours and says so through Limited and CoveredFrom.
+const MaxMinuteRollupBytes = 128 << 20
+
+// minuteRollupBudget is MaxMinuteRollupBytes; a variable so a test can lower it.
+var minuteRollupBudget = int64(MaxMinuteRollupBytes)
+
+// unifyPoolSpelling gives each application pool one spelling across the hours of a read, compared without letter case, as
+// one fold of the raw samples does: each hour was folded on its own, so "ApiPool" in one hour and "apipool" in the next
+// would be two lines. The spelling of the oldest minute wins. The figures of a pool are "http.<pool>.<field>".
+func unifyPoolSpelling(out Rollup) {
+	type spelling struct {
+		name  string
+		first time.Time
+	}
+	pick := map[string]spelling{}
+	several := false
+	poolOf := func(key string) (pool, field string, ok bool) {
+		rest, isHTTP := strings.CutPrefix(key, "http.")
+		dot := strings.LastIndexByte(rest, '.')
+		if !isHTTP || dot <= 0 {
+			return "", "", false
+		}
+		return rest[:dot], rest[dot:], true
+	}
+	for _, key := range slices.Sorted(maps.Keys(out)) {
+		pool, _, ok := poolOf(key)
+		if !ok || len(out[key].Bins) == 0 {
+			continue
+		}
+		first, low := out[key].Bins[0].T, strings.ToLower(pool)
+		was, seen := pick[low]
+		several = several || seen && was.name != pool
+		if !seen || first.Before(was.first) {
+			pick[low] = spelling{pool, first}
+		}
+	}
+	if !several {
+		return
+	}
+	for _, key := range slices.Sorted(maps.Keys(out)) {
+		pool, field, ok := poolOf(key)
+		if !ok {
+			continue
+		}
+		want, known := pick[strings.ToLower(pool)]
+		if !known || want.name == pool {
+			continue
+		}
+		to := "http." + want.name + field
+		if dst := out[to]; dst != nil {
+			dst.Bins = append(dst.Bins, out[key].Bins...)
+			slices.SortStableFunc(dst.Bins, func(a, b MinuteBin) int { return a.T.Compare(b.T) })
+		} else {
+			out[to] = out[key]
+		}
+		delete(out, key)
+	}
 }
 
 // minuteLoaded is one summary file as a read found it: decoded, or the reason it could not be.
