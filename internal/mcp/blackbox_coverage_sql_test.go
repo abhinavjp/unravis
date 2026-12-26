@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/bbsql"
+	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
 )
 
@@ -284,27 +285,46 @@ func TestBBApplySQLStateMapsEveryVerdictToOneServiceState(t *testing.T) {
 	}
 }
 
-// BL-1173: the MCP door has no profile and no per-kind row counts, so its per-kind list says something only about the kinds that are always
-// recorded (and only when the service is not working). It must never call an extra kind such as blocking "disabled": it cannot know that.
-func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
-	last := bbClock.Add(-30 * time.Second)
-	ct := BlackboxCoverageType{Type: bbTypeSQL, Recorded: true, Last: &last}
-	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, false, false, 0, false, false, "", false)
-	if len(got.Kinds) == 0 {
-		t.Fatal("a SQL service that is not installed must give the per-kind states of the always-recorded kinds")
+// BL-1177: every kind is listed whatever the SQL service does. The settings of another server cannot be seen, so there no kind is "disabled";
+// for the recorder on this PC they can, and the setting is named.
+func TestBBSQLKindsListEveryKindWhateverTheServiceDoes(t *testing.T) {
+	counted, older := &bbSeriesIn{}, &bbSeriesIn{}
+	if err := json.Unmarshal([]byte(`{"sql":{"samples":0}}`), counted); err != nil {
+		t.Fatal(err)
 	}
+	if err := json.Unmarshal([]byte(`{"sql":{"samples":7}}`), older); err != nil {
+		t.Fatal(err)
+	}
+	total := len(coverage.SQLKindStates(coverage.SQLKindInput{}))
+	for _, c := range []struct {
+		verdict BlackboxCoverageSQL
+		long    *bbSeriesIn
+		want    string
+	}{
+		{BlackboxCoverageSQL{Verdict: bbSQLNotInstalled}, counted, "service_unavailable"},
+		{BlackboxCoverageSQL{Verdict: bbSQLNotReported}, counted, "service_unavailable"},
+		{BlackboxCoverageSQL{Verdict: bbSQLNotRecording, State: "off"}, counted, "disabled"},
+		{BlackboxCoverageSQL{Verdict: bbSQLNeedsGrant, Code: "permission"}, counted, "insufficient_permissions"},
+		{BlackboxCoverageSQL{Verdict: bbSQLReady}, counted, "no_data"},
+		{BlackboxCoverageSQL{Verdict: bbSQLReady}, older, "stale_or_failed"},
+	} {
+		ct := bbApplySQLState(bbClock, BlackboxCoverageType{Type: bbTypeSQL}, nil, &c.verdict, false, false, 0, false, false, "", false)
+		kinds := bbSQLKinds(&ct, nil, c.long, false, false)
+		if len(kinds) != total {
+			t.Fatalf("%s: %d kinds, want all %d", c.verdict.Verdict, len(kinds), total)
+		}
+		for _, k := range kinds {
+			if k.State != c.want || k.Setting != ct.Setting || k.Missing != ct.Missing || strings.HasPrefix(k.Setting, "sql.") {
+				t.Errorf("%s: %+v, want %s", c.verdict.Verdict, k, c.want)
+			}
+		}
+	}
+	ct := BlackboxCoverageType{Type: bbTypeSQL, ServiceState: coverage.ServiceWorking}
 	std := coverage.StandardSQLKinds()
-	for _, k := range got.Kinds {
-		if !slices.Contains(std, k.Kind) {
-			t.Errorf("kind %q is not always recorded: this door cannot see the profile and must not list it", k.Kind)
+	for _, k := range bbSQLKinds(&ct, &BlackboxItem{pcConfig: &blackbox.Config{}}, counted, false, false) {
+		if off := !slices.Contains(std, k.Kind); off != (k.State == "disabled" && k.Setting != "") {
+			t.Errorf("settings seen: %+v", k)
 		}
-		if k.State != got.State {
-			t.Errorf("kind %q state %q, want the sql entry's own state %q while the service is down", k.Kind, k.State, got.State)
-		}
-	}
-	ready := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, true, false, 5, false, false, "", false)
-	if len(ready.Kinds) != 0 {
-		t.Errorf("a working service gives no per-kind list here (no row counts at this door), got %d", len(ready.Kinds))
 	}
 }
 
@@ -312,8 +332,9 @@ func TestBBApplySQLStateKindsNeverGuessAnExtraKind(t *testing.T) {
 func TestBL1170MCPLockedSQLSamplesSayInsufficientPermissions(t *testing.T) {
 	ct := BlackboxCoverageType{Type: bbTypeSQL}
 	got := bbApplySQLState(bbClock, ct, nil, &BlackboxCoverageSQL{Verdict: bbSQLReady}, false, false, 0, false, false, "", true)
-	if got.State != "insufficient_permissions" || len(got.Kinds) == 0 || got.Kinds[0].State != "insufficient_permissions" {
-		t.Errorf("state %q kinds %v", got.State, got.Kinds)
+	kinds := bbSQLKinds(&got, nil, &bbSeriesIn{}, false, true)
+	if got.State != "insufficient_permissions" || got.Missing == "" || len(kinds) == 0 || kinds[0].State != "insufficient_permissions" {
+		t.Errorf("state %q kinds %v", got.State, kinds)
 	}
 	var in bbSeriesIn
 	if err := json.Unmarshal([]byte(`{"sql":{"locked":true}}`), &in); err != nil || !bbSQLLocked(&in, nil) {

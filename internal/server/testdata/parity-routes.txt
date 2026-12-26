@@ -8,6 +8,7 @@ POST /api/blackbox/check-connection	ui-only	holds a secret
 POST /api/blackbox/history	cli	blackbox.history
 POST /api/blackbox/check-saved	cli	blackbox.check.saved
 GET /api/blackbox/items	cli	blackbox.items
+GET /api/blackbox/this-pc/captures	cli	blackbox.captures
 GET /api/blackbox/this-pc/doctor	cli	blackbox.doctor
 POST /api/blackbox/this-pc/doctor/fix	ui-only	a person must be at the Windows approval prompt
 POST /api/blackbox/this-pc/doctor/full-check	ui-only	a person must be at the Windows approval prompt
@@ -49,6 +50,7 @@ POST /api/blackbox/{id}/check	cli	blackbox.status
 GET /api/blackbox/{id}/diagnostics	cli	blackbox.diagnostics
 POST /api/blackbox/{id}/host-reading	planned	OPS-14
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
+POST /api/blackbox/{id}/iis-routes	cli	blackbox.iisroutes
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
 POST /api/blackbox/{id}/series	cli	blackbox.series
 POST /api/blackbox/{id}/coverage	cli	blackbox.coverage

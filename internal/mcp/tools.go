@@ -353,6 +353,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxFacts(ctx, raw)
 	case "blackbox_get_happened":
 		return b.blackboxHappened(ctx, raw)
+	case "blackbox_get_iis_routes":
+		return b.blackboxIISRoutes(ctx, raw)
 	case "blackbox_get_suspects":
 		return b.blackboxSuspects(ctx, raw)
 	case "blackbox_get_history":
@@ -385,6 +387,8 @@ func (b *Bridge) call(ctx context.Context, name string, raw json.RawMessage) (an
 		return b.blackboxGetFixScript(ctx, raw)
 	case "blackbox_doctor":
 		return b.blackboxDoctor(ctx, raw)
+	case "blackbox_get_captures":
+		return b.blackboxGetCaptures(ctx, raw)
 	case "servers_list":
 		return b.serversList(ctx, raw)
 	case "servers_browse":

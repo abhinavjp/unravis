@@ -5,6 +5,7 @@
 # processor card). UNRAVIS_VERIFY_KEEP=<folder> keeps a copy of the recording.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+node "tools/ci/docker-owner.mjs" || exit 2 # the containers get passwords: only this account's own Docker
 report=$(realpath -m "${1:-blackbox-sql-container.json}")
 duration=${2:-7m}
 test=${3:-TestContainerSQLRecording}

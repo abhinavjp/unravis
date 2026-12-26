@@ -36,6 +36,8 @@ var blackboxTools = map[string]string{
 	"blackbox.facts": "blackbox_get_facts",
 	// blackbox.suspects: the recording lined up by time and key, each suspect named, ruled out or not tellable (BL-1178).
 	"blackbox.suspects": "blackbox_get_suspects",
+	// blackbox.iisroutes: the recorded per-route counts of the IIS request logs, ranked (BL-800).
+	"blackbox.iisroutes": "blackbox_get_iis_routes",
 	// blackbox.happened: the words of the What happened and Latest compared views (BL-1067).
 	"blackbox.happened": "blackbox_get_happened",
 	// blackbox.history: what saved Blackboxes recorded in a UTC range, with the closed status words (BL-1211).
@@ -46,6 +48,8 @@ var blackboxTools = map[string]string{
 	"blackbox.coverage": "blackbox_get_coverage",
 	// blackbox.doctor: read-only check of every dependency of the Blackbox recorder on this PC.
 	"blackbox.doctor": "blackbox_doctor",
+	// blackbox.captures: the saved results of the on-demand captures on this PC (BL-823, BL-824). Reading only.
+	"blackbox.captures": "blackbox_get_captures",
 	// BBCK-7: the catalog, what an area records, and the plan of a change (blackbox_set_record writes nothing: BBM-1).
 	"blackbox.items":       "blackbox_list_items",
 	"blackbox.record.get":  "blackbox_get_record",

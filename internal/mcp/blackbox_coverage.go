@@ -53,17 +53,21 @@ type BlackboxCoverageType struct {
 	Status            coverage.Status `json:"status"`
 	StatusSay         string          `json:"statusSay"`
 	BehindHostSeconds *int            `json:"behindHostSeconds,omitempty"`
+	// Rows is how many readings of the type the window holds; left out when the app does not count them (the process list, or an overview).
+	Rows *int `json:"rows,omitempty"`
 	// Reason is said only for a data type that was not recorded in the window read: in fixed words, why it may be off (GAP-30).
 	Reason string `json:"reason,omitempty"`
-	// Shared state fields (populated on sql from internal/blackbox/coverage.SQLState).
+	// Shared state fields: on sql from coverage.SQLState, on every other type of a detail from coverage.CollectionState (BL-1177). Setting
+	// is named when the state is disabled, Missing when it is insufficient_permissions.
 	State        string `json:"state,omitempty"`
 	StateReason  string `json:"stateReason,omitempty"`
 	Say          string `json:"say,omitempty"`
+	Setting      string `json:"setting,omitempty"`
+	Missing      string `json:"missing,omitempty"`
 	ServiceState string `json:"serviceState,omitempty"`
 	Profile      string `json:"profile,omitempty"`
-	// Kinds breaks the sql entry down per SQL kind (BL-1173): the kinds this door knows are always recorded
-	// (coverage.StandardSQLKinds()) and every optional kind that has rows in the window. It cannot see the profile,
-	// so an optional kind with no rows is left out rather than called disabled.
+	// Kinds breaks the sql entry of a detail down per SQL kind (BL-1173, BL-1177): every kind, whatever the state of the SQL service. Only
+	// the settings of the recorder on this PC can be seen, so on any other Blackbox an optional kind is never called disabled.
 	Kinds []coverage.SQLKindState `json:"kinds,omitempty"`
 }
 
@@ -239,7 +243,7 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 		sql.Recorded, sql.Last = f.SQL.LastOK != nil, f.SQL.LastOK
 	}
 	sql = bbCoverageType(now, host.Last, sql)
-	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "coverage_overview", false)
+	sql = bbApplySQLState(now, sql, &it, out.SQL, false, false, 0, host.Stale, false, "mcp", false)
 	bbApplyStatus(now, &sql, hb, out.SQL.Verdict, false)
 	out.DataTypes = append(out.DataTypes, sql)
 	out.Newest = out.DataTypes[0].Last
@@ -283,8 +287,8 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	out.SQL = bbCoverageSQL(t.Item)
 	longTimes, tailTimes := bbTypeTimes(long), bbTypeTimes(tail)
 	sqlRows, sqlHasSvc, sqlHasHostOnly := bbSQLSeriesInfo(long, tail)
-	// Always list sql alongside host_metrics, processes, events, redis, mongo and iis_log so the shared SQL state fields are always present.
-	kinds := append(slices.Clone(coverage.Order), bbTypeRedis, bbTypeMongo)
+	// Every type is always listed, recorded or not, so its state is always in the answer.
+	kinds := coverage.DetailTypes()
 	// Per-type gaps count from the start of the recording, not from the start of the 24 hours: time before the recording existed is not a gap.
 	gapStart := ws
 	if out.RetainedFrom != nil && out.RetainedFrom.After(gapStart) {
@@ -296,7 +300,12 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	truncated := long.Truncated || tail.Truncated
 	out.Truncated = truncated
 	var hostLast *time.Time
+	facts, factsRead := b.bbCoverageFacts(ctx, t.ID, ws, now)
 	for _, kind := range kinds {
+		if ct, ok := facts[kind]; ok { // read once an hour and by their own route: the series answer does not carry them
+			out.DataTypes = append(out.DataTypes, bbCoverageType(now, hostLast, ct))
+			continue
+		}
 		ct := BlackboxCoverageType{Type: kind}
 		// The recorder's own first and last sample times are exact. They belong to the host sample, the unit every other type rides on, so
 		// only host_metrics has them. Every other type is as accurate as one bucket: first is the start of its oldest bucket, last the end of
@@ -343,7 +352,12 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 			ct.Readable = ct.Recorded
 		}
 		if kind == bbTypeSQL {
-			bbSQLKindsFromRows(&ct, long, truncated)
+			ct.Kinds = bbSQLKinds(&ct, t.Item, long, truncated, bbSQLLocked(long, tail))
+			if long.SQL != nil {
+				ct.Rows = &long.SQL.Samples
+			}
+		} else {
+			ct.Rows = bbTypeRows(kind, long)
 		}
 		if !ct.Recorded {
 			ct.Reason = BlackboxTypeReason(kind, bbCardOf(t.Item, kind), truncated)
@@ -368,10 +382,17 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 			verdict = bbSQLNotReported // locked sample files: the row cannot tell, it never says nothing was recorded
 		}
 		bbApplyStatus(now, &out.DataTypes[i], hb, verdict, truncated)
+		if out.DataTypes[i].Type != bbTypeSQL {
+			_, own := facts[out.DataTypes[i].Type]
+			bbApplyCollectionState(now, &out.DataTypes[i], t.Item, long, tail, truncated || own && !factsRead)
+		}
 	}
 	out.Gaps, out.BucketSeconds = len(long.Gaps), long.BucketSeconds
 	// The Blackbox as a whole is as fresh as its freshest data type.
 	for _, d := range out.DataTypes {
+		if _, own := facts[d.Type]; own {
+			continue // the hourly readings ride on a host sample, which is counted
+		}
 		if d.Last != nil && (out.Newest == nil || d.Last.After(*out.Newest)) {
 			l := *d.Last
 			out.Newest = &l
@@ -626,49 +647,115 @@ func bbApplySQLState(now time.Time, ct BlackboxCoverageType, it *BlackboxItem, v
 	ct.ServiceState = out.ServiceState
 	ct.Profile = out.Profile
 	ct.Readable = out.Readable
-	if svc != coverage.ServiceWorking || out.State == state.StateInsufficientPermissions && locked {
-		// Without the app's row counts (bbSQLKindsFromRows) no kind can be called observed or no_data. A disabled or
-		// service-down state does not depend on rows, and is the same for every recorded kind as the sql entry's own state, so it is safe to report for the
-		// seven kinds this door knows are always recorded, whatever the profile it cannot see.
-		ct.Kinds = coverage.SQLKindStates(coverage.SQLKindInput{
-			Recorded: coverage.StandardSQLKinds(),
-			Service:  out.ServiceState,
-			Readable: out.Readable,
-			Locked:   locked,
-			Known:    true,
-		})
-		// Only the kinds this door knows are recorded: for an extra kind it cannot see the profile, so "not recorded" would be a guess.
-		std := coverage.StandardSQLKinds()
-		ct.Kinds = slices.DeleteFunc(ct.Kinds, func(k coverage.SQLKindState) bool { return !slices.Contains(std, k.Kind) })
-	}
+	ct.Setting, ct.Missing = out.Setting, out.Missing
 	return ct
 }
 
 // BlackboxServerNotRead is the reason of a Redis or MongoDB row whose only samples say the server could not be read.
 const BlackboxServerNotRead = "The recorder tried and could not read the server: it is not answering, or its sign-in or permission is refused. Run unravis blackbox doctor on that server."
 
-// bbSQLKindsFromRows gives the per-kind states of a sql row from the rows the app counted (BL-1173). It keeps the
-// states bbApplySQLState already set for a service that is down, and an app that sends no counts changes nothing.
-func bbSQLKindsFromRows(ct *BlackboxCoverageType, long *bbSeriesIn, truncated bool) {
-	if ct.Kinds != nil || long.SQL == nil || len(long.SQL.RowsByKind) == 0 {
-		return
-	}
-	recorded := coverage.StandardSQLKinds()
-	for k, n := range long.SQL.RowsByKind {
-		if n > 0 && !slices.Contains(recorded, k) {
-			recorded = append(recorded, k)
+// bbSQLKinds gives the per-kind states of a sql row (BL-1173, BL-1177) from the rows the app counted: every kind, also while the SQL service
+// is down, off or not allowed.
+func bbSQLKinds(ct *BlackboxCoverageType, it *BlackboxItem, long *bbSeriesIn, truncated, locked bool) []coverage.SQLKindState {
+	in := coverage.SQLKindInput{Recorded: coverage.StandardSQLKinds(), Service: ct.ServiceState, MissingGrant: ct.Missing, Profile: ct.Profile, Locked: locked, Cut: truncated}
+	if q := long.SQL; q != nil {
+		in.Cut = in.Cut || q.Limited
+		if in.Rows = q.RowsByKind; in.Rows == nil && q.Samples == 0 {
+			in.Rows = map[string]int{} // the app read the files and found none; with samples and no counts it is an older app, which cannot say
 		}
 	}
-	all := coverage.SQLKindStates(coverage.SQLKindInput{
-		Recorded: recorded,
-		Rows:     long.SQL.RowsByKind,
-		Service:  ct.ServiceState,
-		// A cut read proves nothing about a kind with no row.
-		Readable: ct.Readable && !truncated && !long.SQL.Limited,
-		Locked:   long.SQL.Locked,
-		Known:    true,
-	})
-	ct.Kinds = slices.DeleteFunc(all, func(k coverage.SQLKindState) bool { return !slices.Contains(recorded, k.Kind) })
+	if it != nil && it.pcConfig != nil {
+		c := it.pcConfig
+		in.Known, in.Recorded = true, append(in.Recorded, c.SQLRecordedOptionalKinds()...)
+		in.ChecksExplicit = c.SQL != nil && c.SQL.Checks != nil
+	}
+	return coverage.SQLKindStates(in)
+}
+
+// bbCoverageFacts gives the rows of the server facts and the watched paths, from the route blackbox_get_facts reads. It completes a call
+// already counted, so it is not another call of the minute.
+func (b *Bridge) bbCoverageFacts(ctx context.Context, id string, from, to time.Time) (rows map[string]BlackboxCoverageType, read bool) {
+	config, paths := BlackboxCoverageType{Type: bbTypeHostConfig}, BlackboxCoverageType{Type: bbTypePaths}
+	var in bbFactsIn
+	if err := b.bbRequestCounted(ctx, false, opFacts, id, bbFactsBody{Start: from, End: to}, &in); err == nil {
+		n, none := in.Facts.Readings, 0
+		config.Rows = &n
+		if in.Facts.Latest != nil {
+			config.Last = utcPtr(&in.Facts.Latest.T)
+		}
+		if paths.Last = utcPtr(in.PathsAt); paths.Last == nil {
+			paths.Rows = &none // read, and there is none; otherwise the route gives the newest list and no count
+		}
+		read = len(in.Read.Dropped) == 0
+	}
+	config.Recorded, paths.Recorded = config.Last != nil, paths.Last != nil
+	config.Readable, paths.Readable = config.Recorded, paths.Recorded
+	return map[string]BlackboxCoverageType{bbTypeHostConfig: config, bbTypePaths: paths}, read
+}
+
+// bbTypeRows is how many recorder samples of the 24 hours hold a data type, from the app's own count per group, or nil when it has none
+// for the type. When every Redis or MongoDB block of the window only says the server could not be read there is none; the app does not say how
+// many failed among good ones, so those are in the count.
+func bbTypeRows(kind string, in *bbSeriesIn) *int {
+	if kind == bbTypeHost {
+		return &in.Samples
+	}
+	if kind == bbTypeProcesses {
+		return nil // the counted groups are the picked programs, not the process list this row is about
+	}
+	n, counted := 0, false
+	for _, g := range in.Groups {
+		if bbTypeOfGroup(g.Group) == kind {
+			n, counted = max(n, g.Read), true
+		}
+	}
+	if slices.Contains(in.NotRead, kind) {
+		n, counted = 0, true
+	}
+	if !counted {
+		return nil
+	}
+	return &n
+}
+
+// bbApplyCollectionState sets the shared state fields of one row that is not SQL (coverage.CollectionState).
+func bbApplyCollectionState(now time.Time, ct *BlackboxCoverageType, it *BlackboxItem, long, tail *bbSeriesIn, truncated bool) {
+	in := coverage.CollectionInput{Type: ct.Type, Recorded: ct.Recorded, Rows: ct.Rows, Newest: ct.Last, Status: ct.Status, Truncated: truncated, WindowEnd: now, Now: now, LastSample: bbLatest(long.Last, tail.Last)}
+	if slices.Contains(long.NotRead, ct.Type) {
+		in.Failure, in.FailedAt = coverage.FailureUnknown, now
+	}
+	if it != nil {
+		in.Config = it.pcConfig
+		if f := it.Facts; f != nil {
+			in.LastSample = bbLatest(in.LastSample, f.LastSample)
+		}
+		// The recorder on this PC says itself how its Redis and MongoDB are now: a failure word names the cause.
+		if word := it.pcServers[ct.Type]; coverage.CollectionFailureKnown(ct.Type, word) {
+			in.Failure, in.FailedAt = word, now
+		}
+	}
+	if at, stopped := bbWebServiceStopped(long, tail); stopped && coverage.FedByWebService(ct.Type) {
+		in.Failure, in.FailedAt = coverage.FailureServiceStopped, at
+	}
+	out := coverage.CollectionState(in)
+	ct.State, ct.StateReason, ct.Say, ct.Setting, ct.Missing = string(out.State), out.StateReason, out.Say, out.Setting, out.Missing
+}
+
+// bbWebServiceStopped reads the newest state of the web service from the services lines.
+func bbWebServiceStopped(reads ...*bbSeriesIn) (at time.Time, stopped bool) {
+	for _, in := range reads {
+		for _, l := range in.Lines {
+			if l.Group != coverage.TypeServices || !coverage.IsWebServiceStateLine(l.Key) {
+				continue
+			}
+			for _, p := range l.Points {
+				if len(p) > 1 && !time.UnixMilli(int64(p[0])).Before(at) {
+					at, stopped = time.UnixMilli(int64(p[0])).UTC(), coverage.ServiceStateStopped(p[1])
+				}
+			}
+		}
+	}
+	return at, stopped
 }
 
 // bbClosed returns s when it is one of the list, otherwise "".

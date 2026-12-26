@@ -2,6 +2,69 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.109",
+      "date": "2026-12-26",
+      "headline": "See closed connections waiting on Windows ports",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "You can now see how many closed connections still hold a port in the range Windows uses for outgoing calls, next to the size of that range. It is off until you switch it on, it does not prove that ports ran out, and it has not run on a real server yet.",
+          "alt": "A Blackbox reading of the port range and the waiting connections"
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can have the recorder keep a small copy of the last hour when something goes wrong: a crash, a service restart, a drive low on space or long SQL Server blocking. Every trigger is off until you switch it on, and at most five copies are kept. This was tested with made-up data and has not run on a real server yet."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A support bundle now shows what the SQL Server, Redis and MongoDB logs said near the end, as times, kinds of event and numbers. No log text is copied, so names, addresses and queries stay on the server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now find out which program is using the network, and what the built-in antivirus costs each program. An administrator starts a short capture on the server; it stops by itself and saves a small result. It keeps program names and totals only, never addresses or file names. It has not run on a real server yet."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now find which part of a web server is slow or failing, not only which site. The recorder can split its IIS request counts by route. It shows only a short list of technical words and hides everything else, so names, numbers and searches in an address are never kept; you can name your own routes in blackbox.json to see them. It is off until you switch it on, it uses more disk so the history gets shorter, there is no chart yet, and it has not been tried on a real server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now tell whether something was quiet, turned off, not allowed or simply not running when a Blackbox reading is missing. The answer names the setting or the right that is needed."
+        },
+        {
+          "label": "Suspects",
+          "text": "You are no longer told that a cause was ruled out when the Blackbox had not recorded what is needed to check it."
+        }
+      ],
+      "changes": [
+        "Blackbox: new optional collector host.tcpports (IPv4 port range once an hour, waiting connections for IPv4 and IPv6)",
+        "vm-probe also shows the raw value and type of each VMware counter",
+        "unravis-blackbox capture network --seconds 30 (administrator): bytes sent and received per program, TCP and UDP, IPv4 and IPv6. Says how many events Windows lost, so a total is marked as a lower bound.",
+        "unravis-blackbox capture defender --seconds 30 (administrator): Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is not installed, is off or runs in passive mode.",
+        "Read saved results: unravis-blackbox capture list / show, unravis blackbox captures, the AI tool blackbox_get_captures and Code mode. Nothing in the app, the AI tools or Code mode can start a capture.",
+        "Not yet verified on a real Windows server.",
+        "Worker installer: a re-run never follows links the worker left, and gives it rights last",
+        "Status page: only the Windows account it runs as gets data, the token or a button",
+        "Worker isolation: Windows tools by full path, and a swapped outbox folder is refused too",
+        "Worker setup removes files only after a restart, closes open system-drive folders, and the page trusts only the installed Home Stretch",
+        "factory: a new worker starts from nothing, and the real check runs",
+        "factory: ask no local hub by default, close ProgramData to the worker, check who listens on the page's port",
+        "factory: the board and decision page answer only their own account, Docker's owner is checked, the installer ships peer.mjs",
+        "isolation: every tool that uses Docker first checks whose Docker it is",
+        "isolation: record the independent review of 48ec7054d",
+        "isolation: name the reviewer by role in the review record",
+        "factory: start project-thread-i6i24r",
+        "Roll rc.109 scope forward: 112 unfinished item(s) to rc.110",
+        "The coverage answers of the command line and of AI tools give a state, a reason and a row count for every kind of data, also when a service is down.",
+        "A Blackbox that cannot be read, or an id that is not saved, now comes with the next step to take.",
+        "factory: start project-thread-9tz08v",
+        "Lint: the error is the last result; bound a conversion in the synthetic recording",
+        "factory: sync gates for project-thread-9tz08v",
+        "Coverage answer lists all twelve data types; regenerate the Code Mode typings",
+        "Fix the red checks: Windows line ends in the evidence compare, impact map entry for the journey's files, three lint findings"
+      ]
+    },
+    {
       "version": "0.1.0-rc.108",
       "date": "2026-12-26",
       "headline": "Safer Redis password, clearer recording clean-up",

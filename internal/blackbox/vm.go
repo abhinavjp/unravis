@@ -34,7 +34,8 @@ var newVMSource = func(paths []string) (CounterSource, error) {
 	return p, nil
 }
 
-// vmGroup reads the balloon gauge. stealPct is never written here.
+// vmGroup reads the balloon gauge. stealPct is never written here: the unit of VMware's CPU stolen time counter as Windows
+// formats it is not settled by any document (BL-803, docs/blackbox/DECISIONS-2026-12-01.md, addendum of 2026-12-26).
 type vmGroup struct {
 	src    CounterSource
 	engine *Engine

@@ -9,10 +9,12 @@
 package correlate
 
 import (
+	"slices"
 	"sort"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/investigate"
 )
 
@@ -98,6 +100,9 @@ type Input struct {
 	// Partial and PartialSQL say part of the host recording or of the SQL recording could not be read. Nothing that stands on the
 	// unread part may then be ruled out.
 	Partial, PartialSQL bool
+	// SQLLocked says the SQL sample files are there but the reading account may not open them, so a SQL suspect says that and not that
+	// SQL is not collected.
+	SQLLocked bool
 }
 
 // Result is the answer.
@@ -171,6 +176,9 @@ func Run(in Input) Result {
 		s := f()
 		if s.Verdict == RuledOut && (in.Partial && !sqlOnly[s.ID] || in.PartialSQL && sqlOnly[s.ID]) {
 			s.Verdict, s.Why = CannotTell, "Part of the recording could not be read, so nothing can be ruled out from it."
+		}
+		if s.Verdict == CannotTell && in.SQLLocked && sqlOnly[s.ID] {
+			s.Why = coverage.SQLLockedSay
 		}
 		if s.Evidence == nil {
 			s.Evidence = []Evidence{}
@@ -247,6 +255,43 @@ func (c *ctx) eventsPartial() bool {
 	return c.flagged(FactsTail, func(x blackbox.Sample) bool {
 		return x.Events != nil && (x.Events.Truncated || x.Events.Unreadable > 0 || x.Events.Lost > 0)
 	})
+}
+
+// eventsSeen says the read holds at least one Windows event. The recorder writes events only when there are some, so with none at all a quiet
+// event log cannot be told from one that is switched off or was not read.
+func (c *ctx) eventsSeen() bool {
+	return len(c.sampled(func(x blackbox.Sample) bool { return x.Events != nil })) > 0
+}
+
+const eventsUnseen = " No Windows event was recorded around the incident, so the event log may be switched off or unread; blackbox coverage says more."
+
+// coverageHint is the next step of a SQL suspect that was not read.
+const coverageHint = " Blackbox coverage says whether that is off, stopped or not allowed."
+
+// serverUnread is why Redis or MongoDB cannot be told in the incident window, or "" when it was read at least once and never failed.
+func (c *ctx) serverUnread(typ, name string) string {
+	read := false
+	word := ""
+	for i := range c.in.Samples {
+		x := &c.in.Samples[i]
+		if !c.inIncident(x.T) {
+			continue
+		}
+		if w := coverage.SampleFailure(typ, x); w != "" {
+			word = w
+		} else if slices.Contains(coverage.SampleKinds(x), typ) {
+			read = true
+		}
+	}
+	switch {
+	case word != "" && read:
+		return "Part of the incident window has no " + name + " reading. " + coverage.FailureSay(typ, word)
+	case word != "":
+		return "The incident window has no " + name + " reading. " + coverage.FailureSay(typ, word)
+	case !read:
+		return name + " was not recorded in the incident window: it may be switched off, not set up or not on this server. Blackbox coverage says which."
+	}
+	return ""
 }
 
 // sqlCut says a SQL reading of this kind between from and to was cut short.

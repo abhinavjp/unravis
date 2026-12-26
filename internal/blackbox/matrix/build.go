@@ -194,12 +194,17 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
+	// The watched paths ride on the same route answer (bbFactsAnswer.Paths), but no screen reads them, so that group has no override.
+	"facts": {"chart": {State: "yes", Reason: "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"}},
 }
 
 // The groups the facts read serves are listed once, beside that read (blackbox.FactsReadGroups).
 func init() {
 	for _, g := range blackbox.FactsReadGroups() {
-		groupDoorOverrides[g] = map[string]DoorState{"mcp": {State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}}
+		if groupDoorOverrides[g] == nil {
+			groupDoorOverrides[g] = map[string]DoorState{}
+		}
+		groupDoorOverrides[g]["mcp"] = DoorState{State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}
 	}
 }
 
@@ -239,8 +244,21 @@ func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn fu
 }
 
 // catalogueCarriedBy names the recorder group whose sample block holds a catalogue entry's figures, for an entry
-// with no group of its own: mongo.slow is MongoOpsGroup.SlowCount and SlowMaxMs (internal/blackbox/mongo_settings.go).
-var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps"}
+// with no group of its own: mongo.slow is MongoOpsGroup.SlowCount and SlowMaxMs (internal/blackbox/mongo_settings.go), and
+// host.tcpports is TCPGroup.DynamicPorts (internal/blackbox/dynports.go).
+var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps", "host.tcpports": "tcp"}
+
+// catalogueOwnDoors answers the doors of a catalogue entry whose figures sit in another group's block but are not read by every door that
+// reads that group. Hand-asserted, each with the code that does the reading.
+var catalogueOwnDoors = map[string]Doors{blackbox.IISRoutesCollector: {
+	Chart:     DoorState{State: "no", Reason: "no approved prototype yet (BL-800)"},
+	MCP:       DoorState{State: "yes", Reason: "hand-asserted: the blackbox_get_iis_routes tool (internal/mcp/blackbox_iisroutes.go)"},
+	CodeMode:  DoorState{State: "yes", Reason: "via mcp: unravis.blackbox_get_iis_routes, generated from the tool"},
+	CLI:       DoorState{State: "yes", Reason: "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"},
+	OpsReader: DoorState{State: "no", Reason: "group iisLog prints the raw rows, but nothing adds them up or ranks them"},
+	Coverage:  DoorState{State: "not_applicable", Reason: "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"},
+	Salt:      DoorState{State: "no", Reason: "as the ops reader, which it runs"},
+}}
 
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
 // into the mongoOps group's output), so it gets its own row instead of a group's.
@@ -249,6 +267,9 @@ func buildCatalogueRow(c blackbox.CollectorInfo, defaultOn func(string) bool, do
 	// Its figures are fields of another group's sample block, so every door that reads that group reads them.
 	if g, ok := catalogueCarriedBy[c.ID]; ok {
 		d = computeDoors("group", g, doors, hasGroup)
+	}
+	if own, ok := catalogueOwnDoors[c.ID]; ok {
+		d = own
 	}
 	on := defaultOn(c.ID)
 	id := c.ID

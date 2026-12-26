@@ -229,10 +229,14 @@ func (c *ctx) network() Suspect {
 			s.Evidence = append(s.Evidence, Evidence{T: e.T, Collection: "events", Key: s.Key, Say: "Windows logged that it ran short of ports, or that a name lookup timed out."})
 		}
 	}
-	return decide(s, through && loud == 0 && !c.eventsPartial(),
+	unread := "The TCP figures or the Windows event log were not read through the whole window, or the figures were raised without reaching the mark."
+	if through && loud == 0 && !c.eventsSeen() {
+		unread = "Few TCP segments were sent again." + eventsUnseen
+	}
+	return decide(s, through && loud == 0 && !c.eventsPartial() && c.eventsSeen(),
 		"The network figures or the Windows event log show trouble in the incident window.",
 		"Few segments were sent again for the whole incident window, and no port or name-lookup event was logged.",
-		"The TCP figures or the Windows event log were not read through the whole window, or the figures were raised without reaching the mark.")
+		unread)
 }
 
 func (in Input) hostEvents() []investigate.HostEvent {
@@ -293,10 +297,17 @@ func (c *ctx) appPool() Suspect {
 	if s.Key == "" && len(s.Evidence) > 0 {
 		s.Key = s.Evidence[0].Key
 	}
-	return decide(s, covered(times, c.in.Incident, holeGroup) && !c.eventsPartial(),
+	counted := covered(times, c.in.Incident, holeGroup)
+	unread := "The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older)."
+	if counted && !c.eventsSeen() {
+		unread = "The pool counters did not go up." + eventsUnseen
+	} else if counted {
+		unread = "The pool counters did not go up, but the Windows event log was not read in full."
+	}
+	return decide(s, counted && !c.eventsPartial() && c.eventsSeen(),
 		"An application pool recycled, lost a worker process or was stopped in the incident window.",
 		"The pool counters were read through the whole incident window and none went up, and no pool event was logged.",
-		"The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older).")
+		unread)
 }
 
 func (c *ctx) crashDump() Suspect {

@@ -16,6 +16,7 @@ operation audit.slowest | Live query.
 operation audit.stallminutes | Live query.
 operation audit.timeline | Cached, no query.
 operation audit.timelines.compare | Cached, no query.
+operation blackbox.captures | The saved results of the on-demand captures on this PC: network bytes per program, and Microsoft Defender s...
 operation blackbox.check.saved | One read-only check of a database for the Blackbox: can Unravis sign in and read it, and if not, the plain ...
 operation blackbox.coverage | What each saved Blackbox has recorded, by data type (host_metrics, processes, events, and sql when it is re...
 operation blackbox.diagnostics | Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: its state, a one-...
@@ -27,6 +28,7 @@ operation blackbox.facts | The newest server facts reading of one Blackbox in a 
 operation blackbox.fixscript | The step list and the script that fix a database card of the Blackbox Open status.
 operation blackbox.happened | Gives the sentences of the Blackbox screen's What happened and Latest compared views for one Blackbox and w...
 operation blackbox.history | What one to 16 saved Blackboxes recorded in an absolute UTC range [start, end), per server and collector, w...
+operation blackbox.iisroutes | Adds up the per-route counts one Blackbox recorded from the IIS request logs in one window and ranks them b...
 operation blackbox.inspect | Read a Blackbox recording folder or hourly file from disk, with no running app, and say what it holds.
 operation blackbox.items | Everything the Blackbox recorder can record, in plain words: for each area (sql, redis, mongo, recorder) it...
 operation blackbox.record.get | What the Blackbox on this PC records now for one area, read from its saved settings: the starting point the...
@@ -109,23 +111,25 @@ operation version | Print the version of the command line and the protocol it sp
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
 native app.status | 67451fc7f76937155e78229609b52ce46bd56552731deb598d1ff6c763853a25
 native app.stop | 7d0d4f6bf6901fb5352bd55e152614c559ce90edc6423d7e23f7971db8e9cf8e
+native blackbox.captures | e0c4cd35ff010adb268e7192e6c799730c53c698148692368c580025dba0a194
 native blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-native blackbox.coverage | ec873e5f764f90501ff1b99a50ba00633e4dc18dcae6fc19c092eb634b2133c2
+native blackbox.coverage | a4ff03dd393623d0be2476dbc46015bf3ab09dc036fb53c28e9ac1fe740d12a7
 native blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e9d5e15647b897d
 native blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 native blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
-native blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b363bcd17a
+native blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
 native blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 native blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 native blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 native blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 native blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
+native blackbox.iisroutes | 6329e0b8f483d07652745e4e05a4ac159a9f2abf1aa9d77733d6c295d3934eb3
 native blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 native blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 native blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 native blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
 native blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
-native blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+native blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
 native blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 native capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
 native cases.close | b8c54f1ecac87f7167157f8f184bceb0a96a1153a676a9f0312b70d08f7026ce
@@ -156,10 +160,10 @@ native ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657d
 native ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d8fa13b1
 native ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
 native ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
-native ops.coverage | b4cc6c252b92822cc67fce525561a5c8a4a8711c1338d7344b5faa73c3529aed
+native ops.coverage | 667e80e44ec634256ab420030c7341f97edaff073386d311d9e83fa47c9461ed
 native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
-native ops.doctor | fca5841629984ae7ddf8e4be2e85bceab3cb54f7deb9b5f3864c31101eb38592
+native ops.doctor | 8750346f0250122a4e0e17a0baead13188af9461a418909af780cce22b1ca708
 native ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
@@ -206,23 +210,25 @@ schema audit.slowest | 2c8967f226fecb9e2c92da1145ba2789cb7a7f65471e975be259e0c3a
 schema audit.stallminutes | daaa35ffdbd3d1e3f334a3c6f2c3d6f1548a9e7e4ce12f377c3f03c8eb43f641
 schema audit.timeline | f8ddad30f983e059d370d609e5918cdbcc42d2856b7e507a8c5183203d2bfdef
 schema audit.timelines.compare | 950dd07592525adc28faea3029b3d65b5d237e2a43f010d0d9a0b6c9b9ad2fb7
+schema blackbox.captures | e0c4cd35ff010adb268e7192e6c799730c53c698148692368c580025dba0a194
 schema blackbox.check.saved | d3e4431c65dbfd174d5d114e349c0d70b8ed79d3eafa3da356e75a20bbf466c1
-schema blackbox.coverage | ec873e5f764f90501ff1b99a50ba00633e4dc18dcae6fc19c092eb634b2133c2
+schema blackbox.coverage | a4ff03dd393623d0be2476dbc46015bf3ab09dc036fb53c28e9ac1fe740d12a7
 schema blackbox.diagnostics | f7707702273792c0bad82bf8d8397d190fd142f64482d6ee8e9d5e15647b897d
 schema blackbox.disks.get | 42dfc1b2500b408c31f17ddb5e990316e9a8ccca9a78c42ba165e3a65a194a00
 schema blackbox.disks.plan | 251abec44fb81f8037c77778c0a7c84cbf6a3e1237ed69bdc578796598b08ccb
-schema blackbox.doctor | df3a8f28328b3d680bbe9f1a03c96f7502df80b0250b34e79d54a9b363bcd17a
+schema blackbox.doctor | 0157ca2f7e4246fc3cf6311c274905e3187cd6471034ed7bd3716c8551f98aba
 schema blackbox.events | a23da6ab66aca25b526d4fd3934bbd29314afcf67cb7161c377d81122ea0d008
 schema blackbox.facts | 663188b027450fcebf2b766683ffbee52144f2effdcf5251c5d1eef8a3c22847
 schema blackbox.fixscript | 2a60a584982514c25a52638e8ddbab6ee766a687e55b2260d91a507ac1d13b0c
 schema blackbox.happened | 6347c086a36eae35ebb592b32e160ad81b2b1c56d2a4d9d559fa2abeb0a11a08
 schema blackbox.history | 6a5e82166e03f846e21e04d46a9e478dd3bb2ca7c94d1134f114273ccb8f06a5
+schema blackbox.iisroutes | 6329e0b8f483d07652745e4e05a4ac159a9f2abf1aa9d77733d6c295d3934eb3
 schema blackbox.inspect | ea31b9625a1e2607faa95a64437c416b9f50a1400e2c1fc76e35312d25189507
 schema blackbox.items | ba8fcdafaf0feef2617da31dc3f4d6121c325ab98d7d2b4953b952df5a0df782
 schema blackbox.record.get | f33623aacb8f7de965afc60d3c1f99cccccf7ef745212f8ee00cd49ed99e81bd
 schema blackbox.record.plan | c1f08d3126c6fb4bdd0f54ac592f7f6745cbaf5f4ae32eebfe0c696f56b44e12
 schema blackbox.series | 6f8687bf7025084b35831b0162f9b7a220f1ae60af811c1ec29951e1d509ea69
-schema blackbox.status | 92fa8b4a43a3457ab70ae6f3fc062e4455923703c8b3127c17a3dbe21517806c
+schema blackbox.status | 1ad98ebe624f4ce3cfa5594ba67340121874863cc48052f25f1e693bf0dc9925
 schema blackbox.suspects | d2a57471eeb0b249584ab7bfabc4b8a6ff3c03f90bf1c7addde431a966245b4c
 schema call.trace | cc1710f68d208d8b43a5ccb17b61c25e98b9fba6564c0d74f30b2ee5474e0cda
 schema capabilities | 3c3f11c1cbdd47a8f1d989112e9a80fc15e903559394acc2c38e27000a0a9b28
@@ -262,10 +268,10 @@ schema ops.case.events | ec55244f2a668b68e03e7e92933c897b8283a76e13e56f0d45d657d
 schema ops.case.list | 710a2e1bc0d5ba355ea52dd414335c56e67a983007679b8ed8551c89d8fa13b1
 schema ops.case.series | 8ce25efc4ef036b1cf220d10da3a46f3f56a60f14b12ba16d7e51337164851c0
 schema ops.case.show | 871a06eb1c2b413e1e61a13beecacf648c514593ca16bdc4b5fb767edc0860ea
-schema ops.coverage | b4cc6c252b92822cc67fce525561a5c8a4a8711c1338d7344b5faa73c3529aed
+schema ops.coverage | 667e80e44ec634256ab420030c7341f97edaff073386d311d9e83fa47c9461ed
 schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9141264add
 schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
-schema ops.doctor | fca5841629984ae7ddf8e4be2e85bceab3cb54f7deb9b5f3864c31101eb38592
+schema ops.doctor | 8750346f0250122a4e0e17a0baead13188af9461a418909af780cce22b1ca708
 schema ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
 schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
@@ -390,12 +396,14 @@ matrix blackbox.diagnostics | gui=allow human=allow auto=deny mcp=deny sandbox=d
 matrix blackbox.facts | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.suspects | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.iisroutes | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.happened | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.coverage | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.doctor | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.items | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.record.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix blackbox.captures | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.disks.get | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.disks.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix blackbox.fixscript | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -459,6 +467,7 @@ command audit.slowest | unravis audit slowest
 command audit.stallminutes | unravis audit stall-minutes
 command audit.timeline | unravis audit timeline
 command audit.timelines.compare | unravis audit timelines compare
+command blackbox.captures | unravis blackbox captures
 command blackbox.check.saved | unravis blackbox check
 command blackbox.coverage | unravis blackbox coverage
 command blackbox.diagnostics | unravis blackbox diagnostics
@@ -470,6 +479,7 @@ command blackbox.facts | unravis blackbox facts
 command blackbox.fixscript | unravis blackbox fix-script
 command blackbox.happened | unravis blackbox happened
 command blackbox.history | unravis blackbox history
+command blackbox.iisroutes | unravis blackbox iis-routes
 command blackbox.inspect | unravis blackbox inspect
 command blackbox.items | unravis blackbox items
 command blackbox.record.get | unravis blackbox record get

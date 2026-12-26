@@ -14,6 +14,8 @@ const CREDENTIAL_VARS = /^(?:GH_TOKEN|GITHUB_TOKEN|GH_ENTERPRISE_TOKEN|GIT_ASKPA
 const denied = (error) => ['EPERM', 'EACCES'].includes(error?.code);
 
 /** Pure: one check row per expectation. `io` holds the seams (fs, spawn) so tests can drive every branch. */
+export const DASHBOARD_CHECK = 'refused by the owner\'s status page';
+
 export function runChecks(cfg, io) {
   const checks = [];
   const add = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail: String(detail ?? '') });
@@ -56,6 +58,12 @@ export function runChecks(cfg, io) {
   add('no GitHub credential reachable through git', filled !== null && !/^password=/mu.test(filled), filled === null ? 'git failed' : 'none');
   const gh = io.ghStatus();
   add('gh is not signed in', gh !== 0, gh === null ? 'gh absent' : `exit ${gh}`);
+
+  // The owner's status page shares 127.0.0.1. It must be running and refuse this account: a page that is not running proves nothing.
+  const page = `http://127.0.0.1:${cfg.dashboardPort ?? 8791}`;
+  const health = io.httpStatus(`${page}/healthz`);
+  const session = io.httpStatus(`${page}/api/session`);
+  add(DASHBOARD_CHECK, health === 200 && session === 403, health === 200 ? `answered ${session}` : 'the page is not running, so nothing was proven');
   return checks;
 }
 
@@ -83,6 +91,11 @@ function realIo(cfg) {
       const r = spawnSync(cfg.git, ['credential', 'fill'], { input: 'protocol=https\nhost=github.com\n\n', encoding: 'utf8', windowsHide: true, timeout: 30_000,
         env: { ...env, GIT_CONFIG_NOSYSTEM: '0', GIT_CONFIG_COUNT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '' } });
       return r.error ? null : `${r.stdout ?? ''}`;
+    },
+    httpStatus: (url) => {
+      const curl = `${process.env.SystemRoot ?? 'C:\\Windows'}\\System32\\curl.exe`;
+      const r = spawnSync(curl, ['-q', '-s', '--noproxy', '*', '-m', '25', '-o', 'NUL', '-w', '%{http_code}', url], { encoding: 'utf8', windowsHide: true, timeout: 30_000 });
+      return r.status === 0 ? Number(r.stdout) : null;
     },
     ghStatus: () => {
       const r = spawnSync('gh', ['auth', 'status'], { encoding: 'utf8', windowsHide: true, timeout: 30_000, env });
