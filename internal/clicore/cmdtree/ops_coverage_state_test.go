@@ -211,3 +211,148 @@ func TestOpsCoverageReadsSQLServiceStateAndProfileEndToEnd(t *testing.T) {
 		}
 	})
 }
+
+// BL-1177: every collection answers with a state, a reason and its row count, and every SQL kind stays listed, whatever is down or off.
+func TestBL1177OpsCoverageGivesEveryCollectionAStateAndItsRows(t *testing.T) {
+	const from, to = "2026-12-01T10:00:00Z", "2026-12-01T10:30:00Z"
+	now := opsFixT0.Add(30 * time.Minute)
+	ok := now.Add(-time.Minute)
+	for _, c := range []struct {
+		name   string
+		edit   func(s *blackbox.Sample, min int)
+		public *blackbox.SQLPublic
+		cfg    string
+		want   map[string]string // type: state/reason/setting or missing
+		kinds  string            // the state of a kind every profile records
+	}{
+		{
+			name: "all down", cfg: `"sql":{"profile":"standard"}`,
+			edit: func(s *blackbox.Sample, _ int) {
+				s.Redis, s.Mongo = &blackbox.RedisGroup{State: blackbox.RedisDown}, &blackbox.MongoGroup{State: blackbox.MongoDown}
+				s.Services = &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: blackbox.ServiceStopped}}}
+			},
+			public: &blackbox.SQLPublic{V: 1, State: "backing-off", SignIn: blackbox.SQLSignInWindows, WrittenAt: now},
+			want: map[string]string{"redis": "service_unavailable/cannot_connect/", "mongo": "service_unavailable/cannot_connect/", "iis_log": "service_unavailable/stopped/",
+				"queue": "service_unavailable/stopped/", "services": "observed//", "host_metrics": "observed//", "extra_counters": "disabled//counters.extra", "sql": "service_unavailable/stopped/"},
+			kinds: "service_unavailable",
+		},
+		{
+			name: "all off", cfg: `"sql":{"profile":"standard"},"collectors":{"redis.info":{"on":false},"mongo.status":{"on":false},"web.iislog":{"on":false},"host.facts":{"on":false},"paths.files":{"on":false},"host.events":{"on":false}}`,
+			public: &blackbox.SQLPublic{V: 1, State: "off", SignIn: blackbox.SQLSignInWindows, WrittenAt: now},
+			want: map[string]string{"redis": "disabled//redis.info", "mongo": "disabled//mongo.status", "iis_log": "disabled//web.iislog", "host_config": "disabled//host.facts",
+				"paths": "disabled//paths.files", "events": "disabled//host.events", "sql": "disabled//sql"},
+			kinds: "disabled",
+		},
+		{
+			name: "not allowed", cfg: `"sql":{"profile":"standard"}`,
+			edit: func(s *blackbox.Sample, _ int) {
+				s.Redis, s.Mongo = &blackbox.RedisGroup{State: blackbox.RedisDenied}, &blackbox.MongoGroup{State: blackbox.MongoDenied}
+			},
+			public: &blackbox.SQLPublic{V: 1, State: "denied", Code: "permission", SignIn: blackbox.SQLSignInWindows, WrittenAt: now},
+			want: map[string]string{"redis": "insufficient_permissions//redis read-only user", "mongo": "insufficient_permissions//mongo read-only user",
+				"sql": "insufficient_permissions//permission"},
+			kinds: "insufficient_permissions",
+		},
+		{
+			name: "on and never recorded", cfg: `"sql":{"profile":"standard"},"counters":{"extra":["\\System\\Processes"]}`,
+			public: &blackbox.SQLPublic{V: 1, State: "on", LastOK: &ok, SignIn: blackbox.SQLSignInWindows, WrittenAt: now},
+			want: map[string]string{"redis": "no_data//", "mongo": "no_data//", "iis_log": "no_data//", "queue": "no_data//", "services": "no_data//", "host_config": "no_data//",
+				"paths": "no_data//", "extra_counters": "no_data//", "events": "no_data//", "sql": "no_data//"},
+			kinds: "no_data",
+		},
+		{
+			name: "does not apply", edit: func(s *blackbox.Sample, _ int) { s.Absent = []string{"iisLog", "redis", "redisLog"} },
+			want:  map[string]string{"iis_log": "service_unavailable/not_installed/", "redis": "service_unavailable/not_installed/", "mongo": "no_data//"},
+			kinds: "service_unavailable",
+		},
+		{
+			name: "down since a while", edit: func(s *blackbox.Sample, min int) {
+				s.Redis = &blackbox.RedisGroup{State: blackbox.RedisOK}
+				if min >= 20 {
+					s.Redis.State = blackbox.RedisDown
+				}
+			},
+			want: map[string]string{"redis": "service_unavailable/cannot_connect/"}, kinds: "service_unavailable",
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			dir, at := t.TempDir(), opsFixT0
+			st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "box", Version: "test", Host: "HOST1", IntervalSeconds: 60, RunID: "r1", Now: func() time.Time { return at }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			for min := 0; min < 30; min++ {
+				at = opsFixT0.Add(time.Duration(min) * time.Minute)
+				cpu := 5.0
+				s := blackbox.Sample{Run: "r1", Seq: uint64(min + 1), T: at, CPU: &cpu, Procs: []blackbox.ProcRow{{PID: 4, Name: "a.exe"}}}
+				if c.edit != nil {
+					c.edit(&s, min)
+				}
+				if err := st.Append(s, ""); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := st.Close("stopped"); err != nil {
+				t.Fatal(err)
+			}
+			if c.public != nil {
+				b, _ := json.Marshal(c.public)
+				if err := os.WriteFile(filepath.Join(dir, blackbox.SQLPublicFile), b, 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			e := newOpsEnv(t)
+			e.useRecording(dir)
+			oldNow, oldCfg := opsNow, opsConfigPath
+			t.Cleanup(func() { opsNow, opsConfigPath = oldNow, oldCfg })
+			opsNow = func() time.Time { return now }
+			cfgPath := filepath.Join(t.TempDir(), "blackbox.json")
+			opsConfigPath = func() string { return cfgPath }
+			if c.cfg != "" {
+				d := filepath.ToSlash(t.TempDir())
+				if err := os.WriteFile(cfgPath, []byte(`{"name":"box","folder":"`+d+`","logPaths":["`+d+`"],`+c.cfg+`}`), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			seen := map[string]bool{}
+			for _, x := range bbData(t, e.bbRun("coverage", from, to))["dataTypes"].([]any) {
+				m := x.(map[string]any)
+				typ := m["type"].(string)
+				seen[typ] = true
+				str := func(k string) string { s, _ := m[k].(string); return s }
+				if _, counted := m["rows"].(float64); !counted || str("state") == "" || str("say") == "" {
+					t.Errorf("%s: no rows, state or say: %v", typ, m)
+				}
+				if want, ok := c.want[typ]; ok {
+					if got := str("state") + "/" + str("stateReason") + "/" + str("setting") + str("missing"); got != want {
+						t.Errorf("%s: %s, want %s (%s)", typ, got, want, str("say"))
+					}
+				}
+				if typ == "host_metrics" && m["rows"] != float64(30) {
+					t.Errorf("host rows %v, want 30", m["rows"])
+				}
+				if typ != mcp.BlackboxTypeSQL {
+					continue
+				}
+				kinds := m["kinds"].([]any)
+				if want := len(coverage.SQLKindStates(coverage.SQLKindInput{})); len(kinds) != want {
+					t.Fatalf("%d SQL kinds, want all %d", len(kinds), want)
+				}
+				for _, k := range kinds {
+					k := k.(map[string]any)
+					if k["rows"] != float64(0) {
+						t.Errorf("kind without its row count: %v", k)
+					}
+					if k["kind"] == coverage.StandardSQLKinds()[0] && k["state"] != c.kinds {
+						t.Errorf("%v: want %s", k, c.kinds)
+					}
+				}
+			}
+			for _, typ := range coverage.DetailTypes() {
+				if !seen[typ] {
+					t.Errorf("%s is not listed", typ)
+				}
+			}
+		})
+	}
+}

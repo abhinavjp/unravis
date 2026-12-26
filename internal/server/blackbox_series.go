@@ -815,10 +815,13 @@ func bbSeriesUnit(key string) string {
 	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
 		return "us"
 	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
-		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec":
+		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec", "uptime_in_seconds":
 		return "sec"
-	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size":
+	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size",
+		"used_memory", "used_memory_rss", "used_memory_peak", "maxmemory": // the Redis INFO memory figures are bytes; their names do not say so
 		return "bytes"
+	case "instantaneous_ops_per_sec": // a Redis INFO rate, spelled with underscores
+		return "perSec"
 	}
 	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
 	switch {
@@ -835,6 +838,8 @@ func bbSeriesUnit(key string) string {
 		return "bytes"
 	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
 		return "ms"
+	case strings.HasSuffix(last, "Sec"): // a duration in seconds (runningSec, lastRunAgeSec, siteUptimeSec); the rates ("...PerSec") are taken above
+		return "sec"
 	case l == "netinbps" || l == "netoutbps":
 		return "bytesPerSec"
 	}

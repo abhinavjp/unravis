@@ -7728,6 +7728,8 @@
  },
  "rc.110": {
   "items": [
+   {"id": "BL-1177", "title": "Every coverage answer gives a state, a reason and a row count, also when a service is down", "owner": "Blackbox charts and investigation", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcAsnyXHhRkhndDtyDGLdVEh", "approvedWords": "Finish every outstanding collector, chart, table, filter, UI and investigation workflow", "markers": ["is there, but the recorder has no working sign-in for it.", "No reading of the recorder exists in this window."]},
+   {"id": "BL-1540", "title": "Every built chart is proven to draw from a synthetic whole-stack recording; seconds, bytes and rates carry the right unit", "owner": "Blackbox charts and investigation", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcAsnyXHhRkhndDtyDGLdVEh", "approvedWords": "using realistic synthetic data and controlled workloads", "markers": ["instantaneous_ops_per_sec"]},
    {
     "id": "BL-1381",
     "title": "Collect SQL trace flags, Redis settings, data files, errors, cluster and Sentinel figures",

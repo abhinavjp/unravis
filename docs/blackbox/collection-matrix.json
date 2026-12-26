@@ -416,7 +416,8 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"
         },
         "mcp": {
           "state": "yes",
@@ -443,9 +444,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:http",

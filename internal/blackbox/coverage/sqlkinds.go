@@ -48,20 +48,23 @@ type SQLKindInput struct {
 	// Recorded is every kind this server's SQL profile records: StandardSQLKinds() plus Config.SQLRecordedOptionalKinds()
 	// (internal/blackbox/sqlchecks.go). A kind in bbsql.SampleKinds but not in Recorded is disabled.
 	Recorded []string
-	// Rows is the row (sample) count seen per kind in the window, keyed by kind.
+	// Rows is the row (sample) count seen per kind in the window, keyed by kind. Nil means the door could not count them, and then no kind
+	// is called observed or no_data; a map without a kind means none of it was seen.
 	Rows map[string]int
 	// Service is the closed serviceState already computed for the sql coverage entry (NormalizeServiceState's
 	// output: not_installed, needs_grant, working, turned_off, stopped or unknown).
 	Service string
-	// Readable says whether the SQL service's own files were read in this window (the sql entry's own Readable).
-	Readable bool
+	// MissingGrant is SQLStateInput.MissingGrant: the fixed word for the right a needs_grant service lacks.
+	MissingGrant string
 	// Locked is SQLStateInput.Locked: the sample files may not be opened by this account.
 	Locked bool
 	// Profile is the sql.profile word (standard, everything, deep or unknown), named in a disabled kind's Say.
 	Profile string
-	// Known is false when the settings file that lists the recorded kinds could not be read: then nothing can be
-	// said per kind (a kind cannot be told disabled from enabled), so SQLKindStates returns nil.
+	// Known is false when the recorder's settings cannot be seen: every kind is still listed, but an optional kind with no rows is then
+	// never called disabled, and its Say tells that it may be switched off.
 	Known bool
+	// Cut says the SQL read was cut short: a kind with no rows may then be hidden by the cut, so it is never no_data.
+	Cut bool
 	// ChecksExplicit is true when the settings carry an explicit sql.checks list: then the recorded kinds are exactly that list, a kind
 	// left out is disabled by sql.checks (not by the profile) and the Say must not blame the profile.
 	ChecksExplicit bool
@@ -76,6 +79,11 @@ type SQLKindState struct {
 	State       string `json:"state"`
 	StateReason string `json:"stateReason,omitempty"`
 	Say         string `json:"say"`
+	// Rows is how many readings of the kind the window holds; left out when the door could not count them.
+	Rows *int `json:"rows,omitempty"`
+	// Setting is what is off (disabled) and Missing the right that is missing (insufficient_permissions): fixed words, never a secret.
+	Setting string `json:"setting,omitempty"`
+	Missing string `json:"missing,omitempty"`
 }
 
 // allSQLKinds is every kind the reader can ever serve (bbsql.SampleKinds), sorted. qtext and any other
@@ -129,36 +137,47 @@ func sqlKindPlainName(kind string) string {
 // It never recomputes the service-down logic: sqlStateFromService (the same function SQLState itself calls) is
 // reused as-is, so a stopped or not-installed SQL service answers every kind exactly as it answers the sql entry.
 func SQLKindStates(in SQLKindInput) []SQLKindState {
-	if !in.Known {
-		return nil
-	}
 	svc := NormalizeServiceState(in.Service)
 	kinds := allSQLKinds()
 	out := make([]SQLKindState, 0, len(kinds))
 	for _, kind := range kinds {
-		out = append(out, sqlKindState(in, svc, kind))
+		k := sqlKindState(in, svc, kind)
+		if in.Rows != nil {
+			n := in.Rows[kind]
+			k.Rows = &n
+		}
+		out = append(out, k)
 	}
 	return out
 }
 
+// kindAnswer is the entry of a kind from a shared answer, with say in place of the answer's own sentence when given.
+func kindAnswer(kind string, ans state.Answer, err error, say string) SQLKindState {
+	if err != nil {
+		// A state that refuses its evidence falls back to stale_or_failed, never to observed.
+		ans, _ = state.StaleOrFailed(-1, "error")
+		say = ""
+	}
+	if say == "" {
+		say = sqlSay(ans)
+	}
+	return SQLKindState{Kind: kind, State: string(ans.State), StateReason: ans.Reason, Say: say, Setting: settingOf(ans), Missing: ans.Missing}
+}
+
 func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
-	if !slices.Contains(in.Recorded, kind) {
-		ans, err := state.Disabled(sqlKindDisabledSetting(kind, in.ChecksExplicit))
-		if err != nil {
-			// sqlKindDisabledSetting always builds a short printable name, so this never happens; stale_or_failed
-			// is the safe fallback for a state that otherwise refuses to validate, never observed.
-			ans, _ = state.StaleOrFailed(-1, "error")
-			return SQLKindState{Kind: kind, State: string(ans.State), StateReason: ans.Reason, Say: ans.Say}
-		}
+	recorded := slices.Contains(in.Recorded, kind)
+	if !recorded && in.Known {
+		setting := sqlKindDisabledSetting(kind, in.ChecksExplicit)
 		say := fmt.Sprintf("Not recorded: this server's SQL profile (%s) does not include %s. Tick it under Record > SQL Server.",
 			in.Profile, sqlKindPlainName(kind))
 		if in.ChecksExplicit {
 			say = fmt.Sprintf("Not recorded: %s is not in this server's chosen list of SQL checks. Tick it under Record > SQL Server.", sqlKindPlainName(kind))
 		}
-		if setting, ok := bbsql.FlagKinds[kind]; ok { // neither the profile nor the Record screen turns it on
-			say = fmt.Sprintf("Not recorded: %s is off on this server. Turn it on there with: unravis-blackbox config set %s on.", sqlKindPlainName(kind), setting)
+		if flag, ok := bbsql.FlagKinds[kind]; ok { // neither the profile nor the Record screen turns it on
+			say = fmt.Sprintf("Not recorded: %s is off on this server. Turn it on there with: unravis-blackbox config set %s on.", sqlKindPlainName(kind), flag)
 		}
-		return SQLKindState{Kind: kind, State: string(ans.State), Say: say}
+		ans, err := state.Disabled(setting)
+		return kindAnswer(kind, ans, err, say)
 	}
 	live := in.WindowEnd.IsZero() || in.Now.IsZero() || in.Now.Sub(in.WindowEnd) <= liveWindowSlack
 	// Rows are evidence for their kind, but for a live window a service that is down (a refused login, not installed, stopped) is the
@@ -170,19 +189,21 @@ func sqlKindState(in SQLKindInput, svc, kind string) SQLKindState {
 		return SQLKindState{Kind: kind, State: string(state.StateObserved), Say: state.SayFor(state.StateObserved)}
 	}
 	if lockedOut(in.Locked, in.Rows[kind], svc) {
-		return SQLKindState{Kind: kind, State: string(state.StateInsufficientPermissions), Say: sqlLockedSay}
+		ans, err := state.InsufficientPermissions(sqlSampleFiles)
+		return kindAnswer(kind, ans, err, "")
 	}
 	if svc != ServiceWorking {
-		ans, err := sqlStateFromService(SQLStateInput{ServiceState: in.Service}, svc, -1)
-		if err != nil {
-			ans, _ = state.StaleOrFailed(-1, "error")
-		}
-		return SQLKindState{Kind: kind, State: string(ans.State), StateReason: ans.Reason, Say: ans.Say}
+		ans, err := sqlStateFromService(SQLStateInput{ServiceState: in.Service, MissingGrant: in.MissingGrant}, svc, -1)
+		return kindAnswer(kind, ans, err, "")
 	}
-	if !in.Readable {
-		ans, _ := state.StaleOrFailed(-1, "partial")
-		return SQLKindState{Kind: kind, State: string(ans.State), StateReason: ans.Reason, Say: ans.Say}
+	if in.Cut || in.Rows == nil {
+		ans, err := state.StaleOrFailed(-1, "partial")
+		return kindAnswer(kind, ans, err, "")
 	}
-	ans, _ := state.NoData(kind)
-	return SQLKindState{Kind: kind, State: string(ans.State), Say: ans.Say}
+	ans, err := state.NoData(kind)
+	say := ""
+	if !recorded {
+		say = fmt.Sprintf("No reading of %s in this window. The server's SQL settings could not be read here, so this check may be switched off there: see Record > SQL Server in Unravis on that server.", sqlKindPlainName(kind))
+	}
+	return kindAnswer(kind, ans, err, say)
 }
