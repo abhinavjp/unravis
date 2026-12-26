@@ -1015,6 +1015,7 @@ func (m *Manager) Remove(cfg Config, keyPath string, deleteRecordings bool, conf
 	if dir, derr := m.Env.ProgramDir(); derr == nil {
 		p := installedPaths(dir)
 		_ = os.Remove(filepath.Join(dir, InstalledExeName))
+		RemoveProgramCopies(dir)
 		_ = os.Remove(p.ConfigPath)
 		_ = os.Remove(p.ConfigPath + ".bak")
 		RemovePublicThisPC()

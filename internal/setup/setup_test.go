@@ -717,12 +717,15 @@ func TestUninstallKeepsDataByDefault(t *testing.T) {
 	l := NewLayout(full(e), e.dirs)
 	recording := filepath.Join(full(e).Blackbox.Folder, "bb-20261027-10.ndjson")
 	writeFile(t, recording, "samples")
+	// BL-1563: what an update of the recorder leaves beside its program goes with it, so the folder does too.
+	writeFile(t, filepath.Join(l.BlackboxDir, blackbox.InstalledExeName+blackbox.OldProgramSuffix), "previous")
+	writeFile(t, filepath.Join(l.BlackboxDir, blackbox.InstalledExeName+".new-123"), "staged")
 
 	res := e.run(OpUninstall, Options{}, UninstallOptions{})
 	if res.Outcome != OutcomeDone {
 		t.Fatalf("%+v\n%s", res, strings.Join(e.log, "\n"))
 	}
-	for _, p := range []string{l.AppExe, l.KeeperExe, l.StateFile, l.StartMenuLink, l.StartupLink, l.InstallDir} {
+	for _, p := range []string{l.BlackboxDir, l.AppExe, l.KeeperExe, l.StateFile, l.StartMenuLink, l.StartupLink, l.InstallDir} {
 		if exists(p) {
 			t.Errorf("%s is still there", p)
 		}

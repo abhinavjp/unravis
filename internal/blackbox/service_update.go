@@ -261,6 +261,35 @@ func stageProgram(dst string, data []byte) (string, error) {
 	return name, nil
 }
 
+// stagedLeftoverAge is how old a staged program must be before an update takes it for the leftover of a killed helper (BL-1563). An
+// update is done within minutes, so a younger one may belong to another helper that is still running.
+const stagedLeftoverAge = time.Hour
+
+// removeStagedPrograms removes the staged programs (stageProgram: the program name, ".new-" and digits) in progDir that are at least
+// olderThan old. Best effort: a file that is in use stays for the next time.
+func removeStagedPrograms(progDir string, olderThan time.Duration) {
+	ents, err := os.ReadDir(progDir)
+	if err != nil {
+		return
+	}
+	for _, e := range ents {
+		digits, ok := strings.CutPrefix(e.Name(), InstalledExeName+".new-")
+		if !ok || digits == "" || strings.Trim(digits, "0123456789") != "" || !e.Type().IsRegular() {
+			continue
+		}
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) >= olderThan {
+			_ = os.Remove(filepath.Join(progDir, e.Name())) //nolint:gosec // a staged copy an update made, by its exact name
+		}
+	}
+}
+
+// RemoveProgramCopies removes the copies of the program that updates left in progDir: the previous program and any staged one. It is
+// for removing the Blackbox (BL-1563): with a copy left there its program folder never goes.
+func RemoveProgramCopies(progDir string) {
+	_ = os.Remove(filepath.Join(progDir, InstalledExeName+OldProgramSuffix)) //nolint:gosec // the previous program an update kept
+	removeStagedPrograms(progDir, 0)
+}
+
 // Update replaces the installed recorder program with the one this process is
 // (the Unravis-shipped program the helper was started from: the guard checked
 // it before the prompt, exactly as for install). Only the program file changes:
@@ -482,6 +511,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	// Stage and check the new program beside the old one, then keep a copy of the
 	// old one and swap.
+	removeStagedPrograms(progDir, stagedLeftoverAge)
 	staged, e := stageProgram(exe, data)
 	if e != nil {
 		return res, m.afterNoChange(wasRunning, updateFailed("The new recorder program could not be written, so nothing was changed. Antivirus may block it: allow unravis-blackbox.exe, then retry.", e, false, false))
