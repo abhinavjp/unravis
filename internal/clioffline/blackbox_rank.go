@@ -99,7 +99,7 @@ func RankWindow(ctx context.Context, src blackbox.Source, m blackbox.Manifest, o
 		in.Figures = make([]bbrank.Figure, 0, len(rd.figs)+len(sql.figs))
 		add := func(key string, f *rankFigure, ownClock bool) {
 			// RecordID holds the figure's own key until its minute is known.
-			fig := bbrank.Figure{OwnClock: ownClock, Key: key, Group: rankGroup(key), Unit: figures.Unit(key), Label: figures.Short(key, f.entity), Minutes: f.minutes, RecordID: key}
+			fig := bbrank.Figure{OwnClock: ownClock, FallsOnly: figures.KindOf(key) == figures.FallsOnly, Key: key, Group: rankGroup(key), Unit: figures.Unit(key), Label: figures.Short(key, f.entity), Minutes: f.minutes, RecordID: key}
 			if !in.NormalFrom.IsZero() {
 				fig.Before = f.before
 			}
@@ -193,7 +193,7 @@ func (r *rankReader) merge(part blackbox.Rollup, before bool) {
 		if !before && r.opt.Keep != nil {
 			r.names[id] = f.Entity
 		}
-		if figures.KindOf(key) != figures.Gauge || r.opt.MachineOnly && rankNamed(key, f) {
+		if !figures.KindOf(key).Ranked() || r.opt.MachineOnly && rankNamed(key, f) {
 			continue
 		}
 		have := r.figs[id]

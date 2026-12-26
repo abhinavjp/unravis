@@ -184,10 +184,11 @@ func ReadSQLWindow(ctx context.Context, src blackbox.Source, opt SQLWindowOption
 			}
 			r.Kinds[k] += n
 		}
+		// A read that the context ends in the middle of a file comes back as a dropped file without an error, so the context is asked itself.
+		out.Interrupted = ctx.Err() != nil
 		if err != nil {
 			switch {
-			case ctx.Err() != nil:
-				out.Interrupted = true
+			case out.Interrupted:
 			case blackbox.KindOf(err) == blackbox.ReadBusy:
 				return out, clicore.NewError(clicore.CodeIncomplete, "Too many Blackbox reads are running in this process.", "")
 			default:

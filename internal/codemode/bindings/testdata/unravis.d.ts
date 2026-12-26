@@ -1,4 +1,4 @@
-// schema_sha256: 849a1b3cba58e584b4a88ea916d6e43b4a59487f851f648293f702f24d9a97ed
+// schema_sha256: b7d683db20ad2766f878c6e6c8bdb4ebd9c0c63e6c76e1d4e0799936d40fe257
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3606,12 +3606,16 @@ declare namespace unravis {
      * at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show
      * order and size, not cause. The figures of the SQL Server service join only when a group sqlDmv or
      * sqlDmv.* is asked for: figures of the whole instance or of a fixed kind such as a wait type, never
-     * of one query, session, database or job, and never deadlock events. The window must be 20 minutes to
-     * 24 hours. ranked.basis.normalIs says what normal is: before-window (the same length of time just
-     * before the window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter,
-     * when too little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes
-     * of that time hold readings. ranked.notTestable counts figures that changed but that the rule cannot
-     * judge (a percentage with a normal level above 50 cannot double; ranked.unranked names them).
+     * of one query, session, database or job, and never deadlock events. A SQL Server wait type that was
+     * idle before the window cannot be ranked by its wait time (only the 20 longest are kept, so it has no
+     * normal level); look at the counts of waiting tasks. SQL Server figures that count, once a minute,
+     * what happened since the reading before have an empty minute about once an hour, when the service
+     * reconnects, so their start can be up to 3 minutes late. The window must be 20 minutes to 24 hours.
+     * ranked.basis.normalIs says what normal is: before-window (the same length of time just before the
+     * window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter, when too
+     * little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes of that
+     * time hold readings. ranked.notTestable counts figures that changed but that the rule cannot judge (a
+     * percentage with a normal level above 50 cannot double; ranked.unranked names them).
      * ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
      * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every other
      * group of the answer whatever groups says, and does not depend on points or resolution; ask for a
@@ -6599,12 +6603,16 @@ declare namespace unravis {
      * at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show
      * order and size, not cause. The figures of the SQL Server service join only when a group sqlDmv or
      * sqlDmv.* is asked for: figures of the whole instance or of a fixed kind such as a wait type, never
-     * of one query, session, database or job, and never deadlock events. The window must be 20 minutes to
-     * 24 hours. ranked.basis.normalIs says what normal is: before-window (the same length of time just
-     * before the window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter,
-     * when too little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes
-     * of that time hold readings. ranked.notTestable counts figures that changed but that the rule cannot
-     * judge (a percentage with a normal level above 50 cannot double; ranked.unranked names them).
+     * of one query, session, database or job, and never deadlock events. A SQL Server wait type that was
+     * idle before the window cannot be ranked by its wait time (only the 20 longest are kept, so it has no
+     * normal level); look at the counts of waiting tasks. SQL Server figures that count, once a minute,
+     * what happened since the reading before have an empty minute about once an hour, when the service
+     * reconnects, so their start can be up to 3 minutes late. The window must be 20 minutes to 24 hours.
+     * ranked.basis.normalIs says what normal is: before-window (the same length of time just before the
+     * window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter, when too
+     * little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes of that
+     * time hold readings. ranked.notTestable counts figures that changed but that the rule cannot judge (a
+     * percentage with a normal level above 50 cannot double; ranked.unranked names them).
      * ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and
      * ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of
      * machine figures whatever groups says, but not at figures of one named app pool, program, service or

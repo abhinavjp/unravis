@@ -3,12 +3,15 @@ package clioffline
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -76,7 +79,68 @@ func (s *sqlOpens) OpenSQLFile(ctx context.Context, name string) (io.ReadCloser,
 	return rc, err
 }
 
-// TestBL1012SQLBlocking: the planted blocking is ranked at the minute it began, for figures read every 15 seconds and once a minute.
+// healthyBefore gives the SQL files as a healthy server writes them: while nothing is blocked the list of blocked tasks is null and the
+// longest waits hold no lock wait.
+func healthyBefore(src blackbox.Source, blocking synth.Window) *sqlOpens {
+	return editSQL(src, func(line map[string]any) []map[string]any {
+		if at, _ := time.Parse(time.RFC3339, line["t"].(string)); blocking.Has(at) {
+			return []map[string]any{line}
+		}
+		switch line["kind"] {
+		case "blocking":
+			line["rows"] = nil
+		case "waits":
+			line["rows"] = slices.DeleteFunc(line["rows"].([]any), func(r any) bool { return strings.HasPrefix(r.(map[string]any)["waitType"].(string), "LCK_") })
+		}
+		return []map[string]any{line}
+	})
+}
+
+// editSQL hands every line of the SQL files to edit and serves the lines it gives.
+func editSQL(src blackbox.Source, edit func(line map[string]any) []map[string]any) *sqlOpens {
+	return &sqlOpens{Source: src, open: func(_ string, rc io.ReadCloser, err error) (io.ReadCloser, error) {
+		if err != nil {
+			return rc, err
+		}
+		defer func() { _ = rc.Close() }()
+		var out bytes.Buffer
+		enc := json.NewEncoder(&out)
+		for dec := json.NewDecoder(rc); ; {
+			var line map[string]any
+			if err := dec.Decode(&line); err != nil {
+				if errors.Is(err, io.EOF) {
+					return io.NopCloser(&out), nil
+				}
+				return nil, err
+			}
+			for _, l := range edit(line) {
+				if err := enc.Encode(l); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}}
+}
+
+// minuteSQL is a recording of 150 quiet minutes of one machine figure whose SQL files hold one line of kind a minute: rows gives the rest
+// of the line for the minute counted from the start of the window, which is 75 minutes into the recording.
+func minuteSQL(t *testing.T, kind string, rows func(m int) string, groups ...string) (blackbox.Source, blackbox.Manifest, RankOptions) {
+	t.Helper()
+	src, m, opt := rankStore(t, func(s *blackbox.Sample, _ int, _ bool) { v := 10.0; s.CPU = &v })
+	opt.SQLGroups = groups
+	return &sqlOpens{Source: src, open: func(name string, _ io.ReadCloser, _ error) (io.ReadCloser, error) {
+		var b strings.Builder
+		h, _ := blackbox.SQLHourOfName(name)
+		for i := range 60 {
+			at := h.Add(time.Duration(i) * time.Minute)
+			b.WriteString(`{"v":1,"t":"` + at.Format(time.RFC3339) + `","kind":"` + kind + `",` + rows(int(at.Sub(opt.From).Minutes())) + "}\n")
+		}
+		return io.NopCloser(strings.NewReader(b.String())), nil
+	}}, m, opt
+}
+
+// TestBL1012SQLBlocking: the planted blocking is ranked at the minute it began, on a server that was healthy before it: nothing blocked is
+// a real 0 for every figure of blocked tasks, and a lock wait that was idle before has no normal level.
 func TestBL1012SQLBlocking(t *testing.T) {
 	rec, src, m := synthMinute(t, 2*time.Hour, false)
 	plain, _ := RankWindow(context.Background(), src, m, blockingWindow(rec))
@@ -87,9 +151,10 @@ func TestBL1012SQLBlocking(t *testing.T) {
 			}
 		}
 	}
+	src = healthyBefore(src, rec.Blocking)
 	r, _ := RankWindow(context.Background(), src, m, blockingWindow(rec, "cpu", SQLGroup))
 	at := rec.Blocking.From.Format(time.RFC3339)
-	for key, peak := range map[string]float64{"sqlDmv.requests.blocked": synth.BlockedTasks, "sqlDmv.waits.LCK_M_X.deltaMs": 360000} {
+	for key, peak := range map[string]float64{"sqlDmv.requests.blocked": synth.BlockedTasks, "sqlDmv.blocking.tasks": synth.BlockedTasks} {
 		it := rankItem(r.ChangedFirst, key)
 		if it == nil {
 			it = rankItem(r.ChangedMost, key)
@@ -105,6 +170,38 @@ func TestBL1012SQLBlocking(t *testing.T) {
 		if !slices.Contains(r.NotLookedAt, text) {
 			t.Errorf("the answer does not say %q: %v", text, r.NotLookedAt)
 		}
+	}
+	// Only the asked figures, so none is cut from the list by the machine's: every figure of blocked tasks starts at that minute.
+	sql, start := newSQLRank([]string{SQLGroup}), rec.Blocking.From.Add(-10*time.Minute)
+	rd := &rankReader{wr: &WindowRead{}}
+	rd.readSQL(context.Background(), src, sql, start, start.Add(30*time.Minute), start.Add(-20*time.Minute), start)
+	alone := func(key string) bbrank.Ranked {
+		f := sql.figs[key]
+		if f == nil {
+			t.Fatalf("no figure %s", key)
+		}
+		return bbrank.Rank(bbrank.Input{From: start, To: start.Add(30 * time.Minute), NormalFrom: start.Add(-20 * time.Minute), NormalTo: start,
+			Figures: []bbrank.Figure{{Key: key, OwnClock: true, Unit: figures.Unit(SQLGroup + "." + key), Minutes: f.minutes, Before: f.before}}})
+	}
+	for key, peak := range map[string]float64{"blocking.tasks": synth.BlockedTasks, "blocking.heads": 1, "blocking.maxDepth": 2,
+		"blockingByClass.KEY.tasks": synth.BlockedTasks - 1, "blockingByClass.PAGE.tasks": 1} {
+		got := alone(key)
+		if it := rankItem(got.ChangedFirst, key); it == nil || it.At != at || it.Normal != 0 || it.Peak != peak {
+			t.Errorf("%s: %s, want %v from %s", key, rankJSON(t, got), peak, at)
+		}
+	}
+	if got := alone("blocking.maxWaitMs"); got.Total != 1 || got.ChangedFirst.Items[0].At != at {
+		t.Errorf("the longest wait: %s", rankJSON(t, got))
+	}
+	if got := alone("blocking.cycles"); got.EmptyReason != bbrank.ReasonNothingChanged {
+		t.Errorf("no loop was planted: %s", rankJSON(t, got))
+	}
+	if got := alone("waits.LCK_M_X.deltaMs"); got.Total != 0 || got.Unranked[0].Reason != bbrank.ReasonNoBaseline {
+		t.Errorf("a wait type that was idle before: %s", rankJSON(t, got))
+	}
+	// No existing answer changes: the rows of the ops reader still give nothing for an empty list.
+	if f := SQLFigures(&blackbox.SQLSample{Kind: "blocking"}); len(f) != 0 {
+		t.Errorf("an empty list of blocked tasks as a row: %v", f)
 	}
 	// A part of the service's figures is asked for by its own name, and only that part joins.
 	r, _ = RankWindow(context.Background(), src, m, blockingWindow(rec, "sqlDmv.pressure"))
@@ -210,6 +307,242 @@ func TestBL1012SQLNoNames(t *testing.T) {
 			if len(text) > 200 {
 				t.Errorf("the MCP tools cut a text at 200 characters: %q", text)
 			}
+		}
+	}
+}
+
+// TestBL1012SQLHostileNames: a statement, a login, a Windows account or a database name in any text field of the SQL files reaches no key,
+// label, id, sentence or error of the ranked answer.
+//
+// One exception, by design: the names of SQL Server's own kinds of things (wait type, lock type, memory clerk, latch class) are shown, and
+// the reader can only check their shape (bbsql.ValidWaitType, ValidLockCount, ValidClerkType, ValidLatchClass). A word of that shape in
+// exactly that field is taken for such a name. The service fills these fields from engine views that hold no user text.
+func TestBL1012SQLHostileNames(t *testing.T) {
+	rec, plain, m := synthMinute(t, 2*time.Hour, false)
+	for value, shapedLike := range map[string]string{"SELECT * FROM t": "", "sa.login": "", `DOM\user`: "", "CustomerDB": "memClerks|latches",
+		"PAYROLL_SECRET_DB": "requestsByWait|waits|waitingByType|locksByType|memClerks|latches"} {
+		fields := map[string]bool{}
+		// Beside every line of a whole minute stands one copy for each of its text fields, with the hostile value in that field alone: a
+		// second bad field would hide the first, for the reader refuses the whole line.
+		src := editSQL(plain, func(line map[string]any) []map[string]any {
+			out := []map[string]any{line}
+			if at, _ := time.Parse(time.RFC3339, line["t"].(string)); at.Second() != 0 {
+				return out
+			}
+			for _, name := range textFields(line) {
+				if name != "t" {
+					fields[name] = true
+					out = append(out, withText(line, name, value).(map[string]any))
+				}
+			}
+			return out
+		})
+		var keys, ids []string
+		opt := blockingWindow(rec, SQLGroupNames()...)
+		opt.Key = func(key string) string { keys = append(keys, key); return key }
+		opt.RecordID = func(key string, _ time.Time) string { ids = append(ids, key); return "bb:line:" + key }
+		r, _ := RankWindow(context.Background(), src, m, opt)
+		if len(fields) < 15 || r.Total == 0 || !strings.Contains(r.Note, "could not be read") {
+			t.Fatalf("%s: %d text fields, %s", value, len(fields), rankJSON(t, r))
+		}
+		taken := 0
+		shaped := regexp.MustCompile(`^sqlDmv\.(` + shapedLike + `)\.` + regexp.QuoteMeta(value) + `\.[A-Za-z]+$`)
+		texts := slices.Concat(keys, ids, r.NotLookedAt, r.LookedAt, []string{r.Note, r.Basis.Rule})
+		for _, key := range keys {
+			texts = append(texts, figures.Short(key, false))
+		}
+		for _, l := range []bbrank.List{r.ChangedFirst, r.ChangedMost} {
+			for _, it := range l.Items {
+				texts = append(texts, it.Key, it.Group, it.Label, it.Unit, it.RecordID, it.Says)
+			}
+		}
+		for _, u := range r.Unranked {
+			texts = append(texts, u.Key, u.Reason)
+		}
+		names := map[string]bool{} // what the exception allows: the key, and the label, id and sentence made from it
+		for _, key := range keys {
+			if shapedLike != "" && shaped.MatchString(key) {
+				taken++
+				names[key], names[figures.Short(key, false)] = true, true
+			}
+		}
+		for _, text := range texts {
+			rest := text
+			for name := range names {
+				rest = strings.ReplaceAll(rest, name, "")
+			}
+			if strings.Contains(rest, value) {
+				t.Errorf("%s is in the answer: %q", value, text)
+			}
+		}
+		if (taken > 0) != (shapedLike != "") {
+			t.Errorf("%s: %d figures by a name of the right shape", value, taken)
+		}
+
+		// An error of the source that names it: the answer says that the files could not be read, in its own words.
+		failed := &sqlOpens{Source: plain, open: func(string, io.ReadCloser, error) (io.ReadCloser, error) {
+			return nil, errors.New("cannot open: " + value)
+		}}
+		opt.Key, opt.RecordID = nil, nil
+		r, _ = RankWindow(context.Background(), failed, m, opt)
+		quoted, _ := json.Marshal(value)
+		if got := rankJSON(t, r); !slices.Contains(r.NotLookedAt, rankSQLNotRead) || strings.Contains(got, strings.Trim(string(quoted), `"`)) {
+			t.Errorf("%s in an error: %s", value, got)
+		}
+	}
+}
+
+// textFields names the fields of a stored line that hold text, at any depth.
+func textFields(v any) []string {
+	var out []string
+	switch v := v.(type) {
+	case []any:
+		for _, x := range v {
+			out = append(out, textFields(x)...)
+		}
+	case map[string]any:
+		for k, x := range v {
+			if _, text := x.(string); text {
+				out = append(out, k)
+			}
+			out = append(out, textFields(x)...)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// withText copies v with value in every text field called name.
+func withText(v any, name, value string) any {
+	switch v := v.(type) {
+	case []any:
+		out := make([]any, len(v))
+		for i, x := range v {
+			out[i] = withText(x, name, value)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			if _, text := x.(string); text && k == name {
+				out[k] = value
+				continue
+			}
+			out[k] = withText(x, name, value)
+		}
+		return out
+	}
+	return v
+}
+
+// TestBL1012SQLStoppedInLastFile: a call that ends while the last SQL file is being read leaves a part, also when no other file follows.
+func TestBL1012SQLStoppedInLastFile(t *testing.T) {
+	rec, src, m := synthMinute(t, 2*time.Hour, false)
+	opt := blockingWindow(rec, SQLGroup)
+	count := &sqlOpens{Source: src}
+	if r, _ := RankWindow(context.Background(), count, m, opt); r.Total == 0 || count.n < 2 {
+		t.Fatalf("%d files, %s", count.n, rankJSON(t, r))
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := &sqlOpens{Source: src}
+	stop.open = func(_ string, rc io.ReadCloser, err error) (io.ReadCloser, error) {
+		if stop.n < count.n || err != nil {
+			return rc, err
+		}
+		return struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(io.LimitReader(rc, 5000), readFunc(func([]byte) (int, error) { cancel(); return 0, ctx.Err() })), rc}, nil
+	}
+	r, wr := RankWindow(ctx, stop, m, opt)
+	if r.EmptyReason != bbrank.ReasonUnfinished || r.Total != 0 || !wr.Interrupted || stop.n != count.n {
+		t.Errorf("stopped in file %d of %d: interrupted %t, %s", stop.n, count.n, wr.Interrupted, rankJSON(t, r))
+	}
+}
+
+type readFunc func([]byte) (int, error)
+
+func (f readFunc) Read(p []byte) (int, error) { return f(p) }
+
+// TestBL1012SQLPageLifeOnlyFalls: page life expectancy grows by a second a second on a quiet server, which is no change; its fall is one.
+func TestBL1012SQLPageLifeOnlyFalls(t *testing.T) {
+	const key = "sqlDmv.perfBuffer.pageLifeExpectancy"
+	for _, drops := range []bool{false, true} {
+		src, m, opt := minuteSQL(t, "perfctr", func(at int) string {
+			v := 100 + 60*(at+75)
+			if drops && at >= 30 {
+				v = 20
+			}
+			return `"rows":[{"k":"bm.ple","v":` + strconv.Itoa(v) + `}]`
+		}, "sqlDmv.perfBuffer")
+		r, _ := RankWindow(context.Background(), src, m, opt)
+		it := rankItem(r.ChangedFirst, key)
+		if !slices.Contains(r.LookedAt, SQLGroup) || (it != nil) != drops || it != nil && (it.Direction != bbrank.DirDown || it.At != opt.From.Add(30*time.Minute).Format(time.RFC3339)) {
+			t.Errorf("drops %t: %s", drops, rankJSON(t, r))
+		}
+	}
+}
+
+// TestBL1012SQLCutListIsNoFall: a list that the service cut gives no count per type, so a type that is low or missing there did not fall.
+func TestBL1012SQLCutListIsNoFall(t *testing.T) {
+	for kind, c := range map[string]struct{ full, cut, key string }{
+		"locks": {`{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":900},{"lockDb":5,"lockType":"PAGE","lockMode":"X","lockStatus":"GRANT","lockCount":900}`,
+			`{"lockDb":5,"lockType":"KEY","lockMode":"X","lockStatus":"GRANT","lockCount":90}`, "sqlDmv.locksByType."},
+		"waiting": {`{"waitType":"WRITELOG","wtTasks":90,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}`,
+			`{"waitType":"WRITELOG","wtTasks":9,"wtMaxMs":1,"wtBlocked":0,"wtBlockers":0,"wtMaxBlockMs":0}`, "sqlDmv.waitingByType."},
+		"requests": {`{"waitType":"WRITELOG","tasks":90}`, `{"waitType":"WRITELOG","tasks":9}`, "sqlDmv.requestsByWait."},
+	} {
+		for _, cut := range []bool{true, false} {
+			src, m, opt := minuteSQL(t, kind, func(at int) string {
+				if at < 30 {
+					return `"rows":[` + c.full + `]`
+				}
+				return `"truncated":` + strconv.FormatBool(cut) + `,"rows":[` + c.cut + `]`
+			}, SQLGroup)
+			r, _ := RankWindow(context.Background(), src, m, opt)
+			n := 0
+			for _, it := range r.ChangedFirst.Items {
+				if strings.HasPrefix(it.Key, c.key) {
+					n++
+				}
+			}
+			if (n == 0) != cut || slices.Contains(r.NotLookedAt, rankSQLCutRows) != cut {
+				t.Errorf("%s, cut %t: %s", kind, cut, rankJSON(t, r))
+			}
+		}
+	}
+}
+
+// TestBL1012SQLWaitsAreTheLongest: the waits list is cut on every real server, so it has a sentence of its own and is no cut reading.
+func TestBL1012SQLWaitsAreTheLongest(t *testing.T) {
+	src, m, opt := minuteSQL(t, "waits", func(int) string {
+		return `"truncated":true,"rows":[{"waitType":"WRITELOG","deltaMs":50,"deltaTasks":5}]`
+	}, SQLGroup)
+	r, _ := RankWindow(context.Background(), src, m, opt)
+	if slices.Contains(r.NotLookedAt, rankSQLCutRows) || !slices.Contains(r.NotLookedAt, rankSQLWaits) || len(rankSQLWaits) > 200 || len(rankSQLCutRows) > 200 {
+		t.Errorf("%q", r.NotLookedAt)
+	}
+}
+
+// TestBL1012SQLOnlyBeforeUnreadable: when only the time before the window cannot be read, the SQL figures of the window were read: the
+// answer says that some readings are missing, not that the figures could not be read.
+func TestBL1012SQLOnlyBeforeUnreadable(t *testing.T) {
+	src, m, opt := minuteSQL(t, "schedulers", func(int) string { return `"rows":{"currentTasks":5,"runnableTasks":1}` }, SQLGroup)
+	opt.From = opt.From.Add(45 * time.Minute) // 12:00 to 12:30; the half hour before it is another file
+	opt.To = opt.From.Add(30 * time.Minute)
+	serve := src.(*sqlOpens).open
+	for name, bad := range map[string]error{"locked": fs.ErrPermission, "damaged": io.ErrUnexpectedEOF} {
+		src.(*sqlOpens).open = func(file string, rc io.ReadCloser, err error) (io.ReadCloser, error) {
+			if h, _ := blackbox.SQLHourOfName(file); h.Before(opt.From) {
+				return nil, bad
+			}
+			return serve(file, rc, err)
+		}
+		r, _ := RankWindow(context.Background(), src, m, opt)
+		if slices.Contains(r.NotLookedAt, rankSQLNotRead) || !strings.Contains(r.Note, "Some recorded readings could not be read") || !slices.Contains(r.LookedAt, SQLGroup) ||
+			!slices.Contains(r.Unranked, bbrank.Unranked{Key: "sqlDmv.schedulers.currentTasks", Reason: bbrank.ReasonNoBaseline}) {
+			t.Errorf("%s: %s", name, rankJSON(t, r))
 		}
 	}
 }

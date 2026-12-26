@@ -2,7 +2,8 @@ package figures
 
 import "strings"
 
-// Kind says what sort of number a figure is, beside its Unit. Only a Gauge can be compared with an earlier level of itself.
+// Kind says what sort of number a figure is, beside its Unit. Only a Gauge, and the fall of a FallsOnly, can be compared with an
+// earlier level of itself.
 type Kind int
 
 const (
@@ -15,7 +16,12 @@ const (
 	Setting
 	// Reading describes the recording itself: what was not read, or how long a read took.
 	Reading
+	// FallsOnly is a level that climbs by itself on a quiet server and drops when something happens: a higher value says nothing, a lower one does.
+	FallsOnly
 )
+
+// Ranked says whether a figure of this kind can be compared with an earlier level of itself.
+func (k Kind) Ranked() bool { return k == Gauge || k == FallsOnly }
 
 // kinds is the kind of every figure that is not a Gauge, by "<group>.<last part of the key>" (redis.numbers.evicted_keys is
 // redis.evicted_keys, http.<pool>.poolRecycles is http.poolRecycles); a figure of the SQL Server service has its family as well
@@ -97,7 +103,8 @@ var kinds = map[string]Kind{
 	"sqlDmv.rg.grantTimeouts": Gauge, "sqlDmv.rg.oomCount": Gauge,
 	"sqlDmv.agDetail.notHealthy": Gauge, "sqlDmv.agDetail.suspended": Gauge, "sqlDmv.agDetail.sendQueueBytes": Gauge,
 	"sqlDmv.agDetail.redoQueueBytes":       Gauge,
-	"sqlDmv.perfBuffer.pageLifeExpectancy": Gauge, "sqlDmv.perfBuffer.cacheHitPct": Gauge, "sqlDmv.perfBuffer.pageReads": Gauge,
+	"sqlDmv.perfBuffer.pageLifeExpectancy": FallsOnly, // about 1 second more every second while nothing pushes pages out
+	"sqlDmv.perfBuffer.cacheHitPct":        Gauge, "sqlDmv.perfBuffer.pageReads": Gauge,
 	"sqlDmv.perfBuffer.pageWrites": Gauge, "sqlDmv.perfBuffer.pageLookups": Gauge, "sqlDmv.perfBuffer.lazyWrites": Gauge,
 	"sqlDmv.perfBuffer.checkpointPages": Gauge, "sqlDmv.perfBuffer.freeListStalls": Gauge, "sqlDmv.perfBuffer.readaheadPages": Gauge,
 	"sqlDmv.perfBuffer.databasePages": Gauge, "sqlDmv.perfBuffer.targetPages": Gauge,

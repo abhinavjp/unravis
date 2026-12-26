@@ -30,7 +30,8 @@ const (
 	rankSQLEvents     = "deadlocks and long waits of SQL Server (sqlDmv.health), which are events and not readings"
 	rankSQLOtherParts = "the parts of the SQL Server service's figures (sqlDmv) that were not asked for"
 	rankSQLFewer      = "the less busy wait types, lock types, memory clerks, latch classes and resource pools of SQL Server"
-	rankSQLCutRows    = "the smallest rows of SQL Server readings that the SQL service itself cut (totals of those readings are lower bounds)"
+	rankSQLCutRows    = "the smallest rows of SQL Server readings that the SQL service itself cut (totals of those readings are lower bounds, and their counts per type are not used)"
+	rankSQLWaits      = "SQL Server wait types outside the 20 longest that the service keeps at each reading, and a wait type that was idle before the window (it has no normal level)"
 )
 
 // sqlRankItems are the families whose lines are about one of SQL Server's own kinds of things. max is how many of them are kept (0: all
@@ -47,11 +48,16 @@ var sqlRankItems = map[string]struct {
 }
 
 // sqlRankLists are the kinds of sample that list everything there was at that moment: a wait type or a lock type that such a list does not
-// name was at 0 then, unless the service cut the list. The lists of wait and latch time are not here: they hold the busiest only, so one
+// name was at 0 then, unless the service cut the list: the counts per type of a cut list are not used at all, for they would pass for a fall. The lists of wait and latch time are not here: they hold the busiest only, so one
 // that is not named is unknown.
 var sqlRankLists = map[string]struct{ family, field string }{
 	"requests": {"requestsByWait", "tasks"}, "waiting": {"waitingByType", "tasks"}, "locks": {"locksByType", "count"},
+	"blocking": {"blockingByClass", "tasks"},
 }
+
+// sqlRankNoBlocking are the figures that are 0 when a whole list of blocked tasks is empty. The other doors draw nothing there; for the
+// ranked lists it is the normal level of a healthy server, without which the start of blocking could not be found.
+var sqlRankNoBlocking = []string{"blocking.tasks", "blocking.heads", "blocking.cycles", "blocking.maxDepth", "blocking.maxWaitMs"}
 
 // sqlRankNothing are the groups that hold no figure that can be ranked: their files are not opened for them.
 var sqlRankNothing = map[string]bool{SQLHealthGroup: true, SQLQhashGroup: true, "sqlDmv.queryStore": true, "sqlDmv.dbOptions": true}
@@ -64,7 +70,7 @@ type sqlRank struct {
 	// taken are the minutes of the window, per kind of sqlRankLists, with how many whole lists were read in them.
 	taken map[string][]bbrank.Minute
 
-	read, unread, partly, fewer, cutRows bool
+	read, unread, partly, fewer, cutRows, waits bool
 }
 
 func newSQLRank(groups []string) *sqlRank {
@@ -99,7 +105,8 @@ func (q *sqlRank) say(texts []string) []string {
 	add(len(q.asked) < len(SQLGroupNames()), rankSQLOtherParts)
 	add(q.fewer, rankSQLFewer)
 	add(q.cutRows, rankSQLCutRows)
-	all := []string{rankSQLNotAsked, rankSQLNotRead, rankSQLNone, rankSQLNamed, rankSQLEvents, rankSQLOtherParts, rankSQLFewer, rankSQLCutRows}
+	add(q.waits, rankSQLWaits)
+	all := []string{rankSQLNotAsked, rankSQLNotRead, rankSQLNone, rankSQLNamed, rankSQLEvents, rankSQLOtherParts, rankSQLFewer, rankSQLCutRows, rankSQLWaits}
 	at := slices.IndexFunc(texts, func(s string) bool { return slices.Contains(all, s) })
 	rest := slices.DeleteFunc(slices.Clone(texts), func(s string) bool { return slices.Contains(all, s) })
 	return slices.Insert(rest, max(at, 0), out...)
@@ -123,8 +130,9 @@ func (r *rankReader) readSQL(ctx context.Context, src blackbox.Source, q *sqlRan
 		r.wr.Interrupted = r.wr.Interrupted || rd.Interrupted
 		r.wr.Report.Limited = r.wr.Report.Limited || rep.Limited || rd.Stopped
 		q.read = true
-		q.unread = q.unread || rep.Locked || rep.Unsupported || rep.Files == 0 && rep.Dropped > 0
-		q.partly = q.partly || q.unread || rep.Dropped > 0 || rep.Corrupt > 0 || rep.Newer
+		unread := rep.Locked || rep.Unsupported || rep.Files == 0 && rep.Dropped > 0
+		q.unread = q.unread || unread && !before // without the comparison time alone the figures were read, but have no normal level
+		q.partly = q.partly || unread || rep.Dropped > 0 || rep.Corrupt > 0 || rep.Newer
 	}
 	part(from, to, false)
 	if !normalFrom.IsZero() && !q.unread && !r.stopped() {
@@ -141,12 +149,16 @@ func (r *rankReader) readSQL(ctx context.Context, src blackbox.Source, q *sqlRan
 func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 	var added int64
 	named := map[string]bool{}
+	l, whole := sqlRankLists[s.Kind]
 	put := func(key string, v float64) {
 		family, rest, _ := strings.Cut(key, ".")
+		if whole && s.Truncated && family == l.family {
+			return // a type can be low or missing here only because the service cut its rows
+		}
 		if _, one := sqlRankItems[family]; strings.Contains(rest, ".") && !one {
 			return // about one query, session, database or job
 		}
-		if kind, said := figures.KindSaid(SQLGroup + "." + key); !said || kind != figures.Gauge {
+		if kind, said := figures.KindSaid(SQLGroup + "." + key); !said || !kind.Ranked() {
 			return
 		}
 		named[key] = true
@@ -156,7 +168,7 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 				return // as for the machine's figures, only figures of the window count
 			}
 			f = &rankFigure{}
-			if l, whole := sqlRankLists[s.Kind]; whole && family == l.family {
+			if whole && family == l.family {
 				f.minutes = slices.Clone(q.taken[s.Kind]) // it was at 0 in every whole list so far
 				added += int64(len(f.minutes))
 			}
@@ -169,6 +181,11 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 		for k, v := range sqlFigures(s, everyName) {
 			put(k, v)
 		}
+		if s.Kind == "blocking" && !s.Truncated && len(s.Blocking) == 0 {
+			for _, k := range sqlRankNoBlocking {
+				put(k, 0)
+			}
+		}
 	}
 	if extra || s.Kind == "requests" && q.want["sqlDmv.blocking"] {
 		for _, f := range blackbox.SQLExtraFigures(s) {
@@ -177,8 +194,9 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 			}
 		}
 	}
-	q.cutRows = q.cutRows || s.Truncated && len(named) > 0
-	l, whole := sqlRankLists[s.Kind]
+	// The service always keeps the 20 longest waits only, so that is said in its own words and not as a cut.
+	q.waits = q.waits || s.Kind == "waits" && len(named) > 0
+	q.cutRows = q.cutRows || s.Truncated && s.Kind != "waits" && len(named) > 0
 	if !whole || s.Truncated || !q.want[SQLGroup] {
 		return added
 	}

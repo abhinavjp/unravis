@@ -193,7 +193,7 @@ func TestBL1012DoorsEqualSQL(t *testing.T) {
 		first    string // the figure that changed first, or "" for none of the SQL service
 		at       time.Time
 	}{
-		"blocking":         {rec.Blocking.From.Add(-10 * time.Minute), rec.Blocking.To.Add(10 * time.Minute), []string{"sqlDmv"}, "sqlDmv.requests.maxBlockMs", rec.Blocking.From},
+		"blocking":         {rec.Blocking.From.Add(-10 * time.Minute), rec.Blocking.To.Add(10 * time.Minute), []string{"sqlDmv"}, "sqlDmv.blocking.maxWaitMs", rec.Blocking.From},
 		"spike and memory": {rec.CPUSpike.From.Add(-10 * time.Minute), rec.CPUSpike.To.Add(30 * time.Minute), []string{"host", "sqlDmv.memory", "sqlDmv.qhash"}, "sqlDmv.grants.maxWaitMs", rec.CPUSpike.From},
 		"not asked":        {rec.CPUSpike.From.Add(-10 * time.Minute), rec.CPUSpike.To.Add(30 * time.Minute), []string{"host"}, "", time.Time{}},
 	} {

@@ -762,3 +762,34 @@ func TestBL1012OwnClock(t *testing.T) {
 		t.Errorf("one reading in 5 minutes: %s", got)
 	}
 }
+
+// TestBL1012FallsOnly: a figure that climbs by itself counts as changed only when it falls; another figure with the same minutes counts
+// both ways, a percentage that cannot double included.
+func TestBL1012FallsOnly(t *testing.T) {
+	for _, c := range []struct {
+		unit             string
+		normal, moved    float64
+		ranked, mayClimb string
+	}{
+		{"sec", 1000, 3000, "up", ""},
+		{"sec", 1000, 100, "down", "down"},
+		{"pct", 60, 90, ReasonHighNormal, ""},
+	} {
+		for _, only := range []bool{false, true} {
+			f := series("x", c.unit, stepValues(60, c.normal, c.moved, 30, 60))
+			f.FallsOnly = only
+			r, got, want := Rank(window(60, f)), "", c.ranked
+			if only {
+				want = c.mayClimb
+			}
+			if r.Total == 1 {
+				got = r.ChangedFirst.Items[0].Direction
+			} else if len(r.Unranked) == 1 {
+				got = r.Unranked[0].Reason
+			}
+			if got != want {
+				t.Errorf("%s from %v to %v, falls only %t: %q, want %q", c.unit, c.normal, c.moved, only, got, want)
+			}
+		}
+	}
+}

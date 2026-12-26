@@ -40,6 +40,8 @@ type Figure struct {
 	// OwnClock: the figure is read by something with its own, slower clock (the SQL Server service). One that is read too rarely to give
 	// 3 minutes in a row can never count as changed, so it is said to have too few minutes instead of passing for quiet.
 	OwnClock bool `json:"ownClock,omitempty"`
+	// FallsOnly: the figure climbs by itself on a quiet server (figures.FallsOnly), so only a fall counts as a change.
+	FallsOnly bool `json:"fallsOnly,omitempty"`
 }
 
 // Input is the window and the candidate figures. The door chooses the candidates (decision D-3: every figure of the
@@ -530,12 +532,14 @@ func (r *ranker) judge(f *Figure) verdict {
 	upAt := math.Max(upFactor*normal, normal+step)
 	downTestable := normal >= downTestableFactor*step
 	downAt := math.Min(downFactor*normal, normal-step)
-	isUp := func(v float64) bool { return v >= upAt }
+	isUp := func(v float64) bool { return !f.FallsOnly && v >= upAt }
 	isDown := func(v float64) bool { return downTestable && v <= downAt }
 	isLow := func(v float64) bool { return !downTestable && normal > 0 && v <= downFactor*normal }
 
 	// A percentage that stays within 100 cannot double from a normal level above 50: a clear rise is then reported as not testable.
-	isHigh := func(v float64) bool { return f.Unit == "pct" && upAt > 100 && v >= normal+step && v <= 100 }
+	isHigh := func(v float64) bool {
+		return !f.FallsOnly && f.Unit == "pct" && upAt > 100 && v >= normal+step && v <= 100
+	}
 
 	// Walk the minutes after the quiet start. A missing minute ends every run: it is neither quiet nor moved.
 	var upRun, downRun, lowRun, highRun int
