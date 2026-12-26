@@ -20,20 +20,14 @@ var procGetThreadPriority = windows.NewLazySystemDLL("kernel32.dll").NewProc("Ge
 // runLowPriority).
 func runBelowNormal(f func()) {
 	runtime.LockOSThread()
-	if h, err := windows.GetCurrentThread(); err == nil {
-		below := threadPriorityBelowNormal
-		_, _, _ = procSetThreadPriority.Call(uintptr(h), uintptr(below))
-	}
+	below := threadPriorityBelowNormal
+	_, _, _ = procSetThreadPriority.Call(uintptr(windows.CurrentThread()), uintptr(below))
 	f()
 }
 
 // currentThreadPriority is the priority of the calling thread (the caller holds the thread).
 func currentThreadPriority() (int32, bool) {
-	h, err := windows.GetCurrentThread()
-	if err != nil {
-		return 0, false
-	}
-	r, _, _ := procGetThreadPriority.Call(uintptr(h))
+	r, _, _ := procGetThreadPriority.Call(uintptr(windows.CurrentThread()))
 	if r == 0x7fffffff { // THREAD_PRIORITY_ERROR_RETURN
 		return 0, false
 	}

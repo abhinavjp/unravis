@@ -191,15 +191,15 @@ type AutoSnapshotStatus struct {
 
 // autoState is the file the recorder keeps: what it has already seen, and the last attempts.
 type autoState struct {
-	Version   int            `json:"version"`
-	Known     []string       `json:"known,omitempty"` // triggers whose starting point was taken
-	DumpMark  time.Time      `json:"dumpMark"`        // newest dump already accounted for
-	Low       []string       `json:"low,omitempty"`   // drives that are low and have fired
+	Version  int       `json:"version"`
+	Known    []string  `json:"known,omitempty"` // triggers whose starting point was taken
+	DumpMark time.Time `json:"dumpMark"`        // newest dump already accounted for
+	Low      []string  `json:"low,omitempty"`   // drives that are low and have fired
 	// Drives are the other drives whose starting point was taken, each on its own first reading: a drive that shows up
 	// later and is already short is where it started, not news.
 	Drives []string `json:"drives,omitempty"`
 	// Partials are half bundles of an interrupted run that could not be removed yet; each is tried again until it is gone.
-	Partials []string `json:"partials,omitempty"`
+	Partials  []string       `json:"partials,omitempty"`
 	Blocked   []string       `json:"blocked,omitempty"`
 	Pending   []AutoTrigger  `json:"pending,omitempty"`
 	PendingAt time.Time      `json:"pendingAt"`

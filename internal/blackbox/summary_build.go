@@ -221,7 +221,7 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 		if j.i > 0 {
 			prev = &files[j.i-1]
 		}
-		marked, err, panicked := s.buildSummaryGuarded(files[j.i], prev, o)
+		marked, panicked, err := s.buildSummaryGuarded(files[j.i], prev, o)
 		if panicked != "" {
 			res.Panics++
 			res.Panic = panicked
@@ -316,7 +316,7 @@ func (o SummaryOptions) rest(worked time.Duration) {
 // buildSummaryGuarded is buildSummary that survives a panic: an hour whose build panics is a failed build of that hour
 // (latched like any failure of the content, so it is not built again until the recording changes), never the end of the
 // recorder. panicked is the text of the panic.
-func (s *Store) buildSummaryGuarded(f FileEntry, prev *FileEntry, o SummaryOptions) (marked bool, err error, panicked string) { //nolint:revive // the error is the middle result on purpose: it reads as buildSummary plus one
+func (s *Store) buildSummaryGuarded(f FileEntry, prev *FileEntry, o SummaryOptions) (marked bool, panicked string, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			panicked = fmt.Sprint(p)
@@ -324,7 +324,7 @@ func (s *Store) buildSummaryGuarded(f FileEntry, prev *FileEntry, o SummaryOptio
 		}
 	}()
 	marked, err = s.buildSummary(f, prev, o)
-	return marked, err, ""
+	return marked, "", err
 }
 
 // buildSummary writes the summary of one finished hour. marked says the file holds a reason and no figures.
