@@ -80,3 +80,19 @@ A live read through `--host` needs a saved Blackbox named exactly as the host: c
 
 D-1 C: two lists. Changed: spec REQ-004, REQ-011, REQ-012, REQ-013, REQ-015 (19 golden pairs), context size line, and the packets P-01 (core and goldens), P-02 (series route), P-03 (ops reader), P-04 (MCP text), P-05 (CLI print), P-06 (doors equal test), P-08 (live tuning). P-07 (Salt) passes only the `rank` flag and does not change. Release stays rc.84; no new packet.
 
+## Owner answers of 2026-12-23 (D-2, D-3, D-4) and what was built on 2026-12-26
+
+These answers replace "not answered yet" above. D-2: normal is the time just before the window or a time the caller gives, so every door has two more inputs. D-3: the ops reader ranks every group of machine figures whatever `--group` says. D-4: opt-in, as planned.
+
+P-02 to P-07 are built. Differences from the packets:
+- The converter `clioffline.RankWindow` reads the minutes itself (`blackbox.ReadMinuteRollup`), also for the time it compares with, instead of taking the bins of the door's own read. One read more, and one answer for every resolution, shape and door.
+- P-06 is in `internal/clicore/cmdtree/rank_doors_test.go`, not `internal/capabilities`: that package can already start the dashboard, the MCP bridge and the ops reader over one recording on disk.
+- P-04: `blackbox_get_record` looks up no citation (REQ-009), so the test compares the item's id with its line's id.
+- P-07: the module's flag kind takes "true" as text for every flag, so `rank="true"` is accepted.
+- The fragments are `docs/mcp/contract-fragments/BL-1012-series-rank.md` and `BL-1012-ops-rank.md`.
+
+An independent review of 2026-12-26 led to the kinds of figures of REQ-006, the counts in REQ-003 and REQ-006, two more empty reasons (REQ-012) and REQ-022.
+
+P-09 (added 2026-12-26, built the same day): the SQL Server service's figures of REQ-002 (decision D-3, "SQL groups only when asked"). Files: `internal/clioffline/blackbox_rank_sql.go` (the one choice), `internal/blackbox/figures/kind.go` and `sqlshort.go` (kinds and plain names), one field of the ranker's input (`Figure.OwnClock`), and one line in each door. Fragment `docs/mcp/contract-fragments/BL-1012-sql-rank.md`.
+
+Left of this item: decision D-5 (the rule for a percentage) and P-08 (live tuning), which now also covers the steps for SQL figures: 5 milliseconds is a small step for a wait time summed over a minute.

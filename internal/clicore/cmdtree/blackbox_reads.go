@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
 	bbstate "api-audit-explorer/internal/blackbox/state"
@@ -59,7 +60,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
 	table: blackboxStatusTable}
 
-var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
+var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60] [--rank]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for any window (--start before --end; past 24 hours the answer may hold only the newest part and says which --end reads the rest), cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
 		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
@@ -82,12 +83,17 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"A line under it says when no statement was heavy (SQL Server was read), when statements are not recorded for the range, or when some readings were cut so the totals are lower than the real ones. " +
 		"Then the Deadlocks: line: how many deadlock markers have an exact time (kind deadlock) and how many SQL Server counted in a reading (kind deadlock-seen, time approximate), or that there was no deadlock, that no deadlock was counted while only SQL Server's counter is read (so exact times are not recorded), or that deadlocks are not recorded; when the app kept only the newest 50 markers it says Showing the newest 50 of N deadlocks, N being every marker of the window. 'unravis blackbox events' lists the markers. " +
 		"--resolution takes raw (the default: every reading), auto (use it on a window longer than 2 hours: Unravis then reads the per-minute summaries, and every reading for a shorter window), minute, or a whole number of minutes 1 to 60 (minute is 1); anything else is refused with \"resolution: raw, auto, or 1 to 60 minutes\". The summaries are built by the recorder beside its hourly recordings (on unless blackbox.json says summaries.minute false). From the summaries a point is a whole number of minutes (the asked number, or more when the points do not fit the window), the window is widened to whole minutes, a short spike stays visible as the lowest and highest of its point, and a Resolution: line under the heading says how many hours came from stored summaries and names each hour that was worked out from the raw samples with the reason (missing, not-finished, damaged, stale, unordered, too-many-figures, too-large, source-damaged, source-newer, unreadable, slow-sampling: sampled every 30 s or slower, so no summary is kept, or over-quarter: its summary would take more than a quarter of the recording), so an answer is never silently different from --resolution raw. A second line lists what such an answer does not carry, and a Busiest processes table stands in for the per-process lines: the programs with the highest CPU reading (at most 8) and the most memory (at most 5) in the whole hours the window touches. " +
+		"--rank adds two short tables at the top: the figures that changed first (in time order) and the figures that changed most (against their own normal level), at most 10 each: SINCE (the minute it started to change, UTC), FIGURE, WENT (up or down), NORMAL (its normal level), FURTHEST (the reading furthest from it), UNIT and LINE (its key). This is order and size, not cause. Every group is looked at, whatever --group says, and points and resolution change nothing; only the figures of the SQL Server service wait to be asked for: --group sqlDmv, or one of its parts, adds them (figures of the whole instance or of a fixed kind such as a wait type, never of one query, session, database or job; one that is read too rarely is listed as not judged; a wait type that was idle before the window cannot be ranked by its wait time; and the start of a figure that counts, once a minute, what happened since the reading before can be up to 3 minutes late, for the service reconnects about once an hour). The window must be 20 minutes to 24 hours. " +
+		"Normal is the same length of time just before the window, or the time you give with --compare-from and --compare-to; when too little was recorded before the window it is the window's own first quarter, and the lines under the tables say which and what was not looked at. With -o json it is the ranked object. " +
 		"A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
 		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal)." +
-		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --group host --resolution minute",
+		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --group host --resolution minute\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --rank\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group sqlDmv --rank",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbRangeEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
 		{"resolution", "resolution", "raw (the default: read every recorded reading), auto (the per-minute summaries when the window is longer than 2 hours, every reading otherwise: use it on long windows), minute, or a whole number of minutes 1 to 60 (read the recorder's per-minute summaries in steps of that many minutes: the same numbers, far cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw readings, and why; a number is refused with the groups sqlDmv and sqlDmv.*, auto reads those raw)", kString, false},
+		{"rank", "rank", "also list which figures changed first and which changed most, and by how much; this is order and size, not cause", kBool, false},
+		{"compare-from", "compareFrom", "with --rank: start of the time that counts as normal, RFC 3339 with a zone; goes with --compare-to (default: the same length of time just before the window)", kTime, false},
+		{"compare-to", "compareTo", "with --rank: end of the time that counts as normal, 10 minutes to 24 hours after its start and not inside the window", kTime, false},
 		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
@@ -486,6 +492,7 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			NotIncluded  []string               `json:"notIncluded"`
 			Busiest      []blackbox.BusyProcess `json:"busiestProcesses"`
 		} `json:"summary"`
+		Ranked *bbrank.Ranked `json:"ranked"` // with --rank only
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -512,6 +519,11 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 	}
 	if d.Next != nil {
 		if err := writeLine(w, "Older part not read yet (not a gap). Run again with --start "+d.Next.Start+" --end "+d.Next.End+"."); err != nil {
+			return err
+		}
+	}
+	if d.Ranked != nil {
+		if err := bbRankTables(w, d.Ranked); err != nil {
 			return err
 		}
 	}

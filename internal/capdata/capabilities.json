@@ -772,6 +772,18 @@
             "description": "Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is refused. Any window with end after start."
           },
           {
+            "name": "compareFrom",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "With rank: start of the time that counts as normal, for example a quiet hour or the same hour yesterday. RFC3339 with a zone, goes with compareTo. Left out: the same length of time just before the window."
+          },
+          {
+            "name": "compareTo",
+            "type": "datetime (RFC3339, explicit Z or offset)",
+            "required": false,
+            "description": "With rank: end of the time that counts as normal. RFC3339 with a zone, 10 minutes to 24 hours after compareFrom, and not inside the window."
+          },
+          {
             "name": "host",
             "type": "string",
             "required": false,
@@ -788,6 +800,12 @@
             "type": "integer 1-120",
             "required": false,
             "description": "Number of points per line, 1 to 120 (default 60)."
+          },
+          {
+            "name": "rank",
+            "type": "boolean",
+            "required": false,
+            "description": "true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started to change earliest) and changedMost (which changed most against their own normal level), each with at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show order and size, not cause. The figures of the SQL Server service join only when a group sqlDmv or sqlDmv.* is asked for: figures of the whole instance or of a fixed kind such as a wait type, never of one query, session, database or job, and never deadlock events. A SQL Server wait type that was idle before the window cannot be ranked by its wait time (only the 20 longest are kept, so it has no normal level); look at the counts of waiting tasks. SQL Server figures that count, once a minute, what happened since the reading before have an empty minute about once an hour, when the service reconnects, so their start can be up to 3 minutes late. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says what normal is: before-window (the same length of time just before the window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes of that time hold readings. ranked.notTestable counts figures that changed but that the rule cannot judge (a percentage with a normal level above 50 cannot double; ranked.unranked names them). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every other group of the answer whatever groups says, and does not depend on points or resolution; ask for a figure's group to get its line. Default false."
           },
           {
             "name": "resolution",
@@ -2875,6 +2893,18 @@
             "description": "End of the window, UTC, RFC 3339 like 2026-12-06T11:00:00Z. Required. The window is at most 24 hours (7 days with summary) and may not end in the future."
           },
           {
+            "name": "compareFrom",
+            "type": "string",
+            "required": false,
+            "description": "With rank: start of the time that counts as normal, for example a quiet hour or the same hour yesterday. RFC3339 with a zone, goes with compareTo. Left out: the same length of time just before the window."
+          },
+          {
+            "name": "compareTo",
+            "type": "string",
+            "required": false,
+            "description": "With rank: end of the time that counts as normal. RFC3339 with a zone, 10 minutes to 24 hours after compareFrom, and not inside the window."
+          },
+          {
             "name": "events",
             "type": "boolean",
             "required": false,
@@ -2885,6 +2915,12 @@
             "type": "string[] at most 4 items",
             "required": false,
             "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with the oldest age in seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about the last hour: longest and average run and processor time, runs, how many plans the query had, whether the plan is forced; a database, plan and query are numbers, and a database that could not be read says why; recorded only when sql.queryStore is on, which it is not by default). Counters that count things (batch requests, lock waits) give the count in each interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."
+          },
+          {
+            "name": "rank",
+            "type": "boolean",
+            "required": false,
+            "description": "true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started to change earliest) and changedMost (which changed most against their own normal level), each with at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show order and size, not cause. The figures of the SQL Server service join only when a group sqlDmv or sqlDmv.* is asked for: figures of the whole instance or of a fixed kind such as a wait type, never of one query, session, database or job, and never deadlock events. A SQL Server wait type that was idle before the window cannot be ranked by its wait time (only the 20 longest are kept, so it has no normal level); look at the counts of waiting tasks. SQL Server figures that count, once a minute, what happened since the reading before have an empty minute about once an hour, when the service reconnects, so their start can be up to 3 minutes late. The window must be 20 minutes to 24 hours. ranked.basis.normalIs says what normal is: before-window (the same length of time just before the window), chosen-window (compareFrom and compareTo) or start-of-window (its first quarter, when too little was recorded before). ranked.basis.normalMinutesWithReadings says how many minutes of that time hold readings. ranked.notTestable counts figures that changed but that the rule cannot judge (a percentage with a normal level above 50 cannot double; ranked.unranked names them). ranked.notLookedAt says what the lists leave out. If both are empty, ranked.emptyReason and ranked.note say why; a read that a cap stopped is never ranked in part. It looks at every group of machine figures whatever groups says, but not at figures of one named app pool, program, service or instance. Use it with summary true, which leaves room in the answer: when rows pass the output cap they are left out and the lists stay. Default false."
           },
           {
             "name": "resolution",
@@ -5107,7 +5143,7 @@
       },
       {
         "path": "blackbox series",
-        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60]",
+        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60] [--rank]",
         "summary": "Host measurements of one Blackbox over a window, downsampled (a live read)",
         "readOnly": true,
         "needs": [
@@ -5134,6 +5170,18 @@
             "description": "start of the window (RFC 3339 with Z or an offset, for example 2026-12-01T08:00:00Z; a time with no zone is refused)"
           },
           {
+            "name": "--compare-from",
+            "type": "string",
+            "required": false,
+            "description": "with --rank: start of the time that counts as normal, RFC 3339 with a zone; goes with --compare-to (default: the same length of time just before the window)"
+          },
+          {
+            "name": "--compare-to",
+            "type": "string",
+            "required": false,
+            "description": "with --rank: end of the time that counts as normal, 10 minutes to 24 hours after its start and not inside the window"
+          },
+          {
             "name": "--host",
             "type": "string",
             "required": false,
@@ -5150,6 +5198,12 @@
             "type": "integer",
             "required": false,
             "description": "values per line, 1 to 120 (60 unless set)"
+          },
+          {
+            "name": "--rank",
+            "type": "boolean",
+            "required": false,
+            "description": "also list which figures changed first and which changed most, and by how much; this is order and size, not cause"
           },
           {
             "name": "--resolution",
@@ -6401,6 +6455,18 @@
             "description": "end of the window, UTC, RFC 3339 with Z or an offset, required"
           },
           {
+            "name": "--compare-from",
+            "type": "string",
+            "required": false,
+            "description": "with --rank: start of the time that counts as normal, RFC 3339 in UTC; goes with --compare-to (default: the same length of time just before the window)"
+          },
+          {
+            "name": "--compare-to",
+            "type": "string",
+            "required": false,
+            "description": "with --rank: end of the time that counts as normal, RFC 3339 in UTC; 10 minutes to 24 hours after its start and not inside the window"
+          },
+          {
             "name": "--events",
             "type": "boolean",
             "required": false,
@@ -6447,6 +6513,12 @@
             "type": "duration",
             "required": false,
             "description": "most time to spend, for example 20s: lowers the cap; cannot raise it"
+          },
+          {
+            "name": "--rank",
+            "type": "boolean",
+            "required": false,
+            "description": "also list which figures changed first and which changed most, and by how much (order and size, not cause)"
           },
           {
             "name": "--resolution",
