@@ -48,7 +48,7 @@ func TestUnreadableManifestIsACrashNotACleanStop(t *testing.T) {
 		_ = s.Append(smp("r1", uint64(i+1), c.t), "")
 	}
 	// Power loss: no Close, and the manifest is a block of zero bytes.
-	if err := os.WriteFile(filepath.Join(dir, ManifestName), make([]byte, 512), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), make([]byte, 512), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c.t = t0.Add(10 * time.Minute)

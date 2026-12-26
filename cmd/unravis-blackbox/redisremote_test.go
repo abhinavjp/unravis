@@ -92,7 +92,7 @@ func TestHandedOverRedisPasswordIsBoundToItsAddress(t *testing.T) {
 // BL-1205: while the recorder reads a Redis on another server, a password given with no address is not tested against
 // (sent to) the Redis on this machine and does not replace the saved server. Naming this machine is the choice to go back.
 func TestSetRedisPasswordWithoutAddressKeepsTheRemoteServer(t *testing.T) {
-	const pw = "typed-for-the-other-server"
+	const pw = "typed-for-the-other-server" //nolint:gosec // G101: a made-up password in a test
 	r, path, dir, _ := remoteRig(t, pw+"\n")
 	if code, out, errs := r.do("set-redis-password", "--config", path, "-a", "cache.example:6380", "--accept-remote", "--redis-tls", "off"); code != exitOK {
 		t.Fatal(code, out, errs)

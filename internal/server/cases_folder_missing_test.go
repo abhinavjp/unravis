@@ -61,7 +61,7 @@ func (s listFails) List(context.Context) ([]casestore.CaseInfo, error) { return 
 // reason, without the path.
 func TestBL1332CaseListFailureLeavesItsCauseInTheLog(t *testing.T) {
 	logs := &bytes.Buffer{}
-	fail := &fs.PathError{Op: "open", Path: "/home/someone/private/cases", Err: syscall.EMFILE}
+	fail := &fs.PathError{Op: "open", Path: "/home/someone/private/cases", Err: syscall.EMFILE} // winok: a made-up path inside an error, never opened
 	h := New(&fakeRepository{}, testAssets(), testToken, false, WithLogger(bufLogger(logs)),
 		WithCases(listFails{casestore.NewMemory(), fail}, mustHosts(t, hostsDoc), importer.NewRegistry()))
 	e := &caseEnv{t: t, h: h}
