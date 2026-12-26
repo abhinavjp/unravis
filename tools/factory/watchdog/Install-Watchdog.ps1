@@ -42,6 +42,7 @@ function Get-SweepFiles {
     $pending = [Collections.Generic.Stack[string]]::new()
     $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
     $pending.Push([IO.Path]::GetFullPath((Join-Path $FactorySource 'sweep\sweep.mjs')))
+    $pending.Push([IO.Path]::GetFullPath((Join-Path $FactorySource 'dashboard\peer.mjs')))   # imported by watchdog\lib\deps.mjs
     while ($pending.Count) {
         $file = $pending.Pop()
         if (!$file.StartsWith($repoRoot, [StringComparison]::OrdinalIgnoreCase)) { throw "Sweep import escapes repository: $file" }

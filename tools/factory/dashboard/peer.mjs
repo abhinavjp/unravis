@@ -70,3 +70,16 @@ export function createPeerCheck({ run = runSystem, platform = process.platform, 
     } catch { return false; } finally { free(); }
   };
 }
+
+/**
+ * For a loopback server of the owner: returns allowed(req), true only when the connection was opened by this same Windows account. Asked once
+ * per connection. Other systems have no worker account and are not checked. Call it before listen().
+ */
+export function guardConnections(server, { sameAccount = createPeerCheck(), platform = process.platform } = {}) {
+  if (platform !== 'win32') return async () => true;
+  const owners = new WeakMap();
+  server.on('connection', (socket) => {
+    owners.set(socket, Promise.resolve(sameAccount({ remoteAddress: socket.remoteAddress, remotePort: socket.remotePort, localPort: socket.localPort })).catch(() => false));
+  });
+  return async (req) => await owners.get(req.socket) === true;
+}

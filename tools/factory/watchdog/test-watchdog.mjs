@@ -514,7 +514,7 @@ test('read-tail-keeps-first-line-when-file-fits', () => {
 test('sweep-import-closure-and-installed-layout', async (t) => {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const installer = fs.readFileSync(path.join(here, 'Install-Watchdog.ps1'), 'utf8');
-  const fn = installer.match(/function Get-SweepFiles \{[\s\S]*?\n\}\n/u)?.[0];
+  const fn = installer.match(/function Get-SweepFiles \{[\s\S]*?\n\}\r?\n/u)?.[0];
   assert.ok(fn, 'installer must compute the sweep import closure');
   const ps = process.env.PWSH || (process.platform === 'win32' ? 'powershell.exe' : null);
   if (!ps) return t.skip('PowerShell unavailable');
@@ -529,6 +529,7 @@ test('sweep-import-closure-and-installed-layout', async (t) => {
   for (const file of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) {
     fs.copyFileSync(path.join(here, '..', file), path.join(factory, file));
   }
+  fs.cpSync(path.join(here, '..', 'dashboard', 'peer.mjs'), path.join(factory, 'dashboard', 'peer.mjs'));
   fs.mkdirSync(path.join(dir, 'repo', 'tools', 'ci'), { recursive: true });
   fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'),
     path.join(dir, 'repo', 'tools', 'ci', 'check-hub-trailer.mjs'));
@@ -545,7 +546,7 @@ test('sweep-import-closure-and-installed-layout', async (t) => {
   assert.equal(result.status, 0, result.stderr);
   const files = JSON.parse(result.stdout).map((file) => file.replaceAll('\\', '/'));
   for (const file of ['sweep/sweep.mjs', 'sweep/hub-jobs.mjs', 'sweep/match-outcome.mjs', '../ci/check-hub-trailer.mjs',
-    'sweep/extra.mjs', '../../root-extra.mjs', 'lib/state.mjs', 'stages.json', 'evidence-cutover.json']) assert(files.includes(file), file);
+    'dashboard/peer.mjs', 'sweep/extra.mjs', '../../root-extra.mjs', 'lib/state.mjs', 'stages.json', 'evidence-cutover.json']) assert(files.includes(file), file);
   assert.equal(new Set(files).size, files.length);
   assert(!files.some((file) => file.includes('test-')));
   const destination = path.join(dir, 'installed', 'watchdog');
@@ -583,6 +584,7 @@ test('installer-copies-and-hashes-sweep-closure', async (t) => {
   fs.mkdirSync(path.join(factory, 'lib'), { recursive: true });
   for (const name of ['cli-util.mjs', 'derived-done.mjs', 'ledger.mjs', 'state.mjs']) fs.copyFileSync(path.join(here, '..', 'lib', name), path.join(factory, 'lib', name));
   for (const name of ['ledger-hub.mjs', 'stages.json', 'evidence-cutover.json']) fs.copyFileSync(path.join(here, '..', name), path.join(factory, name));
+  fs.cpSync(path.join(here, '..', 'dashboard', 'peer.mjs'), path.join(factory, 'dashboard', 'peer.mjs'));
   fs.mkdirSync(path.join(repo, 'tools', 'ci'), { recursive: true });
   fs.copyFileSync(path.join(here, '..', '..', 'ci', 'check-hub-trailer.mjs'), path.join(repo, 'tools', 'ci', 'check-hub-trailer.mjs'));
   const local = path.join(dir, 'local');
@@ -641,6 +643,8 @@ function Register-ScheduledTask { param($TaskName, $TaskPath, $Action, $Trigger,
   }
   const installed = await import(pathToFileURL(path.join(destination, 'sweep', 'sweep.mjs')).href);
   assert.equal(typeof installed.shouldSkip, 'function');
+  // A module the installer forgot stops the installed watchdog from starting at all.
+  for (const name of ['watchdog.mjs', 'packet.mjs', 'lib/deps.mjs']) await import(pathToFileURL(path.join(destination, 'watchdog', name)).href);
 });
 
 function runtimeFixture(f) {
@@ -769,6 +773,7 @@ test('hash-match-ok', async (t) => {
   fs.cpSync(fileURLToPath(new URL('../sweep', import.meta.url)), path.join(installedRoot, 'sweep'), { recursive: true });
   fs.cpSync(fileURLToPath(new URL('../lib', import.meta.url)), path.join(installedRoot, 'lib'), { recursive: true });
   fs.copyFileSync(fileURLToPath(new URL('../ledger-hub.mjs', import.meta.url)), path.join(installedRoot, 'ledger-hub.mjs'));
+  fs.cpSync(fileURLToPath(new URL('../dashboard/peer.mjs', import.meta.url)), path.join(installedRoot, 'dashboard', 'peer.mjs'));
   fs.writeFileSync(path.join(factory, 'watchdog', 'install-hashes.json'), JSON.stringify({ schema: 1, files: [{
     source: f.source, installed: f.installed, sha256: createHash('sha256').update('original').digest('hex'),
   }] }));

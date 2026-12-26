@@ -6,7 +6,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { clientPid, createPeerCheck, listenerIsMine, listenerPids, taskIsListed } from './peer.mjs';
+import { clientPid, createPeerCheck, guardConnections, listenerIsMine, listenerPids, taskIsListed } from './peer.mjs';
 import { createDashboard } from './server.mjs';
 
 const SOCKET = { remoteAddress: '127.0.0.1', remotePort: 5000, localPort: 8791 };
@@ -99,4 +99,41 @@ test('a program of another account that listens on the port is not ours, whateve
   const server = http.createServer(); await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => server.close());
   assert.equal(await listenerIsMine(server.address().port), true);
   assert.equal(await listenerIsMine(server.address().port, { account: 'NT AUTHORITY\\SYSTEM' }), false);
+});
+
+test('a guarded server asks once per connection and refuses another account', async (t) => {
+  let asked = 0; let mine = true;
+  const server = http.createServer(async (req, res) => { res.statusCode = await allowed(req) ? 200 : 403; res.end(); });
+  const allowed = guardConnections(server, { platform: 'win32', sameAccount: async () => { asked++; return mine; } });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r)); t.after(() => { server.closeAllConnections(); server.close(); });
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 }); t.after(() => agent.destroy());
+  const get = (use) => new Promise((resolve, reject) => http.get({ port: server.address().port, host: '127.0.0.1', agent: use }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); }).on('error', reject));
+  assert.deepEqual([await get(agent), await get(agent), asked], [200, 200, 1]);
+  mine = false;
+  assert.equal(await get(false), 403);
+});
+
+// Five reviews in a row found one more port that any account of this PC could reach. A new listener is refused here until it checks the account
+// or its reason not to is written down.
+const LISTENERS_WITHOUT_CHECK = {
+  'tools/blackbox-reliability/Lib.ps1': 'finds a free port or stands in for a test target, records nothing for the owner',
+  'tools/factory/conduct/cli-usage.mjs': 'one connection that must start with a random nonce',
+  'tools/factory/dashboard/homestretch.mjs': 'only finds a free port',
+  'tools/live-verify/lib.mjs': 'emulated Redis with made-up data',
+};
+test('every server the tools open checks who connects, or says why not', () => {
+  const root = path.resolve(import.meta.dirname, '../../..');
+  const found = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const file = path.join(dir, entry.name); const rel = path.relative(root, file).replaceAll('\\', '/');
+      if (entry.isDirectory()) { if (!['node_modules', 'tests', 'specs', 'fixtures', 'dist'].includes(entry.name)) walk(file); continue; }
+      if (!/\.(?:mjs|cjs|js|ts|ps1|py)$/u.test(entry.name) || /^test[-_]|\.(?:test|spec)\./iu.test(entry.name)) continue;
+      const text = fs.readFileSync(file, 'utf8');
+      if (/createServer\(|HttpListener|TcpListener|HTTPServer|http\.server|NamedPipeServerStream/u.test(text)) found.push([rel, /guardConnections\(server|createPeerCheck\(\)/u.test(text)]);
+    }
+  };
+  walk(path.join(root, 'tools'));
+  assert.deepEqual(found.filter(([, checked]) => checked).map(([file]) => file).sort(), ['tools/decisions/lib/serve.mjs', 'tools/factory/board/server.mjs', 'tools/factory/dashboard/server.mjs']);
+  assert.deepEqual(found.filter(([, checked]) => !checked).map(([file]) => file).sort(), Object.keys(LISTENERS_WITHOUT_CHECK));
 });
