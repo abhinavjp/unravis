@@ -239,8 +239,9 @@ func buildGroupRow(g GroupInfo, catalogue []blackbox.CollectorInfo, defaultOn fu
 }
 
 // catalogueCarriedBy names the recorder group whose sample block holds a catalogue entry's figures, for an entry
-// with no group of its own: mongo.slow is MongoOpsGroup.SlowCount and SlowMaxMs (internal/blackbox/mongo_settings.go).
-var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps"}
+// with no group of its own: mongo.slow is MongoOpsGroup.SlowCount and SlowMaxMs (internal/blackbox/mongo_settings.go), and
+// host.tcpports is TCPGroup.DynamicPorts (internal/blackbox/dynports.go).
+var catalogueCarriedBy = map[string]string{"mongo.slow": "mongoOps", "host.tcpports": "tcp"}
 
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
 // into the mongoOps group's output), so it gets its own row instead of a group's.

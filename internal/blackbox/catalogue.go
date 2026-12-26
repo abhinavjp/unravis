@@ -50,6 +50,7 @@ type CollectorInfo struct {
 
 // mongo.status is the core group mongo (status, cache, replica set). mongo.ops is the optional group mongoOps,
 // which also reads mongo.slow (one group, one catalogue entry, so mongo.slow names no Group).
+// host.tcpports is the same: its figures are part of the tcp group (dynports.go).
 var catalogue = []CollectorInfo{
 	{ID: "redis.info", Class: ClassRedis, Kind: KindCommand, Title: "Redis on this machine: figures, slow commands, latency, clients", Group: "redis", Load: LoadLight, Needs: "read-only access to Redis on this machine (a password, if it has one)"},
 	{ID: "mongo.status", Class: ClassMongo, Kind: KindCommand, Title: "MongoDB on this machine: connections, operations, memory, queues", Group: "mongo", Load: LoadLight, Needs: "read-only access to MongoDB on this machine (a user and password, if it has them)"},
@@ -61,6 +62,7 @@ var catalogue = []CollectorInfo{
 	{ID: "host.diskcpu", Class: ClassHostCounters, Kind: KindCounter, Title: "Processor, disk and network", Group: "diskCpu", Load: LoadLight, Always: true},
 	{ID: "host.mempressure", Class: ClassHostCounters, Kind: KindCounter, Title: "Memory pressure", Group: "memPressure", Load: LoadLight, Always: true},
 	{ID: "host.tcp", Class: ClassHostCounters, Kind: KindCounter, Title: "TCP connections and resets", Group: "tcp", Load: LoadLight},
+	{ID: dynamicPortsID, Kind: KindCommand, Title: "Dynamic port range and TIME_WAIT connections on it (off until switched on)", Load: LoadLight, DefaultOff: true, Needs: "TCP connections and resets switched on, and read access to Windows network settings through WMI"},
 	{ID: "host.vm", Class: ClassHostCounters, Kind: KindCounter, Title: "Virtual machine counters", Group: "vm", Load: LoadLight},
 	{ID: "host.services", Class: ClassHostCounters, Kind: KindCommand, Title: "Windows services: running or stopped, and when it changed", Group: "services", Load: LoadLight},
 	{ID: "host.events", Class: ClassWindowsEvents, Kind: KindCommand, Title: "Selected Windows events", Group: "events", Load: LoadLight},

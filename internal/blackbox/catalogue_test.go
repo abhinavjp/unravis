@@ -185,9 +185,9 @@ func TestCollectorStatesCoverCatalogue(t *testing.T) {
 			if !s.On || s.EverySec != 3600 {
 				t.Errorf("%s should be on every 3600 s by default, got %+v", s.ID, s)
 			}
-		case "proc.netcore":
+		case "proc.netcore", dynamicPortsID:
 			if s.On || s.EverySec != 15 {
-				t.Errorf("proc.netcore should be off until switched on, got %+v", s)
+				t.Errorf("a collector that is off by default should be off until switched on, got %+v", s)
 			}
 		default:
 			if !s.On || s.EverySec != 15 {

@@ -10,6 +10,7 @@
           "group:diskCpu",
           "group:memPressure",
           "group:tcp",
+          "catalogue:host.tcpports",
           "group:vm",
           "group:services",
           "group:extraCounters"
