@@ -1525,6 +1525,7 @@
   "torn": 0
  },
  "resolution": "minute",
+ "resolutionMinutes": 1,
  "samples": 60,
  "start": "2026-10-20T10:45:00Z",
  "state": {
@@ -1535,6 +1536,22 @@
   "tone": "good"
  },
  "summary": {
+  "busiestProcesses": [
+   {
+    "name": "sqlservr",
+    "peakCpuHour": "2026-10-20T11:00:00Z",
+    "peakCpuPct": 389,
+    "peakPrivateBytes": 268435456,
+    "peakWorkingSet": 536870912,
+    "readings": 240
+   },
+   {
+    "name": "w3wp",
+    "peakCpuHour": "2026-10-20T11:00:00Z",
+    "peakCpuPct": 2,
+    "readings": 240
+   }
+  ],
   "notIncluded": [
    "groups",
    "processes",

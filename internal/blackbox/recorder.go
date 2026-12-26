@@ -170,9 +170,11 @@ type Recorder struct {
 	// The per-minute summaries (BL-1009): one pass at a time on its own low-priority goroutine. lastSum is the tick
 	// goroutine's alone.
 	lastSum time.Time
-	sumBusy atomic.Bool
-	sumStop atomic.Bool
-	sumWG   sync.WaitGroup
+	// sumShort: the last housekeeping pass found the drive at or near its free-space limit, so no summary is built.
+	sumShort bool
+	sumBusy  atomic.Bool
+	sumStop  atomic.Bool
+	sumWG    sync.WaitGroup
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -309,7 +311,8 @@ func nextDeadline(prev, now time.Time, interval time.Duration) time.Time {
 // its own goroutine on a thread one step below normal priority (summaryRunner), one at a time, and rests between slices of work (SummaryOptions.rest).
 // Load limits, not timeouts: no pass starts while the recorder is paused for a full drive (Tick returns before this) or while
 // the light budget has slowed the optional collectors because the recorder itself costs too much; the hours wait for a later
-// pass. Off unless blackbox.json asks for summaries.
+// pass. On unless blackbox.json switches the summaries off ("summaries": {"minute": false}). A pass builds nothing the folder's
+// size limit or the drive's free-space limit has no room for (SummaryOptions.MaxBytes, SpaceShort).
 func (r *Recorder) summarize(now time.Time) {
 	if !r.o.Config.MinuteSummaries() {
 		return
@@ -328,13 +331,14 @@ func (r *Recorder) summarize(now time.Time) {
 	if !r.sumBusy.CompareAndSwap(false, true) {
 		return
 	}
+	opts := SummaryOptions{Stop: r.sumStop.Load, MaxBytes: r.limits().MaxBytes, SpaceShort: r.sumShort}
 	r.sumWG.Add(1)
 	go func() {
 		defer r.sumWG.Done()
 		defer r.sumBusy.Store(false)
 		summaryRunner(func() {
 			r.summaryPass(func() SummaryPass {
-				return r.o.Store.SummarizePass(now, SummaryOptions{Stop: r.sumStop.Load})
+				return r.o.Store.SummarizePass(now, opts)
 			})
 		})
 	}()
@@ -364,7 +368,7 @@ func (r *Recorder) summaryPass(pass func() SummaryPass) {
 	}
 	if res.Built > 0 || res.Removed > 0 || res.Failed > 0 {
 		r.o.Diag.Line("summaries", "built", res.Built, "rebuilt", res.Rebuilt, "marked", res.Marked, "removed", res.Removed,
-			"pending", res.Pending, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
+			"pending", res.Pending, "held", res.Held, "failed", res.Failed, "bytes", res.Bytes, "ms", time.Since(started).Milliseconds())
 	}
 }
 
@@ -718,8 +722,10 @@ func (r *Recorder) housekeep(now time.Time) {
 		}
 	}()
 	res, err := housekeepFn(r.o.Store, lim, r.o.Disk, now)
-	if len(res.Removed) > 0 || len(res.Skipped) > 0 || err != nil {
-		r.o.Diag.Line("housekeeping", "removed", len(res.Removed), "skipped", len(res.Skipped),
+	// No summary is built while the drive is within summaryFreeMargin of its free-space limit: housekeeping would take it back.
+	r.sumShort = res.DiskLow || res.DiskKnown && lim.MinFreePercent > 0 && res.FreePercent < lim.MinFreePercent+summaryFreeMargin
+	if len(res.Removed) > 0 || len(res.Skipped) > 0 || res.Summaries > 0 || err != nil {
+		r.o.Diag.Line("housekeeping", "removed", len(res.Removed), "summaries", res.Summaries, "skipped", len(res.Skipped),
 			"free", round1(res.FreePercent), "diskKnown", res.DiskKnown, "low", res.DiskLow, "failed", err != nil)
 	}
 	if err != nil {

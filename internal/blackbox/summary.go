@@ -17,7 +17,8 @@ import (
 // window is answered from about 60 rows a figure and hour instead of every sample. A summary is only ever a faster copy of
 // what the recording says: it is built by the same fold as a read of the raw samples (rollupFolder), it names the exact
 // version of the recording it was built from, and a reader that finds it missing, damaged or older than its recording folds
-// the raw samples and says so (summary_read.go). It is off unless blackbox.json asks for it ("summaries": {"minute": true}).
+// the raw samples and says so (summary_read.go). It is on unless blackbox.json switches it off ("summaries": {"minute": false});
+// when the folder is full the summaries go first and the recordings last (housekeeping.go), so they never cost a day of recordings.
 //
 // Every fixed number of the feature is in this block. The measured cost behind them is in docs/blackbox/BL-1009-footprint.md.
 const (
@@ -52,6 +53,9 @@ const (
 	// twice as long after each failure in a row, at most the last.
 	summaryRetryFirst = 5 * time.Minute
 	summaryRetryMax   = 6 * time.Hour
+	// summaryFreeMargin: no summary is built while the drive's free space is less than this many percent points above the
+	// recorder's free-space limit, so a summary is not built just to be removed.
+	summaryFreeMargin = 1.0
 	// MaxMinuteRawHours is how many hours one minute-resolution read folds from raw samples when their summaries cannot be
 	// used. Older hours are left out and the answer says from when it is complete (MinuteReport.CoveredFrom).
 	MaxMinuteRawHours = 26
@@ -61,14 +65,21 @@ const (
 // refuses the key, so a caller must not write it for one.
 const CapMinuteSummaries = "summaries.minute"
 
-// SummarySettings is the "summaries" key of blackbox.json. Absent, or minute false, writes no summary (the default).
+// SummarySettings is the "summaries" key of blackbox.json. The summaries are on unless it says "minute": false (owner
+// decision D-1 A, 23 Dec 2026: the recorder builds them); an absent key, an empty object and "minute": true all keep them.
 type SummarySettings struct {
-	// Minute keeps a per-minute summary beside each finished hourly recording.
-	Minute bool `json:"minute"`
+	// Minute keeps a per-minute summary beside each finished hourly recording. Absent means yes; false switches them off:
+	// no new summary is built, and the ones in the folder go with their recordings or when the folder needs the room.
+	Minute *bool `json:"minute,omitempty"`
 }
 
-// MinuteSummaries says whether this recorder keeps per-minute summaries.
-func (c Config) MinuteSummaries() bool { return c.Summaries != nil && c.Summaries.Minute }
+// MinuteSummaries says whether this recorder keeps per-minute summaries: yes unless blackbox.json switches them off.
+func (c Config) MinuteSummaries() bool {
+	return c.Summaries == nil || c.Summaries.Minute == nil || *c.Summaries.Minute
+}
+
+// SummariesOnOff is the "summaries" setting that switches the per-minute summaries on or off.
+func SummariesOnOff(on bool) *SummarySettings { return &SummarySettings{Minute: &on} }
 
 // Why an hour has no usable summary. The words are fixed: doors print them as they are.
 const (
@@ -133,6 +144,9 @@ type summaryHeader struct {
 	Skipped string `json:"skipped,omitempty"`
 	// Tail is the seed the next hour starts from: this hour's newest sample. Absent when the hour could not be read.
 	Tail *rollupSeed `json:"tail,omitempty"`
+	// Procs is the busiest-processes list of the hour (summary_procs.go): image names and peaks only. Absent when the hour
+	// holds no process rows.
+	Procs []BusyProcess `json:"procs,omitempty"`
 }
 
 // summaryFigure is one figure line: columns, one entry per populated minute.
@@ -228,7 +242,7 @@ func readSummaryHeader(data []byte) (summaryHeader, error) {
 	}
 	line, _, _ := bytes.Cut(body, []byte("\n"))
 	var h summaryHeader
-	if json.Unmarshal(line, &h) != nil || h.Summary != summaryFormat || h.Src.Name == "" || h.Hour.IsZero() {
+	if json.Unmarshal(line, &h) != nil || h.Summary != summaryFormat || h.Src.Name == "" || h.Hour.IsZero() || len(h.Procs) > BusyByCPU+BusyByMemory {
 		return summaryHeader{}, errSummaryDamaged
 	}
 	h.Hour = h.Hour.UTC()
@@ -356,6 +370,12 @@ func summaryCurrent(h summaryHeader, f FileEntry, prev *FileEntry) bool {
 // is called with the time each piece of work took, so the caller can pace the build; stop ends it early (io.ErrClosedPipe).
 // A recording the fold cannot speak for comes back with skipped set and no figures; tail is still the newest sample read.
 func foldHour(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time.Duration), stop func() bool) (r Rollup, samples []MinuteBin, n int, tail *rollupSeed, skipped string, err error) {
+	r, samples, _, n, tail, skipped, err = foldHourBusy(in, hour, seed, rest, stop)
+	return r, samples, n, tail, skipped, err
+}
+
+// foldHourBusy is foldHour that also gives the busiest-processes list of the hour (nil when the hour was skipped).
+func foldHourBusy(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time.Duration), stop func() bool) (r Rollup, samples []MinuteBin, busy []BusyProcess, n int, tail *rollupSeed, skipped string, err error) {
 	br := bufio.NewReaderSize(in, 64<<10)
 	folder := newRollupFolder(seed)
 	var scratch []byte
@@ -372,7 +392,7 @@ func foldHour(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time.Dur
 			scratch = line
 		}
 		if rerr != nil && rerr != io.EOF {
-			return nil, nil, 0, nil, "", rerr
+			return nil, nil, nil, 0, nil, "", rerr
 		}
 		if len(bytes.TrimSpace(line)) > 0 {
 			var s Sample
@@ -409,10 +429,13 @@ func foldHour(in io.Reader, hour time.Time, seed *rollupSeed, rest func(time.Dur
 			}
 		}
 		if rerr == io.EOF {
-			return folder.rollup, samples, n, tail, skipped, nil
+			if skipped == "" {
+				busy = folder.busy.top()
+			}
+			return folder.rollup, samples, busy, n, tail, skipped, nil
 		}
 		if stop != nil && stop() {
-			return nil, nil, 0, nil, "", io.ErrClosedPipe
+			return nil, nil, nil, 0, nil, "", io.ErrClosedPipe
 		}
 		if rest != nil {
 			if worked := time.Since(started); worked >= summaryWorkSlice {

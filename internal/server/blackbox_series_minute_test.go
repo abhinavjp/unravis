@@ -123,8 +123,10 @@ func TestBL1009SeriesMinuteResolution(t *testing.T) {
 	if strings.Contains(string(plain), `"resolution"`) || strings.Contains(string(plain), `"summary"`) {
 		t.Fatal("the default answer carries the minute fields")
 	}
-	if res := b.post(path, jb(with(map[string]any{"resolution": "hour"}))); res.Code != http.StatusBadRequest {
-		t.Fatalf("an unknown resolution = %d", res.Code)
+	for _, bad := range []string{"hour", "0", "61", "5m", "1.5"} {
+		if res := b.post(path, jb(with(map[string]any{"resolution": bad}))); res.Code != http.StatusBadRequest || !strings.Contains(res.Body.String(), blackbox.ResolutionRefusal) {
+			t.Fatalf("resolution %q = %d %s", bad, res.Code, res.Body.String())
+		}
 	}
 	for _, extra := range []map[string]any{{"rows": true}, {"shape": "m4"}, {"sqlGroups": []string{"sqlDmv.memory"}}, {"sqlChecks": true}, {"viewLines": true}} {
 		extra["resolution"] = "minute"
@@ -329,7 +331,7 @@ func TestBL1009GoldenAnswer(t *testing.T) {
 func TestBL1009ApplyingWholeSettingsKeepsTheSummariesChoice(t *testing.T) {
 	b := recordEnv(t, true, nil)
 	cfg := b.pc.cfg
-	cfg.Summaries = &blackbox.SummarySettings{Minute: true}
+	cfg.Summaries = blackbox.SummariesOnOff(true)
 	on, err := cfg.Marshal()
 	if err != nil {
 		t.Fatal(err)
@@ -348,9 +350,63 @@ func TestBL1009ApplyingWholeSettingsKeepsTheSummariesChoice(t *testing.T) {
 		t.Fatalf("page save = %d, summaries %v, interval %d", res.Code, b.pc.cfg.MinuteSummaries(), b.pc.cfg.IntervalSeconds)
 	}
 	cfg = b.pc.cfg
-	cfg.Summaries = &blackbox.SummarySettings{Minute: false}
+	cfg.Summaries = blackbox.SummariesOnOff(false)
 	off, _ := cfg.Marshal()
 	if res := b.post("/api/blackbox/this-pc/apply", string(off)); res.Code != http.StatusOK || b.pc.cfg.MinuteSummaries() {
 		t.Fatalf("turn off = %d, summaries %v", res.Code, b.pc.cfg.MinuteSummaries())
+	}
+}
+
+// TestBL1009SeriesAutoAndMinutes (owner decision D-2 C): the route reads resolution with the one parser. auto answers from
+// the per-minute summaries on a window over 2 hours and with every reading on a shorter one or when the call asks for what
+// a summary cannot hold; a number of minutes gives steps of that width, equal to the one-minute answer merged; the
+// answer names the step it used, and its summary carries the busiest-processes list (D-6).
+func TestBL1009SeriesAutoAndMinutes(t *testing.T) {
+	dir, _ := bl1009Folder(t, true)
+	b, path := bl1009Env(t, dir)
+	ask := func(start, end time.Time, extra map[string]any) (bl1009Answer, []byte) {
+		t.Helper()
+		body := map[string]any{"start": start, "end": end, "points": 180}
+		for k, v := range extra {
+			body[k] = v
+		}
+		return bl1009Read(t, b, path, body)
+	}
+	long, short := invT0.Add(3*time.Hour), invT0.Add(2*time.Hour)
+	// auto over 3 hours is the minute answer, byte for byte.
+	_, auto := ask(invT0, long, map[string]any{"resolution": "auto"})
+	minAns, min := ask(invT0, long, map[string]any{"resolution": "minute"})
+	if !bytes.Equal(auto, min) || minAns.Resolution != "minute" {
+		t.Fatal("auto on a window over 2 hours does not answer what minute answers")
+	}
+	if _, one := ask(invT0, long, map[string]any{"resolution": "1"}); !bytes.Equal(one, min) {
+		t.Fatal(`"1" does not answer what "minute" answers`)
+	}
+	if !strings.Contains(string(min), `"resolutionMinutes":1`) || !strings.Contains(string(min), `"busiestProcesses":[`) {
+		t.Fatal("the minute answer does not name its step or carry the busiest-processes list")
+	}
+	// auto over exactly 2 hours, and auto with rows asked, are the raw answer.
+	_, autoShort := ask(invT0, short, map[string]any{"resolution": "auto"})
+	_, rawShort := ask(invT0, short, nil)
+	if !bytes.Equal(autoShort, rawShort) {
+		t.Fatal("auto on a window of 2 hours does not answer what raw answers")
+	}
+	_, autoRows := ask(invT0, long, map[string]any{"resolution": "auto", "viewLines": true})
+	_, rawRows := ask(invT0, long, map[string]any{"viewLines": true})
+	if !bytes.Equal(autoRows, rawRows) {
+		t.Fatal("auto with what a summary cannot hold does not answer what raw answers")
+	}
+	// 5 minutes: buckets of 300 seconds; 60 points over 3 hours do not fit 1 minute, so the step widens and is named.
+	five, fiveRaw := ask(invT0, long, map[string]any{"resolution": "5"})
+	if five.Resolution != "minute" || five.BucketSeconds != 300 || !strings.Contains(string(fiveRaw), `"resolutionMinutes":5`) {
+		t.Fatalf("5 minutes: resolution %q, bucket %d s", five.Resolution, five.BucketSeconds)
+	}
+	sixty, sixtyRaw := ask(invT0, long, map[string]any{"resolution": "60"})
+	if sixty.BucketSeconds != 3600 || !strings.Contains(string(sixtyRaw), `"resolutionMinutes":60`) {
+		t.Fatalf("60 minutes: bucket %d s", sixty.BucketSeconds)
+	}
+	wide, wideRaw := ask(invT0, long, map[string]any{"resolution": "1", "points": 60})
+	if wide.BucketSeconds != 180 || !strings.Contains(string(wideRaw), `"resolutionMinutes":3`) {
+		t.Fatalf("1 minute at 60 points over 3 hours: bucket %d s", wide.BucketSeconds)
 	}
 }

@@ -33,6 +33,10 @@ type MinuteReport struct {
 	// folded from raw samples, left the oldest hours out (Limited). Ask again with To = CoveredFrom for the rest.
 	CoveredFrom time.Time
 	Limited     bool
+	// Busy is the busiest-processes list of the hours that were read (BusyProcess; at most BusyByCPU by CPU peak plus
+	// BusyByMemory by memory). It speaks for whole hours: an hour the window only touches counts in full. Empty when the
+	// recording holds no process rows in those hours.
+	Busy []BusyProcess
 }
 
 // ReadMinuteRollup answers [from, to) at one-minute resolution: per figure, the count, sum, lowest, highest, first and last
@@ -106,6 +110,7 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 	// one hour. The answer itself is bounded: once it holds minuteRollupBudget bytes of bins the older hours are left out
 	// and named through Limited and CoveredFrom, as with the file cap.
 	out := make(Rollup)
+	busy := map[string]*BusyProcess{}
 	var held int64
 	var counts [][]MinuteBin // per hour, newest hour first
 	merge := func(r Rollup, samples []MinuteBin) {
@@ -156,6 +161,7 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		if reason == "" {
 			rep.SummaryHours++
 			merge(l.sum.Rollup, l.sum.Samples)
+			busyMerge(busy, f.Hour, l.sum.Header.Procs)
 			keptName, kept = "", minuteLoaded{}
 			continue
 		}
@@ -201,7 +207,9 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		}
 		rep.RawHours = append(rep.RawHours, MinuteHour{Hour: f.Hour, Reason: reason})
 		merge(folder.rollup, hourCounts)
+		busyMerge(busy, f.Hour, folder.busy.top())
 	}
+	rep.Busy = busyMerged(busy)
 	slices.Reverse(rep.RawHours)
 	slices.Reverse(rep.Raw.Torn)
 	slices.Reverse(rep.Raw.Dropped)

@@ -504,21 +504,28 @@ func TestBL1009HousekeepingAndTheSizeLimitKnowTheSummaries(t *testing.T) {
 		t.Fatalf("summaries %d bytes, recordings %d", sumBytes, recBytes)
 	}
 
-	// The size limit counts both: a limit the recordings alone are under, but not with their summaries, removes the oldest hour.
+	// The size limit counts both, and the summaries give way first (decisions D-1b): a limit the recordings alone are under,
+	// but not with their summaries, removes the oldest summary and no recording.
 	disk := &pctDisk{pct: 80}
 	res, err := g.s.Housekeep(Limits{KeepDays: 30, MaxBytes: recBytes + sumBytes - 1, MinFreePercent: 5}, disk, g.clk.t)
-	if err != nil || len(res.Removed) != 1 || res.Removed[0] != FileNameFor(g.start) {
+	if err != nil || len(res.Removed) != 0 || res.Summaries != 1 {
 		t.Fatalf("housekeeping = %+v, %v", res, err)
 	}
 	if _, err := os.Stat(filepath.Join(g.dir, SummaryNameFor(g.start))); !os.IsNotExist(err) {
-		t.Fatalf("the summary of the removed hour is still there: %v", err)
+		t.Fatalf("the oldest summary is still there: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(g.dir, FileNameFor(g.start))); err != nil {
+		t.Fatalf("a recording went while a summary was left to give: %v", err)
 	}
 	if want := g.s.Manifest().TotalBytes() + g.s.SummaryBytes(); res.Bytes != want {
 		t.Fatalf("housekeeping says %d bytes, the folder holds %d", res.Bytes, want)
 	}
 	// A limit both are under removes nothing.
-	if res, _ := g.s.Housekeep(Limits{KeepDays: 30, MaxBytes: res.Bytes, MinFreePercent: 5}, disk, g.clk.t); len(res.Removed) != 0 {
-		t.Fatalf("housekeeping removed %v", res.Removed)
+	if res, _ := g.s.Housekeep(Limits{KeepDays: 30, MaxBytes: res.Bytes, MinFreePercent: 5}, disk, g.clk.t); len(res.Removed) != 0 || res.Summaries != 0 {
+		t.Fatalf("housekeeping removed %v and %d summaries", res.Removed, res.Summaries)
+	}
+	if err := g.s.Remove(FileNameFor(g.start)); err != nil {
+		t.Fatal(err)
 	}
 	// Age: the hour goes with its summary.
 	if err := g.s.Remove(FileNameFor(g.start.Add(time.Hour))); err != nil {
@@ -590,8 +597,9 @@ func TestBL1009APassIsBounded(t *testing.T) {
 	}
 }
 
-// TestBL1009NoTextReachesASummary is the sentinel: a summary holds figure keys and numbers. Process names, log names, start
-// names and anything else that is text in a sample but not a figure's name never reach the file.
+// TestBL1009NoTextReachesASummary is the sentinel: a summary holds figure keys, numbers and, in its busiest-processes list
+// (owner decision D-6), image base names as the raw process rows carry them. A process "name" that is a path, log names,
+// start names and anything else that is text in a sample but not a figure's name never reach the file; nor does a process id.
 func TestBL1009NoTextReachesASummary(t *testing.T) {
 	const sentinel = "SELECT-secret-7f3a"
 	g := &sumRig{t: t, dir: t.TempDir(), clk: &clock{t: t0}, start: t0}
@@ -599,7 +607,7 @@ func TestBL1009NoTextReachesASummary(t *testing.T) {
 	rng := rand.New(rand.NewSource(11)) //nolint:gosec // synthetic
 	for i := range 8 {
 		s := sumSample(rng, t0.Add(time.Duration(i)*15*time.Second), "r", uint64(i+1), uint64(i), uint64(i))
-		s.Procs = append(s.Procs, ProcRow{PID: 1, Name: sentinel, CPUPct: sumF(1)})
+		s.Procs = append(s.Procs, ProcRow{PID: 987654321, Name: `C:\apps\` + sentinel + `.exe`, CPUPct: sumF(99)}, ProcRow{PID: 987654322, Name: "plain-image.exe", CPUPct: sumF(98)})
 		s.ProcStartNames = []string{sentinel}
 		s.Logs = []LogEntry{{Path: `C:\logs\` + sentinel + `.log`}}
 		s.Missing = []string{"clr: " + sentinel}
@@ -622,7 +630,12 @@ func TestBL1009NoTextReachesASummary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(data, []byte(sentinel)) || bytes.Contains(data, []byte("secret")) {
-		t.Fatal("text of a sample reached the summary")
+	for _, bad := range []string{sentinel, "secret", "98765432", `apps`, `\\`} {
+		if bytes.Contains(data, []byte(bad)) {
+			t.Fatalf("text of a sample reached the summary: %q", bad)
+		}
+	}
+	if !bytes.Contains(data, []byte(`"name":"plain-image.exe"`)) {
+		t.Fatal("the busiest-processes list does not hold the plain image name, so the test proves nothing about it")
 	}
 }

@@ -1,4 +1,4 @@
-// schema_sha256: 98f2393af43c1c340918252e1c720fdcb58681e94b63825ae76e35f03b835de7
+// schema_sha256: 60e899928bf542627a5105827891b5753856a379c0a4967291cf71bd2878f9ee
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3407,14 +3407,19 @@ declare namespace unravis {
      */
     points?: number;
     /**
-     * raw (the default) answers from the recorded samples, as this tool always did. minute answers from
-     * the per-minute summaries the recorder keeps beside its hourly recordings when its settings ask for
-     * them (blackbox.json, summaries.minute): the same numbers in buckets of whole minutes, much cheaper
-     * for a long window. An hour with no usable summary is worked out from its raw samples and
-     * summary.rawHours names it with the reason, so the answer is never silently different. Not with the
-     * groups processes, sqlDmv and sqlDmv.*.
+     * How fine the answer is: raw, auto, minute, or a whole number of minutes from 1 to 60 given as text
+     * ("5"); minute is 1. raw (the default when left out) answers from every recorded reading, as this
+     * tool always did. auto lets Unravis choose: the per-minute summaries when the window is longer than 2
+     * hours, every reading otherwise or when a group asked for is not in the summaries; use auto on long
+     * windows. A number answers from the per-minute summaries in steps of that many minutes (wider when
+     * the asked points do not fit the window; resolutionMinutes says the step used). The recorder builds
+     * the summaries itself beside its hourly recordings (on unless blackbox.json says summaries.minute
+     * false). start and end are widened to whole minutes. An hour with no usable summary is worked out
+     * from its raw readings and summary.rawHours names it with the reason, so the answer is never silently
+     * different. A number or minute is refused with the groups sqlDmv and sqlDmv.* (auto reads those raw).
+     * Any other value is refused with: resolution: raw, auto, or 1 to 60 minutes.
      */
-    resolution?: "raw" | "minute";
+    resolution?: string;
     /**
      * Start of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z. A time without a zone is
      * refused. Any window with end after start.
@@ -8061,50 +8066,56 @@ declare namespace unravis {
    * (start before end; past 24 hours the answer may cover only its newest part: then call again with
    * next.start and next.end, and warning says when the window is older than the recording): 1 to 120
    * points (default 60), only the 1 to 4 groups asked for (iisLog.W3SVC<id> asks for one IIS site), at
-   * most 40 lines. With resolution minute the lines come from the recorder's per-minute summaries and
-   * the answer adds resolution and summary {source (summary, raw, mixed or none), summaryHours,
-   * rawHours[] {hour, reason}, limited, notIncluded, say}. Answer: id, hostName, start, end, timeZone,
-   * bucketSeconds, intervalSeconds, samples, first, last, lines[] {recordId, key, group, label, unit,
-   * points [[time in ms, average, lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[]
-   * {group, read, missing, slow, busy, partial counts, unread (parts that could not be read while the
-   * rest were, such as a SQL Server instance)}, targetStates[] {kind, name, state (not-running,
-   * unavailable or ambiguous: several workers, only the iis group records it), samples, first, last}
-   * (selected app pools and services with no figures in part of the window; not-running also covers a
-   * name that does not exist), processes[], processStarts[] {name, samples, first, last} (image names
-   * seen starting since the previous process read, with the processes group; a process that starts and
-   * ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state, truncated,
-   * read, note, with sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs or sqlDmv.queryStore checks[] {id, title,
-   * say, state, tone, readAt, fix and the figures} (the SQL Server cards of the Charts screen: the
-   * latest reading and what it means, or why there is none), and, with sqlDmv, sqlDmv.health or
-   * sqlDmv.qhash, sql {topStatements[] {rank, qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash,
-   * firstSeen}, plansMore, planSeen, planSeenAt}, topStatementsState, deadlocksState, deadlocksCut,
-   * deadlocksTotal, deadlockMarkers, deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app
-   * and passed through unchanged). topStatements are the at most 20 statements that used the most CPU in
-   * the window, ranked by the sum of their per-reading changes in the window (never lifetime totals;
-   * ties by qHash): cpuUs CPU time and elapsedUs total time in microseconds, reads disk reads in pages,
-   * execs times run. qHash and qPlanHash are SQL Server's short codes (0x and 16 hex digits) for a kind
-   * of statement and for a way to run it, never the statement text; procedure and object names are not
-   * recorded. plans holds at most 8 plan hashes with the first time the window saw each, plansMore
-   * counts the rest. planSeen true means A new plan was seen, at planSeenAt: a plan hash appeared after
-   * another one of the same statement, flagged by the recorder or created by SQL Server just before;
-   * often normal, worth a look when the statement also got slower, and not proof that the plan changed.
-   * topStatementsState is rows, none (SQL Server was read and no statement was heavy: a real zero),
-   * not-recorded (no statement reading in the window: the Deep setting is off, the SQL reader is not
-   * running or the window is older) or cut (a reading was cut or the read stopped early, so the totals
-   * are lower than the real ones). deadlocksState is rows, none (read, no deadlock), counter-only (no
-   * deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times
-   * are not recorded) or not-recorded. The deadlock markers are listed by blackbox_get_events (kind
-   * deadlock: an exact deadlock time; kind deadlock-seen: a reading in which SQL Server counted a
-   * deadlock, time approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the
-   * window held and deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so
-   * when deadlocksCut is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of
-   * deadlocksTotal deadlocks, from these two numbers, never by counting markers; deadlockMarkers and
-   * deadlockSeenMarkers count each kind in the app's answer. droppedRows counts rows left out because a
-   * hash was not 0x and 16 hex digits. A bucket with no reading is absent and listed in the line gaps
-   * (at most 20 per line), never zero; gaps are the stretches the recorder itself reports as not
-   * recorded. Cite a record by its recordId; a point is cited as the line's recordId, @, and its time.
-   * All times in the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone.
-   * Example:
+   * most 40 lines. On a window longer than 2 hours ask with resolution auto: the lines then come from
+   * the recorder's per-minute summaries (far less to read), and a window of 2 hours or less is still
+   * read from every reading. With auto on a long window, minute, or a number of minutes 1 to 60, the
+   * answer adds resolution (minute), resolutionMinutes (the step used) and summary {source (summary,
+   * raw, mixed or none), summaryHours, rawHours[] {hour, reason}, limited, notIncluded,
+   * busiestProcesses[] {name, peakCpuPct, peakWorkingSet, peakPrivateBytes (bytes), readings,
+   * peakCpuHour}, say}; a summary keeps the lowest and highest of each minute, so a short spike is still
+   * seen in lowest and highest but not as its own point. There is no still-running answer: a read that
+   * cannot cover the whole window answers its newest part and says in coveredFrom and next how far it
+   * got. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds, samples, first,
+   * last, lines[] {recordId, key, group, label, unit, points [[time in ms, average, lowest, highest]],
+   * gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow, busy, partial counts,
+   * unread (parts that could not be read while the rest were, such as a SQL Server instance)},
+   * targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several workers, only the
+   * iis group records it), samples, first, last} (selected app pools and services with no figures in
+   * part of the window; not-running also covers a name that does not exist), processes[],
+   * processStarts[] {name, samples, first, last} (image names seen starting since the previous process
+   * read, with the processes group; a process that starts and ends between two reads is not seen),
+   * gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, with sqlDmv.cpu,
+   * sqlDmv.upkeep, sqlDmv.jobs or sqlDmv.queryStore checks[] {id, title, say, state, tone, readAt, fix
+   * and the figures} (the SQL Server cards of the Charts screen: the latest reading and what it means,
+   * or why there is none), and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank,
+   * qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen,
+   * planSeenAt}, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers,
+   * deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app and passed through unchanged).
+   * topStatements are the at most 20 statements that used the most CPU in the window, ranked by the sum
+   * of their per-reading changes in the window (never lifetime totals; ties by qHash): cpuUs CPU time
+   * and elapsedUs total time in microseconds, reads disk reads in pages, execs times run. qHash and
+   * qPlanHash are SQL Server's short codes (0x and 16 hex digits) for a kind of statement and for a way
+   * to run it, never the statement text; procedure and object names are not recorded. plans holds at
+   * most 8 plan hashes with the first time the window saw each, plansMore counts the rest. planSeen true
+   * means A new plan was seen, at planSeenAt: a plan hash appeared after another one of the same
+   * statement, flagged by the recorder or created by SQL Server just before; often normal, worth a look
+   * when the statement also got slower, and not proof that the plan changed. topStatementsState is rows,
+   * none (SQL Server was read and no statement was heavy: a real zero), not-recorded (no statement
+   * reading in the window: the Deep setting is off, the SQL reader is not running or the window is
+   * older) or cut (a reading was cut or the read stopped early, so the totals are lower than the real
+   * ones). deadlocksState is rows, none (read, no deadlock), counter-only (no deadlock counted in this
+   * range; only SQL Server's counter is read on this setting, so exact times are not recorded) or
+   * not-recorded. The deadlock markers are listed by blackbox_get_events (kind deadlock: an exact
+   * deadlock time; kind deadlock-seen: a reading in which SQL Server counted a deadlock, time
+   * approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the window held and
+   * deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so when deadlocksCut
+   * is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks,
+   * from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count
+   * each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex
+   * digits. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
+   * zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its
+   * recordId; a point is cited as the line's recordId, @, and its time. All times in the answer are
+   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys

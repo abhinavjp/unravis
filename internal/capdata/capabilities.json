@@ -789,9 +789,9 @@
           },
           {
             "name": "resolution",
-            "type": "enum raw|minute",
+            "type": "string",
             "required": false,
-            "description": "raw (the default) answers from the recorded samples, as this tool always did. minute answers from the per-minute summaries the recorder keeps beside its hourly recordings when its settings ask for them (blackbox.json, summaries.minute): the same numbers in buckets of whole minutes, much cheaper for a long window. An hour with no usable summary is worked out from its raw samples and summary.rawHours names it with the reason, so the answer is never silently different. Not with the groups processes, sqlDmv and sqlDmv.*."
+            "description": "How fine the answer is: raw, auto, minute, or a whole number of minutes from 1 to 60 given as text (\"5\"); minute is 1. raw (the default when left out) answers from every recorded reading, as this tool always did. auto lets Unravis choose: the per-minute summaries when the window is longer than 2 hours, every reading otherwise or when a group asked for is not in the summaries; use auto on long windows. A number answers from the per-minute summaries in steps of that many minutes (wider when the asked points do not fit the window; resolutionMinutes says the step used). The recorder builds the summaries itself beside its hourly recordings (on unless blackbox.json says summaries.minute false). start and end are widened to whole minutes. An hour with no usable summary is worked out from its raw readings and summary.rawHours names it with the reason, so the answer is never silently different. A number or minute is refused with the groups sqlDmv and sqlDmv.* (auto reads those raw). Any other value is refused with: resolution: raw, auto, or 1 to 60 minutes."
           }
         ],
         "example": {
@@ -5098,7 +5098,7 @@
       },
       {
         "path": "blackbox series",
-        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|minute]",
+        "usage": "unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60]",
         "summary": "Host measurements of one Blackbox over a window, downsampled (a live read)",
         "readOnly": true,
         "needs": [
@@ -5146,7 +5146,7 @@
             "name": "--resolution",
             "type": "string",
             "required": false,
-            "description": "raw (the default: read the recorded samples) or minute (read the recorder's per-minute summaries: the same numbers in whole-minute points, cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw samples, and why; not with the groups processes, sqlDmv and sqlDmv.*)"
+            "description": "raw (the default: read every recorded reading), auto (the per-minute summaries when the window is longer than 2 hours, every reading otherwise: use it on long windows), minute, or a whole number of minutes 1 to 60 (read the recorder's per-minute summaries in steps of that many minutes: the same numbers, far cheaper for a long window; a line under the heading says how many hours had no usable summary and were worked out from raw readings, and why; a number is refused with the groups sqlDmv and sqlDmv.*, auto reads those raw)"
           }
         ],
         "example": "unravis blackbox series --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --group host -o json",

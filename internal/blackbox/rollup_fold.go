@@ -58,17 +58,20 @@ type rollupFolder struct {
 	previous *rollupSeed
 	// poolSpell is the one spelling of each application pool name, compared without letter case (the first seen wins).
 	poolSpell map[string]string
+	// busy collects the busiest processes of what is folded (summary_procs.go).
+	busy busyFold
 }
 
 // newRollupFolder starts a fold. seed is the sample before the first one (nil when there is none).
 func newRollupFolder(seed *rollupSeed) *rollupFolder {
-	return &rollupFolder{rollup: make(Rollup), previous: seed}
+	return &rollupFolder{rollup: make(Rollup), previous: seed, busy: busyFold{}}
 }
 
 func (f *rollupFolder) add(sample *Sample) {
 	seed := &rollupSeed{T: sample.T, Run: sample.Run, NetIn: sample.NetIn, NetOut: sample.NetOut}
 	// What the walk never reads is left out of the round trip (the process rows alone are most of a sample), and what has
 	// its own typed rule below is taken out of the tree.
+	f.busy.add(sample.Procs)
 	lean := *sample
 	lean.Procs, lean.Logs, lean.ProcStartNames, lean.Missing, lean.TargetStates = nil, nil, nil, nil, nil
 	lean.Events, lean.Dumps, lean.IISLog, lean.Volumes, lean.NetIn, lean.NetOut = nil, nil, nil, nil, nil, nil

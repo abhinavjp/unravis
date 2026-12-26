@@ -147,7 +147,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis blackbox items [--area AREA] - Everything the Blackbox recorder can record, with what each costs and needs (a live read) [needs: app, blackbox]
 - unravis blackbox record get --area AREA - What the Blackbox on this PC records now for one area (a live read) [needs: app, blackbox]
 - unravis blackbox record set --area AREA [--starting-point P] [--tick ID] [--untick ID] [--query-text-size N] [--confirm-query-text] [--process-scope top|all] [--yes] - Say what a change to what the Blackbox records would do (a plan: nothing is written) [needs: app, blackbox]
-- unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|minute] - Host measurements of one Blackbox over a window, downsampled (a live read) [needs: app, blackbox]
+- unravis blackbox series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60] - Host measurements of one Blackbox over a window, downsampled (a live read) [needs: app, blackbox]
 - unravis blackbox status [--id ID | --host NAME] [--area AREA] - Status of the saved Blackboxes: recorder facts and the eight Open status cards (a live read) [needs: app, blackbox]
 - unravis blackbox suspects --start T --end T [--id ID | --host NAME] [--compare-start T --compare-end T] - Name or rule out what may have slowed one server in a window (a live read) [needs: app, app, blackbox]
 - unravis call trace --source ID --record ID [--case ID] - One audited call with the SQL, Mongo, Redis, IIS and other events of a case around it (a live read) [needs: app, app, sources]

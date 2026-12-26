@@ -53,6 +53,7 @@ func TestBL1009CLISeriesResolution(t *testing.T) {
 		"Resolution: per-minute summary. 1 hour(s) from stored summaries, 1 worked out from raw samples (2026-10-20T11Z not-finished).",
 		"Not in a per-minute answer (ask with --resolution raw): groups, processes,",
 		"60 s per point",
+		"Busiest processes of the hours read", "PEAK CPU %", "sqlservr", "389.0", "2026-10-20T11Z", // decision D-6
 	} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("the table lacks %q:\n%s", want, r.out)
@@ -77,9 +78,10 @@ func TestBL1009CLISeriesResolution(t *testing.T) {
 	}
 	// Refused with a usage error, not answered from raw samples without saying so.
 	for _, args := range [][]string{
-		{"--group", "processes", "--resolution", "minute"},
 		{"--group", "sqlDmv", "--resolution", "minute"},
 		{"--group", "host", "--resolution", "hour"},
+		{"--group", "host", "--resolution", "61"},
+		{"--group", "host", "--resolution", "5m"},
 	} {
 		r := o.run(append([]string{"blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd}, args...)...)
 		if r.code != 2 {
@@ -88,9 +90,29 @@ func TestBL1009CLISeriesResolution(t *testing.T) {
 	}
 	// The help says what the flag does, in the words the output prints.
 	long := blackboxSeriesSpec.command(&state{}).Long
-	for _, want := range []string{"--resolution minute", "Resolution: line", "summaries.minute", "not-finished"} {
+	for _, want := range []string{"--resolution minute", "Resolution: line", "summaries.minute", "not-finished", "auto (use it on a window longer than 2 hours", "1 to 60", "Busiest processes", "resolution: raw, auto, or 1 to 60 minutes"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("the series --help lacks %q", want)
 		}
+	}
+}
+
+// TestBL1009CLIResolutionAutoAndMinutes (owner decision D-2 C): the flag goes through the one parser. auto on a long window
+// and a number of minutes ask the app for the summaries; auto on a short window asks for every reading and says so.
+func TestBL1009CLIResolutionAutoAndMinutes(t *testing.T) {
+	d := newBBDash()
+	d.serie = bl1009CLIGolden(t)
+	o := newBBOwner(t, d)
+	seriesKey := "POST /api/blackbox/" + bbCLIID + "/series"
+	run := func(start, end, res string) (int, string) {
+		t.Helper()
+		r := o.run("blackbox", "series", "--id", bbCLIID, "--start", start, "--end", end, "--group", "host", "--resolution", res, "--points", "30")
+		return r.code, r.out
+	}
+	if code, out := run("2026-12-01T00:00:00Z", "2026-12-02T00:00:00Z", "auto"); code != 0 || !strings.Contains(d.body[seriesKey], `"resolution":"minute"`) || !strings.Contains(out, "Resolution: per-minute summary.") {
+		t.Fatalf("auto on a day: exit %d, request %s", code, d.body[seriesKey])
+	}
+	if code, _ := run(bbStart, bbEnd, "15"); code != 0 || !strings.Contains(d.body[seriesKey], `"resolution":"15"`) {
+		t.Fatalf("15 minutes: exit %d, request %s", code, d.body[seriesKey])
 	}
 }

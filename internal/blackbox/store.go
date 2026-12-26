@@ -95,6 +95,8 @@ type Store struct {
 
 	// sum is what the store remembers of the per-minute summaries (summary_build.go). It has its own lock.
 	sum summaryBook
+	// removeSummaryFile replaces os.Remove for a summary housekeeping drops. Only tests set it.
+	removeSummaryFile func(string) error
 }
 
 // Sample fsync batching, used only at an interval under syncPerSampleFrom.

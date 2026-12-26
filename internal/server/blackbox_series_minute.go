@@ -11,9 +11,11 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// Minute resolution of the series route (BL-1009). Asked with "resolution": "minute", the lines are built from the
-// per-minute summaries the recorder keeps beside its hourly recordings (blackbox.ReadMinuteRollup), merged to whole-minute
-// buckets that fit the asked points. An hour with no usable summary is folded from its raw samples by the same fold, and the
+// Minute resolution of the series route (BL-1009). Asked with "resolution": "minute" or a number of minutes 1 to 60, or with
+// "auto" on a window over 2 hours (blackbox.ParseResolution, the one parser of every door), the lines are built from the
+// per-minute summaries the recorder keeps beside its hourly recordings (blackbox.ReadMinuteRollup), merged to buckets of the
+// asked number of minutes, or wider when the asked points do not fit the window (the answer says the step it used).
+// There is no "still running" answer (decision D-3): the read answers with what fits and says in coveredFrom how far it got. An hour with no usable summary is folded from its raw samples by the same fold, and the
 // answer names it with the reason: the numbers are the same either way, only the cost differs. Without "resolution" (or with
 // "raw") the route answers exactly as before; this file is not reached.
 //
@@ -45,18 +47,23 @@ type bbSeriesSummary struct {
 	// complete from coveredFrom, and a call with end = coveredFrom reads the rest.
 	Limited     bool     `json:"limited,omitempty"`
 	NotIncluded []string `json:"notIncluded"`
-	Say         string   `json:"say"`
+	// BusiestProcesses is the small list the hourly summaries keep in place of per-process lines (decision D-6): the
+	// programs with the highest CPU reading (at most 8) and the most memory (at most 5) of the whole hours the window
+	// touches, by image name, with peaks only. Empty when those hours hold no process rows.
+	BusiestProcesses []blackbox.BusyProcess `json:"busiestProcesses"`
+	Say              string                 `json:"say"`
 }
 
-func bbValidResolution(s string) bool {
-	return s == "" || s == bbResolutionRaw || s == bbResolutionMinute
+// bbMinuteCannotHold says whether a call asks for something a minute answer does not carry.
+func bbMinuteCannotHold(body bbSeriesBody) bool {
+	return body.Rows || len(body.SQLGroups) > 0 || body.SQLChecks || body.Shape != "" || body.ViewLines
 }
 
-// bbSeriesMinute answers the series route at minute resolution.
-func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id string, body bbSeriesBody, win bbWindow) {
+// bbSeriesMinute answers the series route at minute resolution, in steps of at least minutes.
+func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id string, body bbSeriesBody, win bbWindow, minutes int) {
 	b := h.bb
 	// What a minute answer cannot hold is refused, not silently left out of a call that asked for it.
-	if body.Rows || len(body.SQLGroups) > 0 || body.SQLChecks || body.Shape != "" || body.ViewLines {
+	if bbMinuteCannotHold(body) {
 		writeError(w, http.StatusBadRequest, "Minute resolution answers lines and gaps only: ask without rows, sqlGroups, sqlChecks, shape and viewLines, or with resolution raw.")
 		return
 	}
@@ -93,7 +100,7 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 		fail(err)
 		return
 	}
-	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, bbSeriesPointCount(body.Points, body.Width))
+	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, bbSeriesPointCount(body.Points, body.Width), minutes)
 	ans.State = blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep.Raw})
 	covered := rep.CoveredFrom.UTC()
 	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
@@ -103,15 +110,15 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
 }
 
-// buildBBSeriesMinute turns a minute rollup into the series answer: buckets of a whole number of minutes, at most points of
-// them over the window, a bucket with no reading absent.
-func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackbox.MinuteReport, points int) bbSeriesAnswer {
+// buildBBSeriesMinute turns a minute rollup into the series answer: buckets of a whole number of minutes, at least asked
+// (1 to 60) and at most points of them over the window, a bucket with no reading absent.
+func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackbox.MinuteReport, points, asked int) bbSeriesAnswer {
 	from := rep.CoveredFrom
 	if from.Before(rep.From) {
 		from = rep.From
 	}
-	step := 1
-	if minutes := int(rep.To.Sub(from) / time.Minute); points > 0 && minutes > points {
+	step := max(asked, 1)
+	if minutes := int(rep.To.Sub(from) / time.Minute); points > 0 && minutes > points*step {
 		step = (minutes + points - 1) / points
 	}
 	if step > 1 {
@@ -173,7 +180,7 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 		Start: rep.From, End: rep.To, BucketSeconds: step * 60, IntervalSeconds: m.CadenceSeconds(),
 		Lines: lines, Groups: []bbSeriesGroupCover{}, Processes: []bbSeriesProc{}, EventIDs: []bbSeriesEventID{}, EventProviders: []bbSeriesEventID{},
 		Dumps: []bbSeriesDump{}, Gaps: bbMinuteGaps(m, rep), Markers: []bbSeriesMarker{}, Read: summarize(rep.Raw), Truncated: len(dropped) > 0,
-		Resolution: bbResolutionMinute,
+		Resolution: bbResolutionMinute, ResolutionMinutes: step,
 	}
 	for _, s := range rep.Samples {
 		ans.Samples += int(s.Count) //nolint:gosec // a count of samples in one minute
@@ -188,7 +195,10 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 		}
 		ans.Markers = append(ans.Markers, bbSeriesMarker{T: ev.T.UTC(), Kind: ev.Kind, Detail: ev.Detail})
 	}
-	sum := &bbSeriesSummary{SummaryHours: rep.SummaryHours, RawHours: rep.RawHours, Limited: rep.Limited, NotIncluded: bbMinuteNotIncluded}
+	sum := &bbSeriesSummary{SummaryHours: rep.SummaryHours, RawHours: rep.RawHours, Limited: rep.Limited, NotIncluded: bbMinuteNotIncluded, BusiestProcesses: rep.Busy}
+	if sum.BusiestProcesses == nil {
+		sum.BusiestProcesses = []blackbox.BusyProcess{}
+	}
 	if sum.RawHours == nil {
 		sum.RawHours = []blackbox.MinuteHour{}
 	}

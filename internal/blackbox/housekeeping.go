@@ -59,6 +59,9 @@ type Housekeeping struct {
 	FloorHeld bool
 	// ForSpace is how many of Removed went only because the drive was below the free-space limit.
 	ForSpace int
+	// Summaries is how many per-minute summaries the size rule and the free-space rule removed to keep recordings (BL-1009).
+	// They are not in Removed: no recording went.
+	Summaries int
 	// Kept: the drive is short, and old recordings were left alone because deleting them all would not free enough.
 	Kept bool
 }
@@ -92,14 +95,35 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 	// end, not after every removal.
 	files := s.fileEntries()
 	cur := s.CurrentFile()
-	// The per-minute summaries (BL-1009) are part of what the recordings cost: each counts with its recording, toward the size
-	// limit and in what a removal frees, and is removed with it (Store.remove).
+	// The per-minute summaries (BL-1009) are part of what the folder costs: each counts toward the size limit, and one goes
+	// with its recording (Store.remove). But a summary never costs a recording (owner rule, decisions D-1b): the size rule
+	// and the free-space rule below first remove summaries, oldest hour first, and take a recording only when no summary
+	// is left to give. So the hours of recordings kept under a limit are the same as in a folder with no summaries.
 	// A summary with no recording is swept here whatever the setting: nothing else looks once the summaries are off.
 	s.sweepOrphanSummaries(files, s.summaryFiles())
 	sums := s.summarySizes()
 	var total int64
 	for _, f := range files {
 		total += f.Bytes + sums[f.Name]
+	}
+	sumHeld := map[string]bool{}
+	// dropSummary removes the oldest summary still in the folder; false when none is left that can go. A summary a reader
+	// holds open (Windows) is left for the next pass.
+	dropSummary := func() bool {
+		for _, f := range files {
+			if sums[f.Name] <= 0 || sumHeld[f.Name] {
+				continue
+			}
+			if err := s.dropSummaryFile(f.Name); err != nil {
+				sumHeld[f.Name] = true
+				continue
+			}
+			total -= sums[f.Name]
+			delete(sums, f.Name)
+			res.Summaries++
+			return true
+		}
+		return false
 	}
 	skipped := map[string]bool{}
 	gone := map[string]bool{}
@@ -144,6 +168,9 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 	// Size.
 	if l.MaxBytes > 0 {
 		for total > l.MaxBytes {
+			if dropSummary() {
+				continue
+			}
 			f, ok := next()
 			if !ok {
 				break
@@ -203,10 +230,17 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 		}
 		// History is only worth deleting when that gets the drive back over the limit (owner, 25 Dec 2026). When every file that
 		// may go would still leave it short, all are kept and DiskLow pauses the recorder: deleting them bought nothing.
+		// Every summary may go (also those of the floor's hours: the floor protects recordings), so with or without summaries
+		// the same recordings are weighed against the same shortfall.
 		var removable uint64
 		for _, c := range files {
 			if c.Name != cur && c.Name != protected && !skipped[c.Name] && !gone[c.Name] && !inFloor(c) && c.Bytes > 0 {
-				removable += uint64(c.Bytes + sums[c.Name])
+				removable += uint64(c.Bytes)
+			}
+		}
+		for _, n := range sums {
+			if n > 0 {
+				removable += uint64(n)
 			}
 		}
 		asked := false
@@ -225,6 +259,9 @@ func (s *Store) Housekeep(l Limits, disk DiskSpace, now time.Time) (Housekeeping
 					res.DiskLow, res.Kept = true, true
 					break
 				}
+			}
+			if dropSummary() {
+				continue
 			}
 			f, ok, held := nextOutsideFloor()
 			if !ok {

@@ -103,7 +103,7 @@ func TestBL1009ReviewThePassRunsOnItsOwnRunnerAndABuildNeverBlocksASample(t *tes
 	was := summaryRunner
 	summaryRunner = func(f func()) { through.Add(1); f() }
 	t.Cleanup(func() { summaryRunner = was })
-	g := newRig(t, func(c *Config) { c.Summaries = &SummarySettings{Minute: true} })
+	g := newRig(t, func(c *Config) { c.Summaries = SummariesOnOff(true) })
 	g.r.Tick(g.clk.t)
 	for range 2*60*4 + 16 {
 		g.tick(15 * time.Second)

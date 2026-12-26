@@ -89,7 +89,22 @@ type SummaryOptions struct {
 	NoRest bool
 	// MaxBuild is how many hours the pass builds; 0 means summaryMaxPerPass.
 	MaxBuild int
+	// MaxBytes is the size limit of the folder (recordings plus summaries); 0 means none. A summary is built only while
+	// the folder has room for it and for one more hour of recording: a summary never takes room a recording needs, and
+	// the pass never builds what housekeeping would remove at once (no build-and-delete loop at a full folder).
+	MaxBytes int64
+	// SpaceShort says the drive is at or near its free-space limit: nothing is built.
+	SpaceShort bool
+	// room is what is left under MaxBytes during a pass (nil: no limit).
+	room *int64
 }
+
+// errSummaryNoRoom: the built summary does not fit under the size limit of the folder. Not a failure: the hour waits.
+var errSummaryNoRoom = errors.New("blackbox: no room for the per-minute summary under the size limit")
+
+// summaryEstimate is what the summary of a recording of n bytes is assumed to take before it is built: a quarter (the
+// measured share is lower, docs/blackbox/BL-1009-footprint.md), and never less than 64 KiB.
+func summaryEstimate(n int64) int64 { return max(n/4, 64<<10) }
 
 // SummaryPass is what one pass did.
 type SummaryPass struct {
@@ -98,6 +113,7 @@ type SummaryPass struct {
 	Marked  int // of Built: the hour could not be summarized and the file says why
 	Removed int // summaries with no recording any more
 	Pending int // finished hours left for a later pass
+	Held    int // finished hours not built because the folder or the drive has no room for a summary (not failures)
 	Failed  int // builds that failed (a failed read or write is tried again later, any other when the recording changes)
 	Panics  int // of Failed: the build panicked; Panic is the text of the last one
 	Panic   string
@@ -159,6 +175,25 @@ func (s *Store) removeSummary(recording string) {
 	s.sum.mu.Unlock()
 }
 
+// dropSummaryFile deletes the summary of a recording that stays: housekeeping gives the room back to the recordings.
+func (s *Store) dropSummaryFile(recording string) error {
+	name := SummaryNameOf(recording)
+	if name == "" {
+		return nil
+	}
+	rm := os.Remove
+	if s.removeSummaryFile != nil {
+		rm = s.removeSummaryFile
+	}
+	if err := rm(filepath.Join(s.dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	s.sum.mu.Lock()
+	delete(s.sum.known, recording)
+	s.sum.mu.Unlock()
+	return nil
+}
+
 // SummarizePass brings the per-minute summaries up to date: it removes a summary whose recording is gone and builds, newest
 // first and at most MaxBuild of them, the summary of every finished hour that has none, a damaged one, or one older than its
 // recording (a late sample was written, or the hour before it changed). The hour being written and an hour that ended less
@@ -169,20 +204,34 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 	var res SummaryPass
 	now = now.UTC()
 	stopped := func() bool { return o.Stop != nil && o.Stop() }
-	max := o.MaxBuild
-	if max <= 0 {
-		max = summaryMaxPerPass
+	perPass := o.MaxBuild
+	if perPass <= 0 {
+		perPass = summaryMaxPerPass
 	}
 	files := s.fileEntries()
 	sortFiles(files)
 	cur := s.CurrentFile()
 	onDisk := s.summaryFiles()
 	res.Removed = s.sweepOrphanSummaries(files, onDisk)
+	if o.MaxBytes > 0 {
+		// Room: the limit, less what the folder holds, less one more hour of recording (the largest hour seen).
+		var total, hour int64
+		for _, f := range files {
+			total += f.Bytes
+			hour = max(hour, f.Bytes)
+		}
+		for _, info := range onDisk {
+			total += info.Size()
+		}
+		room := o.MaxBytes - total - hour
+		o.room = &room
+	}
 	type job struct {
 		i       int
 		rebuilt bool
 	}
 	var jobs []job
+	var planned int64
 	for i := len(files) - 1; i >= 0 && !stopped(); i-- {
 		f := files[i]
 		if f.Name == cur || now.Before(f.Hour.Add(time.Hour+SummaryGrace)) {
@@ -203,10 +252,15 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 			res.Failed++
 			continue
 		}
-		if len(jobs) >= max {
+		if o.SpaceShort || o.room != nil && planned+summaryEstimate(f.Bytes) > *o.room {
+			res.Held++
+			continue
+		}
+		if len(jobs) >= perPass {
 			res.Pending++
 			continue
 		}
+		planned += summaryEstimate(f.Bytes)
 		_, there := onDisk[SummaryNameOf(f.Name)]
 		jobs = append(jobs, job{i: i, rebuilt: there})
 	}
@@ -240,6 +294,8 @@ func (s *Store) SummarizePass(now time.Time, o SummaryOptions) SummaryPass {
 			}
 		case errors.Is(err, io.ErrClosedPipe):
 			res.Pending++
+		case errors.Is(err, errSummaryNoRoom):
+			res.Held++
 		default:
 			res.Failed++
 			s.sum.mu.Lock()
@@ -350,7 +406,7 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 			return false, oerr
 		}
 		in := &summaryCountReader{r: io.LimitReader(file, f.Bytes)}
-		r, samples, h.Samples, h.Tail, h.Skipped, err = foldHour(in, f.Hour, seed, o.rest, o.Stop)
+		r, samples, h.Procs, h.Samples, h.Tail, h.Skipped, err = foldHourBusy(in, f.Hour, seed, o.rest, o.Stop)
 		file.Close()
 		if err != nil {
 			return false, err
@@ -361,7 +417,7 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 	}
 	data, err := encodeSummary(h, r, samples)
 	if err == nil && len(data) > summaryMaxBytes {
-		h.Skipped = SummaryTooLarge
+		h.Skipped, h.Procs = SummaryTooLarge, nil
 		data, err = encodeSummary(h, nil, nil)
 	}
 	if err != nil {
@@ -369,6 +425,12 @@ func (s *Store) buildSummary(f FileEntry, prev *FileEntry, o SummaryOptions) (ma
 	}
 	name := SummaryNameOf(f.Name)
 	path := filepath.Join(s.dir, name)
+	if o.room != nil {
+		if int64(len(data)) > *o.room {
+			return false, errSummaryNoRoom
+		}
+		*o.room -= int64(len(data))
+	}
 	if err := writeFileAtomicSync(path, data, 0o644, true); err != nil {
 		return false, err
 	}

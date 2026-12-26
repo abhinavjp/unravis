@@ -37,16 +37,27 @@ func countSummaries(t *testing.T, dir string) int {
 	return n
 }
 
-// TestBL1009RecorderWritesSummariesOnlyWhenAsked: off unless blackbox.json says so (a missing setting is off); when on, the
+// TestBL1009RecorderWritesSummariesOnlyWhenAsked: on unless blackbox.json switches them off (owner decision D-1 A: a missing
+// setting, an empty one and "minute": true are all on; only "minute": false is off); when on, the
 // recorder builds the summary of a finished hour on its own goroutine, not at its start, not while its own cost is over the
 // light budget and not while it is paused for a full drive.
 func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
-	if Default().MinuteSummaries() || (Config{Summaries: &SummarySettings{}}).MinuteSummaries() {
-		t.Fatal("summaries are on without being asked for")
+	if !Default().MinuteSummaries() || !(Config{Summaries: &SummarySettings{}}).MinuteSummaries() || !(Config{Summaries: SummariesOnOff(true)}).MinuteSummaries() {
+		t.Fatal("summaries are not on by default")
+	}
+	if (Config{Summaries: SummariesOnOff(false)}).MinuteSummaries() {
+		t.Fatal("\"minute\": false does not switch the summaries off")
+	}
+	offCfg := Default()
+	offCfg.Name, offCfg.Folder, offCfg.LogPaths = "box", t.TempDir(), []string{t.TempDir()}
+	offCfg.Summaries = SummariesOnOff(false)
+	offData, _ := json.Marshal(offCfg)
+	if cfg, err := ParseConfig(offData); err != nil || cfg.MinuteSummaries() {
+		t.Fatalf("the switch-off is not read from blackbox.json: %v", err)
 	}
 	asked := Default()
 	asked.Name, asked.Folder, asked.LogPaths = "box", t.TempDir(), []string{t.TempDir()}
-	asked.Summaries = &SummarySettings{Minute: true}
+	asked.Summaries = SummariesOnOff(true)
 	data, _ := json.Marshal(asked)
 	if cfg, err := ParseConfig(data); err != nil || !cfg.MinuteSummaries() {
 		t.Fatalf("the setting is not read from blackbox.json: %v", err)
@@ -68,10 +79,14 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 		waitSummaries(t, g.r)
 		return countSummaries(t, g.s.Dir()), g
 	}
-	if n, _ := run(nil, nil, 80); n != 0 {
-		t.Fatalf("a recorder that was not asked wrote %d summaries", n)
+	off := func(c *Config) { c.Summaries = SummariesOnOff(false) }
+	if n, _ := run(off, nil, 80); n != 0 {
+		t.Fatalf("a recorder with the summaries switched off wrote %d summaries", n)
 	}
-	on := func(c *Config) { c.Summaries = &SummarySettings{Minute: true} }
+	if n, _ := run(nil, nil, 80); n != 2 {
+		t.Fatalf("a recorder with no setting wrote %d summaries, want 2 (on by default)", n)
+	}
+	on := func(c *Config) { c.Summaries = SummariesOnOff(true) }
 	n, g := run(on, nil, 80)
 	if n != 2 {
 		t.Fatalf("the recorder wrote %d summaries, want 2 (two finished hours)", n)
@@ -89,8 +104,8 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 		t.Fatal("the stop did not reach the summary pass")
 	}
 	// Over its own budget: the pass waits, and runs once the budget is calm again.
-	_, g = run(nil, nil, 80)
-	g.r.o.Config.Summaries = &SummarySettings{Minute: true}
+	_, g = run(off, nil, 80)
+	g.r.o.Config.Summaries = SummariesOnOff(true)
 	slowed := NewBudget(15)
 	slowed.widen()
 	if !slowed.Slowed() {
@@ -112,7 +127,7 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 	}
 	// Paused for a full drive: nothing is written.
 	_, g = run(nil, nil, 80)
-	g.r.o.Config.Summaries = &SummarySettings{Minute: true}
+	g.r.o.Config.Summaries = SummariesOnOff(true)
 	g.disk.set(1)
 	for range 4 * 12 {
 		g.tick(15 * time.Second)
