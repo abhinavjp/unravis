@@ -13,9 +13,16 @@ export interface FactsLatest {
   unread: string[];
 }
 export interface FactsChange { t: string; what: string; name?: string; from?: string; to?: string }
+/**
+ * One watched path of the newest paths reading (BL-1178). `name` is the path of the recorder's fixed list, or "added path N" for a
+ * path added in the settings (its text is never served). It is recorded text: show it as plain text, never as HTML or a link.
+ */
+export interface FactsPath { name: string; title?: string; exists: boolean; folder: boolean; bytes: number; modified?: string; problem?: string; logFolder?: boolean; added?: boolean }
 export interface FactsAnswer {
   missing: boolean;
   facts: { readings: number; latest: FactsLatest | null; changes: FactsChange[]; changesMore: number };
+  /** Absent when the window holds no paths reading: the paths collector is off, or the recorder is older than it. */
+  paths?: FactsPath[]; pathsAt?: string;
 }
 
 export type Span = '24h' | '7d';
@@ -99,4 +106,54 @@ export function groupByDay(changes: readonly FactsChange[], limit: number, dayOf
     else out.push({ day, changes: [c] });
   }
   return out;
+}
+
+/* ------------------------------------------------------------ logs and settings files (BL-1178) */
+
+export type PathState = 'found' | 'unread' | 'missing';
+/** One line of the files list. `path` is empty for a path added in the settings; `note` says why a path could not be read. */
+export interface PathRow { key: string; state: PathState; title: string; path: string; modified?: string; note: string; hint: string; tip: string }
+export interface PathsModel { recorded: boolean; found: PathRow[]; unread: PathRow[]; missing: PathRow[]; summary: string }
+
+/** Recorded text as one plain line: no control or direction-changing characters, cut short. The screen prints it as text. */
+export function plainPath(raw: unknown, max = 260): string {
+  if (typeof raw !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  const s = raw.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
+  return s.length > max ? s.slice(0, max - 1) + '…' : s;
+}
+
+export function sizeWords(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '';
+  if (bytes < 1024) return bytes + ' bytes';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  let v = bytes / 1024, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return (v >= 100 || Number.isInteger(v) ? Math.round(v) : v.toFixed(1)) + ' ' + units[i];
+}
+
+/**
+ * The files list in three groups, each in the recorder's order: found, could not be read (unreadable, or a link that is not
+ * followed), not found. A path that could not be looked at is never listed as not found. `recorded` is false when the answer
+ * holds no paths reading at all.
+ */
+export function pathsModel(paths: readonly FactsPath[] | undefined | null): PathsModel {
+  const model: PathsModel = { recorded: Array.isArray(paths), found: [], unread: [], missing: [], summary: '' };
+  if (!Array.isArray(paths)) return model;
+  paths.forEach((p, i) => {
+    if (!p || typeof p !== 'object' || typeof p.name !== 'string') return;
+    const added = p.added === true || /^added path \d+$/.test(p.name);
+    const state: PathState = p.problem ? 'unread' : p.exists ? 'found' : 'missing';
+    const title = added ? T.extraPath(p.name.replace(/\D+/g, '') || String(i + 1)) : plainPath(p.title, 80) || T.pathNoTitle;
+    const kind = p.folder ? T.folder : T.file(sizeWords(p.bytes));
+    model[state].push({
+      key: i + ':' + p.name, state, title, path: added ? '' : plainPath(p.name),
+      modified: state === 'found' && typeof p.modified === 'string' && Number.isFinite(Date.parse(p.modified)) ? p.modified : undefined,
+      note: state !== 'unread' ? '' : p.problem === 'link' ? T.pathLink : T.pathUnread,
+      hint: added ? T.pathPrivate : state === 'found' && p.folder && p.logFolder ? T.openNewest : '',
+      tip: state !== 'found' ? '' : added ? kind + '. ' + T.addedInSettings : kind
+    });
+  });
+  model.summary = T.pathsSummary(model.found.length, model.unread.length, model.missing.length);
+  return model;
 }

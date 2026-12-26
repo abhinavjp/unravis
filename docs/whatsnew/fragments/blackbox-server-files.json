@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Server details lists the logs and settings files",
+  "highlights": [
+    {
+      "label": "Server details",
+      "text": "You can now see where the logs and settings files of a server are, without searching for them. The list says which were found, which could not be read and which are not there, and Unravis never opens the files."
+    }
+  ],
+  "changes": [
+    "Server details has a folded section, Logs and settings files, under Current setup. A path added in the settings is counted but its text is not shown.",
+    "The event counts on the command line also show when each event was first and last seen."
+  ]
+}

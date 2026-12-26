@@ -72,10 +72,17 @@ var All = []State{
 	StateStaleOrFailed,
 }
 
+// ReasonStale and ReasonPartial are the stale_or_failed reasons a reader outside this package may give by name (the suspects answer
+// uses them for a suspect it cannot tell): the recording stops before the window ends, or part of the window was not read.
+const (
+	ReasonStale   = "stale"
+	ReasonPartial = "partial"
+)
+
 // Closed word sets.
 var (
 	unavailableReasons = []string{"not_installed", "stopped", "cannot_connect", "unknown"}
-	staleReasons       = []string{"stale", "partial", "error"}
+	staleReasons       = []string{ReasonStale, ReasonPartial, "error"}
 	doors              = []string{"cli", "mcp", "codemode", "ui", "opsReader", "salt"}
 )
 

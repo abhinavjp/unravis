@@ -586,6 +586,52 @@ func TestSeriesEventIDsKeepTheWebKeyUnique(t *testing.T) {
 	}
 }
 
+// Each event row says when it was first and last seen in the window, from the pass that counts it. The merged row of the web table
+// spans its providers; the row key (channel, event id, level) is unchanged. A row with no recorded time carries no times.
+func TestSeriesEventRowsCarryTheirFirstAndLastTime(t *testing.T) {
+	ans := seriesWithProviders(t)
+	at := func(sec int) time.Time { return time.Date(2026, 12, 1, 8, 0, sec, 0, time.UTC) }
+	times := func(e bbSeriesEventID, first, last time.Time) {
+		t.Helper()
+		if e.FirstAt == nil || e.LastAt == nil || !e.FirstAt.Equal(first) || !e.LastAt.Equal(last) {
+			t.Errorf("event %d (provider %d): first %v last %v, want %s to %s", e.EventID, e.Provider, e.FirstAt, e.LastAt, first.Format(time.TimeOnly), last.Format(time.TimeOnly))
+		}
+	}
+	found := 0
+	for _, e := range ans.EventIDs {
+		if e.EventID == 41 { // an older line at 08:00:20 and a newer one at 08:00:50, merged
+			times(e, at(20), at(50))
+			found++
+		}
+	}
+	for _, e := range ans.EventProviders {
+		switch {
+		case e.EventID == 41 && e.Provider == 0:
+			times(e, at(20), at(20))
+			found++
+		case e.EventID == 41:
+			times(e, at(50), at(50))
+			found++
+		case e.Provider == 64:
+			times(e, at(10), at(10))
+			found++
+		}
+	}
+	if found != 4 {
+		t.Fatalf("%d of 4 rows found: %+v %+v", found, ans.EventIDs, ans.EventProviders)
+	}
+	b, err := json.Marshal(ans.EventIDs)
+	if err != nil || !strings.Contains(string(b), `"firstAt":"2026-12-01T08:00:20Z"`) || !strings.Contains(string(b), `"lastAt":"2026-12-01T08:00:50Z"`) {
+		t.Fatalf("eventIds JSON = %s (%v)", b, err)
+	}
+	// A count the recorder wrote with no time: the row stays, with no times.
+	none := buildBBSeries(blackbox.Manifest{IntervalSeconds: 15}, []blackbox.Sample{{T: at(15), Events: &blackbox.EventsGroup{Events: []blackbox.EventEntry{{Channel: 1, EventID: 7, Level: 2, Count: 3}}}}},
+		blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at(0), End: at(0).Add(10 * time.Minute)}, 60)
+	if len(none.EventIDs) != 1 || none.EventIDs[0].Count != 3 || none.EventIDs[0].FirstAt != nil || none.EventIDs[0].LastAt != nil {
+		t.Fatalf("a row with no time = %+v", none.EventIDs)
+	}
+}
+
 // seriesWithProviders reads storvsc 129 and Time-Service 129 in one sample, and Kernel-Power 41 once without a provider (an older
 // line) and once with it (a newer line), all inside one window.
 func seriesWithProviders(t *testing.T) bbSeriesAnswer {

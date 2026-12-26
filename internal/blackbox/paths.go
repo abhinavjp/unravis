@@ -89,6 +89,29 @@ func FixedPaths() []string {
 	}
 }
 
+// fixedPathTitles are the everyday names of the fixed paths, for a screen that lists them (BL-1178). Keyed by the lower-case
+// path; logs is true for a folder of log files, where the newest file is the one to open.
+var fixedPathTitles = map[string]struct {
+	title string
+	logs  bool
+}{
+	`c:\windows\system32\logfiles\httperr`:                      {"Web server error log", true},
+	`c:\inetpub\logs\failedreqlogfiles`:                         {"Failed web request traces", true},
+	`c:\windows\system32\inetsrv\config\applicationhost.config`: {"Web server settings", false},
+	`c:\program files\microsoft sql server`:                     {"SQL Server folder", false},
+	`c:\program files\redis\redis.windows.conf`:                 {"Redis settings", false},
+	`c:\program files\redis\logs`:                               {"Redis logs", true},
+	`c:\program files\memurai\memurai.conf`:                     {"Memurai settings", false},
+	`c:\programdata\salt project\salt\var\log\salt\minion`:      {"Salt agent log", false},
+	`c:\programdata\salt project\salt\conf\minion`:              {"Salt agent settings", false},
+}
+
+// FixedPathTitle is the everyday name of a fixed path and whether it is a folder of log files; "" for any other path.
+func FixedPathTitle(path string) (string, bool) {
+	t := fixedPathTitles[strings.ToLower(path)]
+	return t.title, t.logs
+}
+
 // PathFact is one reported path.
 type PathFact struct {
 	Path   string `json:"path"`

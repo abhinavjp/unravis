@@ -29,18 +29,31 @@ const updateSettle = 2 * time.Second
 // recordings first, which can take many seconds on a busy server. One probe
 // lasts only about 4 seconds where a refused connection answers at once, so the
 // probe is repeated: up to answerRounds times, and no longer than answerWindow.
+//
+// BL-1190: a recorder with a lot of recordings on a slow disk can need more than
+// that minute. A person waits at most that long, but nobody waits for the
+// recorder's own updater, whose rollback also puts the version on the list that
+// is never offered again: that update waits selfAnswerMinutes windows. A program
+// that stops still ends the wait at once.
 const (
-	answerRounds = 15
-	answerWindow = time.Minute
+	answerRounds      = 15
+	answerWindow      = time.Minute
+	selfAnswerMinutes = 10
 )
 
+// selfUpdateConfirm is how long the new program stays up before its own updater
+// drops the pending marker. It must be longer than the helper can wait and roll
+// back: a rollback that finds no marker records nothing, and the same version
+// would be offered and rolled back again and again.
+const selfUpdateConfirm = selfAnswerMinutes*answerWindow + 2*time.Minute
+
 // waitAnswer repeats probe until it succeeds, the service is no longer running,
-// or the window is over. It returns the last probe error.
-func (m *Manager) waitAnswer(probe func() error) error {
+// or the given number of answer windows is over. It returns the last probe error.
+func (m *Manager) waitAnswer(windows int, probe func() error) error {
 	start := time.Now()
 	for round := 1; ; round++ {
 		err := probe()
-		if err == nil || round >= answerRounds || time.Since(start) >= answerWindow {
+		if err == nil || round >= windows*answerRounds || time.Since(start) >= time.Duration(windows)*answerWindow {
 			return err
 		}
 		if st, serr := m.Svc.State(ServiceName); serr != nil || st != SvcRunning {
@@ -193,6 +206,9 @@ type UpdateResult struct {
 	Restarted    bool
 	SQLRestarted bool
 	SQLNote      string
+	// StatusSilent says the status page answered neither before nor after the update (BL-1541): the update was judged by the
+	// service staying up, because the silence is not the new program's doing.
+	StatusSilent bool
 	// OldHash and NewHash are the full SHA-256 of the program before and after.
 	// OldHash is empty when the installed program was missing.
 	OldHash string
@@ -258,14 +274,14 @@ func stageProgram(dst string, data []byte) (string, error) {
 func (m *Manager) Update() (UpdateResult, error) {
 	res, err := m.update()
 	var ue *UpdateError
-	if errors.As(err, &ue) || res.SQLNote != "" {
-		m.logUpdateIssue(ue, res.SQLNote)
+	if errors.As(err, &ue) || res.SQLNote != "" || res.StatusSilent {
+		m.logUpdateIssue(ue, res.SQLNote, res.StatusSilent)
 	}
 	return res, err
 }
 
 // logUpdateIssue records an update failure or SQL warning in the recordings folder.
-func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
+func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string, statusSilent bool) {
 	progDir, err := m.Env.ProgramDir()
 	if err != nil {
 		return
@@ -280,6 +296,9 @@ func (m *Manager) logUpdateIssue(ue *UpdateError, sqlNote string) {
 	dl := OpenDiagLog(cfg.Folder, nil)
 	defer dl.Close()
 	fields := []any{"result", "updated"}
+	if statusSilent {
+		fields = append(fields, "statusPage", "silent-before-and-after")
+	}
 	if ue != nil {
 		fields = []any{"result", "failed", "rolledBack", ue.RolledBack, "running", ue.Running, "detail", ue.Detail()}
 	}
@@ -344,6 +363,13 @@ func (m *Manager) update() (res UpdateResult, err error) {
 
 	wasRunning := st == SvcRunning || st == SvcStartPending || st == SvcStopPending
 	res.WasRunning = wasRunning
+	// BL-1541: look at the status page once BEFORE anything is stopped. A recorder whose port is taken by another program
+	// goes on recording without a status page, so when the page was silent with the previous program, silence with the new
+	// one is not the new program's doing and must not roll the update back (a rollback also means this version is never
+	// offered again). Only a running recorder is asked; one that is still starting keeps the strict check.
+	ap, canAsk := m.Env.(AliveProber)
+	canAsk = canAsk && port != 0
+	silentBefore := canAsk && st == SvcRunning && ap.ProbeAlive(host, port) != nil
 	sqlState, e := m.Svc.State(SQLServiceName)
 	if e != nil {
 		return res, updateFailed("Could not check the SQL service, so nothing was changed.", e, false, st == SvcRunning)
@@ -492,9 +518,17 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	if e := m.waitFor(SvcRunning, updateStartTimeout); e != nil {
 		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
-	if ap, ok := m.Env.(AliveProber); ok && port != 0 {
-		if e := m.waitAnswer(func() error { return ap.ProbeAlive(host, port) }); e != nil {
-			return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
+	if canAsk {
+		windows := 1
+		if m.ForMarker != "" && !silentBefore { // the recorder's own updater; a page that was silent before is not worth the longer wait
+			windows = selfAnswerMinutes
+		}
+		if e := m.waitAnswer(windows, func() error { return ap.ProbeAlive(host, port) }); e != nil {
+			if !silentBefore {
+				return res, back(e, "The updated recorder started but its status page did not answer.", haveOld, true)
+			}
+			// The whole window passed in silence, as before the update: the state check below decides.
+			res.StatusSilent = true
 		}
 	} else {
 		m.Env.Sleep(updateSettle)

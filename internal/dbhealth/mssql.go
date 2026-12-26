@@ -12,6 +12,8 @@ import (
 
 	mssql "github.com/microsoft/go-mssqldb"
 	"github.com/microsoft/go-mssqldb/msdsn"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // SQLTarget is one SQL Server login. Auth is "sql" (user and password) or "windows" (the account this program runs as).
@@ -203,10 +205,23 @@ func ClassifyConnect(err error) *ConnectError {
 	}
 	var se mssql.Error
 	if errors.As(err, &se) {
+		// The recorder's classifier knows the "Login failed" answers SQL Server gives while it starts, stops, is paused or upgrades
+		// (BL-1505): the login is fine then, so do not send the person to check their password.
 		switch se.Number {
-		case 18456, 18452, 18451:
+		case 18401, 18451, 18456, 18461, 17142, 17188, 6005:
+			if bbsql.Classify(se).Code == bbsql.CodeNetwork {
+				return &ConnectError{"network", "SQL Server is starting, stopping or paused and is not accepting logins yet. Try again in a few minutes."}
+			}
+		}
+		switch se.Number {
+		case 18456:
+			if se.State == 38 || se.State == 40 {
+				return &ConnectError{"database", "The login cannot open that database. Check the name and that the login has access."}
+			}
 			return &ConnectError{"login_failed", "The server refused this login. Check the user name and password, or the sign-in method."}
-		case 4060, 911:
+		case 18452:
+			return &ConnectError{"login_failed", "The server refused this login. Check the user name and password, or the sign-in method."}
+		case 4060, 4064, 911:
 			return &ConnectError{"database", "The login cannot open that database. Check the name and that the login has access."}
 		case 18488, 18487:
 			return &ConnectError{"login_failed", "The password has expired or must be changed before this login can be used."}

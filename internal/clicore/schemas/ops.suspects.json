@@ -1,6 +1,6 @@
 {
   "operation": "ops.suspects",
-  "description": "Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name, rule out or cannot-tell each suspect (processor, memory, disk, network, application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis, MongoDB), read from the recording files. A named suspect is a place to look, never a cause. Read only.",
+  "description": "Line up this server's Blackbox recording by time and key for an incident window of at most 6 hours and name, rule out or cannot-tell each suspect (16 of them: processor, memory, disk, network, web requests, application pool, crash dump, server change, SQL blocking, plan change, query cost, deadlocks, sign-ins, error log, Redis, MongoDB), read from the recording files. A named suspect is a place to look, never a cause. Read only.",
   "input": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "type": "object",
@@ -143,6 +143,10 @@
             "why": {
               "type": "string"
             },
+            "reason": {
+              "enum": ["no_data", "disabled", "insufficient_permissions", "service_unavailable", "stale", "partial", "inconclusive", "no_comparison"],
+              "description": "Only when verdict is cannot_tell, the closed reason code: no_data (nothing of it was recorded in the window), disabled (the read is switched off), insufficient_permissions (the reader or the recorder is not allowed to read it), service_unavailable (the server behind it is not installed or did not answer), stale (the recording stops before the window ends), partial (recorded, but with holes or a part cut or unreadable), inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison window was not read). why says the same in words"
+            },
             "key": {
               "type": "string"
             },
@@ -184,6 +188,14 @@
                   }
                 }
               }
+            },
+            "evidenceTotal": {
+              "type": "integer",
+              "description": "How many readings stand behind the verdict"
+            },
+            "evidenceCut": {
+              "type": "boolean",
+              "description": "true when evidence lists only 8 of them: the first reading and the highest ones, in time order"
             },
             "collections": {
               "type": "array",
