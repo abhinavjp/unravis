@@ -222,6 +222,10 @@
       "id": "sqlkind:tempdb"
     },
     {
+      "how": "lines sqlDmv.traceFlags.*",
+      "id": "sqlkind:traceflags"
+    },
+    {
       "how": "lines sqlDmv.trans.*",
       "id": "sqlkind:trans"
     },

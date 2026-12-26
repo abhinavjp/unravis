@@ -82,9 +82,22 @@ func Classify(err error) *Error {
 	var se mssql.Error
 	if errors.As(err, &se) {
 		switch se.Number {
-		case 18456, 18452, 18451, 18488, 18487:
+		case 18401, 18451, 18461, 17142, 17188, 6005:
+			// BL-1505: SQL Server is starting, stopping, paused, in single user mode or running its upgrade scripts after a
+			// patch. It words these as "Login failed", but the login is fine and the server lets it in again by itself, so
+			// this is an outage to retry, never a refused login (which stops the recorder until a person turns it on).
+			return classified(CodeNetwork)
+		case 18456:
+			switch se.State {
+			case 13: // the service is paused
+				return classified(CodeNetwork)
+			case 38, 40: // the database the login opens is not available yet
+				return classified(CodeDatabase)
+			}
 			return classified(CodeLoginFailed)
-		case 4060, 911:
+		case 18452, 18488, 18487:
+			return classified(CodeLoginFailed)
+		case 4060, 4064, 911:
 			return classified(CodeDatabase)
 		case 229, 230, 262, 297, 916, 15151, 15247:
 			return classified(CodePermission)

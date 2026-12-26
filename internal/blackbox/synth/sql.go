@@ -118,6 +118,8 @@ func (b *builder) writeSQL() error {
 		}
 		if every(bbsql.ExtraEvery5m) {
 			put("suspect", []bbsql.SuspectPages{})
+			// Two global trace flags that are often on: deadlock reports to the error log (1222) and no backup success messages (3226).
+			put("traceflags", []bbsql.TraceFlag{{Flag: 1222, Status: 1, Global: 1}, {Flag: 3226, Status: 1, Global: 1}})
 			put("jobfails", []bbsql.JobFailure{{Job: "0a1b2c3d", Status: 0, StartAgo: 7200 + int64(el.Seconds()), Duration: 40}})
 			put("qhash", b.queries(t, &cum))
 			// The legacy health kind reports the long wait once, on the read after it happened.

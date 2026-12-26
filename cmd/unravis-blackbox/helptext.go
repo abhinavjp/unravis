@@ -115,6 +115,8 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
                   the server name defaults to the host. The address, encryption and
                   password are sealed together, so a different address needs the
                   password again. Off and insecure also pin the IPv4 address.
+                  While another server is saved, a password without an address
+                  is refused; -a 127.0.0.1:<port> goes back to this machine's.
               --accept-remote  accept the security warning for that server
               --no-password  that server asks for no password
               The password is never sent before the certificate was checked (unless
