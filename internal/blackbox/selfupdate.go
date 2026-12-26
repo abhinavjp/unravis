@@ -632,10 +632,16 @@ func fileSHA256Hex(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// DropStalePending removes a pending update marker beside exe without judging it. The service calls it when self-update cannot run
-// (off, development build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version.
+// DropStalePending removes a pending update marker beside exe. The service calls it when self-update cannot run (off, development
+// build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version. Only a
+// rollback the helper recorded for that very marker is kept: the version goes on the skip list first (BL-717).
 func DropStalePending(exe string) {
 	dir := filepath.Join(filepath.Dir(exe), "updates")
+	if p, ok := readPendingMarker(dir); ok {
+		if outcome, ok := readUpdateResult(dir, p); ok && outcome == UpdateRolledBack {
+			(&update.Tracker{StateDir: dir}).Skip(p.To)
+		}
+	}
 	_ = os.Remove(filepath.Join(dir, pendingName))
 	_ = os.Remove(updateResultPath(dir))
 }
