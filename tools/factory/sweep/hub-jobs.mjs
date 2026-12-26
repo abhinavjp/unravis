@@ -34,8 +34,10 @@ export function loadRemoteHub(env = process.env) {
   return { hub: { name: 'remote', url: values.CLOUD_HUB_URL.replace(/\/+$/u, ''), token: values.CLOUD_HUB_TOKEN, owners: allowedOwners(env) } };
 }
 
-// Local hub; null when the token file is missing (skipped silently).
+// Local hub; null unless HUB_LOCAL_URL names one and the token file exists. There is no default address: the local hub is retired, so
+// any program on this PC (the unattended worker's too) could listen there, collect the owner's token and answer with made-up jobs.
 export function loadLocalHub(env = process.env) {
+  if (!env.HUB_LOCAL_URL) return null;
   const file = env.HUB_TOKEN_FILE || path.join(os.homedir(), '.fjsecrets', 'hub_token');
   let token;
   try {
@@ -44,7 +46,7 @@ export function loadLocalHub(env = process.env) {
     return null;
   }
   if (!token) return null;
-  return { name: 'local', url: (env.HUB_LOCAL_URL || 'http://127.0.0.1:8080').replace(/\/+$/u, ''), token, owners: allowedOwners(env) };
+  return { name: 'local', url: env.HUB_LOCAL_URL.replace(/\/+$/u, ''), token, owners: allowedOwners(env) };
 }
 
 // Read a response body as text; null when it exceeds maxBytes.

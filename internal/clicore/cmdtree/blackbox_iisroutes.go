@@ -14,7 +14,10 @@ import (
 
 // 'unravis blackbox iis-routes' (BL-800): the per-route counts of the IIS request logs over a window, ranked. It runs the tool
 // blackbox_get_iis_routes of the MCP bridge, so the limits and the fields are those of that tool and are checked there.
-var blackboxIISRoutesSpec = readSpec{op: "blackbox.iisroutes", use: "iis-routes --start T --end T [--id ID | --host NAME] [--sort slow|errors|requests] [--site W3SVC1] [--limit N]",
+// bbIISRoutesOp is the op id; the verb a person types is iis-routes, the name docs/ui/entrypoints.json holds (as bbFixOp).
+var bbIISRoutesOp = "blackbox.iisroutes"
+
+var blackboxIISRoutesSpec = readSpec{op: bbIISRoutesOp, use: "iis-routes --start T --end T [--id ID | --host NAME] [--sort slow|errors|requests] [--site W3SVC1] [--limit N]",
 	short: "Rank the API routes of a web server by slow time, errors or requests in a window (a live read)",
 	long: "Adds up the per-route counts that one Blackbox recorded from the IIS request logs and ranks them. " + bbTarget + " " +
 		"The recorder keeps these counts only while the collector web.iisroutes is on. It is off until you switch it on, on that server: unravis-blackbox config set web.iisroutes on (the collector web.iislog must be on too, and IIS must log the cs-uri-stem column). " +

@@ -129,7 +129,7 @@ The answers in `decisions.md` win over the recommendations this plan assumed. Wh
 | Decision | Answer | Effect on the packets |
 |---|---|---|
 | D-1 | A: the recorder builds, on by default, with a switch-off | P-05 to P-08 as planned; built 26 Dec. Each live server still needs the owner's typed message for its recorder update. |
-| D-1b | open (the owner has the measured 15.4% of raw) | Built whatever the answer: summaries are removed before recordings and nothing is built into a full folder (P-06, P-07). Merging and shipping still wait for the answer. |
+| D-1b | A: yes, use the extra space (26 Dec, cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP) | Measured 4 to 10% of raw at 5 s and 12 to 27% at 15 s; a summary over a quarter of its recording is not kept. Summaries are removed before recordings and none is built into a full folder (P-06, P-07). |
 | D-2 | C: raw stays the default; `auto` and 1 to 60 minutes on request | P-08, P-11, P-12 built with raw as the default and one parser. P-09, P-10 (`ops blackbox`, Salt) not built yet. |
 | D-3 | none: no "still running" answer | **P-13 and P-14 are dropped.** The read says how far it got. No contract bump is needed for BL-1009 alone. |
 | D-4 | A: nothing for audit reads | No packet. |

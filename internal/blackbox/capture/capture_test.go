@@ -239,18 +239,22 @@ type fakeSession struct {
 	err    error
 	events int
 	block  bool
+	setup  time.Duration // how long it takes before recording begins
 }
 
 func (f fakeSession) Run(ctx context.Context, started func(), event func(uint16, []byte), _ func(string)) (SessionStats, error) {
 	if f.err != nil {
 		return SessionStats{}, f.err
 	}
+	time.Sleep(f.setup)
+	begun := time.Now()
 	started()
 	for i := 0; i < f.events; i++ {
 		event(10, netPayload(100, 1000))
 	}
 	if f.block {
 		<-ctx.Done()
+		f.stats.Recorded = time.Since(begun)
 	}
 	return f.stats, nil
 }
@@ -304,6 +308,18 @@ func TestRunNetworkStopsOnTime(t *testing.T) {
 	res := RunNetwork(context.Background(), fakeSession{block: true}, &fakeIdentity{}, 1, time.Now, nil)
 	if d := time.Since(start); d < 900*time.Millisecond || d > 5*time.Second || res.State != StateOK {
 		t.Errorf("ran %v, state %s", d, res.State)
+	}
+}
+
+// A slow setup does not eat into the asked time, and a recording much shorter than asked is never called complete.
+func TestRunNetworkTimeStartsWithTheRecording(t *testing.T) {
+	slow := RunNetwork(context.Background(), fakeSession{block: true, setup: 1200 * time.Millisecond}, &fakeIdentity{}, 1, time.Now, nil)
+	if slow.State != StateOK || slow.MeasuredMs < 1000 {
+		t.Errorf("slow setup: state %s, recorded %d ms", slow.State, slow.MeasuredMs)
+	}
+	short := RunNetwork(context.Background(), fakeSession{stats: SessionStats{Recorded: time.Millisecond}}, &fakeIdentity{}, 5, time.Now, nil)
+	if short.State != StateIncomplete || len(short.Incomplete) != 1 || short.Incomplete[0] != WhyStoppedEarly {
+		t.Errorf("short: %+v", short)
 	}
 }
 

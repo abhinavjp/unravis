@@ -191,25 +191,32 @@ func TestDefenderRecordNormal(t *testing.T) {
 	}
 }
 
-// Whatever cuts the script off, the recorder is cancelled, the recording is deleted and the sentence is true.
+// Whatever cuts the script off, our recording is cancelled and deleted and the sentence is true. Before our recording began nothing is
+// cancelled: what runs then is another person's.
 func TestDefenderRecordAbnormalEnds(t *testing.T) {
+	const cancelled, untouched = "lock watchdog script cancel unlock", "lock watchdog script unlock"
 	for name, c := range map[string]struct {
 		prep      func(*defenderRig, context.CancelFunc)
 		word      string
 		mayRemain bool
+		calls     string
 	}{
 		"stopped by the person": {func(r *defenderRig, stop context.CancelFunc) {
 			r.answer, r.hang, r.left = recordingMark+"\n", true, leftCancelled
 			r.onScript = func(string) { stop() }
-		}, "stopped-early", false},
+		}, "stopped-early", false, cancelled},
+		"stopped before the recording began": {func(r *defenderRig, stop context.CancelFunc) {
+			r.answer, r.hang = "", true
+			r.onScript = func(string) { stop() }
+		}, "stopped-early", false, untouched},
 		"PowerShell was killed": {func(r *defenderRig, _ context.CancelFunc) {
 			r.answer, r.err, r.left = recordingMark+"\n", errors.New("exit 1"), leftCancelled
-		}, "no-answer", false},
-		"PowerShell did not start": {func(r *defenderRig, _ context.CancelFunc) { r.answer, r.err = "", errors.New("no such file") }, "powershell", false},
+		}, "no-answer", false, cancelled},
+		"PowerShell did not start": {func(r *defenderRig, _ context.CancelFunc) { r.answer, r.err = "", errors.New("no such file") }, "powershell", false, untouched},
 		"the cancel failed too": {func(r *defenderRig, _ context.CancelFunc) {
-			r.answer, r.err, r.left = "", errors.New("exit 1"), leftUnknown
-		}, "powershell", true},
-		"an answer that is cut short": {func(r *defenderRig, _ context.CancelFunc) { r.answer = `{"stage":"do` }, "no-answer", false},
+			r.answer, r.err, r.left = recordingMark+"\n", errors.New("exit 1"), leftUnknown
+		}, "no-answer", true, cancelled},
+		"an answer that is cut short": {func(r *defenderRig, _ context.CancelFunc) { r.answer = recordingMark + "\n" + `{"stage":"do` }, "no-answer", false, cancelled},
 	} {
 		r := newDefenderRig(t)
 		ctx, stop := context.WithCancel(context.Background())
@@ -221,21 +228,21 @@ func TestDefenderRecordAbnormalEnds(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		if got := strings.Join(r.calls, " "); got != "lock watchdog script cancel unlock" {
+		if got := strings.Join(r.calls, " "); got != c.calls {
 			t.Errorf("%s: %s", name, got)
 		}
 		say := refused(SavedCapture{}, err).Say
 		if strings.Contains(say, "Nothing was left running") == c.mayRemain || strings.Contains(say, "capture cleanup") != c.mayRemain {
 			t.Errorf("%s: %s", name, say)
 		}
-		// Only an empty marker may stay, and only when the recorder may still run: the next capture then cancels again.
+		// Only a marked folder may stay, and only when the recorder may still run: the next capture then cancels again.
 		left := r.runs(t)
 		if (len(left) == 1) != c.mayRemain {
 			t.Errorf("%s: left %v", name, left)
 		}
 		for _, d := range left {
-			if files, _ := os.ReadDir(d); len(files) != 0 {
-				t.Errorf("%s: the recording was left in %s", name, d)
+			if files, _ := os.ReadDir(d); len(files) != 1 || files[0].Name() != recordingFile {
+				t.Errorf("%s: %s holds %v, want only the mark", name, d, files)
 			}
 		}
 	}
@@ -261,7 +268,7 @@ func TestDefenderRecordRefusals(t *testing.T) {
 	}
 }
 
-// The recorder is cancelled for a leftover only when a run folder shows it was ours.
+// The recorder is cancelled for a leftover only when a marked run folder shows it was ours.
 func TestClearRuns(t *testing.T) {
 	r := newDefenderRig(t)
 	if got := clearRuns(r.base, r.steps.cancel); got != leftNothing || len(r.calls) != 0 {
@@ -272,6 +279,13 @@ func TestClearRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = os.WriteFile(filepath.Join(old, "defender.etl"), []byte("paths"), 0o600)
+	if got := clearRuns(r.base, r.steps.cancel); got != leftNothing || len(r.calls) != 0 || len(r.runs(t)) != 0 {
+		t.Errorf("a run that never recorded: %v, left %v", r.calls, r.runs(t))
+	}
+	if err := os.MkdirAll(old, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	markRecording(old)
 	if _, err := r.steps.record(context.Background(), 5, func() {}); err != nil {
 		t.Fatal(err)
 	}

@@ -34,7 +34,7 @@ Built and unproven is a verification gap, not a build gap. Container proof is in
 |---|---|---|---|---|---|
 | SQL missing index counts | planned:56 | Closed by decision 23 Dec (no duplicate collection) | Nothing to build | None | Reopen only with a new owner message |
 | Virtual machine CPU steal | planned:91 | Factory queue, BL-803 | Run `unravis-blackbox vm-probe` on one VMware guest: it now shows the raw counter and its type, which settles the unit | A VMware guest | Nothing running |
-| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Backend built to the owner's answers of 23 Dec (on by default, summaries removed before recordings, `resolution` raw, auto or 1 to 60; container numbers in `BL-1009-footprint.md`); owner answers D-1b (space), recorder update per server, check sizes on UK-01, then the charts read them | Owner: D-1b and the recorder update; real timings from UK-01; chart reader | Raw recordings stay as they are |
+| Per-minute summaries | planned:94 | Factory queue, BL-1009 | Backend built to the owner's answers of 23 Dec (on by default, summaries removed before recordings, `resolution` raw, auto or 1 to 60; container numbers in `BL-1009-footprint.md`); recorder update per server, check sizes on UK-01, then the charts read them | Owner: the recorder update (D-1b answered yes on 26 Dec); real timings from UK-01; chart reader | Raw recordings stay as they are |
 
 Rows 107 (log tails in the bundle) and 108 (automatic snapshots) were built on 26 December (BL-697) and left this table: they pack
 what is recorded and are not collections, so the total falls with them. Still owed: a run on a real Windows server with SQL Server.

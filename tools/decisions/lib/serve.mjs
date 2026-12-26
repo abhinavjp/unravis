@@ -1,5 +1,6 @@
 import http from 'node:http';
 import { FactoryError } from '../../factory/lib/cli-util.mjs';
+import { guardConnections } from '../../factory/dashboard/peer.mjs';
 import { renderRound } from './render.mjs';
 import { readRound, submitAnswers } from './store.mjs';
 
@@ -35,7 +36,7 @@ function readBody(req) {
 }
 
 // Starts the server and resolves { port, url, done, close }. `done` resolves with 'submitted', 'timeout' or 'closed'.
-export function startServer({ root, item, roundId, port = 0, keep = false, timeoutMin = 120 }) {
+export function startServer({ root, item, roundId, port = 0, keep = false, timeoutMin = 120, peer = {} }) {
   const html = renderRound(readRound(root, item, roundId));
   let own = '';
   let finish;
@@ -79,8 +80,10 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
     }
   }
 
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     if (!sameOrigin(req)) return send(res, 403, { ok: false, error: 'Foreign origin or host' });
+    // An answer is recorded as the owner's, and every account on this PC can reach 127.0.0.1.
+    if (!await allowed(req)) return send(res, 403, { ok: false, error: 'This page answers only the Windows account it runs as' });
     let pathname;
     try {
       pathname = new URL(req.url, 'http://127.0.0.1').pathname;
@@ -95,6 +98,8 @@ export function startServer({ root, item, roundId, port = 0, keep = false, timeo
     }
     send(res, 404, { ok: false, error: 'Not found' });
   });
+
+  const allowed = guardConnections(server, peer);
 
   return new Promise((resolve, reject) => {
     server.once('error', reject);
