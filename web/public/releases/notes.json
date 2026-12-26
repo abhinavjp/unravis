@@ -2,6 +2,63 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.108",
+      "date": "2026-12-26",
+      "headline": "Safer Redis password, clearer recording clean-up",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "A Redis password given without an address is now refused while the recorder reads a Redis on another server. Nothing is sent or replaced, and a message says what to do."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When old recording files are deleted to keep room on the drive, command line and AI tool answers now say so in plain words."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A fault while reading one figure in the background no longer stops the whole recorder."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A recorder on a drive with no room left now starts anyway. It says the disk is low, waits, and records again by itself when space comes back. Before, it stopped and started over and over, and its status could not be read."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a server's clock is set back, the recording now notes it once. Before, it noted it for every sample, which pushed crashes and pauses out of the list of what happened and hid missing stretches."
+        },
+        {
+          "label": "Blackbox",
+          "text": "After a power cut, the recording keeps its list of what happened and its missing stretches. If that list is damaged anyway, the restart is now shown as a crash, not as a normal stop."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now keeps which SQL Server trace flags are switched on."
+        },
+        {
+          "label": "Cases",
+          "text": "If the folder that holds your cases is moved or deleted while Unravis runs, it now says so. The list works again once the folder is back."
+        },
+        {
+          "label": "Blackbox",
+          "text": "SQL recording no longer switches itself off when SQL Server is restarted or updated. It waits and carries on once SQL Server accepts logins again."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for local-heavy-slot",
+        "factory: sync gates for project-thread-sioc6f",
+        "test: the import lock test no longer depends on how fast the PC is",
+        "factory: sync gates for project-thread-g27ohe",
+        "fix(maint): hourly cleanup removes leftover board-rev-test fixtures",
+        "Roll rc.108 scope forward: 111 unfinished item(s) to rc.109",
+        "Release slot: nothing to release is a skip again, not a failure",
+        "factory: look elsewhere on a push too, and for any server address; handler prompt names branch and commit",
+        "factory: name the repository for gh, start handler branches from develop, exempt every external prefix",
+        "Release: missing notes alone no longer mean nothing visible changed",
+        "Release: the What's new failure names the pull requests first",
+        "What's new: the Redis password refusal, deleted-recording message and background fault from #1506"
+      ]
+    },
+    {
       "version": "0.1.0-rc.107",
       "date": "2026-12-26",
       "headline": "MongoDB slow operations are counted",

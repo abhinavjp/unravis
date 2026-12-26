@@ -7052,6 +7052,14 @@
  "rc.109": {
   "items": [
    {
+    "id": "BL-1397",
+    "title": "Look repository-wide before taking work, and decide small screen changes without asking",
+    "owner": "Factory autonomy",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L",
+    "approvedWords": "reconcile existing functionality, open and merged PRs, and work across all sessions, developers and handlers before grooming, assigning, implementing or releasing",
+    "markers": ["Already taken or built elsewhere"]
+   },
+   {
     "id": "BL-1381",
     "title": "Collect SQL trace flags, Redis settings, data files, errors, cluster and Sentinel figures",
     "owner": "Blackbox collectors",
