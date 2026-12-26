@@ -77,6 +77,7 @@ assert.deepEqual(keys(c(['internal/store/testdata/a.json'])).dirs, ['internal/st
 assert.deepEqual(keys(c(['cmd/unravis-lite/ui/index.html'])).dirs, ['cmd/unravis-lite']);
 assert.deepEqual(keys(c(['assets.go'])).dirs, ['.']);
 assert.equal(c(['some/new/dir/x.go']).all, true);          // unknown path: widen
+for (const f of ['tools/requirements/markers-built.mjs', 'tools/glossary/generate.mjs', 'tools/uiaudit/x.mjs', 'tools/icon/x.ps1']) assert.equal(c([f]).all, false, f); // build and audit tooling: no Go test reads it
 assert.equal(c(['mystery.bin']).all, false);                // root file with a root package: the root package
 assert.deepEqual(keys(c(['mystery.bin'])).dirs, ['.']);
 // Wide files.
