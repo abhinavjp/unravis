@@ -21,7 +21,7 @@ import { readJsonBelow, readTail } from './safe-read.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TASK = { path: '\\Unravis\\', name: 'Unravis-Worker' };
 export const RUNTIME_FILES = ['launcher.mjs', 'probe.mjs'];
@@ -33,7 +33,8 @@ export const REVIEW_PATHS = ['tools/factory/isolation', 'tools/factory/conduct/r
   'tools/factory/dispatch/dispatch.mjs', 'tools/factory/watchdog/lib/packets.mjs', 'tools/factory/watchdog/lib/jobs.mjs', 'tools/factory/lib/control.mjs',
   'tools/factory/watchdog/merge-when-green.mjs', 'tools/factory/merge/guard.mjs', 'tools/factory/merge/merge.mjs', 'tools/ci/prepush.sh',
   'internal/localci/factory_branch.go', 'internal/localci/prrun.go', 'internal/localci/runref.go', 'internal/localci/agent.go',
-  'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs'];
+  'tools/factory/dashboard/server.mjs', 'tools/factory/dashboard/peer.mjs', 'tools/factory/dashboard/actions.mjs', 'tools/factory/dashboard/homestretch.mjs',
+  'tools/factory/dashboard/Start-Dashboard.ps1'];
 const HOUR = 3_600_000;
 
 export function stateDirOf(env = process.env) {
@@ -65,7 +66,7 @@ export function runCommand(command, args, cwd, input) {
 }
 
 // One PowerShell call, read-only. Paths and names arrive through the environment, never spliced into the script.
-const STATIC_PS = String.raw`$ErrorActionPreference='Stop'
+export const STATIC_PS = String.raw`$ErrorActionPreference='Stop'
 $w = $env:UNRAVIS_WORKER | ConvertFrom-Json
 $u = Get-LocalUser -Name $w.account
 $sid = $u.SID.Value
@@ -73,6 +74,7 @@ $admin = @(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.SID.Valu
 $t = Get-ScheduledTask -TaskPath $w.taskPath -TaskName $w.taskName
 . $w.folders
 $open = @(Get-OpenFolders "$env:SystemDrive\" @($w.root))
+$tasks = @(Get-WorkerTasks $w.account $sid | Where-Object { $_.TaskPath -ne $w.taskPath -or $_.TaskName -ne $w.taskName } | ForEach-Object { $_.TaskPath + $_.TaskName })
 $deny = foreach ($p in $w.denied) {
   if (-not (Test-Path -LiteralPath $p)) { [pscustomobject]@{ path = $p; present = $false; deny = $false; allow = $false }; continue }
   $rules = (Get-Acl -LiteralPath $p).Access | ForEach-Object {
@@ -83,12 +85,12 @@ $deny = foreach ($p in $w.denied) {
     allow = @($rules | Where-Object { $_.AccessControlType -eq 'Allow' }).Count -gt 0 } }
 [pscustomobject]@{ sid = $sid; enabled = $u.Enabled; admin = $admin; principal = $t.Principal.UserId; logon = [string]$t.Principal.LogonType
   instances = [string]$t.Settings.MultipleInstances; runLevel = [string]$t.Principal.RunLevel; execute = @($t.Actions | ForEach-Object { $_.Execute }); arguments = @($t.Actions | ForEach-Object { $_.Arguments })
-  open = $open; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
+  open = $open; made = @(Get-WorkerMade "$env:SystemDrive\" $sid); createDeny = (Test-CreateDeny "$env:SystemDrive\" $sid); tasks = $tasks; paths = @($deny) } | ConvertTo-Json -Depth 4 -Compress`;
 
-export function staticFacts(worker) {
+export function staticFacts(worker, script = STATIC_PS) {
   const env = JSON.stringify({ account: worker.account, taskPath: TASK.path, taskName: TASK.name, denied: worker.denied, root: worker.root,
     folders: fileURLToPath(new URL('./Prepare-WorkerFolders.ps1', import.meta.url)) });
-  const r = spawnSync(systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', STATIC_PS],
+  const r = spawnSync(systemTool('WindowsPowerShell', 'v1.0', 'powershell.exe'), ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script],
     { encoding: 'utf8', windowsHide: true, timeout: 60_000, env: { ...process.env, UNRAVIS_WORKER: env } });
   try { return JSON.parse(out(r)); } catch { return null; }
 }
@@ -104,6 +106,9 @@ export function staticProblems(facts, worker, runtimeDir) {
   if (principal !== String(worker.account).toLowerCase()) problems.push('the worker task does not run as the worker account');
   if (facts.logon !== 'Password') problems.push('the worker task does not use password logon');
   if (facts.runLevel !== 'Limited') problems.push('the worker task runs elevated');
+  if (facts.createDeny !== true) problems.push('the worker account may create folders at the top of the system drive');
+  for (const p of [].concat(facts.made ?? 'unknown')) problems.push(`the worker made ${p} at the top of the system drive`);
+  for (const t of [].concat(facts.tasks ?? 'unknown')) problems.push(`another scheduled task runs as the worker: ${t}`);
   // The launcher ends every other program of the account before a job, so a second launcher beside it would end a job in progress.
   if (facts.instances !== 'Queue') problems.push('the worker task may run more than one launcher at a time');
   const exe = [].concat(facts.execute ?? []), args = [].concat(facts.arguments ?? []);

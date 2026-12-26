@@ -71,6 +71,43 @@ function Get-OpenFolders([string]$Drive, [string[]]$Except = @()) {
   if (Test-Path -LiteralPath $public) { $public }
 }
 
+# Everything at the top of the drive that this account owns: it made them, and as the owner it can always change their rights.
+function Get-WorkerMade([string]$Drive, [string]$Sid) {
+  foreach ($e in @(Get-ChildItem -LiteralPath $Drive -Force)) {
+    if ($SystemFolders -contains $e.Name) { continue }
+    $owner = try { (Get-Acl -LiteralPath $e.FullName).GetOwner([Security.Principal.SecurityIdentifier]).Value } catch { '' }
+    if ($owner -eq $Sid) { $e.FullName }
+  }
+}
+
+# Windows lets every signed-in account make folders at the top of the system drive, and programs look there (Node reads C:\node_modules).
+# This entry stops one account from doing so. It is for the drive's top folder only and is written without walking the drive:
+# icacls and Set-Acl would visit every folder below.
+$CreateRights = [Security.AccessControl.FileSystemRights]'CreateFiles, CreateDirectories'
+function Set-CreateDeny([string]$Folder, [string]$Sid, [switch]$Remove) {
+  if (-not ('Unravis.FolderRights' -as [type])) {
+    Add-Type -Namespace Unravis -Name FolderRights -MemberDefinition '[DllImport("advapi32.dll", SetLastError=true, CharSet=CharSet.Unicode)] public static extern bool SetFileSecurityW(string file, int info, byte[] sd);'
+  }
+  $acl = Get-Acl -LiteralPath $Folder
+  $rule = New-Object Security.AccessControl.FileSystemAccessRule((New-Object Security.Principal.SecurityIdentifier $Sid), $CreateRights, 'None', 'None', 'Deny')
+  if ($Remove) { $acl.RemoveAccessRuleSpecific($rule) } else { $acl.AddAccessRule($rule) }
+  $sd = $acl.GetSecurityDescriptorBinaryForm()
+  # Keep the "automatically inherited" mark: Windows stores it only when the matching request bit is set too.
+  if ($sd[3] -band 4) { $sd[3] = $sd[3] -bor 1 }
+  if (-not [Unravis.FolderRights]::SetFileSecurityW($Folder, 4, $sd)) { throw "the rights of $Folder could not be changed (Windows error $([Runtime.InteropServices.Marshal]::GetLastWin32Error()))" }
+  if ((Test-CreateDeny $Folder $Sid) -eq [bool]$Remove) { throw "the rights of $Folder did not change" }
+}
+function Test-CreateDeny([string]$Folder, [string]$Sid) {
+  [bool]@((Get-Acl -LiteralPath $Folder).GetAccessRules($true, $false, [Security.Principal.SecurityIdentifier]) | Where-Object {
+    [string]$_.AccessControlType -eq 'Deny' -and $_.IdentityReference.Value -eq $Sid -and ($_.FileSystemRights -band $CreateRights) -eq $CreateRights -and
+    -not ([int]$_.PropagationFlags -band 2) })
+}
+
+# Scheduled tasks that run as the account. Without administrator rights Windows may hide some of them.
+function Get-WorkerTasks([string]$Account, [string]$Sid) {
+  @(Get-ScheduledTask | Where-Object { $_.Principal.UserId -and ($_.Principal.UserId -eq $Sid -or ($_.Principal.UserId -split '\\')[-1] -eq $Account) })
+}
+
 # Removes what the worker could have written. Call it only when Test-RestartedSinceStop said yes.
 function Reset-WorkerFolders([string]$Root) {
   Assert-PlainFolder $Root

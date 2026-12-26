@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticProblems, startProbe, submit } from './isolation.mjs';
+import { REVIEW_PATHS, isolationStatus, jobState, probeProblem, reviewProblem, runtimeProblems, staticFacts, staticProblems, STATIC_PS, startProbe, submit } from './isolation.mjs';
 import { hardeningInfo, linkProblem, parseSymlinkEvaluation, systemTool } from './isolation.mjs';
 import { programProblems } from './isolation.mjs';
 import { endLeftovers, freshHome, launchOne, leftoversOf, readSecrets, requestProblem, runRequest, workerEnv } from './launcher.mjs';
@@ -19,7 +19,7 @@ const worker = { root, account: 'unravis-worker', sid: 'S-1-5-21-9-1001', node: 
   denied: ['C:\\Users\\Owner', 'D:\\secret'], secretFiles: ['C:\\Users\\Owner\\.ssh\\id_ed25519'], ownerExecDirs: ['D:\\Scratch\\node'] };
 const goodFacts = () => ({ sid: worker.sid, enabled: true, admin: false, principal: 'PC\\unravis-worker', logon: 'Password', runLevel: 'Limited', instances: 'Queue',
   execute: [worker.node], arguments: [`"${path.join(runtimeDir, 'launcher.mjs')}"`],
-  open: ['c:\\users\\owner'], paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
+  open: ['c:\\users\\owner'], made: [], createDeny: true, tasks: [], paths: worker.denied.map((p) => ({ path: p, present: true, deny: true, allow: false })) });
 const goodProbe = () => ({ at: new Date(NOW - 3_600_000).toISOString(), sid: worker.sid, ok: true,
   checks: [...worker.denied.flatMap((p) => [{ name: `cannot read ${p}`, ok: true }, { name: `cannot write ${p}`, ok: true }]),
     { name: DASHBOARD_CHECK, ok: true }, { name: `cannot read ${worker.secretFiles[0]}`, ok: true }, { name: `cannot plant in ${worker.ownerExecDirs[0]}`, ok: true }] });
@@ -431,4 +431,24 @@ test('a folder on the system drive that is open to the worker and not closed mea
   assert.deepEqual(staticProblems(goodFacts(), worker, runtimeDir), []);
   assert.match(staticProblems({ ...goodFacts(), open: ['C:\\new'] }, worker, runtimeDir).join(), /C:\\new is open to the worker/u);
   for (const open of [undefined, null]) assert.match(staticProblems({ ...goodFacts(), open }, worker, runtimeDir).join(), /could not be listed/u);
+});
+
+test('what the worker arranged outside its own folders is a problem, and so is not knowing', () => {
+  const says = (change) => staticProblems({ ...goodFacts(), ...change }, worker, runtimeDir).join();
+  assert.match(says({ createDeny: false }), /may create folders at the top/u);
+  assert.match(says({ made: ['C:\\node_modules'] }), /made C:\\node_modules/u);
+  assert.match(says({ tasks: ['\\Other'] }), /another scheduled task runs as the worker: \\Other/u);
+  const { made, createDeny, tasks, ...older } = goodFacts();
+  assert.equal(staticProblems(older, worker, runtimeDir).length, 3);
+});
+
+test('the real check reads this PC and answers', { skip: process.platform !== 'win32' }, () => {
+  // An account every Windows has, and the task the factory may not have installed: the script must run to its end or say it could not.
+  const script = STATIC_PS.replace("$t = Get-ScheduledTask -TaskPath $w.taskPath -TaskName $w.taskName", '$t = [pscustomobject]@{ Principal = @{}; Settings = @{}; Actions = @() }')
+    .replace('Get-LocalUser -Name $w.account', "Get-LocalUser | Where-Object { $_.SID.Value -like '*-501' }");
+  const facts = staticFacts({ account: 'Guest', root: 'C:\\UnravisWorker', denied: [os.tmpdir()] }, script);
+  assert.ok(facts, 'the script failed');
+  assert.match(facts.sid, /-501$/u);
+  assert.equal(facts.createDeny, false);
+  assert.ok(Array.isArray(facts.open) && Array.isArray(facts.made) && Array.isArray(facts.tasks) && facts.paths.length === 1);
 });

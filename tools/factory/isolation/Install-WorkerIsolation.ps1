@@ -134,6 +134,7 @@ function Stop-Worker([string]$Sid) {
   for ($i = 0; ; $i++) {
     $left = @(Get-CimInstance Win32_Process | Where-Object { (Invoke-CimMethod -InputObject $_ -MethodName GetOwnerSid -ErrorAction SilentlyContinue).Sid -eq $Sid })
     if (-not $left) { break }
+    Clear-WorkerStop # it ran again, so an earlier restart no longer proves anything
     if ($i -ge 5) { throw "programs of $Account are still running: $($left.Name -join ', '). Restart Windows, then run this again." }
     $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 1
@@ -176,24 +177,34 @@ function Set-LinkHardening {
   Write-Host 'Disabled. To revert: fsutil behavior set SymlinkEvaluation L2R:1'
 }
 
-if ($Uninstall) {
-  $sid = Get-WorkerSid
-  if (-not (Test-SafeToRemove $sid)) { return }
+# The account goes with everything Windows keeps for it (its own scheduled tasks, registry and profile), so nothing an earlier worker
+# arranged can start again. Call it only when Test-SafeToRemove said yes.
+function Remove-Worker([string]$Sid) {
   Unregister-ScheduledTask -TaskPath $TaskPath -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-  if ($sid) {
+  if ($Sid) {
+    $made = @(Get-WorkerMade "$env:SystemDrive\" $Sid)
+    if ($made) { throw "the worker made these itself, and other programs could pick them up: $($made -join ', '). Look at them, delete them, then run this again. The account stays switched off." }
+    Get-WorkerTasks $Account $Sid | ForEach-Object { Unregister-ScheduledTask -InputObject $_ -Confirm:$false }
     $old = try { (Get-Content -Raw -LiteralPath (Join-Path $Root 'runtime\worker.json') | ConvertFrom-Json).denied } catch { @() }
     $kept = foreach ($p in @(Get-Denied) + @($old) | Where-Object { $_ } | Select-Object -Unique) {
-      if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$sid" | Out-Null; if (Test-WorkerDeny $p $sid) { $p } }
+      if (Test-Path -LiteralPath $p) { & icacls.exe $p /remove:d "*$Sid" | Out-Null; if (Test-WorkerDeny $p $Sid) { $p } }
     }
     if ($kept) { throw "the deny entries on these paths are still there: $($kept -join ', '). The account was kept (disabled); run -Uninstall again." }
-    foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $sid -Remove }
-    $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$sid'"
+    if (Test-CreateDeny "$env:SystemDrive\" $Sid) { Set-CreateDeny "$env:SystemDrive\" $Sid -Remove }
+    foreach ($r in 'SeBatchLogonRight', 'SeDenyInteractiveLogonRight', 'SeDenyRemoteInteractiveLogonRight', 'SeDenyNetworkLogonRight') { Set-Right $r $Sid -Remove }
+    $userProfile = Get-CimInstance Win32_UserProfile -Filter "SID='$Sid'"
     if ($userProfile) { try { $userProfile | Remove-CimInstance } catch { Write-Warning "Windows kept the profile folder $($userProfile.LocalPath): $_" } }
     Remove-LocalUser -Name $Account
   }
   # The worker could leave junctions or links in its folders: only the links themselves are removed, never what they point to.
   if (Test-Entry $Root) { Assert-PlainFolder $Root; Remove-TreeNoFollow $Root }
   Clear-WorkerStop
+}
+
+if ($Uninstall) {
+  $sid = Get-WorkerSid
+  if (-not (Test-SafeToRemove $sid)) { return }
+  Remove-Worker $sid
   Write-Host "Removed the worker account, its task, its deny entries and $Root."
   Write-Host "Now revoke the worker's Claude token in your Claude account settings: code the worker ran could have read it."
   return
@@ -211,8 +222,10 @@ $bash = Join-Path (Split-Path (Split-Path $git)) 'bin\bash.exe'
 foreach ($t in $node, $git, $bash) { if ($t.StartsWith($OwnerProfile, [StringComparison]::OrdinalIgnoreCase)) { throw "$t is inside the owner's profile; install it for all users first" } }
 if (-not (Test-Path $bash)) { throw "bash not found next to git ($bash)" }
 
-# 0. A worker from an earlier install is stopped and switched off until step 7.
-if (-not (Test-SafeToRemove (Get-WorkerSid))) { return }
+# 0. A worker from an earlier install is stopped, and after a restart removed completely: the new one gets a new account.
+$old = Get-WorkerSid
+if (-not (Test-SafeToRemove $old)) { return }
+if ($old) { Remove-Worker $old }
 
 # 1. Account. The first password is a throwaway; step 7 sets the one the task uses. Nobody is meant to sign in.
 $sid = Get-WorkerSid
@@ -242,6 +255,7 @@ Invoke-Icacls (Join-Path $Root 'inbox') @base '/grant:r' "*${OwnerSid}:(OI)(CI)M
 foreach ($d in 'outbox', 'workspace', 'home') { Invoke-Icacls (Join-Path $Root $d) @base }
 
 # 4. Deny entries (applied with inheritance; a large profile takes a few minutes).
+Set-CreateDeny "$env:SystemDrive\" $sid
 $denied = @(Get-Denied)
 # A locked file below (NTUSER.DAT) can make icacls report errors; the probe and the status check verify the effect, not this exit code.
 # A path that already has the worker's deny is skipped (re-applying it walks the whole tree). After an interrupted run, -Uninstall first.

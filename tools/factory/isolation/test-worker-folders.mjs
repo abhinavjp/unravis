@@ -74,7 +74,7 @@ test('a folder that cannot be emptied stops the install, and a missing root is a
 
 test('the installer stops the worker, empties the folders, writes, and only then gives the worker its rights', () => {
   const body = installer.slice(installer.indexOf('# 0. A worker from an earlier install'));
-  const order = ['Test-SafeToRemove (Get-WorkerSid)', 'Reset-WorkerFolders $Root', 'Invoke-Icacls $Root @base', "Join-Path $home_ '.gitconfig'", "Join-Path $home_ 'claude.env'",
+  const order = ['Test-SafeToRemove $old', 'Reset-WorkerFolders $Root', 'Invoke-Icacls $Root @base', "Join-Path $home_ '.gitconfig'", "Join-Path $home_ 'claude.env'",
     `Invoke-Icacls (Join-Path $Root 'outbox') '/grant:r'`, 'Clear-WorkerStop', 'Enable-LocalUser', 'Register-ScheduledTask -TaskPath'].map((s) => [s, body.indexOf(s)]);
   for (const [s, at] of order) assert.ok(at >= 0, `missing: ${s}`);
   assert.deepEqual(order.map(([, at]) => at), order.map(([, at]) => at).toSorted((a, b) => a - b));
@@ -102,9 +102,15 @@ test('install and uninstall remove nothing before that restart', () => {
   const gate = installer.slice(installer.indexOf('function Test-SafeToRemove'), installer.indexOf('function Write-Utf8'));
   assert.ok(gate.indexOf('Stop-Worker $Sid') < gate.indexOf('Test-RestartedSinceStop'));
   const uninstall = installer.slice(installer.indexOf('if ($Uninstall) {'), installer.indexOf('if ($HardenLinks)'));
-  const at = uninstall.indexOf('if (-not (Test-SafeToRemove $sid)) { return }');
-  assert.ok(at > 0);
-  for (const s of ['Remove-TreeNoFollow $Root', 'Remove-CimInstance', 'Remove-LocalUser', 'Unregister-ScheduledTask', '/remove:d']) assert.ok(uninstall.indexOf(s) > at, s);
+  assert.ok(uninstall.indexOf('if (-not (Test-SafeToRemove $sid)) { return }') > 0);
+  assert.ok(uninstall.indexOf('Remove-Worker $sid') > uninstall.indexOf('Test-SafeToRemove'));
+  // An install over an earlier worker removes the account too, so its own tasks and registry settings cannot come back.
+  const install = installer.slice(installer.indexOf('# 0. '), installer.indexOf('# 1. '));
+  assert.match(install, /Test-SafeToRemove \$old\)\) \{ return \}\s+if \(\$old\) \{ Remove-Worker \$old \}/u);
+  const remove = installer.slice(installer.indexOf('function Remove-Worker'), installer.indexOf('if ($Uninstall) {'));
+  assert.ok(remove.indexOf('Get-WorkerMade') < remove.indexOf('Remove-LocalUser') && remove.includes('Get-WorkerTasks'));
+  assert.equal(installer.split('Remove-LocalUser').length, 2);
+  for (const s of ['Remove-TreeNoFollow $Root', 'Remove-CimInstance', 'Remove-LocalUser', 'Unregister-ScheduledTask', '/remove:d']) assert.ok(remove.includes(s), s);
 });
 
 test('folders any account may write to are found, and closed, system and excepted ones are not', { skip: !windows }, (t) => {
@@ -117,4 +123,31 @@ test('folders any account may write to are found, and closed, system and excepte
     Get-OpenFolders ${quoted(drive)} @(${quoted(path.join(drive, 'mine'))})`);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.stdout.trim().split(/\r?\n/), [path.join(drive, 'open'), path.join(drive, 'Users\\Public')]);
+});
+
+test('one account is stopped from creating anything directly in a folder, below it nothing changes, and it can be undone', { skip: !windows }, (t) => {
+  const { dir } = setup(t);
+  const drive = path.join(dir, 'drive');
+  fs.mkdirSync(path.join(drive, 'below'), { recursive: true });
+  const r = pwsh(`$d = ${quoted(drive)}; $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $sddl = { (Get-Acl -LiteralPath $args[0]).Sddl }; $before = & $sddl $d; $below = & $sddl "$d\\below"
+    Set-CreateDeny $d $me
+    "deny $(Test-CreateDeny $d $me) other $(Test-CreateDeny $d 'S-1-5-32-546') below $((& $sddl "$d\\below") -eq $below)"
+    try { New-Item -ItemType Directory "$d\\planted" -ErrorAction Stop | Out-Null; 'made' } catch { 'refused' }
+    New-Item -ItemType Directory "$d\\below\\fine" | Out-Null
+    Set-CreateDeny $d $me -Remove
+    "after $(Test-CreateDeny $d $me) same $((& $sddl $d) -eq $before)"`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), ['deny True other False below True', 'refused', 'after False same True']);
+});
+
+test('what the worker made at the top of the drive is found by its owner, whatever its rights say', { skip: !windows }, (t) => {
+  const { dir } = setup(t);
+  const drive = path.join(dir, 'drive');
+  fs.mkdirSync(path.join(drive, 'node_modules'), { recursive: true });
+  fs.mkdirSync(path.join(drive, 'Windows'));
+  const r = pwsh(`$o = (Get-Acl -LiteralPath ${quoted(path.join(drive, 'node_modules'))}).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    Get-WorkerMade ${quoted(drive)} $o; "none $(@(Get-WorkerMade ${quoted(drive)} 'S-1-5-32-546').Count)"`);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.stdout.trim().split(/\r?\n/), [path.join(drive, 'node_modules'), 'none 0']);
 });
