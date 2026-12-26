@@ -179,7 +179,7 @@ Still pending for the PC (not installed in the cloud container; not run or fetch
 
 ### Real data and look
 - [ ] Real snapshot: not possible yet (no Live recording with the group; P-12 will make one). Shaped on the real answer and labelled as example data.
-- [x] Impeccable and AI Slop Detector: run on the owner's PC, see Run 4 (Impeccable by read-through; detect not run).
+- [ ] Impeccable and AI Slop Detector: run on the owner's PC, see Run 4 (Impeccable has open findings; detect not run).
 - [x] Light and dark both read (screenshots `extra/06-not-installed-light-1440.png`; axe in both themes).
 - [x] The demo bar does not hide anything the real screen would show.
 
@@ -218,28 +218,34 @@ Still pending for the PC (not installed in the cloud container; not run or fetch
 
 ## Run 4: steps 3.2 and 3.3 (26 Dec 2026, owner's PC)
 
-How it was run (on the owner's PC, one reviewer context, not the two independent assessments `critique.md` asks for):
-- Impeccable: read-through of the rendered page against `reference/critique.md` and `reference/audit.md`. `impeccable detect` did NOT run (the skill's launcher `scripts/impeccable` is not installed; nothing was installed or fetched).
-- AI Slop Detector: `audit-ai-design-slop` from its SKILL.md only; its `../no-ai-design-slop/ARTICLE.md` catalogue is not installed.
-- Rendered in Chromium at 1440x900 and 390. Contrast: a computed-colour script on the default state, dark and light, at both widths (0 failures). axe-core is not installed here, so precheck skipped its contrast check.
-- States looked at: 1440 dark, the state switcher's screen states; 390 light, a selection.
+How it was run:
+- Impeccable critique. Method: dual-agent (A: a8be88c265c5a01de · B: afcad46e2c52cb87a). A reviewed the design, B collected browser evidence and ran the audit. `impeccable detect` did NOT run (the launcher `scripts/impeccable` is not installed; nothing was installed or fetched).
+- AI Slop Detector: `audit-ai-design-slop` from its SKILL.md; its `../no-ai-design-slop/ARTICLE.md` catalogue is not installed.
+- After the fixes, one confirmation pass (a single reviewer context, not dual-agent) repeated both checks in Chromium at 1440 and 390, dark and light.
+- axe-core is not installed, so precheck skipped contrast. A computed-colour script checked HTML text and targets on the default state instead (0 failures). Chart (SVG) text contrast, a real screen reader and a real Windows high-contrast theme were not checked.
 
-### 3.2 Impeccable: PASS
+### 3.2 Impeccable: NOT PASSED, one P1 is partly open (owner's call)
 
-Audit health (read-through): accessibility 3, performance 4, theming 4, responsive 3, integrity 3 = 17/20 before the fixes.
+Heuristics 28/40 (status 3, match 3, control 3, consistency 3, error prevention 3, recognition 2, flexibility 2, minimalist 3, error recovery 3, help 3). Specificity: grounded in this product. Cognitive load: 2 of 8 fail (chunking, working memory). Audit 16/20 before the fixes, 18/20 in the confirmation pass.
 
-| # | Sev | Finding | Result |
-|---|---|---|---|
-| 1 | P2 | Service-name buttons 22 px tall and timeline marks 22 px wide, under 24 px | Fixed: both 24 px |
-| 2 | P2 | Change-count badges in 9 and 10 px text | Fixed: 11 px |
-| 3 | P3 | Status card uses a 6 px coloured left edge (craft floor bans side stripes) | Not changed: same family pattern as the other chart cards; owner's call |
-| 4 | P3 | No h1 | Rejected: the screen is a dialog inside the app |
+| Sev | Finding | Result |
+|---|---|---|
+| P1 | Banner could mislead: stop code 0 wording, unread services, a stop that began before the view, only the first stopped service named | Fixed (the "and N more are stopped now" wording was checked with injected data; no state button produces it) |
+| P1 | Marks cover the states they mark | Partly: marks closer than 24 px now merge. Open for the owner: a separate mark lane, a minimum segment width, a distinct restart shape |
+| P2 | All changes table split words at 320; focus did not enter a mark tip; changes were not announced | Fixed |
+| P2 | Chrome (footer, card wrapper, header) pushes the chart down | Open for the owner |
+| P2 | Long keyboard path; segments not focusable | Open: only tip focus fixed |
+| P2 | No gridlines or crosshair across services | Open for the owner |
+| P2 | State word hidden in narrow segments; forced colours not handled | Open |
+| P2 (read-through) | Name buttons and marks under 24 px; 9 to 10 px badges | Fixed (commit 85093b628; dots recentred in a043a48be) |
+| P3 | Hard-coded shadows; targets under 44 px; no h1; 6 px side stripe; loading not announced; error headings skip H2 to H4; "could not be read" sits on the hatch | Open (no h1: the screen is a dialog in the app) |
+
+Personas: Alex (no shortcuts or custom range); Sam (long tab order, durations on pointer only); Jordan ("grouped" bubbles unexplained until the legend; stop code). Minor: zoomed ticks drop seconds; "13:41 to 13:55, 15 minutes" may read as downtime; one hatch for both gap kinds; long names truncate; copy says "Copied" even on failure.
 
 ### 3.3 AI Slop Detector: PASS
 
-Verdict: no P0 or P1. No gradient, glow, decorative icon, filler copy or fake proof found; the page says its data is example data. Each bar pattern carries a state, so colour is never alone.
-Unknowns: whether the patterns read as noise on real 16-service recordings; no real snapshot.
+No P0, P1 or P2. No gradient, glow, decorative icon, filler copy or fake proof; the page says its data is example data. One P3 slop pattern: the thick left stripe on status boxes (app style is 3 px).
 
 ### Precheck after the fixes
 
-FAIL 0, WARN 1 (contrast skipped, above). 120 words. Size re-measure: no control under 24 px wide or tall, dark and light, 1440 and 390. First screens and state shots refreshed; `extra/` shots are from the earlier run (they predate these 1-2 px changes).
+FAIL 0, WARN 1 (contrast skipped). 120 words. First screens and state shots refreshed; `extra/` shots are from an earlier run and predate these changes. No real snapshot.

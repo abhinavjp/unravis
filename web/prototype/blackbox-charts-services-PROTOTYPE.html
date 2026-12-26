@@ -30,6 +30,7 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 html, body { height: 100%; }
 body { margin: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); font-family: var(--font); font-size: 14px; line-height: 1.5; }
 button, input, select { font: inherit; color: inherit; }
@@ -200,9 +201,16 @@ ul { padding: 0; list-style: none; }
 .chg summary, .cmd > summary { cursor: pointer; }
 .chg summary { font-size: 13px; color: var(--text-2); min-height: 32px; display: flex; align-items: center; width: max-content; text-decoration: underline; text-underline-offset: 3px; }
 .chg table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: var(--space-1); }
-.chg th, .chg td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; vertical-align: top; }
+.chg th, .chg td { padding: 4px 6px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: break-word; vertical-align: top; }
 .chg th { color: var(--text-2); font-weight: 600; }
 .chg td.t { white-space: nowrap; font-family: var(--mono); }
+/* Narrow: each change stacks, so words stay whole. */
+.win.n .chg thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.win.n .chg table, .win.n .chg tbody { display: block; }
+.win.n .chg tr { display: flex; flex-wrap: wrap; column-gap: var(--space-3); padding: 4px 0; border-bottom: 1px solid var(--line); }
+.win.n .chg td { display: block; min-width: 0; max-width: 100%; padding: 0; border: 0; }
+.win.n .chg td:nth-child(2), .win.n .chg td:nth-child(3) { flex-basis: 100%; }
+.win.n .chg td[data-h]::before { content: attr(data-h) ": "; color: var(--text-2); }
 
 .cmd { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); padding: 0 var(--space-4); }
 .cmd > summary { min-height: 44px; display: flex; align-items: center; font-weight: 600; }
@@ -250,7 +258,7 @@ ul { padding: 0; list-style: none; }
     <p>Author choices for the open lane questions (change any of them):</p>
     <ul>
       <li>Nine states: each has a fill, a pattern and a word. Starting has blue slants; paused has amber upright bars.</li>
-      <li>A change is a thin mark; a restart is a teal mark with a turn arrow. Marks closer than 12 px merge into one with a count; its details offer a zoom.</li>
+      <li>A change is a thin mark; a restart is a teal mark with a turn arrow. Marks closer than 24 px merge into one with a count; its details offer a zoom.</li>
       <li>Times follow the header's time zone choice (London by default), as on every chart. The details add the UTC time.</li>
       <li>Details open in a small box under what was clicked. "Windows events near" opens the Windows events part of the charts, not drawn here.</li>
       <li>A default service that is not installed gets no row. One that disappears mid-run shows "not installed".</li>
@@ -290,6 +298,7 @@ ul { padding: 0; list-style: none; }
 <div class="win" id="win">
   <div class="shell-bar"><strong>Unravis</strong><span class="pill">Blackbox</span><label class="zone" title="Every time on screen is in this zone"><span class="zone-word">Times in</span><select id="zone" aria-label="Show times in"><option value="london" selected>London</option><option value="dublin">Dublin</option><option value="utc">UTC</option><option value="india">India</option><option value="australia">Australia (Sydney)</option><option value="dubai">Dubai</option><option value="newyork">New York</option></select></label></div>
   <div class="shell-body" id="app"></div>
+  <div class="sr" id="live" role="status" aria-live="polite"></div>
 </div>
 <script>
 /* SNAPSHOT: example data, not a reading of a real server. No recorder with the services group has run on a Live server yet
@@ -305,7 +314,7 @@ const SNAPSHOT = { host: 'BG-SRV-UK-01', endClock: 14 * 60 + 30, readEverySec: 1
 const WORD = { 0: 'not installed', 1: 'stopped', 2: 'starting', 3: 'stopping', 4: 'running', 5: 'resuming', 6: 'pausing', 7: 'paused' };
 const MEANS = {
   4: 'Windows reports it is running.',
-  1: 'Windows reports it is stopped. The stop code says why.',
+  1: 'Windows reports it is stopped. The stop code is what Windows recorded.',
   2: 'Windows is starting it.',
   3: 'Windows is stopping it.',
   5: 'It is coming back from a pause.',
@@ -430,13 +439,13 @@ const chIn = (v) => v.changes.filter((c) => inWin(c.t));
 const times = (n) => n === 1 ? 'once' : n + ' times';
 /* Stop codes: the Windows exit code, kept only while stopped (D-4). The meanings are Windows' own codes, said plainly. */
 const CODE = {
-  0: 'A normal stop: it was asked to stop. Not a crash.',
+  0: 'Windows recorded no error when it stopped.',
   1: 'An error. Windows only says "it failed"; the service\'s own log says why.',
   3: 'An error: a file or folder the service needs was not found.',
   1067: 'An error: the program ended unexpectedly, as in a crash.'
 };
 /* Round 2 m2: the banner says what the code means in two or three words; the "?" keeps the longer meaning. */
-const SHORT = { 0: 'stopped on purpose, not a crash', 1: 'a failure', 3: 'a missing file or folder', 1067: 'a crash' };
+const SHORT = { 0: 'Windows recorded no error', 1: 'a failure', 3: 'a missing file or folder', 1067: 'a crash' };
 const codeShort = (x) => 'Stop code ' + x + ': ' + (SHORT[x] || 'an error') + '.';
 /* How long something lasted, in whole minutes (seconds under a minute, hours past two hours). */
 const dur = (m) => m < 1 ? Math.round(m * 60) + ' seconds' : m < 120 ? Math.round(m) + (Math.round(m) === 1 ? ' minute' : ' minutes') : Math.floor(m / 60) + ' h ' + Math.round(m % 60) + ' min';
@@ -451,7 +460,7 @@ function rows() {
 }
 
 /* ---------- the lane ---------- */
-function barWidth() { const a = $('#app'), w = a ? a.clientWidth : 900; return Math.max(240, Math.min(1000, w) - (S.narrowNow ? 40 : 330)); }
+function barWidth() { const a = $('#app'), w = a ? a.clientWidth : 900; return Math.max(240, Math.min(1000, w) - (S.narrowNow ? 76 : 360)); }
 const pct = (t) => ((Math.max(win0(), Math.min(win1(), t)) - win0()) / span() * 100);
 function segHtml(v, g) {
   const a = Math.max(g.a, win0()), b = Math.min(g.b, win1());
@@ -463,13 +472,13 @@ function clusters(v) {
   const W = barWidth(), out = [];
   for (const c of chIn(v)) {
     const x = pct(c.t) / 100 * W, p = out[out.length - 1];
-    if (p && x - p.x1 < 12) { p.items.push(c); p.x1 = x; } else out.push({ x0: x, x1: x, items: [c] });
+    if (p && x - p.x1 < 24) { p.items.push(c); p.x1 = x; } else out.push({ x0: x, x1: x, items: [c] });
   }
   return out;
 }
 /* A zoom that draws a grouped mark's changes apart: a little room on each side, whole minutes. */
 function zoomFor(cl) {
-  const f = cl.items[0].t, l = cl.items[cl.items.length - 1].t, pad = Math.max(1.5, (l - f) * 0.25);
+  const f = cl.items[0].t, l = cl.items[cl.items.length - 1].t, pad = Math.max(S.narrowNow ? 0.5 : 1.5, (l - f) * 0.25);
   return { a: Math.max(0, Math.floor(f - pad)), b: Math.min(1440, Math.ceil(l + pad)) };
 }
 const mkId = (v, i) => v.name + '#' + i;
@@ -564,22 +573,23 @@ function tipHtml(rs) {
     if (T2[k]) { head = T2[k][0]; body = '<p>' + T2[k][1] + '</p>'; }
     else { head = WORD[k]; body = '<p>' + MEANS[k] + '</p>'; }
   }
-  return '<div class="tip" role="group" aria-label="Details" aria-live="polite"><div class="tip-h"><b>' + head + '</b>' + close + '</div>' + body + '</div>';
+  return '<div class="tip" role="group" aria-label="Details" tabindex="-1" data-fk="tip:"><div class="tip-h"><b>' + head + '</b>' + close + '</div>' + body + '</div>';
 }
-const box = (tone, h, p, acts) => '<div class="status ' + tone + '" role="status">' + ICON[tone] + '<div><h4>' + h + '</h4>' + (p ? '<p>' + p + '</p>' : '') + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
+const box = (tone, h, p, acts) => '<div class="status ' + tone + '" data-say>' + ICON[tone] + '<div><h4>' + h + '</h4>' + (p ? '<p>' + p + '</p>' : '') + (acts ? '<div class="acts">' + acts + '</div>' : '') + '</div></div>';
+const early = (c) => c.t < win0() ? 'The stop began before this view. ' : '';
 /* Round 2 M1: a stop that is over reads like the pause: how long, from when to when, running again now. Same words in every range. */
 function downBox(v, c) {
   const back = v.changes.find((x) => x.t > c.t && x.s === 4), code = c.exit !== undefined ? ' ' + codeShort(c.exit) + codeQ(c.exit) : '';
-  if (!back) return box('warn', esc(label(v.name)) + ' stopped at ' + clock(c.t, true) + '.', code.trim(), evBtn(c.t));
-  return box('warn', esc(label(v.name)) + ' was stopped for ' + dur(back.t - c.t) + '.', clock(c.t, true) + ' to ' + clock(back.t, true) + ', ' + (nowState(v) === 4 ? 'running again now.' : 'running again then.') + code, evBtn(c.t));
+  if (!back) return box('warn', esc(label(v.name)) + ' stopped at ' + clock(c.t, true) + '.', early(c) + code.trim(), evBtn(c.t));
+  return box('warn', esc(label(v.name)) + ' was stopped for ' + dur(back.t - c.t) + '.', clock(c.t, true) + ' to ' + clock(back.t, true) + ', ' + (nowState(v) === 4 ? 'running again now.' : 'running again then.') + (c.t < win0() ? ' The stop began before this view.' : '') + code, evBtn(c.t));
 }
 let gapSaid = false;
 function statusLine(all) {
   gapSaid = false;
   const stoppedNow = all.filter((v) => nowState(v) === 1);
   if (stoppedNow.length) {
-    const v = stoppedNow[0], c = v.changes.filter((x) => x.s === 1).pop();
-    return box('bad', esc(label(v.name)) + ' is stopped now.', 'Stopped at ' + clock(c.t, true) + '. ' + (v.exitNow !== undefined ? codeShort(v.exitNow) + codeQ(v.exitNow) : ''), evBtn(c.t));
+    const v = stoppedNow[0], c = v.changes.filter((x) => x.s === 1).pop(), more = stoppedNow.length - 1;
+    return box('bad', esc(label(v.name)) + (more ? ' and ' + more + ' more are' : ' is') + ' stopped now.', (more ? esc(label(v.name)) + ' stopped at ' : 'Stopped at ') + clock(c.t, true) + '. ' + early(c) + (v.exitNow !== undefined ? codeShort(v.exitNow) + codeQ(v.exitNow) : ''), evBtn(c.t));
   }
   const stopped = all.filter((v) => chIn(v).some((c) => c.s === 1));
   if (stopped.length) {
@@ -614,7 +624,7 @@ function statusLine(all) {
     gapSaid = !!g;
     const h = g ? 'No readings ' + clock(g[0]) + ' to ' + clock(g[1]) + ', every service.' : (unk === 1 ? '1 service' : unk + ' services') + ' could not be read at times.';
     /* Round 2 M2: one sentence; the rows' own chips say which services could not be read. */
-    const p = g ? 'State unknown in that gap, not stopped; no stop seen outside it.' : 'No stop in the readings that exist.';
+    const p = g ? 'State unknown in that gap, not stopped; no stop seen outside it.' + (unk ? ' ' + (unk === 1 ? '1 service' : unk + ' services') + ' could not always be read.' : '') : 'No stop in the readings that exist.';
     return box('idle', h, p, unk ? B('status', '', 'btn', 'Open Blackbox status') : '');
   }
   return box('good', 'All ' + all.length + ' services kept running.', 'No change in ' + rangeWords() + '.');
@@ -635,7 +645,7 @@ function changesHtml(all) {
   all.forEach((v) => chIn(v).forEach((c) => list.push({ v, c })));
   if (!list.length) return '';
   list.sort((a, b) => a.c.t - b.c.t);
-  const rowsH = list.map((x) => '<tr><td class="t">' + clock(x.c.t, true) + '</td><td>' + esc(label(x.v.name)) + '</td><td>' + esc(x.c.restart && x.c.from === x.c.s ? 'restarted between two readings' : WORD[x.c.from] + ' → ' + WORD[x.c.s]) + '</td><td>' + (x.c.restart ? 'yes' : 'no') + '</td><td>' + (x.c.exit === undefined ? '—' : x.c.exit) + '</td></tr>').join('');
+  const rowsH = list.map((x) => '<tr><td class="t">' + clock(x.c.t, true) + '</td><td>' + esc(label(x.v.name)) + '</td><td>' + esc(x.c.restart && x.c.from === x.c.s ? 'restarted between two readings' : WORD[x.c.from] + ' → ' + WORD[x.c.s]) + '</td><td data-h="Restart">' + (x.c.restart ? 'yes' : 'no') + '</td><td data-h="Stop code">' + (x.c.exit === undefined ? '—' : x.c.exit) + '</td></tr>').join('');
   return '<details class="chg" id="chg"' + (S.chgOpen ? ' open' : '') + '><summary data-fk="chg:sum">All changes (' + list.length + ')</summary><table><thead><tr><th scope="col">Time (' + esc(zoneShort().replace(/ time$/, '')) + ')</th><th scope="col">Service</th><th scope="col">Change</th><th scope="col">Restart</th><th scope="col">Stop code</th></tr></thead><tbody>' + rowsH + '</tbody></table></details>';
 }
 function helpHtml() {
@@ -643,7 +653,7 @@ function helpHtml() {
   return '<div class="hp" role="group" aria-label="About Windows services"><h4>About this chart</h4>'
     + '<p>One bar per Windows service. The word in the bar is its state.</p>'
     + '<p>Read every 15 seconds. A change happened between that reading and the one before.</p>'
-    + '<p>Stop code: the number Windows keeps when a service stops. 0 is a normal stop.</p>'
+    + '<p>Stop code: the number Windows keeps when a service stops. 0 means Windows recorded no error.</p>'
     + '<details><summary data-fk="help:more">More</summary>'
     + '<p>Restart: counted since the recorder last started. A pause and resume is not one. A very fast restart can be missed.</p>'
     + '<p>No reading means the state is not known. It is never drawn as stopped.</p>'
@@ -654,13 +664,13 @@ function cmdBlock() {
   const rowsH = DOORS.map((d, i) => '<div class="door"><b>' + d[0] + '</b><code>' + d[1] + '</code>' + B('copy', String(i), 'btn', S.copied === String(i) ? 'Copied' : 'Copy') + '</div>').join('');
   return '<details class="cmd" id="cmd"' + (S.cmdOpen ? ' open' : '') + '><summary data-fk="cmd:sum">Use it from the command line</summary>' + rowsH + '<p>The same bars as numbers, plus the list of changes and the notes on services not found or left out.</p></details>';
 }
-const noticeHtml = () => S.notice ? '<p class="note" role="status">' + esc(S.notice) + '</p>' : '';
+const noticeHtml = () => S.notice ? '<p class="note" data-say>' + esc(S.notice) + '</p>' : '';
 function servicesCard() {
   const d = dataFor(S.data), all = d.svc, rs = rows();
   /* The popover's place in the page follows what opened it, so Tab goes from the mark or row straight into its details. */
   const tip = tipHtml(rs), k = S.sel ? S.sel[0] : '';
   const owns = (v) => (k === 'r' && S.sel.slice(2) === v.name) || (k === 'm' && S.sel.slice(2, S.sel.lastIndexOf('#')) === v.name);
-  const ans = S.onlyChanged ? '<div class="answer" role="status"><span>' + (rs.length ? 'Showing ' + rs.length + ' of ' + all.length + ' services: the ones that changed.' : 'No service changed in ' + rangeWords() + '.') + '</span>' + B('show-all', '', 'btn', 'Show all services') + '</div>' : '';
+  const ans = S.onlyChanged ? '<div class="answer"><span data-say>' + (rs.length ? 'Showing ' + rs.length + ' of ' + all.length + ' services: the ones that changed.' : 'No service changed in ' + rangeWords() + '.') + '</span>' + B('show-all', '', 'btn', 'Show all services') + '</div>' : '';
   return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3>' + B('help', 'toggle', 'help', '?', ' aria-expanded="' + S.help + '" aria-label="About Windows services"') + '</div>'
     + (S.help ? helpHtml() : '') + capLine(all) + statusLine(all) + (k === 'c' ? tip : '') + noticeHtml() + ans
     + '<div class="lane">' + axisHtml() + '<ul class="lane" aria-label="One bar per service">' + rs.map((v) => rowHtml(v, owns(v) ? tip : '')).join('') + '</ul><div class="hover-read" aria-hidden="true"></div></div>'
@@ -668,15 +678,15 @@ function servicesCard() {
 }
 function toolsView() {
   const rg = Object.keys(RANGES).map((k) => B('range', k, 'chipb', k, ' aria-pressed="' + (S.range === k && !S.zoom) + '"')).join('');
-  const zm = S.zoom ? '<span class="zoomed" role="status">Zoomed to ' + clock(S.zoom.a) + ' to ' + clock(S.zoom.b) + B('zoom-back', '', 'btn', 'Back to the wider range') + '</span>' : '';
+  const zm = S.zoom ? '<span class="zoomed"><span data-say>Zoomed to ' + clock(S.zoom.a) + ' to ' + clock(S.zoom.b) + '</span>' + B('zoom-back', '', 'btn', 'Back to the wider range') + '</span>' : '';
   return '<div class="tools"><div class="tg" role="group" aria-label="Time range">' + rg + '</div>' + zm + B('quick', '', 'btn', 'Only changed services', ' aria-pressed="' + S.onlyChanged + '"') + '</div>';
 }
 function chartsBody() {
   if (S.page === 'loading') return '<section class="card" aria-label="Loading"><p class="cap">Reading the recording…</p><div class="skels"><div class="skel" style="width:60%"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:100%;height:30px"></div><div class="skel" style="width:80%"></div></div></section>';
   if (S.page === 'error') return '<section class="card"><div class="status bad" role="alert">' + ICON.bad + '<div><h4>The recording could not be read.</h4><p>' + (S.tries ? 'Tried ' + (S.tries + 1) + ' times. ' : '') + 'The recording itself is safe.' + (S.tries ? ' Blackbox status shows whether the recorder is running.' : ' Try again.') + '</p></div></div><div class="row-btns">' + B('retry', '', 'btn primary', 'Try again') + (S.tries ? B('status', '', 'btn', 'Open Blackbox status') : '') + '</div>' + noticeHtml() + '</section>';
-  if (S.page === 'empty') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" role="status">' + ICON.idle + '<div><h4>None of the watched services is installed on this server.</h4><p>You can add one.</p></div></div>'
+  if (S.page === 'empty') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" data-say>' + ICON.idle + '<div><h4>None of the watched services is installed on this server.</h4><p>You can add one.</p></div></div>'
     + '<div class="row-btns">' + B('howto', '', 'btn', 'How to add a service', ' aria-expanded="' + S.howto + '"') + '</div>' + (S.howto ? '<div class="howto"><p>Run the recorder\'s own command on the server, with the exact service name:</p><p><code>' + esc(ADD_CMD) + '</code></p><p class="pill">At most 8 added names.</p></div>' : '') + '</section>';
-  if (S.page === 'not-recorded') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" role="status">' + ICON.idle + '<div><h4>Not recorded on this server.</h4><p>The recorder here is older, or this recording is turned off.</p></div></div>'
+  if (S.page === 'not-recorded') return '<section class="card" id="card1" aria-labelledby="c1t"><div class="card-head"><h3 id="c1t">Windows services</h3></div><div class="status idle" data-say>' + ICON.idle + '<div><h4>Not recorded on this server.</h4><p>The recorder here is older, or this recording is turned off.</p></div></div>'
     + '<div class="row-btns">' + B('status', '', 'btn', 'Open Blackbox status') + '</div>' + noticeHtml() + '</section>';
   return servicesCard() + cmdBlock();
 }
@@ -736,6 +746,13 @@ function placeTip(scroll) {
   tip.style.left = left + 'px'; tip.style.top = (under - cr.top - card.clientTop + 6) + 'px';
   if (scroll) tip.scrollIntoView({ block: 'nearest' });
 }
+/* Screen readers: one region that stays in the page; only a message that is new is written to it. */
+let said = null;
+function announce(app) {
+  const now = [...app.querySelectorAll('[data-say]')].map((n) => { const c = n.cloneNode(true); c.querySelectorAll('button, svg, .tip').forEach((x) => x.remove()); const parts = c.querySelectorAll('h4, p'); return (parts.length ? [...parts].map((x) => x.textContent) : [c.textContent]).map((x) => x.trim()).filter(Boolean).join(' '); });
+  if (said) { const fresh = now.filter((t) => !said.includes(t)); if (fresh.length) $('#live').textContent = fresh.join(' '); else if (said.some((t) => !now.includes(t))) $('#live').textContent = ''; }
+  said = now;
+}
 function render(focusKey, scrollTip) {
   const app = $('#app'), win = $('#win');
   const ae = document.activeElement, fk = focusKey || (ae && ae.getAttribute && app.contains(ae) ? ae.getAttribute('data-fk') : null);
@@ -745,6 +762,7 @@ function render(focusKey, scrollTip) {
   fitWords();
   if ($('#cpb')) $('#cpb').scrollTop = keepScroll;
   placeTip(scrollTip);
+  announce(app);
   if (fk) { const t = [...app.querySelectorAll('[data-fk]')].find((x) => x.getAttribute('data-fk') === fk && !x.classList.contains('unread-b')) || app.querySelector('[data-fk="' + fk.replace(/"/g, '\\"') + '"]'); if (t) t.focus({ preventScroll: true }); }
   document.querySelectorAll('[data-state]').forEach((b) => { const v = b.dataset.state; const on = (v === S.data && S.page === 'ok' && S.screen === 'charts') || v === S.page || (v === 'keyboard' && S.kbd) || (v === 'narrow-390' && S.narrow) || (v === 'lane-picker' && (S.screen === 'lane' || S.screen === 'timeline')); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
   const names = { 'stopped-back': 'Stopped and back', normal: 'All running', 'stopped-now': 'Stopped now', paused: 'Paused', flapping: 'Many restarts', gaps: 'Gap and unreadable', 'not-installed': 'Not installed', many: '16 services', 'long-names': 'Long names', empty: 'None installed', 'not-recorded': 'Not recorded', loading: 'Loading', error: 'Error' };
@@ -796,7 +814,7 @@ document.addEventListener('click', (e) => {
   else if (a === 'zoom-back') { S.zoom = S.zoomStack.pop() || null; S.sel = null; render(S.zoom ? 'zoom-back:' : 'range:' + S.range); }
   else if (a === 'quick') { S.onlyChanged = !S.onlyChanged; S.sel = null; render('quick:'); }
   else if (a === 'show-all') { S.onlyChanged = false; render('quick:'); }
-  else if (a === 'mark') { S.sel = S.sel === 'm:' + v ? null : 'm:' + v; render(null, true); }
+  else if (a === 'mark') { S.sel = S.sel === 'm:' + v ? null : 'm:' + v; render(S.sel && e.detail === 0 ? 'tip:' : null, true); }
   else if (a === 'row') { S.sel = S.sel === 'r:' + v ? null : 'r:' + v; render('row:' + v, true); }
   else if (a === 'legend') { S.sel = S.sel === 'l:' + v ? null : 'l:' + v; render(null, true); }
   else if (a === 'code') { S.sel = S.sel === 'c:' + v ? null : 'c:' + v; render(null, true); }
