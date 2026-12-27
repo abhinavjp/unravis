@@ -134,8 +134,20 @@ var kinds = map[string]Kind{
 	"sqlDmv.checkdb.neverChecked": Gauge,
 	"sqlDmv.suspect.damagedPages": Gauge,
 	"sqlDmv.jobs.newFailures":     Gauge, "sqlDmv.jobs.failedLastDay": Gauge, "sqlDmv.jobs.running": Gauge, "sqlDmv.jobs.longestRunningSec": Gauge,
-	// Totals: the share done of a running backup or check, and pages repaired so far.
-	"sqlDmv.maint.maxPct": Total, "sqlDmv.suspect.repairedPages": Total,
+	// BL-1591: levels, and what happened since the reading before.
+	"sqlDmv.grants.largestGrantedBytes": Gauge, "sqlDmv.grants.largestRequestedBytes": Gauge,
+	"sqlDmv.memClerks.tokenPermBytes": Gauge, "sqlDmv.memClerks.inMemoryOltpBytes": Gauge,
+	"sqlDmv.conns.idleInTransaction": Gauge, "sqlDmv.trans.implicit": Gauge, "sqlDmv.maint.rollbacks": Gauge,
+	"sqlDmv.perfBuffer.backgroundWriterPages": Gauge, "sqlDmv.perfMemory.freeBytes": Gauge, "sqlDmv.perfMemory.stolenBytes": Gauge,
+	"sqlDmv.perfActivity.suboptimalPlans": Gauge,
+	"sqlDmv.waitTotals.waitMs":            Gauge, "sqlDmv.waitTotals.waits": Gauge, "sqlDmv.waitTotals.threadpoolMs": Gauge,
+	"sqlDmv.waitTotals.memoryGrantMs": Gauge, "sqlDmv.waitTotals.compileMemoryMs": Gauge, "sqlDmv.waitTotals.ioRetryMs": Gauge,
+	"sqlDmv.waitTotals.governorMs": Gauge, "sqlDmv.waitTotals.debuggerMs": Gauge,
+	// A limit SQL Server works out from its memory, and a mark that something happened.
+	"sqlDmv.perfMemory.maxWorkspaceBytes": Setting, "sqlDmv.waitTotals.cleared": Setting,
+	// Totals: the share done of a running backup, check or rollback, and pages repaired so far.
+	"sqlDmv.maint.rollbackPct": Total,
+	"sqlDmv.maint.maxPct":      Total, "sqlDmv.suspect.repairedPages": Total,
 	// Fixed sizes, state codes of the memory signals, ages that grow by themselves, trace flags and the daily database options.
 	"sqlDmv.mem.systemTotalBytes": Setting, "sqlDmv.mem.pageFileTotalBytes": Setting, "sqlDmv.mem.processMemoryLow": Setting,
 	"sqlDmv.mem.virtualMemoryLow": Setting, "sqlDmv.mem.systemMemoryHigh": Setting, "sqlDmv.mem.systemMemoryLow": Setting,
@@ -148,6 +160,28 @@ var kinds = map[string]Kind{
 	"sqlDmv.factsDb.readOnly": Setting, "sqlDmv.factsDb.encrypted": Setting, "sqlDmv.factsDb.notOnline": Setting,
 	"sqlDmv.factsDb.pageVerifyNotChecksum": Setting, "sqlDmv.factsDb.autoCreateStatsOff": Setting, "sqlDmv.factsDb.autoUpdateStatsOff": Setting,
 	"sqlDmv.factsDb.recoveryFull": Setting, "sqlDmv.factsDb.recoveryBulkLogged": Setting, "sqlDmv.factsDb.recoverySimple": Setting,
+	"sqlDmv.factsDb.asyncStatsOn":        Setting,
+	"sqlDmv.factsDb.forcedParamOn":       Setting,
+	"sqlDmv.factsDb.snapshots":           Setting,
+	"sqlDmv.factsDb.delayedDurability":   Setting,
+	"sqlDmv.factsDb.adrOn":               Setting,
+	"sqlDmv.factsDb.tempdbDataFiles":     Setting,
+	"sqlDmv.factsDb.tempdbUneven":        Setting,
+	"sqlDmv.factsDb.tempdbPercentGrowth": Setting,
+	"sqlDmv.factsDb.tempdbNoGrowth":      Setting,
+	"sqlDmv.server.processors":           Setting,
+	"sqlDmv.server.processorsUnused":     Setting,
+	"sqlDmv.server.sockets":              Setting,
+	"sqlDmv.server.numaNodes":            Setting,
+	"sqlDmv.server.memoryModel":          Setting,
+	"sqlDmv.server.instantFileInit":      Setting,
+	"sqlDmv.server.memoryDumps":          Setting,
+	"sqlDmv.server.newestDumpAgeMin":     Setting,
+	"sqlDmv.settings.pending":            Setting,
+	"sqlDmv.settings.maxMemoryBytes":     Setting,
+	"sqlDmv.settings.maxDop":             Setting,
+	"sqlDmv.settings.costThreshold":      Setting,
+	"sqlDmv.settings.optimizeAdHoc":      Setting,
 }
 
 // KindOf is the kind of a figure, read from its key.

@@ -29,7 +29,7 @@ async function waitFor(check, ms = 30_000) {
 function sandbox(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promote-recovery-'));
   const s = { dir, state: path.join(dir, 'factory'), work: path.join(dir, 'work'), rcslotDir: path.join(dir, 'rcslot'), ciStore: path.join(dir, 'ci', 'store'),
-    asked: 0, verdict: { verdict: 'rearm', reason: 'the build is green' }, base: Date.now(), extra: {} };
+    asked: 0, closed: [], verdict: { verdict: 'rearm', reason: 'the build is green' }, base: Date.now(), extra: {} };
   // Not beside the packets: a job's supervisor advances the packets it finds beside its jobs, with the real checks, and would race with this
   // test's own passes (it won on Linux). That event is tested in test-continuity.mjs.
   s.jobsDir = path.join(dir, 'apart', 'jobs'); s.packetsDir = path.join(s.state, 'packets'); s.runtimeRoot = path.join(s.state, 'runtime');
@@ -39,12 +39,13 @@ function sandbox(t) {
   fs.writeFileSync(path.join(s.runtimeRoot, 'tools', 'release', 'rc-cadence.mjs'), `import fs from 'node:fs';
 const verb = process.argv[2];
 if (verb === 'promote-state') { console.log(fs.readFileSync('answer.txt', 'utf8')); process.exit(0); }
+if (verb === 'promote-close') { console.log(JSON.stringify({ closed: [1541] })); process.exit(0); }
 if (verb !== 'promote') process.exit(0);
 const exits = JSON.parse(fs.readFileSync('exits.json', 'utf8'));
 const code = exits.shift() ?? 0; fs.writeFileSync('exits.json', JSON.stringify(exits));
 console.log('promote exits ' + code); process.exit(code);`);
   s.pass = (now = Date.now(), extra = {}) => advancePackets({ packetsDir: s.packetsDir, jobsDir: s.jobsDir, now, act: true, starts: new Map(), delays: [0, 0, 0], staleMs: 48 * HOUR,
-    startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { running: async () => false, probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, ...s.extra }, ...extra });
+    startGraceMs: 48 * HOUR, runtimeRoot: s.runtimeRoot, promote: { running: async () => false, probe: () => { s.asked++; return typeof s.verdict === 'function' ? s.verdict() : s.verdict; }, close: (packet) => { s.closed.push(packet.id); return { closed: [1540] }; }, ...s.extra }, ...extra });
   /** A pass every hour, as a running PC makes them more often. Returns the last pass. The stopped run is known to be gone: a process list that
    *  could not be read on a busy PC would cost one of these hours. */
   s.hourly = async (from, to) => { let last; s.extra = { ...s.extra, lookup: async () => new Map() }; for (let h = from; h <= to; h++) last = await s.pass(Date.now() + h * HOUR); return last; };
@@ -118,10 +119,13 @@ test('a red build replaces the release once; the same end three releases in a ro
     assert.equal(s.runs(id), 1, 'not run again');
     if (i < 2) {
       assert.ok(s.progress(id).supersededAt, id);
+      assert.equal(s.closed.at(-1), id, 'its promotion pull request is closed');
+      assert.match(JSON.stringify(s.progress(id).history), /closed the replaced release's promotion pull request 1540/u);
       assert.match(s.promote(id).reason, /cannot go on \(the build of the promotion failed\)/u);
       assert.doesNotMatch(s.promote(id).reason, /before changing anything/u);
     } else {
       assert.equal(s.progress(id).supersededAt, undefined);
+      assert.equal(s.closed.length, 2, 'left open for the person');
       assert.equal(rowsOf(out, id).length, 1);
       const asked = s.asked;
       await s.pass(Date.now() + HOUR);
@@ -280,6 +284,27 @@ test('a run that may still be alive, or cannot be looked up, is waited for', TIM
   await s.pass(Date.now() + 12 * 60_000);
   assert.equal(s.asked, 1, 'the number now belongs to another program');
   assert.ok(await s.ended(id, 2));
+});
+
+test('closing asks the runtime rc-cadence.mjs and reads its answer', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-realclose';
+  s.verdict = { verdict: 'red', reason: 'the build of the promotion failed' };
+  s.extra = { close: undefined };
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1);
+  await s.pass();
+  assert.match(JSON.stringify(s.progress(id).history), /closed the replaced release's promotion pull request 1541/u);
+});
+
+test('a promotion pull request that cannot be closed is recorded and the release is still replaced', TIMEOUT, async (t) => {
+  const s = sandbox(t); const id = 'rc-noclose';
+  s.verdict = { verdict: 'red', reason: 'the build of the promotion failed' };
+  s.extra = { close: () => ({ error: 'GitHub did not answer' }) };
+  addPacket(s.packetsDir, release(s, id));
+  await firstStop(s, id, 1);
+  await s.pass();
+  assert.ok(s.progress(id).supersededAt);
+  assert.match(JSON.stringify(s.progress(id).history), /was not closed \(GitHub did not answer\)/u);
 });
 
 test('a refusal on the first run is replaced without asking GitHub, as before', TIMEOUT, async (t) => {

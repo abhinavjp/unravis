@@ -20,7 +20,11 @@ func TestSampleKindCapsMatchTheWriter(t *testing.T) {
 		if !ok {
 			t.Fatalf("kind %s: no registered statement %s", kind, ss[0].ID())
 		}
-		if want := extraCaps[text]; cap != want {
+		want := extraCaps[text]
+		if kind == "memclerks" {
+			want -= CapMoreClerks // read for the second line (more.go); an older reader takes 10 on the first
+		}
+		if cap != want {
 			t.Errorf("kind %s: SampleKinds cap %d, writer cap %d", kind, cap, want)
 		}
 		checked++

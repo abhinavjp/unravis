@@ -25,8 +25,9 @@ func addSQLExtraSeries(bk *bbBuckets, in *bbSQLRead) {
 	weights := map[string]map[string]float64{}
 	for i := range in.Samples {
 		s := &in.Samples[i]
-		if !blackbox.SQLExtraFigureKind(s.Kind) || (s.Kind == "requests" && !in.Families["headBlocker"] && !in.Families["maint"]) {
-			continue // requests samples only feed sqlDmv.blocking; do not decode them for the other extras
+		if !blackbox.SQLExtraFigureKind(s.Kind) || (s.Kind == "requests" && !in.Families["headBlocker"] && !in.Families["maint"]) ||
+			(s.Kind == "waits" && !in.Families["waitTotals"]) {
+			continue // these samples only feed the named families; do not decode them for the other extras
 		}
 		for _, f := range blackbox.SQLExtraFigures(s) {
 			fam, _, _ := strings.Cut(f.Key, ".")

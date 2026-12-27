@@ -17,7 +17,7 @@ func waitSummaries(t *testing.T, r *Recorder) {
 	go func() { r.sumWG.Wait(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(20 * time.Second):
+	case <-time.After(2 * time.Minute): // only a hang guard: a -race pass on a loaded runner takes over 20 s
 		t.Fatal("the summary pass did not end")
 	}
 }

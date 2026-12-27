@@ -105,6 +105,7 @@ func newMongoFake(t testing.TB) *mongoFake {
 
 // mongoRig wires the seams of the group to one fake and a clock the test moves.
 type mongoRig struct {
+	saves    int
 	t        *testing.T
 	cfg      Config
 	fake     *mongoFake
@@ -121,6 +122,27 @@ func (r *mongoRig) saveCredential(c bbmongo.Credential) {
 	}
 	if err := bbmongo.SaveCredential(dir, c, xorSealer{}); err != nil {
 		r.t.Fatal(err)
+	}
+	// The collector sees a new save by the file's time, and two saves can land in one tick of the file clock.
+	r.saves++
+	distinctFileTime(r.t, dir, r.saves)
+}
+
+// distinctFileTime gives the files of dir a time that no earlier save of this test can have had.
+func distinctFileTime(t *testing.T, dir string, n int) {
+	t.Helper()
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	when := time.Now().Add(time.Duration(n) * time.Second)
+	for _, f := range files {
+		if f.IsDir() {
+			continue
+		}
+		if err := os.Chtimes(filepath.Join(dir, f.Name()), when, when); err != nil {
+			t.Fatal(err)
+		}
 	}
 }
 

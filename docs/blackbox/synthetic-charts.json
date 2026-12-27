@@ -150,6 +150,14 @@
       "id": "sqlkind:deadlocks"
     },
     {
+      "how": "lines sqlDmv.server.*",
+      "id": "sqlkind:facts"
+    },
+    {
+      "how": "lines sqlDmv.settings.*",
+      "id": "sqlkind:factscfg"
+    },
+    {
       "how": "lines sqlDmv.factsDb.*",
       "id": "sqlkind:factsdb"
     },
@@ -318,14 +326,5 @@
       "id": "sqlselector:sqlDmv.upkeep"
     }
   ],
-  "notDrawn": [
-    {
-      "id": "sqlkind:facts",
-      "reason": "the series read never asks for the daily server facts (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design"
-    },
-    {
-      "id": "sqlkind:factscfg",
-      "reason": "the series read never asks for the daily server settings (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design"
-    }
-  ]
+  "notDrawn": null
 }

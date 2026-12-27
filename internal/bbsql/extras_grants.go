@@ -23,7 +23,9 @@ const stmtGrants = setPrefix + `SELECT COUNT(*) AS grants_total,
   ISNULL(SUM(requested_memory_kb), 0) AS grants_requested_kb,
   ISNULL(SUM(granted_memory_kb), 0) AS grants_granted_kb,
   ISNULL(SUM(used_memory_kb), 0) AS grants_used_kb,
-  ISNULL(MAX(CASE WHEN grant_time IS NULL THEN wait_time_ms ELSE 0 END), 0) AS grants_max_wait_ms
+  ISNULL(MAX(CASE WHEN grant_time IS NULL THEN wait_time_ms ELSE 0 END), 0) AS grants_max_wait_ms,
+  ISNULL(MAX(granted_memory_kb), 0) AS grants_max_granted_kb,
+  ISNULL(MAX(requested_memory_kb), 0) AS grants_max_requested_kb
 FROM sys.dm_exec_query_memory_grants /* unravis:bb:grants */`
 
 // Grants is the bb:grants payload: counts and kilobytes, nothing else.
@@ -43,7 +45,7 @@ func (grantsSampler) Kind() string            { return "grants" }
 func (grantsSampler) Interval() time.Duration { return BaseInterval }
 
 func (grantsSampler) Decode(rows []Row) (any, bool, error) {
-	return extraSingleRow[Grants](rows, CapGrants)
+	return singleRowMore("bb:grants", rows, CapGrants, grantsMore)
 }
 
 func init() {

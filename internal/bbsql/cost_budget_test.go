@@ -69,20 +69,25 @@ var statementCostBudget = map[string]costBudget{
 	"bb:traceflags":    {Load: "once an hour: DBCC TRACESTATUS(-1), a read of the engine's global flag list in memory", RowCap: CapTraceFlags},
 	"bb:ceiling_perms": {Load: loadControl},
 	"bb:ceiling_role":  {Load: loadControl},
-	"bb:conns":         {Load: loadDMV},
+	"bb:conns":         {Load: loadDMV, RowCap: CapConns},
 	"bb:deadlocks":     {Load: "one hourly system_health event-file scan; reads the matching rollover files and sorts timestamps; TOP 33 bounds only the reply", RowCap: 32},
-	"bb:facts":         {Load: loadDMV},
+	"bb:facts":         {Load: "once a day: one-row DMVs, plus the engine's list of its memory dump files, folded to one row, TOP 2", RowCap: CapFacts},
+	"bb:factsdumps":    {Load: "once a day: as bb:facts without the service list", RowCap: CapFacts},
+	"bb:factsos":       {Load: loadDMV},
+	"bb:factsold":      {Load: loadDMV},
 	"bb:factscfg":      {Load: loadDMV},
-	"bb:factsdb":       {Load: loadDMV},
+	"bb:factsdb":       {Load: "once a day: sys.databases and tempdb's own file list, folded to one row per database, TOP 513", RowCap: CapFactsDB},
+	"bb:factsdbold":    {Load: "once a day: as bb:factsdb without the accelerated recovery option", RowCap: CapFactsDB},
+	"bb:factsdbbase":   {Load: "once a day: sys.databases alone, one row per database, TOP 513", RowCap: CapFactsDB},
 	"bb:filestats":     {Load: loadDMV},
-	"bb:grants":        {Load: loadDMV},
+	"bb:grants":        {Load: loadDMV, RowCap: CapGrants},
 	"bb:hadr":          {Load: loadControl},
 	"bb:latches":       {Load: loadDMV},
 	"bb:locks":         {Load: loadDMV},
 	"bb:mem":           {Load: loadDMV},
-	"bb:memclerks":     {Load: loadDMV},
+	"bb:memclerks":     {Load: loadDMV, RowCap: readMemClerks},
 	"bb:pendingio":     {Load: loadDMV},
-	"bb:perfctr":       {Load: loadDMV},
+	"bb:perfctr":       {Load: loadDMV, RowCap: CapPerfctr},
 	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; the BL-1004 D-5 split order adds one RANK window (a sort of every group by cumulative CPU) and a per-row CPU-per-minute sum, cost not measured, measured in the UK-01 read-only checks before use; TOP 51 bounds only the reply", RowCap: 50},
 	"bb:qtext":         {Load: loadPlanCache},
 	"bb:querystore":    {Load: "opt-in (sql.queryStore): one database per tick, each at most once in 5 minutes: the last hour of its Query Store grouped by plan, one processor (MAXDOP 1), stopped after 3 s and then backed off; the views hold no index a reader can use, so a very large Query Store costs a scan of its runtime intervals; TOP 21 bounds only the reply (about 6 KB a line)", RowCap: CapQueryStorePlans},
@@ -94,9 +99,9 @@ var statementCostBudget = map[string]costBudget{
 	"bb:schedulers":    {Load: loadDMV},
 	"bb:semaphores":    {Load: loadDMV},
 	"bb:tempdb":        {Load: loadDMV},
-	"bb:trans":         {Load: loadDMV},
+	"bb:trans":         {Load: loadDMV, RowCap: CapTrans},
 	"bb:waiting":       {Load: loadDMV},
-	"bb:waits":         {Load: loadDMV},
+	"bb:waits":         {Load: "once a minute: one read of the engine's wait statistics, about 1,400 fixed rows whatever the load; since BL-1591 two sums over them in the same pass, TOP 27", RowCap: readWaits},
 	"bb:workers":       {Load: loadDMV},
 }
 
@@ -163,7 +168,7 @@ func TestRequestsBlockerIdentityCost(t *testing.T) {
 		}
 	}
 	// Exactly the six original columns plus the two identity ones, in a fixed order.
-	want := []string{"wait_type", "tasks", "max_wait_ms", "blocked", "head_blockers", "max_block_ms", "head_spid", "head_qhash", "maint_ops", "maint_pct"}
+	want := []string{"wait_type", "tasks", "max_wait_ms", "blocked", "head_blockers", "max_block_ms", "head_spid", "head_qhash", "maint_ops", "maint_pct", "rollback_ops", "rollback_pct"}
 	if got := outputColumns(t, text); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Errorf("bb:requests columns = %v, want %v", got, want)
 	}

@@ -337,6 +337,7 @@ func TestRedisPasswordNeededSavedRefusedAndAccepted(t *testing.T) {
 	if err := bbredis.SavePassword(RedisDataDir(cfg.Folder), "s3cr3t", xorSealer{}); err != nil {
 		t.Fatal(err)
 	}
+	distinctFileTime(t, RedisDataDir(cfg.Folder), 1) // both saves may be in one tick of the file clock
 	if s := collectN(t, g, 1)[0]; s.State != RedisOK || s.Numbers["connected_clients"] != 7 {
 		t.Fatalf("right password: %+v", s)
 	}
@@ -462,6 +463,7 @@ func TestRedisRefusedPasswordIsNotRetriedUntilTheFileChanges(t *testing.T) {
 	if err := bbredis.SavePassword(dir, "s3cr3t", xorSealer{}); err != nil {
 		t.Fatal(err)
 	}
+	distinctFileTime(t, dir, 1) // the first save may be in the same tick of the file clock
 	if s := collectN(t, g, 1)[0]; s.State != RedisOK {
 		t.Fatalf("a new saved password should be tried at once: %s", s.State)
 	}
