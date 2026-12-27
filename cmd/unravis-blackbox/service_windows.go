@@ -109,7 +109,9 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	// in that first moment is not recorded. Every panic after it is, in any goroutine (the runtime crash output is process wide).
 	// The service updates itself (docs/auto-updater/SPEC.md 8.1). Without trusted keys in this build, or on a development build, it
 	// runs exactly as before. The updater stops with the service.
+	var watch *blackbox.ProgramWatch // BL-1550: the program this service was started from
 	if exe, xerr := os.Executable(); xerr == nil {
+		watch = blackbox.WatchProgram(exe)
 		if upd, uerr := blackbox.NewServiceUpdater(cfg, version, exe, logf); uerr != nil {
 			blackbox.DropStalePending(exe)
 			if logf != nil {
@@ -157,6 +159,17 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 				cancel()
 				<-done
 				return false, 0
+			case svc.Cmd(blackbox.ControlProgramReplaced):
+				// BL-1550: an update replaced the program. End with an error, so that Windows starts the service again on the new
+				// program even when the update helper is gone. Anyone may send this control, so the file decides, not the sender.
+				if !watch.Replaced() {
+					continue
+				}
+				ended.Store(true)
+				status <- svc.Status{State: svc.StopPending}
+				cancel()
+				<-done
+				return false, blackbox.ProgramReplacedExitCode
 			}
 		}
 	}

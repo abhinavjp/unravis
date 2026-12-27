@@ -182,15 +182,23 @@ func (m *Manager) swapIn(staged, dst string) error {
 	})
 }
 
+// swapProgram is swapIn, or swapInLive when a service may run the program at dst.
+func (m *Manager) swapProgram(staged, dst string, live bool) error {
+	if live {
+		return m.swapInLive(staged, dst)
+	}
+	return m.swapIn(staged, dst)
+}
+
 // writeProgram writes data to dst through a staged file and a retried rename.
-// prepare gets the staged file just before the rename.
-func (m *Manager) writeProgram(dst string, data []byte, prepare func(staged string)) error {
+// prepare gets the staged file just before the rename. live: see swapInLive.
+func (m *Manager) writeProgram(dst string, data []byte, prepare func(staged string), live bool) error {
 	tmp, err := stageProgram(dst, data)
 	if err != nil {
 		return err
 	}
 	prepare(tmp)
-	if err := m.swapIn(tmp, dst); err != nil {
+	if err := m.swapProgram(tmp, dst, live); err != nil {
 		_ = os.Remove(tmp) //nolint:gosec // the staged copy this function made
 		return err
 	}
@@ -381,7 +389,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	}
 	res.OldHash = oldSum
 	if samePath(src, exe) || (oldSum != "" && strings.EqualFold(oldSum, newSum)) {
-		m.noteOutcome(UpdateDone) // already current: nothing is stopped or restarted
+		m.noteOutcome(UpdateDone) // already current: nothing is stopped or copied
+		m.tellServicesProgramReplaced()
 		return res, nil
 	}
 
@@ -407,7 +416,10 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	}
 	sqlInstalled := sqlState != SvcNotInstalled
 	sqlWasRunning := sqlInstalled && sqlState != SvcStopped
-	if sqlWasRunning && sqlState != SvcStopPending {
+	// BL-1550: when it can, the update asks no service to stop: the program is replaced while they run and each one is then
+	// told to end itself, so that Windows starts it again even when this helper is gone. See service_selfrestart.go.
+	live := m.canUpdateLive(st, sqlState)
+	if !live && sqlWasRunning && sqlState != SvcStopPending {
 		if e := m.Svc.Stop(SQLServiceName); e != nil {
 			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
 		}
@@ -416,7 +428,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 	programReplaced, programRestored := false, false
 	if sqlInstalled {
 		defer func() {
-			res.SQLRestarted, res.SQLNote = m.finishSQLUpdate(progDir, sqlWasRunning, programReplaced, res.Updated || programRestored)
+			res.SQLRestarted, res.SQLNote = m.finishSQLUpdate(progDir, sqlWasRunning, programReplaced, res.Updated || programRestored, live, res.Updated)
 			var ue *UpdateError
 			if res.SQLNote != "" && errors.As(err, &ue) {
 				ue.Message += " " + res.SQLNote
@@ -431,13 +443,13 @@ func (m *Manager) update() (res UpdateResult, err error) {
 			_, _ = m.grantSQLLaunch(progDir, staged)
 		}
 	}
-	if sqlWasRunning {
+	if !live && sqlWasRunning {
 		if e := m.waitForSQLUpdateStop(); e != nil {
 			return res, updateFailed("The SQL service could not be stopped, so nothing was changed.", e, false, st == SvcRunning)
 		}
 	}
 
-	if st != SvcStopped {
+	if !live && st != SvcStopped {
 		if st != SvcStopPending {
 			if e := m.Svc.Stop(ServiceName); e != nil {
 				return res, updateFailed("The recorder did not stop, so nothing was changed. It keeps running the previous program. Try again.", e, false, m.recoverService())
@@ -458,8 +470,8 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		if swapped {
 			m.noteOutcome(UpdateRolledBack)
 		}
-		// The failed program may still run and hold its file: stop it first.
-		if cur, _ := m.Svc.State(ServiceName); cur != SvcStopped && cur != SvcNotInstalled {
+		// The failed program may still run and hold its file: stop it first. A live update swaps under it instead (BL-1550).
+		if cur, _ := m.Svc.State(ServiceName); !live && cur != SvcStopped && cur != SvcNotInstalled {
 			_ = m.Svc.Stop(ServiceName)
 			_ = m.waitFor(SvcStopped, 15*time.Second)
 		}
@@ -473,7 +485,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		if !rolled && haveOld {
 			if prev, e := os.ReadFile(old); e == nil {
-				if e := m.writeProgram(exe, prev, grantStaged); e == nil {
+				if e := m.writeProgram(exe, prev, grantStaged, live); e == nil {
 					programReplaced = true
 					if got, e := m.hashWithRetry(exe); e == nil && strings.EqualFold(got, oldSum) {
 						rolled = true
@@ -483,7 +495,11 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		}
 		programRestored = rolled
 		running := false
-		if wasRunning && rolled {
+		switch {
+		case wasRunning && rolled && live && !inPlace:
+			// The recorder may still run the failed program: have it end itself, or start it when it already has.
+			running = m.cycleService(ServiceName) == nil || m.recoverService()
+		case wasRunning && rolled:
 			running = m.recoverService()
 		}
 		switch {
@@ -536,7 +552,7 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		haveOld = true
 	}
 	grantStaged(staged)
-	if e := m.swapIn(staged, exe); e != nil {
+	if e := m.swapProgram(staged, exe, live); e != nil {
 		return res, back(e, "The new recorder program could not be put in place.", haveOld, false)
 	}
 	programReplaced = true
@@ -553,7 +569,11 @@ func (m *Manager) update() (res UpdateResult, err error) {
 		m.noteOutcome(UpdateDone)
 		return res, nil
 	}
-	if e := m.Svc.Start(ServiceName); e != nil {
+	if live {
+		if e := m.cycleService(ServiceName); e != nil {
+			return res, back(e, "The updated recorder did not start.", haveOld, true)
+		}
+	} else if e := m.Svc.Start(ServiceName); e != nil {
 		return res, back(e, "The updated recorder did not start.", haveOld, true)
 	}
 	if e := m.waitFor(SvcRunning, updateStartTimeout); e != nil {
@@ -598,11 +618,13 @@ func (m *Manager) waitForSQLUpdateStop() error {
 	return err
 }
 
-func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programReady bool) (bool, string) {
+// live (BL-1550): the SQL service was not stopped for this update. It goes on running the previous program unless the update
+// took (updated); only then is it moved to the new program.
+func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programReady, live, updated bool) (bool, string) {
 	launchGrantSkipped := false
 	if replaced {
 		if !programReady {
-			if wasRunning {
+			if wasRunning && !live {
 				return false, "The SQL service remains stopped because the recorder program could not be restored."
 			}
 			return false, ""
@@ -613,12 +635,17 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 		}
 		launchGrantSkipped = !granted
 	}
-	if !wasRunning {
+	if !wasRunning || (live && !updated) {
 		return false, ""
 	}
-	err := m.Svc.Start(SQLServiceName)
-	if w, ok := m.Svc.(updateServiceWaiter); ok && err == nil {
-		err = w.waitForUpdateService(SQLServiceName, SvcRunning, updateStartTimeout, m.Env.Sleep)
+	var err error
+	if live {
+		err = m.cycleService(SQLServiceName)
+	} else {
+		err = m.Svc.Start(SQLServiceName)
+		if w, ok := m.Svc.(updateServiceWaiter); ok && err == nil {
+			err = w.waitForUpdateService(SQLServiceName, SvcRunning, updateStartTimeout, m.Env.Sleep)
+		}
 	}
 	if err != nil {
 		if launchGrantSkipped {

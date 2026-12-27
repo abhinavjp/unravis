@@ -60,6 +60,8 @@ func TestSQLServiceHandlerStopsCleanly(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the runner did not start within 5 seconds")
 	}
+	// BL-1550: anyone may send the control; with the program file unchanged it is ignored and the Stop below still ends cleanly.
+	req <- svc.ChangeRequest{Cmd: svc.Cmd(blackbox.ControlProgramReplaced)}
 	req <- svc.ChangeRequest{Cmd: svc.Stop}
 	waitState(svc.StopPending)
 	select {

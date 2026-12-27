@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "headline": "An interrupted update no longer stops recording",
+  "highlights": [
+    {
+      "text": "Your recorder keeps recording when an update of it is cut short, for example by a virus scanner or a crash. An update used to stop the recorder first, so an update that was cut short left it stopped until the PC restarted. Now the recorder runs while its program is replaced, and Windows starts it again on the new program. The first update from an older recorder still stops it for a moment."
+    }
+  ]
+}
