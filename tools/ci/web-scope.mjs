@@ -35,6 +35,8 @@ export const WEB_READS = [
   /^tools\/uiaudit\/csp\//,                            // cspGate.test.cjs: the strict-CSP Playwright harness reads that policy
   /^internal\/blackboxwords\/testdata\/happened_golden\.json$/, // blackbox.happened.words.test.cjs: the screen's words equal the Go package's (BL-1067)
   /^docs\/prototypes\/mongo-version-offer\//,          // mongo.version.offer.test.cjs: the offer's words are the approved prototype's (BL-AUD-061)
+  /^internal\/correlate\//,                            // bl1178.find.the.cause.test.cjs (BL-1178)
+  /^docs\/blackbox\/collection-matrix\.json$/,          // bl1178.find.the.cause.test.cjs (BL-1178)
 ];
 
 /** True when this repo-relative path (any separator) can change the result of a web check. */

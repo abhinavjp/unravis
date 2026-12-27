@@ -1,5 +1,5 @@
 # Blackbox: find the cause, files and folders, event sources
-Status: v3 draft-awaiting-approval, 2026-12-26. Two first-time readers reviewed earlier versions; this version, with the second reader's fixes, was checked by the author only.
+Status: v3 approved 2026-12-26 (cmsg_01VVUHoHEyyvssnDwyqE3iAcPhULQ5B2RcCzD7xPEugeBP), layout A; drafted 2026-12-26. Two first-time readers reviewed earlier versions; this version, with the second reader's fixes, was checked by the author only.
 HTML: index.html
 Changes existing screen: yes
 

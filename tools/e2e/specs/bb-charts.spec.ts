@@ -56,7 +56,8 @@ test('Blackbox charts: What happened lists dumps, restarts and Windows events, a
   await expect(page.locator('.tour')).toHaveCount(0);
   await charts.getByText('Windows events in this range').click();
   const events = charts.getByRole('table').nth(1);
-  await expect(events.getByRole('row', { name: /System Critical 41 1 Usually means: Windows restarted without a clean shutdown/ })).toBeVisible();
+  // BL-1141: the row names its source and its time, and the meaning is the recorder's own line.
+  await expect(events.getByRole('row', { name: /Critical Kernel-Power 41 1 \d{2}:\d{2} Windows restarted without a clean shutdown/ })).toBeVisible();
   await expect(charts.getByRole('row', { name: /Time with no recording/ })).toBeVisible();
   // no folder from the recorded PC reaches the page
   expect(await charts.innerText()).not.toMatch(/[A-Z]:\\|\/Users\//);

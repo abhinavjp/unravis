@@ -21,6 +21,7 @@ import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
 import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
+import { configureBuilt as configureCauseBuilt, finishReading as finishCauseReading } from './gates/blackbox-investigate/built-fixtures.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 import { coverDeviations } from './gate/deviations.mjs';
@@ -1483,4 +1484,232 @@ test('comparing the shape of two states does not reorder their deviations, which
   const before = stateSeal([state]);
   assert.deepEqual(diffShape(state), ['text|WARN|a|b']);
   assert.equal(stateSeal([state]), before);
+});
+
+// A container that is one sentence has nothing classed inside it, so nothing of its look was read: a sentence 13 px high on one side and
+// 14 px on the other passed (blackbox-investigate, "Not read" and "No events"). `own` reads the container's own look.
+test('a one-element container is compared by its own look when it asks for it (own), not only by its text', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (style) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="margin:7px 0;max-width:300px;' + style + '">Not read</p></main>');
+      return { page, plain: await inspect(page, { key: 'line', selector: 'h4 + p' }), own: await inspect(page, { key: 'line', selector: 'h4 + p', own: true }) };
+    };
+    const proto = await side('font-size:14px'), small = await side('font-size:13px'), same = await side('font-size:14px;margin:0;max-width:none');
+    // Without `own` the difference is not seen: this was the gap.
+    assert.deepEqual(structuralDiff(proto.plain, small.plain).filter((diff) => diff.severity === 'FAIL'), []);
+    const found = structuralDiff(proto.own, small.own).filter((diff) => diff.severity === 'FAIL');
+    assert.equal(found.length, 1);
+    assert.ok(found[0].proto.includes('container fontSize: 14px') && found[0].built.includes('container fontSize: 13px'), JSON.stringify(found[0]));
+    // Where the sentence stands among its neighbours (margins, the column's width) is not its look.
+    assert.deepEqual(structuralDiff(proto.own, same.own).filter((diff) => diff.severity === 'FAIL'), []);
+    for (const { page } of [proto, small, same]) await page.close();
+  } finally { await browser.close(); }
+});
+
+// The walk of a container reads classed elements only. A span without a class around the sentence could carry another look (colour,
+// weight, size) while the container itself stayed as approved, and the one-line screen passed.
+test('a one-element container that asks for its own look (own) is not hidden by a wrapping element without a class', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (inner) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">' + inner + '</p></main>');
+      return { page, own: await inspect(page, { key: 'line', selector: 'h4 + p', own: true }) };
+    };
+    const fails = (a, b) => structuralDiff(a.own, b.own).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('Not read'), again = await side('Not read');
+    const wrapped = await side('<span style="color:rgb(200,0,0);font-weight:700">Not read</span>');
+    const plainWrap = await side('<span>Not read</span>');
+    const part = await side('Not <span style="text-decoration:line-through">read</span>');
+    assert.deepEqual(fails(proto, again), []);
+    // The same words in another colour and weight, inside a span the walk does not read.
+    const found = fails(proto, wrapped);
+    assert.equal(found.length, 1, JSON.stringify(found));
+    assert.ok(found[0].proto.some((line) => line.startsWith('container text: ')) && found[0].proto.some((line) => line === 'container inside: '), JSON.stringify(found[0]));
+    assert.ok(found[0].built.includes('container inside: span'), JSON.stringify(found[0]));
+    // A wrapper with the same look is still an element one side has and the other has not; a part of the sentence drawn another way too.
+    assert.equal(fails(proto, plainWrap).length, 1);
+    assert.equal(fails(proto, part).length, 1);
+    // The same wrapper on both sides, drawn the same, is the same screen; drawn differently it is not.
+    assert.deepEqual(fails(wrapped, await side('<span style="color:rgb(200,0,0);font-weight:700">Not read</span>')), []);
+    assert.equal(fails(wrapped, plainWrap).length, 1);
+  } finally { await browser.close(); }
+});
+
+// "Find the cause": a staged "Reading" or "Read failed" must not hide a time the prototype has no answer for.
+test('blackbox-investigate fixtures: a time the prototype has no answer for is refused with 422 in every state, also a staged one', async () => {
+  const ask = async (sit, start, end, raw) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); } };
+    await configureCauseBuilt(page, { screen: 'charts', sit });
+    const handler = routes.find(([matcher]) => typeof matcher === 'string' && matcher.endsWith('/suspects'))[1];
+    const sent = [];
+    const route = { request: () => ({ postData: () => raw ?? JSON.stringify({ start, end }) }), fulfill: async (value) => { sent.push(value); } };
+    await handler(route);
+    return { page, sent };
+  };
+  const known = ['2026-12-25T14:05:00.000Z', '2026-12-25T14:30:00.000Z'];
+  // A time outside the prototype's recording (it starts on 24 Dec 03:00): no state has an answer for it.
+  const unknown = ['2026-11-01T14:05:00.000Z', '2026-11-01T14:30:00.000Z'];
+  for (const sit of ['found', 'quiet', 'sqloff', 'locked', 'partial', 'stale', 'loading', 'failed']) {
+    const { page, sent } = await ask(sit, ...unknown);
+    assert.deepEqual([sit, sent.length, sent[0]?.status, page.__pending], [sit, 1, 422, null]);
+    assert.equal(sent[0].headers?.['x-fidelity-expected'], undefined, sit);
+    assert.match(JSON.parse(sent[0].body).error, /the prototype has no answer for 2026-11-01T14:05:00\.000Z to 2026-11-01T14:30:00\.000Z\./);
+  }
+  for (const sit of ['loading', 'failed']) assert.equal((await ask(sit, null, null, 'not json')).sent[0].status, 422);
+  // A time the prototype knows is staged as before: "Reading" hangs until the range changes, "Read failed" answers 500 as expected.
+  const reading = await ask('loading', ...known);
+  assert.deepEqual([reading.sent.length, reading.page.__pending?.asked], [0, { start: known[0], end: known[1] }]);
+  const pending = reading.page.__pending;
+  await finishCauseReading(reading.page);
+  assert.equal(reading.sent.length, 1);
+  assert.ok(Array.isArray(reading.sent[0].json.suspects) && pending.asked.start === reading.sent[0].json.start);
+  const failed = await ask('failed', ...known);
+  assert.deepEqual([failed.sent[0].status, failed.sent[0].headers['x-fidelity-expected']], [500, '1']);
+  assert.ok(Array.isArray((await ask('found', ...known)).sent[0].json.suspects));
+});
+
+// Third review of 27 Dec 2026 (P1). The own look listed the elements inside a container and read the look of its text only through
+// `visible`, which a display:contents element never passes (it has no box): a part of the sentence inside such a span was read as the
+// container's own text, whatever the span did to it, and the span was not listed.
+test('a one-element container (own): a display:contents element inside it is listed, and the text in it is read with its own look', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (inner) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">' + inner + '</p></main>');
+      const own = await inspect(page, { key: 'line', selector: 'h4 + p', own: true });
+      await page.close();
+      return own;
+    };
+    const fails = (a, b) => structuralDiff(a, b).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('Not read');
+    assert.deepEqual(fails(proto, await side('Not read')), []);
+    // A part of the sentence drawn another way, or not drawn at all, inside a span without a box. The text lines are the same.
+    for (const style of ['color:rgb(200,0,0);font-weight:700', 'font-size:0', 'font-size:0.5px', 'color:transparent', '']) {
+      const built = await side('Not <span style="display:contents;' + style + '">read</span>');
+      assert.deepEqual(built.lines, proto.lines, style);
+      const found = fails(proto, built);
+      assert.equal(found.length, 1, style + ' ' + JSON.stringify(found));
+      assert.ok(found[0].built.includes('container inside: span'), style + ' ' + JSON.stringify(found[0]));
+    }
+    // The whole sentence in such a span, also one inside another.
+    assert.equal(fails(proto, await side('<span style="display:contents">Not read</span>')).length, 1);
+    assert.equal(fails(proto, await side('<span style="display:contents"><span style="display:contents;color:rgb(200,0,0)">Not read</span></span>')).length, 1);
+    const hidden = await side('Not <span style="display:contents;font-size:0">read</span>');
+    assert.match(hidden.styles[0].text, /not drawn/);
+    // The same span on both sides, drawn the same, is the same screen; drawn differently it is not.
+    const red = 'Not <span style="display:contents;color:rgb(200,0,0)">read</span>';
+    assert.deepEqual(fails(await side(red), await side(red)), []);
+    assert.equal(fails(await side(red), await side('Not <span style="display:contents;color:rgb(0,0,200)">read</span>')).length, 1);
+    // An element that is not on the page at all (display:none) is still no part of the look, with or without a box of its own.
+    assert.deepEqual(fails(proto, await side('Not read<span style="display:none">, never</span>')), []);
+    assert.deepEqual(fails(proto, await side('Not read<span hidden><span style="display:contents">, never</span></span>')), []);
+  } finally { await browser.close(); }
+});
+
+// `visible` asks the browser whether an element is there (not display:none, not visibility:hidden, opacity not 0) and has a size. A
+// sentence at opacity .01, cut away by an element around it, or moved off the page passed: nobody can read it. The own look now
+// judges whether the text is really drawn: opacity (its own and of everything around it), visibility, display, size and clipping.
+test('a one-element container (own): a sentence nobody can see (nearly transparent, hidden, no size, clipped, off the page) is a difference', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (style, { inner = 'Not read', around = '', selector = 'h4 + p' } = {}) => {
+      const page = await browser.newPage();
+      await page.setContent('<main style="' + around + '"><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10);' + style + '">' + inner + '</p></main>');
+      const own = await inspect(page, { key: 'line', selector, own: true });
+      await page.close();
+      return own;
+    };
+    const fails = (a, b) => structuralDiff(a, b).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('');
+    assert.deepEqual(fails(proto, await side('')), []);
+    const differs = async (name, built) => assert.ok(fails(proto, await built).length >= 1, name);
+    // Opacity: the sentence's own, an element's around it, and a part of the sentence. Not only 0.
+    await differs('opacity .01', side('opacity:.01'));
+    await differs('opacity .5', side('opacity:.5'));
+    await differs('opacity 0', side('opacity:0'));
+    await differs('opacity around', side('', { around: 'opacity:.01' }));
+    await differs('opacity of a part', side('', { inner: 'Not <span style="opacity:.01">read</span>' }));
+    const faint = await side('opacity:.01');
+    assert.deepEqual(faint.lines, proto.lines);
+    assert.match(faint.styles[0].text, /opacity 0\.01/);
+    // Visibility and display.
+    await differs('visibility', side('visibility:hidden'));
+    await differs('visibility around', side('', { around: 'visibility:hidden' }));
+    await differs('visibility of a part', side('', { inner: 'Not <span style="visibility:hidden">read</span>' }));
+    await differs('display of a part', side('', { inner: 'Not <span style="display:none">read</span>' }));
+    // No size.
+    await differs('no height', side('height:0;overflow:hidden'));
+    await differs('no font size', side('font-size:0'));
+    await differs('no size of a part', side('', { inner: 'Not <span style="display:inline-block;width:0;overflow:hidden">read</span>' }));
+    // Clipped: by the sentence itself, by an element around it, by a clip path, or moved off the page.
+    await differs('clip path', side('clip-path:inset(0 0 100% 0)'));
+    await differs('clip path of a part', side('', { inner: 'Not <span style="display:inline-block;clip-path:circle(0)">read</span>' }));
+    await differs('cut by the element around it', side('', { around: 'height:0;overflow:hidden' }));
+    await differs('cut narrow by the element around it', side('white-space:nowrap', { around: 'width:3px;overflow:hidden' }));
+    await differs('pushed out of its own box', side('text-indent:-999px;overflow:hidden'));
+    await differs('off the page', side('position:absolute;left:-9999px'));
+    const cut = await side('', { around: 'height:0;overflow:hidden' });
+    assert.deepEqual(cut.lines, proto.lines);
+    assert.match(cut.styles[0].text, /not drawn/);
+    // What is the same on both sides is the same screen: a faded sentence, and a sentence in a box that scrolls or that cuts nothing.
+    assert.deepEqual(fails(await side('opacity:.5'), await side('opacity:.5')), []);
+    assert.deepEqual(fails(proto, await side('', { around: 'height:400px;overflow:auto' })), []);
+    assert.deepEqual(fails(proto, await side('', { around: 'overflow:hidden' })), []);
+    // A window in the top layer (a modal dialog) is not cut or faded by what is around it in the document; a fixed box is not cut by it.
+    const page = await browser.newPage();
+    await page.setContent('<div style="height:0;overflow:hidden;opacity:.01"><dialog style="margin:0;border:0;padding:0"><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">Not read</p></dialog></div>' +
+      '<div style="height:0;overflow:hidden"><section style="position:fixed;top:200px;left:10px"><h5>Files</h5><p style="font-size:14px;color:rgb(10,10,10)">Not read</p></section></div>');
+    await page.evaluate(() => document.querySelector('dialog').showModal());
+    for (const selector of ['dialog h4 + p', 'section h5 + p']) {
+      const own = await inspect(page, { key: 'line', selector, own: true });
+      assert.equal(own.styles[0].text, proto.styles[0].text, selector);
+    }
+    await page.close();
+  } finally { await browser.close(); }
+});
+
+// The fixture gave the answer of the nearest 5 minute time for any time that was sent, so an app that sent 14:07 for a typed 14:05
+// got an answer and passed.
+test('blackbox-investigate fixtures: a time that is not exactly a time the prototype answers is refused, however near it is', async () => {
+  const { answerOf, T0 } = await import('./gates/blackbox-investigate/built-fixtures.mjs');
+  const ask = async (sit, start, end) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); } };
+    await configureCauseBuilt(page, { screen: 'charts', sit });
+    const handler = routes.find(([matcher]) => typeof matcher === 'string' && matcher.endsWith('/suspects'))[1];
+    const sent = [];
+    await handler({ request: () => ({ postData: () => JSON.stringify({ start, end }) }), fulfill: async (value) => { sent.push(value); } });
+    return { page, sent };
+  };
+  const day = (hm) => '2026-12-25T' + hm + 'Z';
+  const exact = [day('14:05:00.000'), day('14:30:00.000')];
+  const wrong = [
+    [day('14:07:00.000'), exact[1]], [day('14:04:00.000'), exact[1]], [day('14:06:00.000'), exact[1]], [exact[0], day('14:28:00.000')], [exact[0], day('14:31:00.000')],
+    [exact[0], day('14:32:00.000')], [day('14:03:00.000'), day('14:28:00.000')],
+    // Seconds and milliseconds off: the boxes hold whole minutes, so the app sends whole minutes.
+    [day('14:05:20.000'), exact[1]], [exact[0], day('14:29:45.000')], [day('14:05:00.001'), exact[1]], [exact[0], day('14:30:00.001')], [day('14:04:59.999'), exact[1]]
+  ];
+  for (const sit of ['found', 'quiet', 'sqloff', 'locked', 'partial', 'stale', 'loading', 'failed']) {
+    const right = await ask(sit, ...exact);
+    if (sit === 'loading') assert.deepEqual(right.page.__pending?.asked, { start: exact[0], end: exact[1] });
+    else if (sit === 'failed') assert.equal(right.sent[0].status, 500);
+    else assert.deepEqual([right.sent[0].json.start, right.sent[0].json.end, Array.isArray(right.sent[0].json.suspects)], [...exact, true], sit);
+    for (const [start, end] of wrong) {
+      const { page, sent } = await ask(sit, start, end);
+      assert.deepEqual([sit, start, end, sent.length, sent[0]?.status, page.__pending], [sit, start, end, 1, 422, null]);
+      assert.equal(sent[0].headers?.['x-fidelity-expected'], undefined);
+      assert.ok(JSON.parse(sent[0].body).error.includes('the prototype has no answer for ' + start + ' to ' + end + '.'));
+    }
+  }
+  for (const [start, end] of wrong) assert.equal(answerOf('found', Date.parse(start), Date.parse(end)), null, start + ' ' + end);
+  assert.ok(answerOf('found', T0 + 2105 * 60_000, T0 + 2130 * 60_000));
 });
