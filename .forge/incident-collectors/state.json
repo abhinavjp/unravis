@@ -53,9 +53,20 @@
           "at": "2026-12-27T20:55:30.608Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "/tmp/prepush.log"
+          ],
+          "rev": null,
+          "at": "2026-12-27T21:07:16.929Z",
+          "note": null,
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-27T20:55:30.608Z"
+      "updatedAt": "2026-12-27T21:07:16.929Z"
     },
     "review": {
       "status": "pending",
@@ -125,6 +136,12 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-27T21:07:16.929Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
     }
   ],
   "links": {
