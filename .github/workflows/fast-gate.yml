@@ -295,7 +295,7 @@ jobs:
     # Catch Windows regressions before merge, using the full CI Windows weights and desktop package runner.
     if: ${{ github.event_name != 'push' }}
     runs-on: windows-2022
-    timeout-minutes: 12
+    timeout-minutes: 15 # Owner decision D5, 26 Dec 2026 (BL-1370): a run of every package needed up to 715 of 720 seconds.
     strategy:
       fail-fast: false
       matrix:
@@ -358,6 +358,15 @@ jobs:
           node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
           if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Go - test scratch files on the fast drive
+        # A hosted Windows runner's TEMP is on its slow system drive; the tests that write databases and builds spend their time there (BL-1370).
+        if: ${{ runner.environment == 'github-hosted' }}
+        shell: bash
+        run: |
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "Test scratch files: $RUNNER_TEMP"
 
       - name: Go - tests of the affected packages (Windows)
         if: ${{ steps.mine.outputs.any == 'true' }}

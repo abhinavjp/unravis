@@ -261,3 +261,7 @@ which is not a merge check. Changed, with no check removed:
 - A new push to a pull request cancels the older `blackbox-reliability` run.
 - The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s), and
   `internal/blackbox` runs in five parts instead of three, so no shard holds a third of its test names.
+
+**15 minutes and a faster scratch drive (27 Dec 2026).** The owner approved 15 minutes for the fast gate's Windows shards (decision D5, Owner-Cite:
+cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H) with work on the slowness. On a hosted runner the Windows test steps now keep `TMP` and `TEMP`
+under `RUNNER_TEMP` (the faster drive), not the system drive. Before: shards of a run of every package took 539, 660, 715 and 474 s.
