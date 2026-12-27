@@ -99,7 +99,7 @@ type SQLSample struct {
 	Requests  []bbsql.Requests
 	Waits     []bbsql.Waits
 	// More holds the figures of the reading's second line (BL-1591). Empty in older recordings.
-	More       SQLMore
+	More       SQLMore `json:",omitzero"`
 	Schedulers *bbsql.Schedulers
 	Semaphores []bbsql.Semaphores
 	Tempdb     *bbsql.Tempdb

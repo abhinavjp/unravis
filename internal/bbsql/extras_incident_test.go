@@ -107,12 +107,16 @@ func TestWatchedWaitsLeaveTheFirstLineAsItWas(t *testing.T) {
 
 // The waits that are idle by design must stay out of the total, and a type that never reached a whole millisecond must be in it.
 func TestWaitsFilter(t *testing.T) {
-	for _, idle := range []string{"PWAIT_EXTENSIBILITY_CLEANUP_TASK", "CLR_AUTO_EVENT", "CLR_MANUAL_EVENT", "DBMIRROR_DBM_EVENT", "DBMIRROR_DBM_MUTEX", "DBMIRROR_WORKER_QUEUE",
+	for _, idle := range []string{"PWAIT_EXTENSIBILITY_CLEANUP_TASK", "CLR_AUTO_EVENT", "CLR_MANUAL_EVENT", "DBMIRROR_DBM_MUTEX", "DBMIRROR_WORKER_QUEUE",
 		"PARALLEL_REDO_LOG_CACHE", "PARALLEL_REDO_TRAN_LIST", "POPULATE_LOCK_ORDINALS", "PREEMPTIVE_HADR_LEASE_MECHANISM", "PREEMPTIVE_SP_SERVER_DIAGNOSTICS",
 		"PREEMPTIVE_XE_DISPATCHER", "UCS_SESSION_REGISTRATION", "KSOURCE_WAKEUP", "PWAIT_DIRECTLOGCONSUMER_GETNEXT", "SERVER_IDLE_CHECK", "VDI_CLIENT_OTHER"} {
 		if !strings.Contains(stmtWaits, "N'"+idle+"'") {
 			t.Errorf("%s is counted as a wait", idle)
 		}
+	}
+	// Commits wait here for a slow mirror or a slow replica.
+	if strings.Contains(stmtWaits, "N'DBMIRROR_DBM_EVENT'") || !strings.Contains(stmtWaits, "OR wait_type = N'HADR_SYNC_COMMIT')") {
+		t.Error("a commit that waits for a mirror or a replica is left out")
 	}
 	if !strings.Contains(stmtWaits, "WHERE (wait_time_ms > 0 OR waiting_tasks_count > 0 OR ") {
 		t.Error("a type joins the total only at its first millisecond, with all its earlier waits")

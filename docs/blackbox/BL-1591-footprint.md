@@ -48,6 +48,8 @@ Older readers: update in any order. An older Unravis skips the second lines as "
 
 Wait filter: compared on 2026-12-27 with the ignore lists of `sp_BlitzFirst` (First Responder Kit) and dbatools; 21 types that are idle by design were missing and are now left out, also from the per-type lines. `EXECSYNC` and the `PREEMPTIVE_OS_*` calls that dbatools ignores stay in, because they can be real work.
 
+Commits that wait for a slow availability group replica (HADR_SYNC_COMMIT) or a slow mirror (DBMIRROR_DBM_EVENT) are kept; the other availability group waits are left out. Neither was provoked in the container.
+
 Evidence: `TestContainerSQLIncident` passed on a SQL Server 2022 container on 2026-12-27. It provokes and compares with the administrator's own query: a server with nothing to do for five and a half minutes (total wait 249 ms; the two worst idle types, now left out, grew by 359,999 ms), worker threads running out, queries waiting for memory with the largest single grant, idle sessions with an open transaction, an implicit transaction, a rollback and one that XACT_ABORT began (its command was not one of a rollback, its status was), both with their progress, and a clear of the wait statistics.
 
 Not proven:

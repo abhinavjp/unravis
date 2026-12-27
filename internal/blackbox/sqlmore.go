@@ -12,13 +12,13 @@ import (
 
 // SQLMore holds the figures of a second line. Only the field of the sample's own kind is set; nil means the recording does not hold them.
 type SQLMore struct {
-	Requests *bbsql.RequestsMore
-	Waits    *bbsql.WaitsMore
-	Grants   *bbsql.GrantsMore
-	Conns    *bbsql.ConnsMore
-	Trans    *bbsql.TransMore
-	Clerks   []bbsql.MemClerk
-	Perf     []bbsql.PerfCounter
+	Requests *bbsql.RequestsMore `json:",omitempty"`
+	Waits    *bbsql.WaitsMore    `json:",omitempty"`
+	Grants   *bbsql.GrantsMore   `json:",omitempty"`
+	Conns    *bbsql.ConnsMore    `json:",omitempty"`
+	Trans    *bbsql.TransMore    `json:",omitempty"`
+	Clerks   []bbsql.MemClerk    `json:",omitempty"`
+	Perf     []bbsql.PerfCounter `json:",omitempty"`
 }
 
 // sqlMoreDecoders has one strict decoder per kind that can have a second line.
