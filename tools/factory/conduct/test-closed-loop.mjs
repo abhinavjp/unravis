@@ -361,3 +361,31 @@ test('a dry run re-arms nothing', async () => {
   await go(dir, github({ pulls: [pull(1, { statusCheckRollup: [check('SUCCESS', MIN)] })] }), NOW, { act: false });
   assert.equal(p().steps.green.status, 'escalated');
 });
+test('a job GitHub ended, or an advisory job, beside a red develop does not make it a failure of the change', async () => {
+  const beside = [{ name: 'go-tests-windows (2)', conclusion: 'cancelled', databaseId: 7, steps: [{ name: 'Test', conclusion: 'cancelled' }] }, { name: 'lint', conclusion: 'failure', databaseId: 8, steps: [{ name: 'Lint', conclusion: 'failure' }] }];
+  const dir = factory(); const g = blocked(); g.jobs = [...g.jobs, ...beside]; g.develop = ran('failure', 'success');
+  await go(dir, g); assert.equal(g.reruns.length + g.comments.length, 0);
+  g.develop = ran('success'); await go(dir, g, NOW + HOUR); assert.equal(g.reruns.length, 1);
+  const text = fs.readFileSync(new URL('../../../.github/workflows/fast-gate.yml', import.meta.url), 'utf8');
+  const needs = /\n {2}fast-build:[\s\S]*?needs: ?(\[[^\]]*\])/u.exec(text)[1];
+  assert.match(needs, /ci-tools/u); assert.doesNotMatch(needs, /\blint\b|go-cover/u);
+});
+test('a new attempt of the same run is read again: a failure of its own is told and not re-run', async () => {
+  const dir = factory(); const g = blocked(); g.develop = ran('failure');
+  await go(dir, g); assert.equal(g.comments.length, 0);
+  g.attempt = 2; g.jobs = [{ name: 'web', conclusion: 'failure', databaseId: 7, steps: [{ name: 'Test', conclusion: 'failure' }] }];
+  g.pulls = [pull(9, { statusCheckRollup: [{ ...pull(9).statusCheckRollup[0], completedAt: new Date(NOW + HOUR).toISOString() }] })];
+  await go(dir, g, NOW + 2 * HOUR); assert.equal(g.comments.length, 1);
+  g.develop = ran('success'); await go(dir, g, NOW + 3 * HOUR); assert.equal(g.reruns.length, 0);
+});
+test('no pull request is re-run where runs could cost money, or when that cannot be read', async () => {
+  const ended = { jobs: [{ name: 'web', conclusion: 'cancelled', databaseId: 7, steps: [] }] };
+  for (const over of [{}, ended]) {
+    const g = blocked(over); g.develop = ran('success'); g.visibility = 'PRIVATE';
+    await go(factory(), g); assert.equal(g.reruns.length, 0);
+    const dir = factory(); g.visibility = 'PUBLIC'; g.down = ['repo view'];
+    const told = g.comments.length;
+    await go(dir, g); assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, told, 'unread says nothing');
+    g.down = []; await go(dir, g, NOW + HOUR); assert.equal(g.reruns.length, 1);
+  }
+});

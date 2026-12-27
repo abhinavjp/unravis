@@ -30,6 +30,7 @@ const RED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'CANCELLED']);
 const MACHINE = new Set(['cancelled', 'timed_out', 'startup_failure']);
 const RERUNS = 3; // How often a re-run of develop is asked for while GitHub does not start it.
 const HEALTH = 'Develop is healthy, or this repairs it'; // The step of the fast gate that fails while develop is broken (tools/ci/develop-health.mjs).
+const ADVISORY = new Set(['lint', 'go-cover']); // fast-build does not wait for these, so they never hold a pull request.
 const SUMS = new Set(['fast-build', 'linux-gates', 'build']); // These jobs add the others up, so they are red whenever another job is.
 // GitHub's own words on a job it ended. A job somebody cancelled has none of these.
 const ENDED = /exceeded the maximum execution time|lost communication with the server|runner has received a shutdown signal/iu;
@@ -107,7 +108,9 @@ export async function diagnose(id, run = exec) {
     causes.push(...(log.code === 0 ? causesOf({ workflow: r.workflowName, job: j.name, steps }, log.out) : [`${j.name}: ${steps[0] ?? 'failed'}`]).map((c) => line(c, 160)));
   }
   const names = (j) => (j.steps ?? []).filter((x) => x.conclusion === 'failure').map((x) => x.name);
-  const develop = bad.every((j) => names(j).length > 0 && names(j).every((name) => name === HEALTH)); // Nothing in the change itself failed.
+  // Only a broken develop stopped it: nothing in the change itself failed. A job GitHub ended beside it gets its answer from the re-run.
+  const counted = failed.filter((j) => !ADVISORY.has(j.name));
+  const develop = counted.length > 0 && counted.every((j) => names(j).length > 0 && names(j).every((name) => name === HEALTH));
   return { machine: false, develop, attempt: r.attempt, jobs, causes: [...new Set(causes)].slice(0, 5) };
 }
 
@@ -165,9 +168,16 @@ async function told(key, head, run) {
   return Array.isArray(all) ? all.filter((c) => c.viewerDidAuthor === true && String(c.body ?? '').startsWith(`<!-- factory-follow-up ${head} -->`)).map((c) => c.createdAt).toSorted() : null;
 }
 
+/** Runs of a public repository cost nothing. null = could not be read. */
+async function runsAreFree(run) {
+  const visibility = json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility;
+  return visibility ? visibility === 'PUBLIC' : null;
+}
+
 /** One bounded step for every pull request that stands still. */
 export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {}, rearm = async () => false }) {
-  const done = []; let acts = 0; let green;
+  const done = []; let acts = 0; let green; let free;
+  const costsNothing = async () => (free ??= await runsAreFree(run)); // null = unread: the next pass asks again.
   // The rule of the fast gate itself: the newest full run that ended passed. Unread is not green.
   const developGreen = async () => {
     const runs = json(await run('gh', ['run', 'list', '-R', REPO, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--limit', '20', '--json', 'status,conclusion']));
@@ -192,18 +202,20 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
       done.push(`the merge job of ${key} looks again: its checks are green now`); continue;
     }
     if (!act || now - why.since < GRACE[why.kind] || acts >= PER_PASS.act) continue;
-    if (why.kind === 'red' && why.run && e.run !== why.run) {
+    if (why.kind === 'red' && why.run && e.run !== `${why.run} ${why.since}`) { // A re-run keeps its number, so the time it ended tells the attempts apart.
       const d = await diagnose(why.run, run);
       if (!d) continue; // GitHub did not answer; the next pass asks again.
-      acts++; e.run = why.run; e.causes = d.causes; e.develop = Boolean(d.develop);
-      if (d.machine && d.attempt === 1 && !did.rerun) {
+      acts++; e.run = `${why.run} ${why.since}`; e.causes = d.causes; e.develop = Boolean(d.develop);
+      const again = d.machine && d.attempt === 1 && !did.rerun ? await costsNothing() : false;
+      if (again === null) { e.run = null; continue; }
+      if (again) {
         did.rerun = iso; save(); // First written, then done: a pass stopped in between must not do it twice.
         if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; done.push(`re-ran the checks of ${key}: ${d.causes[0]}`); }
         e.run = null; save(); continue; // Refused, or no answer although it started: the next pass reads the run again, and a refusal then goes to the owner.
       }
     }
     if (why.kind === 'red' && e.develop && e.healed < RERUNS) { // Its owner has nothing to fix: it waits for develop.
-      if (acts >= PER_PASS.act || !(green ??= await developGreen())) continue;
+      if (acts >= PER_PASS.act || !(green ??= await developGreen()) || !await costsNothing()) continue;
       acts++; did.healed = e.healed += 1; e.run = null; save(); // Counted first, so a pass stopped in between cannot ask without end.
       if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) done.push(`re-ran the checks of ${key}: develop is green again`);
       continue;
@@ -267,7 +279,7 @@ export async function followDevelop({ state, act, run = exec, now, save = () => 
   const why = machine ? 'machine' : (d.jobs.length || newest.conclusion === 'cancelled') && d.jobs.every((j) => j.cancelled && !j.broke) ? 'stopped' : 'fix';
   const e = state.develop = { run: id, sha: line(newest.headSha, 40), attempt: newest.attempt, why, causes: machine ? ended.slice(0, 3) : d.causes, asked: seen?.asked ?? 0, at: new Date(now).toISOString() };
   if (!act || !machine || newest.attempt !== 1 || e.asked >= RERUNS) return []; // The attempt number is GitHub's own proof that a re-run started.
-  if (json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility !== 'PUBLIC') return [];
+  if (!await runsAreFree(run)) return [];
   e.asked += 1; save(); // Counted first, so a pass stopped in between cannot ask without end.
   if ((await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code !== 0) return [];
   e.now = 'running'; // GitHub took it, and the hourly report is written in this same pass; the next pass looks again.
