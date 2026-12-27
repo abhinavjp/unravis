@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "headline": "Slow recordings are now read to the end",
+  "highlights": [
+    {
+      "text": "A recording on a slow connection now opens instead of failing part way, as long as data keeps coming. Long file lists from a server are no longer cut short either. If nothing arrives for a while, Unravis still stops and tells you."
+    }
+  ]
+}

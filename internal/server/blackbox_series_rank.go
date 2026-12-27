@@ -7,6 +7,7 @@ import (
 	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/clioffline"
+	"api-audit-explorer/internal/stall"
 )
 
 // The ranked part of the series answer (BL-1012): which figures changed first and which changed most. It is worked out by
@@ -27,7 +28,7 @@ func bbRankRefusal(body bbSeriesBody) string {
 // bbRank ranks the figures of the window for the recording id. The candidates are the lines the answer can carry, and of the SQL Server
 // service the figures of the groups the call names in sqlGroups (decision D-3).
 func (b *blackboxHub) bbRank(ctx context.Context, src blackbox.Source, m blackbox.Manifest, id string, body bbSeriesBody, win bbWindow) *bbrank.Ranked {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	ctx, cancel := stall.With(ctx, bbReadTimeout)
 	defer cancel()
 	r, _ := clioffline.RankWindow(ctx, src, m, clioffline.RankOptions{
 		WindowOptions: clioffline.WindowOptions{From: win.Start, To: win.End},

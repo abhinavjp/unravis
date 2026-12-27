@@ -867,6 +867,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	b := h.bb
+	w = lateAnswer{w}
 	var body bbSeriesBody
 	if !decodeJSON(w, r, &body) {
 		return

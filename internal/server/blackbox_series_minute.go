@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"maps"
 	"math"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/figures"
+	"api-audit-explorer/internal/stall"
 )
 
 // Minute resolution of the series route (BL-1009). Asked with "resolution": "minute" or a number of minutes 1 to 60, or with
@@ -89,7 +89,7 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 		bbStoreFailure(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), bbReadTimeout)
+	ctx, cancel := stall.With(r.Context(), bbReadTimeout)
 	defer cancel()
 	fail := func(err error) {
 		failFromLook(w, bbLook{Err: err, State: blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})})
