@@ -630,6 +630,9 @@ func (m *Manager) finishSQLUpdate(progDir string, wasRunning, replaced, programR
 			return false, ""
 		}
 		granted, err := m.restoreSQLLaunchAccess(progDir)
+		if err != nil && live && wasRunning {
+			return false, "The SQL service goes on with the previous program because its launch permissions could not be restored."
+		}
 		if err != nil {
 			return false, "The SQL service is stopped because its launch permissions could not be restored."
 		}

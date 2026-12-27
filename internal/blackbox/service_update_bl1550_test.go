@@ -1,10 +1,12 @@
 package blackbox
 
 import (
+	"context"
 	"errors"
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // BL-1550: an update helper that is killed at any point must leave every service that ran before either running or about to be
@@ -381,5 +383,90 @@ func TestBL1550ProgramWatch(t *testing.T) {
 	}
 	if WatchProgram(p + ".missing").Replaced() {
 		t.Fatal("a program that could not be read at the start must never count as replaced")
+	}
+}
+
+// scriptedSvc answers State from a script (its last entry repeats) until a Start, and refuses a Stop as Windows does for a
+// service that is already ending.
+type scriptedSvc struct {
+	*scmFake
+	script  []SvcState
+	started bool
+}
+
+func (s *scriptedSvc) State(string) (SvcState, error) {
+	if s.started {
+		return SvcRunning, nil
+	}
+	st := s.script[0]
+	if len(s.script) > 1 {
+		s.script = s.script[1:]
+	}
+	return st, nil
+}
+
+func (s *scriptedSvc) Start(string) error { s.started = true; return nil }
+func (s *scriptedSvc) Stop(string) error {
+	return errors.New("the service cannot accept control messages at this time")
+}
+func (s *scriptedSvc) askSelfRestart(string) error { s.calls = append(s.calls, "ask"); return nil }
+
+// A slow service can act on the control just when the helper gives up waiting. Windows then refuses the stop, which is no reason
+// to roll a good update back.
+func TestBL1550StopRefusedBecauseTheServiceIsAlreadyEnding(t *testing.T) {
+	g := updateRig(t)
+	script := []SvcState{}
+	for range int(selfRestartGrace/(250*time.Millisecond)) + 2 { // cycleService's own look and every look of leftRunning
+		script = append(script, SvcRunning)
+	}
+	s := &scriptedSvc{scmFake: &scmFake{}, script: append(script, SvcStopPending, SvcStopped)}
+	g.m.Svc = s
+	if err := g.m.cycleService(ServiceName); err != nil || !s.started {
+		t.Fatalf("started %v, %v", s.started, err)
+	}
+}
+
+// Windows may just be starting the service on the previous program when the helper looks. It is told once it runs; waiting for
+// it to stop by itself would fail, and a rollback would then report the failed program as the previous one.
+func TestBL1550AStartingServiceIsToldOnceItRuns(t *testing.T) {
+	g := updateRig(t)
+	s := &scriptedSvc{scmFake: &scmFake{}, script: []SvcState{SvcStartPending, SvcStartPending, SvcRunning, SvcRunning, SvcStopped}}
+	g.m.Svc = s
+	if err := g.m.cycleService(ServiceName); err != nil || !s.started || len(s.calls) != 1 {
+		t.Fatalf("started %v, calls %v, %v", s.started, s.calls, err)
+	}
+}
+
+// A swap that Windows refuses no longer restarts the recorder, so nothing reads the helper's "never-started" at a start. The
+// running updater must read it itself, or it would try the same version at every check for ever.
+func TestBL1550AnUpdateThatNeverSwapsIsTriedTwiceOnly(t *testing.T) {
+	r := newSURig(t, UpdateInstall)
+	apply := r.u.Apply
+	r.u.Apply = func(p, s string) error {
+		mark, ok := readPendingMarker(r.u.Dir)
+		if !ok {
+			t.Fatal("no marker")
+		}
+		if err := writeUpdateResult(r.u.Dir, mark, UpdateNeverStarted, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		return apply(p, s)
+	}
+	for range 5 {
+		r.u.CheckOnce(context.Background())
+	}
+	if r.applies != 2 || r.u.Status().State != "skipped" {
+		t.Fatalf("%d tries, status %+v", r.applies, r.u.Status())
+	}
+}
+
+// In a live update the SQL service was never stopped, so a grant that fails must not be reported as a stopped service.
+func TestBL1550FailedGrantDoesNotSayTheRunningSQLServiceIsStopped(t *testing.T) {
+	g := updateRig(t) // its Env cannot grant
+	if e := writeSQLInstallMarker(sqlInstallMarkerPath(g.prog), g.cfg.Folder, g.p.ConfigPath); e != nil {
+		t.Fatal(e)
+	}
+	if ok, note := g.m.finishSQLUpdate(g.prog, true, true, true, true, true); ok || !strings.Contains(note, "goes on with the previous program") {
+		t.Fatalf("%v %q", ok, note)
 	}
 }

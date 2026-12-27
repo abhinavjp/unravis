@@ -109,11 +109,20 @@ func (m *Manager) cycleService(name string) error {
 	if err != nil {
 		return err
 	}
+	if st == SvcStartPending { // Windows is just starting it, maybe on the previous program: it can be told once it runs
+		_ = m.waitSvc(name, SvcRunning, updateStartTimeout)
+		if st, err = m.Svc.State(name); err != nil {
+			return err
+		}
+	}
 	if st == SvcRunning {
 		sr, ok := m.Svc.(selfRestarter)
 		if !ok || sr.askSelfRestart(name) != nil || !m.leftRunning(name) {
 			if e := m.Svc.Stop(name); e != nil {
-				return e
+				// Windows refuses a stop when the service has just begun to end itself: that is what was asked for.
+				if cur, serr := m.Svc.State(name); serr != nil || cur == SvcRunning {
+					return e
+				}
 			}
 		}
 	}
