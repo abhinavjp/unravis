@@ -174,12 +174,16 @@ type streamReader struct {
 	ctx  context.Context
 	buf  []byte
 	err  error
+	idle time.Duration // when set, each piece has this long to arrive, in place of one deadline for the whole stream
 }
 
 func (s *streamReader) Read(p []byte) (int, error) {
 	for len(s.buf) == 0 {
 		if s.err != nil {
 			return 0, s.err
+		}
+		if s.idle > 0 {
+			_ = s.conn.SetDeadline(time.Now().Add(s.idle))
 		}
 		frame, err := ReadFrame(s.conn)
 		if err != nil {

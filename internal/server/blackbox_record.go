@@ -11,6 +11,7 @@ import (
 	"api-audit-explorer/internal/blackbox/items"
 	"api-audit-explorer/internal/dbcheck"
 	"api-audit-explorer/internal/querytext"
+	"api-audit-explorer/internal/stall"
 )
 
 // "What does this area record" (BBCK-7): the catalog of everything the recorder can record, and what the Blackbox on this PC records now
@@ -440,7 +441,7 @@ func (h *handler) recorderReports(ctx context.Context, has func([]string) bool) 
 	if err != nil {
 		return false
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, h.bb.now)
 	return err == nil && rd.Status != nil && has(rd.Status.Capabilities)
