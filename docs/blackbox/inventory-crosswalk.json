@@ -649,6 +649,18 @@
     "sqlselector:sqlDmv.perfMemory": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
     "sqlselector:sqlDmv.pools": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
     "sqlselector:sqlDmv.pressure": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
-    "sqlselector:sqlDmv.qhash": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows"
+    "sqlselector:sqlDmv.qhash": "selector view: a named selection of SQL kinds that the inventory lists as separate SQL rows",
+    "sqlkind:logreuse": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:connerrors": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:exceptions": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:vlf": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:memnodes": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:versionstore": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:replica": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:spinlocks": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:plancache": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlkind:mirroring": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "sqlselector:sqlDmv.errors": "selector view: a named selection of the incident sampler kinds",
+    "sqlselector:sqlDmv.internals": "selector view: a named selection of the incident sampler kinds"
   }
 }
