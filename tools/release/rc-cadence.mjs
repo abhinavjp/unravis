@@ -14,6 +14,8 @@
 //   node tools/release/rc-cadence.mjs verify   --sha <G> --version <V> --previous <tag> [--repo o/n]   the published rc is the frozen G
 // Asked by the factory about a promote step that stopped (read only, one JSON line; promote-state.mjs):
 //   node tools/release/rc-cadence.mjs promote-state --sha <G> --tag <vV> [--repo o/n]
+// Asked when the factory replaces that release: closes its unmerged promotion pull request (one JSON line):
+//   node tools/release/rc-cadence.mjs promote-close --sha <G> [--repo o/n]
 //   node tools/release/rc-cadence.mjs verify-ahead --sha <G> [--repo o/n]           BL-1314, its own packet, added when the gates passed: Invoke-VerifyAhead.ps1 runs the
 //                                                                                    release's own checks on the tree the release will judge, while the promotion waits for
 //                                                                                    CI. The release finds the stored passes; it still runs whatever is not there.
@@ -32,7 +34,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { masterContains, promoteState } from './promote-state.mjs';
+import { closePromotion, masterContains, promoteState } from './promote-state.mjs';
 
 export const DEFAULT_REPO = 'abhinavjp/unravis';
 export const REQUESTER = 'rc-cadence';
@@ -164,6 +166,7 @@ const FLAGS = {
   gates: { values: ['--sha', '--repo', '--tree'], switches: [] },
   promote: { values: ['--sha', '--repo', '--tree'], switches: [] },
   'promote-state': { values: ['--sha', '--tag', '--repo', '--tree'], switches: [] },
+  'promote-close': { values: ['--sha', '--repo', '--tree'], switches: [] },
   release: { values: ['--sha', '--version', '--repo', '--tree'], switches: [] },
   verify: { values: ['--sha', '--version', '--previous', '--repo', '--tree'], switches: [] },
   'verify-ahead': { values: ['--sha', '--repo', '--tree'], switches: [] },
@@ -664,6 +667,7 @@ export async function main(argv = process.argv.slice(2), deps = null) {
     case 'gates': return stepGates(opts, d);
     case 'promote': return stepPromote(opts, d);
     case 'promote-state': d.log(JSON.stringify(promoteState({ sha: opts['--sha'], repo: opts.repo, tag: opts['--tag'] }, d))); return 0;
+    case 'promote-close': d.log(JSON.stringify(closePromotion({ sha: opts['--sha'], repo: opts.repo }, d))); return 0;
     case 'release': return stepRelease(opts, d);
     case 'verify': return stepVerify(opts, d);
     case 'verify-ahead': return stepVerifyAhead(opts, d);

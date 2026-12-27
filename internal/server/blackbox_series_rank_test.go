@@ -45,6 +45,7 @@ func rankKeys(l bbrank.List) []string {
 
 // TestBL1012SeriesNoRankWithoutFlag: without rank the answer has no ranked part and is the same bytes as with rank false.
 func TestBL1012SeriesNoRankWithoutFlag(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	for _, more := range []string{"", `,"resolution":"minute"`} {
 		body := `{"start":"` + e.rec.Start.Format(time.RFC3339) + `","end":"` + e.rec.End.Format(time.RFC3339) + `"` + more
@@ -63,6 +64,7 @@ func TestBL1012SeriesNoRankWithoutFlag(t *testing.T) {
 
 // TestBL1012SeriesPointsIndependent: the lists do not depend on the size, the shape or the resolution of the answer (REQ-008).
 func TestBL1012SeriesPointsIndependent(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	want, r := e.rankedOf(t, e.rec.CPUSpike.From, e.rec.End, `,"rank":true,"points":12`)
 	if r.Total == 0 {
@@ -79,6 +81,7 @@ func TestBL1012SeriesPointsIndependent(t *testing.T) {
 // in the list of what changed first, with the minute it began, and nothing that began later stands above it. Figures that began in the
 // same minute are in order of size.
 func TestBL1012SeriesPlantedWorkloads(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	quiet := `,"rank":true,"compareFrom":"` + e.rec.Start.Format(time.RFC3339) + `","compareTo":"` + e.rec.Start.Add(25*time.Minute).Format(time.RFC3339) + `"`
 	for name, c := range map[string]struct {
@@ -117,6 +120,7 @@ func TestBL1012SeriesPlantedWorkloads(t *testing.T) {
 
 // TestBL1012SeriesAllGroups: every group of the answer is looked at (decision D-3), and what is not is said.
 func TestBL1012SeriesAllGroups(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	raw, r := e.rankedOf(t, e.rec.IISQueue.From.Add(-10*time.Minute), e.rec.IISQueue.To.Add(10*time.Minute), `,"rank":true`)
 	for _, g := range []string{"host", "http", "iisLog", "sqlHost", "redis"} {
@@ -137,6 +141,7 @@ func TestBL1012SeriesAllGroups(t *testing.T) {
 // TestBL1012SeriesSQLAsked: the SQL groups a call with rank names join the lists, no line of the answer changes for it, and no statement
 // text or fingerprint is in the ranked part. Without rank the three always-drawn groups stay refused, as before.
 func TestBL1012SeriesSQLAsked(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	from, to := e.rec.Blocking.From.Add(-10*time.Minute), e.rec.Blocking.To.Add(10*time.Minute)
 	raw, r := e.rankedOf(t, from, to, `,"rank":true,"sqlGroups":["sqlDmv","sqlDmv.qhash","sqlDmv.health","sqlDmv.blocking","sqlDmv.queryStore"]`)
@@ -163,6 +168,7 @@ func TestBL1012SeriesSQLAsked(t *testing.T) {
 
 // TestBL1012SeriesGapNoChange: minutes without a reading are counted and never start a change (REQ-007).
 func TestBL1012SeriesGapNoChange(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	_, r := e.rankedOf(t, e.rec.Gap.From.Add(-5*time.Minute), e.rec.Gap.To.Add(15*time.Minute), `,"rank":true`)
 	if r.Basis.MinutesWithoutReadings < 4 {
@@ -177,6 +183,7 @@ func TestBL1012SeriesGapNoChange(t *testing.T) {
 
 // TestBL1012SeriesComparison: a time the caller chose is the normal level; a time that cannot be used is refused.
 func TestBL1012SeriesComparison(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	spike := e.rec.CPUSpike
 	cmp := func(from, to time.Time) string {
@@ -201,6 +208,7 @@ func TestBL1012SeriesComparison(t *testing.T) {
 
 // TestBL1012SeriesWindowSize: a window that is too short or too long gets empty lists with the fixed reason.
 func TestBL1012SeriesWindowSize(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	for want, d := range map[string]time.Duration{bbrank.ReasonWindowTooShort: 19 * time.Minute, bbrank.ReasonWindowTooLong: 25 * time.Hour} {
 		if _, r := e.rankedOf(t, e.rec.End.Add(-d), e.rec.End, `,"rank":true`); r.EmptyReason != want || r.Note == "" {
@@ -211,6 +219,7 @@ func TestBL1012SeriesWindowSize(t *testing.T) {
 
 // TestBL1012SeriesErrorNoRanked: a recording that cannot be read answers the error of the route and no ranked part (REQ-019).
 func TestBL1012SeriesErrorNoRanked(t *testing.T) {
+	t.Parallel()
 	dir, broken := t.TempDir(), false
 	if _, err := synth.Write(dir, synth.Options{Duration: time.Hour}); err != nil {
 		t.Fatal(err)

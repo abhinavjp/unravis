@@ -257,6 +257,7 @@ type synthEvidence struct {
 // Every collection the matrix says has a chart is drawn by the real series route from the synthetic recording, with the figures of the
 // controlled workloads at the times they happened.
 func TestSynthChartJourneyDrawsEveryMatrixRow(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	rec := e.rec
 	plain := e.series(t, rec.Start, rec.End, `,"points":240,"sqlChecks":true`)
