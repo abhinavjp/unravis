@@ -162,8 +162,60 @@ func TestSQLExtraFigureValues(t *testing.T) {
 	check("perfctr", "perfActivity.batchRequests", 1500)
 	check("perfctr", "perfDatabases.logUsedPct", 41)
 	check("perfctr", "perfDatabases.db5.logUsedPct", 77)
-	if _, ok := by["facts"]; ok && len(by["facts"]) > 0 {
-		t.Errorf("the daily facts draw no line, got %v", by["facts"])
+	// BL-1571: the daily server facts, its databases and its settings.
+	check("facts", "server.processors", 16)
+	check("facts", "server.processorsUnused", 0)
+	check("facts", "server.memoryModel", 2)
+	check("facts", "server.instantFileInit", 1)
+	check("facts", "server.newestDumpAgeMin", 90)
+	check("factsdb", "factsDb.asyncStatsOn", 1)
+	check("factsdb", "factsDb.delayedDurability", 1)
+	check("factsdb", "factsDb.adrOn", 1)
+	check("factsdb", "factsDb.tempdbDataFiles", 4)
+	check("factsdb", "factsDb.tempdbNoGrowth", 1)
+	check("factscfg", "settings.maxMemoryBytes", 1000<<20)
+	check("factscfg", "settings.pending", 1) // the default of min server memory is no change
+	check("factscfg", "settings.c1538.configured", 50)
+	check("factscfg", "settings.c1538.inUse", 0)
+}
+
+// A recording from before BL-1571 draws what it holds and says nothing about the rest: no line, never a 0.
+func TestSQLDailyFiguresOfAnOldRecording(t *testing.T) {
+	for kind, row := range map[string]any{
+		"facts":    bbsql.Facts{Version: "16.0.1", CPUs: 8, Schedulers: 4},
+		"factsdb":  []bbsql.FactsDB{{DatabaseID: 2, AutoCreate: 1, AutoUpdate: 1}},
+		"factscfg": []bbsql.FactsCfg{{ID: 1539, Value: 8}},
+	} {
+		s, res := decodeSQLLine([]byte(writerLineT(kind, row)))
+		if res != sqlLineOK {
+			t.Fatalf("%s: decode = %v", kind, res)
+		}
+		got := figMap(SQLExtraFigures(&s))
+		for _, absent := range []string{"server.memoryModel", "server.instantFileInit", "server.memoryDumps", "factsDb.asyncStatsOn", "factsDb.adrOn", "factsDb.tempdbDataFiles", "settings.pending"} {
+			if v, ok := got[absent]; ok {
+				t.Errorf("%s: %s = %v from a recording that does not hold it", kind, absent, v)
+			}
+		}
+		if kind == "facts" && got["server.processorsUnused"] != 4 {
+			t.Errorf("processors not used = %v", got["server.processorsUnused"])
+		}
+	}
+	// The daily answer stays inside the 40 lines one command line or AI answer holds.
+	var dbs []bbsql.FactsDB
+	for i := range uint32(9) {
+		dbs = append(dbs, bbsql.FactsDB{DatabaseID: i + 1, AsyncStats: u8(0), ForcedParam: u8(0), IsSnapshot: u8(0), DelayedDur: u8(0), ADR: u8(0)})
+	}
+	dbs[1].TdFiles, dbs[1].TdUneven, dbs[1].TdPctGrow, dbs[1].TdNoGrow = u32(4), u8(0), u32(0), u32(0)
+	fixed, perItem := 0, map[string]int{}
+	for _, f := range SQLExtraFigures(&SQLSample{Kind: "factsdb", FactsDB: dbs}) {
+		if f.Dim == "" {
+			fixed++
+		} else {
+			perItem[f.Item]++
+		}
+	}
+	if n := fixed + SQLMaxFactsDBLines*perItem["db5"]; n > 40 {
+		t.Errorf("sqlDmv.dbOptions can give %d lines", n)
 	}
 }
 

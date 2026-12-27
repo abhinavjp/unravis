@@ -231,6 +231,7 @@ var synthKindLines = map[string]string{
 	"locks": "sqlDmv.locks.", "pendingio": "sqlDmv.pendingIo.", "grants": "sqlDmv.grants.", "workers": "sqlDmv.workers.",
 	"trans": "sqlDmv.trans.", "conns": "sqlDmv.conns.", "mem": "sqlDmv.mem.", "memclerks": "sqlDmv.memClerks.", "latches": "sqlDmv.latches.",
 	"rg": "sqlDmv.rg.", "traceflags": "sqlDmv.traceFlags.", "agdetail": "sqlDmv.agDetail.", "perfctr": "sqlDmv.perfBuffer.", "factsdb": "sqlDmv.factsDb.",
+	"facts": "sqlDmv.server.", "factscfg": "sqlDmv.settings.",
 }
 
 // synthKindCards names the SQL Server card that reads a kind (blackbox.SQLCardKinds).
@@ -240,10 +241,7 @@ var synthKindCards = map[string]string{
 
 // synthNotDrawn are the rows the matrix leaves to a journey that the series route does not draw, each with the reason. The journey
 // checks that this is still true, so a row leaves this list when it gets its line.
-var synthNotDrawn = map[string]string{
-	"sqlkind:facts":    "the series read never asks for the daily server facts (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design",
-	"sqlkind:factscfg": "the series read never asks for the daily server settings (blackbox.sqlHeldBack) and no selector carries them; they have no chart line by design",
-}
+var synthNotDrawn = map[string]string{}
 
 // synthEvidencePath is the evidence file tools/blackbox/coverage-status.mjs counts as "drawn from the synthetic recording".
 var synthEvidencePath = filepath.Join("..", "..", "docs", "blackbox", "synthetic-charts.json")

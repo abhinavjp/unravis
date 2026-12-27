@@ -271,7 +271,7 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 		if s.Truncated {
 			b.Truncated++
 		}
-		if blackbox.SQLExtraKind(s.Kind) || s.Kind == "factsdb" { // the reader's own list, so a new kind cannot be missing here
+		if blackbox.SQLExtraKind(s.Kind) || blackbox.SQLDailyKind(s.Kind) { // the reader's own list, so a new kind cannot be missing here
 			b.addExtras(s, ext)
 			continue
 		}

@@ -234,6 +234,11 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory": true,
 		"sys.dm_os_sys_info":                                       true,
 		"sys.dm_os_waiting_tasks":                                  true,
+		// BL-1571: counts, ages and flags only; the service name is a filter and no dump or data file is named.
+		factsSource:          true,
+		factsDBSource:        true,
+		factsDumpsSource:     true,
+		"sys.databases AS d": true,
 		"sys.dm_os_waiting_tasks AS w LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = w.session_id LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = w.blocking_session_id": true,
 		"sys.dm_os_workers": true,
 		"sys.dm_os_ring_buffers AS r CROSS JOIN sys.dm_os_sys_info AS i": true,

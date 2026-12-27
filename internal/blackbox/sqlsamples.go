@@ -129,7 +129,7 @@ type SQLSample struct {
 	AGDetail  []bbsql.AGDetail
 	Perf      []bbsql.PerfCounter
 	// Facts, FactsDB and FactsCfg are the daily facts of the instance. They are read so a recording that holds them is not called damaged;
-	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg have none.
+	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg are lines of sqlDmv.cpu.
 	Facts *bbsql.Facts
 	// The processor split, database upkeep and Agent jobs (BL-793, BL-795). An empty Suspect, JobFails or JobsRunning list is a
 	// reading ("none"); a sample of another kind has nil.
@@ -294,13 +294,9 @@ func readSQLFile(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *i
 }
 
 // sqlHeldBack says whether a kind is one of the extras that a read hands back only when it is asked for: the eleven that have chart
-// lines, and the daily facts that have none.
+// lines, and the daily facts.
 func sqlHeldBack(kind string) bool {
-	switch kind {
-	case "facts", "factsdb", "factscfg":
-		return true
-	}
-	return SQLExtraKind(kind)
+	return SQLDailyKind(kind) || SQLExtraKind(kind)
 }
 
 func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *int, extras map[string]bool) ([]SQLSample, sqlFileStatus) {

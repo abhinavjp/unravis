@@ -290,14 +290,19 @@ func ValidPerfCounter(c PerfCounter) bool {
 
 // ValidFacts: the product version has its shape and the two flags are 0 or 1. The writer's own decode refuses the same values.
 func ValidFacts(f Facts) bool {
-	return versionRe.MatchString(f.Version) && f.Clustered <= 1 && f.Hadr <= 1
+	return versionRe.MatchString(f.Version) && f.Clustered <= 1 && f.Hadr <= 1 && atMost(f.IFI, 1) &&
+		(f.MemModel == nil || *f.MemModel >= 1) && (f.DumpAgeMin == nil || (*f.DumpAgeMin >= 0 && f.Dumps != nil && *f.Dumps > 0))
 }
 
 // ValidFactsDB: every option flag is 0 or 1. The writer's own decode refuses the same values.
 func ValidFactsDB(d FactsDB) bool {
 	return d.ReadOnly <= 1 && d.AutoClose <= 1 && d.AutoShrink <= 1 && d.AutoCreate <= 1 && d.AutoUpdate <= 1 &&
-		d.RCSI <= 1 && d.QueryStore <= 1 && d.Encrypted <= 1
+		d.RCSI <= 1 && d.QueryStore <= 1 && d.Encrypted <= 1 && atMost(d.AsyncStats, 1) && atMost(d.ForcedParam, 1) &&
+		atMost(d.IsSnapshot, 1) && atMost(d.DelayedDur, 2) && atMost(d.ADR, 1) && atMost(d.TdUneven, 1)
 }
+
+// atMost: the figure is absent, or no more than top.
+func atMost(v *uint8, top uint8) bool { return v == nil || *v <= top }
 
 // PerfKeyScope says whether k is a counter key the writer can store, and whether that counter is per database (it may then carry a database id).
 func PerfKeyScope(k string) (known, perDB bool) {
