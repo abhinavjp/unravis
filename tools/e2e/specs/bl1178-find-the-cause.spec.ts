@@ -535,9 +535,10 @@ test('BL-1178: dragging across a chart checks that time, and a recorded file nam
   // The crash file of that time has a hostile name: it is printed as text, in the card's details.
   const crash = cause.locator('[data-cause-finding="crashDump"]');
   await crash.locator('[data-cause-details="crashDump"]').click();
-  // The approved prototype puts no sentence about the crashed program in Details, so the recorded name is not on the page at all.
+  // The file's name is in Details (owner decision D3d, contract DEV-2): the name only, as text. Nothing of it becomes an element.
   await expect(crash).toContainText('A memory dump file was written.');
-  await expect(crash).not.toContainText('onerror');
+  await expect(crash.locator('[data-cause-file]')).toHaveText('Crash file: <img src=x onerror=alert(1)>.dmp');
+  await expect(crash.locator('[data-cause-file] *')).toHaveCount(0);
   await expect(charts.locator('img')).toHaveCount(0);
   await expect(cause.locator('a')).toHaveCount(0);
   // The disks were named from Windows events, not from a number.
@@ -546,6 +547,31 @@ test('BL-1178: dragging across a chart checks that time, and a recorded file nam
   await disk.locator('[data-cause-details="hostDisk"]').click();
   await expect(disk).toContainText('Windows event 129 (Storage driver), 4 times.');
   await expect(disk).not.toContainText('moved the most data');
+});
+
+test('BL-1178: Last 7 days on a short recording checks from the first reading and says so; a crash finding names its file', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  // The demo recording is four hours long (05:00 to 08:59), so "Last 7 days" starts at its first reading.
+  const { cause } = await openCause(page, 'web-a', 'Last 7 days');
+  await expect(cause.locator('[data-cause-from]')).toHaveValue('05:00');
+  await expect(cause.locator('[data-cause-coverage]')).toHaveCount(0);
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/suspects')) asked.push(r.postData() ?? ''); });
+  await cause.locator('[data-cause-check]').click();
+  await expect(title(cause)).toBeVisible();
+  // Owner decision D3c (contract DEV-1): one plain sentence says what was really checked.
+  const to = await cause.locator('[data-cause-to]').inputValue();
+  await expect(cause.locator('[data-cause-coverage]')).toHaveText('The recording starts at 05:00, so this check covers 05:00 to ' + to + '.');
+  expect(JSON.parse(asked[0]).start).toBe('2026-10-20T05:00:00.000Z');
+  // A time the person picks inside the recording is checked as it is, with no such sentence.
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(cause.locator('[data-cause-coverage]')).toHaveCount(0);
+  // Owner decision D3d (contract DEV-2): the crash file's name, from the recording, as plain text.
+  const crash = cause.locator('[data-cause-finding="crashDump"]');
+  await crash.locator('[data-cause-details="crashDump"]').click();
+  await expect(crash.locator('[data-cause-file]')).toHaveText('Crash file: w3wp.exe.4412.dmp');
+  await expect(cause.locator('a')).toHaveCount(0);
 });
 
 test('BL-1178: the first check works by keyboard alone', async ({ page }) => {

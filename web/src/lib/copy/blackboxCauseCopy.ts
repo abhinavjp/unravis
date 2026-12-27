@@ -47,6 +47,9 @@ export const CAUSE_TEXT = {
   compareLabel: 'What this was compared with',
   compared: (from: string, to: string) => 'Compared with ' + from + ' to ' + to + ', the same length just before.',
   pickSlowPart: 'Pick only the slow part: a long time mixes separate problems.',
+  // Owner decisions of 26 Dec 2026 (contract DEV-1 and DEV-2): what was really checked, and the crash file's name.
+  coverage: (first: string, from: string, to: string) => 'The recording starts at ' + first + ', so this check covers ' + from + ' to ' + to + '.',
+  crashFile: (names: string[], more: number) => (names.length === 1 && !more ? 'Crash file: ' : 'Crash files: ') + names.join(', ') + (more ? ' and ' + more + ' more' : ''),
   fromTime: (t: string) => 'from ' + t,
   next: 'Next:',
   chart: 'Chart',

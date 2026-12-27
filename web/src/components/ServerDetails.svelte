@@ -123,7 +123,6 @@
         {#if !files.recorded}
           <p class="sd-files-off">{T.notRead}</p>
           <p class="sd-hint">{T.pathsOff}</p>
-          <p class="sd-hint">{T.pathsOlder}</p>
         {:else}
           <details class="sd-files" open={filesOpen}>
             <summary>{files.summary}</summary>

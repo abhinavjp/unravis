@@ -57,7 +57,13 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
 - The column starts on a whole pixel on both sides (`wholePixel`): the header and bar above it are not compared, are taller in the
   app and end on a fraction of a pixel (154.17 px in the prototype, 436.91 px in the app at 390 px), so the same one-pixel lines
   were drawn over different pixel rows. Nothing inside the column is moved or hidden.
-- No deviation is approved for this screen, so `deviations.mjs` is empty and nothing is masked.
+- Two deviations are accepted by the owner (26 Dec 2026, Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H) and are recorded in
+  `docs/prototypes/contracts/blackbox-investigate.md`: DEV-1, the sentence that says what was checked when the chosen range starts
+  before the first reading (`[data-cause-coverage]`), and DEV-2, the crash file's name in Details (`[data-cause-file]`). Each is a
+  masked region in `deviations.mjs`: its one element is hidden on both sides for the structural snapshot and the picture, nothing
+  outside the masks is accepted, and no picture check is skipped. `tools/e2e/specs/bl1178-find-the-cause.spec.ts` checks both
+  elements. The same message confirms two behaviours with nothing to mask: a drag on a chart picks the time only while Find the cause
+  is open (D3a), and the chart area stays today's (D3b).
 
 ## Not compared
 
@@ -76,8 +82,7 @@ Say these with every result.
 - Around the files fold: the header of Server details, Current setup, What changed, Refresh and the footer. The prototype draws
   three setup rows and one sentence there; the app has the whole Server details screen, which SPEC.md says stays as today.
   "Back to Charts" is in that footer: `tools/e2e/specs/bl1178-find-the-cause.spec.ts` presses it and checks the finding it
-  returns to. Under "Not read" the two hint lines are not compared: the app has one line more than the prototype ("A recorder
-  from before this was added does not record them.").
+  returns to. Under "Not read" the hint line is not compared (it is the prototype's own one line since 27 Dec 2026).
 - The Blackbox status window: a stub in the prototype ("this window is not redrawn", SPEC.md "Simulated") of a screen of the
   blackbox-status prototype. It is not a fixture, and the button that leads to it from a finding, "Open Blackbox status", is not
   pressed (`skipControls`); `tools/e2e/specs/bl1178-find-the-cause.spec.ts` presses it.

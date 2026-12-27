@@ -7,6 +7,20 @@ import { deviations } from './deviations.mjs';
 
 export { deviations };
 export const slug = 'blackbox-investigate';
+
+// The owner's accepted deviations (deviations.mjs) are masked regions: every selector a deviation lists is hidden on BOTH sides,
+// identically, for the structural snapshot and the picture alike. Everything outside the masks is still compared and still fails.
+// A style rule, not one-time hidden attributes, because the page draws the masked elements again. The rule is a style sheet made by
+// script: the app's own rules for a page (style-src 'self') refuse a style element that is added to it.
+async function maskAcceptedRegions(page) {
+  const mask = deviations.flatMap((deviation) => deviation.mask ?? []).join(', ');
+  if (!mask) return;
+  await page.evaluate((rule) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(rule);
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+  }, mask + '{display:none!important}');
+}
 export const protoPath = file;
 
 /** The states of the prototype toolbar, per screen (SITS in the prototype). */
@@ -186,6 +200,7 @@ export const hooks = {
     const hash = `#screen=${fixture.screen}&layout=A&state=${fixture.sit}&theme=${fixture.theme ?? 'dark'}`;
     await page.goto(new URL(hash, page.url()).href, { waitUntil: 'load' });
     await page.reload({ waitUntil: 'load' });
+    await maskAcceptedRegions(page);
     // The toolbar chooses the fixture and the layout; it is not the screen.
     await page.evaluate(() => { document.querySelector('#p-screen').parentElement.hidden = true; dispatchEvent(new Event('resize')); });
     await page.evaluate(() => document.fonts.ready);
@@ -205,6 +220,7 @@ export const hooks = {
     await configureBuilt(page, fixture);
   },
   async openBuilt(page, fixture) {
+    await maskAcceptedRegions(page);
     const direct = page.getByRole('button', { name: 'Blackbox', exact: true });
     const more = page.getByRole('button', { name: 'More', exact: true });
     await direct.or(more).filter({ visible: true }).first().waitFor({ timeout: 10000 });

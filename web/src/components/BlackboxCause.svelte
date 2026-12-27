@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import {
-    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeDetails, causeFact, causeGroups, causeLead, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated,
+    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeCrashFiles, causeDetails, causeFact, causeGroups, causeLead, causeShortened, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated,
     type CauseSuspect
   } from '../lib/blackboxCause';
   import type { CauseRun } from '../lib/blackboxCauseRun.svelte';
@@ -13,7 +13,7 @@
   // The person picks a slow time; the answer is the engine's (POST /api/blackbox/{id}/suspects), in the engine's order. Every recorded
   // name is printed as text: nothing here is HTML or a link, and no SQL statement text is in the answer (a query is its fingerprint).
   let {
-    run, item, range, zoneName, markedId = '', lastReadingMs = null, sourcePlain = () => '', onOpenRecord = null, onStatus = null,
+    run, item, range, zoneName, markedId = '', lastReadingMs = null, firstReadingMs = null, chosenStartMs = NaN, dumps = [], sourcePlain = () => '', onOpenRecord = null, onStatus = null,
     onMark, onPrograms, onEvents, onDoor, onLast24, onLastReading
   }: {
     run: CauseRun; item: BlackboxItem; range: { startMs: number; endMs: number }; zoneName: string;
@@ -21,6 +21,11 @@
     markedId?: string;
     /** When the last reading was written, for a recorder that was stopped. */
     lastReadingMs?: number | null;
+    /** When the first reading was written, and where the time range the person chose starts: a check shortened to the first reading says so. */
+    firstReadingMs?: number | null;
+    chosenStartMs?: number;
+    /** The crash files of the charts' own answer, for a crash finding's file name. */
+    dumps?: Array<{ name: string; mtime: string; target?: string }>;
     /** The everyday word of a Windows event source, from the server's own table in the charts' answer; '' when it has none. */
     sourcePlain?: (name: string) => string;
     /** Opens What to record; null where the app does not offer it (another server). */
@@ -113,6 +118,7 @@
     {#if open}
       {@const x = causeDetails(s, sourcePlain)}
       {@const timing = causeTiming(s)}
+      {@const files = causeCrashFiles(s, dumps)}
       <div class="inv-more" data-cause-more={s.id}>
         {#if x.more}<p>{x.more}</p>{/if}
         {#if x.queryCode}<p class="muted">{T.queryCode} <code>{x.queryCode}</code></p>{/if}
@@ -125,6 +131,7 @@
         {#if x.lines.length}
           <ul class="inv-read">{#each x.lines as l, i (i)}<li><time>{hm(l.t)}</time><span>{l.say}</span></li>{/each}</ul>
         {/if}
+        {#if files.names.length}<p class="inv-file" data-cause-file>{T.crashFile(files.names, files.more)}</p>{/if}
         {#if x.cut}<p class="muted">{T.cutReadings(x.cut.shown, x.cut.total)}</p>{/if}
         {#if timing}<p class="muted">{timing}</p>{/if}
       </div>
@@ -166,6 +173,7 @@
 </h3>
         {#if n}<p class="bbc-note">{T.notProof}</p>{/if}
         {#if run.compareOpen && Number.isFinite(a.compareStartMs) && Number.isFinite(a.compareEndMs)}<p class="bbc-note" data-cause-compared>{T.compared(box(a.compareStartMs), box(a.compareEndMs))}</p>{/if}
+        {#if causeShortened(a.startMs, chosenStartMs, firstReadingMs) && firstReadingMs !== null}<p class="bbc-note" data-cause-coverage>{T.coverage(box(firstReadingMs), box(a.startMs), box(a.endMs))}</p>{/if}
         {#if a.endMs - a.startMs > LONG_WINDOW_MS}<p class="inv-tip">{T.pickSlowPart}</p>{/if}
         {#if n >= 2 && !sql && !a.unread}<p class="inv-lead" data-cause-lead>{lead.linked ? T.startWith(lead.lead.length) : T.earliestFirst}</p>{/if}
       </div>
@@ -273,7 +281,7 @@
   .inv-more { display: grid; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12.5px; }
   .inv-s .inv-more p { color: var(--text); }
   .inv-s .inv-more .muted { color: var(--text-2); font-size: 12px; }
-  .inv-more code { overflow-wrap: anywhere; }
+  .inv-more code, .inv-file { overflow-wrap: anywhere; }
   .inv-more .secondary-button { padding: 6px 12px; font-size: 13px; }
   .bars { display: grid; gap: 3px; font-size: 12.5px; }
   .bars li { display: grid; grid-template-columns: 44px 1fr 52px; gap: 8px; align-items: center; }

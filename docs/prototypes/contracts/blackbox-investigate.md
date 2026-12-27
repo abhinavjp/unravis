@@ -30,7 +30,21 @@ Primary buttons: Check this time, Try again, Go to the last reading, Use the las
 Needs first: the engine changes listed in SPEC.md, "Needs engine change, in progress"
 Never shown: SQL statement text. Fingerprints and numbers only.
 Reuse allowed: the parts listed in SPEC.md.
-Deviations approved by the owner: none.
+
+## Deviations approved by the owner
+
+The owner answered the build questions D3a to D3d on 26 December 2026.
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H
+
+- DEV-1 (D3c, "shorten with transparent coverage indication"): when the time range the person chose starts before the first reading (for example Last 7 days on a short recording), the check starts at the first reading, and one sentence under the title says what was checked: "The recording starts at <time>, so this check covers <from> to <to>." The prototype has no such sentence. A time that is over 24 hours as chosen still says it is too long. Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H
+- DEV-2 (D3d, "restore filename safely"): Details of the finding "A crash file was saved" has one line, "Crash file: <name>" (up to three names, then "and N more"). The name only, never a folder; plain text, never HTML or a link; cut to 80 characters. It is read from the recording (the charts' own answer, or the engine's key when that is the file's name); a finding with no recorded name has no line. The prototype has no such line. Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H
+
+Confirmed behaviour, same message, no difference from the prototype as compared:
+
+- D3a ("only while Find the cause is open"): a drag across a chart picks the slow time only while Find the cause is open. Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H
+- D3b ("keep"): the chart area stays as it is today. Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H
+
+Gate: each deviation is one masked element in `tools/prototypes/gates/blackbox-investigate/deviations.mjs` (`[data-cause-coverage]`, `[data-cause-file]`); nothing else is accepted.
 
 Fidelity (PIPELINE.md step 13): not run yet. There is no gate module under `tools/prototypes/gates/blackbox-investigate/`, no fidelity report, no `verdicts.json` and no attestation for this screen. Until a clean run is attested, the build is not to be shown to the owner as matching, and `tools/ci/check-fidelity-attest.mjs` reports the attestation as missing.
 

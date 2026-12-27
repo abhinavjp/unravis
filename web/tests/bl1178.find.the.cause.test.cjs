@@ -425,3 +425,77 @@ test('BL-1178 the screen wires the panel as drawn: a third tab, the real route, 
   const markup = panel.slice(panel.indexOf('</script>'), panel.indexOf('<style>')).replace(/<!--[\s\S]*?-->/g, '');
   assert.deepEqual([...markup.matchAll(/>\s*([A-Z][a-z]+(?: [a-z]+)+[.:?]?)\s*</g)].map((m) => m[1]), []);
 });
+
+// Owner decisions of 26 Dec 2026 (cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H), contract DEV-1 and DEV-2.
+test('BL-1178 D3c a time that starts before the first reading is shortened to it, and the page says what was checked', async () => {
+  const first = ms('14:10') + 20_000;
+  // The minute that holds the first reading; a time that ends before it is left as chosen.
+  assert.equal(c.shortenedStart(ms('13:00'), ms('15:00'), first), ms('14:10'));
+  assert.equal(c.shortenedStart(ms('14:10'), ms('15:00'), first), null);
+  assert.equal(c.shortenedStart(ms('14:20'), ms('15:00'), first), null);
+  assert.equal(c.shortenedStart(ms('13:00'), ms('14:00'), first), null);
+  assert.equal(c.shortenedStart(ms('13:00'), ms('14:10'), first), null);
+  assert.equal(c.shortenedStart(ms('13:00'), ms('15:00'), NaN), null);
+  // The run sends the shortened time, and the boxes hold it.
+  const sent = [];
+  const run = new CauseRun({
+    read: async (b) => { sent.push(b); return body(); }, box: (v, range) => c.causeBox(v, 'UTC', range), zone: () => 'UTC', first: () => first,
+    failure: () => '', badAnswer: ''
+  });
+  const range = { startMs: ms('13:00'), endMs: ms('15:00') };
+  run.rangeChanged(range);
+  run.whole(range);
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual(sent.map((b) => [Date.parse(b.start), Date.parse(b.end)]), [[ms('14:10'), ms('15:00')]]);
+  assert.deepEqual([run.from, run.to, run.status], ['14:10', '15:00', 'answer']);
+  // Checking the same boxes again sends the same time.
+  run.submit(range);
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([Date.parse(sent[1].start), Date.parse(sent[1].end)], [ms('14:10'), ms('15:00')]);
+  // A time that is too long as chosen is not shortened and not sent: the page says it is too long.
+  run.ask(ms('13:00') - 2 * c.MAX_WINDOW_MS, ms('15:00'));
+  assert.deepEqual([run.status, sent.length, run.win.startMs], ['toolong', 2, ms('13:00') - 2 * c.MAX_WINDOW_MS]);
+  // The sentence: only when the chosen range starts before the first reading and the checked time starts at it.
+  assert.equal(c.causeShortened(ms('14:10'), ms('13:00'), first), true);
+  assert.equal(c.causeShortened(ms('14:10'), first, first), false);
+  assert.equal(c.causeShortened(ms('14:30'), ms('13:00'), first), false);
+  assert.equal(c.causeShortened(ms('14:10'), ms('13:00'), null), false);
+  assert.equal(c.causeShortened(ms('14:10'), NaN, first), false);
+  assert.equal(T.coverage('14:10', '14:10', '15:00'), 'The recording starts at 14:10, so this check covers 14:10 to 15:00.');
+  const page = read('src/components/BlackboxCause.svelte');
+  assert.match(page, /data-cause-coverage>\{T\.coverage\(/);
+});
+
+test('BL-1178 D3d a crash finding names its file: the name only, plain text, cut short, never made up', () => {
+  const say = 'A memory dump file was written.';
+  const crash = (evidence, more = {}) => answer([named('crashDump', '14:20', evidence, more)]).suspects[0];
+  // The engine's key is the program when the file name says it: the name is read from the charts' own answer, by time and key.
+  const dumps = [
+    { name: 'old.dmp', size: 1, mtime: at('09:00'), target: 'w3wp' },
+    { name: 'C:\\CrashDumps\\w3wp.exe.4412.dmp', size: 1, mtime: at('14:20'), target: 'w3wp' },
+    { name: 'other.exe.1.dmp', size: 1, mtime: at('14:20'), target: 'other' }
+  ];
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say, 'w3wp')], { key: 'w3wp' }), dumps), { names: ['w3wp.exe.4412.dmp'], more: 0 });
+  // A key that is a crash file's own name is the name; a program with no file in the charts' answer has no name.
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say, 'core.DMP')])), { names: ['core.DMP'], more: 0 });
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say, 'w3wp')])), { names: [], more: 0 });
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:21', say, 'w3wp')]), dumps), { names: [], more: 0 });
+  // No folder, no control or direction characters, cut to 80; markup stays text.
+  const hostile = c.causeCrashFiles(crash([ev('14:20', say, 'C:\\dumps\\<img src=x onerror=alert(1)>\u202e.dmp')])).names[0];
+  assert.equal(hostile, '<img src=x onerror=alert(1)> .dmp');
+  const long = c.causeCrashFiles(crash([ev('14:20', say, 'x')]), [{ name: '/var/crash/' + 'a'.repeat(200) + '.dmp', mtime: at('14:20'), target: 'x' }]).names[0];
+  assert.equal(long.length, c.CRASH_FILE_MAX);
+  assert.equal(long.includes('/'), false);
+  assert.ok(long.endsWith('…'));
+  // At most three names, then how many more; each name once.
+  const many = c.causeCrashFiles(crash(['a', 'b', 'b', 'c', 'd', 'e'].map((n) => ev('14:20', say, n + '.dmp'))));
+  assert.deepEqual(many, { names: ['a.dmp', 'b.dmp', 'c.dmp'], more: 2 });
+  assert.equal(T.crashFile(['a.dmp'], 0), 'Crash file: a.dmp');
+  assert.equal(T.crashFile(many.names, many.more), 'Crash files: a.dmp, b.dmp, c.dmp and 2 more');
+  // Another check never gets a file line.
+  assert.deepEqual(c.causeCrashFiles(answer([named('hostDisk', '14:20', [ev('14:20', say, 'a.dmp')])]).suspects[0]), { names: [], more: 0 });
+  // The page prints it as text: no {@html}, no link.
+  const page = read('src/components/BlackboxCause.svelte');
+  assert.match(page, /data-cause-file>\{T\.crashFile\(/);
+  assert.equal(/@html|<a\b/.test(page), false);
+});

@@ -186,6 +186,27 @@ export function causeDetails(s: CauseSuspect, sourcePlain: (name: string) => str
   };
 }
 
+/** A crash file is shown by its name only: at most this many names, each cut to this length. */
+export const CRASH_FILES_SHOWN = 3;
+export const CRASH_FILE_MAX = 80;
+const DUMP_FILE = /\.(?:dmp|mdmp|hdmp)$/i;
+/**
+ * The names of the crash files of a finding (owner decision D3d). The engine's key is the crashed program when the file name says it,
+ * else the file name. So the name is read from the charts' own answer (its crash files, by the same time and key), or is the key itself
+ * when the key is a crash file's name. Nothing is made up: a reading with neither has no name. A name goes through safeText: the file
+ * name only (no folder), no control or direction characters, cut short. The page prints it as plain text.
+ */
+export function causeCrashFiles(s: CauseSuspect, dumps: Array<{ name: string; mtime: string; target?: string }> = []): { names: string[]; more: number } {
+  const all: string[] = [];
+  if (s.id !== 'crashDump') return { names: all, more: 0 };
+  for (const e of s.evidence) {
+    const d = dumps.find((x) => Date.parse(x.mtime) === e.t && safeText(x.target || x.name, 120) === e.key);
+    const name = d ? safeText(d.name, CRASH_FILE_MAX) : DUMP_FILE.test(e.key) ? safeText(e.key, CRASH_FILE_MAX) : '';
+    if (name && !all.includes(name)) all.push(name);
+  }
+  return { names: all.slice(0, CRASH_FILES_SHOWN), more: Math.max(0, all.length - CRASH_FILES_SHOWN) };
+}
+
 /** The times marked on a finding's chart, and how many of how many (the engine keeps the first and the highest readings). */
 export function causeMarks(s: CauseSuspect): { times: number[]; shown: number; total: number; cut: boolean } {
   const nums = causeNumbers(s);
@@ -334,6 +355,25 @@ export function readTimes(from: string, to: string, zone: string, range: { start
   const endMs = Math.min(end, range.endMs);
   if (endMs <= start) return { error: 'order' };
   return { startMs: start, endMs };
+}
+
+/**
+ * A time that starts before the first reading is shortened to it (owner decision D3c): the start to check instead (the minute that holds
+ * the first reading, as the boxes hold whole minutes), or null when nothing is shortened. A time that ends before the first reading is left
+ * as the person chose it.
+ */
+export function shortenedStart(startMs: number, endMs: number, firstMs: number): number | null {
+  if (!Number.isFinite(firstMs)) return null;
+  const first = Math.floor(firstMs / MINUTE) * MINUTE;
+  return startMs < first && endMs - first >= MINUTE ? first : null;
+}
+
+/**
+ * True when the page must say what was really checked (D3c): the time range the person chose starts before the first reading, and the
+ * checked time starts at the first reading.
+ */
+export function causeShortened(checkedStartMs: number, chosenStartMs: number, firstMs: number | null): boolean {
+  return firstMs !== null && Number.isFinite(firstMs) && Number.isFinite(chosenStartMs) && chosenStartMs < firstMs - MINUTE && Math.abs(checkedStartMs - firstMs) < MINUTE;
 }
 
 /** Whether a checked time still fits the range the charts show now. */

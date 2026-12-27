@@ -61,7 +61,6 @@ export const SD_TEXT = {
   file: (size: string): string => size ? 'File, ' + size : 'File',
   addedInSettings: 'Added in the settings.',
   pathsOff: 'Tick “Log and config file paths” under What to record.',
-  pathsOlder: 'A recorder from before this was added does not record them.',
   changes: 'What changed',
   spanLabel: 'Show changes from',
   span: { '24h': 'Last 24 hours', '7d': 'Last 7 days' },

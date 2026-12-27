@@ -17,7 +17,7 @@
   import { BBC_TEXT as T } from '../lib/copy/blackboxChartsCopy';
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
-    PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
+    PRESET_LABELS, PRESET_MS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
     presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
@@ -247,7 +247,9 @@
   // Find the cause (BL-1178): the slow time the person picks, read by the suspects engine. The run lives here, not in the panel, so
   // its answer stays while another tab, What happened or Server details is open.
   // svelte-ignore state_referenced_locally
-  const cause = causeRunFor(item.id, (ms, range) => causeBox(ms, timeZone.zone, range), () => timeZone.zone);
+  const cause = causeRunFor(item.id, (ms, range) => causeBox(ms, timeZone.zone, range), () => timeZone.zone, () => (facts?.firstSample ? Date.parse(facts.firstSample) : NaN));
+  // Where the range the person chose starts: a range button is shortened to the first reading, and Find the cause then says so.
+  const causeChosenStart = $derived(win ? (Object.hasOwn(PRESET_MS, preset) ? win.endMs - PRESET_MS[preset as WindowPreset] : win.startMs) : NaN);
   // The finding whose readings are marked on its own chart: the line that chart is found by, and the marked times.
   let causeMark = $state.raw<{ id: string; key: string; times: number[]; text: string } | null>(null);
   // Server details opened from a finding ("Where are the logs?"); `from` gets the focus back.
@@ -861,6 +863,7 @@
           {/if}
         {:else if tab === 'cause'}
           <BlackboxCause run={cause} {item} range={win} zoneName={timeZone.named(win.endMs)} markedId={causeMark?.id ?? ''} sourcePlain={(name) => causeSources.get(name) ?? ''} lastReadingMs={facts?.lastSample ? Date.parse(facts.lastSample) : null}
+            firstReadingMs={Number.isFinite(firstReading) ? firstReading : null} chosenStartMs={causeChosenStart} dumps={answer?.dumps ?? []}
             {onOpenRecord} onStatus={inline ? null : onStatus ?? (() => dialog?.close())}
             onMark={markCause} onPrograms={() => { tab = 'processes'; sideOpen = true; }} onEvents={() => { view = 'happened'; void showNearbyEvents([]); }}
             onDoor={(_, kind, from) => { causeDoor = { filesOpen: kind === 'logs', from }; }} onLast24={causeLast24} onLastReading={causeLastReading} />

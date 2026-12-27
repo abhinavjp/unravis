@@ -12,6 +12,7 @@
     "Each finding has one number, the time it was first seen and a next step. Chart marks its readings on its own chart, and Details lists them.",
     "A finding about the website has Where are the logs?, which opens Server details with the files list open. Back to Charts returns to the finding.",
     "A time longer than 24 hours is not checked. The page says so and offers the last 24 hours.",
+    "When the time range you choose starts before the recording does, the check starts at the first reading, and the page says which time it checked.",
     "No SQL statement text is shown. A query is named by its query code only."
   ]
 }

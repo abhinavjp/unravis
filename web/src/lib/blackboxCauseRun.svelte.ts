@@ -6,7 +6,7 @@
 import { blackboxApi, refusalText } from './blackbox';
 import { BB_REFUSAL } from './copy/blackboxCopy';
 import { CAUSE_TEXT } from './copy/blackboxCauseCopy';
-import { MAX_WINDOW_MS, fitsRange, readCauseAnswer, readTimes, type CauseAnswer, type TimesError } from './blackboxCause';
+import { MAX_WINDOW_MS, fitsRange, readCauseAnswer, readTimes, shortenedStart, type CauseAnswer, type TimesError } from './blackboxCause';
 
 const MINUTE = 60_000;
 export type CauseStatus = 'first' | 'loading' | 'failed' | 'toolong' | 'answer';
@@ -18,6 +18,8 @@ export interface CauseRunDeps {
   box: (ms: number, range: CauseWindow) => string;
   /** The zone the boxes are read in. */
   zone: () => string;
+  /** When the first reading was written (NaN when not known): a time that starts before it is shortened to it. */
+  first?: () => number;
   /** A failure in plain words; '' when it has none. */
   failure: (error: unknown) => string;
   /** The words for an answer in a shape this page does not know. */
@@ -87,7 +89,9 @@ export class CauseRun {
     // The boxes hold whole minutes, so a whole minute is what is checked: the time on the screen is the time that was asked.
     const from = Math.floor(startMs / MINUTE) * MINUTE, to = Math.floor(endMs / MINUTE) * MINUTE;
     if (to - from >= MINUTE) { startMs = from; endMs = to; }
-    if (endMs - startMs <= MAX_WINDOW_MS) { void this.check(startMs, endMs); return; }
+    // Nothing is recorded before the first reading, so a time that can be checked starts there; the page says so (CAUSE_TEXT.coverage).
+    // A time that is too long as the person chose it is not shortened: the page says it is too long.
+    if (endMs - startMs <= MAX_WINDOW_MS) { void this.check(shortenedStart(startMs, endMs, this.deps.first?.() ?? NaN) ?? startMs, endMs); return; }
     this.halt();
     this.error = '';
     this.lost = null;
@@ -145,10 +149,10 @@ export class CauseRun {
 }
 
 /** The run of one Blackbox: it reads POST /api/blackbox/{id}/suspects, the route behind `unravis blackbox suspects` and blackbox_get_suspects. */
-export function causeRunFor(id: string, box: (ms: number, range: CauseWindow) => string, zone: () => string): CauseRun {
+export function causeRunFor(id: string, box: (ms: number, range: CauseWindow) => string, zone: () => string, first: () => number = () => NaN): CauseRun {
   return new CauseRun({
     read: (body, signal) => blackboxApi.suspects(id, body, signal),
-    box, zone,
+    box, zone, first,
     failure: (error) => refusalText(error, BB_REFUSAL),
     badAnswer: CAUSE_TEXT.badAnswer
   });
