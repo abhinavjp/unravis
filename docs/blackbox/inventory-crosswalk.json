@@ -568,9 +568,8 @@
     },
     "94": {
       "name": "Per-minute summaries",
-      "matrix": [
-        "planned:94"
-      ]
+      "matrix": [],
+      "excluded": "a shorter form of the figures the other collections record (BL-1009), not a collection of a monitored thing; read with the series door and resolution auto"
     },
     "95": {
       "name": "Readings, files and gaps",
