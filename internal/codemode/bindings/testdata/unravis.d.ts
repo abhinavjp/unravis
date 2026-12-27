@@ -1,4 +1,4 @@
-// schema_sha256: 45df97138a5a4f176e661b91b263b6b44dc36a358be6643e73485dee34cb9de4
+// schema_sha256: f95d7e2f2bf31a6bf9c7187447664b6c30e41a810ac99b639f4c5940b65252e6
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6611,6 +6611,17 @@ declare namespace unravis {
      */
     groups?: string[];
     /**
+     * true adds iisRoutes: the per-route counts that the recorder kept from the IIS request logs, added up
+     * over the window and ranked, the same rows, order and words as blackbox_get_iis_routes, but read from
+     * this PC's recording files with no app and with sites named by their log folder only (W3SVC2). A
+     * route is a method and a path pattern, never an address. recorded false means no split was seen in
+     * what was read (the collector web.iisroutes is off until switched on), not that the server was quiet;
+     * partial true means a cap, the time or a damaged file cut the read, so the counts are lower than what
+     * was recorded. At most 24 hours, also with summary. Without groups and summary the answer has no
+     * rows, only the routes and the gaps. Default false.
+     */
+    iisRoutes?: boolean;
+    /**
      * true also gives ranked, two short lists of at most 10 figures: changedFirst (which figures started
      * to change earliest) and changedMost (which changed most against their own normal level), each with
      * at (the minute it started), normal, peak, unit, recordId and says (one plain sentence). They show
@@ -6643,6 +6654,22 @@ declare namespace unravis {
      * [maxLength 8]
      */
     resolution?: string;
+    /**
+     * With iisRoutes: routes to return, 1 to 100 (default 20). iisRoutes.totalRoutes says how many there
+     * were.
+     * [minimum 1, maximum 100]
+     */
+    routeLimit?: number;
+    /**
+     * With iisRoutes: one IIS site, by its log folder name. Default: every site.
+     * [pattern ^W3SVC[0-9]{1,10}$]
+     */
+    routeSite?: string;
+    /**
+     * With iisRoutes: slow (default) ranks by the total time of the requests slower than one second,
+     * errors by the 5xx answers, requests by how many there were.
+     */
+    routeSort?: "slow" | "errors" | "requests";
     /**
      * true gives count, min, max and average per figure over the window instead of rows; the window may
      * then be up to 7 days. Default false.
@@ -8658,15 +8685,16 @@ declare namespace unravis {
    * true means the recorder's newest reading is later than this PC's clock. copy {pulledThrough, say} is
    * there only for a saved copy pulled from a server: say reads "Saved copy. Last pulled ... UTC.", and
    * stale, status, state and the 24 hours read are as of pulledThrough, so an old copy is not called
-   * stopped for its age; lagSeconds is still the age now. With from and to (one Blackbox only; RFC3339)
-   * the item also has windows {earliest, maxWindowDays, investigation, comparison, comparisonMissing}:
-   * for each window and each of the first seven kinds, state (recorded, partly, not-recorded or
-   * cannot-tell), recordedMinutes, totalMinutes, missing[] {from, to} (at most 100, missingMore counts
-   * the rest) and say. compareFrom and compareTo add the comparison period. A window may be no longer
-   * than the recorder's keep days (7 when it does not report them). A missing minute is never healthy
-   * and never zero. readable is true only when rows for that type were returned in the window. rows is
-   * how many readings of the type the window holds (left out when the app does not count them). On every
-   * row of a detail, state (observed, no_incident, no_data, disabled, service_unavailable,
+   * stopped for its age; lagSeconds is still the age now, and a from and to window still counts the
+   * minutes after the pull as not recorded. With from and to (one Blackbox only; RFC3339) the item also
+   * has windows {earliest, maxWindowDays, investigation, comparison, comparisonMissing}: for each window
+   * and each of the first seven kinds, state (recorded, partly, not-recorded or cannot-tell),
+   * recordedMinutes, totalMinutes, missing[] {from, to} (at most 100, missingMore counts the rest) and
+   * say. compareFrom and compareTo add the comparison period. A window may be no longer than the
+   * recorder's keep days (7 when it does not report them). A missing minute is never healthy and never
+   * zero. readable is true only when rows for that type were returned in the window. rows is how many
+   * readings of the type the window holds (left out when the app does not count them). On every row of a
+   * detail, state (observed, no_incident, no_data, disabled, service_unavailable,
    * insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason and say are the
    * shared coverage state; setting names what is off (disabled) and missing the right that is missing
    * (insufficient_permissions). On sql, serviceState (not_installed, needs_grant, working, turned_off,
@@ -9367,20 +9395,19 @@ declare namespace unravis {
    * Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by
    * group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count,
    * min, max and average of each figure; with events the counts of Windows event ids. With rank also
-   * ranked: which figures changed first and which changed most. Read-only: it reads the recording and
-   * case files of this PC and changes nothing. It starts the signed command line `unravis ops` and
-   * returns its answer, so the reader's caps, its audit line and its marking of text all apply. The
-   * answer holds numbers and fixed words only: no text of a case or a recording, no path, no address, no
-   * key. coverage partial means a cap cut the answer (narrow the window); busy means another read is
-   * running. At most one call at a time and twelve a minute.
+   * ranked: which figures changed first and which changed most. With iisRoutes also iisRoutes: the
+   * recorded per-route counts of the IIS request logs, added up and ranked. Read-only: it reads the
+   * recording and case files of this PC and changes nothing. It starts the signed command line `unravis
+   * ops` and returns its answer, so the reader's caps, its audit line and its marking of text all apply.
+   * The answer holds numbers and fixed words only: no text of a case or a recording, no path, no
+   * address, no key. coverage partial means a cap cut the answer (narrow the window); busy means another
+   * read is running. At most one call at a time and twelve a minute.
    */
   function ops_blackbox(input: OpsBlackboxInput): Promise<OpsBlackboxOutput>;
   /**
    * Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded and
    * readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state,
-   * stateReason, say, serviceState and profile. When the recordings folder is a saved copy pulled from a
-   * server, copy {pulledThrough, say} says when it was last pulled, and stale, status and state are as
-   * of then (lagSeconds is still the age now). The gap counts follow the app's Coverage window rule
+   * stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule
    * (each type by its own rhythm: a hole is longer than twice the recorder interval for types written
    * every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the
    * process list; events take the host gaps), with three differences: here the count starts at the

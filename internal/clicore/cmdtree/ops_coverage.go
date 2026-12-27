@@ -82,8 +82,6 @@ type opsCoverageData struct {
 	DataTypes         []opsCoverageType `json:"dataTypes"`
 	Warnings          []string          `json:"warnings"`
 	Caps              []string          `json:"caps"`
-	// Copy is set only when the folder is a saved copy pulled from a server (coverage.CopyOf). Staleness is then judged as of the pull.
-	Copy *coverage.Copy `json:"copy,omitempty"`
 }
 
 // opsCoverageTypes is the order of the data types in the answer.
@@ -151,7 +149,7 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
 		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, whether rows were readable in this window (readable), the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (gaps, counted as the Coverage window counts them: a stretch with no record of the type longer than the window's hole limit, which is twice the recorder interval for host_metrics and processes and at least 5 minutes for iis_log, queue, redis and mongo, which are not written every round (host_config and paths are read once an hour, so their limit is 75 minutes); the stretches from the start of the window, or of the recording when it began later, to the first record and from the last record to the end count too (unlike the window, which also counts minutes before the recording began, and which skips a sample whose host read was slow or busy, while host_metrics here counts every sample); processes are judged only by the process list the recorder writes every round, not by the selected-program figures (proc10, procIO) that come only on some rounds, so with the process list off processes is not recorded; events, written only when something happened, have the gaps of host_metrics whenever host_metrics was recorded in the window, even with no event, so events can read recorded false with gaps above 0; sql has its own rule, below; the MCP tool blackbox_get_coverage counts its gaps from its stored summaries, so its numbers can differ), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql, iis_log (the IIS request log), queue, services, redis, mongo, host_config (server facts), paths (watched files) and extra_counters; all are always listed, each with rows (how many readings the window holds), and redis, mongo or iis_log with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). When only host SQL counters exist and the SQL service wrote no rows, readable is false and say explains it. On every type, state (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason and say report the one shared state; setting names what is switched off (disabled) and missing the right that is missing (insufficient_permissions, never a secret). On sql, serviceState (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard, everything, deep or unknown) report the SQL service state and config profile. kinds[] breaks the sql entry down per SQL kind (for example blocking, qhash), every kind with its rows: observed, no_data, disabled (this server's SQL profile does not tick it, with the setting named) or the sql entry's own state when the service is down; when the recorder settings cannot be read no kind is called disabled, and its say tells that it may be switched off. A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
 
-host_metrics, processes and sql are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events, redis, mongo, iis_log, host_config and paths are sparse, so they are stale only when the host heartbeat (host_metrics) is stale. When the folder is a saved copy pulled from a server (it holds a pull record), copy gives pulledThrough (when it was last pulled, UTC) and say ("Saved copy. Last pulled ... UTC."); stale, status, state and gaps are then as of that time, so an old copy does not read as a stopped recorder, and lagSeconds is still the age now. copy is left out for a live recording, and when the record is damaged or its time cannot be right. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage; the gap counts are not (see gaps above).
+host_metrics, processes and sql are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events, redis, mongo, iis_log, host_config and paths are sparse, so they are stale only when the host heartbeat (host_metrics) is stale. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage; the gap counts are not (see gaps above).
 
 The window is at most 24 hours and must end no later than now. It reads only: the live recorder is never blocked. Caps (256 MiB read, 2 MiB printed, 60 seconds) can only be lowered with --max-bytes-read, --max-bytes-out and --max-wall; a cap that cuts the read gives meta.coverage "partial", the cap names in meta.truncated and exit code 7. No recording on this server: NOT_FOUND (exit 5). A recordings folder that is a link, or that holds case data: PERMISSION_DENIED (exit 4).`,
 		"  unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json")
@@ -166,9 +164,9 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	w, b := req.Window, req.Budget
 	now := opsNow().UTC()
 	interval := rec.m.CadenceSeconds()
-	saved := coverage.CopyOf(rec.dir, rec.m.LastSample, now)
-	asOf := saved.AsOf(now) // freshness is judged against this; the age of a record (lagSeconds) is always against now
-	start, end := opsGapBounds(rec.m, w, asOf)
+	// A pull record in this folder is not believed (BL-1185): this is always the folder this server records to, so a leftover record would
+	// only make a stopped recorder look fresh.
+	start, end := opsGapBounds(rec.m, w, now)
 	accs := map[string]*opsTypeAcc{}
 	touch := func(kind string, t time.Time) {
 		a := accs[kind]
@@ -277,13 +275,13 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	cutShort := len(caps) > 0 || wr.Stopped || wr.BytesCut || wr.Interrupted
 	sqlCut := sqlRead.BytesCut || sqlRead.Interrupted || sqlRead.Stopped || sqlRead.Report.Limited || sqlRead.Report.Dropped > 0
 	truncated := cutShort || sqlCut || wr.Report.Capped || wr.Report.Limited || len(wr.Report.Dropped) > 0
-	sqlServiceState, sqlMissingGrant, _ := opsReadSQLServiceStatus(rec.dir, asOf)
+	sqlServiceState, sqlMissingGrant, _ := opsReadSQLServiceStatus(rec.dir, now)
 	cfg := opsReadConfig()
 	sqlProfile, sqlExtras, sqlChecksExplicit := opsSQLProfile(cfg)
 	data := opsCoverageData{
 		RecordID: mcp.BlackboxRecordID(rec.host, "coverage", now, ""), Host: rec.host, State: opsRecorderState(rec.m.State), Now: now,
 		Window: opsWindowText(w), TimeZone: "UTC", IntervalSeconds: interval, StaleAfterSeconds: int(mcp.BlackboxStaleAfter / time.Second),
-		DataTypes: []opsCoverageType{}, Warnings: opsReadWarnings(wr), Caps: caps, Truncated: truncated, Copy: saved,
+		DataTypes: []opsCoverageType{}, Warnings: opsReadWarnings(wr), Caps: caps, Truncated: truncated,
 	}
 	if rec.m.FirstSample != nil {
 		data.RetainedFrom = opsUTCPtr(*rec.m.FirstSample)
@@ -332,16 +330,16 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			// the window, also when no event was written.
 			ct.Gaps = hostGaps
 		}
-		ct.Stale = mcp.BlackboxTypeStale(kind, ct.Last, hostLast, asOf)
+		ct.Stale = mcp.BlackboxTypeStale(kind, ct.Last, hostLast, now)
 		if kind == mcp.BlackboxTypeSQL {
 			// sqlHost counters belong to the host sample, not the SQL service. When only sqlHost counters exist
 			// and the SQL service wrote nothing in this window, recorded stays true for those host counters,
 			// readable is false, state is never observed, and say explains that only host counters exist.
 			age := int64(-1)
-			if lag := opsLag(asOf, ct.Last); lag != nil {
+			if lag := opsLag(now, ct.Last); lag != nil {
 				age = int64(*lag)
 			}
-			hostStale := mcp.BlackboxTypeStale(mcp.BlackboxTypeHost, hostLast, hostLast, asOf)
+			hostStale := mcp.BlackboxTypeStale(mcp.BlackboxTypeHost, hostLast, hostLast, now)
 			out := coverage.SQLState(coverage.SQLStateInput{
 				ServiceState:     sqlServiceState,
 				MissingGrant:     sqlMissingGrant,
@@ -356,7 +354,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				AgeSeconds:       age,
 				Truncated:        truncated,
 				Locked:           sqlRead.Report.Locked,
-				Now:              asOf,
+				Now:              now,
 				WindowEnd:        end,
 			})
 			ct.State = string(out.State)
@@ -377,7 +375,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				Known:          cfg != nil,
 				ChecksExplicit: sqlChecksExplicit,
 				WindowEnd:      end,
-				Now:            asOf,
+				Now:            now,
 			})
 		} else {
 			ct.Readable = ct.Recorded
@@ -400,13 +398,13 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 				ct.Rows = a.rows
 			}
 			out := coverage.CollectionState(coverage.CollectionInput{Type: kind, Recorded: ct.Recorded, Rows: &ct.Rows, Newest: ct.Last, Status: ct.Status, LastSample: rec.m.LastSample,
-				Failure: failure[kind], FailedAt: failedAt[kind], NotHere: coverage.NotHere(kind, absent), Config: cfg, Truncated: truncated, WindowEnd: end, Now: asOf})
+				Failure: failure[kind], FailedAt: failedAt[kind], NotHere: coverage.NotHere(kind, absent), Config: cfg, Truncated: truncated, WindowEnd: end, Now: now})
 			ct.State, ct.StateReason, ct.Say, ct.Setting, ct.Missing = string(out.State), out.StateReason, out.Say, out.Setting, out.Missing
 		}
 		data.DataTypes = append(data.DataTypes, ct)
 	}
 	data.LagSeconds = opsLag(now, data.Newest)
-	data.Stale = data.Newest == nil || asOf.Sub(*data.Newest) > mcp.BlackboxStaleAfter
+	data.Stale = data.Newest == nil || now.Sub(*data.Newest) > mcp.BlackboxStaleAfter
 	// Hours with no SQL file are normal on a server without SQL, so only what is wrong with a file that exists is said.
 	quiet := sqlRead
 	quiet.Report.Missing = 0

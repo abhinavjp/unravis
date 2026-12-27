@@ -101,6 +101,9 @@ func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.T
 	raw, err := s.Run(ctx, bbmongo.CmdListDatabases)
 	if err != nil {
 		g.slowFailed(err, out)
+		if out.Skipped == MongoSkipSlow { // listDatabases has no limit of its own, so running out of time here is a slow server, not a cut count
+			out.Skipped = MongoSkipSlowFailed
+		}
 		return false
 	}
 	var seen bool

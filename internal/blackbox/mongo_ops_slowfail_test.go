@@ -34,6 +34,24 @@ func TestSlowLaterDatabaseFailureEmitsNoCounts(t *testing.T) {
 	}
 }
 
+// TestBL1310ListingThatRunsOutOfTimeIsNoCutCount: the list of databases has no limit of its own, so a stall there is a slow server.
+func TestBL1310ListingThatRunsOutOfTimeIsNoCutCount(t *testing.T) {
+	out := collectOps(t, opsGroupFor(t, false, true, stalledListFake{newOpsFake(t)}), time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC))
+	if out.Skipped != MongoSkipSlowFailed || out.SlowCount != 0 {
+		t.Fatalf("%+v, want skipped %q", out, MongoSkipSlowFailed)
+	}
+}
+
+// stalledListFake runs out of time while it lists the databases.
+type stalledListFake struct{ *opsFake }
+
+func (f stalledListFake) Run(ctx context.Context, cmd bbmongo.Cmd) (bson.Raw, error) {
+	if cmd == bbmongo.CmdListDatabases {
+		return nil, bbmongo.ErrTimeLimit
+	}
+	return f.opsFake.Run(ctx, cmd)
+}
+
 // BL-1310: one word for every failure hid that the server refused the count. Each cause has its own, and none reads as a zero.
 func TestBL1310SlowCountFailuresKeepTheirOwnWord(t *testing.T) {
 	for name, c := range map[string]struct {

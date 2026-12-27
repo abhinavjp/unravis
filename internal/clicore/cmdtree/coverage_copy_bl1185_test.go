@@ -10,8 +10,8 @@ import (
 	"time"
 )
 
-// BL-1185: unravis ops coverage on a copied folder is judged as of the pull; a record that cannot be right changes nothing.
-func TestBL1185OpsCoverageSaysSavedCopy(t *testing.T) {
+// BL-1185: unravis ops coverage reads the folder this server records to, so a pull record left in it never makes a stopped recorder look fresh.
+func TestBL1185OpsCoverageIgnoresAPullRecord(t *testing.T) {
 	fx := opsRecord3h(t)
 	e := newOpsEnv(t)
 	e.useRecording(fx.dir)
@@ -36,21 +36,10 @@ func TestBL1185OpsCoverageSaysSavedCopy(t *testing.T) {
 	if live["copy"] != nil || live["stale"] != true || host(live)["status"] != "stopped" {
 		t.Fatalf("live folder: copy %v stale %v host %v", live["copy"], live["stale"], host(live))
 	}
-	for _, bad := range []string{"{", "{}", finished(opsFixT0), finished(opsFixNow.Add(time.Hour))} {
+	for _, bad := range []string{"{", finished(last.Add(2 * time.Minute)), finished(last.Add(20 * time.Minute)), finished(opsFixT0), finished(opsFixNow.Add(time.Hour))} {
 		if d := run(bad); !reflect.DeepEqual(d, live) {
 			t.Errorf("record %s changed the answer", bad)
 		}
-	}
-	d := run(finished(last.Add(2 * time.Minute)))
-	c, _ := d["copy"].(map[string]any)
-	if say, _ := c["say"].(string); !strings.HasPrefix(say, "Saved copy. Last pulled ") || strings.Contains(say, "stopped") || c["pulledThrough"] != last.Add(2*time.Minute).Format(time.RFC3339) {
-		t.Errorf("copy %v", c)
-	}
-	if d["stale"] != false || host(d)["stale"] != false || host(d)["status"] != "recording" || d["lagSeconds"] != live["lagSeconds"] || host(d)["state"] != "observed" {
-		t.Errorf("stale %v lag %v host %v", d["stale"], d["lagSeconds"], host(d))
-	}
-	if d = run(finished(last.Add(20 * time.Minute))); host(d)["status"] != "stopped" || !strings.HasSuffix(d["copy"].(map[string]any)["say"].(string), "The recorder had stopped.") {
-		t.Errorf("stopped before the pull: %v %v", d["copy"], host(d))
 	}
 }
 

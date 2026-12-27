@@ -2872,7 +2872,7 @@
       },
       {
         "name": "ops_blackbox",
-        "summary": "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health, sqlDmv.qhash and the memory, pressure, pools, availability queue and performance counter groups (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perf*), read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+        "summary": "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health, sqlDmv.qhash and the memory, pressure, pools, availability queue and performance counter groups (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perf*), read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts; iisRoutes adds the ranked API routes of the IIS request logs. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
         "data": "live",
         "readOnly": true,
         "needs": [
@@ -2917,6 +2917,12 @@
             "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: Memory and pressure of the SQL Server service, read from what its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory clerks use, and the memory grants queries ask for and wait on), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with the oldest age in seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about the last hour: longest and average run and processor time, runs, how many plans the query had, whether the plan is forced; a database, plan and query are numbers, and a database that could not be read says why; recorded only when sql.queryStore is on, which it is not by default). Counters that count things (batch requests, lock waits) give the count in each interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."
           },
           {
+            "name": "iisRoutes",
+            "type": "boolean",
+            "required": false,
+            "description": "true adds iisRoutes: the per-route counts that the recorder kept from the IIS request logs, added up over the window and ranked, the same rows, order and words as blackbox_get_iis_routes, but read from this PC's recording files with no app and with sites named by their log folder only (W3SVC2). A route is a method and a path pattern, never an address. recorded false means no split was seen in what was read (the collector web.iisroutes is off until switched on), not that the server was quiet; partial true means a cap, the time or a damaged file cut the read, so the counts are lower than what was recorded. At most 24 hours, also with summary. Without groups and summary the answer has no rows, only the routes and the gaps. Default false."
+          },
+          {
             "name": "rank",
             "type": "boolean",
             "required": false,
@@ -2927,6 +2933,24 @@
             "type": "string",
             "required": false,
             "description": "With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's per-minute summaries when the window is over 2 hours, which is much less to read for a long window; minute, or 1 to 60 minutes as text, always uses them and refuses the SQL Server groups. The answer then has minuteSummary with where the hours came from; gaps are whole minutes and a percentile has no avg."
+          },
+          {
+            "name": "routeLimit",
+            "type": "integer 1-100",
+            "required": false,
+            "description": "With iisRoutes: routes to return, 1 to 100 (default 20). iisRoutes.totalRoutes says how many there were."
+          },
+          {
+            "name": "routeSite",
+            "type": "string",
+            "required": false,
+            "description": "With iisRoutes: one IIS site, by its log folder name. Default: every site."
+          },
+          {
+            "name": "routeSort",
+            "type": "enum slow|errors|requests",
+            "required": false,
+            "description": "With iisRoutes: slow (default) ranks by the total time of the requests slower than one second, errors by the 5xx answers, requests by how many there were."
           },
           {
             "name": "summary",
@@ -6479,6 +6503,12 @@
             "description": "a group of the sample to read, for example cpu, memory, disk, network, procs, sqlHost, or of the SQL service: sqlDmv, sqlDmv.health, sqlDmv.qhash, sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore; repeat it, at most 4 (an unknown name lists the valid ones)"
           },
           {
+            "name": "--iis-routes",
+            "type": "boolean",
+            "required": false,
+            "description": "also add up the recorded per-route counts of the IIS request logs over the window and rank the routes; without --group and --summary it prints no rows"
+          },
+          {
             "name": "--include-text",
             "type": "boolean",
             "required": false,
@@ -6525,6 +6555,26 @@
             "type": "string",
             "required": false,
             "description": "with --summary: raw (default, every reading), auto (the recorder's per-minute summaries when the window is over 2 hours), minute, or 1 to 60 minutes"
+          },
+          {
+            "name": "--route-limit",
+            "type": "integer",
+            "required": false,
+            "default": "20",
+            "description": "with --iis-routes: routes to list, 1 to 100"
+          },
+          {
+            "name": "--route-site",
+            "type": "string",
+            "required": false,
+            "description": "with --iis-routes: one IIS site, by its log folder name such as W3SVC1 (default: every site)"
+          },
+          {
+            "name": "--route-sort",
+            "type": "string",
+            "required": false,
+            "default": "slow",
+            "description": "with --iis-routes: slow (total time of the requests slower than one second), errors (5xx answers) or requests (how many)"
           },
           {
             "name": "--summary",

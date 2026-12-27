@@ -7,7 +7,7 @@
     }
   ],
   "changes": [
-    "unravis blackbox coverage and unravis ops coverage judge a saved copy as of the time it was pulled, and still show the true age of its newest record. The AI tools and Code mode give the same answer.",
+    "unravis blackbox coverage judges a saved copy as of the time it was pulled, and still shows the true age of its newest record. The AI tools and Code mode give the same answer.",
     "Charts and server facts of a saved copy say Pulled copy, as the list of Blackboxes does, not that the recorder is late.",
     "A live recording is reported as before."
   ]
