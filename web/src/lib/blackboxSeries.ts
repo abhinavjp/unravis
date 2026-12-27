@@ -58,7 +58,7 @@ export interface SeriesAnswer {
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
 }
-export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean }
+export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean; /** The per-minute summaries on a window over 2 hours, and only the stored ones (blackboxSummaryFirst.ts). */ resolution?: 'auto'; storedOnly?: boolean }
 
 /** An own property of a plain lookup table, never one inherited from Object (recorded text can say "constructor"). */
 export const own = <T>(rec: Record<string, T>, key: unknown): T | undefined => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);

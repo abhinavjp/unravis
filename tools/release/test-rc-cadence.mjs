@@ -164,6 +164,7 @@ test('promote: a commit master already contains is done, also with a stale gate 
   assert.equal(stepPromote(o, world({ compare: null }).deps), 0);
   assert.equal(stepPromote(o, world({ compare: 'ahead', head: NEXT }).deps), 1, 'a moved tree is still refused first');
   assert.throws(() => parseArgs(['promote-state', '--sha', G]), Usage);
+  assert.equal(parseArgs(['promote-close', '--sha', G]).verb, 'promote-close');
   assert.throws(() => parseArgs(['promote-state', '--sha', G, '--tag', 'x;y']), Usage);
 });
 
@@ -544,6 +545,7 @@ function runtimeRoot(root, gatesFile) {
     "import fs from 'node:fs';",
     `const read = () => { try { return JSON.parse(fs.readFileSync(${JSON.stringify(path.join(root, 'github.json'))}, 'utf8')); } catch { return {}; } };`,
     'export const masterContains = () => read().contains ?? null;',
+    'export const closePromotion = () => ({ closed: [] });',
     "export const promoteState = () => ({ verdict: read().verdict ?? 'unreadable', reason: read().reason ?? 'no answer' });", ''].join('\n'));
   const g = gatesFile.replace(/\\/gu, '/');
   fs.writeFileSync(path.join(dir, 'tools', 'release', 'Promote-Develop.ps1'), [

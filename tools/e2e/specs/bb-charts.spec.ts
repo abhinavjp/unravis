@@ -84,9 +84,11 @@ test('Blackbox charts: visible width uses binary M4, JSON draws the same pixels,
   // The body is read as each answer arrives: once the chart starts a newer read, Chrome may drop an older answer's body, and reading
   // it later fails with "No data found for resource" (seen on PR 1156 at 66cc93bdf, e2e run 50675171824; RESCASE-05 had the same race).
   const bodies = new Map<Response, Promise<Buffer | null>>();
-  page.on('request', (request) => { if (pattern.test(new URL(request.url()).pathname)) requests.push(request); });
+  // Only the reads of every reading are counted: the quick ask for the stored per-minute summary (BL-1009) goes before them on a range over 2 hours.
+  const full = (request: Request) => pattern.test(new URL(request.url()).pathname) && !request.postDataJSON()?.storedOnly;
+  page.on('request', (request) => { if (full(request)) requests.push(request); });
   page.on('response', (response) => {
-    if (!pattern.test(new URL(response.url()).pathname)) return;
+    if (!full(response.request())) return;
     responses.push(response);
     bodies.set(response, response.body().catch(() => null));
   });
