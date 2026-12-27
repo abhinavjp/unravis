@@ -261,3 +261,13 @@ which is not a merge check. Changed, with no check removed:
 - A new push to a pull request cancels the older `blackbox-reliability` run.
 - The Windows shard weights are refreshed (modelled slowest shard of a 101-package run: 579 s of package time to 535 s), and
   `internal/blackbox` runs in five parts instead of three, so no shard holds a third of its test names.
+
+**15 minutes (27 Dec 2026).** The owner approved 15 minutes for the fast gate's Windows shards (decision D5, Owner-Cite:
+cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H) with work on the slowness. Before: shards of a run of every package took 539, 660, 715
+and 474 s.
+
+**Scratch files on the runner's `D:` drive: much faster, not yet usable** (run 52028627298). With `TMP`/`TEMP` under `RUNNER_TEMP` the shards took
+361, 431, 455 and 500 s (`clicore/cmdtree` 25 s in one shard, against 55 to 165 s before), but tests failed that pass on `C:`:
+`TestSQLDataFolderRealLockOrUnchangedRefusal` (`NETWORK SERVICE` owns `D:\`, so the product rightly warns),
+`TestRedisRefusedPasswordIsNotRetriedUntilTheFileChanges` and `TestBL1040MongoCollectorUsesAndClearsPin` (two saves land in one file-time tick),
+and `TestOwnKeyArchiveRefusesATypedPassphrase` (its temp folder could not be removed). Fix those four first, then move the scratch files (BL-1370).
