@@ -93,7 +93,8 @@ for (const size of SIZES) for (const scheme of THEMES) {
     const section = heading.locator('..');
     await expect(section).toContainText('Not read');
     await expect(section).toContainText('Tick “Log and config file paths” under What to record.');
-    await expect(section).toContainText('A recorder from before this was added does not record them.');
+    // One hint line, as the approved prototype has it.
+    await expect(section).not.toContainText('A recorder from before');
     await heading.scrollIntoViewIfNeeded();
     await shot(page, `files-not-recorded-${tag}`);
   });

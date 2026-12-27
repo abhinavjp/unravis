@@ -31,8 +31,8 @@ in the "Not on the screen" line above; certificate subjects and the changed task
   read" (a link that is not followed, or an unreadable path) and "N not found" are folds inside it. A path that could not be
   read is never listed as not found.
 - A path added in the settings is listed as "Extra path N" with "Path kept private."; its text is not shown.
-- No paths reading in the window: "Not read", then "Tick “Log and config file paths” under What to record." and "A recorder
-  from before this was added does not record them." (the answer cannot tell the two reasons apart).
+- No paths reading in the window: "Not read", then "Tick “Log and config file paths” under What to record." (one hint line,
+  as the blackbox-investigate prototype draws it; the line about a recorder from before this was added was removed on 27 Dec 2026).
 - Data: `paths` and `pathsAt` of `POST /api/blackbox/{id}/facts`, the answer `unravis blackbox facts` and `blackbox_get_facts` read.
 - Not built here: the "Where are the logs?" doorway from Charts and "Back to Charts" (they belong to "Find the cause").
 

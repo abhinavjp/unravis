@@ -54,7 +54,9 @@ test('BL-1178 no paths reading says not recorded, never an empty list', () => {
   assert.equal(s.pathsModel([]).recorded, true);
   assert.equal(T.notRead, 'Not read');
   assert.match(T.pathsOff, /Log and config file paths.*What to record/);
-  assert.match(T.pathsOlder, /recorder from before/);
+  // One hint line, as the approved prototype has it (docs/prototypes/blackbox-investigate/SPEC.md, "Not recorded").
+  assert.equal('pathsOlder' in T, false);
+  assert.equal(read('src/components/ServerDetails.svelte').includes('recorder from before'), false);
 });
 
 test('BL-1178 a path is recorded text: one plain line, and the screen prints it as text, never as HTML or a link', () => {
