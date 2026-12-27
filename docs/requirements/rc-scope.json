@@ -8559,16 +8559,6 @@
     "markers": [
      "merged: nothing on"
     ]
-   },
-   {
-    "id": "BL-1571",
-    "title": "Pull requests stopped by a red develop start again by themselves",
-    "owner": "Factory autonomy",
-    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H",
-    "approvedWords": "Factory and Home Stretch must continue eligible operations independently of Claude",
-    "markers": [
-     "develop is green again"
-    ]
    }
   ],
   "deferrals": []
