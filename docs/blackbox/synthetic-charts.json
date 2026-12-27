@@ -138,6 +138,10 @@
       "id": "sqlkind:checkdb"
     },
     {
+      "how": "lines sqlDmv.connErrors.*",
+      "id": "sqlkind:connerrors"
+    },
+    {
       "how": "lines sqlDmv.conns.*",
       "id": "sqlkind:conns"
     },
@@ -148,6 +152,10 @@
     {
       "how": "lines sqlDmv.health.deadlocks*",
       "id": "sqlkind:deadlocks"
+    },
+    {
+      "how": "lines sqlDmv.exceptions.*",
+      "id": "sqlkind:exceptions"
     },
     {
       "how": "lines sqlDmv.server.*",
@@ -190,12 +198,24 @@
       "id": "sqlkind:locks"
     },
     {
+      "how": "lines sqlDmv.logReuse.*",
+      "id": "sqlkind:logreuse"
+    },
+    {
       "how": "lines sqlDmv.mem.*",
       "id": "sqlkind:mem"
     },
     {
       "how": "lines sqlDmv.memClerks.*",
       "id": "sqlkind:memclerks"
+    },
+    {
+      "how": "lines sqlDmv.memNodes.*",
+      "id": "sqlkind:memnodes"
+    },
+    {
+      "how": "lines sqlDmv.mirroring.*",
+      "id": "sqlkind:mirroring"
     },
     {
       "how": "lines sqlDmv.pendingIo.*",
@@ -206,12 +226,20 @@
       "id": "sqlkind:perfctr"
     },
     {
+      "how": "lines sqlDmv.planCache.*",
+      "id": "sqlkind:plancache"
+    },
+    {
       "how": "lines sqlDmv.qhash.*",
       "id": "sqlkind:qhash"
     },
     {
       "how": "SQL Server card queryStore",
       "id": "sqlkind:querystore"
+    },
+    {
+      "how": "lines sqlDmv.replica.*",
+      "id": "sqlkind:replica"
     },
     {
       "how": "lines sqlDmv.requests.*",
@@ -230,6 +258,10 @@
       "id": "sqlkind:semaphores"
     },
     {
+      "how": "lines sqlDmv.spinlocks.*",
+      "id": "sqlkind:spinlocks"
+    },
+    {
       "how": "SQL Server card checks",
       "id": "sqlkind:suspect"
     },
@@ -244,6 +276,14 @@
     {
       "how": "lines sqlDmv.trans.*",
       "id": "sqlkind:trans"
+    },
+    {
+      "how": "lines sqlDmv.versionStore.*",
+      "id": "sqlkind:versionstore"
+    },
+    {
+      "how": "lines sqlDmv.vlf.*",
+      "id": "sqlkind:vlf"
     },
     {
       "how": "lines sqlDmv.waiting.*",
@@ -274,8 +314,16 @@
       "id": "sqlselector:sqlDmv.dbOptions"
     },
     {
+      "how": "lines asked for with sqlGroups sqlDmv.errors",
+      "id": "sqlselector:sqlDmv.errors"
+    },
+    {
       "how": "lines sqlDmv.health.*",
       "id": "sqlselector:sqlDmv.health"
+    },
+    {
+      "how": "lines asked for with sqlGroups sqlDmv.internals",
+      "id": "sqlselector:sqlDmv.internals"
     },
     {
       "how": "lines asked for with sqlGroups sqlDmv.jobs",

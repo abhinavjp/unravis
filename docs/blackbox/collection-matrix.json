@@ -1701,17 +1701,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:conns",
@@ -1895,17 +1893,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:facts",
@@ -2430,17 +2426,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:mem",
@@ -2577,17 +2571,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.internals)"
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:mirroring",
@@ -2626,17 +2618,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:pendingio",
@@ -2773,17 +2763,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.internals)"
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:qhash",
@@ -2967,17 +2955,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:requests",
@@ -3212,17 +3198,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.internals)"
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:suspect",
@@ -3453,17 +3437,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.internals)"
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:vlf",
@@ -3502,17 +3484,15 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no",
-          "reason": "no group that carries this kind is listed (sqlDmv.errors)"
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "salt"
-      ]
+      "gaps": []
     },
     {
       "collection": "sqlkind:waiting",
@@ -3872,7 +3852,7 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
@@ -3960,7 +3940,7 @@
           "reason": "coverage reports by host sample group, not by this kind of collection"
         },
         "salt": {
-          "state": "no"
+          "state": "yes"
         }
       },
       "stateWords": {
