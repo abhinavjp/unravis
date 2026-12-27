@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "headline": "Redis encryption now takes effect at once",
+  "highlights": [
+    {
+      "text": "When you turn encryption on for Redis, the Blackbox now connects again with encryption at its next reading. Before, it could stay on its open connection without encryption until Redis or the Blackbox restarted."
+    }
+  ]
+}

@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 )
@@ -232,14 +231,15 @@ func listRecordingFiles(dir string) []string {
 	return out
 }
 
-// removeStrayTemps deletes temporary files an interrupted write left behind.
+// removeStrayTemps deletes the temporary files an interrupted write of the store left behind (the manifest's and the
+// summaries'). Another program's file with ".tmp-" in its name is not ours and stays (BL-1593).
 func removeStrayTemps(dir string) {
 	ents, err := os.ReadDir(dir)
 	if err != nil {
 		return
 	}
 	for _, e := range ents {
-		if !e.IsDir() && strings.Contains(e.Name(), ".tmp-") {
+		if !e.IsDir() && (isStoreTemp(e.Name()) || isSummaryTemp(e.Name())) {
 			_ = os.Remove(filepath.Join(dir, e.Name()))
 		}
 	}
