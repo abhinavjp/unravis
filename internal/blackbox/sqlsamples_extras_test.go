@@ -39,9 +39,11 @@ func extraPayloads() map[string]any {
 			{DatabaseID: 5, Local: 0, Health: u8(1), Suspended: 0, SendQKb: u64(5000), SendRate: u64(200), RedoQKb: u64(0), RedoRate: u64(0)}},
 		"perfctr": []bbsql.PerfCounter{{K: "bm.ple", V: 3600}, {K: "ss.batches", V: 1500}, {K: "db.logpct", V: 41}, {K: "db.logpct", V: 77, DB: u32(5)}},
 		"facts": bbsql.Facts{Version: "16.0.4135.4", EngineEdition: 3, Clustered: 0, Hadr: 1, CPUs: 16, HTRatio: 2, Schedulers: 16, MaxWorkers: 960,
-			PhysKb: 64 << 20, TargetKb: 60 << 20, VMType: 0, UptimeSec: 86400},
-		"factsdb":  []bbsql.FactsDB{{DatabaseID: 5, Compat: 160, Recovery: 1, State: 0, Access: 0, PageVerify: 2, Snapshot: 0, RCSI: 1, QueryStore: 1}},
-		"factscfg": []bbsql.FactsCfg{{ID: 1544, Value: 1000}, {ID: 1538, Value: 0}},
+			PhysKb: 64 << 20, TargetKb: 60 << 20, VMType: 0, UptimeSec: 86400, MemModel: u8(2), Sockets: u32(2), NumaNodes: u32(2), IFI: u8(1), Dumps: u32(3), DumpAgeMin: i64(90)},
+		"factsdb": []bbsql.FactsDB{
+			{DatabaseID: 2, Compat: 160, Recovery: 3, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1, AsyncStats: u8(0), DelayedDur: u8(0), TdFiles: u32(4), TdUneven: u8(1), TdPctGrow: u32(2), TdNoGrow: u32(1)},
+			{DatabaseID: 5, Compat: 160, Recovery: 1, State: 0, Access: 0, PageVerify: 2, Snapshot: 0, RCSI: 1, QueryStore: 1, AsyncStats: u8(1), ForcedParam: u8(1), IsSnapshot: u8(1), DelayedDur: u8(2), ADR: u8(1)}},
+		"factscfg": []bbsql.FactsCfg{{ID: 1544, Value: 1000, Set: i64(1000)}, {ID: 1538, Value: 0, Set: i64(50)}, {ID: 1539, Value: 8, Set: i64(8)}, {ID: 1581, Value: 1, Set: i64(1)}, {ID: 1543, Value: 16, Set: i64(0)}},
 		"cpusplit": bbsql.CPUSplit{SQLPct: 35, IdlePct: u8(20), OtherPct: u8(45)},
 		"backups": []bbsql.Backup{
 			{DatabaseID: 1, Model: 3},
@@ -53,6 +55,15 @@ func extraPayloads() map[string]any {
 		"traceflags":  []bbsql.TraceFlag{{Flag: 1222, Status: 1, Global: 1}},
 		"jobsrunning": []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
 		"querystore":  queryStorePayload(),
+	}
+}
+
+// extraMore is the second line (BL-1591) of the kinds that have one.
+func extraMore() map[string]any {
+	return map[string]any{
+		"grants": bbsql.GrantsMore{MaxGrantedKb: u64(500000), MaxRequestedKb: u64(700000)}, "trans": bbsql.TransMore{Implicit: 2}, "conns": bbsql.ConnsMore{IdleTran: 3},
+		"memclerks": []bbsql.MemClerk{{Type: bbsql.ClerkTokenPerm, PagesKb: 600}, {Type: bbsql.ClerkXTP, PagesKb: 4000, VmKb: 96}},
+		"perfctr":   []bbsql.PerfCounter{{K: "mm.free", V: 900}, {K: "wg.suboptimal", V: 2}},
 	}
 }
 
@@ -242,7 +253,7 @@ func TestDecodeSQLLinePerfctrAcceptsEveryWriterKey(t *testing.T) {
 		if perDB {
 			rows = append(rows, bbsql.PerfCounter{K: k, V: 2, DB: u32(7)})
 		}
-		if _, res := decodeSQLLine([]byte(writerLine(t, "perfctr", rows, false))); res != sqlLineOK {
+		if s := readBack("perfctr", bbsql.PerfPayload(rows)); len(s.Perf)+len(s.More.Perf) != len(rows) {
 			t.Errorf("key %q refused", k)
 		}
 	}

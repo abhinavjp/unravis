@@ -1,13 +1,21 @@
 // waits.go holds the bb:waits sampler (BL-102): the per-wait-type DELTA of the
 // cumulative sys.dm_os_wait_stats counters, top 20 waits, benign waits already
-// filtered in SQL by the allowlisted statement. The payload is a validated wait
+// filtered in SQL by the allowlisted statement, and on the second line (more.go)
+// the total over all of them and the watched types (BL-1591). The payload is a validated wait
 // type and two numbers — no query text, no resource description, no session
 // data — and the deltas are computed here in Go, never in SQL. Samplers are not
 // safe for concurrent use and never are concurrent: the runner serialises every
 // tick.
 package bbsql
 
-import "time"
+import (
+	"slices"
+	"sort"
+	"time"
+)
+
+// readWaits: the reply holds the watched types and the 20 longest others.
+const readWaits = 6 + CapWaits
 
 // waitsCumulative is the last cumulative sighting of one wait type, kept apart
 // from Waits so the payload struct only ever carries deltas.
@@ -17,12 +25,13 @@ type waitsCumulative struct {
 }
 
 // waitsSampler turns the cumulative wait counters into per-cycle deltas. prev is
-// bounded by CapWaits: it is rebuilt from the (cap-limited) rows of this cycle
+// bounded by CapWaits and the watched types: it is rebuilt from the (cap-limited) rows of this cycle
 // every time, so keys that left the top 20 cannot accumulate.
 type waitsSampler struct {
 	prev          map[string]waitsCumulative
-	obs           Observation // last observation time + source epoch (W11-05)
-	baselineEpoch uint64      // epoch the current baselines were taken under
+	prevAll       *waitsCumulative // the total over all types; nil when not read
+	obs           Observation      // last observation time + source epoch (W11-05)
+	baselineEpoch uint64           // epoch the current baselines were taken under
 }
 
 func (waitsSampler) ID() string   { return "bb:waits" }
@@ -57,57 +66,92 @@ func (s *waitsSampler) Observe(o Observation) { s.obs = o }
 //     The following cycle is measured against the reset value.
 //   - A wait type whose deltas are all zero is dropped: an idle wait carries no
 //     information, and the 20-row cap makes payload the scarce resource.
+//   - The second line has the total over all types and the watched types, in
+//     every cycle with a baseline, at 0 too. When the total or any type went
+//     backwards the statistics were cleared (a restart changes the source epoch
+//     instead): the line says so and holds no number.
 //   - An empty reply clears every baseline, because a stale snapshot cannot
 //     later be subtracted from an unknown interval.
 func (s *waitsSampler) Decode(rows []Row) (any, bool, error) {
 	// decodeRows lands the CUMULATIVE wait_time_ms / waiting_tasks_count into
 	// Waits.DeltaMs / DeltaTasks (the columnKeys mapping); this function is
 	// what turns them into deltas. It returns its fixed error untouched.
-	var cur []Waits
-	truncated, err := decodeRows(rows, &cur, CapWaits)
-	if err != nil {
+	more := takeMore("bb:waits", rows)
+	var read []Waits
+	if _, err := decodeRows(rows, &read, readWaits+1); err != nil {
 		return nil, false, err
 	}
-	if len(cur) == 0 {
+	if len(read) == 0 {
 		// Nothing seen: every baseline is stale, and an empty reply is not a
 		// sample.
-		s.prev = map[string]waitsCumulative{}
+		s.prev, s.prevAll = map[string]waitsCumulative{}, nil
 		s.baselineEpoch = s.obs.Epoch
 		return nil, false, nil
 	}
+	var all *waitsCumulative
+	if ms, tasks := wholeUpTo(more[0]["wait_all_ms"], maxWait), wholeUpTo(more[0]["wait_all_tasks"], maxWait); ms != nil && tasks != nil {
+		all = &waitsCumulative{ms: *ms, tasks: *tasks}
+	}
 
-	nextPrev := make(map[string]waitsCumulative, len(cur))
+	// The first line: the 20 longest of all that waited. The watched types came first in the reply, so they go back to their place.
+	cur := slices.DeleteFunc(slices.Clone(read), func(w Waits) bool { return w.DeltaMs == 0 })
+	sort.SliceStable(cur, func(i, j int) bool { return cur[i].DeltaMs > cur[j].DeltaMs })
+	truncated := len(cur) > CapWaits
+	cur = cur[:min(len(cur), CapWaits)]
+
+	nextPrev := make(map[string]waitsCumulative, readWaits)
 	firstCycle := s.prev == nil || s.baselineEpoch != s.obs.Epoch
+	cleared := false
+	// change is what a wait type did since the reading before. The baseline is the current sighting, whether or not anything is emitted
+	// for it: rebuilding the map from these rows is what bounds it.
+	change := func(r Waits) (Waits, bool) {
+		nextPrev[r.WaitType] = waitsCumulative{ms: r.DeltaMs, tasks: r.DeltaTasks}
+		prev, ok := s.prev[r.WaitType]
+		if firstCycle || !ok {
+			return Waits{}, false // baseline only: first cycle, or an unseen key (new or re-entered)
+		}
+		if r.DeltaMs < prev.ms || r.DeltaTasks < prev.tasks {
+			cleared = true
+			return Waits{}, false // counters reset: baseline replaced, nothing emitted
+		}
+		return Waits{WaitType: r.WaitType, DeltaMs: r.DeltaMs - prev.ms, DeltaTasks: r.DeltaTasks - prev.tasks}, true
+	}
 	out := make([]Waits, 0, len(cur))
 	for _, r := range cur {
-		cum := waitsCumulative{ms: r.DeltaMs, tasks: r.DeltaTasks}
-		// The baseline is the current sighting, whether or not anything is
-		// emitted for it: rebuilding the map from these rows is what bounds it.
-		nextPrev[r.WaitType] = cum
-		if firstCycle {
-			continue
+		if d, ok := change(r); ok && (d.DeltaMs > 0 || d.DeltaTasks > 0) { // an idle wait type: nothing to report, no zero rows written
+			out = append(out, d)
 		}
-		prev, ok := s.prev[r.WaitType]
-		if !ok {
-			continue // unseen key (new or re-entered): baseline only, no delta
+	}
+	sum := WaitsMore{}
+	for _, waitType := range WatchedWaits {
+		i := slices.IndexFunc(read, func(w Waits) bool { return w.WaitType == waitType })
+		if i < 0 {
+			sum.Unread = append(sum.Unread, waitType)
+		} else if d, ok := change(read[i]); !ok {
+			sum.Unread = append(sum.Unread, waitType)
+		} else if d.DeltaMs > 0 || d.DeltaTasks > 0 {
+			sum.Watched = append(sum.Watched, d)
 		}
-		if cum.ms < prev.ms || cum.tasks < prev.tasks {
-			continue // counters reset: baseline replaced, nothing emitted
-		}
-		deltaMs := cum.ms - prev.ms
-		deltaTasks := cum.tasks - prev.tasks
-		if deltaMs == 0 && deltaTasks == 0 {
-			continue // idle wait type: nothing to report, no zero rows written
-		}
-		out = append(out, Waits{WaitType: r.WaitType, DeltaMs: deltaMs, DeltaTasks: deltaTasks})
 	}
 
-	s.prev = nextPrev
-	s.baselineEpoch = s.obs.Epoch
-	if len(out) == 0 {
-		return nil, truncated, nil
+	var payload any
+	if len(out) > 0 {
+		payload = out
 	}
-	return out, truncated, nil
+	if all != nil && s.prevAll != nil && !firstCycle {
+		if cleared || all.ms < s.prevAll.ms || all.tasks < s.prevAll.tasks {
+			sum = WaitsMore{Cleared: 1}
+		} else {
+			sum.AllMs, sum.AllTasks = all.ms-s.prevAll.ms, all.tasks-s.prevAll.tasks
+		}
+		if ValidWaitsMore(sum) {
+			payload = WithMore{Payload: payload, More: sum}
+		}
+	}
+
+	s.prev, s.prevAll = nextPrev, all
+	s.baselineEpoch = s.obs.Epoch
+	return payload, truncated, nil
 }
 
 func init() {

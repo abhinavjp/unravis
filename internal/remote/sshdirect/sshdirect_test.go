@@ -28,6 +28,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"api-audit-explorer/internal/remote/transport"
+	"api-audit-explorer/internal/stall"
 )
 
 // fakeServer is an SSH server in this process. handler answers each exec request.
@@ -39,6 +40,7 @@ type fakeServer struct {
 	pubKey   ssh.PublicKey
 	kiPrompt string // when set, only keyboard-interactive is offered, with this prompt
 	handler  func(cmd string) (out []byte, errText string, exit int)
+	stream   func(w io.Writer)                       // when set, writes the output in its own time in place of handler
 	onTCP    func(host string, port uint32) net.Conn // direct-tcpip; nil refuses
 	tcpSeen  []string
 
@@ -183,6 +185,12 @@ func (fs *fakeServer) serve(c net.Conn, cfg *ssh.ServerConfig) {
 				fs.mu.Lock()
 				fs.cmds = append(fs.cmds, p.Command)
 				fs.mu.Unlock()
+				if fs.stream != nil {
+					fs.stream(ch)
+					ch.SendRequest("exit-status", false, ssh.Marshal(struct{ S uint32 }{0})) //nolint:errcheck,gosec // test helper, error not needed
+					ch.Close()                                                               //nolint:errcheck,gosec // test helper, error not needed
+					return
+				}
 				out, errText, exit := fs.handler(p.Command)
 				ch.Write(out) //nolint:errcheck,gosec // test helper, error not needed
 				if errText != "" {
@@ -731,4 +739,42 @@ func TestWindowsJunctionOutOfTheAllowedFolderIsRefused(t *testing.T) {
 		t.Fatalf("a normal file in the allowed folder: %v", err)
 	}
 	rc.Close() //nolint:errcheck,gosec // test helper, error not needed
+}
+
+// Output that keeps coming keeps a command alive; silence, or output past the size limit, does not (BL-814).
+func TestAStallLimitFollowsTheOutput(t *testing.T) {
+	quit := make(chan struct{})
+	defer close(quit)
+	for name, c := range map[string]struct {
+		pieces, limit int
+		hang          bool
+		want          error
+	}{
+		"slow":   {pieces: 12, limit: 100},
+		"silent": {pieces: 1, limit: 100, hang: true, want: context.DeadlineExceeded},
+		"flood":  {pieces: 100, limit: 2, want: context.DeadlineExceeded},
+	} {
+		fs := startServer(t, &fakeServer{password: "pw", stream: func(w io.Writer) {
+			for range c.pieces {
+				if _, err := w.Write([]byte("x")); err != nil {
+					return
+				}
+				time.Sleep(100 * time.Millisecond)
+			}
+			if c.hang {
+				<-quit
+			}
+		}})
+		cl, err := Connect(ctx(t), fs.cfg())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sc, cancel := stall.With(ctx(t), 600*time.Millisecond)
+		out, err := cl.Exec(sc, "anything", c.limit)
+		cancel()
+		_ = cl.Close()
+		if !errors.Is(err, c.want) || (c.want == nil && len(out) != c.pieces) {
+			t.Errorf("%s: %d bytes, %v; want %v", name, len(out), err, c.want)
+		}
+	}
 }

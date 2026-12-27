@@ -50,6 +50,8 @@ test('BL-1240 Open charts range: a long load can be stopped, then the rest loade
   let release = () => {};
   const held = new Promise<void>((r) => { release = r; });
   await page.route(SERIES, async (route) => {
+    // The quick ask for the stored per-minute summary (BL-1009) goes to the demo as it is: this test holds the reads of every reading.
+    if (route.request().postDataJSON()?.storedOnly) return route.continue();
     if (++reads > 1) await held;
     const response = await route.fetch({ headers: { ...route.request().headers(), accept: 'application/json' } });
     const answer = await response.json();

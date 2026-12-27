@@ -101,7 +101,7 @@ func TestBlackboxEventsTablePrintsTheRowLists(t *testing.T) {
 }
 
 // BL-1059: the events table prints the SQL error log rows (time, instance, kind, number, severity, count, repeated hour) and never a planted message.
-func TestBlackboxEventsTablePrintsTheErrorLog(t *testing.T) {
+func TestBL1059EventsTablePrintsTheErrorLog(t *testing.T) {
 	d := newBBDash()
 	d.serie["rows"] = map[string]any{
 		"errorLog": []any{

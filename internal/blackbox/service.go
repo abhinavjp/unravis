@@ -202,6 +202,8 @@ type Manager struct {
 	// rename replaces os.Rename in an update's program swap; tests set it to
 	// refuse a rename. Nil means os.Rename.
 	rename func(from, to string) error
+	// link replaces os.Link in an update's program swap (BL-1550), for tests.
+	link func(from, to string) error
 }
 
 // InstallResult is a finished install. ReadKey is shown once; only its hash is

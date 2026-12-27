@@ -90,3 +90,27 @@ export function promoteState({ sha, repo, tag }, { gh, now = Date.now }) {
     throw error;
   }
 }
+
+/**
+ * Closes the open promotion pull request of a commit whose release is replaced (BL-1570): left open, it makes every later release slot
+ * wait for it. Only promote/<sha7> into master, and never when master already contains the commit. The branch is kept.
+ * {closed: [numbers]} or {error}.
+ */
+export function closePromotion({ sha, repo }, { gh }) {
+  const branch = `promote/${sha.slice(0, 7)}`;
+  const closed = [];
+  try {
+    if (contains(gh, repo, sha)) return { error: 'master already contains the commit; nothing is closed' };
+    const pulls = list(get(gh, `repos/${repo}/pulls?state=open&base=master&head=${repo.split('/')[0]}:${branch}&per_page=20`), 'the pull request list');
+    for (const pull of pulls) {
+      if (!Number.isInteger(pull?.number) || pull.head?.ref !== branch) continue;
+      const r = gh(['api', '--method', 'PATCH', `repos/${repo}/pulls/${pull.number}`, '-f', 'state=closed']);
+      if (r.code !== 0) return { closed, error: `pull request ${pull.number} could not be closed (exit ${r.code})` };
+      closed.push(pull.number);
+    }
+    return { closed };
+  } catch (error) {
+    if (error instanceof Unreadable) return { closed, error: error.message };
+    throw error;
+  }
+}

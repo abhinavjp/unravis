@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/figures"
 )
 
 // capSamples is the PK-COUNTERS sample line (every group the recorder writes, one disk, one SQL instance) with its http group
@@ -156,8 +157,8 @@ func TestBBSeriesPoolAndInstanceLabels(t *testing.T) {
 		t.Errorf("the state code table must be marked unverified: %q", l.Label)
 	}
 	// Every field of the two tables has a label (a new WAS or SQL field must be named here too).
-	for g, tbl := range bbSeriesFieldLabels {
-		for f, l := range tbl.fields {
+	for g, tbl := range figures.FieldLabels {
+		for f, l := range tbl.Fields {
 			if l[0] == "" || l[1] == "" {
 				t.Errorf("%s.%s has an empty label part", g, f)
 			}

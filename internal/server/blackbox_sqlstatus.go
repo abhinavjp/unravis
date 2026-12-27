@@ -7,6 +7,7 @@ import (
 
 	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/stall"
 )
 
 // The recorder's own SQL state, as `unravis-blackbox sql-status --json` prints it. The SQL service signs in with its own Windows login,
@@ -142,7 +143,7 @@ func (b *blackboxHub) recorderCapabilityWords(ctx context.Context) []string {
 	if err != nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, b.now)
 	if err != nil || rd.Status == nil || len(rd.Status.Capabilities) > 32 {

@@ -52,8 +52,11 @@ func TestPlannedRowsMatchTheStatusTable(t *testing.T) {
 		}
 	}
 	// A PENDING row is planned unless a registry row already stands for it: the status table says "built, then switched off" for
-	// row 51 (bb:health), which is the sqlkind:health row.
-	built := map[int]string{51: "built, then switched off: the sqlkind:health row"}
+	// row 51 (bb:health), which is the sqlkind:health row, and row 94 only shortens what other rows record.
+	built := map[int]string{
+		51: "built, then switched off: the sqlkind:health row",
+		94: "built (BL-1009): summaries of the recorded figures, not a collection of their own, so no row",
+	}
 	for n, r := range table {
 		if r.status == "PENDING" && !planned[n] && built[n] == "" {
 			t.Errorf("PENDING row %d (%s) is neither planned nor named as built: add it to plannedCollections", n, r.name)

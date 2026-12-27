@@ -198,6 +198,27 @@ func (w WinService) waitForUpdateService(name string, want SvcState, within time
 	})
 }
 
+// prepareSelfRestart reports an error unless the service has exactly the recovery
+// actions Install sets (BL-1550). It changes nothing: recovery actions an
+// administrator changed are neither relied on nor put back here (Repair does that).
+func (w WinService) prepareSelfRestart(name string) error {
+	return w.open(name, func(s *mgr.Service) error {
+		ok, err := recoveryMatches(s)
+		if err == nil && !ok {
+			err = errors.New("the recovery actions are not the ones the install sets")
+		}
+		return err
+	})
+}
+
+// askSelfRestart sends ControlProgramReplaced to the service.
+func (w WinService) askSelfRestart(name string) error {
+	return w.open(name, func(s *mgr.Service) error {
+		_, err := s.Control(svc.Cmd(ControlProgramReplaced))
+		return err
+	})
+}
+
 // Delete marks the service for deletion.
 func (w WinService) Delete(name string) error {
 	return w.open(name, func(s *mgr.Service) error { return s.Delete() })

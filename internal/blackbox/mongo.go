@@ -152,7 +152,7 @@ type mongoGroup struct {
 	holdState string
 	holdUntil time.Time
 	backoff   time.Duration
-	holdMod   time.Time // the sealed file's time when the hold began
+	connMark  sealedfile.Mark // the sealed file as it was when the last connect began
 
 	// The public status file (mongostatus.go).
 	wide           bool // the login was accepted although its privileges are too wide (not: could not be read)
@@ -165,7 +165,7 @@ type mongoGroup struct {
 	pubAt          time.Time
 	cred           bool
 	credAt         time.Time
-	credMod        time.Time
+	credMark       sealedfile.Mark
 	acceptedRemote string
 }
 
@@ -216,19 +216,18 @@ func mongoAuthState(state string) bool {
 }
 
 // hold records that the group is not usable and says what to report until it is looked at again. A missing, refused or
-// too wide account waits until the sealed file changes or mongoAuthPause passes; the rest back off 30 s doubling to 5 min.
+// too wide account waits until the sealed file changes (since the connect began) or mongoAuthPause passes; the rest back off 30 s
+// doubling to 5 min.
 func (g *mongoGroup) hold(state string) string {
 	g.drop()
 	if mongoAuthState(state) {
 		g.backoff = mongoAuthPause
-		g.holdMod = bbmongo.CredentialModTime(g.dir)
 	} else {
 		if g.backoff == 0 || g.backoff == mongoAuthPause {
 			g.backoff = mongoBackoff0
 		} else {
 			g.backoff = min(g.backoff*2, mongoBackoffMax)
 		}
-		g.holdMod = time.Time{}
 	}
 	g.holdState, g.holdUntil = state, mongoClock().Add(g.backoff)
 	return state
@@ -238,7 +237,7 @@ func (g *mongoGroup) held(now time.Time) bool {
 	if g.holdState == "" || !now.Before(g.holdUntil) {
 		return false
 	}
-	if mongoAuthState(g.holdState) && !bbmongo.CredentialModTime(g.dir).Equal(g.holdMod) {
+	if mongoAuthState(g.holdState) && g.connMark.Changed() {
 		return false // the owner saved or removed the credential
 	}
 	return true
@@ -250,6 +249,7 @@ func mongoLocal(host string) bool { return bbmongo.ThisMachineHost(host) }
 // connect opens the session, checks the account's own privileges and asks hello. It returns the state to report;
 // MongoOK means g.s is ready. Sign-in and connection failures become held states.
 func (g *mongoGroup) connect() string {
+	g.connMark = bbmongo.CredentialMark(g.dir)
 	prot, err := mongoProtector()
 	if err != nil {
 		return g.hold(MongoCredentialNeeded)

@@ -1,0 +1,1 @@
+blackbox_get_coverage (and `unravis blackbox coverage` and Code Mode) judges a window of a saved copy up to its last pull: the window result then has `clampedToPull: true` and `to` is the pull. A window that starts after the pull gives every kind the state `cannot-tell`. Additive; a live recording answers as before.

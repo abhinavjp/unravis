@@ -164,6 +164,8 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	w, b := req.Window, req.Budget
 	now := opsNow().UTC()
 	interval := rec.m.CadenceSeconds()
+	// A pull record in this folder is not believed (BL-1185): this is always the folder this server records to, so a leftover record would
+	// only make a stopped recorder look fresh.
 	start, end := opsGapBounds(rec.m, w, now)
 	accs := map[string]*opsTypeAcc{}
 	touch := func(kind string, t time.Time) {
@@ -334,8 +336,8 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			// and the SQL service wrote nothing in this window, recorded stays true for those host counters,
 			// readable is false, state is never observed, and say explains that only host counters exist.
 			age := int64(-1)
-			if ct.LagSeconds != nil {
-				age = int64(*ct.LagSeconds)
+			if lag := opsLag(now, ct.Last); lag != nil {
+				age = int64(*lag)
 			}
 			hostStale := mcp.BlackboxTypeStale(mcp.BlackboxTypeHost, hostLast, hostLast, now)
 			out := coverage.SQLState(coverage.SQLStateInput{

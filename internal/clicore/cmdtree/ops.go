@@ -114,6 +114,9 @@ type opsResult struct {
 	// (it must say nothing but the id, the kind and locked true), the audit line is a refusal with the code CASE_LOCKED, and the call ends
 	// with the exit code of that code (4). A cap that cut the answer (exit 7) comes first.
 	Locked bool
+	// Smaller, when set, is the answer to print when this one does not fit the bytes-out cap. It is tried once; when it does not fit
+	// either, or is nil, the answer is the small empty one.
+	Smaller func() opsResult
 }
 
 // opsFlags are the options every data verb takes.
@@ -516,8 +519,19 @@ func (k *opsCall) run(c *cobra.Command, f *opsFlags) error {
 	}
 	if !budget.AddOut(int64(len(payload.body))) {
 		// Too long for the bytes-out cap: say so in a small answer instead of cutting JSON in the middle.
-		rows = 0
-		payload, e = st.opsRender(spec, win, opsResult{}, clicore.Meta{Coverage: "partial", Identifiers: "hidden"}, budget)
+		var small opsResult
+		if res.Smaller != nil {
+			small = res.Smaller()
+		}
+		render := func() (opsPayload, *clicore.Error) {
+			rows = small.Rows
+			return st.opsRender(spec, win, small, clicore.Meta{Coverage: "partial", Identifiers: "hidden", UntrustedText: small.UntrustedText}, budget)
+		}
+		payload, e = render()
+		if e == nil && res.Smaller != nil && int64(len(payload.body)) > budget.MaxOut()-budget.Out() {
+			small = opsResult{}
+			payload, e = render()
+		}
 		if e != nil {
 			k.audit(auditlog.Failed, e, budget.Hit())
 			return e

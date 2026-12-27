@@ -11,6 +11,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/stall"
 )
 
 // bbCoverageChunk is how much of a window is read at once, so a month of samples is never held in memory.
@@ -35,12 +36,15 @@ type bbCoverageWindowAnswer struct {
 	Comparison        *coverage.WindowResult `json:"comparison,omitempty"`
 	ComparisonMissing string                 `json:"comparisonMissing,omitempty"`
 	Problem           *bbCoverageProblem     `json:"problem,omitempty"`
+	// Copy is set only for a saved copy pulled from a server.
+	Copy *coverage.Copy `json:"copy,omitempty"`
 }
 
 func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id string) {
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbCoverageWindowBody
 	if !decodeJSON(w, r, &body) {
@@ -56,7 +60,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		bbStoreFailure(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), bbReadTimeout)
+	ctx, cancel := stall.With(r.Context(), bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	var rd blackbox.Reading
@@ -73,7 +77,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		keep = &rd.Status.KeepDays
 	}
 	earliest := rd.Manifest.FirstSample
-	ans := bbCoverageWindowAnswer{Earliest: earliest, MaxWindowDays: coverage.MaxWindowDays(keep, earliest, now)}
+	ans := bbCoverageWindowAnswer{Earliest: earliest, MaxWindowDays: coverage.MaxWindowDays(keep, earliest, now), Copy: b.copyOf(e, rd.Manifest.LastSample)}
 	spans := []coverage.Span{{From: body.From.UTC(), To: body.To.UTC()}}
 	if body.CompareFrom != nil {
 		spans = append(spans, coverage.Span{From: body.CompareFrom.UTC(), To: body.CompareTo.UTC()})
@@ -87,7 +91,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 	}
 	clockAhead := rd.Manifest.LastSample != nil && coverage.ClockAhead(*rd.Manifest.LastSample, now)
 	for i, s := range spans {
-		res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, s, now, clockAhead)
+		res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, s, now, clockAhead, ans.Copy)
 		if i == 0 {
 			ans.Investigation = &res
 			continue
@@ -102,11 +106,15 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 
 // bbJudgeCoverageSpan reads one span of the recording and judges it, as the Coverage window answers it: the record times of each kind
 // (bbCoverageTimes, by coverage.SampleKinds) judged by coverage.JudgeWindow.
-func bbJudgeCoverageSpan(ctx context.Context, src blackbox.Source, m blackbox.Manifest, s coverage.Span, now time.Time, clockAhead bool) coverage.WindowResult {
+func bbJudgeCoverageSpan(ctx context.Context, src blackbox.Source, m blackbox.Manifest, s coverage.Span, now time.Time, clockAhead bool, saved *coverage.Copy) coverage.WindowResult {
+	var pulled *time.Time
+	if saved != nil {
+		pulled = &saved.PulledThrough
+	}
 	times, truncated, unread := bbCoverageTimes(ctx, src, m, s.From, s.To)
 	return coverage.JudgeWindow(coverage.WindowInput{
 		From: s.From, To: s.To, Now: now, Earliest: m.FirstSample, IntervalSeconds: m.CadenceSeconds(),
-		Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead,
+		Times: times.Kinds, Truncated: truncated, Unread: unread, ClockAhead: clockAhead, PulledThrough: pulled,
 		SampleTimes: times.Samples, Failed: times.Failed, Absent: times.Absent, Removed: bbRemovedSpans(m),
 	})
 }

@@ -9,7 +9,7 @@
     CoverageError, ROW_TYPES, caseWindows, dayBefore, headline, lastDay, nowChip, quickRanges, readCoverage, retentionLine, sameRange, sqlCommandHelps,
     stamp, windowChip, windowProblem, type CoverageAnswer, type Stretch
   } from '../lib/coverageScreen';
-  import type { Range } from '../lib/tracing/pickerModel';
+  import { parseStamp, type Range } from '../lib/tracing/pickerModel';
 
   // What one Blackbox recorded, kind by kind (BL-1005). The window is this screen's own: a case only gives its starting windows.
   let { item, onClose, onOpenCase }: { item: BlackboxItem; onClose: () => void; onOpenCase?: (caseId: string) => void } = $props();
@@ -41,8 +41,10 @@
   const head = $derived(row ? headline(row, now) : null);
   const changed = $derived(!!fromCase && !(sameRange(incident, fromCase.incident) && sameRange(reference, fromCase.reference)));
   const source = $derived(fromCase ? (fromCase.title ? T.fromCase(fromCase.title) : T.fromOpenCase)
-    : chosen ? T.chosen : caseWithout ? T.noCaseWindows : T.noCase);
-  const quick = () => quickRanges(Date.now(), maxDays);
+    : chosen ? T.chosen : row?.copy ? T.copyDay : caseWithout ? T.noCaseWindows : T.noCase);
+  // A saved copy ends at its pull, so its "last 24 hours" and quick ranges count back from there.
+  const latest = () => (row?.copy ? Date.parse(row.copy.pulledThrough) : Date.now());
+  const quick = () => quickRanges(latest(), maxDays);
 
   function setWindows(next: { incident: Range; reference: Range | null }) {
     incStart = next.incident.start;
@@ -72,6 +74,8 @@
     try {
       const got = await readCoverage(item.id, { start: incStart, end: incEnd }, comparison);
       if (mine !== run) return;
+      const pulled = Date.parse(got.items[0]?.copy?.pulledThrough ?? '');
+      if (!chosen && !fromCase && parseStamp(incEnd) > pulled) { setWindows({ incident: lastDay(pulled), reference: null }); return; }
       answer = got;
       maxDays = got.items[0]?.windows?.maxWindowDays ?? maxDays;
     } catch (error) {
@@ -112,7 +116,7 @@
 
   function last24() {
     chosen = false;
-    setWindows({ incident: lastDay(Date.now()), reference: null });
+    setWindows({ incident: lastDay(latest()), reference: null });
   }
 
   async function copyCommand() {
@@ -180,7 +184,7 @@
             {#if !fromCase}<button type="button" class="secondary-button" disabled={busy} onclick={last24}>{T.last24}</button>{/if}
             {#if changed}<button type="button" class="secondary-button" disabled={busy} onclick={() => fromCase && setWindows(fromCase)}>{T.reset}</button><span class="cov-hint">{T.changed}</span>{/if}
           </div>
-          <p class="cov-hint">{T.rightNowHint}</p>
+          <p class="cov-hint">{row?.copy ? T.whenPulledHint : T.rightNowHint}</p>
         </div>
       </section>
     {/if}
@@ -191,7 +195,7 @@
       {@const columns = comparison ? [{ name: T.incident, result: investigation }, { name: T.reference, result: comparison }] : [{ name: T.incident, result: investigation }]}
       <div class="cov-table" aria-busy={busy}>
         <table aria-label={T.tableLabel}>
-          <thead><tr><th scope="col">{T.data}</th><th scope="col">{T.rightNow}</th>{#each columns as column (column.name)}<th scope="col">{column.name}</th>{/each}</tr></thead>
+          <thead><tr><th scope="col">{T.data}</th><th scope="col">{row.copy ? T.whenPulled : T.rightNow}</th>{#each columns as column (column.name)}<th scope="col">{column.name}</th>{/each}</tr></thead>
           <tbody>
             {#each ROW_TYPES as type (type)}
               {@const data = row.dataTypes?.find((d) => d.type === type)}
@@ -217,6 +221,7 @@
           </tbody>
         </table>
       </div>
+      {#if row.copy && columns.some((c) => c.result?.clampedToPull)}<p class="cov-hint">{T.copyWindow(stamp(row.copy.pulledThrough, now))}</p>{/if}
       <p class="cov-hint">{T.notRecordedHint}{#if comparison?.kinds.some((k) => k.state === 'not-recorded')}{' '}{T.referenceHint}{/if}</p>
       {#if gaps}
         <div class="cov-box cov-gaps">

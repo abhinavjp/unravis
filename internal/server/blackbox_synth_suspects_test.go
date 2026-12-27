@@ -53,6 +53,7 @@ func synthNamed(got map[string]correlate.Suspect) []string {
 }
 
 func TestSynthInvestigationJourneys(t *testing.T) {
+	t.Parallel()
 	e := newSynthEnv(t, synth.Options{})
 	rec := e.rec
 	host := []string{"hostCpu", "hostMemory", "hostDisk", "network"}

@@ -95,6 +95,28 @@ type BlackboxCoverageItem struct {
 	ClockAhead bool `json:"clockAhead,omitempty"`
 	// Windows is which minutes of the asked windows hold a record of each kind (only when from and to are given).
 	Windows *BlackboxCoverageWindows `json:"windows,omitempty"`
+	// Copy is set only for a saved copy pulled from a server: when it was last pulled, and the sentence that says so. Stale, status and state
+	// are then judged as of that time; lagSeconds stays the true age.
+	Copy *coverage.Copy `json:"copy,omitempty"`
+}
+
+// bbCopyOf is the saved-copy fact of a listed Blackbox, checked again here; nil for a live one. The recorder on this PC is never a copy.
+func bbCopyOf(it *BlackboxItem, now time.Time) *coverage.Copy {
+	if it == nil || it.Facts == nil || it.ThisPC {
+		return nil
+	}
+	return coverage.NewCopy(it.Facts.PulledThrough, it.Facts.LastSample, now)
+}
+
+// bbCopyNote is added to the note only when an item is a saved copy.
+const bbCopyNote = " An item with copy is a saved copy pulled from a server, not a live recorder: copy.pulledThrough is when it was last pulled, and stale, status, state and the 24 hours read are as of that time. lagSeconds is still the age now."
+
+// bbCopyLag puts back the true age of every record of a copy, which was judged as of the pull.
+func bbCopyLag(out *BlackboxCoverageItem, now time.Time) {
+	for i := range out.DataTypes {
+		out.DataTypes[i].LagSeconds = bbLag(now, out.DataTypes[i].Last)
+	}
+	out.LagSeconds = bbLag(now, out.Newest)
 }
 
 // BlackboxCoverageWindows is the answer of the coverage-window route, passed on as it is: fixed words, counts and UTC times.
@@ -220,12 +242,17 @@ func (b *Bridge) blackboxCoverage(ctx context.Context, raw json.RawMessage) (any
 		note += "first and last are the oldest and newest record in the 24 hours read (windowStart to windowEnd); retainedFrom is the oldest record the Blackbox still keeps, and first is never before it. For host_metrics first and last are the recorder's own first and newest sample times. For processes, events and sql they are bucket-accurate: first is the start of the oldest bucket and last the end of the newest bucket (about 5 seconds wide in the last 10 minutes, otherwise bucketSeconds). The Blackbox gaps count is what the recorder itself reports as not recorded in that window, and each data type gaps counts the stretches of at least bucketSeconds seconds, from the start of the recording, in which that type has no record at all. Event id counts carry no time, so a type that only has them is recorded with no first, last or gaps. truncated is true when the read was cut short: a data type with no record may then be hidden by the cut, not unrecorded."
 	}
 	note += " " + bbCoverageExtraNote
+	if slices.ContainsFunc(items, func(it BlackboxCoverageItem) bool { return it.Copy != nil }) {
+		note += bbCopyNote
+	}
 	return map[string]any{"now": now, "staleAfterSeconds": int(bbStaleAfter / time.Second), "timeZone": "UTC", "items": items, "note": note}, nil
 }
 
 // bbCoverageOverview is the cheap answer for one saved Blackbox: the recorder's own facts, no read of the recording.
 func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
-	out := BlackboxCoverageItem{RecordID: bbRecID(it.ID, "coverage", now, ""), ID: it.ID, Name: cleanText(it.Name), State: bbCleanState(it.State), GapsScope: "retained", DataTypes: []BlackboxCoverageType{}}
+	out := BlackboxCoverageItem{RecordID: bbRecID(it.ID, "coverage", now, ""), ID: it.ID, Name: cleanText(it.Name), State: bbCleanState(it.State), GapsScope: "retained", DataTypes: []BlackboxCoverageType{}, Copy: bbCopyOf(&it, now)}
+	asked := now
+	now = out.Copy.AsOf(now)
 	host := BlackboxCoverageType{Type: bbTypeHost}
 	if f := it.Facts; f != nil {
 		host.Recorded, host.First, host.Last, host.Gaps = f.LastSample != nil, f.FirstSample, f.LastSample, f.Gaps
@@ -249,23 +276,23 @@ func bbCoverageOverview(now time.Time, it BlackboxItem) BlackboxCoverageItem {
 	out.Newest = out.DataTypes[0].Last
 	out.LagSeconds = out.DataTypes[0].LagSeconds
 	out.Stale = out.DataTypes[0].Stale
+	if out.Copy != nil {
+		bbCopyLag(&out, asked)
+	}
 	return out
 }
 
 // bbCoverageDetail reads the recording of one Blackbox: 24 hours for first, last and gaps, and the last 10 minutes so the newest record
 // is exact to a few seconds (a 24 hour read has buckets of about 12 minutes, too coarse for a 5 minute stale rule).
 func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget) (BlackboxCoverageItem, error) {
-	long, err := b.bbSeriesCall(ctx, t.ID, now.Add(-bbMaxWindow), now, bbMaxPoints)
-	if err != nil {
-		return BlackboxCoverageItem{}, err
-	}
+	// A saved copy is read and judged as of its last pull. Asked by id, that is known only once the saved entry is read, after the first
+	// (small) read is counted; the tail is then read again at the right time.
+	asked, saved := now, bbCopyOf(t.Item, now)
+	now = saved.AsOf(asked)
 	tail, err := b.bbSeriesCall(ctx, t.ID, now.Add(-bbTailWindow), now, bbMaxPoints)
 	if err != nil {
 		return BlackboxCoverageItem{}, err
 	}
-	out := BlackboxCoverageItem{RecordID: bbRecID(t.ID, "coverage", now, ""), ID: t.ID, Name: b.bbNameOf(t), State: bbCleanState(long.State), Detailed: true, GapsScope: "window"}
-	ws, we := now.Add(-bbMaxWindow), now
-	out.WindowStart, out.WindowEnd = &ws, &we
 	if t.Item == nil {
 		// The saved entry holds the host name, the SQL state and how far back the recording goes. It completes a call already counted,
 		// so it is not a second call of the minute. A list that cannot be read leaves those parts out; the recording is still answered.
@@ -276,7 +303,20 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 				}
 			}
 		}
+		if saved = bbCopyOf(t.Item, now); saved != nil {
+			now = saved.AsOf(asked)
+			if tail, err = b.bbSeriesCall(ctx, t.ID, now.Add(-bbTailWindow), now, bbMaxPoints); err != nil {
+				return BlackboxCoverageItem{}, err
+			}
+		}
 	}
+	long, err := b.bbSeriesCall(ctx, t.ID, now.Add(-bbMaxWindow), now, bbMaxPoints)
+	if err != nil {
+		return BlackboxCoverageItem{}, err
+	}
+	out := BlackboxCoverageItem{RecordID: bbRecID(t.ID, "coverage", asked, ""), ID: t.ID, Name: b.bbNameOf(t), State: bbCleanState(long.State), Detailed: true, GapsScope: "window", Copy: saved}
+	ws, we := now.Add(-bbMaxWindow), now
+	out.WindowStart, out.WindowEnd = &ws, &we
 	if it := t.Item; it != nil {
 		out.Name = cleanText(it.Name)
 		if f := it.Facts; f != nil {
@@ -400,6 +440,9 @@ func (b *Bridge) bbCoverageDetail(ctx context.Context, now time.Time, t bbTarget
 	}
 	out.LagSeconds = bbLag(now, out.Newest)
 	out.Stale = out.Newest == nil || now.Sub(*out.Newest) > bbStaleAfter
+	if saved != nil {
+		bbCopyLag(&out, asked)
+	}
 	return out, nil
 }
 

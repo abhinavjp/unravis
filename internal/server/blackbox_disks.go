@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/stall"
 )
 
 // Which drives and shares the Disk space card watches (FID-22). A sibling of "What to record" (blackbox_record.go): get, plan, apply.
@@ -148,7 +149,7 @@ func (h *handler) recorderStatus(ctx context.Context) *blackbox.StatusDoc {
 	if err != nil {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, h.bb.now)
 	if err != nil {

@@ -807,7 +807,7 @@ func (a *Agent) trimRuns(ctx context.Context, now time.Time) {
 		defer a.wg.Done()
 		defer a.trimmingRun.Store(false)
 		res, err := (&Store{Dir: a.Dir}).TrimRuns(ctx, TrimRunsOptions{Keep: a.RunKeep, Limit: a.RunsLimit, Now: now, ActiveSince: active})
-		if res.Runs+res.Work > 0 {
+		if res.Runs+res.Work+res.Homes > 0 {
 			a.logf("%s", res.describe())
 		}
 		for _, s := range res.Skipped {
