@@ -142,8 +142,8 @@ const (
 	// forbids "baseline" anywhere in an answer, codes included.
 	ReasonNoBaseline    = "no-normal-level"
 	ReasonTooFewMinutes = "too-few-minutes"
-	// The two reasons of a figure that did change, but that the rule of REQ-005 has no way to count: from a low normal level it cannot
-	// fall by the step, and a percentage whose normal level is above 50 cannot double.
+	// ReasonLowNormal is a figure that did change, but that the rule of REQ-005 has no way to count: from a low normal level it cannot
+	// fall by the step.
 	ReasonLowNormal = "not-testable-low-normal"
 )
 
