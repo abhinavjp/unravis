@@ -31,6 +31,28 @@ test('BBCOV-2 Coverage opens over the charts and Esc closes only Coverage', asyn
   await expect(page.locator('dialog.bbc[open]')).toBeVisible();
 });
 
+test('BBCOV-6 a saved copy says when it was pulled and does not read as a stopped recorder (BL-1185)', async ({ page }) => {
+  const pulledThrough = new Date(Date.now() - 6 * 3600_000).toISOString();
+  const asked: number[] = [];
+  await page.route('**/api/blackbox/*/coverage', async (route) => {
+    asked.push(Date.parse(route.request().postDataJSON().to));
+    const response = await route.fetch();
+    const answer = await response.json();
+    answer.items[0].copy = { pulledThrough, say: 'Saved copy. Last pulled 1 Dec 09:10 UTC.' };
+    answer.items[0].windows.investigation.clampedToPull = true;
+    await route.fulfill({ response, json: answer });
+  });
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-act="open-coverage"]').click();
+  const screen = page.locator('dialog.cov[open]');
+  await expect(screen.locator('.cov-headline')).toContainText('Saved copy. Last pulled 1 Dec 09:10 UTC.');
+  await expect(screen.getByRole('columnheader', { name: 'When pulled' })).toBeVisible();
+  await expect(screen).toContainText('Later minutes are not counted.');
+  await expect(screen).toContainText('this shows the last 24 hours before the pull.');
+  expect(asked.at(-1)! <= Date.parse(pulledThrough)).toBe(true);
+  await expect(screen).not.toContainText('The recorder is not running');
+});
+
 test('BBCOV-5 while a new window is read, the old table is gone and the controls wait (BL-1005)', async ({ page }) => {
   const pop = await openStatus(page, 'web-a');
   await pop.locator('[data-act="open-coverage"]').click();

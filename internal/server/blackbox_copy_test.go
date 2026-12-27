@@ -74,4 +74,9 @@ func TestBL1185CoverageWindowRouteSaysSavedCopy(t *testing.T) {
 	if res := b.post(path, body); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"say":"Saved copy. Last pulled `) {
 		t.Errorf("copy: %d %s", res.Code, res.Body)
 	}
+	last := it.Facts.LastSample.UTC()
+	late := jb(map[string]any{"from": last.Add(-time.Hour), "to": last.Add(time.Hour)})
+	if res := b.post(path, late); res.Code != http.StatusOK || !strings.Contains(res.Body.String(), `"clampedToPull":true`) {
+		t.Errorf("a window past the pull: %d %s", res.Code, res.Body)
+	}
 }

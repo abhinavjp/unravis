@@ -17,6 +17,21 @@ test('BL1005 headline says stopped, clock, SQL and behind before recording', () 
   assert.equal(c.headline(item({ newest: null, retainedFrom: null }), NOW).text, 'This Blackbox has not recorded anything yet.');
 });
 
+test('BL1185 a saved copy says so first, keeps a problem it was pulled with, and never reads as stopped now', () => {
+  const copy = { pulledThrough: '2026-12-01T09:10:00Z', say: 'Saved copy. Last pulled 1 Dec 09:10 UTC.' };
+  const plain = c.headline(item({ copy, lagSeconds: 450000 }), NOW);
+  assert.equal(plain.text, copy.say);
+  assert.equal(plain.tone, 'idle');
+  assert.match(plain.hint, /not the live recording/);
+  const off = c.headline(item({ copy, sql: { verdict: 'needs-grant' } }), NOW);
+  assert.equal(off.text, copy.say);
+  assert.equal(off.hint, 'When it was pulled: SQL login needs permission.');
+  assert.doesNotMatch(c.headline(item({ copy, stale: true }), NOW).hint, /not running/);
+  // a read cut short, a wrong clock and an empty recording keep their own words
+  assert.equal(c.headline(item({ copy, truncated: true }), NOW).retry, true);
+  assert.match(c.headline(item({ copy, clockAhead: true }), NOW).text, /clock/);
+});
+
 test('BL1005 a missing row or window is cannot tell, never healthy', () => {
   assert.equal(c.nowChip(item(), undefined).word, 'Cannot tell');
   assert.equal(c.windowChip(item(), undefined, undefined).word, 'Cannot tell');
