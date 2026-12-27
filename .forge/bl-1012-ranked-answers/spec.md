@@ -1,6 +1,6 @@
 # BL-1012 Ranked answers: spec
 
-Traced to `context.md` (Goal, PDF lines 169, 192, 289) and `decisions.md` (D-1 to D-4). D-1 is answered C (two lists, owner, 2026-12-08); D-2, D-3 and D-4 are answered by the owner (2026-12-23, see `decisions.md`): REQ-002, REQ-003, REQ-010, REQ-012, REQ-020 and REQ-021 below hold those answers. D-5 (the rule for a percentage) is open; REQ-005 stands until it is answered. Every REQ is observable and has a check; the checks are in the packets. Words in `code font` are names that exist today unless marked NEW.
+Traced to `context.md` (Goal, PDF lines 169, 192, 289) and `decisions.md` (D-1 to D-4). D-1 is answered C (two lists, owner, 2026-12-08); D-2, D-3 and D-4 are answered by the owner (2026-12-23, see `decisions.md`): REQ-002, REQ-003, REQ-010, REQ-012, REQ-020 and REQ-021 below hold those answers. D-5 (a percentage is judged by its step alone) is answered (2026-12-26, see `decisions.md`) and REQ-005 holds it. Every REQ is observable and has a check; the checks are in the packets. Words in `code font` are names that exist today unless marked NEW.
 
 ## Terms (plain)
 
@@ -39,6 +39,7 @@ Check: `TestBL1012DoorsEqualSQL`, `TestBL1012SeriesSQLAsked`, `TestBL1012SQLBloc
 **REQ-005 What counts as a change.** For the part of the window after the quiet start:
 - Up: a minute is moved when its average is at least the larger of 2 times the normal level and the normal level plus the step for its unit.
 - Down: a minute is moved when its average is at most the smaller of half the normal level and the normal level minus the step for its unit. Down is tested only when the normal level is at least 2 times the step.
+- A percentage (unit pct; D-5, owner answer 2026-12-26) is judged by its step alone, both ways: up from the normal level plus 10 points, down from the normal level minus 10 points, whatever the normal level is. It is never "not testable": a fall smaller than the step is no change. Check: `TestBL1012PercentageByStep`.
 - Started changing = the first minute of the first run of at least 3 moved minutes in the same direction. A minute with no readings ends the run (as `internal/investigate/hostlane.go:254-290`).
 - `score` = |peak - normal| / max(|normal|, step). `peak` is the largest (up) or smallest (down) minute average in the part after the quiet start. `ratio` = peak / normal, present only when the normal level is at least the step.
 - Steps (starting values, tuned on real data in packet P-08): pct 10; bytes 16777216; bytesPerSec 1048576; us 5000; ms 5; sec 1; perSec 1; count 1; any other unit 1.

@@ -144,8 +144,7 @@ const (
 	ReasonTooFewMinutes = "too-few-minutes"
 	// The two reasons of a figure that did change, but that the rule of REQ-005 has no way to count: from a low normal level it cannot
 	// fall by the step, and a percentage whose normal level is above 50 cannot double.
-	ReasonLowNormal  = "not-testable-low-normal"
-	ReasonHighNormal = "not-testable-high-normal"
+	ReasonLowNormal = "not-testable-low-normal"
 )
 
 // Limits of the rules (spec REQ-003 to REQ-006, REQ-018).
@@ -235,7 +234,7 @@ type Ranked struct {
 	Unranked     []Unranked `json:"unranked"`
 	// UnrankedOmitted counts the unranked figures cut from Unranked by its cap of 20, as List.Omitted does for a list.
 	UnrankedOmitted int `json:"unrankedOmitted"`
-	// NotTestable counts the figures that changed but that the rule has no way to count (ReasonLowNormal, ReasonHighNormal).
+	// NotTestable counts the figures that changed but that the rule has no way to count (ReasonLowNormal).
 	NotTestable int    `json:"notTestable"`
 	EmptyReason string `json:"emptyReason,omitempty"`
 	Note        string `json:"note"`
@@ -302,7 +301,7 @@ func Rank(in Input) Ranked {
 		case res.item != nil:
 			moved = append(moved, *res.item)
 		}
-		if res.reason == ReasonLowNormal || res.reason == ReasonHighNormal {
+		if res.reason == ReasonLowNormal {
 			out.NotTestable++
 		}
 		anyBaseline = anyBaseline || res.hasNormal
@@ -532,24 +531,24 @@ func (r *ranker) judge(f *Figure) verdict {
 	upAt := math.Max(upFactor*normal, normal+step)
 	downTestable := normal >= downTestableFactor*step
 	downAt := math.Min(downFactor*normal, normal-step)
+	if f.Unit == unitPct {
+		// A percentage is judged by its step alone (decision D-5): from a normal 60% it cannot double, and a fall from 15% to
+		// 2% matters. A fall that is smaller than the step is no change, so every percentage can be judged both ways.
+		upAt, downAt, downTestable = normal+step, normal-step, true
+	}
 	isUp := func(v float64) bool { return !f.FallsOnly && v >= upAt }
 	isDown := func(v float64) bool { return downTestable && v <= downAt }
 	isLow := func(v float64) bool { return !downTestable && normal > 0 && v <= downFactor*normal }
 
-	// A percentage that stays within 100 cannot double from a normal level above 50: a clear rise is then reported as not testable.
-	isHigh := func(v float64) bool {
-		return !f.FallsOnly && f.Unit == "pct" && upAt > 100 && v >= normal+step && v <= 100
-	}
-
 	// Walk the minutes after the quiet start. A missing minute ends every run: it is neither quiet nor moved.
-	var upRun, downRun, lowRun, highRun int
-	startIdx, dir, lowSeen, highSeen := -1, "", false, false
+	var upRun, downRun, lowRun int
+	startIdx, dir, lowSeen := -1, "", false
 	for k, x := range after {
 		if k > 0 && x.m != after[k-1].m+1 {
-			upRun, downRun, lowRun, highRun = 0, 0, 0, 0
+			upRun, downRun, lowRun = 0, 0, 0
 		}
 		v := x.avg()
-		upRun, downRun, lowRun, highRun = next(upRun, isUp(v)), next(downRun, isDown(v)), next(lowRun, isLow(v)), next(highRun, isHigh(v))
+		upRun, downRun, lowRun = next(upRun, isUp(v)), next(downRun, isDown(v)), next(lowRun, isLow(v))
 		if startIdx < 0 && upRun == runLength {
 			startIdx, dir = k-runLength+1, DirUp
 		}
@@ -559,16 +558,10 @@ func (r *ranker) judge(f *Figure) verdict {
 		if lowRun >= runLength {
 			lowSeen = true
 		}
-		if highRun >= runLength {
-			highSeen = true
-		}
 	}
 	if startIdx < 0 {
 		if lowSeen {
 			return verdict{reason: ReasonLowNormal, hasNormal: true}
-		}
-		if highSeen {
-			return verdict{reason: ReasonHighNormal, hasNormal: true}
 		}
 		return verdict{hasNormal: true}
 	}

@@ -153,9 +153,9 @@ func TestBL1012CLISeriesRank(t *testing.T) {
 	item := map[string]any{"key": "cpu", "group": "host", "label": "Processor busy", "unit": "%", "direction": "up", "at": "2026-12-01T10:30:00Z", "peakAt": "2026-12-01T10:31:00Z", "normal": 20.5, "peak": 95, "says": "Processor busy went up."}
 	list := map[string]any{"items": []any{item}, "omitted": 2}
 	d.serie["ranked"] = map[string]any{"basis": map[string]any{"normalIs": "chosen-window", "rule": "r"}, "changedFirst": list, "changedMost": map[string]any{"items": []any{}}, "lookedAt": []string{"host"},
-		"notLookedAt": []string{"single processes"}, "notTestable": 1, "note": "This is order and size, not cause.", "unranked": []any{map[string]any{"key": "memCommitPct", "reason": "not-testable-high-normal"}}}
+		"notLookedAt": []string{"single processes"}, "notTestable": 1, "note": "This is order and size, not cause.", "unranked": []any{map[string]any{"key": "diskQueue", "reason": "not-testable-low-normal"}}}
 	r := o.run(append(args, "--rank", "--compare-from", "2026-12-01T08:00:00Z", "--compare-to", "2026-12-01T09:00:00Z")...)
-	for _, want := range []string{"changed first", "SINCE", "FURTHEST", "Processor busy went up.", "20.5", "2 more figures changed", "Not looked at: single processes.", "Changed, but could not be judged by this rule: 1 (memCommitPct).", "This is order and size, not cause."} {
+	for _, want := range []string{"changed first", "SINCE", "FURTHEST", "Processor busy went up.", "20.5", "2 more figures changed", "Not looked at: single processes.", "Changed, but could not be judged by this rule: 1 (diskQueue).", "This is order and size, not cause."} {
 		if !strings.Contains(r.out, want) {
 			t.Errorf("the table lacks %q:\n%s", want, r.out)
 		}

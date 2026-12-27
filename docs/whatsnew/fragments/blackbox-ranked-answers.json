@@ -9,6 +9,7 @@
   "changes": [
     "unravis blackbox series --rank and unravis ops blackbox --rank, with --compare-from and --compare-to to name the time that counts as normal. The AI tools, Code mode and the Salt module take the same choices.",
     "A window of 20 minutes to 24 hours can be ranked. When nothing is listed the answer says why, and a read that was stopped early is never ranked in part.",
+    "A percentage counts as changed when it moved by 10 percentage points or more, so memory going from 60% to 99% is listed. Other figures must reach twice or half their normal level.",
     "Without --rank every answer is the same as before."
   ]
 }
