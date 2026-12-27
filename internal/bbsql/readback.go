@@ -285,7 +285,7 @@ func ValidAGDetail(r AGDetail) bool {
 // ValidPerfCounter: the key is one of the writer's fixed counter keys; a database id is only given to a per-database counter and is at least 1.
 func ValidPerfCounter(c PerfCounter) bool {
 	known, perDB := PerfKeyScope(c.K)
-	return known && (c.DB == nil || (perDB && *c.DB >= 1))
+	return known && !perfMore[c.K] && (c.DB == nil || (perDB && *c.DB >= 1))
 }
 
 // ValidFacts: the product version has its shape and the two flags are 0 or 1. The writer's own decode refuses the same values.

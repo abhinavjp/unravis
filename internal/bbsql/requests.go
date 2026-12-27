@@ -48,12 +48,16 @@ func (requestsSampler) Interval() time.Duration { return BaseInterval }
 // array and never a zero.
 func (s *requestsSampler) Decode(rows []Row) (any, bool, error) {
 	var out []Requests
+	more := takeMore("bb:requests", rows)
 	truncated, err := decodeRows(rows, &out, CapRequests)
 	if err != nil {
 		return nil, false, err
 	}
 	if len(out) == 0 {
 		return nil, false, nil
+	}
+	if m := requestsMore(out, more); m != nil {
+		return WithMore{Payload: out, More: *m}, truncated, nil
 	}
 	return out, truncated, nil
 }

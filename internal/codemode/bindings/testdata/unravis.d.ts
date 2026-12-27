@@ -1,4 +1,4 @@
-// schema_sha256: 48fb15c23066dfb38702a550f2c86d640adfd9c5fe6f96793a9ec7c6f538300b
+// schema_sha256: ba1630a892e952e4b4a82866a35b3ee554e025a3b2633357622df6c4a48d6ffa
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3544,15 +3544,19 @@ declare namespace unravis {
      * has cached). Memory and pressure of the SQL Server service, read from what its recorder wrote, as
      * numbers only (no query text, login, host, program or database name; a reading the service did not
      * take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and what is left on the
-     * machine, what its memory clerks use, and the memory grants queries ask for and wait on),
-     * sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with
-     * the oldest age in seconds, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource
-     * Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and
+     * machine, what its memory clerks use, the memory grants queries ask for and wait on, and the largest
+     * single one), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open
+     * transactions with the oldest age in seconds, how many sessions sit idle with one open, implicit
+     * transactions, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor
+     * pools: memory used against target, requests waiting, CPU time, memory grant timeouts and
      * out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per
      * database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes,
-     * checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants
-     * pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests, compilations, user
-     * connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock
+     * checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, free and
+     * stolen memory, the most memory for grants, memory grants pending, optimizer and connection memory),
+     * sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page
+     * splits, temp tables, errors), sqlDmv.perfLocking (the wait time of all wait types together and of
+     * six that need a look when they grow (no free worker thread, no memory to run or compile a query, a
+     * disk retry, a resource limit, a debugger), whether the wait statistics were seen to be cleared, lock
      * and latch waits, deadlocks, longest transaction, tempdb free space, version store),
      * sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database),
      * sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the
@@ -6579,22 +6583,26 @@ declare namespace unravis {
      * sqlDmv.queryStore (what each holds: Memory and pressure of the SQL Server service, read from what
      * its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading
      * the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and
-     * what is left on the machine, what its memory clerks use, and the memory grants queries ask for and
-     * wait on), sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open
-     * transactions with the oldest age in seconds, pending disk reads and writes, and latch waits),
-     * sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time,
-     * memory grant timeouts and out-of-memory counts), sqlDmv.agDetail (availability group send and redo
-     * queues and rates per database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads
-     * and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target,
-     * memory grants pending, optimizer and connection memory), sqlDmv.perfActivity (batch requests,
-     * compilations, user connections, blocked processes, scans, page splits, temp tables, errors),
-     * sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version
-     * store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per
-     * database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash,
-     * with the longest block and the requests held up, and backups, restores and DBCC checks running with
-     * their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query
-     * Store, auto-shrink, auto-close, background statistics, forced parameterization and the other options
-     * on, how many are snapshots, how the data files of tempdb are laid out, and the main options for the
+     * what is left on the machine, what its memory clerks use, the memory grants queries ask for and wait
+     * on, and the largest single one), sqlDmv.pressure (worker threads running, runnable or waiting,
+     * sessions and open transactions with the oldest age in seconds, how many sessions sit idle with one
+     * open, implicit transactions, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource
+     * Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and
+     * out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per
+     * database), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes,
+     * checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, free and
+     * stolen memory, the most memory for grants, memory grants pending, optimizer and connection memory),
+     * sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page
+     * splits, temp tables, errors), sqlDmv.perfLocking (the wait time of all wait types together and of
+     * six that need a look when they grow (no free worker thread, no memory to run or compile a query, a
+     * disk retry, a resource limit, a debugger), whether the wait statistics were seen to be cleared, lock
+     * and latch waits, deadlocks, longest transaction, tempdb free space, version store),
+     * sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database),
+     * sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the
+     * longest block and the requests held up, and backups, restores and DBCC checks running with their
+     * progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store,
+     * auto-shrink, auto-close, background statistics, forced parameterization and the other options on,
+     * how many are snapshots, how the data files of tempdb are laid out, and the main options for the
      * riskiest databases by number; read once a day, so a short window often has no point). The plain
      * blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group
      * itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and

@@ -20,7 +20,7 @@ import (
 // never arrive and an over-cap result looked complete. Never dbhealth's 5000 cap.
 const (
 	CapRequests   = 256 // bb:requests fetches TOP 257, keeps 256
-	CapWaits      = 20  // bb:waits fetches TOP 21, keeps 20
+	CapWaits      = 20  // the first line of bb:waits keeps 20 (readWaits)
 	CapSchedulers = 1   // summed in SQL
 	CapSemaphores = 16  // bb:semaphores fetches TOP 17, keeps 16
 	CapTempdb     = 1   // summed in SQL
@@ -47,7 +47,7 @@ func statementCap(text string) int {
 	case stmtRequests:
 		return CapRequests
 	case stmtWaits:
-		return CapWaits
+		return readWaits
 	case stmtSchedulers:
 		return CapSchedulers
 	case stmtSemaphores:

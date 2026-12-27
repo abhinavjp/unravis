@@ -58,6 +58,15 @@ func extraPayloads() map[string]any {
 	}
 }
 
+// extraMore is the second line (BL-1591) of the kinds that have one.
+func extraMore() map[string]any {
+	return map[string]any{
+		"grants": bbsql.GrantsMore{MaxGrantedKb: u64(500000), MaxRequestedKb: u64(700000)}, "trans": bbsql.TransMore{Implicit: 2}, "conns": bbsql.ConnsMore{IdleTran: 3},
+		"memclerks": []bbsql.MemClerk{{Type: bbsql.ClerkTokenPerm, PagesKb: 600}, {Type: bbsql.ClerkXTP, PagesKb: 4000, VmKb: 96}},
+		"perfctr":   []bbsql.PerfCounter{{K: "mm.free", V: 900}, {K: "wg.suboptimal", V: 2}},
+	}
+}
+
 func writerLine(t *testing.T, kind string, rows any, truncated bool) string {
 	t.Helper()
 	b, err := json.Marshal(bbsql.SampleDoc{V: 1, T: sqlT0.Add(15 * time.Second), Kind: kind, Rows: rows, Truncated: truncated})
@@ -244,7 +253,7 @@ func TestDecodeSQLLinePerfctrAcceptsEveryWriterKey(t *testing.T) {
 		if perDB {
 			rows = append(rows, bbsql.PerfCounter{K: k, V: 2, DB: u32(7)})
 		}
-		if _, res := decodeSQLLine([]byte(writerLine(t, "perfctr", rows, false))); res != sqlLineOK {
+		if s := readBack("perfctr", bbsql.PerfPayload(rows)); len(s.Perf)+len(s.More.Perf) != len(rows) {
 			t.Errorf("key %q refused", k)
 		}
 	}

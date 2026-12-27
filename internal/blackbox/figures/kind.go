@@ -134,8 +134,20 @@ var kinds = map[string]Kind{
 	"sqlDmv.checkdb.neverChecked": Gauge,
 	"sqlDmv.suspect.damagedPages": Gauge,
 	"sqlDmv.jobs.newFailures":     Gauge, "sqlDmv.jobs.failedLastDay": Gauge, "sqlDmv.jobs.running": Gauge, "sqlDmv.jobs.longestRunningSec": Gauge,
-	// Totals: the share done of a running backup or check, and pages repaired so far.
-	"sqlDmv.maint.maxPct": Total, "sqlDmv.suspect.repairedPages": Total,
+	// BL-1591: levels, and what happened since the reading before.
+	"sqlDmv.grants.largestGrantedBytes": Gauge, "sqlDmv.grants.largestRequestedBytes": Gauge,
+	"sqlDmv.memClerks.tokenPermBytes": Gauge, "sqlDmv.memClerks.inMemoryOltpBytes": Gauge,
+	"sqlDmv.conns.idleInTransaction": Gauge, "sqlDmv.trans.implicit": Gauge, "sqlDmv.maint.rollbacks": Gauge,
+	"sqlDmv.perfBuffer.backgroundWriterPages": Gauge, "sqlDmv.perfMemory.freeBytes": Gauge, "sqlDmv.perfMemory.stolenBytes": Gauge,
+	"sqlDmv.perfActivity.suboptimalPlans": Gauge,
+	"sqlDmv.waitTotals.waitMs":            Gauge, "sqlDmv.waitTotals.waits": Gauge, "sqlDmv.waitTotals.threadpoolMs": Gauge,
+	"sqlDmv.waitTotals.memoryGrantMs": Gauge, "sqlDmv.waitTotals.compileMemoryMs": Gauge, "sqlDmv.waitTotals.ioRetryMs": Gauge,
+	"sqlDmv.waitTotals.governorMs": Gauge, "sqlDmv.waitTotals.debuggerMs": Gauge,
+	// A limit SQL Server works out from its memory, and a mark that something happened.
+	"sqlDmv.perfMemory.maxWorkspaceBytes": Setting, "sqlDmv.waitTotals.cleared": Setting,
+	// Totals: the share done of a running backup, check or rollback, and pages repaired so far.
+	"sqlDmv.maint.rollbackPct": Total,
+	"sqlDmv.maint.maxPct":      Total, "sqlDmv.suspect.repairedPages": Total,
 	// Fixed sizes, state codes of the memory signals, ages that grow by themselves, trace flags and the daily database options.
 	"sqlDmv.mem.systemTotalBytes": Setting, "sqlDmv.mem.pageFileTotalBytes": Setting, "sqlDmv.mem.processMemoryLow": Setting,
 	"sqlDmv.mem.virtualMemoryLow": Setting, "sqlDmv.mem.systemMemoryHigh": Setting, "sqlDmv.mem.systemMemoryLow": Setting,

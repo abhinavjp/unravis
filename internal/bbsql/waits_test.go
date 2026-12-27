@@ -178,8 +178,8 @@ func TestWaitsDeltaScenarios(t *testing.T) {
 				{rows: waitsRows(waitsFixture{"WRITELOG", 300, 3}, waitsFixture{"CXPACKET", 900, 90}),
 					want: []Waits{{WaitType: "WRITELOG", DeltaMs: 100, DeltaTasks: 1}}},
 				{rows: waitsRows(waitsFixture{"WRITELOG", 350, 3}, waitsFixture{"CXPACKET", 950, 95}),
-					want: []Waits{{WaitType: "WRITELOG", DeltaMs: 50, DeltaTasks: 0},
-						{WaitType: "CXPACKET", DeltaMs: 50, DeltaTasks: 5}}},
+					want: []Waits{{WaitType: "CXPACKET", DeltaMs: 50, DeltaTasks: 5}, // the longest in all first
+						{WaitType: "WRITELOG", DeltaMs: 50, DeltaTasks: 0}}},
 			},
 		},
 		{
@@ -281,8 +281,8 @@ func TestWaitsCounterResetReplacesBaseline(t *testing.T) {
 		t.Fatalf("cycle after reset: %v", err)
 	}
 	got := waitsPayloadDeltas(t, payload)
-	want := []Waits{{WaitType: "WRITELOG", DeltaMs: 80, DeltaTasks: 4},
-		{WaitType: "CXPACKET", DeltaMs: 100, DeltaTasks: 5}}
+	want := []Waits{{WaitType: "CXPACKET", DeltaMs: 100, DeltaTasks: 5}, // the longest in all first
+		{WaitType: "WRITELOG", DeltaMs: 80, DeltaTasks: 4}}
 	if !waitsDeltasEqual(got, want) {
 		t.Fatalf("delta after reset=%#v, want %#v (must be measured from the reset baseline)", got, want)
 	}

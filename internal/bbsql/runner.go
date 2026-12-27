@@ -593,9 +593,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 		if err != nil {
 			return r.fail(err)
 		}
-		if err := r.appendSample(SamplePath(r.Dir, now), SampleDoc{
-			V: 1, T: now.UTC(), Kind: s.Kind(), Truncated: truncated, Rows: payload,
-		}); err != nil {
+		if err := r.appendSample(SamplePath(r.Dir, now), SampleDocs(now, s.Kind(), truncated, payload)...); err != nil {
 			// A filesystem fault is NOT a SQL failure: it never touches State,
 			// never drops the healthy connection and never denies the instance
 			// (W10-10). It is counted separately and retried next tick.
@@ -1102,7 +1100,7 @@ func (r *Runner) writeStatus() error {
 	return nil
 }
 
-// appendSample writes one line with bounded integrity handling (W10-10): a
+// appendSample writes the lines of one reading, all or none, with bounded integrity handling (W10-10): a
 // pre-write offset, short-write/close/sync error propagation, rollback to that
 // offset on any failure, and a torn-tail repair per file (once, and again after a
 // rollback that failed) so a partial line from a previous fault is never glued
@@ -1110,15 +1108,18 @@ func (r *Runner) writeStatus() error {
 // and the folder's DACL already limits readers to SYSTEM, Administrators and the
 // SQL service account. Every error is the fixed filesystem code, never a raw os
 // error whose "permission" wording could be misclassified as a SQL denial.
-func (r *Runner) appendSample(path string, doc SampleDoc) error {
+func (r *Runner) appendSample(path string, docs ...SampleDoc) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return errWriteFailed
 	}
-	data, err := json.Marshal(doc)
-	if err != nil {
-		return errWriteFailed
+	var data []byte
+	for _, doc := range docs {
+		line, err := json.Marshal(doc)
+		if err != nil {
+			return errWriteFailed
+		}
+		data = append(append(data, line...), '\n')
 	}
-	data = append(data, '\n')
 	// Repair a torn tail before the first append of a path, and after a rollback that failed.
 	if !r.repaired[path] {
 		if err := repairTornTail(path); err != nil {
