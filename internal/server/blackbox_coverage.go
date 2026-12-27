@@ -11,6 +11,7 @@ import (
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/stall"
 )
 
 // bbCoverageChunk is how much of a window is read at once, so a month of samples is never held in memory.
@@ -43,6 +44,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbCoverageWindowBody
 	if !decodeJSON(w, r, &body) {
@@ -58,7 +60,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		bbStoreFailure(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), bbReadTimeout)
+	ctx, cancel := stall.With(r.Context(), bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	var rd blackbox.Reading

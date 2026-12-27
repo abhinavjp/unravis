@@ -31,6 +31,7 @@ import (
 	"api-audit-explorer/internal/investigate"
 	"api-audit-explorer/internal/keeper"
 	"api-audit-explorer/internal/sealedfile"
+	"api-audit-explorer/internal/stall"
 )
 
 // Blackbox in Unravis (P9). The saved list (sealed, with read keys), the add flow,
@@ -202,9 +203,16 @@ func (b *blackboxHub) open(loc blackbox.Location, key string) blackbox.Source {
 	return blackbox.NewFolderSource(loc)
 }
 
+// bbProbeTimeout and bbReadTimeout are how long a read may receive nothing (stall.With), not how long it may take (BL-814). The
+// facts read, the SQL lane of the timeline and the host lane of an investigation use bbReadTimeout as a total: each answers with
+// what it has when the time is up.
+// Variables so a test can shorten them.
+var (
+	bbProbeTimeout = 8 * time.Second
+	bbReadTimeout  = 40 * time.Second
+)
+
 const (
-	bbProbeTimeout  = 8 * time.Second
-	bbReadTimeout   = 40 * time.Second
 	bbActionTimeout = 3 * time.Minute
 	// bbSQLSetupTimeout bounds turning SQL collection on: install, a stop of up to 30 seconds and a start, after the person has answered the prompt.
 	bbSQLSetupTimeout = 5 * time.Minute
@@ -605,7 +613,7 @@ func (b *blackboxHub) lookAt(ctx context.Context, src blackbox.Source, placed bo
 	if !placed {
 		return bbLook{State: blackbox.DeriveState(blackbox.StateInput{Placed: false})}
 	}
-	ctx, cancel := context.WithTimeout(ctx, bbProbeTimeout)
+	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, b.now)
 	if err != nil {
@@ -1393,7 +1401,7 @@ func (h *handler) bbDiagnostics(w http.ResponseWriter, r *http.Request, id strin
 	}
 	var raw []byte
 	if ds, ok := src.(blackbox.DiagSource); ok {
-		ctx, cancel := context.WithTimeout(r.Context(), bbProbeTimeout)
+		ctx, cancel := stall.With(r.Context(), bbProbeTimeout)
 		defer cancel()
 		raw, err = ds.Diagnostics(ctx)
 		if err != nil {
@@ -2193,7 +2201,7 @@ func (b *blackboxHub) readHost(ctx context.Context, e bbsaved.Entry, windows ...
 // readPacked is readSamples for one window with the samples kept packed, so a
 // long window is not all in memory at once (BL-AUD-075).
 func (b *blackboxHub) readPacked(ctx context.Context, e bbsaved.Entry, w investigate.Window) (blackbox.Reading, *blackbox.PackedSamples, blackbox.ReadReport, error) {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	ctx, cancel := stall.With(ctx, bbReadTimeout)
 	defer cancel()
 	var none blackbox.ReadReport
 	src, err := b.source(e)
@@ -2223,7 +2231,11 @@ func (b *blackboxHub) readSamples(ctx context.Context, e bbsaved.Entry, windows 
 
 // readSamplesWith is readSamples that decodes only the sample groups opts names (blackbox.ReadOptions).
 func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts blackbox.ReadOptions, windows ...investigate.Window) (blackbox.Reading, []blackbox.Sample, blackbox.ReadReport, error) {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	limit := stall.With
+	if opts.StopBefore > 0 {
+		limit = context.WithTimeout // this read ends early by itself and keeps the newest hours, so it needs a total time
+	}
+	ctx, cancel := limit(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
@@ -2276,7 +2288,7 @@ func (b *blackboxHub) readSamplesWith(ctx context.Context, e bbsaved.Entry, opts
 // cards also reads the kinds of the five SQL Server cards. Their samples go into Cards and, unless a sub-selector asked for the same kind,
 // not into Samples, so the lines and counts of the answer stay as they were.
 func (b *blackboxHub) readSQLSamples(ctx context.Context, e bbsaved.Entry, win bbWindow, extras []string, cards bool) *bbSQLRead {
-	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	ctx, cancel := stall.With(ctx, bbReadTimeout)
 	defer cancel()
 	src, err := b.source(e)
 	if err != nil {
@@ -2335,6 +2347,7 @@ func (h *handler) bbHostReading(w http.ResponseWriter, r *http.Request, id strin
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbHostBody
 	if !decodeJSON(w, r, &body) {
@@ -2440,6 +2453,9 @@ func (h *handler) applyBlackboxLane(ctx context.Context, c casestore.Case, in *i
 		read.Warnings = append(read.Warnings, "The Blackbox "+name+" is no longer in the Blackbox list, so the host lane was not tested. Add it again to use it.")
 		return
 	}
+	// The host lane is one part of an investigation with its own total time: a slow recorder must not use up the other lanes' share.
+	ctx, cancel := context.WithTimeout(ctx, bbReadTimeout)
+	defer cancel()
 	hr, err := h.bb.readHost(ctx, *entry, in.Incident, in.Reference)
 	if err != nil {
 		msg := "The Blackbox " + name + " could not be read, so the host lane was not tested."

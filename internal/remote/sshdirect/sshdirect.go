@@ -22,6 +22,7 @@ import (
 
 	"api-audit-explorer/internal/remote/grammar"
 	"api-audit-explorer/internal/remote/transport"
+	"api-audit-explorer/internal/stall"
 )
 
 // Errors shown to people.
@@ -429,6 +430,7 @@ func (cl *Client) run(ctx context.Context, cmd string, limit int) (result, error
 	}
 	defer sess.Close() //nolint:errcheck // best-effort cleanup, nothing to do on failure
 	var stdout, stderr limited
+	stdout.got = func() { stall.Touch(ctx) }
 	stdout.max, stderr.max = limit, maxStderr
 	sess.Stdout, sess.Stderr = &stdout, &stderr
 	done := make(chan error, 1)
@@ -438,6 +440,7 @@ func (cl *Client) run(ctx context.Context, cmd string, limit int) (result, error
 		sess.Close() //nolint:errcheck,gosec // best-effort cleanup, nothing to do on failure
 		return result{}, ctx.Err()
 	case err := <-done:
+		stall.Touch(ctx)
 		if stdout.over {
 			return result{}, ErrListTooLarge
 		}
@@ -462,6 +465,7 @@ type limited struct {
 	b    []byte
 	max  int
 	over bool
+	got  func() // called when output within max arrived; output past it does not keep a read alive
 }
 
 func (l *limited) Write(p []byte) (int, error) {
@@ -470,6 +474,9 @@ func (l *limited) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	l.b = append(l.b, p...)
+	if l.got != nil {
+		l.got()
+	}
 	return len(p), nil
 }
 func (l *limited) String() string { return string(l.b) }

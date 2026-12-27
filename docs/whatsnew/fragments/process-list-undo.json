@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "headline": "Undo now restores how many processes are recorded",
-  "highlights": [
-    {
-      "text": "When you undo a change to how many processes the Blackbox records, the earlier choice now comes back. Before, undo left the new choice in place."
-    }
-  ]
-}

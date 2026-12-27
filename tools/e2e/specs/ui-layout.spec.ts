@@ -438,10 +438,30 @@ const OLD_HEATMAP_CSS = `
 const OFF_NEW_CSS = '.hm-cell { margin: 0 !important; position: static !important; pointer-events: auto !important; } .hm-cell:focus-visible { position: relative !important; } .hm-cell::before, .hm-cell::after, .nav-handle::after { content: none !important; }';
 const important = (css: string) => css.replace(/;(?=\s*(\}|$))/g, ';').replace(/([^{};\s][^{};]*?);/g, (m) => (m.includes('!important') ? m : m.slice(0, -1) + ' !important;'));
 
+/**
+ * Paints the whole page again from nothing. The pictures are compared byte for byte, and Chromium may keep a corner it rounded during
+ * an earlier partial repaint one shade off, so both sets must start from the same kind of paint.
+ */
+async function paintAfresh(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((done) => {
+    const body = document.body;
+    const top = window.scrollY;
+    body.style.display = 'none';
+    void body.offsetHeight;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      body.style.display = '';
+      window.scrollTo(0, top);
+      requestAnimationFrame(() => requestAnimationFrame(() => done()));
+    }));
+  }));
+}
+
 /** The same screenshots with the new rules and with the old ones put back. */
 async function paintedBoth(page: Page, take: () => Promise<Buffer[]>): Promise<{ now: Buffer[]; old: Buffer[] }> {
+  await paintAfresh(page);
   const now = await take();
   const style = await addCspStyle(page, important(OLD_HEATMAP_CSS) + OFF_NEW_CSS);
+  await paintAfresh(page);
   const old = await take();
   await style.evaluate((el) => el.remove());
   return { now, old };

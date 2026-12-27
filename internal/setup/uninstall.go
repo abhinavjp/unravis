@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +22,8 @@ import (
 type uninstallState struct {
 	left []string
 	kept []string
+	// recordings is the folder of Blackbox recordings that stay, "" when there are none (BL-1596).
+	recordings string
 }
 
 func uninstallSteps(p *Plan) []Step {
@@ -221,6 +224,7 @@ func (p *Plan) removeBlackbox(ctx context.Context, t *Txn) error {
 	if haveCfg && !del {
 		if _, err := os.Stat(cfg.Folder); err == nil {
 			p.un().kept = append(p.un().kept, "Blackbox recordings in "+cfg.Folder)
+			p.un().recordings = cfg.Folder
 		}
 	}
 	// The firewall rule belongs to the Blackbox.
@@ -483,12 +487,16 @@ func (p *Plan) removeData(ctx context.Context, t *Txn) error {
 				p.un().kept = append(p.un().kept, "Cases and saved connections of everyone on this PC in "+root)
 			}
 		} else {
+			holdsRecordings := false
 			if statErr == nil {
-				if err := os.RemoveAll(root); err != nil {
+				var err error
+				if holdsRecordings, err = p.removeDataFolder(root, p.Layout.SharedCases); err != nil {
 					p.leftf("Folder %s (%v)", root, err)
 				}
 			}
-			if err := p.r.Sys.Reg.DeleteKey(HKLM, AnchorKey); err != nil {
+			if holdsRecordings {
+				// The shared folder stays for the recordings, so its record and its emptied cases folder stay too: a later install trusts it again.
+			} else if err := p.r.Sys.Reg.DeleteKey(HKLM, AnchorKey); err != nil {
 				p.leftf("Registry key HKLM\\%s (%v)", AnchorKey, err)
 			}
 		}
@@ -508,11 +516,62 @@ func (p *Plan) removeData(ctx context.Context, t *Txn) error {
 			p.un().kept = append(p.un().kept, "Your cases and saved connections in "+d)
 			continue
 		}
-		if err := os.RemoveAll(d); err != nil {
+		if _, err := p.removeDataFolder(d, ""); err != nil {
 			p.leftf("Folder %s (%v)", d, err)
 		}
 	}
 	return nil
+}
+
+// removeDataFolder deletes a data folder. Recordings that stay and lie inside it are left where they are, with the folders that lead to
+// them (BL-1596): deleting the cases is no yes to deleting the recordings. holds says that is so; emptied names a folder that is then
+// kept without its contents. Folders are compared as Windows sees them, not by the text of the path.
+func (p *Plan) removeDataFolder(root, emptied string) (holds bool, err error) {
+	keep := p.un().recordings
+	if keep == "" {
+		return false, os.RemoveAll(root)
+	}
+	var way []os.FileInfo // the recordings folder, then every folder above it
+	for cur := keep; ; cur = filepath.Dir(cur) {
+		fi, serr := os.Stat(cur)
+		if serr != nil {
+			return true, fmt.Errorf("kept: could not check whether the Blackbox recordings are in it: %w", serr)
+		}
+		way = append(way, fi)
+		if filepath.Dir(cur) == cur {
+			break
+		}
+	}
+	onWay := func(path string) int {
+		fi, serr := os.Lstat(path)
+		if serr != nil {
+			return -1
+		}
+		return slices.IndexFunc(way, func(w os.FileInfo) bool { return os.SameFile(w, fi) })
+	}
+	switch onWay(root) {
+	case -1:
+		return false, os.RemoveAll(root)
+	case 0:
+		return true, errors.New("kept: the Blackbox records straight into it")
+	}
+	var clear func(dir string) error
+	clear = func(dir string) error {
+		ents, rerr := os.ReadDir(dir)
+		errs := []error{rerr}
+		for _, e := range ents {
+			path := filepath.Join(dir, e.Name())
+			switch at := onWay(path); {
+			case at == 0:
+			case at > 0 || emptied != "" && samePath(path, emptied):
+				errs = append(errs, clear(path))
+			default:
+				errs = append(errs, os.RemoveAll(path))
+			}
+		}
+		return errors.Join(errs...)
+	}
+	return true, clear(root)
 }
 
 func removeIfEmpty(dir string) {

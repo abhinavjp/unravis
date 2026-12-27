@@ -35,6 +35,7 @@ func (h *handler) bbIISRoutes(w http.ResponseWriter, r *http.Request, id string)
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	var body bbIISRoutesBody
 	if !decodeJSON(w, r, &body) {
 		return

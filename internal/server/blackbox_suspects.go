@@ -40,6 +40,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 	if !h.bbReady(w) {
 		return
 	}
+	w = lateAnswer{w}
 	b := h.bb
 	var body bbSuspectsBody
 	if !decodeJSON(w, r, &body) {
