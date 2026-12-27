@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { matches, sha256, treeHash } from '../prototypes/treehash.mjs';
+import { checkPackets } from '../prototypes/attest.mjs';
 const git = (...args) => execFileSync('git', args, { windowsHide: true, maxBuffer: 128 * 1024 * 1024, stdio: ['ignore','pipe','pipe'] });
 const waiverReason = (body, prefix) => { const l = body.split(/\r?\n/).find(l => l.startsWith(prefix) && /^\s|$/.test(l.slice(prefix.length))); return l === undefined ? undefined : l.slice(prefix.length).trim(); };
 const isDate = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().slice(0, 10) === d;
@@ -37,12 +38,29 @@ export function staleScreens({ base, head }) {
     .filter(s => s.problems.length).map(s => ({ ...s, ...screenHashes(screens.find(x => x.slug === s.slug), head) }));
 }
 
+// A new screen gate needs its packets ledger from the first push. Without this the ledger is only missed at attestation, after the
+// screen is built (three times by 27 Dec 2026). A gate is new when its folder under tools/prototypes/gates did not exist at `base`.
+export function newGatesWithoutLedger({ base, head }, changed = changedFiles(base, head)) {
+  const found = [];
+  const slugs = new Set(changed.map(p => /^tools\/prototypes\/gates\/([^/]+)\//.exec(p)?.[1]).filter(Boolean));
+  for (const slug of slugs) {
+    const dir = `tools/prototypes/gates/${slug}`;
+    const has = ref => git('ls-tree', '--name-only', ref, '--', dir).toString().trim() !== '';
+    if (!has(head) || has(git('merge-base', base, head).toString().trim())) continue;
+    try { checkPackets({ slug, attestation: `docs/prototypes/fidelity/${slug}.attest.json` }); }
+    catch (e) { found.push(`${slug}: new screen gate, ${e.message}. Add docs/prototypes/fidelity/${slug}.packets.json with a row for each packet that built it: {"id", "hubJob"}, or {"id", "lapse", "hubReviewJob"} when no hub job built it (docs/prototypes/PIPELINE.md)`); }
+  }
+  return found;
+}
+
 export function check({ base, head, body = '' }) {
   const registry = JSON.parse(readFileSync('docs/prototypes/registry.json'));
   const changed = changedFiles(base, head);
+  const unledgered = newGatesWithoutLedger({ base, head }, changed);
+  for (const text of unledgered) console.error(text);
   const touched = touchedBy(registry.screens, changed);
-  if (!touched.length) { console.log('no approved-prototype screen touched'); return 0; }
-  let errors = 0;
+  if (!touched.length) { console.log('no approved-prototype screen touched'); return unledgered.length ? 1 : 0; }
+  let errors = unledgered.length;
   const fix = 'run the gate, review every pair, then node tools/prototypes/attest.mjs --slug <slug> --report-dir <dir>';
   const specsChanged = changed.some(p => p.startsWith('tools/e2e/specs/'));
   const specsReason = waiverReason(body, 'specs-unchanged:');

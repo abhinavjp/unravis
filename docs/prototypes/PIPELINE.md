@@ -133,6 +133,7 @@ A model is not a real newbie. It knows what CI and release managers are, even wh
 
 All implementation work is done by hub jobs. Brief each packet from `docs/prototypes/fidelity/PACKET-TEMPLATE.md` and record it in the screen's packets ledger (`docs/prototypes/fidelity/<slug>.packets.json`).
 `tools/prototypes/attest.mjs` runs `checkPackets` before writing the attestation: a row without `hubJob`, or without `lapse` (an existing drift strike) plus `hubReviewJob`, blocks it.
+Start the ledger with the gate module: a pull request that adds `tools/prototypes/gates/<slug>/` without a valid ledger fails (`tools/ci/check-fidelity-attest.mjs`, in the pre-push and the fast gate).
 
 Why: the Servers prototype was approved as a full page with a two-button toggle and route cards, and was built as a modal right-side drawer with radio buttons (23 differences, none reported). The builder reused existing app parts and nobody compared the two. See [drift/servers-and-blackbox-wizard.md](drift/servers-and-blackbox-wizard.md). Approval of a prototype is approval of its container, widgets and layout, not only of its words.
 
