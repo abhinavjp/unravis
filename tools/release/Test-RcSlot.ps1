@@ -583,6 +583,10 @@ try {
     Check ([bool](Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName '' -Probe { 'failed' })) 'install: refused when the probe cannot finish'
     Check ((Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName 'Claude_1.2.3.0_x64__abc' -Probe { 'direct' }) -match 'Claude desktop app') 'install: refused inside the Claude desktop app'
     Check ($null -eq (Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName '' -Probe { 'direct' })) 'install: allowed when the probe sees no redirect'
+    $stale = New-StateDir; New-Item -ItemType Directory -Force -Path (Join-Path $stale 'tools\release') | Out-Null
+    Check ((Get-RcRepoRefusal $stale) -match 'rc-status\.mjs') 'install: refused for a checkout without the release tooling (27 Dec: the slot pointed at a stale clone)'
+    Set-Content -LiteralPath (Join-Path $stale 'tools\release\rc-status.mjs') -Value '//'; Set-Content -LiteralPath (Join-Path $stale 'tools\release\rc-cadence.mjs') -Value '//'
+    Check ($null -eq (Get-RcRepoRefusal $stale)) 'install: allowed for a folder that has the release tooling'
     $tmpSelf = 'C:\Users\u\AppData\Local\Temp\claude\abc\sess\Invoke-RcSlot.ps1'
     Check ((Get-RcInstallRefusal -Self $tmpSelf -LocalAppData $localOk -PackageName '' -Probe { 'direct' }) -match 'Temp\\claude folder') 'install: refused from a Temp\claude folder'
     Check ((Test-TempClaudePath 'c:\x\temp\CLAUDE\y.ps1') -and -not (Test-TempClaudePath $self)) 'install: Temp\claude check is case-insensitive and does not hit the checkout'

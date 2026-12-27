@@ -49,7 +49,8 @@ func ruleSentence(normalIs string) string {
 	return "The normal level of a figure is the median of its minute averages in " + normalWords[normalIs] + ". " +
 		"A figure counts as changed when, for at least 3 minutes in a row " + where + ", its minute average was " +
 		"at least twice its normal level and higher by at least the step for its unit, or at most half its normal level " +
-		"and lower by at least that step. A minute without readings ends the run. " +
+		"and lower by at least that step. For a percentage, 10 percentage points above or below its normal level is " +
+		"enough. A minute without readings ends the run. " +
 		"A percentile has no average, so the highest reading of each minute is used."
 }
 
@@ -85,7 +86,7 @@ func notTestableSentence(n int) string {
 	if n == 1 {
 		head = "1 figure changed but could not be judged by this rule"
 	}
-	return head + ": a percentage with a normal level above 50 cannot double, and a figure with a small normal level cannot fall far enough to count. Read the lines of those figures."
+	return head + ": a figure with a small normal level cannot fall far enough to count. Read the lines of those figures."
 }
 
 // listNote is the note of an answer with items.

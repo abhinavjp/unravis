@@ -234,7 +234,7 @@ func TestBL1012Rules(t *testing.T) {
 		}
 	})
 	t.Run("down is tested only when normal is at least twice the step", func(t *testing.T) {
-		r := Rank(window(60, series("host.low", "pct", stepValues(60, 15, 0, 30, 60)), series("host.high", "pct", stepValues(60, 40, 10, 30, 60))))
+		r := Rank(window(60, series("host.low", "count", stepValues(60, 1.5, 0, 30, 60)), series("host.high", "pct", stepValues(60, 40, 10, 30, 60))))
 		if got := fmt.Sprint(keys(r.ChangedFirst)); got != "[host.high]" {
 			t.Errorf("got %s", got)
 		}
@@ -365,7 +365,7 @@ func TestBL1012Rules(t *testing.T) {
 // place words on the first entry of each list only, the unit named, UTC, and the note of REQ-020 with N from basis.
 func TestBL1012Words(t *testing.T) {
 	for _, code := range []string{ReasonWindowTooShort, ReasonWindowTooLong, ReasonNoReadings, ReasonNothingChanged,
-		ReasonNoQuietStart, ReasonNothingJudged, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal, ReasonHighNormal, ReasonTooManyFigures, ReasonBusy} {
+		ReasonNoQuietStart, ReasonNothingJudged, ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal, ReasonTooManyFigures, ReasonBusy} {
 		for _, w := range forbiddenWords {
 			if strings.Contains(code, strings.ReplaceAll(w, " ", "-")) {
 				t.Errorf("the code %q holds the forbidden word %q", code, w)
@@ -438,7 +438,7 @@ func TestBL1012EmptyReasonSentences(t *testing.T) {
 	if len(emptySentences) != len(reasons) {
 		t.Fatalf("want %d fixed sentences, have %d", len(reasons), len(emptySentences))
 	}
-	codeWords := append([]string{ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal, ReasonHighNormal}, reasons...)
+	codeWords := append([]string{ReasonNoBaseline, ReasonTooFewMinutes, ReasonLowNormal}, reasons...)
 	// What to do, where another window would not help.
 	action := map[string]string{ReasonTooManyFigures: "read the groups you suspect", ReasonBusy: "ask again in a moment"}
 	for _, reason := range reasons {
@@ -680,19 +680,18 @@ func TestBL1012CheckComparison(t *testing.T) {
 
 // TestBL1012NotTestable: a figure that changed but that the rule has no way to count is never passed off as one that did not change.
 func TestBL1012NotTestable(t *testing.T) {
-	high := series("host.memPct", "pct", stepValues(60, 60, 99, 30, 60))
-	low := series("host.lowPct", "pct", stepValues(60, 15, 0, 30, 60))
+	low := series("host.queue", "count", stepValues(60, 1.5, 0, 30, 60))
+	low2 := series("host.waiting", "count", stepValues(60, 1.2, 0, 30, 60))
 	steady := series("host.steadyPct", "pct", stepValues(60, 60, 64, 30, 60))
-	over := series("host.utilityPct", "pct", stepValues(60, 80, 110, 30, 60)) // not a percentage of a whole: it could double
-	r := Rank(window(60, high, low, steady, over))
+	r := Rank(window(60, low, low2, steady))
 	if r.EmptyReason != ReasonNothingChanged || r.NotTestable != 2 || strings.Contains(r.Note, "No figure moved far") ||
 		!strings.Contains(r.Note, "2 figures changed but could not be judged by this rule") {
 		t.Errorf("%d %q", r.NotTestable, r.Note)
 	}
-	if got := fmt.Sprint(r.Unranked); got != "[{host.lowPct not-testable-low-normal} {host.memPct not-testable-high-normal}]" {
+	if got := fmt.Sprint(r.Unranked); got != "[{host.queue not-testable-low-normal} {host.waiting not-testable-low-normal}]" {
 		t.Errorf("unranked %s", got)
 	}
-	r = Rank(window(60, high, series("host.cpuPct", "pct", stepValues(60, 10, 90, 30, 60))))
+	r = Rank(window(60, low, series("host.cpuPct", "pct", stepValues(60, 10, 90, 30, 60))))
 	if r.Total != 1 || !strings.Contains(r.Note, "1 figure changed but could not be judged by this rule") {
 		t.Errorf("beside a list: %q", r.Note)
 	}
@@ -703,6 +702,30 @@ func TestBL1012NotTestable(t *testing.T) {
 		if strings.Contains(strings.ToLower(notTestableSentence(2)), w) {
 			t.Errorf("forbidden word %q", w)
 		}
+	}
+}
+
+// TestBL1012PercentageByStep (decision D-5): a percentage counts as changed from 10 points above or below its normal level, whatever
+// that level is, and is never left as not testable. The exact edge counts; just under it does not.
+func TestBL1012PercentageByStep(t *testing.T) {
+	for _, c := range []struct {
+		normal, moved float64
+		want          string
+	}{
+		{60, 99, DirUp}, {60, 70, DirUp}, {60, 69.9, ""}, {15, 2, DirDown}, {15, 5, DirDown}, {15, 5.1, ""}, {95, 100, ""},
+		{80, 60, DirDown}, {99, 80, DirDown}, {30, 41, DirUp}, {8, 0, ""}, {0, 10, DirUp}, {80, 110, DirUp},
+	} {
+		r, got := Rank(window(60, series("host.x", "pct", stepValues(60, c.normal, c.moved, 30, 60)))), ""
+		if r.Total == 1 {
+			got = r.ChangedFirst.Items[0].Direction
+		}
+		if got != c.want || r.NotTestable != 0 || len(r.Unranked) != 0 {
+			t.Errorf("%v to %v: %q, not testable %d, unranked %v; want %q", c.normal, c.moved, got, r.NotTestable, r.Unranked, c.want)
+		}
+	}
+	// Another unit keeps the factor rule: 60 to 99 of a count is no change.
+	if r := Rank(window(60, series("host.n", "count", stepValues(60, 60, 99, 30, 60)))); r.Total != 0 {
+		t.Errorf("a count from 60 to 99 was listed: %+v", r.ChangedFirst.Items)
 	}
 }
 
@@ -764,7 +787,7 @@ func TestBL1012OwnClock(t *testing.T) {
 }
 
 // TestBL1012FallsOnly: a figure that climbs by itself counts as changed only when it falls; another figure with the same minutes counts
-// both ways, a percentage that cannot double included.
+// both ways, a percentage included.
 func TestBL1012FallsOnly(t *testing.T) {
 	for _, c := range []struct {
 		unit             string
@@ -773,7 +796,7 @@ func TestBL1012FallsOnly(t *testing.T) {
 	}{
 		{"sec", 1000, 3000, "up", ""},
 		{"sec", 1000, 100, "down", "down"},
-		{"pct", 60, 90, ReasonHighNormal, ""},
+		{"pct", 60, 90, "up", ""},
 	} {
 		for _, only := range []bool{false, true} {
 			f := series("x", c.unit, stepValues(60, c.normal, c.moved, 30, 60))

@@ -141,10 +141,17 @@ func (b *builder) writeSQL() error {
 			}
 		}
 		if every(bbsql.ExtraEveryDay) {
-			put("facts", bbsql.Facts{Version: "16.0.4135.4", EngineEdition: 3, CPUs: 8, HTRatio: 2, Schedulers: 8, MaxWorkers: 576, PhysKb: 32 << 20, TargetKb: 12 << 20, VMType: 1, UptimeSec: 172800})
-			put("factsdb", []bbsql.FactsDB{{DatabaseID: 5, Compat: 160, Recovery: 1, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1, RCSI: 1, QueryStore: 1},
+			one, zero8, one8, model, wait := uint32(1), uint8(0), uint8(1), uint8(2), int64(8)
+			tempdbFiles := uint32(4)
+			none := uint32(0)
+			put("facts", bbsql.Facts{Version: "16.0.4135.4", EngineEdition: 3, CPUs: 8, HTRatio: 2, Schedulers: 8, MaxWorkers: 576, PhysKb: 32 << 20, TargetKb: 12 << 20, VMType: 1, UptimeSec: 172800,
+				MemModel: &model, Sockets: &one, NumaNodes: &one, IFI: &one8, Dumps: &none})
+			put("factsdb", []bbsql.FactsDB{
+				{DatabaseID: 2, Compat: 160, Recovery: 3, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1, AsyncStats: &zero8, ForcedParam: &zero8, IsSnapshot: &zero8,
+					DelayedDur: &zero8, ADR: &zero8, TdFiles: &tempdbFiles, TdUneven: &zero8, TdPctGrow: &none, TdNoGrow: &none},
+				{DatabaseID: 5, Compat: 160, Recovery: 1, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1, RCSI: 1, QueryStore: 1, AsyncStats: &one8, ForcedParam: &zero8, IsSnapshot: &zero8, DelayedDur: &zero8, ADR: &one8},
 				{DatabaseID: 6, Compat: 150, Recovery: 3, PageVerify: 2, AutoCreate: 1, AutoUpdate: 1, AutoShrink: 1}})
-			put("factscfg", []bbsql.FactsCfg{{ID: 1544, Value: 12288}, {ID: 1539, Value: 8}, {ID: 1538, Value: 50}})
+			put("factscfg", []bbsql.FactsCfg{{ID: 1544, Value: 12288}, {ID: 1539, Value: 8, Set: &wait}, {ID: 1538, Value: 50}})
 		}
 	}
 	if err := out.flush(); failed == nil {
