@@ -118,16 +118,16 @@
           "reason": "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"
         },
         "opsReader": {
-          "state": "no",
-          "reason": "group iisLog prints the raw rows, but nothing adds them up or ranks them"
+          "state": "yes",
+          "reason": "hand-asserted: unravis ops blackbox --iis-routes (internal/clicore/cmdtree/ops_blackbox_iisroutes.go)"
         },
         "coverage": {
           "state": "not_applicable",
           "reason": "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"
         },
         "salt": {
-          "state": "no",
-          "reason": "as the ops reader, which it runs"
+          "state": "yes",
+          "reason": "hand-asserted: unravis.blackbox iis_routes=True, which runs the ops reader (tools/salt/_modules/unravis.py)"
         }
       },
       "stateWords": {
@@ -1876,7 +1876,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -1884,11 +1884,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1896,7 +1896,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
@@ -1925,7 +1925,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -1933,11 +1933,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1945,7 +1945,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {

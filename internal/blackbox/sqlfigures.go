@@ -11,8 +11,8 @@ import (
 
 // The figures of the SQL extras (BL-792, GAP-10): memory, memory grants, worker and session pressure, open transactions, pending disk I/O, latch
 // waits, Resource Governor pools, availability-group queues and the SQL Server performance counters; also the head blockers and the backup,
-// restore and DBCC requests of bb:requests (sqlDmv.blocking, BL-815, BL-819) and the daily database options of bb:factsdb, Query Store
-// among them (sqlDmv.dbOptions). One place turns a decoded SQLSample of
+// restore and DBCC requests of bb:requests (sqlDmv.blocking, BL-815, BL-819) the daily database options of bb:factsdb, Query Store
+// among them (sqlDmv.dbOptions), and the daily server facts and settings (sqlDmv.cpu, BL-1590). One place turns a decoded SQLSample of
 // those kinds into named numbers, so the chart series (internal/server) and the one-shot ops reader (internal/clioffline) name and compute them
 // alike. Numbers only: no query text, login, host, program or database name. A thing with a name of its own (a memory clerk, a latch class) is
 // the engine's own name; a database or pool is its number.
@@ -40,7 +40,8 @@ const (
 	SQLMaxAGDBLines      = 5 // availability databases: 4 lines each
 	SQLMaxPerfDBLines    = 3 // databases for the per-database counters: 10 lines each
 	SQLMaxBlockerLines   = 5 // head blockers (a session and the query it ran): 2 lines each
-	SQLMaxFactsDBLines   = 5 // databases whose options get lines of their own: 4 lines each
+	SQLMaxSettingLines   = 3 // server settings whose change is waiting: 2 lines each
+	SQLMaxFactsDBLines   = 4 // databases whose options get lines of their own: 4 lines each
 	SQLMaxBackupLines    = 5 // databases backed up longest ago: 3 lines each
 	SQLMaxCheckDBLines   = 5 // databases checked longest ago: 1 line each
 	SQLMaxJobLines       = 8 // SQL Server Agent jobs: 2 lines each
@@ -66,6 +67,8 @@ func SQLDimCap(dim string) int {
 		return SQLMaxBlockerLines
 	case "factsdb":
 		return SQLMaxFactsDBLines
+	case "setting":
+		return SQLMaxSettingLines
 	case "backupdb":
 		return SQLMaxBackupLines
 	case "checkdbdb":
@@ -122,7 +125,7 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.perfDatabases", []string{"perfDatabases"}},
 	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
 	{"sqlDmv.dbOptions", []string{"factsDb"}},
-	{"sqlDmv.cpu", []string{"cpuSplit"}},
+	{"sqlDmv.cpu", []string{"cpuSplit", "server", "settings"}},
 	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect", "traceFlags"}},
 	{"sqlDmv.jobs", []string{"jobs"}},
 	{"sqlDmv.queryStore", []string{"queryStore"}},
@@ -189,6 +192,10 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "requests")
 		case "factsDb":
 			out = append(out, "factsdb")
+		case "server":
+			out = append(out, "facts")
+		case "settings":
+			out = append(out, "factscfg")
 		case "cpuSplit":
 			out = append(out, "cpusplit")
 		case "backups", "checkdb", "suspect":
@@ -216,9 +223,14 @@ func SQLExtraKind(kind string) bool {
 }
 
 // SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the
-// maintenance requests of bb:requests (sqlDmv.blocking) and the database options of bb:factsdb (sqlDmv.dbOptions).
+// maintenance requests of bb:requests (sqlDmv.blocking) and the daily facts (sqlDmv.dbOptions and sqlDmv.cpu).
 func SQLExtraFigureKind(kind string) bool {
-	return SQLExtraKind(kind) || kind == "requests" || kind == "factsdb"
+	return SQLExtraKind(kind) || kind == "requests" || SQLDailyKind(kind)
+}
+
+// SQLDailyKind says whether a sample kind is one of the facts read once a day: the server, its databases and its settings.
+func SQLDailyKind(kind string) bool {
+	return kind == "facts" || kind == "factsdb" || kind == "factscfg"
 }
 
 const bytesPerKb = 1024
@@ -377,6 +389,10 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 		requestsExtraFigures(s, add, addItem)
 	case "factsdb":
 		factsDBFigures(s, add, addItem)
+	case "facts":
+		serverFigures(s, add)
+	case "factscfg":
+		settingFigures(s, add, addItem)
 	case "querystore":
 		queryStoreFigures(s, addItem)
 	default:
@@ -524,6 +540,7 @@ func factsDBFigures(s *SQLSample, add func(string, float64), addItem func(dim, i
 	add("factsDb.recoveryFull", full)
 	add("factsDb.recoveryBulkLogged", bulk)
 	add("factsDb.recoverySimple", simple)
+	factsDBOptionFigures(s, add)
 }
 
 // factsDBRisk ranks a database for a line of its own: one that is not online, shrinks or closes itself, has a weak page check, keeps no

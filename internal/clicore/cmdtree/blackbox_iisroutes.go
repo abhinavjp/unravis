@@ -56,7 +56,7 @@ func blackboxIISRoutesTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	if !d.Recorded {
-		return writeLine(w, "No request was counted per route in this window. The split by route is recorded only while the collector web.iisroutes is on (see --help), so this does not mean the server was quiet.")
+		return writeLine(w, blackbox.IISRoutesNotRecorded)
 	}
 	var rows [][]string
 	for _, r := range slices.Concat(d.Routes, d.Other) {
@@ -70,7 +70,7 @@ func blackboxIISRoutesTable(w io.Writer, data json.RawMessage) error {
 		notes = append(notes, fmt.Sprintf("%d more routes are not listed; raise --limit to see them.", n))
 	}
 	if d.Partial {
-		notes = append(notes, "Part of the window could not be read, so the counts are lower than what was recorded.")
+		notes = append(notes, blackbox.IISRoutesPartial)
 	}
 	for _, s := range d.Sites {
 		notes = append(notes, iisSiteNotes(s)...)

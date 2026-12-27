@@ -155,6 +155,30 @@ var sqlFixedWords = map[string]string{
 	"factsDb.recoveryFull":          "Databases in the full recovery model (their log is kept until a log backup).",
 	"factsDb.recoveryBulkLogged":    "Databases in the bulk-logged recovery model.",
 	"factsDb.recoverySimple":        "Databases in the simple recovery model (no log backups, so no restore to a point in time).",
+	"factsDb.asyncStatsOn":          "Databases that update statistics in the background, so a query does not wait for the update.",
+	"factsDb.forcedParamOn":         "Databases with forced parameterization on, which reuses one plan for statements that differ only in their values.",
+	"factsDb.snapshots":             "Database snapshots on the server. Each one adds work to every first change of a page in its source database.",
+	"factsDb.delayedDurability":     "Databases that allow or force delayed durability. Commits get faster there, and the last ones can be lost in a crash.",
+	"factsDb.adrOn":                 "Databases with accelerated database recovery on (SQL Server 2019 and later; no line on an older version).",
+	"factsDb.tempdbDataFiles":       "Data files of tempdb. One file on a server with many processors can become a queue.",
+	"factsDb.tempdbUneven":          "1 when the data files of tempdb are not all the same size, so the biggest gets most of the work, else 0.",
+	"factsDb.tempdbPercentGrowth":   "Data files of tempdb that grow by a percentage, so each growth is bigger and slower than the last.",
+	"factsDb.tempdbNoGrowth":        "Data files of tempdb that may not grow. When all of them are full, work that needs tempdb fails.",
+
+	"server.processors":       "Logical processors on the machine, seen by SQL Server. Read once a day.",
+	"server.processorsUnused": "Logical processors SQL Server does not use, because of its processor affinity setting or the limit of its edition. Anything above 0 is worth a look.",
+	"server.sockets":          "Processor sockets on the machine. Some editions limit how many they use.",
+	"server.numaNodes":        "NUMA nodes SQL Server works with: groups of processors that each have memory of their own, the ones it made itself included.",
+	"server.memoryModel":      "How SQL Server takes memory: 1 the usual way (Windows can page it out), 2 locked in RAM, 3 large pages.",
+	"server.instantFileInit":  "1 when data files grow without being filled with zeros first, 0 when every growth waits for that. No line when the server does not say (SQL Server on Linux, or the login may not read it).",
+	"server.memoryDumps":      "Memory dump files SQL Server has written. It writes one when it hits a serious fault inside itself.",
+	"server.newestDumpAgeMin": "Minutes since SQL Server wrote its newest memory dump. No line when it has written none or gives no date (SQL Server on Linux).",
+
+	"settings.pending":        "Server settings that were changed and are not in effect yet: they wait for RECONFIGURE or a restart. Read once a day.",
+	"settings.maxMemoryBytes": "The most memory SQL Server may use for its caches (max server memory), in bytes. 2,147,483,647 MB, the default, means no limit.",
+	"settings.maxDop":         "The most processors one query may use at once (max degree of parallelism). 0 means all of them.",
+	"settings.costThreshold":  "The estimated cost above which a query may use several processors (cost threshold for parallelism).",
+	"settings.optimizeAdHoc":  "1 when a plan is kept only from its second use (optimize for ad hoc workloads), else 0.",
 }
 
 // sqlItemWords is the label of a line about one named thing, keyed "<family>.<field>"; the thing is added after it.
@@ -179,6 +203,8 @@ var sqlItemWords = map[string]string{
 	"factsDb.queryStore":           "1 when Query Store is on for this database, else 0. Only the databases with the riskiest options get lines of their own.",
 	"factsDb.autoShrink":           "1 when auto-shrink is on for this database, else 0.",
 	"factsDb.autoClose":            "1 when auto-close is on for this database, else 0.",
+	"settings.configured":          "The value a changed server setting is configured to, while the change waits to take effect. The number is its configuration_id in sys.configurations.",
+	"settings.inUse":               "The value the server still runs with for this changed setting. It takes the configured one after RECONFIGURE or, for some settings, a restart.",
 	"factsDb.rcsi":                 "1 when readers see the last committed rows instead of waiting for writers in this database (read committed snapshot), else 0.",
 }
 
@@ -217,6 +243,10 @@ func sqlItemName(family, item string) string {
 		if strings.HasPrefix(item, "db") && len(item) > 2 {
 			return "database " + item[2:]
 		}
+	case "settings":
+		if strings.HasPrefix(item, "c") && len(item) > 1 {
+			return "setting " + item[1:]
+		}
 	case "rg":
 		if strings.HasPrefix(item, "pool") && len(item) > 4 {
 			return "pool " + item[4:]
@@ -254,8 +284,8 @@ const SQLExtraHelp = "Memory and pressure of the SQL Server service, read from w
 	"sqlDmv.pools (Resource Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), " +
 	"sqlDmv.agDetail (availability group send and redo queues and rates per database), " +
 	"sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, memory grants pending, optimizer and connection memory), " +
-	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close and the other options on, and those options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. " +
-	"sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). " +
+	"sqlDmv.perfActivity (batch requests, compilations, user connections, blocked processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (lock and latch waits, deadlocks, longest transaction, tempdb free space, version store), sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the longest block and the requests held up, and backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store, auto-shrink, auto-close, background statistics, forced parameterization and the other options on, how many are snapshots, how the data files of tempdb are laid out, and the main options for the riskiest databases by number; read once a day, so a short window often has no point). The plain blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with sqlDmv.blocking. " +
+	"sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a minute; and once a day the server itself: processors and how many it does not use, sockets, NUMA nodes, how it takes memory, instant file initialization, memory dumps, its main settings and any changed setting that is not in effect yet), sqlDmv.upkeep (age of each database's last full, differential and log backup, age of its last clean consistency check, damaged pages and the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs that failed or were cancelled; a job is the first eight characters of its id). " +
 	"sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about the last hour: longest and average run and processor time, runs, how many plans the query had, whether the plan is forced; a database, plan and query are numbers, and a database that could not be read says why; recorded only when sql.queryStore is on, which it is not by default). " +
 	"Counters that count things (batch requests, lock waits) give the count in each interval. " +
 	"They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get lines of their own."

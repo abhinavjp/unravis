@@ -73,8 +73,7 @@ The rule says that a figure changed when it is at least twice its normal level, 
 
 Recommendation: A. A full processor or full memory is often the first thing to look for, and a step of 10 points already keeps small swings out. The step can be tuned on real data with the others (P-08).
 Blocks: how a percentage is measured ([REQ-005]) and the saved example answers. Nothing else waits for it.
-Your answer: none yet. Status: open (asked 2026-12-26).
-If you do not answer: B stays, which is what is built. Changing later costs a new build and new saved example answers.
+Your answer: "D2 percentage-point changes" (2026-12-26 23:58 UTC, cmsg_01VVUHoHEyyvssnDwyqE3iAcSYYSGWvrGHYzCB9yTJPg7H; D2 was the number of this question in that round). Status: answered, A, built 2026-12-27 for every percentage, also one that can pass 100.
 
 ## I will proceed on these unless you object
 
