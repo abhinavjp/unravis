@@ -121,7 +121,7 @@
         {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(latest.unread.join(', '))}</p>{/if}
         <h4>{T.paths}</h4>
         {#if !files.recorded}
-          <p>{T.notRead}</p>
+          <p class="sd-files-off">{T.notRead}</p>
           <p class="sd-hint">{T.pathsOff}</p>
           <p class="sd-hint">{T.pathsOlder}</p>
         {:else}
@@ -195,7 +195,7 @@
   time { color: var(--text-2); font-variant-numeric: tabular-nums; }
   /* Logs and settings files (BL-1178). */
   /* The folds are drawn as their prototype has them (docs/prototypes/blackbox-investigate): the browser's own triangle, one text line high. */
-  .sd-files { font-size: 14px; }
+  .sd-files, .sd-files-off { font-size: 14px; }
   .sd-files > summary, .sd-files-in > summary { display: list-item; min-height: 0; cursor: pointer; font-size: 14px; list-style: disclosure-closed inside; }
   .sd-files[open] > summary, .sd-files-in[open] > summary { list-style-type: disclosure-open; }
   .sd-files > summary::before, .sd-files-in > summary::before { content: none; }

@@ -110,6 +110,9 @@ export async function configureBuilt(page, fixture) {
     }
     body.eventIds = [...merged.values()];
     body.eventProviders = rows;
+    // "No events" has none on the timeline either: the demo's event counts per reading (the lines events.levelN) are emptied, or the app
+    // lists times of events under the sentence that says there were none.
+    if (fixture.sit === 'none') for (const line of body.lines ?? []) if (/^events\.level\d$/.test(line.key)) line.points = (line.points ?? []).map((point) => point.map((value, at) => (at ? 0 : value)));
     return route.fulfill({ response, json: body });
   });
   // Server details shows the prototype's three setup rows and its files list, in the shape the facts route sends.

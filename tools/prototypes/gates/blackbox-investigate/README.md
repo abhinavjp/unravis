@@ -37,7 +37,8 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
   (`web/src/brand/tokens.css`), so both sides draw text in the font the prototype names.
 - The Windows events of every read (`POST /api/blackbox/{id}/series`, `eventProviders` and `eventIds`) are the prototype's own
   for the asked time (`E` in its data block, `OLD` for the older recording), with the source codes, plain source words and the
-  website worker meaning of `internal/blackbox/events_providers.go`. The readings stay the demo's.
+  website worker meaning of `internal/blackbox/events_providers.go`. The readings stay the demo's, except that "no events" also
+  empties the demo's event counts per reading, or the app lists times of events under the sentence that says there were none.
 - Server details (`POST /api/blackbox/{id}/facts`) gets the prototype's three setup rows, no change, and its files list (`PATHS`
   and `SIZE` in its script), in the shape the route sends; "Files and folders not recorded" has no `paths`.
 - The built side opens What happened from Charts (Last hour, the view button, then the fold "Windows events in this range",
@@ -47,7 +48,9 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
 - What happened and Server details are screens of their own that the prototype draws only "to place" its additions (SPEC.md). The
   screen compared there is the addition itself, the same element on both sides: the Windows events table (or the sentence "No
   events were recorded in this time range."), and the files fold of Server details (or its "Not read" line). The two one-line
-  screens have no part inside them, so they are compared by text and style, without a picture check.
+  screens have no part inside them, so they are compared by their text only: there is no picture check, and the gate reads the
+  style of classed elements inside a screen, not of the screen's own element. Their size and colour are checked by eye (on
+  27 Dec 2026 "Not read" was 13 px in the app against 14 px in the prototype, and every state passed).
 - Both sides are pictured in a window 2,600 px high, from the top of the column, so the whole column is in the picture. The Charts
   header above the column is today's header in the app and is taller than the prototype's sketch of it; in a short window the two
   columns would be cut at different places.
