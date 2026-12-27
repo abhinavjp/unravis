@@ -8,7 +8,8 @@
 // later), inside the C8 ceiling.
 //
 // Only read/write and distributed transactions are counted. The transaction
-// name column is never selected. The version store size and the log used come
+// name is never output: it is only compared with the engine's own fixed name of an
+// implicit transaction (BL-1591). The version store size and the log used come
 // from the perfctr extra (Transactions and Databases objects): the per
 // database DMVs need a database-level right, which this sampler does not ask
 // for.
@@ -23,7 +24,8 @@ const CapTrans = CapSingleRow
 
 const stmtTrans = setPrefix + `SELECT COUNT(*) AS trans_open,
   ISNULL(MAX(CASE WHEN transaction_begin_time <= GETDATE() THEN DATEDIFF(second, transaction_begin_time, GETDATE()) END), 0) AS trans_oldest_sec,
-  ISNULL(SUM(CASE WHEN transaction_state = 7 THEN 1 ELSE 0 END), 0) AS trans_rolling_back
+  ISNULL(SUM(CASE WHEN transaction_state = 7 THEN 1 ELSE 0 END), 0) AS trans_rolling_back,
+  ISNULL(SUM(CASE WHEN name = N'implicit_transaction' THEN 1 ELSE 0 END), 0) AS trans_implicit
 FROM sys.dm_tran_active_transactions
 WHERE transaction_type IN (1, 4) /* unravis:bb:trans */`
 
@@ -41,7 +43,7 @@ func (transSampler) Kind() string            { return "trans" }
 func (transSampler) Interval() time.Duration { return DemotedInterval }
 
 func (transSampler) Decode(rows []Row) (any, bool, error) {
-	return extraSingleRow[Trans](rows, CapTrans)
+	return singleRowMore("bb:trans", rows, CapTrans, transMore)
 }
 
 func init() {

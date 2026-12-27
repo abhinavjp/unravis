@@ -91,7 +91,7 @@ func bl1187Judge(t *testing.T, dir string) (gaps map[string]int, states map[stri
 		t.Fatal(err)
 	}
 	span := coverage.Span{From: bl1187T0, To: bl1187T0.Add(time.Hour)}
-	res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, span, now, false)
+	res := bbJudgeCoverageSpan(ctx, src, rd.Manifest, span, now, false, nil)
 	gaps, states = map[string]int{}, map[string]coverage.WindowState{}
 	for _, k := range res.Kinds {
 		gaps[k.Type] = len(k.Missing) + k.MissingMore

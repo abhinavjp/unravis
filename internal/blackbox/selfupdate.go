@@ -392,6 +392,13 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		return res
 	}
 	v := res.Manifest.Version
+	// BL-1550: an update that never swapped the program no longer restarts this service, so its result is judged here, not at the
+	// next start: without this the version would be tried again at every check, not once.
+	if p, ok := readPendingMarker(u.Dir); ok && p.To != u.Version {
+		if outcome, ok := readUpdateResult(u.Dir, p); ok && outcome == UpdateNeverStarted {
+			u.Reconcile(ctx)
+		}
+	}
 	if u.tracker().Skipped(v) {
 		u.set("skipped", v, "Version "+v+" failed on this server before, so it is not offered again.")
 		return res

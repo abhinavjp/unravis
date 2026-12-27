@@ -91,7 +91,7 @@ func TestLintC2(t *testing.T) {
 func TestLintTOPCaps(t *testing.T) {
 	for id, want := range map[string]string{
 		"bb:requests":      "SELECT TOP 257 ",
-		"bb:waits":         "SELECT TOP 21 ",
+		"bb:waits":         "SELECT TOP 27 ",
 		"bb:semaphores":    "SELECT TOP 17 ",
 		"bb:filestats":     "SELECT TOP 257 ",
 		"bb:ag":            "SELECT TOP 65 ",

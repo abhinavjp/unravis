@@ -187,7 +187,7 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 			}
 		}
 	}
-	if extra || s.Kind == "requests" && q.want["sqlDmv.blocking"] {
+	if extra || blackbox.SQLSharedAsked(s.Kind, func(sel string) bool { return q.want[sel] }) {
 		for _, f := range blackbox.SQLExtraFigures(s) {
 			if q.want[blackbox.SQLExtraSelectorOf(f.Key)] {
 				put(f.Key, f.Val)
@@ -195,7 +195,7 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 		}
 	}
 	// The service always keeps the 20 longest waits only, so that is said in its own words and not as a cut.
-	q.waits = q.waits || s.Kind == "waits" && len(named) > 0
+	q.waits = q.waits || q.want[SQLGroup] && s.Kind == "waits" && len(named) > 0
 	q.cutRows = q.cutRows || s.Truncated && s.Kind != "waits" && len(named) > 0
 	if !whole || s.Truncated || !q.want[SQLGroup] {
 		return added

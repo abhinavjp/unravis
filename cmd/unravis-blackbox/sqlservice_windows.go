@@ -6,6 +6,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"golang.org/x/sys/windows/svc"
@@ -54,6 +55,10 @@ func (h *sqlHandler) Execute(_ []string, req <-chan svc.ChangeRequest, status ch
 		defer el.Close()
 		logf = func(f string, a ...any) { _ = el.Info(1, fmt.Sprintf(f, a...)) }
 	}
+	var watch *blackbox.ProgramWatch // BL-1550: the program this service was started from
+	if exe, xerr := os.Executable(); xerr == nil {
+		watch = blackbox.WatchProgram(exe)
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -80,6 +85,15 @@ func (h *sqlHandler) Execute(_ []string, req <-chan svc.ChangeRequest, status ch
 				cancel()
 				<-done
 				return false, 0
+			case svc.Cmd(blackbox.ControlProgramReplaced):
+				// BL-1550: see the recorder service. Obeyed only when the program file really was replaced.
+				if !watch.Replaced() {
+					continue
+				}
+				status <- svc.Status{State: svc.StopPending}
+				cancel()
+				<-done
+				return false, blackbox.ProgramReplacedExitCode
 			}
 		}
 	}

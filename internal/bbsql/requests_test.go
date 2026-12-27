@@ -469,5 +469,6 @@ func TestRequestsRegistered(t *testing.T) {
 	if err != nil || truncated {
 		t.Fatalf("the statement's own columns were rejected: truncated=%v err=%v", truncated, err)
 	}
-	requestsPayload(t, payload, 1)
+	first, _ := parts(payload)
+	requestsPayload(t, first, 1)
 }

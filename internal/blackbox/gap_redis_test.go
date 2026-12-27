@@ -3,13 +3,16 @@ package blackbox
 import (
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/bbredis"
 )
 
 // The Redis group reads time.Now() inside hold (no clock seam), so these tests bound holdUntil by the real clock
 // around the call and pass explicit times to held, which takes its clock as an argument.
 
 func TestGapRedisRefusedLoginPausesTenMinutes(t *testing.T) {
-	g := &redisGroup{dir: t.TempDir()}
+	dir := t.TempDir()
+	g := &redisGroup{dir: dir, connMark: bbredis.PasswordMark(dir), connTLS: bbredis.TLSMark(dir)} // as connect leaves them
 	before := time.Now()
 	if got := g.hold(RedisPasswordRefused); got != RedisPasswordRefused {
 		t.Fatalf("hold returned %q", got)

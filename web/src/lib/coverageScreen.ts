@@ -13,9 +13,12 @@ export type WindowState = 'recorded' | 'partly' | 'not-recorded' | 'cannot-tell'
 export interface TypeRow { type: string; status: Status; statusSay?: string; behindHostSeconds?: number }
 export interface Stretch { from: string; to: string }
 export interface WindowKind { type: string; state: WindowState; recordedMinutes: number; totalMinutes: number; missing?: Stretch[]; missingMore?: number; say: string }
-export interface WindowResult { from: string; to: string; kinds: WindowKind[] }
+/** `clampedToPull`: the window reached past the last pull of a saved copy, so it is judged up to that pull. */
+export interface WindowResult { from: string; to: string; clampedToPull?: boolean; kinds: WindowKind[] }
 export interface CoverageItem {
   name: string;
+  /** Only for a copy pulled from a server: every state is then as of that pull. */
+  copy?: { pulledThrough: string; say: string } | null;
   truncated?: boolean;
   clockAhead?: boolean;
   newest?: string | null;
@@ -115,6 +118,14 @@ export function windowChip(item: CoverageItem, row: TypeRow | undefined, kind: W
 export interface Headline { tone: Tone; mark: string; text: string; hint?: string; retry?: boolean }
 
 export function headline(item: CoverageItem, now: string): Headline {
+  const live = liveHeadline(item, now);
+  // A saved copy says so first. What was wrong when it was pulled stays, as the second line; an empty, cut or untrusted read keeps its own words.
+  if (!item.copy || live.retry || item.clockAhead || (!item.newest && !item.retainedFrom)) return live;
+  const wrong = !item.stale && (live.tone === 'warn' || live.tone === 'bad');
+  return { tone: wrong ? live.tone : 'idle', mark: '■', text: item.copy.say, hint: wrong ? T.copyProblem(live.text) : T.copyHint };
+}
+
+function liveHeadline(item: CoverageItem, now: string): Headline {
   const age = item.lagSeconds ?? 0;
   const cut: Headline = { tone: 'warn', mark: '▲', text: T.cutShort, hint: T.cutShortHint, retry: true };
   if (!item.newest && !item.retainedFrom) return item.truncated ? cut : { tone: 'idle', mark: '○', text: T.never, hint: T.neverHint };

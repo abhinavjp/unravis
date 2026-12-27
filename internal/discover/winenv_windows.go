@@ -392,7 +392,10 @@ func (winServices) List() ([]Service, error) {
 
 	var out []Service
 	var resume uint32
-	buf := make([]byte, 64<<10)
+	// Windows writes records that hold pointers into this buffer. A plain 64 KiB []byte stays on the stack with no alignment
+	// promise, which the race build's pointer check stops on; 64-bit words are always aligned for them.
+	words := make([]uint64, 8<<10)
+	buf := unsafe.Slice((*byte)(unsafe.Pointer(&words[0])), 64<<10) //nolint:gosec // one byte view of the aligned words, same size
 	for {
 		var needed, returned uint32
 		err := windows.EnumServicesStatusEx(m, windows.SC_ENUM_PROCESS_INFO, windows.SERVICE_WIN32,

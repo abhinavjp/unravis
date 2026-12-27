@@ -1095,6 +1095,7 @@ func tunables(cur, from Config) (Config, error) {
 	out.Collectors, out.Counters = src.Collectors, src.Counters
 	out.KeepDays, out.MaxGB = src.KeepDays, src.MaxGB // D8: keep.days and keep.maxGB roll back too
 	out.AutoSnapshot = src.AutoSnapshot
+	out.Record.ProcessScope = src.Record.ProcessScope // BL-1592; the other record switches are not config set fields
 	out.Probe.Port, out.Probe.Instance, out.Probe.ServerCertificate = src.Probe.Port, src.Probe.Instance, src.Probe.ServerCertificate
 	if src.SQL != nil {
 		out.setSQLChangeFields(src.SQL.Profile, src.SQL.QueryText)
@@ -1272,7 +1273,7 @@ func writePending(dir string, p pendingMark) error {
 }
 
 // recoverPending finishes a change whose process died (the caller holds the lock, so no other change is running): the
-// settings of the snapshot (collectors and counters.extra only) are applied again and one line is written. When the
+// settings of the snapshot (the config set fields, see tunables) are applied again and one line is written. When the
 // audit already has the line, the change did finish and only the marker is removed. It reports whether it undid a
 // change.
 func (m *Manager) recoverPending(_ string, dir string) (recovered bool, err error) {
