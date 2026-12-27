@@ -213,7 +213,7 @@ function Get-WorktreeKeepReason {
     foreach ($l in $ig) {
         if ($l -notmatch '^!! (.+)$') { continue }
         $rel = $Matches[1].Trim('"')
-        if ($rel -notmatch '(^|/)(node_modules|dist|\.cache|\.vite|coverage)/$') { return 'ignored files that are in no branch (' + $rel + ')' }
+        if ($rel -notmatch '(^|/)(node_modules|dist|\.cache|\.vite|coverage|__pycache__|\.pytest_cache)/$') { return 'ignored files that are in no branch (' + $rel + ')' }
     }
     return $null
 }
