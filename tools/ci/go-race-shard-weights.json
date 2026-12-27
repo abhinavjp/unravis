@@ -1,5 +1,5 @@
 {
-  "_note": "Measured package seconds from develop run 47582112415 (race); zero seconds floored to 0.001. Missing packages use 2; weights only balance.",
+  "_note": "Per package seconds under go test -race. blackbox and server are split into 4 parts each (one of each per shard) and their weights (2200) are estimates: run 52023757969 (head cfe238d0d) cut both off at the 8 minute package limit at 480 s. The other weights are the earlier measurements.",
   "default": 2,
   "weights": {
     "api-audit-explorer": 1,
@@ -20,7 +20,7 @@
     "api-audit-explorer/internal/bbredis": 1.4,
     "api-audit-explorer/internal/bbsaved": 1.4,
     "api-audit-explorer/internal/bbsql": 157.7,
-    "api-audit-explorer/internal/blackbox": 273.6,
+    "api-audit-explorer/internal/blackbox": 2200,
     "api-audit-explorer/internal/blackbox/items": 1.2,
     "api-audit-explorer/internal/blackbox/statuscards": 1,
     "api-audit-explorer/internal/calltrace": 1.1,
@@ -123,7 +123,7 @@
     "api-audit-explorer/internal/scriptlint": 1.4,
     "api-audit-explorer/internal/sealedfile": 1.3,
     "api-audit-explorer/internal/secretscrub": 55.7,
-    "api-audit-explorer/internal/server": 226.3,
+    "api-audit-explorer/internal/server": 2200,
     "api-audit-explorer/internal/sessionproof": 1,
     "api-audit-explorer/internal/setup": 32.6,
     "api-audit-explorer/internal/shelllink": 0.001,
@@ -141,6 +141,7 @@
     "api-audit-explorer/tools/release/sigtool": 30.3
   },
   "parts": {
-    "api-audit-explorer/internal/blackbox": 2
+    "api-audit-explorer/internal/blackbox": 4,
+    "api-audit-explorer/internal/server": 4
   }
 }
