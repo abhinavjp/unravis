@@ -891,3 +891,32 @@ test('BL-1178: a result names the time it checked as soon as the boxes say anoth
   await to.fill('07:50');
   await expect(when).toHaveText('07:35 to 08:00');
 });
+
+// covers: data-cause-swap, data-cause-door, data-cause-retry, data-cause-last24, data-cause-golast, data-cause-whole
+// (the tests above press those by their names; the two below are pressed here by their own attribute)
+test('BL-1178, BL-1620: What to record beside "SQL Server not recorded" opens the recorder list, and See Windows events opens What happened', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const by = (a: Answer, id: string) => a.suspects.find((s) => s.id === id)!;
+  await changeAnswer(page, (a) => {
+    for (const id of ['sqlBlocking', 'sqlPlanChange', 'sqlQueryCost', 'sqlDeadlock']) cannot(by(a, id), 'no_data');
+    // The app pool finding borrows the processor finding's time and readings: only its button is under test here.
+    const cpu = by(a, 'hostCpu');
+    const pool = by(a, 'appPool');
+    Object.assign(pool, { verdict: cpu.verdict, firstSeen: cpu.firstSeen, evidence: cpu.evidence, evidenceTotal: cpu.evidenceTotal, evidenceCut: cpu.evidenceCut, key: 'ShopPool' });
+    delete pool.reason;
+  });
+  let { charts, cause } = await openCause(page, 'web-a');
+  await check(cause, '07:35', '08:00');
+  await cause.locator('[data-cause-more-toggle]').click();
+  await cause.locator('[data-cause-details="appPool"]').click();
+  await cause.locator('[data-cause-events]').click();
+  await expect(charts.locator('[data-bbc-view="happened"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await page.locator('.tour').getByRole('button', { name: 'Skip tour' }).click();
+  await charts.locator('[data-bbc-view="charts"]').click();
+  cause = charts.locator('[data-bbc-cause]');
+  await expect(cause.locator('[data-cause-note="sql-off"]')).toContainText('SQL Server not recorded.');
+  await cause.locator('[data-cause-record]').click();
+  await expect(page.locator('dialog.bbc[open]')).toHaveCount(0);
+  await expect(page.locator('[data-record-pick="recorder"] [data-record-picker="recorder"] details.cap-list')).toHaveJSProperty('open', true);
+});

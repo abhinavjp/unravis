@@ -12,6 +12,7 @@ const exe = process.argv[2];
 if (!exe) { console.error('Usage: start-demo.mjs <demo exe>'); process.exit(2); }
 const dataDir = mkdtempSync(path.join(tmpdir(), 'unravis-gate-investigate-'));
 const child = spawn(path.resolve(exe), ['--demo', '--no-browser', '--port', '0'], {
+  windowsHide: true,
   env: { ...process.env, AUDIT_CONFIG_DIR: dataDir, UNRAVIS_DEMO_NOW: DEMO_NOW, UNRAVIS_DEMO_MCP: '1' }, stdio: ['ignore', 'pipe', 'pipe']
 });
 const end = () => { child.kill(); try { rmSync(dataDir, { recursive: true, force: true, maxRetries: 10 }); } catch { /* still held: the temp cleaner takes it */ } };
