@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "headline": "Coverage knows a saved copy from a stopped recorder",
+  "headline": "Coverage tells a saved copy from a stop",
   "highlights": [
     {
       "text": "Coverage of a recording copied from a server now says that it is a saved copy and when it was last pulled, instead of saying that the recorder stopped. Minutes after the pull are no longer counted as missing. This has not been tried on a copy from a real server yet."
