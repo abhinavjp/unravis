@@ -239,7 +239,8 @@ export function causeTiming(s: CauseSuspect): string {
 export function causeWhy(s: CauseSuspect, sqlOff = false, partRead = false): string {
   if (partRead && s.reason === 'partial') return T.partial;
   // With SQL Server not recorded at all, its checks say so (the line above the findings says the same).
-  if (sqlOff && SQL_CHECKS.includes(s.id) && s.reason === NOT_RECORDED) return T.sqlWasNotRecorded;
+  // Not when a part could not be read: its readings may be in that part, and the line above says "Part was unreadable." instead.
+  if (sqlOff && !partRead && SQL_CHECKS.includes(s.id) && s.reason === NOT_RECORDED) return T.sqlWasNotRecorded;
   if (Object.hasOwn(CAUSE_QUIET, s.id) && (s.reason === NOT_RECORDED || s.reason === NOT_CLEAR) && (s.id !== 'redis' || s.reason === NOT_CLEAR)) return CAUSE_QUIET[s.id];
   return Object.hasOwn(CAUSE_REASON, s.reason) ? CAUSE_REASON[s.reason] : s.why;
 }
@@ -249,14 +250,16 @@ export const SQL_CHECKS = ['sqlBlocking', 'sqlPlanChange', 'sqlQueryCost', 'sqlD
 
 /**
  * What the line above the findings says about SQL Server: 'locked' when a SQL check was not allowed to read, 'off' when none of the
- * SQL checks had a reading, '' otherwise.
+ * SQL checks had a reading, '' otherwise. 'off' is not claimed when a part of the recording could not be read (`unread`): the SQL
+ * readings may be in the part that was not read, and the page says "Part was unreadable." instead. Only "no reading" and "switched
+ * off" (the engine's codes) mean not recorded; a check that was partly read, not allowed or anything else never does.
  */
 export function causeSql(a: CauseAnswer): '' | 'off' | 'locked' {
   const sql = a.suspects.filter((s) => SQL_CHECKS.includes(s.id));
   if (!sql.length) return '';
   const cannot = sql.filter((s) => s.verdict !== NAMED && s.verdict !== RULED_OUT);
   if (cannot.some((s) => s.reason === NOT_ALLOWED)) return 'locked';
-  return cannot.length === sql.length && cannot.every((s) => s.reason === NOT_RECORDED || s.reason === SWITCHED_OFF) ? 'off' : '';
+  return !a.unread && cannot.length === sql.length && cannot.every((s) => s.reason === NOT_RECORDED || s.reason === SWITCHED_OFF) ? 'off' : '';
 }
 
 /**
@@ -265,12 +268,15 @@ export function causeSql(a: CauseAnswer): '' | 'off' | 'locked' {
  * the checked time, with readings before it stopped: then something was recorded, so this is true only when the last reading
  * (`lastReadingMs`, from the list of Blackboxes) is before the checked time. Not known is not claimed. Nor is it claimed when a part of
  * the recording could not be read (`unread`): the readings of that time may be in the part that was not read, and the page says
- * "Part was unreadable" instead.
+ * "Part was unreadable" instead. And never when the last reading is inside the checked time, whatever the checks say: a reading
+ * was written then, so something was recorded (a recorder that had only just started, or one whose readings no check uses).
  */
 export function causeUnrecorded(a: CauseAnswer, lastReadingMs: number | null = null): boolean {
   const g = causeGroups(a);
   if (a.unread || !a.suspects.length || g.cannot.length !== a.suspects.length || !g.cannot.every((s) => s.reason === NOT_RECORDED || s.reason === STOPS_BEFORE)) return false;
-  return !g.cannot.some((s) => s.reason === STOPS_BEFORE) || (lastReadingMs !== null && Number.isFinite(lastReadingMs) && lastReadingMs < a.startMs);
+  const last = lastReadingMs !== null && Number.isFinite(lastReadingMs) ? lastReadingMs : null;
+  if (last !== null && last >= a.startMs && last <= a.endMs) return false;
+  return !g.cannot.some((s) => s.reason === STOPS_BEFORE) || (last !== null && last < a.startMs);
 }
 
 /** The title of an answer. It never says all is fine. */

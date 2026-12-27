@@ -449,7 +449,11 @@ for (const size of SIZES) for (const scheme of THEMES) {
     await title(cause).scrollIntoViewIfNeeded();
     await shot(page, `stopped-${tag}`);
     await stopped.getByRole('button', { name: 'Go to the last reading' }).click();
-    await expect(title(cause)).toContainText('Nothing was recorded then');
+    // Third review (P1): the checked time now holds the last reading (08:59), so something was recorded in it. The page no longer
+    // says that nothing was (this line expected "Nothing was recorded then" before), nor that the recorder was not running.
+    await expect(title(cause)).toContainText('Nothing stands out');
+    await expect(cause).not.toContainText('Nothing was recorded then');
+    await expect(cause).not.toContainText('The recorder was not running.');
     await expect(cause.locator('[data-cause-from]')).toHaveValue('08:30');
     // The checked time now holds the last reading, so the button is gone.
     await expect(cause.locator('[data-cause-note="stopped"]').getByRole('button', { name: 'Go to the last reading' })).toHaveCount(0);
@@ -852,4 +856,38 @@ test('BL-1178: changed answer: a recorder that stopped part way through the chec
   await expect(cause).not.toContainText('Nothing was recorded then');
   await cause.locator('[data-cause-fold="cannot"] > summary').click();
   await expect(cause.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: Not recorded: off, or not on this server.');
+});
+
+// Third review of 27 Dec 2026 (P1): failed before its fix (a result stood under boxes that said another time, without its own time).
+test('BL-1178: a result names the time it checked as soon as the boxes say another time, and no longer when they say it again', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { cause } = await openCause(page, 'web-a');
+  const from = cause.locator('[data-cause-from]'), to = cause.locator('[data-cause-to]'), when = cause.locator('[data-cause-when]');
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('3 things stand out');
+  // Asked and answered: the boxes say the checked time, so the title is as approved (no time of its own).
+  await expect(when).toHaveCount(0);
+  // The person types another time and has not checked it yet: the findings stay, and say which time they are for (the answer's).
+  await to.fill('07:50');
+  await expect(when).toHaveText('07:35 to 08:00');
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(cause.locator('[data-cause-list="lead"] > li')).toHaveCount(2);
+  await to.fill('08:00');
+  await expect(when).toHaveCount(0);
+  await from.fill('07:4');
+  await expect(when).toHaveText('07:35 to 08:00');
+  await from.fill('07:40');
+  await expect(when).toHaveText('07:35 to 08:00');
+  // Checked: the result is the one of the boxes again, and nothing of the earlier time is left.
+  await cause.locator('[data-cause-check]').click();
+  await expect(from).toHaveValue('07:40');
+  await expect(title(cause)).not.toContainText('07:35');
+  await expect(cause.locator('[data-cause-title]')).toBeVisible();
+  // "Nothing stands out" always names its time, and keeps naming the answer's (never the boxes') while another time is typed.
+  await changeAnswer(page, (a) => { for (const s of a.suspects) if (s.verdict === 'named') { s.verdict = 'ruled_out'; s.evidence = []; s.evidenceTotal = 0; delete s.firstSeen; } });
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('Nothing stands out');
+  await expect(when).toHaveText('07:35 to 08:00');
+  await to.fill('07:50');
+  await expect(when).toHaveText('07:35 to 08:00');
 });

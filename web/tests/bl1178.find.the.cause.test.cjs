@@ -651,9 +651,10 @@ test('BL-1178 R1 an answer is only ever shown for the time that was asked: one t
   waiting.shift()();
   await read1;
   assert.deepEqual([run.status, run.late, run.edited], ['answer', false, false]);
-  // The boxes changed AFTER the result is shown: the findings stay as they are (approved prototype), and are not marked late.
+  // The boxes changed AFTER the result is shown: the findings stay as they are, and name the time they are for (third review, P1:
+  // before it they were not marked, and a result stood under boxes that said another time).
   run.from = '14:1';
-  assert.deepEqual([run.edited, run.late, run.shown !== null], [true, false, true]);
+  assert.deepEqual([run.edited, run.late, run.shown !== null], [true, true, true]);
 
   // The boxes changed while the check reads: the answer is the asked time's, never the boxes', and says so.
   run.from = '14:05';
@@ -787,4 +788,99 @@ test('BL-1178 R8 R9 a drag belongs to the pointer that started it and to Find th
   // Escape ends a drag instead of closing the window; a mouse button let go outside the window ends it too.
   assert.match(charts, /if \(e\.key === 'Escape' && drag\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); drag\.end\(\); return; \}/);
   assert.match(dragCode, /if \(ev\.pointerType === 'mouse' && ev\.buttons === 0\) \{ end\(\); return; \}/);
+});
+
+// Third review of 27 Dec 2026 (P1): each test failed before its fix.
+test('BL-1178 P1 a result always names the time it checked once the boxes say another time, also when they were changed after it came', async () => {
+  const panel = read('src/components/BlackboxCause.svelte');
+  const asked = { startMs: ms('14:05'), endMs: ms('14:30') };
+  for (const suspects of [[named('hostCpu', '14:06')], every('ruled_out')]) {
+    const { run } = makeRun(async (b) => ({ ...body(suspects), start: b.start, end: b.end }));
+    run.rangeChanged(RANGE);
+    await run.check(asked.startMs, asked.endMs);
+    // Asked and answered, nothing typed: the boxes say the checked time.
+    assert.deepEqual([run.status, run.from, run.to, run.late], ['answer', '14:05', '14:30', false]);
+    // Either box changed after the result is shown: the result stays, and now names its own time.
+    run.to = '14:50';
+    assert.deepEqual([run.shown !== null, run.edited, run.late], [true, true, true]);
+    run.to = ' 14:30 ';
+    assert.equal(run.late, false);
+    run.from = '14:1';
+    assert.equal(run.late, true);
+    // A wrong time that was sent shows no result, so there is none to name.
+    run.from = 'half past two';
+    run.submit(RANGE);
+    assert.deepEqual([run.error, run.shown, run.late], ['bad', null, false]);
+    // A range or a zone that writes the boxes again makes them say the checked time again.
+    run.rangeChanged(RANGE);
+    assert.deepEqual([run.from, run.to, run.shown !== null, run.late], ['14:05', '14:30', true, false]);
+    run.from = '14:20';
+    assert.equal(run.late, true);
+    run.rezone(RANGE);
+    assert.deepEqual([run.from, run.late], ['14:05', false]);
+    // Stop ends it: no result is left to name.
+    run.from = '14:20';
+    run.stop();
+    assert.deepEqual([run.shown, run.late], [null, false]);
+  }
+  // The time is the answer's own: a route that answers for another time than was asked is named, with nothing typed at all.
+  const { run: other } = makeRun(async () => ({ ...body(), start: at('14:10'), end: at('14:30') }));
+  other.rangeChanged(RANGE);
+  await other.check(asked.startMs, asked.endMs);
+  assert.deepEqual([other.from, other.to, other.shown.startMs, other.late], ['14:05', '14:30', ms('14:10'), true]);
+  // The panel names it from the answer, beside the title, for findings as for "Nothing stands out" (which always names its time).
+  assert.match(panel, /\{#if !n \|\| run\.late\}<span class="when" data-cause-when>\{T\.span\(box\(a\.startMs\), box\(a\.endMs\)\)\}<\/span>/);
+});
+
+test('BL-1178 P1 "Nothing was recorded then" is not said when the last reading is inside the checked time', () => {
+  // Every check has no reading (14:05 to 14:30), and the recorder wrote its last reading in that time: something was recorded then.
+  const none = answer(every('cannot_tell', 'no_data'));
+  for (const last of ['14:05', '14:20', '14:30']) {
+    assert.equal(c.causeUnrecorded(none, ms(last)), false, last);
+    assert.equal(c.causeTitle(none, ms(last)), 'Nothing stands out', last);
+  }
+  assert.equal(c.causeUnrecorded(none, ms('14:29') + 59_000), false);
+  // The same with the recorder stopped part way, some checks saying so and the others with no reading.
+  const stopped = answer(engineIds.map((id, i) => sus(id, 'cannot_tell', { reason: i % 2 ? 'no_data' : 'stale' })));
+  assert.equal(c.causeUnrecorded(stopped, ms('14:05')), false);
+  assert.equal(c.causeUnrecorded(stopped, ms('14:30')), false);
+  // The last reading is before the checked time, or it is not known (the approved prototype): said as before.
+  assert.equal(c.causeUnrecorded(none, ms('14:04')), true);
+  assert.equal(c.causeUnrecorded(stopped, ms('14:04')), true);
+  assert.equal(c.causeUnrecorded(none), true);
+  assert.equal(c.causeUnrecorded(none, null), true);
+  assert.equal(c.causeUnrecorded(none, NaN), true);
+  // A gap: readings before and after the checked time, none in it.
+  assert.equal(c.causeUnrecorded(none, ms('14:40')), true);
+  assert.equal(c.causeTitle(none, ms('14:04')), 'Nothing was recorded then');
+});
+
+test('BL-1178 P1 SQL Server is not said to be "not recorded" when a part of the recording could not be read', () => {
+  const unread = { read: { files: 1, samples: 10, torn: 0, dropped: ['bb-20261225-14.ndjson'], missing: [] } };
+  const set = (reasons, more = {}) => answer(engineIds.map((id) => (c.SQL_CHECKS.includes(id) ? sus(id, 'cannot_tell', { reason: reasons[c.SQL_CHECKS.indexOf(id)] }) : sus(id, 'ruled_out'))), more);
+  const off = ['no_data', 'no_data', 'disabled', 'no_data'];
+  // Read in full, no SQL reading: SQL Server was not recorded (as approved).
+  assert.equal(c.causeSql(set(off)), 'off');
+  // A dropped, torn or missing file: the SQL readings may be in the part that was not read. The page says "Part was unreadable." only.
+  assert.equal(c.causeSql(set(off, unread)), '');
+  assert.equal(c.causeSql(set(off, { read: { torn: 1, dropped: [], missing: [] } })), '');
+  assert.equal(c.causeSql(set(off, { read: { torn: 0, dropped: [], missing: ['bb-20261225-13.ndjson'] } })), '');
+  // Not allowed is known whatever was unread; a SQL check that was partly read or not allowed never makes it "not recorded".
+  assert.equal(c.causeSql(set(['no_data', 'insufficient_permissions', 'no_data', 'no_data'], unread)), 'locked');
+  for (const reason of ['partial', 'insufficient_permissions', 'service_unavailable', 'inconclusive', 'no_comparison', 'stale', 'a_code_from_later', '']) {
+    assert.notEqual(c.causeSql(set(['no_data', reason, 'no_data', 'no_data'])), 'off', reason);
+  }
+  // The check's own line: never the sentence "SQL Server was not recorded." beside "Part was unreadable.", and a partly read or
+  // not allowed check keeps its own reason.
+  const sql = (reason, sqlOff, partRead) => c.causeWhy(set([reason, reason, reason, reason]).suspects.find((s) => s.id === 'sqlBlocking'), sqlOff, partRead);
+  assert.equal(sql('no_data', true, false), 'SQL Server was not recorded.');
+  assert.notEqual(sql('no_data', true, true), 'SQL Server was not recorded.');
+  assert.equal(sql('partial', true, true), 'Part was unreadable.');
+  assert.equal(sql('partial', true, false), 'Not fully read.');
+  assert.equal(sql('insufficient_permissions', true, true), 'Needs an administrator.');
+  assert.equal(sql('disabled', true, false), 'Switched off.');
+  // The panel takes both from the answer.
+  const panel = read('src/components/BlackboxCause.svelte');
+  assert.match(panel, /const sql = \$derived\(a && !unrecorded \? causeSql\(a\) : ''\)/);
+  assert.match(panel, /causeWhy\(s, sql === 'off', !!a\.unread\)/);
 });

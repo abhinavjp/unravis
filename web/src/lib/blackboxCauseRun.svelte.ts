@@ -2,7 +2,7 @@
  * The state of "Find the cause" for one open Charts window (BL-1178): the two time boxes, the one read that is running and its answer.
  * It lives beside the charts, not in the panel, so the answer stays while Busiest programs, What happened or Server details is open.
  * One read at a time: a newer one stops the older one, whose late answer is dropped. An answer is only ever shown for the time that
- * was asked (`win`): when the boxes were changed while it was read, the page names that time beside the title (`late`).
+ * was asked (`win`): whenever the boxes say another time than the answer's, the page names that time beside the title (`late`).
  */
 import { blackboxApi, refusalText } from './blackbox';
 import { BB_REFUSAL } from './copy/blackboxCopy';
@@ -37,8 +37,6 @@ export class CauseRun {
   win = $state<CauseWindow | null>(null);
   /** The checked time a new range cleared, until the next check. */
   lost = $state<CauseWindow | null>(null);
-  /** True when the answer came after the boxes were changed, until the next check or until the boxes are written again. */
-  private cameLate = $state(false);
   failText = $state('');
   more = $state(false);
   compareOpen = $state(false);
@@ -66,11 +64,16 @@ export class CauseRun {
   }
 
   /**
-   * True when the answer shown came after the boxes were changed and they still say another time: it is the answer of the time that
-   * was asked (`win`), not of what the boxes say, so the page names its time beside the title. Boxes changed after an answer is
-   * shown do not count (the approved screen keeps the findings as they are).
+   * True when an answer is shown and the boxes say another time than the one it checked (the answer's own start and end): the boxes
+   * were changed while it was read or after it came, or the route answered for another time than was asked. The page then names the
+   * answer's time beside the title, so a result is never read as the result of what the boxes say.
    */
-  get late(): boolean { return this.cameLate && this.edited; }
+  get late(): boolean {
+    const a = this.shown;
+    if (!a) return false;
+    const r = this.range ?? a;
+    return this.from.trim() !== this.deps.box(a.startMs, r) || this.to.trim() !== this.deps.box(a.endMs, r);
+  }
 
   private halt() { this.abort?.abort(); this.abort = null; }
   /** A read that was stopped by a wrong time in the boxes leaves no "Checking…" behind once the wrong time is gone. */
@@ -93,7 +96,6 @@ export class CauseRun {
       this.fold();
     }
     this.boxes(this.win ?? range);
-    this.cameLate = false;
   }
 
   /** The zone choice changed: the boxes say the same moments in the new zone. */
@@ -101,7 +103,6 @@ export class CauseRun {
     this.range = range;
     if (this.error) return;
     this.boxes(this.win ?? range);
-    this.cameLate = false;
   }
 
   /** Check this time: reads the boxes, says what is wrong with them, and sends nothing for a wrong or too long time. */
@@ -133,7 +134,6 @@ export class CauseRun {
     this.win = { startMs, endMs };
     this.boxes(this.win);
     this.answer = null;
-    this.cameLate = false;
     this.status = 'toolong';
     this.fold();
   }
@@ -154,7 +154,6 @@ export class CauseRun {
     this.win = { startMs, endMs };
     this.boxes(this.win);
     this.answer = null;
-    this.cameLate = false;
     this.failText = '';
     this.status = 'loading';
     this.fold();
@@ -164,8 +163,7 @@ export class CauseRun {
       if (mine.signal.aborted) return;
       const got = readCauseAnswer(raw);
       if (!got) { this.failText = this.deps.badAnswer; this.status = 'failed'; return; }
-      // The boxes were changed while this read ran: the answer is still the one that was asked for, and is shown with its time.
-      this.cameLate = this.edited;
+      // When the boxes were changed while this read ran, the answer is still the one that was asked for, and is shown with its time (`late`).
       this.answer = got;
       this.status = 'answer';
     } catch (error) {
@@ -181,7 +179,7 @@ export class CauseRun {
   retry() { if (this.win) void this.check(this.win.startMs, this.win.endMs); }
 
   /** Stop keeps the times in the boxes and shows no answer. */
-  stop() { this.halt(); this.win = null; this.answer = null; this.cameLate = false; this.status = 'first'; }
+  stop() { this.halt(); this.win = null; this.answer = null; this.status = 'first'; }
 
   /** Leaving the charts stops a read that is still running. */
   dispose() { this.halt(); }

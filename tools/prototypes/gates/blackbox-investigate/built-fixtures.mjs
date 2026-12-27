@@ -31,17 +31,16 @@ const iso = (minute) => new Date(T0 + minute * 60_000).toISOString();
 /** dataSet() of the prototype. */
 export const dataSet = (sit) => sit === 'sqloff' ? 'nosql' : ['locked', 'partial', 'stale'].includes(sit) ? sit : 'full';
 
-/** The route answer for one state and time, or null when the prototype has no answer for that time. */
+/**
+ * The route answer for one state and time, or null when the prototype has no answer for exactly that time. The start and the end
+ * must both be a time the prototype answers, to the millisecond: a time that is only near one (another minute, some seconds off) has
+ * no answer, or an app that sent another time than the one on the screen would be given the answer of the time it should have sent.
+ */
 export function answerOf(sit, startMs, endMs) {
   const D = protoData(), S = D.S;
-  let lo = Math.round((startMs - T0) / 60_000), hi = Math.round((endMs - T0) / 60_000);
-  let entry = D.AV[D.A[dataSet(sit) + ':' + lo + '_' + hi]];
-  if (!entry) {
-    // The prototype holds answers for times on its 5 minute grid only ("the build takes any minute", SPEC.md): the answer of the nearest
-    // grid time is given, with the times that were asked.
-    const near = (minute) => Math.round(minute / 5) * 5;
-    entry = D.AV[D.A[dataSet(sit) + ':' + near(lo) + '_' + near(hi)]];
-  }
+  const lo = (startMs - T0) / 60_000, hi = (endMs - T0) / 60_000;
+  if (!Number.isInteger(lo) || !Number.isInteger(hi)) return null;
+  const entry = D.AV[D.A[dataSet(sit) + ':' + lo + '_' + hi]];
   if (!entry) return null;
   const suspects = entry[1].map((index) => {
     const v = D.SU[index];

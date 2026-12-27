@@ -1573,3 +1573,143 @@ test('blackbox-investigate fixtures: a time the prototype has no answer for is r
   assert.deepEqual([failed.sent[0].status, failed.sent[0].headers['x-fidelity-expected']], [500, '1']);
   assert.ok(Array.isArray((await ask('found', ...known)).sent[0].json.suspects));
 });
+
+// Third review of 27 Dec 2026 (P1). The own look listed the elements inside a container and read the look of its text only through
+// `visible`, which a display:contents element never passes (it has no box): a part of the sentence inside such a span was read as the
+// container's own text, whatever the span did to it, and the span was not listed.
+test('a one-element container (own): a display:contents element inside it is listed, and the text in it is read with its own look', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (inner) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">' + inner + '</p></main>');
+      const own = await inspect(page, { key: 'line', selector: 'h4 + p', own: true });
+      await page.close();
+      return own;
+    };
+    const fails = (a, b) => structuralDiff(a, b).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('Not read');
+    assert.deepEqual(fails(proto, await side('Not read')), []);
+    // A part of the sentence drawn another way, or not drawn at all, inside a span without a box. The text lines are the same.
+    for (const style of ['color:rgb(200,0,0);font-weight:700', 'font-size:0', 'font-size:0.5px', 'color:transparent', '']) {
+      const built = await side('Not <span style="display:contents;' + style + '">read</span>');
+      assert.deepEqual(built.lines, proto.lines, style);
+      const found = fails(proto, built);
+      assert.equal(found.length, 1, style + ' ' + JSON.stringify(found));
+      assert.ok(found[0].built.includes('container inside: span'), style + ' ' + JSON.stringify(found[0]));
+    }
+    // The whole sentence in such a span, also one inside another.
+    assert.equal(fails(proto, await side('<span style="display:contents">Not read</span>')).length, 1);
+    assert.equal(fails(proto, await side('<span style="display:contents"><span style="display:contents;color:rgb(200,0,0)">Not read</span></span>')).length, 1);
+    const hidden = await side('Not <span style="display:contents;font-size:0">read</span>');
+    assert.match(hidden.styles[0].text, /not drawn/);
+    // The same span on both sides, drawn the same, is the same screen; drawn differently it is not.
+    const red = 'Not <span style="display:contents;color:rgb(200,0,0)">read</span>';
+    assert.deepEqual(fails(await side(red), await side(red)), []);
+    assert.equal(fails(await side(red), await side('Not <span style="display:contents;color:rgb(0,0,200)">read</span>')).length, 1);
+    // An element that is not on the page at all (display:none) is still no part of the look, with or without a box of its own.
+    assert.deepEqual(fails(proto, await side('Not read<span style="display:none">, never</span>')), []);
+    assert.deepEqual(fails(proto, await side('Not read<span hidden><span style="display:contents">, never</span></span>')), []);
+  } finally { await browser.close(); }
+});
+
+// `visible` asks the browser whether an element is there (not display:none, not visibility:hidden, opacity not 0) and has a size. A
+// sentence at opacity .01, cut away by an element around it, or moved off the page passed: nobody can read it. The own look now
+// judges whether the text is really drawn: opacity (its own and of everything around it), visibility, display, size and clipping.
+test('a one-element container (own): a sentence nobody can see (nearly transparent, hidden, no size, clipped, off the page) is a difference', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (style, { inner = 'Not read', around = '', selector = 'h4 + p' } = {}) => {
+      const page = await browser.newPage();
+      await page.setContent('<main style="' + around + '"><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10);' + style + '">' + inner + '</p></main>');
+      const own = await inspect(page, { key: 'line', selector, own: true });
+      await page.close();
+      return own;
+    };
+    const fails = (a, b) => structuralDiff(a, b).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('');
+    assert.deepEqual(fails(proto, await side('')), []);
+    const differs = async (name, built) => assert.ok(fails(proto, await built).length >= 1, name);
+    // Opacity: the sentence's own, an element's around it, and a part of the sentence. Not only 0.
+    await differs('opacity .01', side('opacity:.01'));
+    await differs('opacity .5', side('opacity:.5'));
+    await differs('opacity 0', side('opacity:0'));
+    await differs('opacity around', side('', { around: 'opacity:.01' }));
+    await differs('opacity of a part', side('', { inner: 'Not <span style="opacity:.01">read</span>' }));
+    const faint = await side('opacity:.01');
+    assert.deepEqual(faint.lines, proto.lines);
+    assert.match(faint.styles[0].text, /opacity 0\.01/);
+    // Visibility and display.
+    await differs('visibility', side('visibility:hidden'));
+    await differs('visibility around', side('', { around: 'visibility:hidden' }));
+    await differs('visibility of a part', side('', { inner: 'Not <span style="visibility:hidden">read</span>' }));
+    await differs('display of a part', side('', { inner: 'Not <span style="display:none">read</span>' }));
+    // No size.
+    await differs('no height', side('height:0;overflow:hidden'));
+    await differs('no font size', side('font-size:0'));
+    await differs('no size of a part', side('', { inner: 'Not <span style="display:inline-block;width:0;overflow:hidden">read</span>' }));
+    // Clipped: by the sentence itself, by an element around it, by a clip path, or moved off the page.
+    await differs('clip path', side('clip-path:inset(0 0 100% 0)'));
+    await differs('clip path of a part', side('', { inner: 'Not <span style="display:inline-block;clip-path:circle(0)">read</span>' }));
+    await differs('cut by the element around it', side('', { around: 'height:0;overflow:hidden' }));
+    await differs('cut narrow by the element around it', side('white-space:nowrap', { around: 'width:3px;overflow:hidden' }));
+    await differs('pushed out of its own box', side('text-indent:-999px;overflow:hidden'));
+    await differs('off the page', side('position:absolute;left:-9999px'));
+    const cut = await side('', { around: 'height:0;overflow:hidden' });
+    assert.deepEqual(cut.lines, proto.lines);
+    assert.match(cut.styles[0].text, /not drawn/);
+    // What is the same on both sides is the same screen: a faded sentence, and a sentence in a box that scrolls or that cuts nothing.
+    assert.deepEqual(fails(await side('opacity:.5'), await side('opacity:.5')), []);
+    assert.deepEqual(fails(proto, await side('', { around: 'height:400px;overflow:auto' })), []);
+    assert.deepEqual(fails(proto, await side('', { around: 'overflow:hidden' })), []);
+    // A window in the top layer (a modal dialog) is not cut or faded by what is around it in the document; a fixed box is not cut by it.
+    const page = await browser.newPage();
+    await page.setContent('<div style="height:0;overflow:hidden;opacity:.01"><dialog style="margin:0;border:0;padding:0"><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">Not read</p></dialog></div>' +
+      '<div style="height:0;overflow:hidden"><section style="position:fixed;top:200px;left:10px"><h5>Files</h5><p style="font-size:14px;color:rgb(10,10,10)">Not read</p></section></div>');
+    await page.evaluate(() => document.querySelector('dialog').showModal());
+    for (const selector of ['dialog h4 + p', 'section h5 + p']) {
+      const own = await inspect(page, { key: 'line', selector, own: true });
+      assert.equal(own.styles[0].text, proto.styles[0].text, selector);
+    }
+    await page.close();
+  } finally { await browser.close(); }
+});
+
+// The fixture gave the answer of the nearest 5 minute time for any time that was sent, so an app that sent 14:07 for a typed 14:05
+// got an answer and passed.
+test('blackbox-investigate fixtures: a time that is not exactly a time the prototype answers is refused, however near it is', async () => {
+  const { answerOf, T0 } = await import('./gates/blackbox-investigate/built-fixtures.mjs');
+  const ask = async (sit, start, end) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); } };
+    await configureCauseBuilt(page, { screen: 'charts', sit });
+    const handler = routes.find(([matcher]) => typeof matcher === 'string' && matcher.endsWith('/suspects'))[1];
+    const sent = [];
+    await handler({ request: () => ({ postData: () => JSON.stringify({ start, end }) }), fulfill: async (value) => { sent.push(value); } });
+    return { page, sent };
+  };
+  const day = (hm) => '2026-12-25T' + hm + 'Z';
+  const exact = [day('14:05:00.000'), day('14:30:00.000')];
+  const wrong = [
+    [day('14:07:00.000'), exact[1]], [day('14:04:00.000'), exact[1]], [day('14:06:00.000'), exact[1]], [exact[0], day('14:28:00.000')], [exact[0], day('14:31:00.000')],
+    [exact[0], day('14:32:00.000')], [day('14:03:00.000'), day('14:28:00.000')],
+    // Seconds and milliseconds off: the boxes hold whole minutes, so the app sends whole minutes.
+    [day('14:05:20.000'), exact[1]], [exact[0], day('14:29:45.000')], [day('14:05:00.001'), exact[1]], [exact[0], day('14:30:00.001')], [day('14:04:59.999'), exact[1]]
+  ];
+  for (const sit of ['found', 'quiet', 'sqloff', 'locked', 'partial', 'stale', 'loading', 'failed']) {
+    const right = await ask(sit, ...exact);
+    if (sit === 'loading') assert.deepEqual(right.page.__pending?.asked, { start: exact[0], end: exact[1] });
+    else if (sit === 'failed') assert.equal(right.sent[0].status, 500);
+    else assert.deepEqual([right.sent[0].json.start, right.sent[0].json.end, Array.isArray(right.sent[0].json.suspects)], [...exact, true], sit);
+    for (const [start, end] of wrong) {
+      const { page, sent } = await ask(sit, start, end);
+      assert.deepEqual([sit, start, end, sent.length, sent[0]?.status, page.__pending], [sit, start, end, 1, 422, null]);
+      assert.equal(sent[0].headers?.['x-fidelity-expected'], undefined);
+      assert.ok(JSON.parse(sent[0].body).error.includes('the prototype has no answer for ' + start + ' to ' + end + '.'));
+    }
+  }
+  for (const [start, end] of wrong) assert.equal(answerOf('found', Date.parse(start), Date.parse(end)), null, start + ' ' + end);
+  assert.ok(answerOf('found', T0 + 2105 * 60_000, T0 + 2130 * 60_000));
+});

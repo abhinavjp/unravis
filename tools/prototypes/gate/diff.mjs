@@ -159,19 +159,96 @@ function measure(scope, config) {
     // An element without a class inside it (a wrapping span) is not read by the walk below, so it could carry another look than
     // the container's and pass. The container's entry therefore also says which elements are inside it (`inside`) and how each
     // run of its text is drawn (`text`): a wrapper on one side only, or text drawn another way, is a difference of the container.
+    // `visible` is the browser's "is it there" (not display:none, not visibility:hidden, opacity not 0) and a size. That is not
+    // "can it be read": a display:contents element has no box, so `visible` never passes it although its text is drawn, and a
+    // sentence at opacity .01, cut away by an element around it or moved off the page passes it. So the own look judges for itself
+    // what is drawn: `inside` also lists the display:contents elements, the look of every run of text says how faint it is, and a
+    // run the text lines count but nobody can see says so ("not drawn"), which the other side does not say.
     if (config.own) {
       const css = getComputedStyle(scope);
       const entry = { key: 'container', size: [0, Math.round(scope.getBoundingClientRect().height)] };
       for (const prop of props) if (!/^margin|^maxWidth$/u.test(prop)) entry[prop] = css[prop];
-      entry.inside = [...scope.querySelectorAll('*')].filter(visible).map((node) => node.tagName.toLowerCase()).join(' ');
+      const boxless = (node) => getComputedStyle(node).display === 'contents';
+      const cutAway = (node, at) => at.clipPath === 'inset(50%)' || (at.clip !== 'auto' && node.offsetWidth <= 1 && node.offsetHeight <= 1);
+      // What the text walk above (`visit`) takes as on the page, from an element up to the container: the same rule, so the own look
+      // reads the text the lines hold.
+      const counted = (from) => {
+        for (let node = from; node && node !== scope; node = node.parentElement) {
+          const at = getComputedStyle(node);
+          if (at.display === 'contents' ? at.visibility !== 'visible' || at.opacity === '0' : !visible(node)) return false;
+          if (cutAway(node, at)) return false;
+          if (node.parentElement?.matches('details:not([open])') && !node.matches('summary')) return false;
+        }
+        return true;
+      };
+      const there = (node) => node === scope || visible(node) || boxless(node) && counted(node);
+      const topLayer = (node) => { try { return node.matches(':modal, :popover-open'); } catch { return false; } };
+      // Whether a run of text is drawn where a person can see it: { opacity, clips } when it is, { not: why } when it is not.
+      // Opacity is the product of every box around it. A box that hides its overflow cuts what stands outside it (a box that
+      // scrolls does not: the text can be reached); an absolute box is cut by its positioned ancestors only, a fixed one by none,
+      // and nothing in the document fades or cuts a window in the top layer (a modal dialog).
+      const drawn = (text) => {
+        const parent = text.parentElement;
+        if (getComputedStyle(parent).visibility !== 'visible') return { not: 'visibility' };
+        let opacity = 1;
+        let free = '';
+        const edges = [];
+        const clips = [];
+        for (let node = parent; node; node = node.parentElement) {
+          const at = getComputedStyle(node);
+          if (at.display === 'none') return { not: 'display' };
+          if (at.display === 'contents') continue;
+          if (free === 'absolute' && at.position !== 'static') free = '';
+          if (cutAway(node, at)) return { not: 'clipped' };
+          opacity *= Number(at.opacity);
+          if (!free) {
+            const rect = node.getBoundingClientRect();
+            const hides = (value) => value === 'hidden' || value === 'clip';
+            if (hides(at.overflowX)) edges.push({ left: rect.left, right: rect.right });
+            if (hides(at.overflowY)) edges.push({ top: rect.top, bottom: rect.bottom });
+          }
+          if (at.clipPath !== 'none' && (node === scope || scope.contains(node))) clips.push(at.clipPath);
+          if (topLayer(node)) break;
+          if (at.position === 'fixed') free = 'fixed';
+          else if (at.position === 'absolute' && !free) free = 'absolute';
+        }
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        let all = 0;
+        let kept = 0;
+        for (const rect of range.getClientRects()) {
+          let { left, top, right, bottom } = rect;
+          if (right - left <= 0 || bottom - top <= 0) continue;
+          all += (right - left) * (bottom - top);
+          // Nothing left of or above the page can be scrolled to.
+          left = Math.max(left, -scrollX);
+          top = Math.max(top, -scrollY);
+          for (const edge of edges) {
+            if ('left' in edge) { left = Math.max(left, edge.left); right = Math.min(right, edge.right); }
+            else { top = Math.max(top, edge.top); bottom = Math.min(bottom, edge.bottom); }
+          }
+          if (right > left && bottom > top) kept += (right - left) * (bottom - top);
+        }
+        // Under one square pixel is no size (a font of half a pixel); less than half of it left is cut away.
+        if (all < 1) return { not: 'no size' };
+        if (kept < all / 2) return { not: 'clipped' };
+        if (!(opacity > 0)) return { not: 'opacity' };
+        return { opacity: Math.round(opacity * 1000) / 1000, clips };
+      };
+      entry.inside = [...scope.querySelectorAll('*')].filter((node) => visible(node) || boxless(node) && counted(node)).map((node) => node.tagName.toLowerCase()).join(' ');
       const looks = [];
       const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
       for (let text = walker.nextNode(); text; text = walker.nextNode()) {
         const parent = text.parentElement;
-        if (!text.nodeValue.trim() || !parent || parent !== scope && !visible(parent)) continue;
+        if (!text.nodeValue.trim() || !parent || !there(parent)) continue;
         const at = getComputedStyle(parent);
-        const look = ['fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'color', 'backgroundColor', 'letterSpacing', 'textTransform', 'textDecorationLine', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'verticalAlign']
-          .map((prop) => (parent === scope && /^padding|^border|^background|^vertical/u.test(prop) ? '' : at[prop])).join(';');
+        const how = drawn(text);
+        // A box of its own is what an element inside the container adds; the container's is read above, and an element without a box has none.
+        const boxed = parent !== scope && at.display !== 'contents';
+        const look = how.not ? 'not drawn (' + how.not + ')' :
+          ['fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'color', 'backgroundColor', 'letterSpacing', 'textTransform', 'textDecorationLine', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'verticalAlign']
+            .map((prop) => (!boxed && /^padding|^border|^background|^vertical/u.test(prop) ? '' : at[prop])).join(';') +
+          ';opacity ' + how.opacity + (how.clips.length ? ';clip ' + how.clips.join(' ') : '');
         if (!looks.includes(look)) looks.push(look);
       }
       entry.text = looks.join(' | ');
