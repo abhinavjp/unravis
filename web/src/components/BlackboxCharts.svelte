@@ -5,7 +5,8 @@
   import BlackboxRangeForm from './BlackboxRangeForm.svelte';
   import BlackboxRangeNotice from './BlackboxRangeNotice.svelte';
   import { coverageSegments, planRange, type RangePlan } from '../lib/blackboxRange';
-  import { createRangeLoad, type LoadState, type LoadStatus, type RangeLoad } from '../lib/blackboxRangeLoad';
+  import { createRangeLoad, type LoadState, type LoadStatus } from '../lib/blackboxRangeLoad';
+  import { createSummaryFirst, summaryChart, summaryKeys, summaryRequest, wantsSummary, type SummaryFirstLoad, type SummaryPreview } from '../lib/blackboxSummaryFirst';
   import { formatStamp } from '../lib/tracing/pickerModel';
   import { utcToWall } from '../lib/zoneStamp';
   import { MarkAreaComponent } from 'echarts/components';
@@ -19,7 +20,7 @@
   import {
     PRESET_LABELS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
     presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
-    type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesUnit, type WindowPreset
+    type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesRequest, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
   import { POSITION_WORDS, QUICK_QUESTIONS, compareLatest, meaningOf, quickKeys, shapePath, type QuickQuestion } from '../lib/blackboxCompare';
@@ -122,7 +123,7 @@
 
   // One load per window: a long range is read part by part, newest first. A newer load stops the older one, whose late parts are
   // dropped. A width that is not measured yet waits. The user's zoom is kept when only the width changed; a new window clears it.
-  type Load = { key: string; plan: RangePlan; load: RangeLoad; onState: ((st: LoadState) => void) | null; keyed: boolean };
+  type Load = { key: string; plan: RangePlan; load: SummaryFirstLoad; onState: ((st: LoadState) => void) | null; keyed: boolean };
   // Kept per window object, so Back shows a long or stopped range again with its loaded parts. A finished one-read range is read again.
   const loads = new WeakMap<Win, Load>();
   let current: Load | null = null;
@@ -131,6 +132,10 @@
   const answer = $derived(shown?.answer ?? null);
   const partial = $derived(!!shown && shown.status !== 'done');
   const shownKey = $derived(shown?.key ?? '');
+  // BL-1009: the stored per-minute summary of a long range, drawn as the lines until every reading is loaded (blackboxSummaryFirst.ts).
+  let preview = $state.raw<SummaryPreview | null>(null);
+  const summaryView = $derived(summaryChart(answer, shown?.status, shown ? (shown.answer.coveredFrom ? Date.parse(shown.answer.coveredFrom) : shown.plan.fromMs) : NaN, preview));
+  const lineAnswer = $derived(summaryView?.answer ?? answer);
 
   function startLoad(w: Win, width: number): Load {
     const maxPoints = Math.max(1, Math.min(POINTS, width));
@@ -139,11 +144,18 @@
     const key = `${plan.bucketSeconds}:${plan.chunks.length}:${plan.chunks.length === 1 ? maxPoints : 0}:${w.startMs}:${w.endMs}:${attempt}`;
     const had = loads.get(w);
     if (had?.key === key && (had === current || plan.chunks.length > 1 || had.load.state().status === 'stopped')) return had;
+    // Both asks go to the one series route.
+    const ask = (body: SeriesRequest, signal: AbortSignal, packed: boolean) => blackboxApi.series(item.id, body, signal, packed);
+    const told = () => entry.onState?.(entry.load.state());
+    // A range whose every reading is already on screen (a new width, the same range again) is not drawn coarser first.
+    const sameRange = shown?.status === 'done' && shown.plan.fromMs === plan.fromMs && shown.plan.toMs === plan.toMs;
     const entry: Load = {
       key, plan, onState: null, keyed: false,
-      load: createRangeLoad(plan, (c, signal) => blackboxApi.series(item.id, {
+      load: createSummaryFirst(createRangeLoad(plan, (c, signal) => ask({
         start: new Date(c.startMs).toISOString(), end: new Date(c.endMs).toISOString(), points: c.points, width, shape: 'm4', sqlChecks: true
-      }, signal, true).then((raw) => readSeriesAnswer(raw)), (st) => entry.onState?.(st))
+      }, signal, true).then((raw) => readSeriesAnswer(raw)), told), {
+        plan, onChange: told, read: wantsSummary(plan) && !sameRange ? (signal) => ask(summaryRequest(plan, width), signal, false) : null
+      })
     };
     loads.set(w, entry);
     return entry;
@@ -153,10 +165,14 @@
     if (current !== entry) return;
     busy = st.status === 'loading';
     const a = st.answer;
+    // The summary of this range, kept while the read runs or after it failed; a stopped read with nothing loaded shows nothing, as before.
+    const summary = st.status === 'stopped' && !a ? null : entry.load.preview();
+    preview = summary;
     if (!a) {
-      if (st.status === 'failed') problem = st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer;
-      // Stopped before anything arrived: the answer of the range before must not stand in for this one.
-      if (st.status !== 'loading') shown = null;
+      const reason = st.status === 'failed' ? (st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer) : '';
+      if (reason) problem = reason;
+      // Stopped before anything arrived, or the summary of this range is drawn: the answer of the range before must not stand in for this one.
+      if (st.status !== 'loading' || summary) shown = null;
       return;
     }
     if (shown?.key !== entry.key) paintSample = { answer: a, startedAt: began };
@@ -178,6 +194,7 @@
       current?.load.stop();
       current = entry;
       paintSample = null;
+      preview = null;
       problem = '';
       const began = performance.now();
       entry.onState = (st) => show(entry, st, began);
@@ -195,6 +212,10 @@
   let formOpen = $state(false);
   let customButton = $state<HTMLButtonElement>();
   const atZone = (ms: number) => { const iso = new Date(ms).toISOString(); return shownTime(iso, timeZone.zone); };
+  // The words about the summary are said only where its lines are: the programs and the other views show nothing of it.
+  const summaryLines = $derived(view === 'charts' && tab === 'counters' ? summaryView : null);
+  const problemText = $derived(problem && summaryLines?.stage === 'summary' ? T.summaryOnlyFailed(problem) : problem);
+  const summaryNote = $derived(!summaryLines || problem ? '' : summaryLines.stage === 'mixed' ? T.summaryBefore : preview?.whole ? T.summaryWhile : T.summaryWhileFrom(atZone(summaryLines.summaryFromMs)));
   const wallAt = (ms: number) => utcToWall(formatStamp(ms), timeZone.zone);
   function closeForm() { formOpen = false; customButton?.focus(); }
   function showRange(startMs: number, endMs: number) {
@@ -241,15 +262,21 @@
 
   // The lines the chart draws: picked counters, or the busiest programs for one measure.
   type Drawn = { key: string; title: string; unit: SeriesUnit; points: SeriesPoint[] };
+  function pickedLines(src: SeriesAnswer, keys: string[]): Drawn[] {
+    const byKey = new Map(src.lines.map((l) => [l.key, l]));
+    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
+  }
   const drawn = $derived.by((): Drawn[] => {
-    if (!answer) return [];
+    const src = lineAnswer;
+    if (!src) return [];
     if (tab === 'processes') {
       const unit: SeriesUnit = procMetric === 'cpu' ? 'pct' : 'bytes';
-      return answer.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
+      return src.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
-    const byKey = new Map(answer.lines.map((l) => [l.key, l]));
-    return keys.map((k) => byKey.get(k)).filter((l): l is SeriesLine => !!l && !isIisLogLine(l)).slice(0, MAX_LINES).map((l) => ({ key: l.key, title: lineTitle(l), unit: seriesUnit(l.key, l.unit), points: l.points }));
+    return pickedLines(src, answer ? keys : summaryKeys(keys, src.lines, defaultSelection));
   });
+  // The same lines with nothing of the summary in them: the figures and Latest say what every reading of the loaded part gives.
+  const measured = $derived(summaryView && answer && tab === 'counters' ? pickedLines(answer, keys) : drawn);
   const strips = $derived(unitStrips(drawn.map((d) => d.key), drawn.map((d) => ({ key: d.key, group: '', label: '', unit: d.unit, points: [] }))));
   const groups = $derived(answer ? pickerGroups(answer.lines.filter((l) => !isIisLogLine(l))) : []);
   // The IIS request logs group (BL-1002, BL-AUD-076): its lines are drawn on their own cards below the chart, one per website, and
@@ -386,7 +413,7 @@
   const health = $derived(answer && view === 'happened' ? healthRows(answer, partial ? T.loadedPartOnly : shown && answer.oldestSaved && shown.plan.fromMs < Date.parse(answer.oldestSaved) ? T.savedPartOnly : '') : []);
   const quick = $derived(answer ? QUICK_QUESTIONS.map((q) => ({ q, keys: quickKeys(q, answer!.lines) })).filter((x) => x.keys.length) : []);
   const lineByKey = $derived(new Map((answer?.lines ?? []).map((l) => [l.key, l])));
-  const compared = $derived(view === 'latest' ? drawn.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
+  const compared = $derived(view === 'latest' ? measured.map((d) => ({ d, c: compareLatest(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })) : []);
   const allGroups = $derived.by(() => {
     if (view !== 'everything' || !answer) return [];
     const q = everySearch.trim().toLowerCase();
@@ -450,7 +477,7 @@
     void theme.epoch;
     void timeZone.zone; // a new zone choice redraws the axis
     const p = palette();
-    const a = answer;
+    const a = lineAnswer;
     const w = win;
     if (!a || !w || !strips.length) { chart.clear(); hidden = 0; return; }
     const byKey = new Map(drawn.map((d) => [d.key, d]));
@@ -558,7 +585,7 @@
     c.setOption({ series: ids.map((id) => ({ id, lineStyle: { width: f === id ? 3 : 1.6, opacity: f && f !== id ? 0.35 : 1 } })) });
   });
 
-  const figures = $derived(drawn.map((d) => ({ d, f: lineFigures(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })));
+  const figures = $derived(measured.map((d) => ({ d, f: lineFigures(d.points, zoom?.startMs ?? -Infinity, zoom?.endMs ?? Infinity) })));
   const bucketWords = (s: number) => s >= 3600 ? (s / 3600).toFixed(s % 3600 ? 1 : 0) + ' h' : s >= 60 ? Math.round(s / 60) + ' min' : s + ' s';
 </script>
 
@@ -730,8 +757,8 @@
 
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
-          {#if busy}<p class="bbc-note" role="status">{T.reading}</p>{/if}
-          {#if problem}<div class="inline-error" role="alert">{problem} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
+          {#if busy || summaryNote}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
+          {#if problem}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
         {#if view === 'charts'}
@@ -747,7 +774,7 @@
               </div>
             {/if}
           {/if}
-          <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || !!problem}>
+          <div class="bbc-canvas-wrap" data-tour="charts" role="img" aria-label={T.chartLabel(item.name, drawn.slice(0, 6).map((d) => d.title).join(', '), Math.max(0, drawn.length - 6))} style:height={height + 'px'} class:empty={!drawn.length || (!!problem && !summaryView)}>
             <div class="bbc-canvas" bind:this={node} bind:clientWidth={chartWidth}></div>
             <div class="bbc-legends" aria-hidden="true">
               {#each legends as lg, i (lg.unit)}

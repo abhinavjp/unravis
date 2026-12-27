@@ -49,7 +49,10 @@ type bbSeriesSummary struct {
 	RawHours []blackbox.MinuteHour `json:"rawHours"`
 	// Limited is true when the oldest hours were left out (too many hours had to be folded from raw samples): the answer is
 	// complete from coveredFrom, and a call with end = coveredFrom reads the rest.
-	Limited     bool     `json:"limited,omitempty"`
+	Limited bool `json:"limited,omitempty"`
+	// StoredOnly is true when the call asked for the stored summaries only: with Limited, the hours before coveredFrom were
+	// not looked at (the first of them has no usable summary), and the same call without storedOnly works them out.
+	StoredOnly  bool     `json:"storedOnly,omitempty"`
 	NotIncluded []string `json:"notIncluded"`
 	// BusiestProcesses is the small list the hourly summaries keep in place of per-process lines (decision D-6): the
 	// programs with the highest CPU reading (at most 8) and the most memory (at most 5) of the whole hours the window
@@ -57,6 +60,16 @@ type bbSeriesSummary struct {
 	BusiestProcesses []blackbox.BusyProcess `json:"busiestProcesses"`
 	Say              string                 `json:"say"`
 }
+
+// Stored only (BL-1009 P-18): a call with "storedOnly": true wants the quick answer the stored summaries give, as the first
+// thing a chart draws while the full read runs. At most bbStoredOnlyRawHours hours with no usable summary are worked out from
+// their raw samples (the hour being written never has one, and the hour before it may still be inside its grace time); at
+// the next such hour the read stops, and the answer is complete from coveredFrom and says so (summary.limited,
+// summary.storedOnly). On a recorder that keeps no summaries the call so costs two hours of samples, never a day of them.
+const (
+	bbStoredOnlyRawHours = 2
+	bbStoredOnlyRefusal  = "Request validation failed. storedOnly goes with a per-minute summary answer: ask with resolution auto on a window over 2 hours, or with 1 to 60 minutes, and without rows, sqlGroups, sqlChecks, shape and viewLines."
+)
 
 // bbMinuteCannotHold says whether a call asks for something a minute answer does not carry.
 func bbMinuteCannotHold(body bbSeriesBody) bool {
@@ -99,12 +112,22 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 	if win.End.After(end) && end.After(win.Start) {
 		win.End = end
 	}
-	rollup, rep, err := blackbox.ReadMinuteRollup(ctx, src, rd.Manifest, win.Start, win.End, b.now().UTC())
+	var opt blackbox.MinuteReadOptions
+	if body.StoredOnly {
+		opt.RawHours = bbStoredOnlyRawHours
+	}
+	rollup, rep, err := blackbox.ReadMinuteRollupWith(ctx, src, rd.Manifest, win.Start, win.End, b.now().UTC(), opt)
 	if err != nil {
 		fail(err)
 		return
 	}
 	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, bbSeriesPointCount(body.Points, body.Width), minutes)
+	if body.StoredOnly {
+		ans.Summary.StoredOnly = true
+		if rep.Limited {
+			ans.Summary.Say = bbMinuteSayStoredOnly(ans.Summary)
+		}
+	}
 	ans.State = b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep.Raw}), rd.Manifest.LastSample)
 	covered := rep.CoveredFrom.UTC()
 	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
@@ -328,6 +351,14 @@ func bbMinuteSay(s *bbSeriesSummary) string {
 		say += " The oldest hours were left out: the answer is complete from coveredFrom."
 	}
 	return say
+}
+
+// bbMinuteSayStoredOnly is the sentence of a stored-only answer that stopped at an hour with no usable summary.
+func bbMinuteSayStoredOnly(s *bbSeriesSummary) string {
+	if s.SummaryHours == 0 {
+		return "Per-minute summary, stored summaries only: none could be used, so only the newest hours were worked out from the raw samples; the answer is complete from coveredFrom. Ask without storedOnly for the rest."
+	}
+	return "Per-minute summary, stored summaries only: the read stopped at an hour with no usable stored summary; the answer is complete from coveredFrom. Ask without storedOnly for the rest."
 }
 
 // bbMinuteLabel is the plain label of a line, from the same tables the raw answer uses.

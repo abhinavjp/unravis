@@ -18,7 +18,7 @@ Updated 2026-12-23 08:55 UTC.
 | BL-1004 | P-02 doors and contracts | external3/bl-1004-p02 | #1343 | merged, not live-verified | P-05 to P-07 wait for the prototype approval; P-04 can be built (D-5 answered: split list, measured in the UK-01 read-only checks before use) |
 | BL-1008 | P-01 model and settings | external3/bl-1008-p01 | #1342 | merged | D-2 to D-5 answered A (D-2: exact short names only, at most 8 added) |
 | BL-1008 | P-02 onward | - | - | blocked | P-02 edits internal/blackbox/catalogue.go, which the original workstream brief gives to the harness workstream: needs the owner's go; P-04 can start (BL-1004 P-01 and BL-1008 P-01 merged) |
-| BL-1009 | P-04 onward | - | - | parked (owner's PC, Part A measurement) | P-05 to P-08 also wait for D-1b |
+| BL-1009 | P-04 onward | - | #1520, #1532 | taken over on 26 Dec | Built by the Blackbox threads (charts in #1548): do not build it here |
 | BL-1004 | P-05 to P-07 screens | - | - | parked (prototype approval; round 3 mock-ups held: no browser here for the prototype pipeline) | round 3 page |
 
 Decision pages: round 1 https://claude.ai/artifact/NsXDB9KVXFBkHaSpL22zpy, round 2 https://claude.ai/artifact/MQQYmNF1dmZ39MQfFRBefL, round 4 https://claude.ai/artifact/5n6cfdjTm8KnH1FAzSVSFv; answers start with APPROVE. Rounds are kept in the channel's decisions folder (ws3-r1, ws3-r2, ws3-r3 held, ws3-r4).

@@ -121,3 +121,23 @@ quarter of the recordings. One rule keeps that space from costing history, built
 - Nothing here ran on Windows or on a real server. Real samples have more figures (more sites, pools, processes
   are not folded) and the ratio will differ.
 - Time on a busy server, antivirus on the recording folder, and a recording of 1 s samples.
+
+## The charts ask the stored summaries first (P-18, 26 December 2026)
+
+On a range over 2 hours the charts ask the series route with `"resolution": "auto", "storedOnly": true` before the full
+read, draw those lines, and then read every reading in parts of a day as before. `storedOnly` works out at most 2 hours
+that have no stored summary (the hour being written, and the one before it while it is inside its grace time) and stops at
+the next one, so the answer says from when it is complete and a recorder with no summaries is not folded for a day beside
+the full read. The two reads never run together; a summary that has not answered after 3 seconds is dropped.
+
+Measured in the container (4 shared cores, a folder source, the 7-day synthetic recording at 15 s, 372 lines; route time,
+best of 3; not a real server): `SYNTH_PERF=1 go test ./internal/server -run TestSynthChartsSummaryFirstRead -count=1 -v`.
+
+| Range | First lines before | First lines now | Everything loaded before | Everything loaded now |
+|---|---|---|---|---|
+| Last 24 hours, summaries stored | 4.4 s | 0.4 s | 4.4 s | 4.8 s |
+| Last 7 days, summaries stored | 3.7 to 4.2 s (the newest day only) | 1.3 to 1.6 s (the newest 116 of 168 hours) | 26.6 s (8 reads) | 27.9 to 28.2 s |
+| Last 24 hours or 7 days, no summary stored | 4.2 to 4.9 s | the same plus 0.2 s (nothing is drawn from the summary ask) | 4.9 s and 30.7 s | the same plus 0.2 s |
+
+"Now" is the measured time of the summary ask alone and, for everything loaded, that time added to the full read (the reads
+run one after the other). The time the browser takes to draw is not in these numbers.
