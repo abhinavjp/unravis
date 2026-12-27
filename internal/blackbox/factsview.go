@@ -421,6 +421,11 @@ type PathView struct {
 	ModTime *time.Time `json:"modified,omitempty"`
 	// Problem is "unreadable" or "link" when the path could not be looked at, so it is never read as missing.
 	Problem string `json:"problem,omitempty"`
+	// Title is the everyday name of a fixed path ("Web server error log"), and LogFolder says it is a folder of log files, where
+	// the newest file is the one to open. Added says the path was added in the settings: its text is never served.
+	Title     string `json:"title,omitempty"`
+	LogFolder bool   `json:"logFolder,omitempty"`
+	Added     bool   `json:"added,omitempty"`
 }
 
 // maxPathViews bounds the list.
@@ -445,6 +450,9 @@ func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
 			if !fixed[strings.ToLower(p.Path)] {
 				added++
 				v.Name = "added path " + strconv.Itoa(added)
+				v.Added = true
+			} else {
+				v.Title, v.LogFolder = FixedPathTitle(p.Path)
 			}
 			if p.ModT > 0 {
 				t := time.Unix(p.ModT, 0).UTC()

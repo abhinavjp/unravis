@@ -62,7 +62,7 @@ test('BBCK-1 fixture: Redis slowArgs needs slowlog; Redis, MongoDB and Recorder 
   assert.deepEqual(items('redis').find((i) => i.id === 'slowArgs').needs, ['slowlog']);
   assert.deepEqual(ids('redis', (i) => i.kind !== 'always'), ['slowlog', 'latency', 'clients', 'slowArgs']);
   assert.deepEqual(ids('mongo', () => true), ['ops', 'slow']);
-  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths']);
+  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths', 'iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking']);
   assert.deepEqual(catalog.areas.sql.startingPoints.map((s) => s.id), ['standard', 'everything', 'deep']);
 });
 
@@ -397,3 +397,20 @@ test('BBCK-1 loading the catalog gives the server\'s answer, or a plain sentence
   assert.equal(odd.ok, false);
   assert.match(odd.error, /could not read the list/);
 });
+
+test('BBCK default-off collectors and automatic snapshots: absent is unticked, a tick saves it, an untick drops it', () => {
+  const extra = ['iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking'];
+  const sel = m.fromRecorderSettings(catalog, 'recorder', {});
+  for (const id of extra) assert.equal(sel.ticks[id], false, id);
+  const plain = m.toRecorderSettings(catalog, 'recorder', sel);
+  assert.equal(plain.autoSnapshot, undefined);
+  assert.ok(!('web.iisroutes' in (plain.collectors ?? {})));
+  for (const id of extra) sel.ticks[id] = true;
+  const saved = m.toRecorderSettings(catalog, 'recorder', sel);
+  assert.deepEqual(saved.collectors['web.iisroutes'], { on: true });
+  assert.deepEqual(saved.collectors['host.tcpports'], { on: true });
+  assert.deepEqual(saved.autoSnapshot, { crashDump: true, serviceRestart: true, lowDisk: true, sqlBlocking: true });
+  const back = m.fromRecorderSettings(catalog, 'recorder', saved);
+  for (const id of extra) assert.equal(back.ticks[id], true, id);
+});
+

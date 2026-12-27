@@ -1,5 +1,7 @@
 # P-15 Audit batch planner (names into batches of 8)
 
+**Replaced 2026-12-26 by the owner's answer to D-5 (plan, do not run).** What is built is REQ-024 in `spec.md`; the text below is kept for reference.
+
 Item folder: `.forge/bl-1009-fast-paths/` (spec.md, decisions.md, context.md). Wave W0 step 1 (pure code, no dependency; the owner decision D-5 is answered or the recommendation is built). Risk low. Release: rc.84.
 
 ## Outcome

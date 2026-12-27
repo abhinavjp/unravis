@@ -150,7 +150,7 @@ func TestSlowSkippedWhenProfilingOff(t *testing.T) {
 
 func TestSlowCancelledIsASkipNotAnError(t *testing.T) {
 	f := newOpsFake(t)
-	f.profErr = bbmongo.ErrUnreachable // what a maxTimeMS cut looks like to the client
+	f.profErr = bbmongo.ErrTimeLimit
 	g := opsGroupFor(t, false, true, f)
 	out := collectOps(t, g, time.Now())
 	if out.State != MongoOK || out.Skipped != MongoSkipSlow {

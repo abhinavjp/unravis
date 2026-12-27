@@ -46,6 +46,23 @@ type MinuteReport struct {
 // the same numbers. A minute nothing was recorded in is absent, never zero. now is the reader's clock, used only to tell an
 // hour that is still being written from one whose summary is missing.
 func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now time.Time) (Rollup, MinuteReport, error) {
+	return ReadMinuteRollupWith(ctx, src, m, from, to, now, MinuteReadOptions{})
+}
+
+// MinuteReadOptions narrows a minute-resolution read.
+type MinuteReadOptions struct {
+	// RawHours is how many hours with no usable stored summary the read works out from their raw samples before it stops
+	// and says so (Limited, CoveredFrom); 0 means MaxMinuteRawHours. A caller that wants a quick first answer from what is
+	// stored asks for a small number: on a recorder that keeps no summaries the read then costs those few hours, not a day.
+	RawHours int
+}
+
+// ReadMinuteRollupWith is ReadMinuteRollup with options.
+func ReadMinuteRollupWith(ctx context.Context, src Source, m Manifest, from, to, now time.Time, opt MinuteReadOptions) (Rollup, MinuteReport, error) {
+	rawHours := MaxMinuteRawHours
+	if opt.RawHours > 0 && opt.RawHours < rawHours {
+		rawHours = opt.RawHours
+	}
 	from = from.UTC().Truncate(time.Minute)
 	if t := to.UTC().Truncate(time.Minute); t.Before(to) {
 		to = t.Add(time.Minute)
@@ -53,7 +70,14 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 		to = t
 	}
 	rep := MinuteReport{From: from, To: to, CoveredFrom: from}
-	all := slices.Clone(m.Files)
+	all := make([]FileEntry, 0, len(m.Files))
+	listed := make(map[string]bool, len(m.Files))
+	for _, f := range m.Files {
+		if !listed[f.Name] { // a file a damaged manifest lists twice is read once
+			listed[f.Name] = true
+			all = append(all, f)
+		}
+	}
 	sortFiles(all)
 	var names []int // indexes into all, oldest first
 	for i, f := range all {
@@ -165,7 +189,7 @@ func ReadMinuteRollup(ctx context.Context, src Source, m Manifest, from, to, now
 			keptName, kept = "", minuteLoaded{}
 			continue
 		}
-		if len(rep.RawHours) >= MaxMinuteRawHours {
+		if len(rep.RawHours) >= rawHours {
 			leftOut(f)
 			rep.Raw.OmittedFiles += k + 1
 			break

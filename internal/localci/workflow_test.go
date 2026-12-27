@@ -243,6 +243,22 @@ func TestParseTimeoutExpression(t *testing.T) {
 	}
 }
 
+func TestDevelopPushMaxParallel(t *testing.T) {
+	for expr, want := range map[string]int{
+		"${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}": 4,
+		"${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && 2 || 4 }}":  0,
+	} {
+		src := "on: push\njobs:\n  a:\n    runs-on: x\n    strategy:\n      max-parallel: " + expr + "\n      matrix:\n        n: [1]\n    steps:\n      - run: x\n"
+		w, uns, err := ParseWorkflow("a.yml", []byte(src))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := w.Jobs[0].Strategy.MaxParallel; got != want || (len(uns) == 0) != (want != 0) {
+			t.Fatalf("%s: max-parallel = %d, unsupported = %v; want %d", expr, got, uns, want)
+		}
+	}
+}
+
 func TestStrategyDefaultFailFast(t *testing.T) {
 	src := "on: push\njobs:\n  a:\n    runs-on: x\n    strategy:\n      matrix:\n        n: [1]\n    steps:\n      - run: x\n"
 	w, uns, err := ParseWorkflow("a.yml", []byte(src))

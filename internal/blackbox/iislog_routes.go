@@ -2,6 +2,7 @@ package blackbox
 
 import (
 	"math/bits"
+	"slices"
 	"sort"
 	"time"
 
@@ -377,3 +378,35 @@ func iisRouteRow(id iisRouteID, s *iislog.RouteStats) IISRouteRow {
 
 // IISRoutesWindow is the longest window one ranking reads.
 const IISRoutesWindow = 24 * time.Hour
+
+const (
+	// IISRoutesDefaultLimit is how many routes a door lists unless it is asked for another number, and IISRoutesMaxLimit the most.
+	IISRoutesDefaultLimit = 20
+	IISRoutesMaxLimit     = 100
+)
+
+// The words every door of the ranking says, so that one recording reads the same everywhere.
+const (
+	IISRoutesNote = "Times are RFC3339 UTC. A route is a method and a path pattern: {id} stands for any part that is not a listed program word seen often, so it can hide an ordinary word; no address, query or name is ever recorded. " +
+		"routes plus other add up to each site's requests. A route may also have requests in other, so its figures are at least what is shown. p50Ms, p95Ms and p99Ms are upper bounds worked out from the added duration counts of the window, never an average; an absent time means no duration was recorded, not zero. " +
+		"recorded false means the split was off or nothing was counted, not that the server was quiet: it is switched on with the collector web.iisroutes."
+	IISRoutesNotRecorded = "No request was counted per route in this window. The split by route is recorded only while the collector web.iisroutes is on, so this does not mean the server was quiet."
+	// IISRoutesUnknown is for a read that was cut and saw no split: whether one was recorded is not known.
+	IISRoutesUnknown = "Part of the window could not be read, and no split by route was seen in the part that was. That does not say whether one was recorded: ask for a shorter window."
+	IISRoutesPartial = "Part of the window could not be read, so the counts are lower than what was recorded."
+)
+
+// CheckIISRoutesAsk says in plain words what is wrong with a question for the ranking, or nothing: by is one of IISRouteSorts, site is
+// empty or a folder name such as W3SVC1. The words never repeat what was given.
+func CheckIISRoutesAsk(by, site string, limit int) string {
+	if !slices.Contains(IISRouteSorts(), by) {
+		return "sort must be slow, errors or requests"
+	}
+	if _, ok := IISLogSiteNumber(site); site != "" && !ok {
+		return "site must be an IIS site folder such as W3SVC1"
+	}
+	if limit < 1 || limit > IISRoutesMaxLimit {
+		return "limit must be 1 to 100"
+	}
+	return ""
+}

@@ -95,6 +95,13 @@ export function failureDetail(kind: string, detail: unknown): string {
     const cause = own(FAILURE_CAUSE, m[1]);
     return (cause ? 'Latest cause: ' + cause + '. ' : '') + roundsWords(Number(m[2])) + (slow ? ' had no reading of this PC since the last note.' : ' failed since the last note.');
   }
+  if (kind === 'housekeeping') {
+    // Only a removal the nearly full drive caused has a sentence; the same words are in internal/blackbox/marker_words.go.
+    const m = /^removed \d{1,9} file\(s\), (\d{1,9}) of them to keep (\d{1,3})% of the drive free, oldest first: [A-Za-z0-9.-]{1,64} to [A-Za-z0-9.-]{1,64}$/.exec(detail);
+    const n = m ? Number(m[1]) : 0;
+    if (!m || !n) return '';
+    return (n === 1 ? '1 recording file was' : n + ' recording files were') + ' deleted to keep ' + Number(m[2]) + '% of the drive free. Free some space on that drive to keep a longer history.';
+  }
   if (kind === 'recorder-crashed') {
     const m = /^crashes=([0-9]{1,6}) at=/.exec(detail);
     if (!m) return '';

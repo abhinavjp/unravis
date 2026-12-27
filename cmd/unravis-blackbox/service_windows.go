@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
@@ -46,6 +47,10 @@ func serviceEntry(args []string, d deps) (bool, int) {
 	}
 	return true, exitOK
 }
+
+// updaterStopLimit is how long a stop waits for the updater after the recorder ended. Together with hostStopLimit it stays below the
+// 30 seconds an update or setup waits for this service.
+const updaterStopLimit = 5 * time.Second
 
 type handler struct {
 	cfgPath, keyPath string
@@ -114,11 +119,17 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			opts.Update = upd.Status
 			updDone := make(chan struct{})
 			go func() { defer close(updDone); upd.Run(ctx) }()
-			defer func() { cancel(); <-updDone }()
+			defer func() {
+				cancel()
+				select {
+				case <-updDone:
+				case <-time.After(updaterStopLimit):
+				}
+			}()
 		}
 	}
 	go func() {
-		done <- h.d.hostRun(ctx, opts)
+		done <- runHostService(ctx, h.d, opts)
 	}()
 	var ended atomic.Bool
 	stop := s.PromoteWhenHealthy(h.cfgPath, blackbox.LastKnownGoodAfter, func() bool { return !ended.Load() }, logfOrNoop)

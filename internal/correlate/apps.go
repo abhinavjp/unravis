@@ -2,11 +2,13 @@ package correlate
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strconv"
 	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/investigate"
@@ -87,21 +89,19 @@ func (c *ctx) sqlBlocking() Suspect {
 		if top > worst && key != "" {
 			worst, s.Key = top, key
 		}
-		s.Evidence = append(s.Evidence, Evidence{T: x.T, Collection: "blocking", Key: key, Say: say})
+		s.Evidence = append(s.Evidence, Evidence{T: x.T, Collection: "blocking", Key: key, Say: say, Weight: float64(top)})
 	}
 	if s.Key != "" {
-		sort.SliceStable(s.Evidence, func(i, j int) bool { return s.Evidence[i].T.Before(s.Evidence[j].T) })
-		links := c.queryLinks(s.Key)
 		// The links must survive the evidence cap.
-		if keep := MaxEvidence - len(links); len(s.Evidence) > keep {
-			s.Evidence = s.Evidence[:keep]
+		for _, l := range c.queryLinks(s.Key) {
+			l.Pin = true
+			s.Evidence = append(s.Evidence, l)
 		}
-		s.Evidence = append(s.Evidence, links...)
 	}
 	return decide(s, c.sqlThrough("blocking"),
 		"Sessions waited behind others for 5 seconds or more. The key, when there is one, is the fingerprint of the head blocker's query.",
 		"The blocking chain was read through the whole incident window and no session waited 5 seconds or more.",
-		"The blocking chain was not read through the whole window. It needs the SQL collector with the Everything profile."+coverageHint)
+		"The blocking chain was not read through the whole window. It needs the SQL collector with the Everything profile."+coverageHint, c.sqlReason("blocking"))
 }
 
 func (c *ctx) sqlPlanChange() Suspect {
@@ -125,69 +125,121 @@ func (c *ctx) sqlPlanChange() Suspect {
 	return decide(s, c.sqlThrough("qhash"),
 		"A query that already had a plan got a new one in the incident window.",
 		"The query statistics were read through the whole incident window and no plan change was seen.",
-		"The query statistics were not read through the whole window. They need the SQL collector."+coverageHint)
+		"The query statistics were not read through the whole window. They need the SQL collector."+coverageHint, c.sqlReason("qhash"))
 }
 
-// queryCPU sums each query's processor time in a window, per minute of the window.
-func (c *ctx) queryCPU(w investigate.Window) map[string]float64 {
-	out := map[string]float64{}
-	mins := w.End.Sub(w.Start).Minutes()
-	if mins <= 0 {
-		return out
-	}
-	for _, x := range c.in.SQL {
-		if x.Kind == "qhash" && w.Contains(x.T.UTC()) {
-			for _, q := range x.QHashes {
-				out[q.Hash] += float64(q.CPUUs) / mins
+// sqlReason is the reason code of a SQL kind that was not read through the incident window.
+func (c *ctx) sqlReason(kind string) string {
+	n := 0
+	for _, list := range [][]blackbox.SQLSample{c.in.SQL, c.in.SQLAfter} {
+		for _, x := range list {
+			if x.Kind == kind && !x.T.Before(c.in.Incident.Start) && !x.T.After(c.in.Incident.End) {
+				n++
 			}
+		}
+	}
+	return unreadReason(n)
+}
+
+// queryInterval is one query's processor time in one reading of the query statistics, as a rate over the time that reading covers.
+type queryInterval struct {
+	t      time.Time
+	perMin float64
+	q      bbsql.QHash
+}
+
+// queryRates turns each query-statistics reading in w into rates. A reading holds what each query used since the reading before, so
+// its figures are divided by the time since that reading; the first reading of a window that does not follow another one closely
+// (the comparison window can lie days before the incident) is divided by the usual time between readings.
+func (c *ctx) queryRates(w investigate.Window) map[string][]queryInterval {
+	var times []time.Time
+	for _, x := range c.in.SQL {
+		if x.Kind == "qhash" {
+			times = append(times, x.T.UTC())
+		}
+	}
+	sort.Slice(times, func(i, j int) bool { return times[i].Before(times[j]) })
+	var gaps []float64
+	for i := 1; i < len(times); i++ {
+		if g := times[i].Sub(times[i-1]); g > 0 && g <= holeSQL {
+			gaps = append(gaps, g.Minutes())
+		}
+	}
+	usual, ok := median(gaps)
+	if !ok {
+		usual = 1
+	}
+	out := map[string][]queryInterval{}
+	for _, x := range c.in.SQL {
+		t := x.T.UTC()
+		if x.Kind != "qhash" || !w.Contains(t) {
+			continue
+		}
+		mins := usual
+		if i := sort.Search(len(times), func(i int) bool { return !times[i].Before(t) }); i > 0 {
+			// A longer gap inside the window is a hole in the readings: the figures then cover the hole, so they are spread over it.
+			if g := t.Sub(times[i-1]); g > 0 && (g <= holeSQL || w.Contains(times[i-1])) {
+				mins = g.Minutes()
+			}
+		}
+		for _, q := range x.QHashes {
+			out[q.Hash] = append(out[q.Hash], queryInterval{t: x.T, perMin: float64(q.CPUUs) / mins, q: q})
 		}
 	}
 	return out
 }
 
+func worst(list []queryInterval) float64 {
+	top := 0.0
+	for _, i := range list {
+		top = math.Max(top, i.perMin)
+	}
+	return top
+}
+
+// sqlQueryCost judges each query by its worst reading, never by its average over the window: an average falls as the window grows,
+// so a query named over one hour would be ruled out over a day. The worst reading of the incident window is set against the worst
+// reading of the comparison window, so a query that is as heavy every day at this time is not named, and the answer for one spike is
+// the same whatever the length of the window around it.
 func (c *ctx) sqlQueryCost() Suspect {
 	s := Suspect{ID: "sqlQueryCost", Title: "One query used much more processor time", Collections: []string{"qhash"}}
 	through := c.sqlThrough("qhash")
-	inc := c.queryCPU(c.in.Incident)
 	refRead := c.in.Reference.Valid() && covered(c.sqlSampled("qhash"), c.in.Reference, holeSQL)
-	ref := c.queryCPU(c.in.Reference)
+	inc, ref := c.queryRates(c.in.Incident), c.queryRates(c.in.Reference)
 	best, top, heavy := "", 0.0, false
-	for hash, v := range inc {
+	for hash, list := range inc {
+		v := worst(list)
 		if v < queryCPUPerMin {
 			continue
 		}
 		heavy = true
-		if refRead && v >= queryRise*ref[hash] && (v > top || (v == top && hash < best)) {
+		if refRead && v >= queryRise*worst(ref[hash]) && (v > top || (v == top && hash < best)) {
 			best, top = hash, v
 		}
 	}
 	if best != "" {
 		s.Key = best
-		for _, x := range c.in.SQL {
-			if x.Kind != "qhash" || !c.inIncident(x.T) {
-				continue
-			}
-			for _, q := range x.QHashes {
-				if q.Hash == best && q.CPUUs > 0 {
-					s.Evidence = append(s.Evidence, Evidence{T: x.T, Collection: "qhash", Key: best, Say: fmt.Sprintf("Used %s of processor in %d executions since the reading before.", seconds(q.CPUUs), q.Execs)})
-					break
-				}
+		mark := math.Max(queryCPUPerMin, queryRise*worst(ref[best]))
+		for _, i := range inc[best] {
+			if i.perMin >= mark {
+				s.Evidence = append(s.Evidence, Evidence{T: i.t, Collection: "qhash", Key: best, Weight: i.perMin,
+					Say: fmt.Sprintf("Used %s of processor in %d executions since the reading before.", seconds(i.q.CPUUs), i.q.Execs)})
 			}
 		}
 	}
-	unread := "The query statistics were not read through the whole window. They need the SQL collector." + coverageHint
+	unread, reason := "The query statistics were not read through the whole window. They need the SQL collector."+coverageHint, c.sqlReason("qhash")
 	if through && heavy && !refRead {
-		unread = "A query used a lot of processor time, but the comparison window was not read, so a rise cannot be told."
+		unread, reason = "A query used a lot of processor time, but the comparison window was not read, so a rise cannot be told.", ReasonNoComparison
 	}
 	return decide(s, through && (!heavy || refRead),
-		"A query used at least twice the processor time per minute it used in the comparison window.",
-		"No query both used much processor time and rose against the comparison window.",
-		unread)
+		"In at least one reading a query used a tenth of a processor or more, and at least twice its busiest reading of the comparison window.",
+		"No query both used much processor time in any reading and rose against the comparison window.",
+		unread, reason)
 }
 
-// sqlLines returns the ERRORLOG lines of the incident and whether the log was read through it. Only a group that holds lines
+// sqlLines returns the ERRORLOG lines of the incident, whether the log was read through it and, when it was not, the reason code. Only a group that holds lines
 // shows the error log was being read; a group that says it was cut, lost lines or could not open a file is not a whole read.
-func (c *ctx) sqlLines() (lines []blackbox.SQLLogEvent, through bool) {
+func (c *ctx) sqlLines() (lines []blackbox.SQLLogEvent, through bool, reason string) {
 	var times []time.Time
 	for _, x := range c.in.Samples {
 		if x.SQLLog == nil {
@@ -205,7 +257,7 @@ func (c *ctx) sqlLines() (lines []blackbox.SQLLogEvent, through bool) {
 	partial := c.flagged(FactsTail, func(x blackbox.Sample) bool {
 		return x.SQLLog != nil && (x.SQLLog.Truncated || x.SQLLog.Unreadable > 0 || x.SQLLog.Lost > 0)
 	})
-	return lines, covered(times, c.in.Incident, holeGroup) && !partial
+	return lines, covered(times, c.in.Incident, holeGroup) && !partial, unreadReason(inWindow(times, c.in.Incident))
 }
 
 // sqlHealth returns the system_health events of the incident that the recorder read from the files on disk.
@@ -267,7 +319,7 @@ func (c *ctx) sqlDeadlock() Suspect {
 	for _, h := range c.sqlHealth(blackbox.SQLHealthDeadlock) {
 		add(h.T, "sqlLog")
 	}
-	lines, _ := c.sqlLines()
+	lines, _, _ := c.sqlLines()
 	for _, e := range lines {
 		if e.Number == 1205 {
 			s.Key = "1205"
@@ -277,18 +329,18 @@ func (c *ctx) sqlDeadlock() Suspect {
 	return decide(s, c.deadlocksThrough(),
 		"Deadlocks happened in the incident window.",
 		"The deadlock events were read from the start of the incident window to after its end and there were none.",
-		"The deadlock events were not read up to a reading after the incident window. They are read once an hour and need the SQL collector."+coverageHint)
+		"The deadlock events were not read up to a reading after the incident window. They are read once an hour and need the SQL collector."+coverageHint, c.sqlReason("deadlocks"))
 }
 
 func (c *ctx) sqlLogin() Suspect {
 	s := Suspect{ID: "sqlLogin", Title: "Many failed sign-ins to SQL Server", Collections: []string{"sqlLog"}}
-	lines, through := c.sqlLines()
+	lines, through, reason := c.sqlLines()
 	var total uint32
 	var found []Evidence
 	for _, e := range lines {
 		if e.Kind == "error" && e.Number == 18456 {
 			total += e.Count
-			found = append(found, Evidence{T: e.T.UTC(), Collection: "sqlLog", Key: "18456", Say: fmt.Sprintf("Error 18456 (sign-in failed, state %d) was written %d times.", e.State, e.Count)})
+			found = append(found, Evidence{T: e.T.UTC(), Collection: "sqlLog", Key: "18456", Say: fmt.Sprintf("Error 18456 (sign-in failed, state %d) was written %d times.", e.State, e.Count), Weight: float64(e.Count)})
 		}
 	}
 	if total >= loginStormCount {
@@ -297,7 +349,7 @@ func (c *ctx) sqlLogin() Suspect {
 	return decide(s, through,
 		"Sign-ins to SQL Server failed many times in the incident window.",
 		"The SQL error log was read through the whole incident window and sign-ins did not fail in numbers.",
-		sqlLogUnread)
+		sqlLogUnread, reason)
 }
 
 // healthWords says each system_health event kind in plain words.
@@ -305,7 +357,7 @@ var healthWords = map[string]string{blackbox.SQLHealthNonYield: "a task that did
 
 func (c *ctx) sqlErrors() Suspect {
 	s := Suspect{ID: "sqlErrors", Title: "SQL Server logged serious errors or slow disk requests", Collections: []string{"sqlLog"}}
-	lines, through := c.sqlLines()
+	lines, through, reason := c.sqlLines()
 	for _, e := range lines {
 		slow := e.Kind == "slowio"
 		if !slow && (e.Kind != "error" || e.Severity < severeSeverity) {
@@ -316,17 +368,19 @@ func (c *ctx) sqlErrors() Suspect {
 			key, say = "slowio", fmt.Sprintf("SQL Server said %d disk requests took longer than %d seconds.", e.Count, e.Seconds)
 		}
 		s.Key = key
-		s.Evidence = append(s.Evidence, Evidence{T: e.T.UTC(), Collection: "sqlLog", Key: key, Say: say})
+		s.Evidence = append(s.Evidence, Evidence{T: e.T.UTC(), Collection: "sqlLog", Key: key, Say: say, Weight: float64(e.Count)})
 	}
 	for _, h := range c.sqlHealth(blackbox.SQLHealthNonYield, blackbox.SQLHealthSlowIO, blackbox.SQLHealthError) {
 		s.Key = h.Kind
-		s.Evidence = append(s.Evidence, Evidence{T: h.T.UTC(), Collection: "sqlLog", Key: h.Kind, Say: fmt.Sprintf("SQL Server's own health record noted %s %d times.", healthWords[h.Kind], h.Count)})
+		s.Evidence = append(s.Evidence, Evidence{T: h.T.UTC(), Collection: "sqlLog", Key: h.Kind, Say: fmt.Sprintf("SQL Server's own health record noted %s %d times.", healthWords[h.Kind], h.Count), Weight: float64(h.Count)})
 	}
-	through = through && !c.flagged(FactsTail, func(x blackbox.Sample) bool { return x.SQLLog != nil && x.SQLLog.HealthUnavailable })
+	if through && c.flagged(FactsTail, func(x blackbox.Sample) bool { return x.SQLLog != nil && x.SQLLog.HealthUnavailable }) {
+		through, reason = false, ReasonPartial
+	}
 	return decide(s, through,
 		"The SQL error log holds a serious error or a slow disk warning in the incident window.",
 		"The SQL error log was read through the whole incident window and holds no serious error or slow disk warning.",
-		sqlLogUnread)
+		sqlLogUnread, reason)
 }
 
 func (c *ctx) rowEvidence(s *Suspect, kind string, minMs int64, say string) {
@@ -338,7 +392,7 @@ func (c *ctx) rowEvidence(s *Suspect, kind string, minMs int64, say string) {
 		if r.Ms > worst {
 			worst, s.Key = r.Ms, r.Key
 		}
-		s.Evidence = append(s.Evidence, Evidence{T: r.T.UTC(), Collection: s.Collections[0], Key: r.Key, Say: fmt.Sprintf(say, seconds(uint64(max(r.Ms, 0))*1000))})
+		s.Evidence = append(s.Evidence, Evidence{T: r.T.UTC(), Collection: s.Collections[0], Key: r.Key, Say: fmt.Sprintf(say, seconds(uint64(max(r.Ms, 0))*1000)), Weight: float64(r.Ms)})
 	}
 }
 
@@ -346,23 +400,25 @@ func (c *ctx) redis() Suspect {
 	s := Suspect{ID: "redis", Title: "Redis was slow", Collections: []string{"redis"}}
 	c.rowEvidence(&s, "redisSlow", redisSlowMs, "A Redis command took %s.")
 	c.rowEvidence(&s, "redisLatency", redisSlowMs, "Redis noted a delay of up to %s.")
-	unread := c.serverUnread(coverage.TypeRedis, "Redis")
+	unread, reason := c.serverUnread(coverage.TypeRedis, "Redis")
 	if unread == "" {
+		reason = ReasonInconclusive
 		unread = "No slow command or delay was recorded, which is not proof: the recording does not say that both of those reads ran (the delay read is off unless set up)."
 	}
 	// The recording does not say which slow-command and delay reads ran (the delay read is off unless set up, and a reading
 	// without them looks the same), so quiet is never proven.
 	return decide(s, false,
-		"Redis recorded slow commands or delays in the incident window. The key is the command or delay that took longest.", "", unread)
+		"Redis recorded slow commands or delays in the incident window. The key is the command or delay that took longest.", "", unread, reason)
 }
 
 func (c *ctx) mongo() Suspect {
 	s := Suspect{ID: "mongo", Title: "MongoDB operations ran long", Collections: []string{"mongoOps"}}
 	c.rowEvidence(&s, "mongoOp", mongoSlowMs, "A MongoDB operation had been running for %s.")
-	unread := c.serverUnread(coverage.TypeMongo, "MongoDB")
+	unread, reason := c.serverUnread(coverage.TypeMongo, "MongoDB")
 	if unread == "" {
+		reason = ReasonInconclusive
 		unread = "No long operation was recorded, which is not proof: the running-operations read can be off or refused, and the recording does not say that it ran."
 	}
 	return decide(s, false,
-		"MongoDB operations ran for 5 seconds or more in the incident window. The key is the kind of the longest one.", "", unread)
+		"MongoDB operations ran for 5 seconds or more in the incident window. The key is the kind of the longest one.", "", unread, reason)
 }

@@ -583,6 +583,10 @@ try {
     Check ([bool](Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName '' -Probe { 'failed' })) 'install: refused when the probe cannot finish'
     Check ((Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName 'Claude_1.2.3.0_x64__abc' -Probe { 'direct' }) -match 'Claude desktop app') 'install: refused inside the Claude desktop app'
     Check ($null -eq (Get-RcInstallRefusal -Self $self -LocalAppData $localOk -PackageName '' -Probe { 'direct' })) 'install: allowed when the probe sees no redirect'
+    $stale = New-StateDir; New-Item -ItemType Directory -Force -Path (Join-Path $stale 'tools\release') | Out-Null
+    Check ((Get-RcRepoRefusal $stale) -match 'rc-status\.mjs') 'install: refused for a checkout without the release tooling (27 Dec: the slot pointed at a stale clone)'
+    Set-Content -LiteralPath (Join-Path $stale 'tools\release\rc-status.mjs') -Value '//'; Set-Content -LiteralPath (Join-Path $stale 'tools\release\rc-cadence.mjs') -Value '//'
+    Check ($null -eq (Get-RcRepoRefusal $stale)) 'install: allowed for a folder that has the release tooling'
     $tmpSelf = 'C:\Users\u\AppData\Local\Temp\claude\abc\sess\Invoke-RcSlot.ps1'
     Check ((Get-RcInstallRefusal -Self $tmpSelf -LocalAppData $localOk -PackageName '' -Probe { 'direct' }) -match 'Temp\\claude folder') 'install: refused from a Temp\claude folder'
     Check ((Test-TempClaudePath 'c:\x\temp\CLAUDE\y.ps1') -and -not (Test-TempClaudePath $self)) 'install: Temp\claude check is case-insensitive and does not hit the checkout'
@@ -986,6 +990,15 @@ try {
     function Wait-RcSeconds { param([int]$Seconds) $script:S.Now = $script:S.Now.AddMinutes(11); Set-Content -LiteralPath (Join-Path $script:S.Dir 'rc-auto.json') -Value '{"enabled":false}' }
     $st = Invoke-SimRun
     Check ($script:S.Frozen.Count -eq 0) 'starvation: automatic rc switched off during the wait freezes nothing'
+
+    # A fetch that fails once is tried again; other git commands are not.
+    . $script:RcSlotPath
+    $script:Tries = 0
+    function Wait-RcSeconds { param([int]$Seconds) }
+    function Invoke-RcNative { param([string]$Exe, [string[]]$CmdArgs, [string]$Dir = '') $script:Tries++; if ($script:Tries -eq 1) { return (Bad) }; return (Ok) }
+    Check ((Invoke-RcGit 'x' @('fetch', 'origin')).Code -eq 0 -and $script:Tries -eq 2) 'a fetch that fails once is tried again'
+    $script:Tries = 0
+    Check ((Invoke-RcGit 'x' @('rev-parse', 'HEAD')).Code -ne 0 -and $script:Tries -eq 1) 'another git command is not tried again'
 
     $src = Get-Content -LiteralPath $script:RcSlotPath -Raw
     Check ($src -match [regex]::Escape('if ($MyInvocation.InvocationName -ne ''.'')')) 'Invoke-RcSlot.ps1 has the dot-source guard'

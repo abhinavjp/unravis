@@ -30,6 +30,15 @@
  "reads": [
   {
    "paths": [
+    "tools/salt/_modules/unravis.py"
+   ],
+   "dirs": [
+    "internal/clicore/cmdtree"
+   ],
+   "why": "internal/clicore/cmdtree/rank_doors_test.go and ops_salt_drift_test.go keep the Salt module's flags and group names equal to the reader's (BL-1012)"
+  },
+  {
+   "paths": [
     "docs/blackbox/BL-816-footprint.md"
    ],
    "dirs": [
@@ -303,6 +312,17 @@
    ],
    "web": false,
    "why": "internal/server/blackbox_synth_journey_test.go reads the generated matrix and keeps docs/blackbox/synthetic-charts.json honest; internal/blackbox/matrix/synthetic_charts_test.go holds that file against the matrix (BL-1540)"
+  },
+  {
+   "paths": [
+    "web/src/components/ServerDetails.svelte",
+    "web/src/lib/serverDetails.ts"
+   ],
+   "dirs": [
+    "internal/blackbox/matrix"
+   ],
+   "web": true,
+   "why": "internal/blackbox/matrix/synthetic_charts_test.go holds the hand-asserted chart doors of group:facts and group:paths to the screen that reads them (BL-1325, BL-1178)"
   },
   {
    "paths": [
@@ -1157,6 +1177,7 @@
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
+    "bl1178-server-paths.spec.ts": ["blackbox"],
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
@@ -1174,6 +1195,7 @@
     "blackbox-charts"
    ],
   "bb-charts-range.spec.ts": ["blackbox"],
+   "blackbox-fast-paths.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",

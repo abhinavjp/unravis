@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-23.1"
+_TABLE_REV = "2026-12-27.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -31,6 +31,7 @@ _PATTERNS = {
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
     "collector": r"[A-Za-z][A-Za-z0-9.]{0,63}",
     "cursor": r"[A-Za-z0-9_-]{1,2048}",
+    "iis_site": r"W3SVC[0-9]{1,10}",
 }
 _MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
@@ -69,9 +70,15 @@ _READERS = {
     },
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
+        "optional": ("resolution", "compare_from_utc", "compare_to_utc", "route_sort", "route_site", "route_limit"),
         "params": {
             "group": ("--group", "groups"), "events": ("--events", "flag"),
-            "summary": ("--summary", "flag"),
+            "summary": ("--summary", "flag"), "resolution": ("--resolution", "resolution"),
+            "rank": ("--rank", "flag"), "compare_from_utc": ("--compare-from", "stamp"),
+            "compare_to_utc": ("--compare-to", "stamp"),
+            "iis_routes": ("--iis-routes", "flag"),
+            "route_sort": ("--route-sort", ("slow", "errors", "requests")),
+            "route_site": ("--route-site", "iis_site"), "route_limit": ("--route-limit", range(1, 101)),
         },
     },
     "audit": {
@@ -237,7 +244,7 @@ def _value(kind, value):
             return value
         if type(value) is str and value in ("true", "false"):
             return value == "true"
-    elif kind in ("id", "name", "zone", "cursor"):
+    elif kind in ("id", "name", "zone", "cursor", "iis_site"):
         if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
                 and (kind == "name" or ".." not in value)):
             return value
@@ -248,6 +255,12 @@ def _value(kind, value):
             except _Refusal:
                 raise _Refusal("bad_value") from None
             return value
+    elif kind == "stamp":
+        if type(value) is str:
+            try:
+                return _utc(value).strftime("%Y-%m-%dT%H:%M:%SZ")  # always this form, so an anchored allow-list can name it
+            except _Refusal:
+                raise _Refusal("bad_value") from None
     elif kind == "text":
         if (type(value) is str and 2 <= len(value) <= 128 and _clean(value) == value
                 and chr(10) not in value and chr(9) not in value):
@@ -265,6 +278,11 @@ def _value(kind, value):
                 value = int(digits)
         if type(value) is int and value in kind:
             return value
+    elif kind == "resolution":
+        # Salt reads a number on its command line as an int. bool is an int in Python, so compare the exact type.
+        text = str(value) if type(value) is int else value
+        if type(text) is str and _re.fullmatch(r"raw|auto|minute|[1-9]|[1-5][0-9]|60", text):
+            return text
     elif kind == "collectors":
         names = [value] if type(value) is str else value
         if (type(names) is list and 1 <= len(names) <= _MAX_COLLECTORS
@@ -340,11 +358,25 @@ def _command(name, values, limits):
     # The reader refuses --events together with --group (ops_blackbox.go), so refuse it here: a call must not reach the reader only to fail.
     if validated.get("events") and validated.get("group"):
         raise _Refusal("bad_value")
+    # The per-minute summaries hold host figures only, so the reader refuses them for rows, events and the SQL Server groups.
+    if validated.get("resolution") not in (None, "raw", "auto") and (
+            not validated.get("summary") or any(group.startswith("sqlDmv") for group in validated.get("group", ()))):
+        raise _Refusal("bad_value")
+    # The comparison time is for the ranked lists only, and its two ends go together.
+    compare = [key for key in ("compare_from_utc", "compare_to_utc") if key in validated]
+    if compare and (len(compare) != 2 or not validated.get("rank")):
+        raise _Refusal("bad_value")
+    # The three route options choose what the list of IIS routes shows, so they need it.
+    if not validated.get("iis_routes") and any(key in validated for key in ("route_sort", "route_site", "route_limit")):
+        raise _Refusal("bad_value")
     if reader.get("window"):
         hours = min(limits["max_window_hours"], reader.get("max_window_hours", limits["max_window_hours"]))
-        if reader.get("summary_window_hours") and validated.get("summary"):
+        # The list of IIS routes covers 24 hours at most, also in a summary.
+        if reader.get("summary_window_hours") and validated.get("summary") and not validated.get("iis_routes"):
             hours = hours * reader["summary_window_hours"] / _LIMITS["max_window_hours"][1]
         window = _window(values, hours)
+        if compare:  # the comparison time is read as the window is, so the same limit holds for it
+            _window({key: validated["compare_" + key] for key in ("from_utc", "to_utc")}, hours)
         for flag, value in zip(_READERS["window_flags"], window.values()):
             args.extend((flag, value))
         validated.update(from_utc=window["from"], to_utc=window["to"])
@@ -1167,8 +1199,17 @@ def suspects(from_utc, to_utc, **kwargs):
 
 
 @_endpoint
-def blackbox(from_utc, to_utc, group=None, events=False, summary=False, **kwargs):
-    """Read Blackbox recordings within a UTC window."""
+def blackbox(from_utc, to_utc, group=None, events=False, summary=False, resolution=None, rank=False,
+             compare_from_utc=None, compare_to_utc=None, iis_routes=False, route_sort=None, route_site=None,
+             route_limit=None, **kwargs):
+    """Read Blackbox recordings within a UTC window. With summary, resolution=auto reads a window over 2 hours from the
+    recorder's per-minute summaries; minute or 1 to 60 always does; raw, the default, reads every reading. With rank the answer also lists which figures changed first and
+    which changed most (order and size, not cause), against the time just before the window or compare_from_utc to compare_to_utc.
+    The figures of the SQL Server service join those lists only when group names sqlDmv or a part of it.
+    With iis_routes the answer also ranks the recorded API routes of the IIS request logs over at most 24 hours: by route_sort
+    slow, errors or requests, for one route_site such as W3SVC2, route_limit routes (20 unless set). Without group and summary
+    it then has no rows. recorded false in that part means no split by route was seen in what was read, not that
+    the server was quiet."""
 
 
 @_endpoint

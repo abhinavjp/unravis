@@ -194,17 +194,26 @@ func lookupCollectorOfGroup(catalogue []blackbox.CollectorInfo, group string) (b
 // They are asserted by hand, each with the code that does the reading, so a reader can check them; everything else is computed.
 var groupDoorOverrides = map[string]map[string]DoorState{
 	"sqlLog": {"chart": {State: "yes", Reason: "hand-asserted: the series route adds the SQL log lines itself (addSQLLogSeries in internal/server/blackbox_series.go)"}},
-	// The watched paths ride on the same route answer (bbFactsAnswer.Paths), but no screen reads them, so that group has no override.
-	"facts": {"chart": {State: "yes", Reason: "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"}},
+}
+
+// factsScreenDoors are the chart doors of the groups the facts read serves, in the order of blackbox.FactsReadGroups (the server
+// facts, then the watched paths): the Server details screen shows both from one route answer. They are keyed by that list, not by
+// name, so the group names stay in one place.
+var factsScreenDoors = []DoorState{
+	{State: "yes", Reason: "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"},
+	{State: "yes", Reason: "hand-asserted: listed by the Server details screen under \"Logs and settings files\" (web/src/components/ServerDetails.svelte, BL-1178), which reads POST /api/blackbox/{id}/facts (bbFactsAnswer.Paths in internal/server/blackbox_facts.go), not the series group list"},
 }
 
 // The groups the facts read serves are listed once, beside that read (blackbox.FactsReadGroups).
 func init() {
-	for _, g := range blackbox.FactsReadGroups() {
+	for i, g := range blackbox.FactsReadGroups() {
 		if groupDoorOverrides[g] == nil {
 			groupDoorOverrides[g] = map[string]DoorState{}
 		}
 		groupDoorOverrides[g]["mcp"] = DoorState{State: "yes", Reason: "hand-asserted: read through the blackbox_get_facts tool (internal/mcp/blackbox.go), not the series tool"}
+		if i < len(factsScreenDoors) {
+			groupDoorOverrides[g]["chart"] = factsScreenDoors[i]
+		}
 	}
 }
 
@@ -255,9 +264,9 @@ var catalogueOwnDoors = map[string]Doors{blackbox.IISRoutesCollector: {
 	MCP:       DoorState{State: "yes", Reason: "hand-asserted: the blackbox_get_iis_routes tool (internal/mcp/blackbox_iisroutes.go)"},
 	CodeMode:  DoorState{State: "yes", Reason: "via mcp: unravis.blackbox_get_iis_routes, generated from the tool"},
 	CLI:       DoorState{State: "yes", Reason: "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"},
-	OpsReader: DoorState{State: "no", Reason: "group iisLog prints the raw rows, but nothing adds them up or ranks them"},
+	OpsReader: DoorState{State: "yes", Reason: "hand-asserted: unravis ops blackbox --iis-routes (internal/clicore/cmdtree/ops_blackbox_iisroutes.go)"},
 	Coverage:  DoorState{State: "not_applicable", Reason: "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"},
-	Salt:      DoorState{State: "no", Reason: "as the ops reader, which it runs"},
+	Salt:      DoorState{State: "yes", Reason: "hand-asserted: unravis.blackbox iis_routes=True, which runs the ops reader (tools/salt/_modules/unravis.py)"},
 }}
 
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
@@ -391,7 +400,7 @@ func sqlKindGroups(kind string) []string {
 		}
 	}
 	switch kind {
-	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb",
+	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "facts", "factsdb", "factscfg",
 		"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "traceflags", "querystore":
 		return out // extras only: the base sqlDmv group does not carry them
 	}

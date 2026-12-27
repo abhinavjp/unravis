@@ -266,6 +266,9 @@ jobs:
     timeout-minutes: 18 # The slowest shard took 10 to 11.6 minutes on 23 Dec 2026; at 12 the limit cut off the rc.100 promotion run (BL-REV-08).
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -293,6 +296,18 @@ jobs:
           restore-keys: |
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-
+
+      - name: Go - test scratch files on the fast drive
+        # A hosted Windows runner's TEMP is on its slow system drive; the tests that write databases and builds spend their time there
+        # (BL-1370). D:\ belongs to a service account there, which the product rightly reports for a data folder below it, so the
+        # throwaway runner hands it to the administrators first.
+        if: ${{ runner.environment == 'github-hosted' }}
+        shell: bash
+        run: |
+          MSYS_NO_PATHCONV=1 icacls 'D:\' /setowner Administrators
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "Test scratch files: $RUNNER_TEMP"
 
       - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
@@ -916,6 +931,9 @@ jobs:
     timeout-minutes: 10
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
@@ -1033,6 +1051,9 @@ jobs:
     timeout-minutes: 12
     strategy:
       fail-fast: false
+      # A push to develop takes two runner slots per matrix, not four: its full run is not a merge check, and it held half of the
+      # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
+      max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
         shard: [1, 2, 3, 4]
     steps:
