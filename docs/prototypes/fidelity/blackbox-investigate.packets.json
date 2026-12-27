@@ -1,0 +1,29 @@
+{
+ "slug": "blackbox-investigate",
+ "packets": [
+  {
+   "id": "P-1178-find-the-cause-build",
+   "what": "BL-1178 Find the cause (layout A), its gate module and the owner's answers of 26 Dec 2026: built by helper agents in a cloud thread session on 26 and 27 Dec 2026, not by hub jobs. The diff at 1d97778b was then reviewed by a hub job on the owner's PC (18 findings)",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111516
+  },
+  {
+   "id": "P-1178-review-fixes-1",
+   "what": "Fixes for the findings of hub review job 111516 (14 fixed, 1 not real, 3 kept as the approved prototype shows them), written by a helper agent in the same cloud thread session. The diff 1d97778b..878cdefc was reviewed by a hub job (10 findings)",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111539
+  },
+  {
+   "id": "P-1178-review-fixes-2",
+   "what": "Fixes for the findings of hub review job 111539 (8 fixed, 1 in part, 1 left as decided), written by a helper agent in the same cloud thread session. The diff 878cdefc..23e82b11 was reviewed by a hub job (12 findings)",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111548
+  },
+  {
+   "id": "P-1178-review-fixes-3",
+   "what": "Fixes for the six serious findings of hub review job 111548 (commit 06af9980), written by a helper agent in the same cloud thread session; the other six are backlog item BL-1620. These last fixes had NO hub review of their own: the coordinator and the screen checks thread agreed on 27 Dec 2026 to end the review rounds there. The job number below is the review these fixes answer, not a review of them",
+   "lapse": "D-2026-12-06-1",
+   "hubReviewJob": 111548
+  }
+ ]
+}
