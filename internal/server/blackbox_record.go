@@ -27,6 +27,9 @@ const recordTooOld = "This recorder is too old for custom ticks. Update it first
 // recordScopeOld is the answer for the "all" process scope on a recorder that does not read record.processScope. Fixed words.
 const recordScopeOld = "Update the Blackbox on this PC first. Older recorders cannot record every process."
 
+// recordExtrasOld is the answer for switching on a default-off reading or an automatic snapshot on a recorder that does not know it. Fixed words.
+const recordExtrasOld = "Update the Blackbox on this PC first. Older recorders do not have these switches."
+
 const recordTextOld = "Update the Blackbox on this PC first. Older recorders keep query text only on the Deep base."
 
 // recordTextConfirm is the answer to a request that ticks query text without the person's confirmation.
@@ -247,6 +250,8 @@ type planned struct {
 	textAnyBase bool
 	// scopeNew is true when the settings that would be saved turn a process scope level (top5 to all) on or change it.
 	scopeNew bool
+	// extrasNew is true when the save turns a default-off collector or an automatic snapshot on, which only a newer recorder reads.
+	extrasNew bool
 }
 
 // planRecord works out what a request changes. It reads the saved settings and writes nothing. A failure is answered and ok is false.
@@ -398,7 +403,15 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 	}
 	// Writing "all" where "all" was not saved needs a recorder that reads the key; an older one refuses it and stops.
 	scopeNew := req.Area == items.AreaRecorder && cfg.Record.ProcessScope != "" && cfg.Record.ProcessScope != found.Settings.Record.ProcessScope
-	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew}, true
+	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew, extrasNew: req.Area == items.AreaRecorder && turnsExtraOn(a, plan.Added)}, true
+}
+
+// turnsExtraOn says whether any newly ticked row is one only a newer recorder knows.
+func turnsExtraOn(a items.AreaCatalog, added []string) bool {
+	return slices.ContainsFunc(added, func(id string) bool {
+		i, ok := a.Find(id)
+		return ok && (i.DefaultOff || i.AutoTrigger != "")
+	})
 }
 
 // recorderTakesCustomTicks says whether the recorder installed on this PC reports that it reads the per-item SQL settings. One that is
@@ -441,6 +454,10 @@ func (h *handler) recordGate(ctx context.Context, w http.ResponseWriter, p plann
 	}
 	if p.scopeNew && !h.recorderReports(ctx, blackbox.SupportsProcessScope) {
 		writeJSON(w, http.StatusConflict, bbFailure{Error: recordScopeOld, Reason: bbReasonTooOld, What: recordScopeOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+		return false
+	}
+	if p.extrasNew && !h.recorderReports(ctx, blackbox.SupportsAutoSnapshot) {
+		writeJSON(w, http.StatusConflict, bbFailure{Error: recordExtrasOld, Reason: bbReasonTooOld, What: recordExtrasOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
 		return false
 	}
 	if p.textAnyBase && !h.recorderTakesTextAnyBase(ctx) {

@@ -382,8 +382,10 @@ export interface Settings {
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
   /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
   mongo?: { profile?: string; port?: number; ops?: boolean; slow?: boolean };
-  /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
+  /** Collectors the owner switched away from their default, by catalogue id (host.facts, web.iisroutes). Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
+  /** Automatic snapshot triggers. Every one is off unless true. */
+  autoSnapshot?: { crashDump?: boolean; serviceRestart?: boolean; lowDisk?: boolean; sqlBlocking?: boolean; sqlBlockingMinutes?: number };
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
   counters?: { extra?: string[] };
   /** The app pools and services the owner picked for per-process detail. Empty means machine-wide only. */
