@@ -48,10 +48,23 @@ func (r opsRankFlags) args(f *opsFlags) (map[string]string, string) {
 	return out, ""
 }
 
-// opsRankedOnly is the answer of a rank call whose rows do not fit the output cap: the ranked lists stay whole and the rows go.
+// opsRankedOnlyGaps is how many gaps the smaller answer still lists.
+const opsRankedOnlyGaps = 50
+
+// opsRankedOnly is the answer of a call with --rank or --iis-routes whose rows do not fit the output cap: the lists stay and the rows go.
 func opsRankedOnly(data opsBlackboxData, b *ops.Budget) opsResult {
 	data.Rows, data.Events, data.Summary = []opsBBRow{}, []opsBBEvent{}, []opsBBSummary{}
-	data.Warnings = append(slices.Clone(data.Warnings), "The answer was larger than the output cap, so its rows, events and summary figures were left out. The ranked lists are whole. "+
+	if len(data.Gaps) > opsRankedOnlyGaps { // a long list of gaps would take the answer past the cap again; gapCount stays true
+		data.Gaps = data.Gaps[:opsRankedOnlyGaps]
+	}
+	kept := "The ranked lists are whole. "
+	if data.IISRoutes != nil {
+		if data.Ranked == nil {
+			kept = ""
+		}
+		kept += "The routes are as they were read. "
+	}
+	data.Warnings = append(slices.Clone(data.Warnings), "The answer was larger than the output cap, so its rows, events and summary figures, and gaps after the first 50, were left out. "+kept+
 		"Use --summary, fewer groups or a shorter window for the rest.")
 	sort.Strings(data.Warnings)
 	data.Truncated, data.Caps = true, b.Hit()

@@ -231,13 +231,13 @@
       "doors": [
         "mcp",
         "codemode",
-        "cli"
+        "cli",
+        "opsReader",
+        "salt"
       ],
       "notExpected": {
-        "chart": "A chart needs an approved prototype first (BL-800); the ranking is read through MCP, Code mode and the command line.",
-        "opsReader": "The one-shot reader prints the raw iisLog rows only; the ranking is on the dashboard's own command line.",
-        "coverage": "Coverage reports the IIS request log as a whole; the routes answer says itself whether a split was recorded.",
-        "salt": "Salt runs the one-shot reader, which prints the raw iisLog rows only."
+        "chart": "A chart needs an approved prototype first (BL-800); the ranking is read through MCP, Code mode, the command line, the one-shot reader and Salt.",
+        "coverage": "Coverage reports the IIS request log as a whole; the routes answer says itself whether a split was recorded."
       },
       "stages": {
         "collection": {

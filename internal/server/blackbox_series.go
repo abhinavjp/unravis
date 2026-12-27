@@ -941,7 +941,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	sqlRead := b.readSQLSamples(r.Context(), e, sqlWin, body.SQLGroups, body.SQLChecks)
 	m4, bound := body.Shape == "m4", body.Width > 0 || body.Shape == "m4"
 	stateOf := func(rp blackbox.ReadReport) blackbox.StateInfo {
-		return blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
+		return b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	}
 	var ans bbSeriesAnswer
 	if packed == nil {

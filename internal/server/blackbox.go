@@ -22,6 +22,7 @@ import (
 
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/statuscards"
 	"api-audit-explorer/internal/casestore"
 	"api-audit-explorer/internal/correlate"
@@ -311,9 +312,11 @@ type bbFacts struct {
 	State                    string     `json:"state"`
 	FirstSample              *time.Time `json:"firstSample,omitempty"`
 	LastSample               *time.Time `json:"lastSample,omitempty"`
-	Files                    int        `json:"files"`
-	Samples                  int        `json:"samples"`
-	Gaps                     int        `json:"gaps"`
+	// PulledThrough is set only for a saved copy pulled from a server (its folder holds a pull record): when the pull finished.
+	PulledThrough *time.Time `json:"pulledThrough,omitempty"`
+	Files         int        `json:"files"`
+	Samples       int        `json:"samples"`
+	Gaps          int        `json:"gaps"`
 	// LongestGapSeconds is the length of the longest gap in the manifest, so the status can say how long it was (D-B-51).
 	LongestGapSeconds int `json:"longestGapSeconds,omitempty"`
 	// Unread is the number of recording files that could not be read to the end. It is what makes a Blackbox Incomplete.
@@ -667,13 +670,21 @@ func (b *blackboxHub) lookEntry(ctx context.Context, e bbsaved.Entry, found *bla
 }
 
 func (b *blackboxHub) savedState(e bbsaved.Entry, state blackbox.StateInfo, last *time.Time) blackbox.StateInfo {
-	if state.State == blackbox.SIncomplete || !b.isPulledCopy(e) {
+	if state.State == blackbox.SIncomplete || !b.isPulledCopy(e) && b.copyOf(e, last) == nil {
 		return state
 	}
 	if last == nil {
 		return blackbox.PulledCopyState(time.Time{})
 	}
 	return blackbox.PulledCopyState(*last)
+}
+
+// copyOf is the saved-copy fact of a folder Blackbox, from the pull record in its folder. The recorder on this PC is never a copy.
+func (b *blackboxHub) copyOf(e bbsaved.Entry, newest *time.Time) *coverage.Copy {
+	if e.ThisPC || e.Kind != blackbox.LocFolder {
+		return nil
+	}
+	return coverage.CopyOf(e.Location, newest, b.now())
 }
 
 func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
@@ -688,6 +699,11 @@ func (b *blackboxHub) isPulledCopy(e bbsaved.Entry) bool {
 
 func (b *blackboxHub) item(e bbsaved.Entry, l bbLook) bbItem {
 	it := bbItem{Entry: e, State: l.State, StateReason: l.State.Reason, Facts: b.facts(l.Reading, l.Report)}
+	if it.Facts != nil {
+		if c := b.copyOf(e, it.Facts.LastSample); c != nil {
+			it.Facts.PulledThrough = &c.PulledThrough
+		}
+	}
 	if l.Reading != nil && l.Reading.Status != nil {
 		it.Disks = l.Reading.Status.Disks
 		it.AutoSnapshots = blackbox.CleanAutoSnapshots(l.Reading.Status.AutoSnapshots)
@@ -768,6 +784,9 @@ func (h *handler) bbList(w http.ResponseWriter, r *http.Request) {
 	// panel offers it the this-PC controls and not the "another server" note.
 	if i := b.adoptThisPC(entries, found); i >= 0 {
 		items[i].ThisPC = entries[i].ThisPC
+		if items[i].Facts != nil {
+			items[i].Facts.PulledThrough = nil // a live recorder of this PC, whatever lies in its folder
+		}
 	}
 	pc := b.thisPCBlock(entries, found, scanErr)
 	var local *bbItem
@@ -1390,6 +1409,9 @@ func (h *handler) bbDiagnostics(w http.ResponseWriter, r *http.Request, id strin
 	now := b.now()
 	if look.Reading != nil && !look.Reading.ServerTime.IsZero() {
 		now = look.Reading.ServerTime
+	}
+	if look.Reading != nil {
+		now = b.copyOf(e, look.Reading.Manifest.LastSample).AsOf(now) // a saved copy's log ends at the pull, not because it stopped
 	}
 	text := string(raw)
 	rep := blackbox.DiagnoseLate(text, now, base)

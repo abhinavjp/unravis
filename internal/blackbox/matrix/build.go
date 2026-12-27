@@ -264,9 +264,9 @@ var catalogueOwnDoors = map[string]Doors{blackbox.IISRoutesCollector: {
 	MCP:       DoorState{State: "yes", Reason: "hand-asserted: the blackbox_get_iis_routes tool (internal/mcp/blackbox_iisroutes.go)"},
 	CodeMode:  DoorState{State: "yes", Reason: "via mcp: unravis.blackbox_get_iis_routes, generated from the tool"},
 	CLI:       DoorState{State: "yes", Reason: "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"},
-	OpsReader: DoorState{State: "no", Reason: "group iisLog prints the raw rows, but nothing adds them up or ranks them"},
+	OpsReader: DoorState{State: "yes", Reason: "hand-asserted: unravis ops blackbox --iis-routes (internal/clicore/cmdtree/ops_blackbox_iisroutes.go)"},
 	Coverage:  DoorState{State: "not_applicable", Reason: "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"},
-	Salt:      DoorState{State: "no", Reason: "as the ops reader, which it runs"},
+	Salt:      DoorState{State: "yes", Reason: "hand-asserted: unravis.blackbox iis_routes=True, which runs the ops reader (tools/salt/_modules/unravis.py)"},
 }}
 
 // buildCatalogueRow is for a catalogue entry that names no recorder group of its own (today: mongo.slow, merged
@@ -400,7 +400,7 @@ func sqlKindGroups(kind string) []string {
 		}
 	}
 	switch kind {
-	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "factsdb",
+	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "facts", "factsdb", "factscfg",
 		"cpusplit", "backups", "checkdb", "suspect", "jobfails", "jobsrunning", "traceflags", "querystore":
 		return out // extras only: the base sqlDmv group does not carry them
 	}

@@ -35,6 +35,8 @@ type bbCoverageWindowAnswer struct {
 	Comparison        *coverage.WindowResult `json:"comparison,omitempty"`
 	ComparisonMissing string                 `json:"comparisonMissing,omitempty"`
 	Problem           *bbCoverageProblem     `json:"problem,omitempty"`
+	// Copy is set only for a saved copy pulled from a server.
+	Copy *coverage.Copy `json:"copy,omitempty"`
 }
 
 func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id string) {
@@ -73,7 +75,7 @@ func (h *handler) bbCoverageWindow(w http.ResponseWriter, r *http.Request, id st
 		keep = &rd.Status.KeepDays
 	}
 	earliest := rd.Manifest.FirstSample
-	ans := bbCoverageWindowAnswer{Earliest: earliest, MaxWindowDays: coverage.MaxWindowDays(keep, earliest, now)}
+	ans := bbCoverageWindowAnswer{Earliest: earliest, MaxWindowDays: coverage.MaxWindowDays(keep, earliest, now), Copy: b.copyOf(e, rd.Manifest.LastSample)}
 	spans := []coverage.Span{{From: body.From.UTC(), To: body.To.UTC()}}
 	if body.CompareFrom != nil {
 		spans = append(spans, coverage.Span{From: body.CompareFrom.UTC(), To: body.CompareTo.UTC()})

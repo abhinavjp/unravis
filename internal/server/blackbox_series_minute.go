@@ -128,7 +128,7 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 			ans.Summary.Say = bbMinuteSayStoredOnly(ans.Summary)
 		}
 	}
-	ans.State = blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep.Raw})
+	ans.State = b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep.Raw}), rd.Manifest.LastSample)
 	covered := rep.CoveredFrom.UTC()
 	ans.CoveredFrom, ans.OldestSaved = &covered, bbOldestSaved(rd.Manifest)
 	if rd.Status != nil {

@@ -1,8 +1,8 @@
 // The Factory follows up its own stuck work on every watchdog pass, without a Claude session: it closes stopped jobs whose question was
 // answered elsewhere, looks at every open pull request that stands still (red checks, a conflict, green and nobody merging) and does one
 // bounded thing about it, and watches free disk space. Bounds, per pull request and commit: one re-run, and only when the machine failed and
-// not the change; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
-// approves, pushes, closes a pull request, or starts a stopped job again. The newest full CI run on develop, which a release waits for, is
+// not the change, and up to three when only a broken develop failed it and develop is green again; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
+// approves, pushes, closes a pull request, or starts a stopped job again, except that a merge job that gave up on red checks looks again once the same commit is green (BL-1571). The newest full CI run on develop, which a release waits for, is
 // re-run once when a time limit or a lost machine ended it (BL-1387; asked at most three times when GitHub refuses); a re-run is never a pass, the release still needs it green. State: followup.json in the factory folder.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,8 +13,9 @@ import { isPaused } from '../lib/control.mjs';
 import { claimsDir } from '../lib/claims.mjs';
 import { claimedThreads, overtaken } from '../watchdog/lib/alerts.mjs';
 import { readJson, writeAtomic } from '../watchdog/lib/jobs.mjs';
-import { closePacket, listPackets } from '../watchdog/lib/packets.mjs';
+import { closePacket, listPackets, settleStep } from '../watchdog/lib/packets.mjs';
 import { causesOf } from '../learn/ci-lessons.mjs';
+import { redStreak } from '../../ci/develop-health.mjs';
 import { FILE as BACKLOG, mergeBacklog, nextSteps } from '../../ci/merge-backlog.mjs';
 
 const REPO = 'abhinavjp/unravis';
@@ -28,6 +29,8 @@ export const FLOOR_GB = 8; // Below this no heavy run starts: a new screen check
 const RED = new Set(['FAILURE', 'TIMED_OUT', 'STARTUP_FAILURE', 'CANCELLED']);
 const MACHINE = new Set(['cancelled', 'timed_out', 'startup_failure']);
 const RERUNS = 3; // How often a re-run of develop is asked for while GitHub does not start it.
+const HEALTH = 'Develop is healthy, or this repairs it'; // The step of the fast gate that fails while develop is broken (tools/ci/develop-health.mjs).
+const ADVISORY = new Set(['lint', 'go-cover']); // fast-build does not wait for these, so they never hold a pull request.
 const SUMS = new Set(['fast-build', 'linux-gates', 'build']); // These jobs add the others up, so they are red whenever another job is.
 // GitHub's own words on a job it ended. A job somebody cancelled has none of these.
 const ENDED = /exceeded the maximum execution time|lost communication with the server|runner has received a shutdown signal/iu;
@@ -104,7 +107,11 @@ export async function diagnose(id, run = exec) {
     const steps = (j.steps ?? []).filter((s) => s.conclusion === 'failure').map((s) => s.name);
     causes.push(...(log.code === 0 ? causesOf({ workflow: r.workflowName, job: j.name, steps }, log.out) : [`${j.name}: ${steps[0] ?? 'failed'}`]).map((c) => line(c, 160)));
   }
-  return { machine: false, attempt: r.attempt, jobs, causes: [...new Set(causes)].slice(0, 5) };
+  const names = (j) => (j.steps ?? []).filter((x) => x.conclusion === 'failure').map((x) => x.name);
+  // Only a broken develop stopped it: nothing in the change itself failed. A job GitHub ended beside it gets its answer from the re-run.
+  const counted = failed.filter((j) => !ADVISORY.has(j.name));
+  const develop = counted.length > 0 && counted.every((j) => names(j).length > 0 && names(j).every((name) => name === HEALTH));
+  return { machine: false, develop, attempt: r.attempt, jobs, causes: [...new Set(causes)].slice(0, 5) };
 }
 
 /** Tries the merge of develop in git's object store only (no file, branch or index changes) and says per conflicted file what to do. null = could not be worked out. */
@@ -161,9 +168,21 @@ async function told(key, head, run) {
   return Array.isArray(all) ? all.filter((c) => c.viewerDidAuthor === true && String(c.body ?? '').startsWith(`<!-- factory-follow-up ${head} -->`)).map((c) => c.createdAt).toSorted() : null;
 }
 
+/** Runs of a public repository cost nothing. null = could not be read. */
+async function runsAreFree(run) {
+  const visibility = json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility;
+  return visibility ? visibility === 'PUBLIC' : null;
+}
+
 /** One bounded step for every pull request that stands still. */
-export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {} }) {
-  const done = []; let acts = 0;
+export async function followPulls({ state, pulls, claims, registered, act, run = exec, now, root = process.cwd(), save = () => {}, rearm = async () => false }) {
+  const done = []; let acts = 0; let green; let free;
+  const costsNothing = async () => (free ??= await runsAreFree(run)); // null = unread: the next pass asks again.
+  // The rule of the fast gate itself: the newest full run that ended passed. Unread is not green.
+  const developGreen = async () => {
+    const runs = json(await run('gh', ['run', 'list', '-R', REPO, '--workflow', 'ci.yml', '--branch', 'develop', '--event', 'push', '--limit', '20', '--json', 'status,conclusion']));
+    return Array.isArray(runs) && runs.some((x) => x.conclusion === 'success') && !redStreak(runs).length;
+  };
   const iso = new Date(now).toISOString();
   for (const p of pulls) {
     const key = String(p.number); const seen = state.pulls[key];
@@ -173,20 +192,33 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
     const e = state.pulls[key] = same ? { ...seen, seenAt: iso } : { head: p.headRefOid, kind: why.kind, since: new Date(why.since).toISOString(), seenAt: iso };
     // What was done counts for the commit, not for the reason, and outlives a draft or a look that did not list it.
     const did = state.done[`${key} ${p.headRefOid}`] ??= { notices: [], tries: 0, rerun: null };
-    did.seenAt = iso; Object.assign(e, { notices: did.notices.length, rerun: did.rerun });
+    did.seenAt = iso; Object.assign(e, { notices: did.notices.length, rerun: did.rerun, healed: did.healed ?? 0 });
     e.title = line(p.title, 100); e.bot = Boolean(p.author?.is_bot);
     const owner = claims ? claims.find((c) => c.branch === p.headRefName || String(c.pr ?? '') === key) ?? null : undefined;
     e.owner = owner ? line(owner.thread, 80) : owner;
+    // A merge job gives up on red checks. When a re-run turns the same reviewed commit green, it looks again; it still checks everything itself.
+    if (act && why.kind === 'idle' && (did.rearmed ?? 0) < RERUNS && await rearm(p)) {
+      did.rearmed = (did.rearmed ?? 0) + 1; delete state.pulls[key]; save();
+      done.push(`the merge job of ${key} looks again: its checks are green now`); continue;
+    }
     if (!act || now - why.since < GRACE[why.kind] || acts >= PER_PASS.act) continue;
-    if (why.kind === 'red' && why.run && e.run !== why.run) {
+    if (why.kind === 'red' && why.run && e.run !== `${why.run} ${why.since}`) { // A re-run keeps its number, so the time it ended tells the attempts apart.
       const d = await diagnose(why.run, run);
       if (!d) continue; // GitHub did not answer; the next pass asks again.
-      acts++; e.run = why.run; e.causes = d.causes;
-      if (d.machine && d.attempt === 1 && !did.rerun) {
+      acts++; e.run = `${why.run} ${why.since}`; e.causes = d.causes; e.develop = Boolean(d.develop);
+      const again = d.machine && d.attempt === 1 && !did.rerun ? await costsNothing() : false;
+      if (again === null) { e.run = null; continue; }
+      if (again) {
         did.rerun = iso; save(); // First written, then done: a pass stopped in between must not do it twice.
         if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) { e.rerun = iso; done.push(`re-ran the checks of ${key}: ${d.causes[0]}`); }
         e.run = null; save(); continue; // Refused, or no answer although it started: the next pass reads the run again, and a refusal then goes to the owner.
       }
+    }
+    if (why.kind === 'red' && e.develop && e.healed < RERUNS) { // Its owner has nothing to fix: it waits for develop.
+      if (acts >= PER_PASS.act || !(green ??= await developGreen()) || !await costsNothing()) continue;
+      acts++; did.healed = e.healed += 1; e.run = null; save(); // Counted first, so a pass stopped in between cannot ask without end.
+      if ((await run('gh', ['run', 'rerun', why.run, '-R', REPO, '--failed'])).code === 0) done.push(`re-ran the checks of ${key}: develop is green again`);
+      continue;
     }
     if (e.bot || did.notices.length >= 2 || did.tries >= 4) continue; // Nobody reads a comment on an update robot's pull request: the report has it.
     const due = () => did.notices.length < 2 && (!did.notices.length || now - Date.parse(did.notices.at(-1)) >= SECOND_NOTICE);
@@ -210,7 +242,7 @@ export async function followPulls({ state, pulls, claims, registered, act, run =
     const busy = p && p.headRefOid === e.head && !p.isDraft && (p.mergeable === 'UNKNOWN' || !(p.statusCheckRollup ?? []).some((c) => c.name === 'fast-build') || p.statusCheckRollup.some((c) => c.name === 'fast-build' && c.status !== 'COMPLETED'));
     if (busy) continue;
     delete state.pulls[key];
-    if (e.notices || e.rerun) state.solved.push({ pr: Number(key), kind: e.kind, since: e.since, at: iso, notices: e.notices, rerun: Boolean(e.rerun) });
+    if (e.notices || e.rerun || e.healed) state.solved.push({ pr: Number(key), kind: e.kind, since: e.since, at: iso, notices: e.notices, rerun: Boolean(e.rerun || e.healed) });
   }
   const open = new Set(pulls.map((p) => `${p.number} ${p.headRefOid}`));
   for (const [key, d] of Object.entries(state.done)) if (!open.has(key) && now - Date.parse(d.seenAt) > KEEP) delete state.done[key];
@@ -247,7 +279,7 @@ export async function followDevelop({ state, act, run = exec, now, save = () => 
   const why = machine ? 'machine' : (d.jobs.length || newest.conclusion === 'cancelled') && d.jobs.every((j) => j.cancelled && !j.broke) ? 'stopped' : 'fix';
   const e = state.develop = { run: id, sha: line(newest.headSha, 40), attempt: newest.attempt, why, causes: machine ? ended.slice(0, 3) : d.causes, asked: seen?.asked ?? 0, at: new Date(now).toISOString() };
   if (!act || !machine || newest.attempt !== 1 || e.asked >= RERUNS) return []; // The attempt number is GitHub's own proof that a re-run started.
-  if (json(await run('gh', ['repo', 'view', REPO, '--json', 'visibility']))?.visibility !== 'PUBLIC') return [];
+  if (!await runsAreFree(run)) return [];
   e.asked += 1; save(); // Counted first, so a pass stopped in between cannot ask without end.
   if ((await run('gh', ['run', 'rerun', id, '-R', REPO, '--failed'])).code !== 0) return [];
   e.now = 'running'; // GitHub took it, and the hourly report is written in this same pass; the next pass looks again.
@@ -278,12 +310,19 @@ export async function pass({ root, dir, now = Date.now(), run = exec, act = true
     const progress = readJson(path.join(at, 'progress.json')); // A job that gave up or was stopped merges nothing.
     return fs.existsSync(path.join(at, 'packet.json')) && !progress?.completedAt && !fs.existsSync(path.join(at, 'stop')) && !Object.values(progress?.steps ?? {}).some((s) => s?.status === 'escalated');
   };
+  const rearm = async (p) => {
+    const id = `merge-pr-${p.number}-${p.headRefOid.slice(0, 9)}`; const at = path.join(packetsDir, id);
+    const progress = readJson(path.join(at, 'progress.json')); const step = progress?.steps?.green;
+    if (step?.status !== 'escalated' || !/fast-build ended \w+ on /u.test(step.reason ?? '') || progress.completedAt || fs.existsSync(path.join(at, 'stop'))) return false;
+    if (readJson(path.join(at, 'packet.json'))?.mergeWhenGreen?.head !== p.headRefOid) return false;
+    try { return (await settleStep(packetsDir, id, 'green', 'retry', 'the checks of this commit are green now', now)).status === 'pending'; } catch { return false; }
+  };
   const closed = act ? await settlePackets({ dir, pulls: list, latest, run, now }) : [];
   state.disk = space(); state.checkedAt = new Date(now).toISOString(); state.github = Boolean(list);
   state.closed = [...state.closed, ...closed].slice(-50);
   const save = () => { if (act) writeAtomic(stateFile(dir), state); };
   save();
-  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save }) : [];
+  const done = list ? await followPulls({ state, pulls: list, claims, registered, act, run, now, root, save, rearm }) : [];
   state.developOdd = false;
   try { done.push(...await followDevelop({ state, act, run, now, save })); } catch { state.developOdd = true; } // One odd answer must not lose the rest of the pass.
   state.solved = state.solved.slice(-50);
@@ -300,7 +339,7 @@ export function followLines(dir, now = Date.now()) {
   if (!s.github) lines.push(['unknown', 'Open pull requests could not be read from GitHub at the last look.']);
   for (const [pr, e] of Object.entries(s.pulls)) {
     const hours = Math.floor((now - Date.parse(e.since)) / HOUR);
-    const did = e.notices > 1 ? 'raised twice, nobody has moved it' : e.notices ? 'its owner was told once' : e.rerun ? 're-run once' : e.bot ? 'an update robot opened it, so a person has to pick it up' : 'not raised yet';
+    const did = e.kind === 'red' && e.develop && (e.healed ?? 0) < RERUNS ? 'it waits until develop is green, then it is re-run' : e.notices > 1 ? 'raised twice, nobody has moved it' : e.notices ? 'its owner was told once' : e.rerun ? 're-run once' : e.bot ? 'an update robot opened it, so a person has to pick it up' : 'not raised yet';
     lines.push([label, `Pull request ${pr} (${e.title}): ${WHAT[e.kind]}, for ${hours} h; ${did}. ${e.owner ? `Owner: ${e.owner}.` : e.owner === undefined ? 'Its owner could not be read.' : 'Nobody has claimed it.'}${e.causes?.[0] ? ` Cause: ${e.causes[0]}.` : ''}`]);
   }
   if (s.developOdd) lines.push(['unknown', 'The full checks on develop could not be followed up at the last look.']);

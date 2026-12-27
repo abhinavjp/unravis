@@ -176,7 +176,7 @@ func (q *sqlRank) add(s *blackbox.SQLSample, before bool) int64 {
 		}
 		added += f.reading(s.T, v, before)
 	}
-	extra := blackbox.SQLExtraKind(s.Kind) || s.Kind == "factsdb"
+	extra := blackbox.SQLExtraKind(s.Kind) || blackbox.SQLDailyKind(s.Kind)
 	if q.want[SQLGroup] && !extra {
 		for k, v := range sqlFigures(s, everyName) {
 			put(k, v)

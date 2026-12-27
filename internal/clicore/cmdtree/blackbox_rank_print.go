@@ -43,7 +43,7 @@ func bbRankTables(w io.Writer, r *bbrank.Ranked) error {
 	if r.NotTestable > 0 {
 		var names []string
 		for _, u := range r.Unranked {
-			if u.Reason == bbrank.ReasonLowNormal || u.Reason == bbrank.ReasonHighNormal {
+			if u.Reason == bbrank.ReasonLowNormal {
 				names = append(names, u.Key)
 			}
 		}

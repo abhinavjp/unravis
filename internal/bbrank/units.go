@@ -5,11 +5,14 @@ import (
 	"strconv"
 )
 
+// unitPct is the unit of a percentage.
+const unitPct = "pct"
+
 // unitSteps is the smallest change, per unit, that can count as a move (spec REQ-005). A figure must move by at
-// least this much as well as by the factor rule, so a figure that idles near zero does not rank first on noise. The
+// least this much as well as by the factor rule (a percentage: by this much alone), so a figure that idles near zero does not rank first on noise. The
 // values are starting points; packet P-08 tunes them on live data.
 var unitSteps = map[string]float64{
-	"pct":         10,
+	unitPct:       10,       // percentage points; the only test for a percentage (decision D-5)
 	"bytes":       16777216, // 16 MiB
 	"bytesPerSec": 1048576,  // 1 MiB per second
 	"us":          5000,

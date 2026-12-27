@@ -172,6 +172,26 @@ Data. What a row holds is unchanged (Q9 stands): only which 50 pairs are chosen 
 
 Cost (F-02). The aggregate over every cached statement row is the same as before. The split order needs two sorts where the old order needed one: a window sort of every group by cumulative CPU for the `RANK()`, then the top-N (top-51) sort of the final order, plus a per-row division; the old order needed only the top-51 sort. On a server with a large plan cache the window sort can need more memory and CPU. Cost: not measured; measured in the UK-01 read-only checks before use (decision D-3 A). The fallback rule is written in `docs/blackbox/BL-810-822-footprint.md` (measure list item 2) before the numbers. The fallback is not automatic at run time: If the UK-01 measurement shows a real cost, the statement is switched back to today's list (a one-line change and a new release candidate), without asking the owner again; Deep is not turned on with the split list until the measurement passes. There is no runtime switch. Guard rail 4 (no change of cadence or cap without a new footprint record) is kept: cadence and cap are unchanged and the change has its footprint note (`docs/blackbox/BL-816-footprint.md`).
 
+## Addendum: BL-1590 daily server settings (2026-12-27)
+
+Reviewer: independent review by a Claude agent that did not build the change. Date: 2026-12-27. Revision read: `c65e80d08`. This entry was written by the agent that fixed the findings, from the reviewer's findings and verdict. It does not change the verdict line of this record, which is for BL-810 and BL-822.
+
+What was reviewed. The daily statements `bb:facts`, `bb:factsdb` and `bb:factscfg` (`internal/bbsql/extras_facts.go`) read more columns, and step down to a simpler allowlisted statement where the server refuses a view or lacks a column. New sources: `sys.dm_server_services`, `sys.dm_server_memory_dumps` and `tempdb.sys.database_files`.
+
+Verdict for this change: acceptable. No name, path, login or text can leave: the statements give numbers, fixed codes and the version number only, and the service name is a filter. No injection: every statement is a fixed allowlisted text with no input. No right beyond the product's grant script is needed or asked for. Evidence is from containers only; no real Windows server was read.
+
+| id | severity | finding | status |
+|---|---|---|---|
+| S-01 | medium | No step of `bb:factsdb` worked without `tempdb.sys.database_files`, so a refusal or a long lock there switched the whole kind off. | fixed: `bb:factsdbbase` reads `sys.databases` alone |
+| S-02 | medium | `settings.pending` stayed above 0 for min server memory configured as 0 to 16 and max server memory configured as 0, with nothing waiting. | fixed: `FactsCfg.Pending` |
+| S-03 | low | The texts named VIEW SERVER SECURITY STATE for both server views. It is documented for `sys.dm_server_services` only (SQL Server 2022 and later); the dump list is inside the grant. | fixed: texts, and `bb:factsdumps` keeps the dump figures |
+| S-04 | low | The texts gave one minimum version for three columns. | fixed: texts |
+| S-05 | low | A step down after time-outs or general errors lasted until a restart, with no visible sign. | fixed: it lasts for one reading, and each one is logged; refusals and missing columns still last until a restart |
+| S-06 | low | One new optional value out of range cost the whole row. | fixed: the writer records it as absent; the reader stays strict |
+| S-07 | low | Nothing said that an older Unravis counts the new lines as damaged. | fixed: What's New and the backlog line |
+
+After the fixes `TestContainerSQLFacts` passed on a SQL Server 2022 container (`docs/blackbox/BL-1590-footprint.md`). The two new statements, `bb:factsdumps` and `bb:factsdbbase`, read a part of what the reviewed ones read, and were not themselves seen by the reviewer.
+
 ## For the PR body
 
 - Security review record: docs/blackbox/BL-810-822-security-review-record.md, pass with conditions
