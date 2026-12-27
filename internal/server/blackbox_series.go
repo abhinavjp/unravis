@@ -109,6 +109,8 @@ type bbSeriesBody struct {
 	Rank        bool      `json:"rank,omitempty"`
 	CompareFrom time.Time `json:"compareFrom,omitzero"`
 	CompareTo   time.Time `json:"compareTo,omitzero"`
+	// StoredOnly goes with a summary answer (BL-1009 P-18, blackbox_series_minute.go): the quick first answer of the charts.
+	StoredOnly bool `json:"storedOnly,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -891,6 +893,10 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	res := asked.For(win.End.Sub(win.Start))
 	if asked.Mode == blackbox.ResolutionAuto && bbMinuteCannotHold(body) {
 		res = blackbox.Resolution{Mode: blackbox.ResolutionRaw} // auto never refuses: what a summary cannot hold is read raw
+	}
+	if body.StoredOnly && res.Mode != blackbox.ResolutionMinute {
+		writeError(w, http.StatusBadRequest, bbStoredOnlyRefusal)
+		return
 	}
 	if res.Mode == blackbox.ResolutionMinute {
 		h.bbSeriesMinute(w, r, id, body, win, res.Minutes) // BL-1009: its own read and answer; nothing below runs
