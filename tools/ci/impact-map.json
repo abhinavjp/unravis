@@ -1195,6 +1195,7 @@
     "blackbox-charts"
    ],
   "bb-charts-range.spec.ts": ["blackbox"],
+   "blackbox-fast-paths.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-charts.spec.ts": [
     "blackbox-charts",
     "blackbox",
