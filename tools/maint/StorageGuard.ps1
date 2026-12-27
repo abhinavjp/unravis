@@ -22,6 +22,7 @@ param(
     [long]$GoCacheLimit = 8GB,
     [string]$Docker = 'docker',
     [string]$DockerCacheVolume = 'localci-gocache',
+    [string]$DockerOwnerScript,   # defaults to docker-owner.mjs: beside an installed copy (ci\), else in this repository (tools\ci)
     [switch]$NoTasks,
     [switch]$DryRun,
     [int]$BudgetSeconds = 180
@@ -261,6 +262,15 @@ function Invoke-Docker {
 # Returns the bytes freed inside Docker's disk; $null when there was nothing to do it with (no Docker, no volume, no image).
 function Limit-DockerGoCache {
     if (-not $Docker) { return }
+    # Another Windows account can take the Docker pipe while Docker is down, so ask whose it is before the first call.
+    $dockerOwnerCheck = $DockerOwnerScript
+    if (-not $dockerOwnerCheck) {
+        $dockerOwnerCheck = Join-Path $PSScriptRoot 'ci\docker-owner.mjs'
+        if (-not (Test-Path -LiteralPath $dockerOwnerCheck)) { $dockerOwnerCheck = Join-Path $PSScriptRoot '..\ci\docker-owner.mjs' }
+    }
+    $said = & node $dockerOwnerCheck 2>&1
+    if ($LASTEXITCODE -eq 3) { return }   # no Docker runs
+    if ($LASTEXITCODE -ne 0) { throw "Docker not used: $said" }
     $volume = Invoke-Docker @('volume', 'inspect', $DockerCacheVolume) 30
     if (-not $volume -or $volume.code -ne 0) { return }
     # One of the test system's own images, already on this PC: nothing is ever downloaded for this.

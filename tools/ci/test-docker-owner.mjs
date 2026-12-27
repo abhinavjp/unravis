@@ -46,7 +46,7 @@ test('every tool that calls Docker checks whose it is, or says why not', () => {
       if (!/\.(?:mjs|cjs|js|ts|ps1|sh|py)$/u.test(e.name) || /^test[-_]|\.(?:test|spec)\./iu.test(e.name) || rel === 'tools/ci/docker-owner.mjs') continue
       const code = fs.readFileSync(file, 'utf8').split('\n').map((l) => (/^\s*(?:\/\/|#)/u.test(l) ? '' : l)).join('\n')
       const call = code.search(/(?:spawn|spawnSync|execFile|execFileSync|run|Test-Answers)\(?\s*(?:exe,\s*\[\s*'version'|['"]docker(?:\.exe)?['"])|(?:^|[\s;&|('])docker (?:run|exec|info|image|ps|pull|build|cp|inspect|logs|rm|version|compose)\b/mu)
-      if (call >= 0) found[rel] = /await dockerOwner\(|docker-owner\.mjs" \|\| exit 2/u.test(code)
+      if (call >= 0) found[rel] = /await dockerOwner\(|docker-owner\.mjs" \|\| exit 2|& node \$dockerOwnerCheck\b/u.test(code)
     }
   }
   walk(path.join(root, 'tools'))

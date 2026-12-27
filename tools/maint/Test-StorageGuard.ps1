@@ -100,14 +100,21 @@ Add-Content "$PSScriptRoot\docker.log" ($args -join ' ')
 if ($args[0] -eq 'images') { 'localci-linux:t' }
 if ($args[0] -eq 'run') { if (Test-Path "$PSScriptRoot\docker.fail") { [Console]::Error.WriteLine('boom'); exit 1 }; '3000 1000' }
 '@
-    $state = Invoke-Guard docker -FreeD 60 -Extra '-Docker', "$root\docker.ps1"
+    Set-Content "$root\owner.mjs" 'import fs from "node:fs"; import path from "node:path"; process.exit(fs.existsSync(path.join(import.meta.dirname, "owner.other")) ? 1 : 0)'
+    $dockerArgs = '-Docker', "$root\docker.ps1", '-DockerOwnerScript', "$root\owner.mjs"
+    Set-Content "$root\owner.other" 1
+    $state = Invoke-Guard docker -FreeD 60 -Extra $dockerArgs
+    Check 'a Docker that is not this account''s gets no call' ($state.cleanup.dockerCacheError -like '*Docker not used*' -and -not (Test-Path "$root\docker.log"))
+    Remove-Item "$root\owner.other"
+    Skip-Backoff docker
+    $state = Invoke-Guard docker -FreeD 60 -Extra $dockerArgs
     $asked = Get-Content "$root\docker.log" -Raw
     Check 'docker build cache trimmed and reported apart from drive space' ($state.cleanup.dockerCacheFreedBytes -eq 2000KB -and $state.cleanup.reclaimedBytes -eq 0 -and $state.cleanup.result -eq 'ineffective')
     Check 'docker trim downloads nothing, has no network and keeps recent entries' ($asked -match '--pull never' -and $asked -match '--network none' -and $asked -match 'localci-gocache:/c' -and $asked -match 'for h in 96 48 24;')
     Check 'docker trim removes only old entries below the top folder, down to the limit, as the test user' ($asked.Contains('find /c -mindepth 2 -type f -mmin +$((h*60)) -delete') -and $asked.Contains('[ $(k) -gt 1 ] || break') -and $asked -match '--user 1001:1001')
     Set-Content "$root\docker.fail" 1
     Skip-Backoff docker
-    $state = Invoke-Guard docker -FreeD 60 -Extra '-Docker', "$root\docker.ps1"
+    $state = Invoke-Guard docker -FreeD 60 -Extra $dockerArgs
     Check 'docker trim failure is reported' ($state.cleanup.dockerCacheError -like '*boom*' -and $state.cleanup.result -eq 'ineffective')
 
     $s = "$root\locked\scratch"

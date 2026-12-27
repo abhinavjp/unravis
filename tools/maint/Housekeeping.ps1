@@ -463,6 +463,12 @@ function Register-HousekeepingTask {
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName $script:HkTask -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StorageGuard.ps1') -Destination (Join-Path $dir 'StorageGuard.ps1') -Force
+    # The guard asks whose Docker it is before using it; same layout as tools/, so the import inside it resolves.
+    foreach ($f in 'ci\docker-owner.mjs', 'factory\dashboard\peer.mjs') {
+        $to = Join-Path $dir $f
+        New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+        Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) $f) -Destination $to -Force
+    }
     # Every 5 minutes: free-space watch, forecast and safe cleanup (writes storage-state.json).
     $guardArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'StorageGuard.ps1'))
     $guardAction = New-HiddenTaskAction -Task 'storage-guard' -Exe $pwsh -ArgumentList $guardArgs -Launcher $launcher
