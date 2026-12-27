@@ -1040,11 +1040,11 @@ jobs:
     # docs/desktop/baseline-go-tests.txt (Linux known failures) or docs/desktop/baseline-go-race.txt (tests whose timing or budget
     # does not hold under -race; a known-slow test goes there, a real race never does).
     #
-    # CI-SPEED: the run is split in 4 shards (tools/ci/shard-go-packages.mjs with tools/ci/go-race-shard-weights.json, the seconds each
+    # CI-SPEED: the run is split in 5 shards (4 ran within seconds of the 12 minute limit on 27 Dec) (tools/ci/shard-go-packages.mjs with tools/ci/go-race-shard-weights.json, the seconds each
     # package takes under -race on a 4-core runner). Every package is in exactly one shard (--check, and an empty shard fails), each shard
     # has the same -skip, -timeout, data-race grep and baseline comparison the single run had, and `build` needs every shard.
     # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
-    name: go-race (${{ matrix.shard }}/4)
+    name: go-race (${{ matrix.shard }}/5)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
@@ -1055,7 +1055,7 @@ jobs:
       # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
       max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1081,7 +1081,7 @@ jobs:
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
-      - name: Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)
+      - name: Go - race detector (shard ${{ matrix.shard }} of 5, compared with the baselines)
         env:
           CGO_ENABLED: "1"
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -1091,8 +1091,8 @@ jobs:
           node tools/ci/test-shard.mjs || exit 1
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 4 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          node tools/ci/shard-go-packages.mjs --check --of 5 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 5 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
           if [ -z "$packages" ]; then
             # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
             # A full run never pads: an empty shard there means the split is broken.
