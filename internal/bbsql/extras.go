@@ -492,6 +492,12 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		}
 		rows, err := Query(qctx, r.q, text, timeout)
 		if err != nil {
+			if stepsDown(parent, s, run, err) {
+				run.epoch++
+				run.fails, run.clamps, run.skipUntil = 0, 0, time.Time{}
+				r.logf("extra %s: %s, reading less from now on", kind, Classify(err).Code)
+				continue // still due: the next tick asks the simpler statement
+			}
 			if herr := r.extraFailed(parent, s, run, now, err, clamped); herr != nil {
 				return herr
 			}
@@ -531,6 +537,41 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		r.lastRun[kind] = now
 	}
 	return nil
+}
+
+// steppingSampler is an extra with a list of statements, fullest first (BL-1571). stepDown moves to the next simpler one and says
+// false when there is none. The step lasts for the process: a restart asks the full statement again.
+type steppingSampler interface{ stepDown() bool }
+
+func stepDownIn(step *int, ids []string) bool {
+	if *step+1 >= len(ids) {
+		return false
+	}
+	*step++
+	return true
+}
+
+// stepsDownAfter is how many failures in a row an extra may have before a slow or failing (not refused) statement is given up for a
+// simpler one.
+const stepsDownAfter = 3
+
+// stepsDown moves a stepping extra to its simpler statement after a failure that belongs to the statement: a refused view, a missing
+// column, or one that keeps timing out or failing. So a figure added to a statement can never cost the figures it already had.
+func stepsDown(parent context.Context, s Sampler, run *extraRun, err error) bool {
+	st, ok := s.(steppingSampler)
+	if !ok || parent.Err() != nil || IsCeilingFailure(err) {
+		return false
+	}
+	switch Classify(err).Code {
+	case CodeNotSupported, CodePermission:
+	case CodeTimeout, CodeQuery:
+		if run.fails+1 < stepsDownAfter {
+			return false
+		}
+	default:
+		return false
+	}
+	return st.stepDown()
 }
 
 // extraFailed routes one extra's failure. Only a failure that is

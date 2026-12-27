@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Blackbox records more SQL Server settings",
+  "highlights": [
+    {
+      "text": "Once a day Blackbox now also notes how the SQL Server is set up: processors it does not use, how it takes memory, whether data files can grow at once, how many memory dumps it has written, how the files of tempdb are laid out, and any setting that was changed but is not in effect yet. A figure the server does not give is left out, never shown as 0. This has been tried on test servers only, not on a real one."
+    }
+  ],
+  "changes": [
+    "unravis blackbox series --group sqlDmv.cpu now also gives the server's own facts and its main settings, which were recorded before but could not be read; the one-shot reader, the AI tools, Code mode and the Salt module do the same.",
+    "The group sqlDmv.dbOptions also counts databases with background statistics, forced parameterization, delayed durability and accelerated recovery, and database snapshots. The main options of the four riskiest databases get lines of their own, where it was five.",
+    "The recorder's SQL Server login needs no new right."
+  ]
+}

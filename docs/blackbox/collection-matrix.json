@@ -1876,7 +1876,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -1884,11 +1884,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1896,7 +1896,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
@@ -1925,7 +1925,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -1933,11 +1933,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1945,7 +1945,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
