@@ -184,12 +184,11 @@ type redisGroup struct {
 	slowRead    bool  // the slow log has been read once since this group started
 
 	remote    *bbredis.Endpoint // the other server of the last connect, nil for this machine
-	connMod   time.Time         // the sealed password file's time at the last connect
+	connMark  sealedfile.Mark   // the sealed password file as it was when the last connect began
+	connTLS   sealedfile.Mark   // the sealed TLS file as it was when the last connect began (zero: none)
 	holdState string            // state to report while waiting
 	holdUntil time.Time
 	backoff   time.Duration
-	holdMod   time.Time // the sealed password file's time when the hold began
-	holdTLS   time.Time // the sealed TLS file's time when the hold began (zero: none)
 
 	// What the public status file says (redisstatus.go): the last write, the last good sample, the major version last
 	// read and whether a credential is saved (looked at about once a minute, not every sample).
@@ -249,7 +248,8 @@ func (g *redisGroup) drop() {
 }
 
 // hold records that the group is not usable and says what to report until it is looked at again. The pause grows
-// after each failure; a missing or refused password waits until the sealed file changes or redisAuthPause passes.
+// after each failure; a missing or refused password waits until the sealed file changes or redisAuthPause passes. The
+// change is judged against the files as they were when the connect began, so a save during the attempt counts.
 func (g *redisGroup) hold(state string) string {
 	g.drop()
 	now := time.Now()
@@ -263,9 +263,7 @@ func (g *redisGroup) hold(state string) string {
 			g.backoff = min(g.backoff*2, redisBackoffMax)
 		}
 	}
-	g.holdMod = bbredis.PasswordModTime(g.dir)
 	g.holdState, g.holdUntil = state, now.Add(g.backoff)
-	g.holdTLS = bbredis.TLSModTime(g.dir)
 	return state
 }
 
@@ -273,10 +271,10 @@ func (g *redisGroup) held(now time.Time) bool {
 	if g.holdState == "" || !now.Before(g.holdUntil) {
 		return false
 	}
-	if !bbredis.TLSModTime(g.dir).Equal(g.holdTLS) {
+	if g.connTLS.Changed() {
 		return false // the owner saved or removed the TLS setting: look again now
 	}
-	if !bbredis.PasswordModTime(g.dir).Equal(g.holdMod) {
+	if g.connMark.Changed() {
 		return false // the owner saved or removed the password, or the server's address with it
 	}
 	return true
@@ -350,7 +348,7 @@ func (g *redisGroup) connectRemote(deadline time.Time, e *bbredis.Endpoint) stri
 // connect opens the connection and signs in if a password is saved. It returns the state to report; RedisOK means
 // g.c is ready. It never returns an error: every failure becomes a state that is held for a while.
 func (g *redisGroup) connect(deadline time.Time) string {
-	g.connMod = bbredis.PasswordModTime(g.dir)
+	g.connMark, g.connTLS = bbredis.PasswordMark(g.dir), bbredis.TLSMark(g.dir)
 	if e := remoteEndpoint(g.dir); e != nil {
 		g.remote = e
 		return g.connectRemote(deadline, e)
@@ -419,7 +417,7 @@ func (g *redisGroup) Collect(now time.Time, _ float64) (any, error) {
 func (g *redisGroup) collect(now time.Time) *RedisGroup {
 	start := time.Now()
 	deadline := start.Add(redisBudget)
-	if g.client() != nil && !bbredis.PasswordModTime(g.dir).Equal(g.connMod) {
+	if g.client() != nil && g.connMark.Changed() {
 		g.drop() // the password or the server it belongs to changed: sign in again, to the saved address
 		g.holdState = ""
 	}

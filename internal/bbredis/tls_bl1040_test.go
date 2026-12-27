@@ -137,7 +137,7 @@ func pong([]string) string { return "+PONG\r\n" }
 
 func TestBL1040TLSFileAbsentIsOffAndRoundTrips(t *testing.T) {
 	dir := t.TempDir()
-	if got, found, err := LoadTLS(dir, xorProtector{}); found || err != nil || got.Enabled() || HasTLS(dir) || !TLSModTime(dir).IsZero() {
+	if got, found, err := LoadTLS(dir, xorProtector{}); found || err != nil || got.Enabled() || HasTLS(dir) || !TLSMark(dir).ModTime().IsZero() {
 		t.Fatalf("absent file: %+v %v %v", got, found, err)
 	}
 	pki := bl1040NewCA(t)
@@ -150,7 +150,7 @@ func TestBL1040TLSFileAbsentIsOffAndRoundTrips(t *testing.T) {
 		t.Fatalf("the stored file is readable text: %v", err)
 	}
 	got, found, err := LoadTLS(dir, xorProtector{})
-	if err != nil || !found || got != want || !HasTLS(dir) || TLSModTime(dir).IsZero() {
+	if err != nil || !found || got != want || !HasTLS(dir) || TLSMark(dir).ModTime().IsZero() {
 		t.Fatalf("round trip: %+v %v %v", got, found, err)
 	}
 	for _, s := range []TLSSettings{{Mode: TLSModeSystem, ServerName: "redis.example.test"}, {Mode: TLSModeInsecure}, {Mode: TLSModeInsecure, ServerName: "10.0.0.5"}} {

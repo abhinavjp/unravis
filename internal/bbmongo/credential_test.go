@@ -36,7 +36,7 @@ func TestCredentialRoundTripNeverPlain(t *testing.T) {
 	if _, found, err := LoadCredential(dir, mongoProtector); found || err != nil {
 		t.Fatalf("empty store: found=%v err=%v", found, err)
 	}
-	if HasCredential(dir) || !CredentialModTime(dir).IsZero() {
+	if HasCredential(dir) || !CredentialMark(dir).ModTime().IsZero() {
 		t.Fatal("an empty folder reports a credential")
 	}
 	want := goodCredential()
@@ -56,8 +56,8 @@ func TestCredentialRoundTripNeverPlain(t *testing.T) {
 	if err != nil || !found || got != want {
 		t.Fatalf("round trip: found=%v err=%v equal=%v", found, err, got == want)
 	}
-	if !HasCredential(dir) || CredentialModTime(dir).IsZero() {
-		t.Error("HasCredential or CredentialModTime")
+	if !HasCredential(dir) || CredentialMark(dir).ModTime().IsZero() {
+		t.Error("HasCredential or CredentialMark")
 	}
 	if err := RemoveCredential(dir); err != nil || HasCredential(dir) {
 		t.Fatalf("remove: %v", err)
