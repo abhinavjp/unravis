@@ -6,7 +6,7 @@
     Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
     Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
     of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
-    never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours).
+    never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
     Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
 .PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
 .PARAMETER NoTasks     Do not start other scheduled tasks.
@@ -20,6 +20,9 @@ param(
     [string[]]$GoCacheDirs = @('D:\GoCache\build', (Join-Path $env:LOCALAPPDATA 'go-build')),
     [string]$FakeDrives,
     [long]$GoCacheLimit = 8GB,
+    [string]$Docker = 'docker',
+    [string]$DockerCacheVolume = 'localci-gocache',
+    [string]$DockerOwnerScript,   # defaults to docker-owner.mjs: beside an installed copy (ci\), else in this repository (tools\ci)
     [switch]$NoTasks,
     [switch]$DryRun,
     [int]$BudgetSeconds = 180
@@ -239,6 +242,54 @@ function Remove-OldGoCache {
     }
 }
 
+# The local test system keeps the Linux build cache of the owner's runs in a Docker volume (internal/localci/docker.go). Nothing
+# else bounds it: it reached 35 GB inside Docker's disk on D:. It is only a cache, so the entries used longest ago go until it fits
+# the same limit as the Go caches on this PC, never one used within the last day (lower ages would only make the Linux tests
+# start cold, since trimming does not free the drive). Docker's disk file does not shrink by itself: this
+# stops it growing, and the room is reused, but it does not show as free space on the drive, so it is not counted as reclaimed.
+function Invoke-Docker {
+    param([string[]]$Arguments, [int]$Seconds)
+    $info = [Diagnostics.ProcessStartInfo]@{ FileName = $Docker; UseShellExecute = $false; CreateNoWindow = $true; RedirectStandardOutput = $true; RedirectStandardError = $true }
+    if ($Docker -like '*.ps1') { $info.FileName = 'pwsh'; foreach ($a in '-NoProfile', '-File', $Docker) { $info.ArgumentList.Add($a) } }
+    foreach ($a in $Arguments) { $info.ArgumentList.Add($a) }
+    try { $p = [Diagnostics.Process]::Start($info) } catch { return }   # no Docker on this PC
+    $out = $p.StandardOutput.ReadToEndAsync()
+    $errors = $p.StandardError.ReadToEndAsync()
+    if (-not $p.WaitForExit($Seconds * 1000)) { try { $p.Kill($true) } catch { }; return }
+    [pscustomobject]@{ code = $p.ExitCode; out = $out.Result.Trim(); err = $errors.Result.Trim() }
+}
+
+# Returns the bytes freed inside Docker's disk; $null when there was nothing to do it with (no Docker, no volume, no image).
+function Limit-DockerGoCache {
+    if (-not $Docker) { return }
+    # Another Windows account can take the Docker pipe while Docker is down, so ask whose it is before the first call.
+    $dockerOwnerCheck = $DockerOwnerScript
+    if (-not $dockerOwnerCheck) {
+        $dockerOwnerCheck = Join-Path $PSScriptRoot 'ci\docker-owner.mjs'
+        if (-not (Test-Path -LiteralPath $dockerOwnerCheck)) { $dockerOwnerCheck = Join-Path $PSScriptRoot '..\ci\docker-owner.mjs' }
+    }
+    $said = & node $dockerOwnerCheck 2>&1
+    if ($LASTEXITCODE -eq 3) { return }   # no Docker runs
+    if ($LASTEXITCODE -ne 0) { throw "Docker not used: $said" }
+    $volume = Invoke-Docker @('volume', 'inspect', $DockerCacheVolume) 30
+    if (-not $volume -or $volume.code -ne 0) { return }
+    # One of the test system's own images, already on this PC: nothing is ever downloaded for this.
+    $images = Invoke-Docker @('images', '--format', '{{.Repository}}:{{.Tag}}', 'localci-linux') 30
+    if (-not $images -or $images.code -ne 0 -or -not $images.out) { return }
+    $image = ($images.out -split "`n")[0].Trim()
+    $script = 'k(){ du -sk /c | cut -f1; }; b=$(k); for h in 96 48 24; do [ $(k) -gt LIMIT ] || break; ' +
+        'find /c -mindepth 2 -type f -mmin +$((h*60)) -delete; done; echo $b $(k)'
+    if ($DryRun) { $script = 'b=$(du -sk /c | cut -f1); echo $b $b' }
+    $script = $script.Replace('LIMIT', [string][long]($GoCacheLimit / 1KB))
+    $name = 'unravis-cache-trim'
+    $run = Invoke-Docker @('run', '--rm', '--name', $name, '--pull', 'never', '--network', 'none', '--user', '1001:1001',
+        '-v', "${DockerCacheVolume}:/c", '--entrypoint', 'sh', $image, '-c', $script) 120
+    if (-not $run) { [void](Invoke-Docker @('rm', '-f', $name) 30); throw 'trimming the Docker build cache took too long' }
+    if ($run.code -ne 0 -or $run.out -notmatch '^(\d+) (\d+)$') { throw "trimming the Docker build cache failed: $($run.err)" }
+    if ($DryRun) { Write-Host ('docker build cache {0:n1} GB, limit {1:n1} GB' -f ([long]$Matches[1] / 1MB), ($GoCacheLimit / 1GB)); return }
+    [Math]::Max([long]0, ([long]$Matches[1] - [long]$Matches[2]) * 1KB)
+}
+
 function Write-Atomic {
     param([string]$Path, [string]$Text)
     $temp = "$Path.tmp"
@@ -247,6 +298,8 @@ function Write-Atomic {
 }
 
 if (-not $PSBoundParameters.ContainsKey('ClaudeScratch') -and -not $PSBoundParameters.ContainsKey('ScratchRoot')) { $ClaudeScratch = Join-Path ([IO.Path]::GetTempPath()) 'claude' }
+# A test run with fake drives never touches the real Docker.
+if ($FakeDrives -and -not $PSBoundParameters.ContainsKey('Docker')) { $Docker = '' }
 New-Item -ItemType Directory -Force -Path $StateDir | Out-Null
 $stateFile = Join-Path $StateDir 'storage-state.json'
 $historyFile = Join-Path $StateDir 'storage-history.csv'
@@ -313,6 +366,10 @@ try {
             try { & $step } catch { $failure = $_.Exception.Message }
         }
         if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
+        $dockerFreed = $null
+        $dockerError = $null
+        # Reported on its own: a Docker fault must not make the drive cleanup look failed and rescan every run.
+        try { $dockerFreed = Limit-DockerGoCache } catch { $dockerError = $_.Exception.Message }
         $after = Get-Drives -After
         $freed = [long]($tally.freed.Values | Measure-Object -Sum).Sum
         $still = @($after.Keys | Where-Object { (Get-DriveState $_ $after[$_] $history).level -ne 'ok' })
@@ -329,7 +386,7 @@ try {
         $cleanup = [ordered]@{
             startedAt = $startedAt.ToString('o'); endedAt = [DateTime]::UtcNow.ToString('o'); ok = $result -ne 'failed'
             reclaimedBytes = $freed; error = $(if ($failure) { $failure } else { $tally.lastError }); ineffectiveRuns = $streak
-            result = $result; level = $worst; cutOff = ($cutOff -join ', '); freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
+            result = $result; level = $worst; cutOff = ($cutOff -join ', '); dockerCacheFreedBytes = $dockerFreed; dockerCacheError = $dockerError; freedBytes = (& $perDrive $tally.freed); beforeBytes = (& $perDrive $beforeFree); afterBytes = (& $perDrive $afterFree)
         }
         foreach ($name in $after.Keys) { $states[$name] = Get-DriveState $name $after[$name] $history }
         # Worktrees, temp folders and caches belong to the two existing cleaners: ask them early, at most hourly.
