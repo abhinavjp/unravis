@@ -655,6 +655,7 @@
     "sqlkind:exceptions": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlkind:vlf": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlkind:memnodes": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
+    "group:saltLog": "Salt minion log counts added after the inventory was written (docs/BACKLOG.md BL-1640); not an inventory row",
     "sqlkind:versionstore": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlkind:replica": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlkind:spinlocks": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",

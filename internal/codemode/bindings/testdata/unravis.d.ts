@@ -1,4 +1,4 @@
-// schema_sha256: 08d24ba17a23f4de17951da8e5c25483530af62d070f2d9bf79c6e52fdf6b119
+// schema_sha256: 35de1a181c3685c2241db5ed75daf08c29d107e94a3a9d1971caf1540f617571
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3598,7 +3598,7 @@ declare namespace unravis {
      * lists.
      * [minItems 1, maxItems 4, unique items]
      */
-    groups: ("host" | "http" | "iis" | "iisLog" | "httpErr" | "iisSites" | "netCore" | "redisLog" | "mongoLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "services" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | "sqlDmv.blocking" | "sqlDmv.dbOptions" | "sqlDmv.cpu" | "sqlDmv.upkeep" | "sqlDmv.jobs" | "sqlDmv.errors" | "sqlDmv.internals" | "sqlDmv.queryStore" | string)[];
+    groups: ("host" | "http" | "iis" | "iisLog" | "httpErr" | "iisSites" | "netCore" | "redisLog" | "mongoLog" | "saltLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "services" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | "sqlDmv.blocking" | "sqlDmv.dbOptions" | "sqlDmv.cpu" | "sqlDmv.upkeep" | "sqlDmv.jobs" | "sqlDmv.errors" | "sqlDmv.internals" | "sqlDmv.queryStore" | string)[];
     /**
      * Host name of the Blackbox as blackbox_get_status shows it in name (the same as the Salt minion id),
      * matched ignoring case. Give exactly one of id or host. An unknown or ambiguous name is an error that

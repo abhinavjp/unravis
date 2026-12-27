@@ -98,6 +98,10 @@
       "id": "group:redisLog"
     },
     {
+      "how": "lines of group saltLog",
+      "id": "group:saltLog"
+    },
+    {
       "how": "lines of group services",
       "id": "group:services"
     },

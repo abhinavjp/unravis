@@ -193,7 +193,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', saltLog: 'Salt minion log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -328,6 +328,10 @@ export function seriesName(key: string): { name: string; where: string; group: s
   if (group === 'redisLog' || group === 'mongoLog') {
     const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'fatal errors', restarts: 'server starts', saveFailed: 'failed saves', outOfMemory: 'out of memory lines', slowDisk: 'slow disk lines', slowOperations: 'slow operations', elections: 'elections' };
     return { name: (group === 'redisLog' ? 'Redis ' : 'MongoDB ') + (own(words, field) ?? field), where, group };
+  }
+  if (group === 'saltLog') {
+    const words = { lines: 'log lines', warnings: 'warnings', errors: 'errors', fatal: 'critical errors', restarts: 'minion starts', masterUnreachable: 'master not reached lines', authFailed: 'sign-in refused lines', jobFailed: 'failed job lines' };
+    return { name: 'Salt minion ' + (own(words, field) ?? field), where, group };
   }
   if (group === 'services') {
     const name = field === 'state' ? 'Service state (1 stopped, 4 running)' : field === 'restarts' ? 'Service restarts' : field === 'exitCode' ? 'Service last exit code' : field;

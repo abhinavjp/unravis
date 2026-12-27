@@ -104,6 +104,7 @@ var pgBudgets = map[string]groupBudget{
 	"httpErr": {maxBytesPerRound: 600000, maxAllocsPerRound: 4000, fake: "temporary folder, 500 new rows per round"},
 	// 500 new log lines every round, the Windows share-mode open not included
 	"redisLog": {maxBytesPerRound: 320000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
+	"saltLog":  {maxBytesPerRound: 130000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
 	"mongoLog": {maxBytesPerRound: 130000, maxAllocsPerRound: 1100, fake: "temporary file, 500 new lines per round"},
 	// BL-1008 P-02 (REQ-008d): measured 928 B and 4 allocs (12 watched services of 200, one change a round, every row with a change time); the ceiling is 4,000 bytes and 40 allocations
 	"services": {maxBytesPerRound: 2000, maxAllocsPerRound: 10, fake: "in-memory service manager: 200 installed, 12 services watched, one state change a round; the listing is not in a normal round"},
@@ -436,6 +437,7 @@ type pgEnv struct {
 	httpErrLog string   // the fake HTTPERR log
 	redisLog   string
 	mongoLog   string
+	saltLog    string
 	scm        *pgSCM // the services group's fake service manager
 }
 
@@ -565,6 +567,13 @@ func newPGEnv(t *testing.T) *pgEnv {
 			t.Fatal(err)
 		}
 	}
+	env.saltLog = filepath.Join(dbDir, "minion")
+	if err := os.WriteFile(env.saltLog, []byte("\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldSaltLogs := saltLogPaths
+	saltLogPaths = func() []string { return []string{env.saltLog} }
+	t.Cleanup(func() { saltLogPaths = oldSaltLogs })
 	oldRedisLogs, oldMongoLogs := redisLogPaths, mongoLogPaths
 	redisLogPaths = func() []string { return []string{env.redisLog} }
 	mongoLogPaths = func() []string { return []string{env.mongoLog} }
@@ -862,6 +871,10 @@ func TestPerGroupFootprintBudget(t *testing.T) {
 		case "redisLog":
 			pre = func(int, time.Time) {
 				env.appendDBLog(t, env.redisLog, "1:M 23 Dec 2026 10:00:00.000 # Background saving error")
+			}
+		case "saltLog":
+			pre = func(int, time.Time) {
+				env.appendDBLog(t, env.saltLog, "2026-12-27 10:00:00,123 [salt.minion      :1234][ERROR   ][5678] SaltReqTimeoutError")
 			}
 		case "mongoLog":
 			pre = func(int, time.Time) { env.appendDBLog(t, env.mongoLog, `{"s":"I","c":"COMMAND","msg":"Slow query"}`) }

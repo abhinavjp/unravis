@@ -114,6 +114,7 @@ var groupPresent = map[string]func(s *blackbox.Sample) bool{
 	"mongoOps":            func(s *blackbox.Sample) bool { return s.MongoOps != nil },
 	blackbox.RedisLogName: func(s *blackbox.Sample) bool { return s.RedisLog != nil },
 	blackbox.MongoLogName: func(s *blackbox.Sample) bool { return s.MongoLog != nil },
+	blackbox.SaltLogName:  func(s *blackbox.Sample) bool { return s.SaltLog != nil },
 }
 
 // GroupsPresent lists, sorted, the groups that a sample holds a reading of.
