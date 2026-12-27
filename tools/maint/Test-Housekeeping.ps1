@@ -147,14 +147,14 @@ try {
     G $repo remote set-url origin $origin | Out-Null
 
     # ---- ignored files are in no branch: a worktree holding one is kept, one holding only rebuildable folders goes
-    Add-Content -LiteralPath (Join-Path $repo '.git\info\exclude') -Value @('secret.local', 'node_modules/')
+    Add-Content -LiteralPath (Join-Path $repo '.git\info\exclude') -Value @('secret.local', 'node_modules/', '__pycache__/', '.pytest_cache/', '.fidelity-cache/')
     $wtIgn = Join-Path $scratch 'wt-ignored'; G $repo worktree add -q -b b-ign $wtIgn | Out-Null
     Set-Content -LiteralPath (Join-Path $wtIgn 'secret.local') -Value 'customer extract'; Set-Worktree-Time $wtIgn $now.AddDays(-2)
     $wtNm = Join-Path $scratch 'wt-nodemod'; G $repo worktree add -q -b b-nm $wtNm | Out-Null
-    New-Item -ItemType Directory -Force -Path (Join-Path $wtNm 'node_modules') | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm 'node_modules\x.js') -Value '1'; Set-Worktree-Time $wtNm $now.AddDays(-2)
+    New-Item -ItemType Directory -Force -Path (Join-Path $wtNm 'node_modules') | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm 'node_modules\x.js') -Value '1'; foreach ($c in '__pycache__', '.pytest_cache', '.fidelity-cache') { New-Item -ItemType Directory -Force -Path (Join-Path $wtNm $c) | Out-Null; Set-Content -LiteralPath (Join-Path $wtNm "$c\x") -Value '1' }; Set-Worktree-Time $wtNm $now.AddDays(-2)
     $null = Run $true $running
     Check ((Test-Path (Join-Path $wtIgn 'secret.local'))) 'worktree holding an ignored file is kept'
-    Check (-not (Test-Path $wtNm)) 'worktree holding only node_modules is removed'
+    Check (-not (Test-Path $wtNm)) 'worktree holding only rebuildable folders is removed'
 
     # ---- a worktree that is some process's working directory cannot be renamed, so it stays
     $wtCwd = Join-Path $scratch 'wt-cwd'; G $repo worktree add -q -b b-cwd $wtCwd | Out-Null; Set-Worktree-Time $wtCwd $now.AddDays(-2)
