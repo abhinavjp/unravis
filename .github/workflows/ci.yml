@@ -297,6 +297,18 @@ jobs:
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-build-${{ runner.os }}-shard${{ matrix.shard }}-
 
+      - name: Go - test scratch files on the fast drive
+        # A hosted Windows runner's TEMP is on its slow system drive; the tests that write databases and builds spend their time there
+        # (BL-1370). D:\ belongs to a service account there, which the product rightly reports for a data folder below it, so the
+        # throwaway runner hands it to the administrators first.
+        if: ${{ runner.environment == 'github-hosted' }}
+        shell: bash
+        run: |
+          MSYS_NO_PATHCONV=1 icacls 'D:\' /setowner Administrators
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "Test scratch files: $RUNNER_TEMP"
+
       - name: Go - tests (shard ${{ matrix.shard }} of 4)
         shell: bash
         env:

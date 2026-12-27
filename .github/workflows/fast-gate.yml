@@ -38,6 +38,12 @@ on:
 permissions:
   contents: read
 
+# A code download from GitHub now and then stalls for minutes (265 s, against a median of 7). git gives it up after 45 s of next to
+# nothing and actions/checkout fetches again, instead of the job running into its time limit (BL-1370).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: '1000'
+  GIT_HTTP_LOW_SPEED_TIME: '45'
+
 concurrency:
   group: fast-gate-${{ github.ref }}
   cancel-in-progress: true
@@ -358,6 +364,17 @@ jobs:
           node tools/ci/shard-go-packages.mjs --shard ${{ matrix.shard }} --of 4 --packages "$RUNNER_TEMP/affected.txt" --solo-up-to 12 --weights tools/ci/go-shard-weights.json > "$RUNNER_TEMP/mine.txt"
           echo "This shard: $(wc -l < "$RUNNER_TEMP/mine.txt" | tr -d ' ') of $(wc -l < "$RUNNER_TEMP/affected.txt" | tr -d ' ') affected packages."
           if grep -q . "$RUNNER_TEMP/mine.txt"; then echo "any=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Go - test scratch files on the fast drive
+        # A hosted Windows runner's TEMP is on its slow system drive; the tests that write databases and builds spend their time there
+        # (BL-1370). D:\ belongs to a service account there, which the product rightly reports for a data folder below it, so the
+        # throwaway runner hands it to the administrators first.
+        if: ${{ runner.environment == 'github-hosted' }}
+        run: |
+          MSYS_NO_PATHCONV=1 icacls 'D:\' /setowner Administrators
+          echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
+          echo "Test scratch files: $RUNNER_TEMP"
 
       - name: Go - tests of the affected packages (Windows)
         if: ${{ steps.mine.outputs.any == 'true' }}
