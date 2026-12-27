@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 22 extra checks, all read only.",
+          "plain": "Adds 32 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",

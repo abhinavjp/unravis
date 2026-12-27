@@ -25,7 +25,7 @@ func TestSaltLogCounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600) // #nosec G304 -- a file in this test's own temp folder
 	if err != nil {
 		t.Fatal(err)
 	}
