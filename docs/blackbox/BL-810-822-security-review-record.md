@@ -172,7 +172,7 @@ Data. What a row holds is unchanged (Q9 stands): only which 50 pairs are chosen 
 
 Cost (F-02). The aggregate over every cached statement row is the same as before. The split order needs two sorts where the old order needed one: a window sort of every group by cumulative CPU for the `RANK()`, then the top-N (top-51) sort of the final order, plus a per-row division; the old order needed only the top-51 sort. On a server with a large plan cache the window sort can need more memory and CPU. Cost: not measured; measured in the UK-01 read-only checks before use (decision D-3 A). The fallback rule is written in `docs/blackbox/BL-810-822-footprint.md` (measure list item 2) before the numbers. The fallback is not automatic at run time: If the UK-01 measurement shows a real cost, the statement is switched back to today's list (a one-line change and a new release candidate), without asking the owner again; Deep is not turned on with the split list until the measurement passes. There is no runtime switch. Guard rail 4 (no change of cadence or cap without a new footprint record) is kept: cadence and cap are unchanged and the change has its footprint note (`docs/blackbox/BL-816-footprint.md`).
 
-## Addendum: BL-1571 daily server settings (2026-12-27)
+## Addendum: BL-1590 daily server settings (2026-12-27)
 
 Reviewer: independent review by a Claude agent that did not build the change. Date: 2026-12-27. Revision read: `c65e80d08`. This entry was written by the agent that fixed the findings, from the reviewer's findings and verdict. It does not change the verdict line of this record, which is for BL-810 and BL-822.
 
@@ -190,7 +190,7 @@ Verdict for this change: acceptable. No name, path, login or text can leave: the
 | S-06 | low | One new optional value out of range cost the whole row. | fixed: the writer records it as absent; the reader stays strict |
 | S-07 | low | Nothing said that an older Unravis counts the new lines as damaged. | fixed: What's New and the backlog line |
 
-After the fixes `TestContainerSQLFacts` passed on a SQL Server 2022 container (`docs/blackbox/BL-1571-footprint.md`). The two new statements, `bb:factsdumps` and `bb:factsdbbase`, read a part of what the reviewed ones read, and were not themselves seen by the reviewer.
+After the fixes `TestContainerSQLFacts` passed on a SQL Server 2022 container (`docs/blackbox/BL-1590-footprint.md`). The two new statements, `bb:factsdumps` and `bb:factsdbbase`, read a part of what the reviewed ones read, and were not themselves seen by the reviewer.
 
 ## For the PR body
 

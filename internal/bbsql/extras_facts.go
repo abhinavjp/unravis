@@ -69,8 +69,8 @@ const factsColumns = `CAST(SERVERPROPERTY(N'ProductVersion') AS nvarchar(32)) AS
 const factsColumnsSP2 = `,
   sql_memory_model AS f_mem_model, socket_count AS f_sockets, numa_node_count AS f_numa`
 
-// BL-1571: the reading is taken in steps (factsStepIDs). bb:facts asks for everything, bb:factsdumps leaves out the service list,
-// bb:factsos the memory dumps too, and bb:factsold asks only what was read before BL-1571. A figure that is left out is absent, never 0.
+// BL-1590: the reading is taken in steps (factsStepIDs). bb:facts asks for everything, bb:factsdumps leaves out the service list,
+// bb:factsos the memory dumps too, and bb:factsold asks only what was read before BL-1590. A figure that is left out is absent, never 0.
 //
 // The window counts and DISTINCT keep one row whatever the number of dumps.
 const (
@@ -91,7 +91,7 @@ FROM sys.dm_os_sys_info /* unravis:bb:factsos */`
 FROM sys.dm_os_sys_info /* unravis:bb:factsold */`
 )
 
-// The options read before BL-1571: sys.databases alone.
+// The options read before BL-1590: sys.databases alone.
 const factsDBBaseColumns = `d.database_id, ISNULL(d.compatibility_level, 255) AS fdb_compat,
   ISNULL(d.recovery_model, 255) AS fdb_recovery, ISNULL(d.state, 255) AS fdb_state, ISNULL(d.user_access, 255) AS fdb_access,
   ISNULL(d.page_verify_option, 255) AS fdb_page_verify, ISNULL(d.snapshot_isolation_state, 255) AS fdb_snapshot,
@@ -147,7 +147,7 @@ var (
 	factsDBStepIDs = []string{"bb:factsdb", "bb:factsdbold", "bb:factsdbbase"}
 )
 
-// The figures added by BL-1571 and the values the reader accepts for each. A value outside its range is recorded as absent, so an
+// The figures added by BL-1590 and the values the reader accepts for each. A value outside its range is recorded as absent, so an
 // unexpected answer to a new question never costs the row its other figures. A dump age may be negative: Decode makes it 0.
 type valueRange struct{ low, high int64 }
 
@@ -193,7 +193,7 @@ type Facts struct {
 	TargetKb      uint64 `json:"fTargetKb"`
 	VMType        uint8  `json:"fVmType"`
 	UptimeSec     uint64 `json:"fUptimeSec"`
-	// BL-1571. Each is nil when the server did not give it, and in recordings from before it existed.
+	// BL-1590. Each is nil when the server did not give it, and in recordings from before it existed.
 	MemModel   *uint8  `json:"fMemModel,omitempty"`   // 1 conventional, 2 lock pages in memory, 3 large pages
 	Sockets    *uint32 `json:"fSockets,omitempty"`    // processor sockets
 	NumaNodes  *uint32 `json:"fNumaNodes,omitempty"`  // hardware and soft NUMA nodes
@@ -247,7 +247,7 @@ type FactsDB struct {
 	RCSI       uint8  `json:"fdbRcsi"`
 	QueryStore uint8  `json:"fdbQueryStore"`
 	Encrypted  uint8  `json:"fdbEncrypted"`
-	// BL-1571. Each is nil when the server did not give it, and in recordings from before it existed.
+	// BL-1590. Each is nil when the server did not give it, and in recordings from before it existed.
 	AsyncStats  *uint8 `json:"fdbAsyncStats,omitempty"`  // statistics are updated in the background
 	ForcedParam *uint8 `json:"fdbForcedParam,omitempty"` // forced parameterization
 	IsSnapshot  *uint8 `json:"fdbIsSnapshot,omitempty"`  // the database is a snapshot of another one
@@ -287,7 +287,7 @@ func (factsDBSampler) Decode(rows []Row) (any, bool, error) {
 type FactsCfg struct {
 	ID    uint32 `json:"cfgId"`
 	Value int64  `json:"cfgValue"`
-	// Set is the configured value; it differs from Value while a change waits for RECONFIGURE or a restart (BL-1571). Nil in
+	// Set is the configured value; it differs from Value while a change waits for RECONFIGURE or a restart (BL-1590). Nil in
 	// recordings from before it existed.
 	Set *int64 `json:"cfgSet,omitempty"`
 }

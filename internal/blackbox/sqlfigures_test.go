@@ -162,7 +162,7 @@ func TestSQLExtraFigureValues(t *testing.T) {
 	check("perfctr", "perfActivity.batchRequests", 1500)
 	check("perfctr", "perfDatabases.logUsedPct", 41)
 	check("perfctr", "perfDatabases.db5.logUsedPct", 77)
-	// BL-1571: the daily server facts, its databases and its settings.
+	// BL-1590: the daily server facts, its databases and its settings.
 	check("facts", "server.processors", 16)
 	check("facts", "server.processorsUnused", 0)
 	check("facts", "server.memoryModel", 2)
@@ -179,7 +179,7 @@ func TestSQLExtraFigureValues(t *testing.T) {
 	check("factscfg", "settings.c1538.inUse", 0)
 }
 
-// A recording from before BL-1571 draws what it holds and says nothing about the rest: no line, never a 0.
+// A recording from before BL-1590 draws what it holds and says nothing about the rest: no line, never a 0.
 func TestSQLDailyFiguresOfAnOldRecording(t *testing.T) {
 	for kind, row := range map[string]any{
 		"facts":    bbsql.Facts{Version: "16.0.1", CPUs: 8, Schedulers: 4},

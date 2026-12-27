@@ -1,4 +1,4 @@
-# BL-1571 footprint: more settings in the daily SQL Server facts
+# BL-1590 footprint: more settings in the daily SQL Server facts
 
 Change: the statements of `bb:facts`, `bb:factsdb` and `bb:factscfg` read more columns, once a day as before. No new kind.
 

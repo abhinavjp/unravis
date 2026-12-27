@@ -12,7 +12,7 @@ import (
 // The figures of the SQL extras (BL-792, GAP-10): memory, memory grants, worker and session pressure, open transactions, pending disk I/O, latch
 // waits, Resource Governor pools, availability-group queues and the SQL Server performance counters; also the head blockers and the backup,
 // restore and DBCC requests of bb:requests (sqlDmv.blocking, BL-815, BL-819) the daily database options of bb:factsdb, Query Store
-// among them (sqlDmv.dbOptions), and the daily server facts and settings (sqlDmv.cpu, BL-1571). One place turns a decoded SQLSample of
+// among them (sqlDmv.dbOptions), and the daily server facts and settings (sqlDmv.cpu, BL-1590). One place turns a decoded SQLSample of
 // those kinds into named numbers, so the chart series (internal/server) and the one-shot ops reader (internal/clioffline) name and compute them
 // alike. Numbers only: no query text, login, host, program or database name. A thing with a name of its own (a memory clerk, a latch class) is
 // the engine's own name; a database or pool is its number.

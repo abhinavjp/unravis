@@ -6,7 +6,7 @@ import (
 	"api-audit-explorer/internal/bbsql"
 )
 
-// The figures of the daily server facts and settings, and of the database options added with them (BL-1571). A figure the server did
+// The figures of the daily server facts and settings, and of the database options added with them (BL-1590). A figure the server did
 // not give, or that an older recording does not hold, is absent.
 
 // The settings that get a line of their own, by configuration_id (sys.configurations).

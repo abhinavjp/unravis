@@ -15,7 +15,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// TestContainerSQLFacts checks the daily facts (BL-1571) against the server itself: the recorder reads with the product's own grant,
+// TestContainerSQLFacts checks the daily facts (BL-1590) against the server itself: the recorder reads with the product's own grant,
 // a setting is changed, and the figures change with it. Then the two server views are denied, and the figures that need them are absent
 // while the rest stay. tools/blackbox/container-verify/sql.sh <report> 5m TestContainerSQLFacts; UNRAVIS_VERIFY_SQL_IMAGE names another image.
 func TestContainerSQLFacts(t *testing.T) {
@@ -167,7 +167,7 @@ func TestContainerSQLFacts(t *testing.T) {
 		EXEC sp_configure 'optimize for ad hoc workloads', 1; RECONFIGURE; EXEC sp_configure 'cost threshold for parallelism', 77`, // not reconfigured: pending
 		`ALTER SERVER CONFIGURATION SET PROCESS AFFINITY CPU = 0`,
 		`ALTER DATABASE tempdb MODIFY FILE (NAME = tempdev, SIZE = 96MB, FILEGROWTH = 10%)`,
-		`IF NOT EXISTS (SELECT 1 FROM tempdb.sys.database_files WHERE name = 'bl1571') ALTER DATABASE tempdb ADD FILE (NAME = bl1571, FILENAME = '/var/opt/mssql/data/bl1571.ndf', SIZE = 8MB, FILEGROWTH = 0)`)
+		`IF NOT EXISTS (SELECT 1 FROM tempdb.sys.database_files WHERE name = 'bl1590') ALTER DATABASE tempdb ADD FILE (NAME = bl1590, FILENAME = '/var/opt/mssql/data/bl1590.ndf', SIZE = 8MB, FILEGROWTH = 0)`)
 	if major >= 15 {
 		exec(`ALTER DATABASE factsdb SET ACCELERATED_DATABASE_RECOVERY = ON`)
 	}
@@ -201,7 +201,7 @@ func TestContainerSQLFacts(t *testing.T) {
 	exec(`CREATE USER `+login.User+` FOR LOGIN `+login.User, `DENY SELECT ON sys.dm_server_services TO `+login.User)
 	denied := read()
 	compare("with the service list refused", denied) // everything else, the dump count too
-	// The file list of tempdb is refused as well, and the dumps: the figures from before BL-1571 are all still there.
+	// The file list of tempdb is refused as well, and the dumps: the figures from before BL-1590 are all still there.
 	exec(`DENY SELECT ON sys.dm_server_memory_dumps TO `+login.User, `USE tempdb; DENY SELECT ON sys.database_files TO public; USE master`)
 	least := read()
 	for _, key := range []string{"server.memoryDumps", "factsDb.tempdbDataFiles", "factsDb.asyncStatsOn"} {

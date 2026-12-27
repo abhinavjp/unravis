@@ -537,7 +537,7 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 	return nil
 }
 
-// steppingSampler is an extra with a list of statements, fullest first (BL-1571). stepDown moves to the next simpler one and says
+// steppingSampler is an extra with a list of statements, fullest first (BL-1590). stepDown moves to the next simpler one and says
 // false when there is none; lasting means the server cannot answer the fuller ones until the service restarts. readingOver ends one
 // reading: the next begins at the fullest statement the server has not refused.
 type steppingSampler interface {

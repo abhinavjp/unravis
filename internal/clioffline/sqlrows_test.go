@@ -214,7 +214,7 @@ func TestSQLRowBuilderGivesRowsForEveryExtraKind(t *testing.T) {
 	}
 }
 
-// BL-1571: the daily server facts and settings are the sqlDmv.cpu row, beside the processor split.
+// BL-1590: the daily server facts and settings are the sqlDmv.cpu row, beside the processor split.
 func TestSQLRowsDailyServerFacts(t *testing.T) {
 	model, set := uint8(2), int64(50)
 	samples := []blackbox.SQLSample{
