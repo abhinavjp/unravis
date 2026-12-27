@@ -20,7 +20,7 @@ import time as _time
 import unicodedata as _unicodedata
 import uuid as _uuid
 
-_TABLE_REV = "2026-12-26.2"
+_TABLE_REV = "2026-12-27.1"
 _MODULE_REV = "1"
 _FIXED_FLAGS = ("--json",)
 _PATTERNS = {
@@ -31,6 +31,7 @@ _PATTERNS = {
     "zone": r"(?=.{1,64}\Z)[A-Za-z][A-Za-z0-9_+-]*(/[A-Za-z0-9_+-]+){0,2}",
     "collector": r"[A-Za-z][A-Za-z0-9.]{0,63}",
     "cursor": r"[A-Za-z0-9_-]{1,2048}",
+    "iis_site": r"W3SVC[0-9]{1,10}",
 }
 _MAX_COLLECTORS = 32
 _BLACKBOX_GROUPS = (
@@ -69,12 +70,15 @@ _READERS = {
     },
     "blackbox": {
         "argv": ("ops", "blackbox"), "window": True, "summary_window_hours": 168,
-        "optional": ("resolution", "compare_from_utc", "compare_to_utc"),
+        "optional": ("resolution", "compare_from_utc", "compare_to_utc", "route_sort", "route_site", "route_limit"),
         "params": {
             "group": ("--group", "groups"), "events": ("--events", "flag"),
             "summary": ("--summary", "flag"), "resolution": ("--resolution", "resolution"),
             "rank": ("--rank", "flag"), "compare_from_utc": ("--compare-from", "stamp"),
             "compare_to_utc": ("--compare-to", "stamp"),
+            "iis_routes": ("--iis-routes", "flag"),
+            "route_sort": ("--route-sort", ("slow", "errors", "requests")),
+            "route_site": ("--route-site", "iis_site"), "route_limit": ("--route-limit", range(1, 101)),
         },
     },
     "audit": {
@@ -240,7 +244,7 @@ def _value(kind, value):
             return value
         if type(value) is str and value in ("true", "false"):
             return value == "true"
-    elif kind in ("id", "name", "zone", "cursor"):
+    elif kind in ("id", "name", "zone", "cursor", "iis_site"):
         if (type(value) is str and _re.fullmatch(_PATTERNS[kind], value)
                 and (kind == "name" or ".." not in value)):
             return value
@@ -362,9 +366,13 @@ def _command(name, values, limits):
     compare = [key for key in ("compare_from_utc", "compare_to_utc") if key in validated]
     if compare and (len(compare) != 2 or not validated.get("rank")):
         raise _Refusal("bad_value")
+    # The three route options choose what the list of IIS routes shows, so they need it.
+    if not validated.get("iis_routes") and any(key in validated for key in ("route_sort", "route_site", "route_limit")):
+        raise _Refusal("bad_value")
     if reader.get("window"):
         hours = min(limits["max_window_hours"], reader.get("max_window_hours", limits["max_window_hours"]))
-        if reader.get("summary_window_hours") and validated.get("summary"):
+        # The list of IIS routes covers 24 hours at most, also in a summary.
+        if reader.get("summary_window_hours") and validated.get("summary") and not validated.get("iis_routes"):
             hours = hours * reader["summary_window_hours"] / _LIMITS["max_window_hours"][1]
         window = _window(values, hours)
         if compare:  # the comparison time is read as the window is, so the same limit holds for it
@@ -1192,11 +1200,16 @@ def suspects(from_utc, to_utc, **kwargs):
 
 @_endpoint
 def blackbox(from_utc, to_utc, group=None, events=False, summary=False, resolution=None, rank=False,
-             compare_from_utc=None, compare_to_utc=None, **kwargs):
+             compare_from_utc=None, compare_to_utc=None, iis_routes=False, route_sort=None, route_site=None,
+             route_limit=None, **kwargs):
     """Read Blackbox recordings within a UTC window. With summary, resolution=auto reads a window over 2 hours from the
     recorder's per-minute summaries; minute or 1 to 60 always does; raw, the default, reads every reading. With rank the answer also lists which figures changed first and
     which changed most (order and size, not cause), against the time just before the window or compare_from_utc to compare_to_utc.
-    The figures of the SQL Server service join those lists only when group names sqlDmv or a part of it."""
+    The figures of the SQL Server service join those lists only when group names sqlDmv or a part of it.
+    With iis_routes the answer also ranks the recorded API routes of the IIS request logs over at most 24 hours: by route_sort
+    slow, errors or requests, for one route_site such as W3SVC2, route_limit routes (20 unless set). Without group and summary
+    it then has no rows. recorded false in that part means the split by route was off or counted nothing, not that
+    the server was quiet."""
 
 
 @_endpoint

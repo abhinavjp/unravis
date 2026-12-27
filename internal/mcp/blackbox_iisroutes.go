@@ -10,15 +10,7 @@ import (
 
 // blackbox_get_iis_routes (BL-800): the recorded per-route counts of the IIS request logs of one Blackbox over a window, ranked. The app
 // route has added them up (blackbox.IISRouteRanker); this reader caps the lists and cleans the site names, which the host wrote.
-const (
-	bbIISRoutesDefault = 20
-	bbIISRoutesMax     = 100
-	bbIISRouteSitesMax = 32
-)
-
-const bbIISRoutesNote = "Times are RFC3339 UTC. A route is a method and a path pattern: {id} stands for any part that is not a listed program word seen often, so it can hide an ordinary word; no address, query or name is ever recorded. " +
-	"routes plus other add up to each site's requests. A route may also have requests in other, so its figures are at least what is shown. p50Ms, p95Ms and p99Ms are upper bounds worked out from the added duration counts of the window, never an average; an absent time means no duration was recorded, not zero. " +
-	"recorded false means the split was off or nothing was counted, not that the server was quiet: it is switched on with the collector web.iisroutes."
+const bbIISRouteSitesMax = 32
 
 type bbIISRoutesBody struct {
 	Start time.Time `json:"start"`
@@ -60,21 +52,15 @@ func (b *Bridge) blackboxIISRoutes(ctx context.Context, raw json.RawMessage) (an
 	if err != nil {
 		return nil, err
 	}
-	body := bbIISRoutesBody{Start: start.UTC(), End: end.UTC(), Sort: args.Sort, Site: args.Site, Limit: bbIISRoutesDefault}
-	switch body.Sort {
-	case "":
-		body.Sort = blackbox.IISRoutesBySlow
-	case blackbox.IISRoutesBySlow, blackbox.IISRoutesByErrors, blackbox.IISRoutesByRequests:
-	default:
-		return nil, coded(CodeInvalidArguments, "sort must be slow, errors or requests")
-	}
-	if _, ok := blackbox.IISLogSiteNumber(body.Site); body.Site != "" && !ok {
-		return nil, coded(CodeInvalidArguments, "site must be an IIS site folder such as W3SVC1")
+	body := bbIISRoutesBody{Start: start.UTC(), End: end.UTC(), Sort: args.Sort, Site: args.Site, Limit: blackbox.IISRoutesDefaultLimit}
+	if body.Sort == "" {
+		body.Sort = blackbox.IISRouteSorts()[0]
 	}
 	if args.Limit != nil {
-		if body.Limit = *args.Limit; body.Limit < 1 || body.Limit > bbIISRoutesMax {
-			return nil, coded(CodeInvalidArguments, "limit must be 1 to 100")
-		}
+		body.Limit = *args.Limit
+	}
+	if words := blackbox.CheckIISRoutesAsk(body.Sort, body.Site, body.Limit); words != "" {
+		return nil, coded(CodeInvalidArguments, words)
 	}
 	target, err := b.bbResolve(ctx, args.ID, args.Host, true)
 	if err != nil {
@@ -100,7 +86,7 @@ func (b *Bridge) blackboxIISRoutes(ctx context.Context, raw json.RawMessage) (an
 		"id": target.ID, "start": in.Start.UTC(), "end": in.End.UTC(), "timeZone": "UTC", "sort": body.Sort, "recorded": in.Recorded, "partial": in.Partial,
 		"routes": rows(in.Routes, body.Limit), "totalRoutes": in.TotalRoutes, "other": rows(in.Other, bbIISRouteSitesMax), "sites": sites, "state": bbCleanState(in.State),
 		"read": BlackboxRead{Files: in.Read.Files, Samples: in.Read.Samples, Torn: in.Read.Torn, DroppedCount: len(in.Read.Dropped), MissingCount: len(in.Read.Missing)},
-		"note": bbIISRoutesNote,
+		"note": blackbox.IISRoutesNote,
 	}
 	if name := b.bbNameOf(target); name != "" {
 		res["hostName"] = name

@@ -3,15 +3,11 @@ package server
 import (
 	"api-audit-explorer/internal/bbsaved"
 	"net/http"
-	"slices"
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/investigate"
 )
-
-// bbIISRoutesMax is the most routes one answer lists.
-const bbIISRoutesMax = 100
 
 type bbIISRoutesBody struct {
 	Start time.Time `json:"start"`
@@ -47,12 +43,10 @@ func (h *handler) bbIISRoutes(w http.ResponseWriter, r *http.Request, id string)
 		body.Sort = blackbox.IISRouteSorts()[0]
 	}
 	if body.Limit == 0 {
-		body.Limit = bbIISRoutesMax
+		body.Limit = blackbox.IISRoutesMaxLimit
 	}
 	win := investigate.Window{Start: body.Start.UTC(), End: body.End.UTC()}
-	_, siteOK := blackbox.IISLogSiteNumber(body.Site)
-	if !win.Valid() || win.End.Sub(win.Start) > blackbox.IISRoutesWindow || !slices.Contains(blackbox.IISRouteSorts(), body.Sort) ||
-		body.Limit < 1 || body.Limit > bbIISRoutesMax || (body.Site != "" && !siteOK) {
+	if !win.Valid() || win.End.Sub(win.Start) > blackbox.IISRoutesWindow || blackbox.CheckIISRoutesAsk(body.Sort, body.Site, body.Limit) != "" {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
