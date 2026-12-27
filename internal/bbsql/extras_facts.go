@@ -19,9 +19,12 @@
 //     sys.dm_server_memory_dumps (count and age only, never a file name)
 //   - tempdb.sys.database_files (counts and flags of its data files only)
 //
-// Permission: VIEW SERVER STATE for dm_os_sys_info (VIEW SERVER PERFORMANCE
-// STATE on SQL Server 2022 and later), VIEW ANY DATABASE for the database list.
-// Both are inside the C8 ceiling.
+// Permission: VIEW SERVER STATE for dm_os_sys_info and dm_server_memory_dumps
+// (VIEW SERVER PERFORMANCE STATE on SQL Server 2022 and later), VIEW ANY
+// DATABASE for the database list. Both are inside the C8 ceiling. Only
+// dm_server_services is documented with more on SQL Server 2022 and later
+// (VIEW SERVER SECURITY STATE), which the grant script does not give: where it
+// is refused, the reading goes on without it.
 //
 // An option SQL Server reports as NULL is written as 255 (unreadable), never as
 // a real value. The bit options are CASE-wrapped, so a NULL reads as 0.
@@ -35,6 +38,7 @@ package bbsql
 
 import (
 	"errors"
+	"math"
 	"reflect"
 	"regexp"
 	"time"
@@ -60,29 +64,35 @@ const factsColumns = `CAST(SERVERPROPERTY(N'ProductVersion') AS nvarchar(32)) AS
   virtual_machine_type AS f_vm_type,
   CASE WHEN sqlserver_start_time <= GETDATE() THEN DATEDIFF(second, sqlserver_start_time, GETDATE()) ELSE 0 END AS f_uptime_sec`
 
-// SQL Server 2016 SP2 and later.
+// sql_memory_model: SQL Server 2012 SP4, and 2016 SP1 and later. socket_count and numa_node_count: 2016 SP2 and later. They are asked for
+// together, so a server without all three gives none of them.
 const factsColumnsSP2 = `,
   sql_memory_model AS f_mem_model, socket_count AS f_sockets, numa_node_count AS f_numa`
 
-// BL-1571: the reading is taken in steps (factsStepIDs). bb:facts asks for everything. Where the login may not read the two
-// server views (Microsoft documents VIEW SERVER SECURITY STATE for them on SQL Server 2022 and later, which the grant script
-// does not give) or the version lacks a column, the next step leaves those figures out and they are absent, never 0.
+// BL-1571: the reading is taken in steps (factsStepIDs). bb:facts asks for everything, bb:factsdumps leaves out the service list,
+// bb:factsos the memory dumps too, and bb:factsold asks only what was read before BL-1571. A figure that is left out is absent, never 0.
 //
 // The window counts and DISTINCT keep one row whatever the number of dumps.
 const (
-	factsSource = "sys.dm_os_sys_info LEFT JOIN sys.dm_server_services AS v ON v.servicename LIKE N'SQL Server (%' LEFT JOIN sys.dm_server_memory_dumps AS d ON 1 = 1"
-	stmtFacts   = setPrefix + `SELECT DISTINCT TOP 2 ` + factsColumns + factsColumnsSP2 + `,
-  CASE v.instant_file_initialization_enabled WHEN N'Y' THEN 1 WHEN N'N' THEN 0 END AS f_ifi,
+	factsSource       = "sys.dm_os_sys_info LEFT JOIN sys.dm_server_services AS v ON v.servicename LIKE N'SQL Server (%' LEFT JOIN sys.dm_server_memory_dumps AS d ON 1 = 1"
+	factsDumpsSource  = "sys.dm_os_sys_info LEFT JOIN sys.dm_server_memory_dumps AS d ON 1 = 1"
+	factsColumnsDumps = `,
   COUNT(d.creation_time) OVER () AS f_dumps,
-  DATEDIFF(minute, MAX(d.creation_time) OVER (), SYSDATETIMEOFFSET()) AS f_dump_age_min
+  DATEDIFF(minute, MAX(d.creation_time) OVER (), SYSDATETIMEOFFSET()) AS f_dump_age_min`
+
+	stmtFacts = setPrefix + `SELECT DISTINCT TOP 2 ` + factsColumns + factsColumnsSP2 + factsColumnsDumps + `,
+  CASE v.instant_file_initialization_enabled WHEN N'Y' THEN 1 WHEN N'N' THEN 0 END AS f_ifi
 FROM ` + factsSource + ` /* unravis:bb:facts */`
+	stmtFactsDumps = setPrefix + `SELECT DISTINCT TOP 2 ` + factsColumns + factsColumnsSP2 + factsColumnsDumps + `
+FROM ` + factsDumpsSource + ` /* unravis:bb:factsdumps */`
 	stmtFactsOS = setPrefix + `SELECT ` + factsColumns + factsColumnsSP2 + `
 FROM sys.dm_os_sys_info /* unravis:bb:factsos */`
 	stmtFactsOld = setPrefix + `SELECT ` + factsColumns + `
 FROM sys.dm_os_sys_info /* unravis:bb:factsold */`
 )
 
-const factsDBColumns = `d.database_id, ISNULL(d.compatibility_level, 255) AS fdb_compat,
+// The options read before BL-1571: sys.databases alone.
+const factsDBBaseColumns = `d.database_id, ISNULL(d.compatibility_level, 255) AS fdb_compat,
   ISNULL(d.recovery_model, 255) AS fdb_recovery, ISNULL(d.state, 255) AS fdb_state, ISNULL(d.user_access, 255) AS fdb_access,
   ISNULL(d.page_verify_option, 255) AS fdb_page_verify, ISNULL(d.snapshot_isolation_state, 255) AS fdb_snapshot,
   CASE WHEN d.is_read_only = 1 THEN 1 ELSE 0 END AS fdb_read_only,
@@ -92,7 +102,9 @@ const factsDBColumns = `d.database_id, ISNULL(d.compatibility_level, 255) AS fdb
   CASE WHEN d.is_auto_update_stats_on = 1 THEN 1 ELSE 0 END AS fdb_auto_update_stats,
   CASE WHEN d.is_read_committed_snapshot_on = 1 THEN 1 ELSE 0 END AS fdb_rcsi,
   CASE WHEN d.is_query_store_on = 1 THEN 1 ELSE 0 END AS fdb_query_store,
-  CASE WHEN d.is_encrypted = 1 THEN 1 ELSE 0 END AS fdb_encrypted,
+  CASE WHEN d.is_encrypted = 1 THEN 1 ELSE 0 END AS fdb_encrypted`
+
+const factsDBColumns = factsDBBaseColumns + `,
   CASE WHEN d.is_auto_update_stats_async_on = 1 THEN 1 WHEN d.is_auto_update_stats_async_on = 0 THEN 0 END AS fdb_async_stats,
   CASE WHEN d.is_parameterization_forced = 1 THEN 1 WHEN d.is_parameterization_forced = 0 THEN 0 END AS fdb_forced_param,
   CASE WHEN d.source_database_id IS NULL THEN 0 ELSE 1 END AS fdb_is_snapshot,
@@ -115,6 +127,10 @@ ORDER BY d.database_id /* unravis:bb:factsdb */`
 	stmtFactsDBOld = setPrefix + `SELECT DISTINCT TOP 513 ` + factsDBColumns + `
 FROM ` + factsDBSource + `
 ORDER BY d.database_id /* unravis:bb:factsdbold */`
+	// Where tempdb's own file list cannot be read (refused, or locked past LOCK_TIMEOUT), the options are still read.
+	stmtFactsDBBase = setPrefix + `SELECT TOP 513 ` + factsDBBaseColumns + `
+FROM sys.databases AS d
+ORDER BY d.database_id /* unravis:bb:factsdbbase */`
 )
 
 const stmtFactsCfg = setPrefix + `SELECT TOP 257 configuration_id AS cfg_id, CAST(value_in_use AS bigint) AS cfg_value, CAST(value AS bigint) AS cfg_set
@@ -124,11 +140,38 @@ ORDER BY configuration_id /* unravis:bb:factscfg */`
 // maxDumpAgeMin (50 years) is older than any real memory dump.
 const maxDumpAgeMin = 50 * 365 * 24 * 60
 
-// The statements of the two kinds that step down, fullest first.
+// The statements of the two kinds that step down, fullest first. Each reads a part of the one before it, so a server that refuses one
+// refuses those before it too.
 var (
-	factsStepIDs   = []string{"bb:facts", "bb:factsos", "bb:factsold"}
-	factsDBStepIDs = []string{"bb:factsdb", "bb:factsdbold"}
+	factsStepIDs   = []string{"bb:facts", "bb:factsdumps", "bb:factsos", "bb:factsold"}
+	factsDBStepIDs = []string{"bb:factsdb", "bb:factsdbold", "bb:factsdbbase"}
 )
+
+// The figures added by BL-1571 and the values the reader accepts for each. A value outside its range is recorded as absent, so an
+// unexpected answer to a new question never costs the row its other figures. A dump age may be negative: Decode makes it 0.
+type valueRange struct{ low, high int64 }
+
+var (
+	factsOptional = map[string]valueRange{
+		"f_mem_model": {1, math.MaxUint8}, "f_sockets": {0, math.MaxUint32}, "f_numa": {0, math.MaxUint32}, "f_ifi": {0, 1},
+		"f_dumps": {0, math.MaxUint32}, "f_dump_age_min": {math.MinInt64, maxDumpAgeMin}, // SQL Server on Linux dates every dump 1601
+	}
+	factsDBOptional = map[string]valueRange{
+		"fdb_async_stats": {0, 1}, "fdb_forced_param": {0, 1}, "fdb_is_snapshot": {0, 1}, "fdb_delayed_dur": {0, 2}, "fdb_adr": {0, 1},
+		"fdb_td_files": {0, math.MaxUint32}, "fdb_td_uneven": {0, 1}, "fdb_td_pct_grow": {0, math.MaxUint32}, "fdb_td_no_grow": {0, math.MaxUint32},
+	}
+)
+
+// dropOutOfRange sets each optional value outside its range to NULL, in place.
+func dropOutOfRange(rows []Row, optional map[string]valueRange) {
+	for _, row := range rows {
+		for col, in := range optional {
+			if n, ok := row[col].(int64); ok && (n < in.low || n > in.high) {
+				row[col] = nil
+			}
+		}
+	}
+}
 
 // versionRe is the shape of ProductVersion: 2 to 4 dot-separated numbers.
 var (
@@ -159,14 +202,13 @@ type Facts struct {
 	DumpAgeMin *int64  `json:"fDumpAgeMin,omitempty"` // age of the newest one; nil with none
 }
 
-type factsSampler struct{ step int }
+type factsSampler struct{ statementSteps }
 
-func (s *factsSampler) ID() string           { return factsStepIDs[s.step] }
-func (s *factsSampler) stepDown() bool       { return stepDownIn(&s.step, factsStepIDs) }
 func (factsSampler) Kind() string            { return "facts" }
 func (factsSampler) Interval() time.Duration { return ExtraEveryDay }
 
 func (factsSampler) Decode(rows []Row) (any, bool, error) {
+	dropOutOfRange(rows, factsOptional)
 	var out []Facts
 	truncated, err := decodeRows(rows, &out, CapFacts)
 	if err != nil {
@@ -176,9 +218,10 @@ func (factsSampler) Decode(rows []Row) (any, bool, error) {
 		return nil, truncated, nil
 	}
 	f := out[0]
-	if a := f.DumpAgeMin; a != nil && *a > maxDumpAgeMin { // SQL Server on Linux dates every dump 1601: no date at all
+	if f.Dumps == nil || *f.Dumps == 0 { // no dump, so no age
 		f.DumpAgeMin = nil
-	} else if a != nil && *a < 0 { // the clock was set back since the dump
+	}
+	if a := f.DumpAgeMin; a != nil && *a < 0 { // the clock was set back since the dump
 		*a = 0
 	}
 	if !ValidFacts(f) {
@@ -217,14 +260,13 @@ type FactsDB struct {
 	TdNoGrow  *uint32 `json:"fdbTdNoGrow,omitempty"`  // files that may not grow
 }
 
-type factsDBSampler struct{ step int }
+type factsDBSampler struct{ statementSteps }
 
-func (s *factsDBSampler) ID() string           { return factsDBStepIDs[s.step] }
-func (s *factsDBSampler) stepDown() bool       { return stepDownIn(&s.step, factsDBStepIDs) }
 func (factsDBSampler) Kind() string            { return "factsdb" }
 func (factsDBSampler) Interval() time.Duration { return ExtraEveryDay }
 
 func (factsDBSampler) Decode(rows []Row) (any, bool, error) {
+	dropOutOfRange(rows, factsDBOptional)
 	var out []FactsDB
 	truncated, err := decodeRows(rows, &out, CapFactsDB)
 	if err != nil {
@@ -250,21 +292,33 @@ type FactsCfg struct {
 	Set *int64 `json:"cfgSet,omitempty"`
 }
 
-// configMinMemoryID is "min server memory (MB)". Its default is configured as 0 and runs as 16, which is not a pending change.
+// The two memory settings SQL Server runs at a value of its own when the configured one is at or below its floor: "min server memory
+// (MB)" configured as 0 to 16 runs as 8 or 16, and "max server memory (MB)" configured as 0 runs as its default, no limit. Neither is
+// a pending change.
 const (
-	configMinMemoryID      = 1543
-	configMinMemoryDefault = 16
+	configMinMemoryID    = 1543
+	configMinMemoryFloor = 16 // 8 on a 32-bit server
+	configMaxMemoryID    = 1544
+	configMaxMemoryNone  = math.MaxInt32
 )
+
+// runsAtFloor: the running value is what SQL Server makes of the configured one.
+func (c FactsCfg) runsAtFloor() bool {
+	switch c.ID {
+	case configMinMemoryID:
+		return *c.Set >= 0 && *c.Set <= configMinMemoryFloor && (c.Value == 8 || c.Value == configMinMemoryFloor)
+	case configMaxMemoryID:
+		return *c.Set == 0 && c.Value == configMaxMemoryNone
+	}
+	return false
+}
 
 // Pending says whether a change of the setting is waiting to take effect. known is false for a recording that holds no configured value.
 func (c FactsCfg) Pending() (pending, known bool) {
 	if c.Set == nil {
 		return false, false
 	}
-	if c.ID == configMinMemoryID && *c.Set == 0 && c.Value == configMinMemoryDefault {
-		return false, true
-	}
-	return *c.Set != c.Value, true
+	return *c.Set != c.Value && !c.runsAtFloor(), true
 }
 
 type factsCfgSampler struct{}
@@ -287,6 +341,7 @@ func (factsCfgSampler) Decode(rows []Row) (any, bool, error) {
 
 func init() {
 	registerExtraStatement("bb:facts", stmtFacts, CapFacts, factsSource)
+	registerExtraStatement("bb:factsdumps", stmtFactsDumps, CapFacts, factsDumpsSource)
 	registerExtraStatement("bb:factsos", stmtFactsOS, CapFacts, "sys.dm_os_sys_info")
 	registerExtraStatement("bb:factsold", stmtFactsOld, CapFacts, "sys.dm_os_sys_info")
 	registerExtraColumns(map[string]string{
@@ -298,10 +353,11 @@ func init() {
 	registerExtraRowSpec(reflect.TypeOf(Facts{}), specWith([]string{"fMemModel", "fSockets", "fNumaNodes", "fIfi", "fDumps", "fDumpAgeMin"},
 		"fVersion", "fEngineEdition", "fClustered", "fHadr", "fCpus", "fHtRatio", "fSchedulers",
 		"fMaxWorkers", "fPhysKb", "fTargetKb", "fVmType", "fUptimeSec"))
-	RegisterExtraFactory(TierEverything, func() Sampler { return &factsSampler{} })
+	RegisterExtraFactory(TierEverything, func() Sampler { return &factsSampler{statementSteps{ids: factsStepIDs}} })
 
 	registerExtraStatement("bb:factsdb", stmtFactsDB, CapFactsDB, factsDBSource)
 	registerExtraStatement("bb:factsdbold", stmtFactsDBOld, CapFactsDB, factsDBSource)
+	registerExtraStatement("bb:factsdbbase", stmtFactsDBBase, CapFactsDB, "sys.databases AS d")
 	registerExtraColumns(map[string]string{
 		"fdb_compat": "fdbCompat", "fdb_recovery": "fdbRecovery", "fdb_state": "fdbState", "fdb_access": "fdbAccess",
 		"fdb_page_verify": "fdbPageVerify", "fdb_snapshot": "fdbSnapshot", "fdb_read_only": "fdbReadOnly",
@@ -316,7 +372,7 @@ func init() {
 		"databaseId", "fdbCompat", "fdbRecovery", "fdbState", "fdbAccess", "fdbPageVerify", "fdbSnapshot",
 		"fdbReadOnly", "fdbAutoClose", "fdbAutoShrink", "fdbAutoCreateStats", "fdbAutoUpdateStats", "fdbRcsi",
 		"fdbQueryStore", "fdbEncrypted"))
-	RegisterExtraFactory(TierEverything, func() Sampler { return &factsDBSampler{} })
+	RegisterExtraFactory(TierEverything, func() Sampler { return &factsDBSampler{statementSteps{ids: factsDBStepIDs}} })
 
 	registerExtraStatement("bb:factscfg", stmtFactsCfg, CapFactsCfg, "sys.configurations")
 	registerExtraColumns(map[string]string{"cfg_id": "cfgId", "cfg_value": "cfgValue", "cfg_set": "cfgSet"})

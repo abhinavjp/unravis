@@ -42,7 +42,7 @@ func fixedStatementQueryError(ctx context.Context, text string, err error) error
 	if queryStoreStatement(text) && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
 		return &Error{CodeNotSupported, "Query Store is not supported on this SQL Server version."}
 	}
-	if slices.Contains([]string{stmtFacts, stmtFactsOS, stmtFactsDB}, text) && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
+	if slices.Contains([]string{stmtFacts, stmtFactsDumps, stmtFactsOS, stmtFactsDB, stmtFactsDBOld}, text) && ctx.Err() == nil && errors.As(err, &se) && se.Number == 207 {
 		return &Error{CodeNotSupported, "Some server facts are not supported on this SQL Server version."}
 	}
 	return fixedQueryError(ctx, err)

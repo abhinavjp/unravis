@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -47,8 +48,26 @@ func TestFactsNewFigures(t *testing.T) {
 	if f, err = decode("f_dumps", int64(1), "f_dump_age_min", int64(-3)); err != nil || *f.DumpAgeMin != 0 {
 		t.Errorf("a dump from the future: %+v (%v)", f, err)
 	}
-	if _, err = decode("f_ifi", int64(2)); err == nil {
-		t.Error("a flag of 2 was accepted")
+	// A value the reader would refuse is absent, and costs no other figure.
+	for col, bad := range map[string][]int64{"f_mem_model": {0, 256}, "f_sockets": {-1, 1 << 32}, "f_numa": {-1, 1 << 32}, "f_ifi": {-1, 2}, "f_dumps": {-1, 1 << 32}} {
+		for _, n := range bad {
+			row := []any{"f_mem_model", int64(1), "f_sockets", int64(1), "f_numa", int64(1), "f_ifi", int64(1), "f_dumps", int64(1), "f_dump_age_min", int64(5), col, n}
+			f, err := decode(row...)
+			if err != nil || f.CPUs != 8 || !ValidFacts(f) {
+				t.Errorf("%s = %d cost the row: %+v (%v)", col, n, f, err)
+				continue
+			}
+			gone := map[string]bool{"f_mem_model": f.MemModel == nil, "f_sockets": f.Sockets == nil, "f_numa": f.NumaNodes == nil, "f_ifi": f.IFI == nil, "f_dumps": f.Dumps == nil}
+			for name, absent := range gone {
+				if absent != (name == col) {
+					t.Errorf("%s = %d: %s absent %v", col, n, name, absent)
+				}
+			}
+		}
+	}
+	two := uint8(2)
+	if f.IFI = &two; ValidFacts(f) {
+		t.Error("the reader accepts a flag of 2")
 	}
 }
 
@@ -65,9 +84,19 @@ func TestFactsDBNewFigures(t *testing.T) {
 	if s := xbMarshal(t, got); !strings.Contains(s, `"fdbAsyncStats":0,"fdbForcedParam":1,"fdbIsSnapshot":0,"fdbDelayedDur":2,"fdbTdFiles":4,"fdbTdUneven":1,"fdbTdPctGrow":0,"fdbTdNoGrow":1}`) {
 		t.Errorf("factsdb = %s", s)
 	}
-	row["fdb_delayed_dur"] = int64(3)
-	if _, _, err := xbSampler(t, "factsdb").Decode([]Row{row}); err == nil {
-		t.Error("a delayed durability of 3 was accepted")
+	// A value the reader would refuse is absent, and costs neither the row nor the other databases.
+	for col, bad := range map[string]int64{"fdb_async_stats": 2, "fdb_forced_param": -1, "fdb_is_snapshot": 2, "fdb_delayed_dur": 3, "fdb_adr": 300,
+		"fdb_td_files": -1, "fdb_td_uneven": 2, "fdb_td_pct_grow": 1 << 32, "fdb_td_no_grow": -1} {
+		one := maps.Clone(row)
+		one[col] = bad
+		got, _, err := xbSampler(t, "factsdb").Decode([]Row{one, maps.Clone(row)})
+		if err != nil || len(got.([]FactsDB)) != 2 || !ValidFactsDB(got.([]FactsDB)[0]) || strings.Contains(strings.Split(xbMarshal(t, got), "},{")[0], `"`+extraColumnKeys[col]+`"`) {
+			t.Errorf("%s = %d: %s (%v)", col, bad, xbMarshal(t, got), err)
+		}
+	}
+	three := uint8(3)
+	if ValidFactsDB(FactsDB{DelayedDur: &three}) {
+		t.Error("the reader accepts a delayed durability of 3")
 	}
 }
 
@@ -81,7 +110,14 @@ func TestFactsCfgPending(t *testing.T) {
 		{FactsCfg{ID: 1538, Value: 5, Set: set(5)}, false, true},
 		{FactsCfg{ID: 1538, Value: 5, Set: set(0)}, true, true},
 		{FactsCfg{ID: 1543, Value: 16, Set: set(0)}, false, true}, // min server memory: its default
+		{FactsCfg{ID: 1543, Value: 16, Set: set(8)}, false, true},
+		{FactsCfg{ID: 1543, Value: 8, Set: set(0)}, false, true},
 		{FactsCfg{ID: 1543, Value: 16, Set: set(512)}, true, true},
+		{FactsCfg{ID: 1543, Value: 512, Set: set(0)}, true, true},
+		{FactsCfg{ID: 1544, Value: 2147483647, Set: set(0)}, false, true}, // max server memory: 0 is no limit
+		{FactsCfg{ID: 1544, Value: 2147483647, Set: set(4096)}, true, true},
+		{FactsCfg{ID: 1544, Value: 4096, Set: set(0)}, true, true},
+		{FactsCfg{ID: 1539, Value: 16, Set: set(0)}, true, true},
 	} {
 		if p, k := c.cfg.Pending(); p != c.pending || k != c.known {
 			t.Errorf("%+v: pending %v known %v", c.cfg, p, k)
@@ -107,7 +143,13 @@ func TestFactsStatementsProjectNoNames(t *testing.T) {
 			t.Errorf("%s reads sys.master_files, which needs more than the ceiling", id)
 		}
 	}
-	for _, id := range factsStepIDs[2:] {
+	if text := statements["bb:factsdumps"]; strings.Contains(text, "dm_server_services") || !strings.Contains(text, "dm_server_memory_dumps") {
+		t.Errorf("bb:factsdumps is the reading without the service list: %s", text)
+	}
+	if text := statements["bb:factsdbbase"]; strings.Contains(text, "database_files") || strings.Contains(text, "fdb_async_stats") || !strings.Contains(text, "fdb_encrypted") {
+		t.Errorf("bb:factsdbbase is sys.databases with the first options alone: %s", text)
+	}
+	for _, id := range factsStepIDs[3:] {
 		if strings.Contains(statements[id], "sql_memory_model") || strings.Contains(statements[id], "dm_server_") {
 			t.Errorf("%s is the statement for the oldest server and the least rights: %s", id, statements[id])
 		}
@@ -130,6 +172,11 @@ func (q *refusingQ) Query(_ context.Context, text string) ([]Row, error) {
 			if err := q.refuse[id]; err != nil {
 				return nil, err
 			}
+			if slices.Contains(factsDBStepIDs, id) {
+				return []Row{xbRow("database_id", int64(2), "fdb_compat", int64(160), "fdb_recovery", int64(3), "fdb_state", int64(0), "fdb_access", int64(0),
+					"fdb_page_verify", int64(2), "fdb_snapshot", int64(0), "fdb_read_only", int64(0), "fdb_auto_close", int64(0), "fdb_auto_shrink", int64(0),
+					"fdb_auto_create_stats", int64(1), "fdb_auto_update_stats", int64(1), "fdb_rcsi", int64(0), "fdb_query_store", int64(0), "fdb_encrypted", int64(0))}, nil
+			}
 			return []Row{factsRow()}, nil
 		}
 	}
@@ -139,22 +186,29 @@ func (q *refusingQ) Query(_ context.Context, text string) ([]Row, error) {
 // A refused view or a missing column moves the reading to the simpler statement at the next tick; the kind is never switched off for it,
 // and the last statement keeps the ordinary failure handling.
 func TestFactsStepDown(t *testing.T) {
+	const facts, dumps, sys, old, db, dbOld, dbBase = "bb:facts", "bb:factsdumps", "bb:factsos", "bb:factsold", "bb:factsdb", "bb:factsdbold", "bb:factsdbbase"
 	denied, missing := mssql.Error{Number: 300, Message: "VIEW SERVER SECURITY STATE permission was denied"}, mssql.Error{Number: 207, Message: "Invalid column name"}
+	noFiles, locked := mssql.Error{Number: 229, Message: "The SELECT permission was denied on the object 'database_files'"}, mssql.Error{Number: 1222, Message: "Lock request time out period exceeded."}
 	for _, c := range []struct {
 		name   string
+		kind   string
 		refuse map[string]error
 		ticks  int
 		want   []string
 		off    bool
 	}{
-		{"all allowed", nil, 3, []string{"bb:facts"}, false},
-		{"view refused", map[string]error{"bb:facts": denied}, 3, []string{"bb:facts", "bb:factsos"}, false},
-		{"SQL Server 2016 RTM", map[string]error{"bb:facts": missing, "bb:factsos": missing}, 4, []string{"bb:facts", "bb:factsos", "bb:factsold"}, false},
-		{"no rights at all", map[string]error{"bb:facts": denied, "bb:factsos": denied, "bb:factsold": denied}, 5, []string{"bb:facts", "bb:factsos", "bb:factsold"}, true},
+		{"all allowed", "facts", nil, 3, []string{facts}, false},
+		{"service list refused", "facts", map[string]error{facts: denied}, 3, []string{facts, dumps}, false},
+		{"both views refused", "facts", map[string]error{facts: denied, dumps: denied}, 4, []string{facts, dumps, sys}, false},
+		{"SQL Server 2016 RTM", "facts", map[string]error{facts: missing, dumps: missing, sys: missing}, 5, []string{facts, dumps, sys, old}, false},
+		{"no rights at all", "facts", map[string]error{facts: denied, dumps: denied, sys: denied, old: denied}, 6, []string{facts, dumps, sys, old}, true},
+		{"SQL Server 2017", "factsdb", map[string]error{db: missing}, 3, []string{db, dbOld}, false},
+		{"tempdb file list refused", "factsdb", map[string]error{db: noFiles, dbOld: noFiles}, 4, []string{db, dbOld, dbBase}, false},
+		{"tempdb file list locked", "factsdb", map[string]error{db: locked, dbOld: locked}, 4, []string{db, dbOld, dbBase}, false},
 	} {
 		q := &refusingQ{refuse: c.refuse}
 		r := NewRunner(t.TempDir(), ConnConfig{})
-		r.q, r.EnabledExtras = q, []string{"facts"}
+		r.q, r.EnabledExtras = q, []string{c.kind}
 		now := time.Date(2026, 12, 27, 0, 0, 0, 0, time.UTC)
 		for i := range c.ticks {
 			if err := r.tickExtras(context.Background(), context.Background(), now.Add(time.Duration(i)*BaseInterval)); err != nil {
@@ -165,16 +219,49 @@ func TestFactsStepDown(t *testing.T) {
 			t.Errorf("%s: asked %v (off %v), want %v", c.name, q.asked, r.ExtrasOff(), c.want)
 		}
 	}
-	// A statement that only times out is given a few tries first.
-	s, run := &factsSampler{}, &extraRun{}
-	slow := &Error{CodeTimeout, "slow"}
-	for i := range stepsDownAfter {
-		run.fails = i
-		if got := stepsDown(context.Background(), s, run, slow); got != (i == stepsDownAfter-1) {
-			t.Errorf("failure %d: stepped %v", i+1, got)
+	run := &extraRun{}
+	r := NewRunner(t.TempDir(), ConnConfig{})
+	for _, err := range []error{&Error{CodeNetwork, "gone"}, ErrTooManyRights} {
+		if s := xbSampler(t, "facts"); r.stepsDown(context.Background(), s, run, err) || s.ID() != "bb:facts" {
+			t.Errorf("a failure of the instance moved the statement: %v", err)
 		}
 	}
-	if stepsDown(context.Background(), s, run, &Error{CodeNetwork, "gone"}) || stepsDown(context.Background(), s, run, ErrTooManyRights) {
-		t.Error("a failure of the instance moved the statement")
+}
+
+// A statement given up for a time-out or a general error is asked again, once, at the next daily reading; the simpler one answers the same
+// day when it fails again. A refusal lasts, and a day never ends without the figures the server can give.
+func TestFactsStepDownIsRetriedDaily(t *testing.T) {
+	slow, denied := &Error{CodeTimeout, "slow"}, mssql.Error{Number: 229, Message: "The SELECT permission was denied"}
+	for _, c := range []struct {
+		name   string
+		refuse map[string]error
+		want   [3][]string // the statements of each day; from the third day on nothing fails
+	}{
+		{"slow for two days", map[string]error{"bb:facts": slow}, [3][]string{{"bb:facts", "bb:factsdumps"}, {"bb:facts", "bb:factsdumps"}, {"bb:facts"}}},
+		{"a general error", map[string]error{"bb:facts": errors.New("boom")}, [3][]string{{"bb:facts", "bb:factsdumps"}, {"bb:facts", "bb:factsdumps"}, {"bb:facts"}}},
+		{"refused", map[string]error{"bb:facts": denied}, [3][]string{{"bb:facts", "bb:factsdumps"}, {"bb:factsdumps"}, {"bb:factsdumps"}}},
+		{"refused, then slow", map[string]error{"bb:facts": denied, "bb:factsdumps": slow},
+			[3][]string{{"bb:facts", "bb:factsdumps", "bb:factsos"}, {"bb:factsdumps", "bb:factsos"}, {"bb:factsdumps"}}},
+		{"every statement slow", map[string]error{"bb:facts": slow, "bb:factsdumps": slow, "bb:factsos": slow, "bb:factsold": slow},
+			[3][]string{{"bb:facts", "bb:factsdumps", "bb:factsos", "bb:factsold"}, {"bb:facts", "bb:factsdumps", "bb:factsos", "bb:factsold"}, {"bb:facts"}}},
+	} {
+		q := &refusingQ{refuse: c.refuse}
+		r := NewRunner(t.TempDir(), ConnConfig{})
+		r.q, r.EnabledExtras = q, []string{"facts"}
+		for day, want := range c.want {
+			if day == 2 {
+				q.refuse = nil
+			}
+			q.asked = nil
+			start := time.Date(2026, 12, 27+day, 0, 0, 0, 0, time.UTC).Add(time.Duration(day) * time.Hour)
+			for i := range 6 {
+				if err := r.tickExtras(context.Background(), context.Background(), start.Add(time.Duration(i)*BaseInterval)); err != nil {
+					t.Fatalf("%s: %v", c.name, err)
+				}
+			}
+			if !slices.Equal(q.asked, want) || len(r.ExtrasOff()) > 0 {
+				t.Errorf("%s, day %d: asked %v (off %v), want %v", c.name, day+1, q.asked, r.ExtrasOff(), want)
+			}
+		}
 	}
 }

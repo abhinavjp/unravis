@@ -4,6 +4,7 @@
 # The test is TestContainerSQLRecording (every kind, the default) or TestContainerSQLCards (the five SQL Server cards; 12m or more for the
 # processor card) or TestContainerSQLFacts (the daily facts against the server's own answers). UNRAVIS_VERIFY_SQL_IMAGE=2017-latest runs an
 # older version (its certificate needs GODEBUG=x509negativeserial=1). UNRAVIS_VERIFY_KEEP=<folder> keeps a copy of the recording.
+# UNRAVIS_VERIFY_NAME is the start of the container's name.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 node "tools/ci/docker-owner.mjs" || exit 2 # the containers get passwords: only this account's own Docker
@@ -11,7 +12,7 @@ report=$(realpath -m "${1:-blackbox-sql-container.json}")
 duration=${2:-7m}
 test=${3:-TestContainerSQLRecording}
 work=$(mktemp -d)
-name=unravis-verify-sql-$$
+name=${UNRAVIS_VERIFY_NAME:-unravis-verify-sql}-$$
 password="Vr!$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 trap 'if [ -n "${UNRAVIS_VERIFY_KEEP:-}" ]; then cp -r "$work" "$UNRAVIS_VERIFY_KEEP"; fi; docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
 

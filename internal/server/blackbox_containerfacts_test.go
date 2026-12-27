@@ -69,7 +69,7 @@ func TestContainerSQLFacts(t *testing.T) {
 		run.EnabledExtras = []string{"facts", "factsdb", "factscfg"}
 		run.Log = func(f string, a ...any) { t.Logf(f, a...) }
 		now := time.Now()
-		for i := range 3 { // a statement that steps down is asked again on the next tick
+		for i := range 5 { // a statement that steps down is asked again on the next tick
 			if err := run.Tick(now.Add(time.Duration(i) * 15 * time.Second)); err != nil {
 				t.Fatal(err)
 			}
@@ -106,17 +106,18 @@ func TestContainerSQLFacts(t *testing.T) {
 	}
 	// The administrator's own reading of the same things.
 	truth := map[string]string{
-		"server.processors":           `SELECT cpu_count FROM sys.dm_os_sys_info`,
-		"server.processorsUnused":     `SELECT COUNT(*) FROM sys.dm_os_schedulers WHERE status = 'VISIBLE OFFLINE'`,
-		"server.sockets":              `SELECT socket_count FROM sys.dm_os_sys_info`,
-		"server.numaNodes":            `SELECT COUNT(*) FROM sys.dm_os_nodes WHERE node_state_desc NOT LIKE '%DAC%'`,
-		"server.memoryModel":          `SELECT sql_memory_model FROM sys.dm_os_sys_info`,
-		"server.memoryDumps":          `SELECT COUNT(*) FROM sys.dm_server_memory_dumps`,
-		"settings.maxDop":             `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'max degree of parallelism'`,
-		"settings.costThreshold":      `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'cost threshold for parallelism'`,
-		"settings.optimizeAdHoc":      `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'optimize for ad hoc workloads'`,
-		"settings.maxMemoryBytes":     `SELECT CAST(value_in_use AS bigint) * 1048576 FROM sys.configurations WHERE name = 'max server memory (MB)'`,
-		"settings.pending":            `SELECT COUNT(*) FROM sys.configurations WHERE value <> value_in_use AND name <> 'min server memory (MB)'`,
+		"server.processors":       `SELECT cpu_count FROM sys.dm_os_sys_info`,
+		"server.processorsUnused": `SELECT COUNT(*) FROM sys.dm_os_schedulers WHERE status = 'VISIBLE OFFLINE'`,
+		"server.sockets":          `SELECT socket_count FROM sys.dm_os_sys_info`,
+		"server.numaNodes":        `SELECT COUNT(*) FROM sys.dm_os_nodes WHERE node_state_desc NOT LIKE '%DAC%'`,
+		"server.memoryModel":      `SELECT sql_memory_model FROM sys.dm_os_sys_info`,
+		"server.memoryDumps":      `SELECT COUNT(*) FROM sys.dm_server_memory_dumps`,
+		"settings.maxDop":         `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'max degree of parallelism'`,
+		"settings.costThreshold":  `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'cost threshold for parallelism'`,
+		"settings.optimizeAdHoc":  `SELECT CAST(value_in_use AS int) FROM sys.configurations WHERE name = 'optimize for ad hoc workloads'`,
+		"settings.maxMemoryBytes": `SELECT CAST(value_in_use AS bigint) * 1048576 FROM sys.configurations WHERE name = 'max server memory (MB)'`,
+		"settings.pending": `SELECT COUNT(*) FROM sys.configurations WHERE value <> value_in_use
+			AND NOT (configuration_id = 1543 AND value BETWEEN 0 AND 16 AND value_in_use IN (8, 16)) AND NOT (configuration_id = 1544 AND value = 0 AND value_in_use = 2147483647)`,
 		"factsDb.asyncStatsOn":        `SELECT COUNT(*) FROM sys.databases WHERE is_auto_update_stats_async_on = 1`,
 		"factsDb.forcedParamOn":       `SELECT COUNT(*) FROM sys.databases WHERE is_parameterization_forced = 1`,
 		"factsDb.snapshots":           `SELECT COUNT(*) FROM sys.databases WHERE source_database_id IS NOT NULL`,
@@ -140,11 +141,25 @@ func TestContainerSQLFacts(t *testing.T) {
 	}
 	before := read()
 	compare("before", before)
+	if before["settings.pending"] != 0 {
+		t.Errorf("a new server has %v settings waiting", before["settings.pending"])
+	}
 	if _, ok := before["server.instantFileInit"]; ok {
 		t.Error("SQL Server on Linux lists no engine service: instant file initialization must be absent")
 	}
 	if _, ok := before["factsDb.adrOn"]; ok != (major >= 15) {
 		t.Errorf("accelerated database recovery drawn: %v on version %v", ok, major)
+	}
+
+	// The server runs these two at a value of its own, so the configured one stays different with nothing waiting.
+	exec(`EXEC sp_configure 'show advanced options', 1; RECONFIGURE; EXEC sp_configure 'min server memory (MB)', 8; EXEC sp_configure 'max server memory (MB)', 0; RECONFIGURE`)
+	if n := number(`SELECT COUNT(*) FROM sys.configurations WHERE configuration_id IN (1543, 1544) AND value <> value_in_use`); n != 2 {
+		t.Errorf("the server shows %v of the two memory settings as different, want 2", n)
+	}
+	floor := read()
+	compare("with the memory settings at their floor", floor)
+	if floor["settings.pending"] != 0 {
+		t.Errorf("settings waiting = %v with nothing waiting", floor["settings.pending"])
 	}
 
 	exec(`ALTER DATABASE factsdb SET AUTO_UPDATE_STATISTICS_ASYNC ON`, `ALTER DATABASE factsdb SET PARAMETERIZATION FORCED`, `ALTER DATABASE factsdb SET DELAYED_DURABILITY = FORCED`,
@@ -185,16 +200,30 @@ func TestContainerSQLFacts(t *testing.T) {
 
 	exec(`CREATE USER `+login.User+` FOR LOGIN `+login.User, `DENY SELECT ON sys.dm_server_services TO `+login.User)
 	denied := read()
-	if _, ok := denied["server.memoryDumps"]; ok {
-		t.Error("the dump count is drawn though its statement was refused")
+	compare("with the service list refused", denied) // everything else, the dump count too
+	// The file list of tempdb is refused as well, and the dumps: the figures from before BL-1571 are all still there.
+	exec(`DENY SELECT ON sys.dm_server_memory_dumps TO `+login.User, `USE tempdb; DENY SELECT ON sys.database_files TO public; USE master`)
+	least := read()
+	for _, key := range []string{"server.memoryDumps", "factsDb.tempdbDataFiles", "factsDb.asyncStatsOn"} {
+		if v, ok := least[key]; ok {
+			t.Errorf("%s = %v though its statement was refused", key, v)
+		}
 	}
-	for _, key := range []string{"server.memoryModel", "server.processors", "factsDb.asyncStatsOn"} {
-		if denied[key] != after[key] {
-			t.Errorf("with a view refused %s = %v, want %v", key, denied[key], after[key])
+	var kept int
+	for key, want := range after {
+		if g, ok := least[key]; ok {
+			if kept++; g != want {
+				t.Errorf("with the least rights %s = %v, want %v", key, g, want)
+			}
+		}
+	}
+	for _, key := range []string{"server.memoryModel", "server.processors", "factsDb.databases", "factsDb.queryStoreOn"} {
+		if _, ok := least[key]; !ok {
+			t.Errorf("%s is gone with the least rights (%d figures left)", key, kept)
 		}
 	}
 	if out := os.Getenv("UNRAVIS_VERIFY_OUT"); out != "" {
-		b, _ := json.MarshalIndent(map[string]any{"major": major, "before": before, "after": after, "denied": denied}, "", " ")
+		b, _ := json.MarshalIndent(map[string]any{"major": major, "before": before, "after": after, "denied": denied, "least": least}, "", " ")
 		if err := os.WriteFile(out, b, 0o600); err != nil { //nolint:gosec // G703: the report file the harness script names
 			t.Fatal(err)
 		}
