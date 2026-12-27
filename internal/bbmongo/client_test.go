@@ -108,6 +108,11 @@ func TestErrorClasses(t *testing.T) {
 	}{
 		{mongo.CommandError{Code: 13}, ErrNoAccess},
 		{mongo.CommandError{Code: 18}, ErrAuthRefused},
+		{mongo.CommandError{Code: 50}, ErrTimeLimit},
+		{mongo.CommandError{Wrapped: context.DeadlineExceeded}, ErrTimeLimit},
+		{mongo.CommandError{Code: 40413}, ErrCommandFailed},
+		{mongo.CommandError{Wrapped: net.ErrClosed}, ErrUnreachable},
+		{fmt.Errorf("server selection: %w", context.DeadlineExceeded), ErrUnreachable},
 		{errors.New("connection refused"), ErrUnreachable},
 		{&auth.Error{}, ErrAuthRefused},
 		{fmt.Errorf("server selection: %w", &auth.Error{}), ErrAuthRefused},

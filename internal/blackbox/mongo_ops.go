@@ -20,8 +20,9 @@ func init() { RegisterGroup("mongoOps", true, newMongoOpsGroup) }
 
 // Skip markers of the optional rows. A skipped row is never an error and never a back-off.
 const (
-	MongoSkipOps  = "ops-cancelled"  // currentOp did not answer
-	MongoSkipSlow = "slow-cancelled" // the profile count hit its maxTimeMS or failed
+	MongoSkipOps        = "ops-cancelled"  // currentOp did not answer
+	MongoSkipSlow       = "slow-cancelled" // the profile count was stopped at its time limit, which protects the server
+	MongoSkipSlowFailed = "slow-failed"    // the server answered the count with an error, or the connection broke
 )
 
 // mongoSlowDBs caps how many databases are asked for a profile count in one round.
@@ -128,16 +129,20 @@ func (g *mongoOpsGroup) readSlow(ctx context.Context, s mongoSession, now time.T
 	return true
 }
 
-// slowFailed turns a refused command into a Denied name and any other failure (a count cut by maxTimeMS looks like
-// an unreachable server to the client) into a skip marker. It also drops the counts of the databases read so far:
-// the window does not move on a failure, so the next round counts them again.
+// slowFailed turns a command the account may not run into a Denied name and any other failure into a skip marker: a count
+// stopped at its time limit is expected on a very large profile, any other error is a fault (BL-1310: one word for both hid
+// that the server refused every count). It also drops the counts of the databases read so far: the window does not move on
+// a failure, so the next round counts them again.
 func (g *mongoOpsGroup) slowFailed(err error, out *MongoOpsGroup) {
 	out.SlowCount, out.SlowMaxMs, out.ProfileLevel = 0, 0, 0
 	if errors.Is(err, bbmongo.ErrNoAccess) {
 		out.Denied = append(out.Denied, "profile")
 		return
 	}
-	out.Skipped = MongoSkipSlow
+	out.Skipped = MongoSkipSlowFailed
+	if errors.Is(err, bbmongo.ErrTimeLimit) {
+		out.Skipped = MongoSkipSlow
+	}
 }
 
 // mongoDatabases reads the names from a nameOnly listDatabases reply, at most mongoSlowDBs of them.
