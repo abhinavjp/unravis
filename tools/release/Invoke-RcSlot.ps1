@@ -1159,6 +1159,17 @@ function Get-RcInstallRefusal {
     return ($m -replace 'Housekeeping\.ps1', 'Invoke-RcSlot.ps1' -replace '%LOCALAPPDATA%\\Unravis\\maint', '%LOCALAPPDATA%\Unravis\rcslot' -replace 'hourly task', '2-hourly task')
 }
 
+# A repository folder without the release tooling (an old or stale checkout) would make every later slot fail at its first node step.
+function Get-RcRepoRefusal {
+    param([string]$RepoFolder)
+    foreach ($tool in 'tools/release/rc-status.mjs', 'tools/release/rc-cadence.mjs') {
+        if (-not (Test-Path -LiteralPath (Join-Path $RepoFolder $tool) -PathType Leaf)) {
+            return "$RepoFolder has no $tool, so the slot could not run from it. Nothing was changed. Run -Install with -RepoFolder set to an up-to-date checkout (the factory runtime: %LOCALAPPDATA%\Unravis\factory\runtime)."
+        }
+    }
+    return $null
+}
+
 function Resolve-RepoFolder {
     param([string]$Explicit, [string]$Dir)
     if ($Explicit) { return [IO.Path]::GetFullPath($Explicit) }
@@ -1204,6 +1215,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         $folder = Resolve-RepoFolder -Explicit $RepoFolder -Dir $state
         if ($Install) {
             $refusal = Get-RcInstallRefusal -Self $PSCommandPath -LocalAppData $env:LOCALAPPDATA
+            if (-not $refusal) { $refusal = Get-RcRepoRefusal $folder }
             if ($refusal) { Write-Host $refusal; exit 1 }
             Register-RcSlotTask -RepoFolder $folder -StateDir $state
             exit 0
