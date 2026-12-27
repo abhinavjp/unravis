@@ -93,11 +93,13 @@ const (
 // the field of the line's own kind is set. A nil payload (the sampler had nothing to
 // report that tick) leaves every field empty and still counts as an observation.
 type SQLSample struct {
-	T          time.Time
-	Kind       string
-	Truncated  bool
-	Requests   []bbsql.Requests
-	Waits      []bbsql.Waits
+	T         time.Time
+	Kind      string
+	Truncated bool
+	Requests  []bbsql.Requests
+	Waits     []bbsql.Waits
+	// WaitsAll is the row of a waits sample that is about every wait type (BL-1591), kept out of Waits. Nil in older recordings.
+	WaitsAll   *bbsql.Waits
 	Schedulers *bbsql.Schedulers
 	Semaphores []bbsql.Semaphores
 	Tempdb     *bbsql.Tempdb
@@ -480,7 +482,22 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 		return decodeArrayRows(rows, limit, &s.Requests, bbsql.ValidRequests)
 	},
 	"waits": func(rows []byte, limit int, s *SQLSample) bool {
-		return decodeArrayRows(rows, limit, &s.Waits, func(r bbsql.Waits) bool { return bbsql.ValidWaitType(r.WaitType) })
+		var all []bbsql.Waits
+		if !decodeArrayRows(rows, limit, &all, bbsql.ValidWaits) {
+			return false
+		}
+		s.Waits = all[:0:0]
+		for i, r := range all {
+			if r.WaitType != bbsql.WaitTypeAll {
+				s.Waits = append(s.Waits, r)
+				continue
+			}
+			if s.WaitsAll != nil {
+				return false // the writer adds one
+			}
+			s.WaitsAll = &all[i]
+		}
+		return len(s.Waits) <= bbsql.CapWaits
 	},
 	"schedulers": func(rows []byte, _ int, s *SQLSample) bool { return decodeObjectRow(rows, &s.Schedulers, nil) },
 	"semaphores": func(rows []byte, limit int, s *SQLSample) bool {

@@ -12,6 +12,7 @@
 package bbsql
 
 import (
+	"math"
 	"reflect"
 	"time"
 )
@@ -23,7 +24,9 @@ const stmtGrants = setPrefix + `SELECT COUNT(*) AS grants_total,
   ISNULL(SUM(requested_memory_kb), 0) AS grants_requested_kb,
   ISNULL(SUM(granted_memory_kb), 0) AS grants_granted_kb,
   ISNULL(SUM(used_memory_kb), 0) AS grants_used_kb,
-  ISNULL(MAX(CASE WHEN grant_time IS NULL THEN wait_time_ms ELSE 0 END), 0) AS grants_max_wait_ms
+  ISNULL(MAX(CASE WHEN grant_time IS NULL THEN wait_time_ms ELSE 0 END), 0) AS grants_max_wait_ms,
+  ISNULL(MAX(granted_memory_kb), 0) AS grants_max_granted_kb,
+  ISNULL(MAX(requested_memory_kb), 0) AS grants_max_requested_kb
 FROM sys.dm_exec_query_memory_grants /* unravis:bb:grants */`
 
 // Grants is the bb:grants payload: counts and kilobytes, nothing else.
@@ -34,7 +37,12 @@ type Grants struct {
 	GrantedKb   uint64 `json:"grantsGrantedKb"`
 	UsedKb      uint64 `json:"grantsUsedKb"`
 	MaxWaitMs   uint64 `json:"grantsMaxWaitMs"`
+	// The largest single grant given and asked for (BL-1591). Nil in recordings from before it existed.
+	MaxGrantedKb   *uint64 `json:"grantsMaxGrantedKb,omitempty"`
+	MaxRequestedKb *uint64 `json:"grantsMaxRequestedKb,omitempty"`
 }
+
+var grantsOptional = map[string]valueRange{"grants_max_granted_kb": {0, math.MaxInt64}, "grants_max_requested_kb": {0, math.MaxInt64}}
 
 type grantsSampler struct{}
 
@@ -43,6 +51,7 @@ func (grantsSampler) Kind() string            { return "grants" }
 func (grantsSampler) Interval() time.Duration { return BaseInterval }
 
 func (grantsSampler) Decode(rows []Row) (any, bool, error) {
+	dropOutOfRange(rows, grantsOptional)
 	return extraSingleRow[Grants](rows, CapGrants)
 }
 
@@ -52,10 +61,9 @@ func init() {
 		"grants_total": "grantsTotal", "grants_waiting": "grantsWaiting",
 		"grants_requested_kb": "grantsRequestedKb", "grants_granted_kb": "grantsGrantedKb",
 		"grants_used_kb": "grantsUsedKb", "grants_max_wait_ms": "grantsMaxWaitMs",
+		"grants_max_granted_kb": "grantsMaxGrantedKb", "grants_max_requested_kb": "grantsMaxRequestedKb",
 	})
-	registerExtraRowSpec(reflect.TypeOf(Grants{}), rowSpec{cols: map[string]colRule{
-		"grantsTotal": req(), "grantsWaiting": req(), "grantsRequestedKb": req(),
-		"grantsGrantedKb": req(), "grantsUsedKb": req(), "grantsMaxWaitMs": req(),
-	}})
+	registerExtraRowSpec(reflect.TypeOf(Grants{}), specWith([]string{"grantsMaxGrantedKb", "grantsMaxRequestedKb"},
+		"grantsTotal", "grantsWaiting", "grantsRequestedKb", "grantsGrantedKb", "grantsUsedKb", "grantsMaxWaitMs"))
 	RegisterExtraFactory(TierEverything, func() Sampler { return &grantsSampler{} })
 }

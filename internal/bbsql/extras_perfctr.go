@@ -48,9 +48,10 @@ const stmtPerfctr = setPrefix + `SELECT TOP 1025 SUBSTRING(RTRIM(object_name), C
 FROM sys.dm_os_performance_counters
 WHERE counter_name IN (N'Page life expectancy', N'Buffer cache hit ratio', N'Buffer cache hit ratio base',
   N'Page reads/sec', N'Page writes/sec', N'Page lookups/sec', N'Lazy writes/sec', N'Checkpoint pages/sec',
-  N'Free list stalls/sec', N'Readahead pages/sec', N'Database pages', N'Target pages',
+  N'Background writer pages/sec', N'Free list stalls/sec', N'Readahead pages/sec', N'Database pages', N'Target pages',
   N'Total Server Memory (KB)', N'Target Server Memory (KB)', N'Memory Grants Pending', N'Memory Grants Outstanding',
   N'Granted Workspace Memory (KB)', N'Connection Memory (KB)', N'Optimizer Memory (KB)',
+  N'Free Memory (KB)', N'Maximum Workspace Memory (KB)', N'Stolen Server Memory (KB)', N'Suboptimal plans/sec',
   N'Batch Requests/sec', N'SQL Compilations/sec', N'SQL Re-Compilations/sec', N'Auto-Param Attempts/sec',
   N'Failed Auto-Params/sec', N'Safe Auto-Params/sec',
   N'User Connections', N'Processes blocked', N'Logouts/sec', N'Temp Tables Creation Rate', N'Active Temp Tables', N'Transactions',
@@ -62,7 +63,7 @@ WHERE counter_name IN (N'Page life expectancy', N'Buffer cache hit ratio', N'Buf
   N'Longest Transaction Running Time', N'Snapshot Transactions', N'Errors/sec',
   N'Transactions/sec', N'Active Transactions', N'Log Flushes/sec', N'Log Bytes Flushed/sec', N'Log Growths', N'Log Shrinks',
   N'Percent Log Used', N'Data File(s) Size (KB)', N'Log File(s) Size (KB)', N'Log File(s) Used Size (KB)')
-  AND (RTRIM(instance_name) = N'' OR RTRIM(instance_name) = N'_Total' OR DB_ID(RTRIM(instance_name)) IS NOT NULL)
+  AND (RTRIM(instance_name) = N'' OR RTRIM(instance_name) = N'_Total' OR DB_ID(RTRIM(instance_name)) IS NOT NULL OR counter_name = N'Suboptimal plans/sec')
 ORDER BY pc_inst, pc_db, pc_object, pc_counter /* unravis:bb:perfctr */`
 
 // perfKind says how a counter is turned into a number.
@@ -83,6 +84,7 @@ const (
 	instNone  perfInst = iota + 1 // the instance name is empty
 	instTotal                     // '_Total' only
 	instDB                        // '_Total' and one row per database (numeric id)
+	instSum                       // every named instance, added up (the workload groups, which have no '_Total')
 )
 
 // Counter types, as documented for sys.dm_os_performance_counters.
@@ -105,7 +107,8 @@ type perfDef struct {
 // server with more databases than the cap loses whole databases at the tail,
 // never one counter for every database. The WHERE keeps an instance row only
 // when it is empty, '_Total' or a real database, which drops lock types, buffer
-// nodes and the like in SQL instead of spending the row cap on them.
+// nodes and the like in SQL instead of spending the row cap on them. The one
+// exception is a counter of the workload groups (BL-1591), one row per group.
 
 // perfDefs is the fixed counter list. The key is what the charts read: keep it
 // stable. The order is the output order.
@@ -118,6 +121,7 @@ var perfDefs = []perfDef{
 	{"Buffer Manager", "Page lookups/sec", pcRate, instNone, "bm.lookups", ""},
 	{"Buffer Manager", "Lazy writes/sec", pcRate, instNone, "bm.lazy", ""},
 	{"Buffer Manager", "Checkpoint pages/sec", pcRate, instNone, "bm.ckpt", ""},
+	{"Buffer Manager", "Background writer pages/sec", pcRate, instNone, "bm.bgwriter", ""},
 	{"Buffer Manager", "Free list stalls/sec", pcRate, instNone, "bm.freestall", ""},
 	{"Buffer Manager", "Readahead pages/sec", pcRate, instNone, "bm.readahead", ""},
 	{"Buffer Manager", "Database pages", pcGauge, instNone, "bm.dbpages", ""},
@@ -129,6 +133,9 @@ var perfDefs = []perfDef{
 	{"Memory Manager", "Granted Workspace Memory (KB)", pcGauge, instNone, "mm.workspace", ""},
 	{"Memory Manager", "Connection Memory (KB)", pcGauge, instNone, "mm.conn", ""},
 	{"Memory Manager", "Optimizer Memory (KB)", pcGauge, instNone, "mm.optim", ""},
+	{"Memory Manager", "Free Memory (KB)", pcGauge, instNone, "mm.free", ""},
+	{"Memory Manager", "Maximum Workspace Memory (KB)", pcGauge, instNone, "mm.maxworkspace", ""},
+	{"Memory Manager", "Stolen Server Memory (KB)", pcGauge, instNone, "mm.stolen", ""},
 	{"SQL Statistics", "Batch Requests/sec", pcRate, instNone, "ss.batches", ""},
 	{"SQL Statistics", "SQL Compilations/sec", pcRate, instNone, "ss.compiles", ""},
 	{"SQL Statistics", "SQL Re-Compilations/sec", pcRate, instNone, "ss.recompiles", ""},
@@ -163,6 +170,7 @@ var perfDefs = []perfDef{
 	{"Transactions", "Longest Transaction Running Time", pcGauge, instNone, "tx.longest", ""},
 	{"Transactions", "Snapshot Transactions", pcGauge, instNone, "tx.snapshots", ""},
 	{"SQL Errors", "Errors/sec", pcRate, instTotal, "er.errors", ""},
+	{"Workload Group Stats", "Suboptimal plans/sec", pcRate, instSum, "wg.suboptimal", ""},
 	{"Databases", "Transactions/sec", pcRate, instDB, "db.trans", ""},
 	{"Databases", "Active Transactions", pcGauge, instDB, "db.active", ""},
 	{"Databases", "Log Flushes/sec", pcRate, instDB, "db.logflush", ""},
@@ -268,6 +276,12 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 			if r.Inst != "_Total" {
 				continue
 			}
+		case instSum:
+			if r.Inst == "" || r.Inst == "_Total" {
+				continue
+			}
+			cur[k] += r.Value
+			continue
 		case instDB:
 			switch r.Inst {
 			case "_Total":

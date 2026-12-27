@@ -23,14 +23,15 @@ func u32(n uint32) *uint32 { return &n }
 func extraPayloads() map[string]any {
 	return map[string]any{
 		"pendingio": bbsql.PendingIO{Total: 6, Disk: 5, InOS: 2, InSQL: 3},
-		"grants":    bbsql.Grants{Total: 4, Waiting: 1, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: 7000},
+		"grants":    bbsql.Grants{Total: 4, Waiting: 1, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: 7000, MaxGrantedKb: u64(500000), MaxRequestedKb: u64(700000)},
 		"workers":   bbsql.Workers{Total: 220, Running: 4, Runnable: 2, Suspended: 150, Sick: 0, Preemptive: 3},
-		"trans":     bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 1},
-		"conns":     bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900},
+		"trans":     bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 1, Implicit: u32(2)},
+		"conns":     bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900, IdleTran: u32(3)},
 		"mem": bbsql.Mem{ProcKb: 8 << 20, UtilPct: 97, LockedKb: 0, LargeKb: 0, CommitAvail: 1 << 20, PageFaults: u64(1200), ProcLow: 0, VirtLow: 0,
 			SysTotalKb: 16 << 20, SysAvailKb: 1 << 20, PfTotalKb: 20 << 20, PfAvailKb: 9 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000, SysHighState: 0, SysLowState: 1},
-		"memclerks": []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20, VmKb: 0}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000, VmKb: 0}},
-		"latches":   []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: 900}, {Class: "ACCESS_METHODS_DATASET_PARENT", DeltaWaits: 2, DeltaMs: 5}},
+		"memclerks": []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20, VmKb: 0}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000, VmKb: 0},
+			{Type: bbsql.ClerkTokenPerm, PagesKb: 600}, {Type: bbsql.ClerkXTP, PagesKb: 4000, VmKb: 96}},
+		"latches": []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: 900}, {Class: "ACCESS_METHODS_DATASET_PARENT", DeltaWaits: 2, DeltaMs: 5}},
 		"rg": []bbsql.ResourcePool{
 			{PoolID: 1, UsedKb: 100000, TargetKb: 200000, Waiters: 0, Active: 1},
 			{PoolID: 2, CPUMs: u64(5000), GrantTimeouts: u64(0), OOMCount: u64(0), UsedKb: 7 << 20, TargetKb: 8 << 20, Waiters: 3, Active: 6}},

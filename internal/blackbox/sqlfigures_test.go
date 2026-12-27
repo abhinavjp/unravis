@@ -34,6 +34,10 @@ func extraSamples() []SQLSample {
 		panic("fixture does not decode: requests")
 	}
 	out = append(out, s)
+	if s, res = decodeSQLLine([]byte(writerLineT("waits", waitRows()))); res != sqlLineOK { // Standard too: its totals are lines of sqlDmv.perfLocking
+		panic("fixture does not decode: waits")
+	}
+	out = append(out, s)
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
 	return out
 }
@@ -301,7 +305,8 @@ func blockingRequests() []bbsql.Requests {
 		{WaitType: "LCK_M_S", Tasks: 2, MaxWaitMs: 3000, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 3000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")},
 		{WaitType: "LCK_M_U", Tasks: 1, MaxWaitMs: 500, Blocked: 1, HeadBlockers: 1, MaxBlockMs: 500, HeadSessionID: u32(77)},
 		{WaitType: "BACKUPIO", Tasks: 2, MaxWaitMs: 40, MaintOps: 1, MaintMaxPct: f64p(37.5)},
-		{WaitType: "PAGEIOLATCH_SH", Tasks: 3, MaxWaitMs: 15, MaintOps: 1},
+		{WaitType: "PAGEIOLATCH_SH", Tasks: 3, MaxWaitMs: 15, MaintOps: 1, RollbackOps: 1, RollbackMinPct: f64p(80)},
+		{WaitType: "RUNNING", Tasks: 2, RollbackOps: 2, RollbackMinPct: f64p(12.5)},
 	}
 }
 
@@ -320,6 +325,8 @@ func TestSQLBlockingFigures(t *testing.T) {
 		"headBlocker.s77.blockedTasks":                    1,
 		"maint.ops":                                       2,
 		"maint.maxPct":                                    37.5,
+		"maint.rollbacks":                                 3,
+		"maint.rollbackPct":                               12.5, // the one with the most left to do
 	}
 	if len(got) != len(want) {
 		t.Errorf("figures = %v, want %v", got, want)
@@ -359,6 +366,9 @@ func TestSQLBlockingFigures(t *testing.T) {
 	}
 	if _, ok := cut["maint.maxPct"]; ok {
 		t.Error("a cut reading gave a maintenance percentage")
+	}
+	if _, ok := cut["maint.rollbacks"]; ok {
+		t.Error("a cut reading gave a count of rollbacks")
 	}
 	if cut["headBlocker.s77.maxBlockMs"] != 500 {
 		t.Errorf("a cut reading lost its head blockers: %v", cut)

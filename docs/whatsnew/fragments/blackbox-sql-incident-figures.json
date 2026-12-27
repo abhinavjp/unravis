@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "Blackbox records more SQL Server trouble signs",
+  "highlights": [
+    {
+      "text": "Blackbox now also notes how long everything in SQL Server waited, the waits that are always a problem (no free threads, no memory for a query, a disk that had to try again), the largest memory grant, sessions that sit idle with a transaction open, and how far a rollback has got. A figure the server does not give is left out, never shown as 0. This has been tried on a test server only, not on a real one."
+    }
+  ],
+  "changes": [
+    "unravis blackbox series --group sqlDmv.perfLocking now also gives the total wait time, six dangerous waits and whether somebody cleared the wait statistics. The one-shot reader, the AI tools, Code mode and the Salt module do the same.",
+    "The groups sqlDmv.memory, sqlDmv.pressure, sqlDmv.blocking, sqlDmv.perfMemory, sqlDmv.perfBuffer and sqlDmv.perfActivity have more lines. No line was taken away.",
+    "The recorder's SQL Server login needs no new right, and nothing is read more often.",
+    "Update Unravis before you update the recorder. An older Unravis cannot read some of the new lines of a newer recorder and counts them as damaged."
+  ]
+}

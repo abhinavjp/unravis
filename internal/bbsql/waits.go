@@ -1,13 +1,17 @@
 // waits.go holds the bb:waits sampler (BL-102): the per-wait-type DELTA of the
-// cumulative sys.dm_os_wait_stats counters, top 20 waits, benign waits already
-// filtered in SQL by the allowlisted statement. The payload is a validated wait
+// cumulative sys.dm_os_wait_stats counters, top 20 waits and the watched ones,
+// benign waits already filtered in SQL by the allowlisted statement, and the total
+// over all of them (BL-1591). The payload is a validated wait
 // type and two numbers — no query text, no resource description, no session
 // data — and the deltas are computed here in Go, never in SQL. Samplers are not
 // safe for concurrent use and never are concurrent: the runner serialises every
 // tick.
 package bbsql
 
-import "time"
+import (
+	"math"
+	"time"
+)
 
 // waitsCumulative is the last cumulative sighting of one wait type, kept apart
 // from Waits so the payload struct only ever carries deltas.
@@ -21,8 +25,9 @@ type waitsCumulative struct {
 // every time, so keys that left the top 20 cannot accumulate.
 type waitsSampler struct {
 	prev          map[string]waitsCumulative
-	obs           Observation // last observation time + source epoch (W11-05)
-	baselineEpoch uint64      // epoch the current baselines were taken under
+	prevAll       *waitsCumulative // the total over all types; nil when not read
+	obs           Observation      // last observation time + source epoch (W11-05)
+	baselineEpoch uint64           // epoch the current baselines were taken under
 }
 
 func (waitsSampler) ID() string   { return "bb:waits" }
@@ -57,13 +62,18 @@ func (s *waitsSampler) Observe(o Observation) { s.obs = o }
 //     The following cycle is measured against the reset value.
 //   - A wait type whose deltas are all zero is dropped: an idle wait carries no
 //     information, and the 20-row cap makes payload the scarce resource.
+//   - The total over all types is one more row, WaitTypeAll (BL-1591), in every
+//     cycle with a baseline, at 0 too. When it or any kept type went backwards, the
+//     statistics were cleared (a restart changes the source epoch instead): the row
+//     says so and holds no total.
 //   - An empty reply clears every baseline, because a stale snapshot cannot
 //     later be subtracted from an unknown interval.
 func (s *waitsSampler) Decode(rows []Row) (any, bool, error) {
 	// decodeRows lands the CUMULATIVE wait_time_ms / waiting_tasks_count into
-	// Waits.DeltaMs / DeltaTasks (the columnKeys mapping); this function is
-	// what turns them into deltas. It returns its fixed error untouched.
-	var cur []Waits
+	// waitsRaw (the columnKeys mapping); this function is what turns them into
+	// deltas. It returns its fixed error untouched.
+	dropOutOfRange(rows, waitsOptional)
+	var cur []waitsRaw
 	truncated, err := decodeRows(rows, &cur, CapWaits)
 	if err != nil {
 		return nil, false, err
@@ -71,16 +81,21 @@ func (s *waitsSampler) Decode(rows []Row) (any, bool, error) {
 	if len(cur) == 0 {
 		// Nothing seen: every baseline is stale, and an empty reply is not a
 		// sample.
-		s.prev = map[string]waitsCumulative{}
+		s.prev, s.prevAll = map[string]waitsCumulative{}, nil
 		s.baselineEpoch = s.obs.Epoch
 		return nil, false, nil
 	}
 
 	nextPrev := make(map[string]waitsCumulative, len(cur))
 	firstCycle := s.prev == nil || s.baselineEpoch != s.obs.Epoch
-	out := make([]Waits, 0, len(cur))
+	out := make([]Waits, 0, len(cur)+1)
+	var all *waitsCumulative
+	if r := cur[0]; r.AllMs != nil && r.AllTasks != nil {
+		all = &waitsCumulative{ms: *r.AllMs, tasks: *r.AllTasks}
+	}
+	cleared := false
 	for _, r := range cur {
-		cum := waitsCumulative{ms: r.DeltaMs, tasks: r.DeltaTasks}
+		cum := waitsCumulative{ms: r.Ms, tasks: r.Tasks}
 		// The baseline is the current sighting, whether or not anything is
 		// emitted for it: rebuilding the map from these rows is what bounds it.
 		nextPrev[r.WaitType] = cum
@@ -92,6 +107,7 @@ func (s *waitsSampler) Decode(rows []Row) (any, bool, error) {
 			continue // unseen key (new or re-entered): baseline only, no delta
 		}
 		if cum.ms < prev.ms || cum.tasks < prev.tasks {
+			cleared = true
 			continue // counters reset: baseline replaced, nothing emitted
 		}
 		deltaMs := cum.ms - prev.ms
@@ -102,13 +118,26 @@ func (s *waitsSampler) Decode(rows []Row) (any, bool, error) {
 		out = append(out, Waits{WaitType: r.WaitType, DeltaMs: deltaMs, DeltaTasks: deltaTasks})
 	}
 
-	s.prev = nextPrev
+	if all != nil && s.prevAll != nil && !firstCycle {
+		row := Waits{WaitType: WaitTypeAll}
+		if cleared || all.ms < s.prevAll.ms || all.tasks < s.prevAll.tasks {
+			row.Cleared = 1
+		} else {
+			row.DeltaMs, row.DeltaTasks = all.ms-s.prevAll.ms, all.tasks-s.prevAll.tasks
+		}
+		out = append(out, row)
+	}
+
+	s.prev, s.prevAll = nextPrev, all
 	s.baselineEpoch = s.obs.Epoch
 	if len(out) == 0 {
 		return nil, truncated, nil
 	}
 	return out, truncated, nil
 }
+
+// The figures added by BL-1591 and the values accepted for each.
+var waitsOptional = map[string]valueRange{"wait_all_ms": {0, math.MaxInt64}, "wait_all_tasks": {0, math.MaxInt64}}
 
 func init() {
 	RegisterSamplerFactory(func() Sampler { return &waitsSampler{} })

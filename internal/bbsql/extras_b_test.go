@@ -871,12 +871,13 @@ func TestPerfctrDeltaKindsAcceptEitherCumulativeType(t *testing.T) {
 
 // TestPerfctrOrderAndFilterKeepWholeDatabases pins the SQL that decides what a
 // truncated reply loses: server-wide rows first, then databases by id, and only
-// instances that are empty, _Total or a real database.
+// instances that are empty, _Total or a real database, but for the one counter of
+// the workload groups.
 func TestPerfctrOrderAndFilterKeepWholeDatabases(t *testing.T) {
 	if !strings.Contains(stmtPerfctr, "ORDER BY pc_inst, pc_db, pc_object, pc_counter") {
 		t.Errorf("perfctr must order by instance kind, then database id")
 	}
-	if !strings.Contains(stmtPerfctr, "DB_ID(RTRIM(instance_name)) IS NOT NULL)") {
+	if !strings.Contains(stmtPerfctr, "DB_ID(RTRIM(instance_name)) IS NOT NULL OR counter_name = N'Suboptimal plans/sec')") {
 		t.Errorf("perfctr must drop instances that are not a database in SQL")
 	}
 }

@@ -234,3 +234,23 @@ func TestSQLRowsDailyServerFacts(t *testing.T) {
 		t.Errorf("the plain group gave %+v", rows)
 	}
 }
+
+func TestSQLRowsWaitTotalsOnlyWhenAskedFor(t *testing.T) {
+	samples := []blackbox.SQLSample{{T: sqlRowsT0.Add(time.Minute), Kind: "waits",
+		Waits:    []bbsql.Waits{{WaitType: "THREADPOOL", DeltaMs: 700, DeltaTasks: 2}},
+		WaitsAll: &bbsql.Waits{WaitType: bbsql.WaitTypeAll, DeltaMs: 9000, DeltaTasks: 40}}}
+	build := func(group string) []SQLRow {
+		return NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{group}).Add(samples)
+	}
+	rows := build("sqlDmv.perfLocking")
+	if len(rows) != 1 || rows[0].Group != "sqlDmv.perfLocking" || rows[0].Figures["waitTotals.waitMs"] != 9000 || rows[0].Figures["waitTotals.threadpoolMs"] != 700 {
+		t.Fatalf("rows = %+v", rows)
+	}
+	for _, r := range build(SQLGroup) {
+		for key := range r.Figures {
+			if strings.HasPrefix(key, "waitTotals.") || strings.Contains(key, bbsql.WaitTypeAll) {
+				t.Errorf("the plain group gave %s", key)
+			}
+		}
+	}
+}

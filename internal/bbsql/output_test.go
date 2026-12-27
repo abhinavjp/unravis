@@ -118,7 +118,7 @@ func TestDecodeRowCapTruncated(t *testing.T) {
 			t.Errorf("cap %d out of the small per-kind range (never 5000)", c)
 		}
 	}
-	if CapRequests != 256 || CapWaits != 20 || CapFileStats != 256 {
+	if CapRequests != 256 || CapWaits != 26 || CapFileStats != 256 {
 		t.Errorf("pinned caps changed: requests=%d waits=%d filestats=%d", CapRequests, CapWaits, CapFileStats)
 	}
 }
@@ -148,10 +148,10 @@ func TestOutputNoNames(t *testing.T) {
 				}
 				continue
 			}
-			if typ == reflect.TypeOf(Requests{}) && f.Name == "MaintMaxPct" {
-				// BL-819: the one nullable percent (0..100, ValidRequests), never text.
+			if typ == reflect.TypeOf(Requests{}) && (f.Name == "MaintMaxPct" || f.Name == "RollbackMinPct") {
+				// BL-819, BL-1591: the two nullable percents (0..100, ValidRequests), never text.
 				if f.Type != reflect.TypeOf((*float64)(nil)) {
-					t.Errorf("Requests.MaintMaxPct is %s; want *float64", f.Type)
+					t.Errorf("Requests.%s is %s; want *float64", f.Name, f.Type)
 				}
 				continue
 			}
@@ -284,7 +284,7 @@ func TestDecodeAllStatementColumns(t *testing.T) {
 		dst interface{}
 	}{
 		{"bb:requests", &[]Requests{}},
-		{"bb:waits", &[]Waits{}},
+		{"bb:waits", &[]waitsRaw{}},
 		{"bb:schedulers", &[]Schedulers{}},
 		{"bb:semaphores", &[]Semaphores{}},
 		{"bb:tempdb", &[]Tempdb{}},

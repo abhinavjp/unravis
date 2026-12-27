@@ -17,7 +17,7 @@ import (
 // kind, or with more rows than its cap, was not written by this program.
 var SampleKinds = map[string]int{
 	"requests":    CapRequests,
-	"waits":       CapWaits,
+	"waits":       CapWaits + 1, // and the row over all types (WaitTypeAll)
 	"schedulers":  CapSchedulers,
 	"semaphores":  CapSemaphores,
 	"tempdb":      CapTempdb,
@@ -141,7 +141,7 @@ func ValidRequests(r Requests) bool {
 	if !ValidWaitType(r.WaitType) {
 		return false
 	}
-	if !validMaintenance(r) {
+	if !validProgress(r.Tasks, r.MaintOps, r.MaintMaxPct) || !validProgress(r.Tasks, r.RollbackOps, r.RollbackMinPct) {
 		return false
 	}
 	if r.HeadSessionID == nil {
@@ -156,17 +156,19 @@ func ValidRequests(r Requests) bool {
 	return qHashRe.MatchString(*r.HeadQueryHash) && !strings.EqualFold(*r.HeadQueryHash, zeroQueryHash)
 }
 
-// validMaintenance checks the BL-819 pair: a count no larger than the group, and a
-// percent in 0..100 that only exists beside a non-zero count.
-func validMaintenance(r Requests) bool {
-	if r.MaintOps > r.Tasks {
+// validProgress checks a pair of BL-819 or BL-1591: a count no larger than the group,
+// and a percent in 0..100 that only exists beside a non-zero count.
+func validProgress(tasks, ops uint32, pct *float64) bool {
+	if ops > tasks {
 		return false
 	}
-	if r.MaintMaxPct == nil {
-		return true
-	}
-	p := *r.MaintMaxPct
-	return r.MaintOps > 0 && p >= 0 && p <= 100
+	return pct == nil || (ops > 0 && *pct >= 0 && *pct <= 100)
+}
+
+// ValidWaits says whether w is a bb:waits row the writer could have stored: only the row
+// over all types (BL-1591) may say that the statistics were cleared, and it then holds no number.
+func ValidWaits(w Waits) bool {
+	return ValidWaitType(w.WaitType) && (w.Cleared == 0 || (w.Cleared == 1 && w.WaitType == WaitTypeAll && w.DeltaMs == 0 && w.DeltaTasks == 0))
 }
 
 // normalizeHeadBlocker checks the head-blocker identity the statement returned and
@@ -245,20 +247,25 @@ func ValidPendingIO(p PendingIO) bool {
 	return p.Disk <= p.Total && uint64(p.InOS)+uint64(p.InSQL) <= uint64(p.Total)
 }
 
-// ValidGrants: the grants still waiting are a subset of all of them.
-func ValidGrants(g Grants) bool { return g.Waiting <= g.Total }
+// ValidGrants: the grants still waiting are a subset of all of them, and the largest one is no larger than all together.
+func ValidGrants(g Grants) bool {
+	return g.Waiting <= g.Total && (g.MaxGrantedKb == nil || *g.MaxGrantedKb <= g.GrantedKb) && (g.MaxRequestedKb == nil || *g.MaxRequestedKb <= g.RequestedKb)
+}
 
 // ValidWorkers: every state count is a subset of all the workers, and the three states are different workers.
 func ValidWorkers(w Workers) bool {
 	return uint64(w.Running)+uint64(w.Runnable)+uint64(w.Suspended) <= uint64(w.Total) && w.Sick <= w.Total && w.Preemptive <= w.Total
 }
 
-// ValidTrans: the transactions rolling back are a subset of the open ones.
-func ValidTrans(t Trans) bool { return t.RollingBack <= t.Open }
+// ValidTrans: the transactions rolling back and the implicit ones are subsets of the open ones.
+func ValidTrans(t Trans) bool {
+	return t.RollingBack <= t.Open && (t.Implicit == nil || *t.Implicit <= t.Open)
+}
 
-// ValidConns: the user sessions are a subset of all sessions; running, sleeping and in a transaction are subsets of the user sessions.
+// ValidConns: the user sessions are a subset of all sessions; running, sleeping and in a transaction are subsets of the user sessions; the idle ones with an open transaction are both.
 func ValidConns(c Conns) bool {
-	return c.User <= c.Total && uint64(c.Running)+uint64(c.Sleeping) <= uint64(c.User) && c.InTran <= c.User
+	return c.User <= c.Total && uint64(c.Running)+uint64(c.Sleeping) <= uint64(c.User) && c.InTran <= c.User &&
+		(c.IdleTran == nil || (*c.IdleTran <= c.InTran && *c.IdleTran <= c.Sleeping))
 }
 
 // ValidMem: the four flags are 0 or 1 and the utilisation is a percent. The writer's own decode refuses the same values.

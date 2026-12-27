@@ -34,6 +34,9 @@ const setPrefix = "SET NOCOUNT ON; SET LOCK_TIMEOUT 1000; SET DEADLOCK_PRIORITY 
 // BL-819: two more aggregates over the same rows count the requests whose
 // command is a backup, restore or DBCC (a closed list matched in SQL; the command
 // text is never output) and give their highest percent_complete (NULL when none).
+// BL-1591: two more count the requests that are rolling back (the commands SQL Server
+// gives a rollback and a killed session) and give the lowest percent_complete of
+// those that report one (a killed session stays at 0, which is therefore NULL here).
 // TOP 256 is the C6 cap in SQL (defense in depth; the reader stops at 257).
 const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wait_type,
   COUNT(*) AS tasks,
@@ -44,7 +47,9 @@ const stmtRequests = setPrefix + `SELECT TOP 257 ISNULL(r.wait_type, N'') AS wai
   CAST(SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 5, 4) AS int) AS head_spid,
   CONVERT(varchar(18), SUBSTRING(MAX(CASE WHEN r.blocking_session_id > 0 AND ISNULL(b.blocking_session_id, 0) = 0 THEN CAST(r.wait_time AS binary(4)) + CAST(r.blocking_session_id AS binary(4)) + ISNULL(b.query_hash, CAST(0 AS binary(8))) END), 9, 8), 1) AS head_qhash,
   SUM(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN 1 ELSE 0 END) AS maint_ops,
-  MAX(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN r.percent_complete END) AS maint_pct
+  MAX(CASE WHEN r.command IN (N'BACKUP DATABASE', N'BACKUP LOG', N'RESTORE DATABASE', N'RESTORE LOG', N'DBCC') THEN r.percent_complete END) AS maint_pct,
+  SUM(CASE WHEN r.command IN (N'ROLLBACK TRANSACTION', N'KILLED/ROLLBACK') THEN 1 ELSE 0 END) AS rollback_ops,
+  MIN(CASE WHEN r.command IN (N'ROLLBACK TRANSACTION', N'KILLED/ROLLBACK') THEN NULLIF(r.percent_complete, 0) END) AS rollback_pct
 FROM sys.dm_exec_requests AS r
 LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = r.blocking_session_id
 WHERE r.session_id <> @@SPID
@@ -52,12 +57,18 @@ GROUP BY ISNULL(r.wait_type, N'')
 ORDER BY COUNT(*) DESC /* unravis:bb:requests */`
 
 // bb:waits (BL-102): top 20 cumulative waits, benign waits filtered. SQL fetches
-// 21 so the reader can SEE the 21st row and mark the sample truncated; only 20
-// are ever kept (W8-05). The filter
+// one more row than is kept, so the reader can SEE it and mark the sample
+// truncated (W8-05). The filter
 // LIST is reused from internal/dbhealth/sql.go:101-112 (no query-text code).
-const stmtWaits = setPrefix + `SELECT TOP 21 wait_type, wait_time_ms, waiting_tasks_count
+//
+// BL-1591: the six wait types that are dangerous at any size (watchedWaits) come
+// first, at 0 too, so the first one that ever happens has a baseline; the 20
+// longest others follow. The two window sums are the total over every type the
+// filter keeps, read in the same pass of the same rows.
+const stmtWaits = setPrefix + `SELECT TOP 27 wait_type, wait_time_ms, waiting_tasks_count,
+  SUM(wait_time_ms) OVER () AS wait_all_ms, SUM(waiting_tasks_count) OVER () AS wait_all_tasks
 FROM sys.dm_os_wait_stats
-WHERE wait_time_ms > 0
+WHERE (wait_time_ms > 0 OR wait_type IN (` + watchedWaitList + `))
   AND wait_type NOT LIKE N'SLEEP%' AND wait_type NOT LIKE N'XE%' AND wait_type NOT LIKE N'BROKER%' AND wait_type NOT LIKE N'HADR%'
   AND wait_type NOT LIKE N'QDS%' AND wait_type NOT LIKE N'SQLTRACE%' AND wait_type NOT LIKE N'FT_%' AND wait_type NOT LIKE N'WAIT_XTP%'
   AND wait_type NOT IN (N'CLR_SEMAPHORE', N'LAZYWRITER_SLEEP', N'RESOURCE_QUEUE', N'WAITFOR', N'CHECKPOINT_QUEUE', N'REQUEST_FOR_DEADLOCK_SEARCH',
@@ -65,7 +76,13 @@ WHERE wait_time_ms > 0
     N'PWAIT_ALL_COMPONENTS_INITIALIZED', N'SOS_WORK_DISPATCHER', N'REDO_THREAD_PENDING_WORK', N'WAIT_FOR_RESULTS', N'SLEEP_BPOOL_FLUSH',
     N'MEMORY_ALLOCATION_EXT', N'PARALLEL_REDO_DRAIN_WORKER', N'PARALLEL_REDO_TRAN_TURN', N'PARALLEL_REDO_WORKER_SYNC', N'PARALLEL_REDO_WORKER_WAIT_WORK',
     N'PREEMPTIVE_XE_GETTARGETSTATE', N'PVS_PREALLOCATE', N'CXCONSUMER', N'DBMIRROR_EVENTS_QUEUE', N'DBMIRRORING_CMD', N'PREEMPTIVE_OS_FLUSHFILEBUFFERS')
-ORDER BY wait_time_ms DESC /* unravis:bb:waits */`
+ORDER BY CASE WHEN wait_type IN (` + watchedWaitList + `) THEN 0 ELSE 1 END, wait_time_ms DESC /* unravis:bb:waits */`
+
+// watchedWaitList is WatchedWaits in SQL: no worker thread free, no memory for a
+// query or for compiling one, a disk read or write tried again, a Resource
+// Governor group at its request limit, and a debugger attached. The list is the
+// First Responder Kit's (CheckID 107) without the types of Azure SQL Database.
+const watchedWaitList = `N'THREADPOOL', N'RESOURCE_SEMAPHORE', N'RESOURCE_SEMAPHORE_QUERY_COMPILE', N'IO_RETRY', N'RESMGR_THROTTLED', N'PREEMPTIVE_DEBUG'`
 
 // bb:schedulers (BL-118): VISIBLE ONLINE schedulers summed in SQL, no per-row ids.
 const stmtSchedulers = setPrefix + `SELECT SUM(current_tasks_count) AS current_tasks,

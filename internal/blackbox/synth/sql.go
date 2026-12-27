@@ -105,8 +105,9 @@ func (b *builder) writeSQL() error {
 		})
 		pending := uint32(pick(spike, 1, 9))
 		put("pendingio", bbsql.PendingIO{Total: pending, Disk: pending, InOS: pending / 2, InSQL: pending - pending/2})
-		grantWait := uint32(pick(spike, 0, 3))
-		put("grants", bbsql.Grants{Total: 4 + grantWait, Waiting: grantWait, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(grantWait) * 2000})
+		grantWait, largest := uint32(pick(spike, 0, 3)), uint64(pick(spike, 150000, 420000))
+		put("grants", bbsql.Grants{Total: 4 + grantWait, Waiting: grantWait, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(grantWait) * 2000,
+			MaxGrantedKb: &largest, MaxRequestedKb: &largest})
 		put("workers", bbsql.Workers{Total: 200, Running: uint32(pick(spike, 4, 16)), Runnable: uint32(pick(spike, 1, 18)), Suspended: 150, Preemptive: 2})
 
 		if every(bbsql.ExtraEvery30s) {
@@ -166,6 +167,7 @@ func (b *builder) minuteKinds(put func(string, any), blocking, spike bool) {
 		{WaitType: "PAGEIOLATCH_SH", DeltaMs: 2500, DeltaTasks: 60},
 		{WaitType: "WRITELOG", DeltaMs: 600, DeltaTasks: 300},
 		{WaitType: "LCK_M_X", DeltaMs: uint64(pick(blocking, 200, 360000)), DeltaTasks: uint64(pick(blocking, 3, 24))},
+		{WaitType: bbsql.WaitTypeAll, DeltaMs: uint64(pick(blocking, 3400, 363200)), DeltaTasks: uint64(pick(blocking, 380, 400))},
 	})
 	put("tempdb", bbsql.Tempdb{InternalPages: 2000, UserPages: 5000})
 	put("filestats", []bbsql.FileStats{
@@ -181,9 +183,11 @@ func (b *builder) minuteKinds(put func(string, any), blocking, spike bool) {
 	faults, zero := uint64(100), uint64(0)
 	put("mem", bbsql.Mem{ProcKb: 11 << 20, UtilPct: 97, CommitAvail: 1 << 20, PageFaults: &faults, SysTotalKb: 32 << 20, SysAvailKb: 6 << 20,
 		PfTotalKb: 36 << 20, PfAvailKb: 20 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
-	put("memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 8 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000}})
-	put("conns", bbsql.Conns{Total: 130, User: 120, Running: uint32(pick(spike, 8, 40)), Sleeping: 70, InTran: uint32(pick(blocking, 5, 12)), IdleTranMaxSec: uint64(pick(blocking, 30, 620))})
-	put("trans", bbsql.Trans{Open: uint32(pick(blocking, 9, 16)), OldestSec: uint64(pick(blocking, 20, 620))})
+	put("memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 8 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000},
+		{Type: bbsql.ClerkTokenPerm, PagesKb: 60000}, {Type: bbsql.ClerkXTP, PagesKb: 11000}})
+	idle, implicit := uint32(pick(blocking, 1, 2)), uint32(0)
+	put("conns", bbsql.Conns{Total: 130, User: 120, Running: uint32(pick(spike, 8, 40)), Sleeping: 70, InTran: uint32(pick(blocking, 5, 12)), IdleTranMaxSec: uint64(pick(blocking, 30, 620)), IdleTran: &idle})
+	put("trans", bbsql.Trans{Open: uint32(pick(blocking, 9, 16)), OldestSec: uint64(pick(blocking, 20, 620)), Implicit: &implicit})
 	put("latches", []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: uint64(pick(spike, 300, 2100))}})
 	put("rg", []bbsql.ResourcePool{{PoolID: 2, CPUMs: &zero, GrantTimeouts: &zero, OOMCount: &zero, UsedKb: 7 << 20, TargetKb: 8 << 20, Waiters: uint32(pick(spike, 0, 3)), Active: 6}})
 	sendQ, rate := uint64(pick(spike, 500, 5000)), uint64(200)

@@ -4,7 +4,7 @@ import "strings"
 
 // sqlNames are the plain names of the figures of the SQL Server service, by "<family>.<field>", for a sentence that names one. A figure of
 // one kind of thing (a wait type, a memory clerk) has the thing added by sqlItems. A chart line has a longer label (blackbox.SQLLineLabel).
-var sqlNames = map[string]string{
+var sqlNames = map[string]string{ //nolint:gosec // G101: plain names of figures, no credential
 	"requests.tasks": "SQL Server tasks at work", "requests.blocked": "SQL Server tasks held up by another session",
 	"requests.headBlockers": "SQL Server sessions that hold up others", "requests.maxWaitMs": "Longest wait of a running SQL Server request",
 	"requests.maxBlockMs": "Longest time a SQL Server request was blocked", "requestsByWait.tasks": "SQL Server tasks at work",
@@ -35,12 +35,16 @@ var sqlNames = map[string]string{
 	"grants.requestedBytes": "Memory asked for in grants", "grants.grantedBytes": "Memory given in grants",
 	"grants.usedBytes": "Memory used out of grants", "grants.maxWaitMs": "Longest wait for a memory grant",
 
+	"grants.largestGrantedBytes": "Largest single memory grant given", "grants.largestRequestedBytes": "Largest single memory grant asked for",
+	"memClerks.tokenPermBytes": "SQL Server security cache memory", "memClerks.inMemoryOltpBytes": "In-Memory OLTP memory",
+
 	"workers.total": "SQL Server worker threads", "workers.running": "SQL Server worker threads running",
 	"workers.runnable": "SQL Server worker threads waiting for a processor", "workers.suspended": "SQL Server worker threads waiting",
 	"workers.sick": "SQL Server worker threads marked stuck", "workers.preemptive": "SQL Server worker threads outside its scheduler",
 	"conns.total": "SQL Server sessions", "conns.user": "SQL Server user sessions", "conns.running": "SQL Server user sessions running",
 	"conns.sleeping": "SQL Server user sessions idle", "conns.inTransaction": "SQL Server sessions with an open transaction",
 	"conns.idleInTransactionSec": "Longest idle session with an open transaction", "trans.open": "SQL Server transactions open",
+	"conns.idleInTransaction": "SQL Server sessions idle with an open transaction", "trans.implicit": "SQL Server implicit transactions open",
 	"trans.oldestSec": "Oldest open SQL Server transaction", "trans.rollingBack": "SQL Server transactions rolling back",
 	"pendingIo.total": "SQL Server disk requests not finished", "pendingIo.disk": "SQL Server disk reads and writes not finished",
 	"pendingIo.inOs": "SQL Server disk requests waiting in Windows", "pendingIo.inSql": "SQL Server disk requests finished but not picked up",
@@ -58,10 +62,12 @@ var sqlNames = map[string]string{
 	"perfBuffer.pageLookups": "SQL Server page lookups in memory", "perfBuffer.lazyWrites": "SQL Server pages written out to free memory",
 	"perfBuffer.checkpointPages": "SQL Server checkpoint pages", "perfBuffer.freeListStalls": "SQL Server waits for a free memory page",
 	"perfBuffer.readaheadPages": "SQL Server pages read ahead", "perfBuffer.databasePages": "SQL Server data pages in memory",
-	"perfBuffer.targetPages":      "SQL Server pages it wants in memory",
-	"perfMemory.totalServerBytes": "Memory SQL Server has taken", "perfMemory.targetServerBytes": "Memory SQL Server wants",
+	"perfBuffer.backgroundWriterPages": "SQL Server pages written in the background",
+	"perfBuffer.targetPages":           "SQL Server pages it wants in memory",
+	"perfMemory.totalServerBytes":      "Memory SQL Server has taken", "perfMemory.targetServerBytes": "Memory SQL Server wants",
 	"perfMemory.grantsPending": "SQL Server memory grants pending", "perfMemory.grantsOutstanding": "SQL Server memory grants held",
 	"perfMemory.grantedWorkspaceBytes": "Memory given to running queries", "perfMemory.connectionBytes": "SQL Server connection memory",
+	"perfMemory.freeBytes": "SQL Server memory not in use", "perfMemory.stolenBytes": "SQL Server memory not used for data pages",
 	"perfMemory.optimizerBytes": "SQL Server query optimizer memory",
 
 	"perfActivity.batchRequests": "SQL Server batches", "perfActivity.compilations": "SQL Server plan compilations",
@@ -74,7 +80,8 @@ var sqlNames = map[string]string{
 	"perfActivity.pageSplits": "SQL Server page splits", "perfActivity.forwardedRecords": "SQL Server forwarded records",
 	"perfActivity.workfilesCreated": "SQL Server work files created", "perfActivity.worktablesCreated": "SQL Server work tables created",
 	"perfActivity.freeSpaceScans": "SQL Server scans for free space", "perfActivity.tableLockEscalations": "SQL Server table lock escalations",
-	"perfActivity.errors": "SQL Server errors raised",
+	"perfActivity.suboptimalPlans": "SQL Server queries run with a weaker plan",
+	"perfActivity.errors":          "SQL Server errors raised",
 
 	"perfLocking.lockRequests": "SQL Server lock requests", "perfLocking.lockWaits": "SQL Server lock requests that waited",
 	"perfLocking.lockTimeouts": "SQL Server lock requests that gave up", "perfLocking.deadlocks": "SQL Server deadlocks counted",
@@ -84,13 +91,19 @@ var sqlNames = map[string]string{
 	"perfLocking.versionCleanedBytes": "Row versions cleaned", "perfLocking.longestTransactionSec": "Longest transaction that uses row versions",
 	"perfLocking.snapshotTransactions": "SQL Server snapshot transactions",
 
+	"waitTotals.waitMs": "SQL Server wait time, all wait types", "waitTotals.waits": "SQL Server waits, all wait types",
+	"waitTotals.threadpoolMs": "SQL Server waits for a free worker thread", "waitTotals.memoryGrantMs": "SQL Server waits for memory to run a query",
+	"waitTotals.compileMemoryMs": "SQL Server waits for memory to compile a query", "waitTotals.ioRetryMs": "SQL Server disk reads and writes tried again",
+	"waitTotals.governorMs": "SQL Server requests held back by a resource limit", "waitTotals.debuggerMs": "SQL Server time held by a debugger",
+
 	"perfDatabases.transactions": "SQL Server transactions started, all databases", "perfDatabases.activeTransactions": "SQL Server transactions active, all databases",
 	"perfDatabases.logFlushes": "Transaction log writes, all databases", "perfDatabases.logFlushedBytes": "Transaction log written, all databases",
 	"perfDatabases.logGrowths": "Transaction log growths, all databases", "perfDatabases.logShrinks": "Transaction log shrinks, all databases",
 	"perfDatabases.logUsedPct": "Transaction log in use, all databases", "perfDatabases.dataFileBytes": "Data file size, all databases",
 	"perfDatabases.logFileBytes": "Transaction log file size, all databases", "perfDatabases.logUsedBytes": "Transaction log space in use, all databases",
 
-	"maint.ops": "SQL Server backups, restores and checks running", "cpuSplit.sqlPct": "Processor time of SQL Server",
+	"maint.rollbacks": "SQL Server requests rolling back",
+	"maint.ops":       "SQL Server backups, restores and checks running", "cpuSplit.sqlPct": "Processor time of SQL Server",
 	"cpuSplit.otherPct": "Processor time of other programs", "cpuSplit.idlePct": "Processor time nothing used",
 	"backups.databases": "Databases whose backups were read", "backups.noFullBackup": "Databases with no recent full backup",
 	"backups.noLogBackup": "Databases with no recent log backup", "checkdb.neverChecked": "Databases never checked for damage",

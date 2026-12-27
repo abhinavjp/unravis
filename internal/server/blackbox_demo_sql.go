@@ -67,6 +67,7 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64, extras bool)
 				{WaitType: "PAGEIOLATCH_SH", DeltaMs: dMs, DeltaTasks: 40 + uint64(c)},
 				{WaitType: "WRITELOG", DeltaMs: 600, DeltaTasks: 300},
 				{WaitType: "LCK_M_X", DeltaMs: map[bool]uint64{true: 30000, false: 200}[busy], DeltaTasks: map[bool]uint64{true: 20, false: 3}[busy]},
+				{WaitType: bbsql.WaitTypeAll, DeltaMs: dMs + map[bool]uint64{true: 30900, false: 1100}[busy], DeltaTasks: 400 + uint64(c)},
 			})
 			put(t, "tempdb", bbsql.Tempdb{InternalPages: uint64(2000 + c*20), UserPages: 5000})
 			stall := uint64(40 + c*c/40)
@@ -119,12 +120,13 @@ func (s *simHandle) OpenSQLFile(ctx context.Context, name string) (io.ReadCloser
 // counters every 30 seconds, and the slower ones (memory, clerks, sessions, transactions, latches, pools, availability queues) every minute.
 // A busy stretch queues memory grants, piles up pending I/O and lets a pool wait.
 func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy bool) {
-	waiting, pending := uint32(0), uint32(1)
+	waiting, pending, largest := uint32(0), uint32(1), uint64(350000)
 	if busy {
 		waiting, pending = 3, 9
 	}
 	put(t, "pendingio", bbsql.PendingIO{Total: pending, Disk: pending, InOS: pending / 2, InSQL: pending - pending/2})
-	put(t, "grants", bbsql.Grants{Total: 4 + waiting, Waiting: waiting, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(waiting) * 2000})
+	put(t, "grants", bbsql.Grants{Total: 4 + waiting, Waiting: waiting, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(waiting) * 2000,
+		MaxGrantedKb: &largest, MaxRequestedKb: &largest})
 	put(t, "workers", bbsql.Workers{Total: 200, Running: 4, Runnable: uint32(c / 10), Suspended: 150, Sick: 0, Preemptive: 2})
 	if t.Second()%30 == 0 {
 		put(t, "perfctr", []bbsql.PerfCounter{
@@ -140,9 +142,11 @@ func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy
 	simSQLChecks(put, t, c)
 	put(t, "mem", bbsql.Mem{ProcKb: 8 << 20, UtilPct: 97, CommitAvail: 1 << 20, PageFaults: &faults, SysTotalKb: 16 << 20, SysAvailKb: 1 << 20,
 		PfTotalKb: 20 << 20, PfAvailKb: 9 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
-	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000}})
-	put(t, "conns", bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900})
-	put(t, "trans", bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 0})
+	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000},
+		{Type: bbsql.ClerkTokenPerm, PagesKb: 60000}, {Type: bbsql.ClerkXTP, PagesKb: 11000}})
+	idle, implicit := uint32(2), uint32(0)
+	put(t, "conns", bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900, IdleTran: &idle})
+	put(t, "trans", bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 0, Implicit: &implicit})
 	put(t, "latches", []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: uint64(100 + c*10)}})
 	zero := uint64(0)
 	put(t, "rg", []bbsql.ResourcePool{

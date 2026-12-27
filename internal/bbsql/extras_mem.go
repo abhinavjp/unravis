@@ -1,5 +1,5 @@
 // extras_mem.go: bb:mem (process and operating system memory) and
-// bb:memclerks (the ten biggest memory clerks).
+// bb:memclerks (the ten biggest memory clerks, and two that are always reported).
 //
 // Sources, checked on Microsoft Learn:
 //   - sys.dm_os_process_memory (one row; kilobyte gauges, page_fault_count
@@ -25,7 +25,7 @@ import (
 
 const (
 	CapMem       = CapSingleRow
-	CapMemClerks = 10 // bb:memclerks fetches TOP 11, keeps 10
+	CapMemClerks = 12 // bb:memclerks fetches TOP 13, keeps the 2 watched clerks and the 10 biggest others
 )
 
 const memSource = "sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory"
@@ -49,11 +49,17 @@ const stmtMem = setPrefix + `SELECT physical_memory_in_use_kb AS mem_proc_kb,
   CASE WHEN system_low_memory_signal_state = 1 THEN 1 ELSE 0 END AS mem_sys_low
 FROM sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory /* unravis:bb:mem */`
 
-const stmtMemClerks = setPrefix + `SELECT TOP 11 type AS clerk_type, SUM(pages_kb) AS clerk_pages_kb,
+// The two clerks that are reported at any size (BL-1591): the security token cache and In-Memory OLTP.
+const (
+	ClerkTokenPerm = "USERSTORE_TOKENPERM"
+	ClerkXTP       = "MEMORYCLERK_XTP"
+)
+
+const stmtMemClerks = setPrefix + `SELECT TOP 13 type AS clerk_type, SUM(pages_kb) AS clerk_pages_kb,
   SUM(virtual_memory_committed_kb) AS clerk_vm_kb
 FROM sys.dm_os_memory_clerks
 GROUP BY type
-ORDER BY SUM(pages_kb) + SUM(virtual_memory_committed_kb) DESC /* unravis:bb:memclerks */`
+ORDER BY CASE WHEN type IN (N'` + ClerkTokenPerm + `', N'` + ClerkXTP + `') THEN 0 ELSE 1 END, SUM(pages_kb) + SUM(virtual_memory_committed_kb) DESC /* unravis:bb:memclerks */`
 
 // memRaw is the decoded row; Mem is the payload with the page-fault delta.
 type memRaw struct {

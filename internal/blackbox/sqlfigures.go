@@ -11,7 +11,8 @@ import (
 
 // The figures of the SQL extras (BL-792, GAP-10): memory, memory grants, worker and session pressure, open transactions, pending disk I/O, latch
 // waits, Resource Governor pools, availability-group queues and the SQL Server performance counters; also the head blockers and the backup,
-// restore and DBCC requests of bb:requests (sqlDmv.blocking, BL-815, BL-819) the daily database options of bb:factsdb, Query Store
+// restore, DBCC and rollback requests of bb:requests (sqlDmv.blocking, BL-815, BL-819, BL-1591), the wait time over all types of bb:waits
+// (sqlDmv.perfLocking, BL-1591), the daily database options of bb:factsdb, Query Store
 // among them (sqlDmv.dbOptions), and the daily server facts and settings (sqlDmv.cpu, BL-1590). One place turns a decoded SQLSample of
 // those kinds into named numbers, so the chart series (internal/server) and the one-shot ops reader (internal/clioffline) name and compute them
 // alike. Numbers only: no query text, login, host, program or database name. A thing with a name of its own (a memory clerk, a latch class) is
@@ -121,7 +122,7 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.perfBuffer", []string{"perfBuffer"}},
 	{"sqlDmv.perfMemory", []string{"perfMemory"}},
 	{"sqlDmv.perfActivity", []string{"perfActivity"}},
-	{"sqlDmv.perfLocking", []string{"perfLocking"}},
+	{"sqlDmv.perfLocking", []string{"perfLocking", "waitTotals"}},
 	{"sqlDmv.perfDatabases", []string{"perfDatabases"}},
 	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
 	{"sqlDmv.dbOptions", []string{"factsDb"}},
@@ -190,6 +191,8 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "agdetail")
 		case "headBlocker", "maint": // read from the Standard bb:requests lines, which every read hands back
 			out = append(out, "requests")
+		case "waitTotals": // a Standard kind too
+			out = append(out, "waits")
 		case "factsDb":
 			out = append(out, "factsdb")
 		case "server":
@@ -223,9 +226,19 @@ func SQLExtraKind(kind string) bool {
 }
 
 // SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the
-// maintenance requests of bb:requests (sqlDmv.blocking) and the daily facts (sqlDmv.dbOptions and sqlDmv.cpu).
+// maintenance requests of bb:requests (sqlDmv.blocking), the wait totals of bb:waits (sqlDmv.perfLocking) and the daily facts (sqlDmv.dbOptions and sqlDmv.cpu).
 func SQLExtraFigureKind(kind string) bool {
-	return SQLExtraKind(kind) || kind == "requests" || SQLDailyKind(kind)
+	return SQLExtraKind(kind) || SQLSharedKind(kind) || SQLDailyKind(kind)
+}
+
+// SQLSharedKind says whether a Standard sample kind, which the plain sqlDmv group draws, gives lines to a sub-selector as well.
+func SQLSharedKind(kind string) bool { return kind == "requests" || kind == "waits" }
+
+// SQLSharedAsked says whether one of the asked groups takes lines from the shared kind (see SQLSharedKind).
+func SQLSharedAsked(kind string, asked func(selector string) bool) bool {
+	return SQLSharedKind(kind) && slices.ContainsFunc(SQLExtraSelectors(), func(sel string) bool {
+		return asked(sel) && slices.Contains(SQLExtraKindsOf(sel), kind)
+	})
 }
 
 // SQLDailyKind says whether a sample kind is one of the facts read once a day: the server, its databases and its settings.
@@ -275,6 +288,12 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			w := float64(c.PagesKb) + float64(c.VmKb)
 			addItem("clerk", c.Type, "memClerks."+c.Type+".pagesBytes", kb(c.PagesKb), w)
 			addItem("clerk", c.Type, "memClerks."+c.Type+".virtualBytes", kb(c.VmKb), w)
+			switch c.Type { // recorded at any size, so drawn at any size (BL-1591)
+			case bbsql.ClerkTokenPerm:
+				add("memClerks.tokenPermBytes", kb(c.PagesKb)+kb(c.VmKb))
+			case bbsql.ClerkXTP:
+				add("memClerks.inMemoryOltpBytes", kb(c.PagesKb)+kb(c.VmKb))
+			}
 		}
 	case "grants":
 		if g := s.Grants; g != nil {
@@ -284,6 +303,12 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			add("grants.grantedBytes", kb(g.GrantedKb))
 			add("grants.usedBytes", kb(g.UsedKb))
 			add("grants.maxWaitMs", float64(g.MaxWaitMs))
+			if g.MaxGrantedKb != nil {
+				add("grants.largestGrantedBytes", kb(*g.MaxGrantedKb))
+			}
+			if g.MaxRequestedKb != nil {
+				add("grants.largestRequestedBytes", kb(*g.MaxRequestedKb))
+			}
 		}
 	case "workers":
 		if w := s.Workers; w != nil {
@@ -302,12 +327,18 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			add("conns.sleeping", float64(c.Sleeping))
 			add("conns.inTransaction", float64(c.InTran))
 			add("conns.idleInTransactionSec", float64(c.IdleTranMaxSec))
+			if c.IdleTran != nil {
+				add("conns.idleInTransaction", float64(*c.IdleTran))
+			}
 		}
 	case "trans":
 		if t := s.Trans; t != nil {
 			add("trans.open", float64(t.Open))
 			add("trans.oldestSec", float64(t.OldestSec))
 			add("trans.rollingBack", float64(t.RollingBack))
+			if t.Implicit != nil {
+				add("trans.implicit", float64(*t.Implicit))
+			}
 		}
 	case "pendingio":
 		if p := s.PendingIO; p != nil {
@@ -387,6 +418,8 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 		}
 	case "requests":
 		requestsExtraFigures(s, add, addItem)
+	case "waits":
+		waitTotalFigures(s, add)
 	case "factsdb":
 		factsDBFigures(s, add, addItem)
 	case "facts":
@@ -401,7 +434,37 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 	return out
 }
 
-// requestsExtraFigures draws the head blockers (BL-815) and the backup, restore and DBCC requests (BL-819) of one bb:requests sample. A head
+// watchedWaitLines names the lines of the wait types that are dangerous at any size: SQL Server has no worker thread free, no memory for a
+// query to run or to be compiled, had to try a disk read or write again, or holds requests back at a Resource Governor limit.
+var watchedWaitLines = map[string]string{
+	"THREADPOOL": "threadpoolMs", "RESOURCE_SEMAPHORE": "memoryGrantMs", "RESOURCE_SEMAPHORE_QUERY_COMPILE": "compileMemoryMs",
+	"IO_RETRY": "ioRetryMs", "RESMGR_THROTTLED": "governorMs", "PREEMPTIVE_DEBUG": "debuggerMs",
+}
+
+// waitTotalFigures draws the wait time over every wait type of one bb:waits sample (BL-1591) and that of the watched types. The recorder
+// always reads the watched types, and writes no row for one that did not wait, so beside a total a missing one waited 0. A recording from
+// before BL-1591 has no total and gives nothing. A reading that found the statistics cleared says so and holds no time.
+func waitTotalFigures(s *SQLSample, add func(string, float64)) {
+	a := s.WaitsAll
+	if a == nil {
+		return
+	}
+	add("waitTotals.cleared", float64(a.Cleared))
+	if a.Cleared != 0 {
+		return
+	}
+	add("waitTotals.waitMs", float64(a.DeltaMs))
+	add("waitTotals.waits", float64(a.DeltaTasks))
+	ms := map[string]float64{}
+	for _, w := range s.Waits {
+		ms[w.WaitType] = float64(w.DeltaMs)
+	}
+	for waitType, line := range watchedWaitLines {
+		add("waitTotals."+line, ms[waitType])
+	}
+}
+
+// requestsExtraFigures draws the head blockers (BL-815), the backup, restore and DBCC requests (BL-819) and the rollbacks (BL-1591) of one bb:requests sample. A head
 // blocker is named by its session number and the query hash of what it ran ("s52_0x..."), never by a login, host or statement; its lines are
 // the longest block in the wait-type groups whose longest direct block it heads, and the tasks blocked in those groups, drawn only when it
 // was the one head blocker of each (a group with two head blockers mixes their victims). The writer stores neither reading when there is
@@ -414,12 +477,16 @@ func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(
 	}
 	var order []string
 	byItem := map[string]*blocker{}
-	var maintOps, maxPct float64
-	havePct := false
+	var maintOps, maxPct, rollbacks, minPct float64
+	havePct, haveRollbackPct := false, false
 	for _, r := range s.Requests {
 		maintOps += float64(r.MaintOps)
 		if r.MaintMaxPct != nil && (!havePct || *r.MaintMaxPct > maxPct) {
 			maxPct, havePct = *r.MaintMaxPct, true
+		}
+		rollbacks += float64(r.RollbackOps)
+		if r.RollbackMinPct != nil && (!haveRollbackPct || *r.RollbackMinPct < minPct) {
+			minPct, haveRollbackPct = *r.RollbackMinPct, true
 		}
 		item, ok := sqlHeadBlockerItem(r)
 		if !ok {
@@ -450,6 +517,12 @@ func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(
 	}
 	if havePct {
 		add("maint.maxPct", maxPct)
+	}
+	if rollbacks > 0 {
+		add("maint.rollbacks", rollbacks)
+	}
+	if haveRollbackPct {
+		add("maint.rollbackPct", minPct)
 	}
 }
 
@@ -680,6 +753,7 @@ var perfLanes = map[string]perfLane{
 	"bm.lookups":   {"perfBuffer", "pageLookups", 0},
 	"bm.lazy":      {"perfBuffer", "lazyWrites", 0},
 	"bm.ckpt":      {"perfBuffer", "checkpointPages", 0},
+	"bm.bgwriter":  {"perfBuffer", "backgroundWriterPages", 0},
 	"bm.freestall": {"perfBuffer", "freeListStalls", 0},
 	"bm.readahead": {"perfBuffer", "readaheadPages", 0},
 	"bm.dbpages":   {"perfBuffer", "databasePages", 0},
@@ -692,6 +766,10 @@ var perfLanes = map[string]perfLane{
 	"mm.workspace": {"perfMemory", "grantedWorkspaceBytes", kbMul},
 	"mm.conn":      {"perfMemory", "connectionBytes", kbMul},
 	"mm.optim":     {"perfMemory", "optimizerBytes", kbMul},
+
+	"mm.free":         {"perfMemory", "freeBytes", kbMul},
+	"mm.maxworkspace": {"perfMemory", "maxWorkspaceBytes", kbMul},
+	"mm.stolen":       {"perfMemory", "stolenBytes", kbMul},
 
 	"ss.batches":       {"perfActivity", "batchRequests", 0},
 	"ss.compiles":      {"perfActivity", "compilations", 0},
@@ -714,6 +792,8 @@ var perfLanes = map[string]perfLane{
 	"am.fsscans":       {"perfActivity", "freeSpaceScans", 0},
 	"am.escalations":   {"perfActivity", "tableLockEscalations", 0},
 	"er.errors":        {"perfActivity", "errors", 0},
+
+	"wg.suboptimal": {"perfActivity", "suboptimalPlans", 0},
 
 	"lk.requests":  {"perfLocking", "lockRequests", 0},
 	"lk.waits":     {"perfLocking", "lockWaits", 0},

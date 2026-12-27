@@ -2,7 +2,8 @@
 # Runs the recorder's SQL runner against a disposable SQL Server 2022 container and reads the recording back (container evidence only).
 # Needs Docker and Go. Usage: tools/blackbox/container-verify/sql.sh [report.json] [duration] [test]
 # The test is TestContainerSQLRecording (every kind, the default) or TestContainerSQLCards (the five SQL Server cards; 12m or more for the
-# processor card) or TestContainerSQLFacts (the daily facts against the server's own answers). UNRAVIS_VERIFY_SQL_IMAGE=2017-latest runs an
+# processor card) or TestContainerSQLFacts (the daily facts against the server's own answers) or TestContainerSQLIncident (the BL-1591
+# incident figures, provoked). UNRAVIS_VERIFY_SQL_IMAGE=2017-latest runs an
 # older version (its certificate needs GODEBUG=x509negativeserial=1). UNRAVIS_VERIFY_KEEP=<folder> keeps a copy of the recording.
 # UNRAVIS_VERIFY_NAME is the start of the container's name.
 set -euo pipefail

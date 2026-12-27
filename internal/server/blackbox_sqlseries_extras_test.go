@@ -409,3 +409,20 @@ func TestSQLQueryStoreKeepsTheSlowestPlanHoweverOftenOthersWereRead(t *testing.T
 		t.Error("the slowest plan, read once, was left out")
 	}
 }
+
+func TestSQLWaitTotalSeriesOnlyWhenAskedFor(t *testing.T) {
+	samples := []blackbox.SQLSample{{T: at(1), Kind: "waits",
+		Waits:    []bbsql.Waits{{WaitType: "THREADPOOL", DeltaMs: 700, DeltaTasks: 2}},
+		WaitsAll: &bbsql.Waits{WaitType: bbsql.WaitTypeAll, DeltaMs: 9000, DeltaTasks: 40}}}
+	for _, l := range extraSeries(samples, nil).Lines {
+		if strings.Contains(l.Key, "waitTotals") || strings.Contains(l.Key, bbsql.WaitTypeAll) {
+			t.Errorf("the plain answer drew %s", l.Key)
+		}
+	}
+	asked := extraSeries(samples, map[string]bool{"waitTotals": true})
+	for _, key := range []string{"sqlDmv.waitTotals.waitMs", "sqlDmv.waitTotals.threadpoolMs"} {
+		if lineOf(asked, key) == nil {
+			t.Errorf("%s was not drawn", key)
+		}
+	}
+}
