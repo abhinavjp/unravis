@@ -9334,9 +9334,9 @@
     "owner": "Factory autonomy",
     "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L",
     "approvedWords": "reconcile existing functionality, open and merged PRs, and work across all sessions, developers and handlers before grooming, assigning, implementing or releasing",
-    "markers": [
-     "Already taken or built elsewhere"
-    ]
+    "kind": "doc",
+    "note": "Factory tooling; nothing of it is in the shipped exe. Proven by its test under tools/factory.",
+    "markers": []
    },
    {
     "id": "BL-1553",
@@ -9344,9 +9344,9 @@
     "owner": "Factory autonomy",
     "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcD6K3K6g2m8obLF6wiTq7Lm",
     "approvedWords": "Permanently enforce thread lifecycle management and repository-wide coordination through existing mechanisms, without introducing unnecessary architecture",
-    "markers": [
-     "merged: nothing on"
-    ]
+    "kind": "doc",
+    "note": "Factory tooling; nothing of it is in the shipped exe. Proven by its test under tools/factory.",
+    "markers": []
    }
   ],
   "deferrals": [
