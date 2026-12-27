@@ -68,6 +68,16 @@ export function answerOf(sit, startMs, endMs) {
  * prototype, every later read ("Check this time", "Try again", a read after "Stop") is answered in full, and a reading that still
  * hangs is answered when the range changes (finishReading).
  */
+// What the staged "Read failed" answers. It is not the sentence the page shows ("The recording could not be read."): the page's own
+// words are compared with the prototype, so a page that printed the server's words instead would differ and fail.
+export const STAGED_FAILURE = 'Staged by the fidelity fixture: this read fails.';
+
+/**
+ * A read the fixture has no prototype answer for is refused, and the gate counts it as a failed request (no x-fidelity-expected
+ * header): the demo's own answer never stands in for the prototype's, so a state is never compared with another recording.
+ */
+const refuse = (route, why) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'Fidelity fixture: ' + why }) });
+
 export async function configureBuilt(page, fixture) {
   page.__asked = 0;
   page.__left = false;
@@ -78,14 +88,15 @@ export async function configureBuilt(page, fixture) {
     // The partly unreadable recording stays so for every check ("Check again", a new range) until "Try again" (the prototype's `retry`).
     const staged = fixture.sit === 'partial' ? !page.__retried : !page.__left && page.__asked === 1;
     const sit = staged || !['loading', 'failed', 'partial'].includes(fixture.sit) ? fixture.sit : 'found';
-    let asked = {};
-    try { asked = JSON.parse(route.request().postData() ?? '{}'); } catch { /* answered by the app itself below */ }
+    let asked = null;
+    try { asked = JSON.parse(route.request().postData() ?? ''); } catch { /* refused below */ }
+    if (!asked || !Number.isFinite(Date.parse(asked.start)) || !Number.isFinite(Date.parse(asked.end))) return refuse(route, 'the read names no time this fixture can read.');
     if (sit === 'loading') { page.__pending = { route, asked }; return; } // "Reading": not answered until the range changes
     if (sit === 'failed') {
-      return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-fidelity-expected': '1' }, body: JSON.stringify({ error: 'The recording could not be read.' }) });
+      return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-fidelity-expected': '1' }, body: JSON.stringify({ error: STAGED_FAILURE }) });
     }
     const answer = answerOf(sit, Date.parse(asked.start), Date.parse(asked.end));
-    return answer ? route.fulfill({ json: answer }) : route.continue();
+    return answer ? route.fulfill({ json: answer }) : refuse(route, 'the prototype has no answer for ' + asked.start + ' to ' + asked.end + '.');
   });
   // The Windows events are the prototype's own, for the time each read asks for. The readings (the lines of the charts) stay the demo's.
   // The read is asked as JSON here, which the app takes as it takes the packed form.
@@ -118,8 +129,9 @@ export async function configureBuilt(page, fixture) {
   // Server details shows the prototype's three setup rows and its files list, in the shape the facts route sends.
   await page.route('**/api/blackbox/*/facts', async (route) => {
     const response = await route.fetch();
-    const real = response.ok() && /json/.test(response.headers()['content-type'] ?? '') ? await response.json() : {};
-    return route.fulfill({ status: 200, json: factsOf(fixture.sit, real) });
+    // A read the app itself fails is shown as it failed, as the two routes above do: the prototype's facts never cover a broken route.
+    if (!response.ok() || !/json/.test(response.headers()['content-type'] ?? '')) return route.fulfill({ response });
+    return route.fulfill({ response, json: factsOf(fixture.sit, await response.json()) });
   });
   // The prototype's recording starts at its minute 0 (24 Dec 03:00) and is 36 hours long; the demo's is 4 hours. The list of
   // Blackboxes says when the first reading was written (facts.firstSample), and the app starts a range there, so it is given the
@@ -225,7 +237,8 @@ export function factsOf(sit, real = {}) {
       readings: 24, changes: [], changesMore: 0,
       latest: { t: iso(LAST), os: 'Server 2022', iis: '10.0', pendingReboot: false, sql: [{ instance: 'MSSQLSERVER', version: '16.0.4175.1' }], services: [], certificates: [], unread: [] }
     },
-    ...(paths ? { paths, pathsAt: iso(LAST) } : {})
+    // "Files and folders not recorded" is staged here, not left to what the demo happens to record: its own files list is taken out.
+    paths, pathsAt: paths ? iso(LAST) : undefined
   };
 }
 
@@ -236,8 +249,9 @@ export async function finishReading(page) {
   page.__left = true;
   if (!pending) return;
   const answer = answerOf('found', Date.parse(pending.asked.start), Date.parse(pending.asked.end));
-  // The app may have stopped that read already (Stop, or a newer check): then there is nothing to answer.
-  await (answer ? pending.route.fulfill({ json: answer }) : pending.route.continue()).catch(() => {});
+  // The app may have stopped that read already (Stop, or a newer check): then there is nothing to answer, and only that is let pass.
+  const stopped = (error) => { if (!/already handled|not found|disposed|closed|aborted|cancell?ed|Invalid InterceptionId/i.test(String(error?.message ?? error))) throw error; };
+  await (answer ? pending.route.fulfill({ json: answer }) : refuse(pending.route, 'the prototype has no answer for ' + pending.asked.start + ' to ' + pending.asked.end + '.')).catch(stopped);
 }
 
 /**

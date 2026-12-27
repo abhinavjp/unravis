@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import {
-    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeCrashFiles, causeDetails, causeFact, causeGroups, causeLead, causeShortened, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated,
+    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeCrashFiles, causeDetails, causeFact, causeGroups, causeLead, causeShortened, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated, takesFocus,
     type CauseSuspect
   } from '../lib/blackboxCause';
   import type { CauseRun } from '../lib/blackboxCauseRun.svelte';
@@ -46,7 +46,7 @@
   const groups = $derived(a ? causeGroups(a) : null);
   const lead = $derived(a ? causeLead(a) : null);
   const total = $derived(a ? a.suspects.length : CAUSE_COUNT);
-  const unrecorded = $derived(a ? causeUnrecorded(a) : false);
+  const unrecorded = $derived(a ? causeUnrecorded(a, lastReadingMs) : false);
   // When nothing at all was recorded then, the line about SQL Server would point at the wrong thing.
   const sql = $derived(a && !unrecorded ? causeSql(a) : '');
   // The recorder's own state word, as the answer gives it.
@@ -60,16 +60,30 @@
   const nextText = (s: CauseSuspect) => (Object.hasOwn(CAUSE_NEXT, s.id) ? CAUSE_NEXT[s.id] : null);
   const doorLabel = (kind: 'logs' | 'details') => (kind === 'logs' ? T.whereLogs : T.openServerDetails);
 
-  // After a check, a stop or a cleared answer the heading takes the focus, so the result is read out and the keyboard is on it.
+  // After a check, a stop or a cleared answer the heading takes the focus, so the result is read out and the keyboard is on it. A
+  // check answers later: the focus is taken only when it is still where it was when the check started, never from a control the
+  // person moved to meanwhile or a box they are typing in (takesFocus).
   let seen = '';
+  let wasReading = false;
+  let from: Element | null = null;
   $effect(() => {
     const now = run.status + '|' + (run.win ? run.win.startMs + '-' + run.win.endMs : '');
     if (now === seen) return;
     const first = seen === '';
     seen = now;
-    if (first || run.status === 'loading') return;
-    void tick().then(() => root?.querySelector<HTMLElement>('#inv-h')?.focus({ preventScroll: true }));
+    if (first) return;
+    if (run.status === 'loading') { wasReading = true; from = document.activeElement; return; }
+    const reading = wasReading, started = from;
+    wasReading = false;
+    from = null;
+    void tick().then(() => focusHeading(reading, started));
   });
+  function focusHeading(wasReading: boolean, from: Element | null) {
+    const at = document.activeElement;
+    const body = !at || at === document.body || !at.isConnected;
+    const inPanel = !!at && !!root?.contains(at);
+    if (takesFocus({ body, same: wasReading ? at === from : inPanel, edited: wasReading && run.edited })) root?.querySelector<HTMLElement>('#inv-h')?.focus({ preventScroll: true });
+  }
 
   function submit(e: Event) { e.preventDefault(); run.submit(range); }
   function toggle(id: string) { run.open = { ...run.open, [id]: !run.open[id] }; }
@@ -125,7 +139,7 @@
         {#if s.id === 'appPool'}<p><button type="button" class="secondary-button" data-cause-events onclick={onEvents}>{T.seeEvents}</button></p>{/if}
         {#if x.bars.length}
           <ul class="bars">
-            {#each x.bars as b, i (i)}<li><time>{hm(b.t)}</time><span class="b"><i style:width={Math.max(0, Math.min(100, b.v / x.top * 100)).toFixed(0) + '%'}></i></span><span class="num">{Math.round(b.v)} {x.unit}</span></li>{/each}
+            {#each x.bars as b, i (i)}<li><time>{hm(b.t)}</time><span class="b"><i style:width={Math.max(0, Math.min(100, b.v / x.top * 100)).toFixed(0) + '%'}></i></span><span class="num" title={T.exact(b.v, x.unit)}>{Math.round(b.v)} {x.unit}</span></li>{/each}
           </ul>
         {/if}
         {#if x.lines.length}
@@ -169,7 +183,7 @@
     {:else if a && groups && lead && run.win}
       {@const n = groups.named.length}
       <div class="inv-head">
-        <h3 id="inv-h" tabindex="-1" data-cause-title>{causeTitle(a) + ' '}{#if !n}<span class="when">{T.span(box(a.startMs), box(a.endMs))}</span>{' '}{/if}<button type="button" class="why" data-cause-compare aria-expanded={run.compareOpen} aria-label={T.compareLabel} onclick={() => { run.compareOpen = !run.compareOpen; }}>?</button>
+        <h3 id="inv-h" tabindex="-1" data-cause-title>{causeTitle(a, lastReadingMs) + ' '}{#if !n}<span class="when">{T.span(box(a.startMs), box(a.endMs))}</span>{' '}{/if}<button type="button" class="why" data-cause-compare aria-expanded={run.compareOpen} aria-label={T.compareLabel} onclick={() => { run.compareOpen = !run.compareOpen; }}>?</button>
 </h3>
         {#if n}<p class="bbc-note">{T.notProof}</p>{/if}
         {#if run.compareOpen && Number.isFinite(a.compareStartMs) && Number.isFinite(a.compareEndMs)}<p class="bbc-note" data-cause-compared>{T.compared(box(a.compareStartMs), box(a.compareEndMs))}</p>{/if}

@@ -52,7 +52,19 @@ export class CauseRun {
   /** The answer that may be shown: none while the boxes hold a wrong time, so two different times are never on one screen. */
   get shown(): CauseAnswer | null { return this.status === 'answer' && !this.error ? this.answer : null; }
 
+  /** True while a read is running. */
+  get reading(): boolean { return this.abort !== null; }
+  /** True when the boxes no longer say the checked time: the person is typing another one. */
+  get edited(): boolean {
+    const w = this.win;
+    if (!w) return false;
+    const r = this.range ?? w;
+    return this.from.trim() !== this.deps.box(w.startMs, r) || this.to.trim() !== this.deps.box(w.endMs, r);
+  }
+
   private halt() { this.abort?.abort(); this.abort = null; }
+  /** A read that was stopped by a wrong time in the boxes leaves no "Checking…" behind once the wrong time is gone. */
+  private settle() { if (this.status === 'loading' && !this.abort) { this.win = null; this.answer = null; this.status = 'first'; } }
   private fold() { this.more = false; this.compareOpen = false; this.open = {}; }
   private boxes(w: CauseWindow) { const r = this.range ?? w; this.from = this.deps.box(w.startMs, r); this.to = this.deps.box(w.endMs, r); }
 
@@ -61,6 +73,7 @@ export class CauseRun {
     this.range = range;
     this.error = '';
     this.lost = null;
+    this.settle();
     if (this.win && !fitsRange(this.win, range)) {
       this.halt();
       this.lost = this.win;
@@ -79,7 +92,13 @@ export class CauseRun {
   submit(range: CauseWindow): void {
     this.range = range;
     const r = readTimes(this.from, this.to, this.deps.zone(), range);
-    if ('error' in r) { this.error = r.error; return; }
+    if ('error' in r) {
+      this.error = r.error;
+      // The page shows only the wrong time now (no "Checking…", no Stop), so a read that is still running is stopped: one read at a
+      // time, and none that the person cannot see or stop. Its late answer is dropped.
+      if (this.status === 'loading') { this.halt(); this.win = null; }
+      return;
+    }
     this.error = '';
     this.ask(r.startMs, r.endMs);
   }

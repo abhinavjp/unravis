@@ -152,6 +152,16 @@ function measure(scope, config) {
       'paddingLeft', 'marginTop', 'marginBottom', 'fontSize', 'fontWeight', 'lineHeight', 'color', 'backgroundColor', 'borderTopWidth',
       'borderTopColor', 'borderRadius', 'textAlign', 'textTransform', 'letterSpacing', 'maxWidth', 'overflowY'];
     const counts = new Map();
+    // A container that is one element with nothing classed inside it (a single sentence) asks for its own look to be read (`own`):
+    // it is keyed 'container' on both sides, whatever its classes, because it is the same element by definition. Its look is its
+    // text, its box and its height. Where it stands among its neighbours (its margins and its width, which is the column's) is not
+    // read: a container's surroundings are never part of a comparison.
+    if (config.own) {
+      const css = getComputedStyle(scope);
+      const entry = { key: 'container', size: [0, Math.round(scope.getBoundingClientRect().height)] };
+      for (const prop of props) if (!/^margin|^maxWidth$/u.test(prop)) entry[prop] = css[prop];
+      styles.push(entry);
+    }
     for (const node of scope.querySelectorAll('*')) {
       if (node.closest('svg') || node.matches('option,script,style') || !visible(node)) continue;
       const ignored = new Set(config.ignoreClasses ?? []);

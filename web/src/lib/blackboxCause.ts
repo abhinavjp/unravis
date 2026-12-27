@@ -165,8 +165,11 @@ const FINGERPRINT = /^0x[0-9A-Fa-f]{4,}$/;
 export const programName = (key: string): string => (Object.hasOwn(CAUSE_PROGRAM, key) ? CAUSE_PROGRAM[key] + ' (' + key + ')' : key);
 const PROGRAM_KEYS = new Set(['hostCpu', 'hostMemory', 'hostDisk']);
 
-/** The checks whose every reading is the number on the card and the bars: Details lists no sentence for them. */
-const NUMBERS_ONLY = new Set(['hostCpu']);
+/**
+ * The engine's sentences that the card already says (the first time, "from 14:06"): Details does not say them again. Any other
+ * sentence is listed. A test holds each to the engine's text.
+ */
+const SAID_ON_CARD: Record<string, string[]> = { hostCpu: ['Processor time became busy and stayed busy from here.'] };
 
 /** What Details shows for one finding: one sentence, the query code, the readings as bars (two or more numbers) and the other readings. */
 export function causeDetails(s: CauseSuspect, sourcePlain: (name: string) => string = () => ''): CauseDetails {
@@ -179,7 +182,8 @@ export function causeDetails(s: CauseSuspect, sourcePlain: (name: string) => str
   const more = Object.hasOwn(CAUSE_MORE, s.id) ? CAUSE_MORE[s.id](key) : '';
   const bars = nums.length > 1 ? nums : [];
   // A reading that is a number is on the card and in the bars, so its sentence is not said again.
-  const lines = NUMBERS_ONLY.has(s.id) ? [] : s.evidence.filter((e) => !(n && n.re.test(e.say))).map((e) => ({ t: e.t, say: causeSay(e.say, sourcePlain) }));
+  const onCard = Object.hasOwn(SAID_ON_CARD, s.id) ? SAID_ON_CARD[s.id] : [];
+  const lines = s.evidence.filter((e) => !(n && n.re.test(e.say)) && !onCard.includes(e.say)).map((e) => ({ t: e.t, say: causeSay(e.say, sourcePlain) }));
   return {
     more, queryCode: query ? s.key : '', unit: n?.unit ?? '', top: n?.unit === '%' ? 100 : Math.max(1, ...nums.map((x) => x.v)), bars, lines,
     cut: s.evidenceCut ? { shown: s.evidence.length, total: Math.max(s.evidenceTotal, s.evidence.length) } : null
@@ -193,14 +197,16 @@ const DUMP_FILE = /\.(?:dmp|mdmp|hdmp)$/i;
 /**
  * The names of the crash files of a finding (owner decision D3d). The engine's key is the crashed program when the file name says it,
  * else the file name. So the name is read from the charts' own answer (its crash files, by the same time and key), or is the key itself
- * when the key is a crash file's name. Nothing is made up: a reading with neither has no name. A name goes through safeText: the file
- * name only (no folder), no control or direction characters, cut short. The page prints it as plain text.
+ * when the key is a crash file's name. A reading without a key is the crash file of its time, when exactly one has that time. Nothing
+ * is made up: a reading with none of these has no name. A name goes through safeText: the file name only (no folder), no control or
+ * direction characters, cut short. The page prints it as plain text.
  */
 export function causeCrashFiles(s: CauseSuspect, dumps: Array<{ name: string; mtime: string; target?: string }> = []): { names: string[]; more: number } {
   const all: string[] = [];
   if (s.id !== 'crashDump') return { names: all, more: 0 };
   for (const e of s.evidence) {
-    const d = dumps.find((x) => Date.parse(x.mtime) === e.t && safeText(x.target || x.name, 120) === e.key);
+    const then = dumps.filter((x) => Date.parse(x.mtime) === e.t);
+    const d = e.key ? then.find((x) => safeText(x.target || x.name, 120) === e.key) : then.length === 1 ? then[0] : undefined;
     const name = d ? safeText(d.name, CRASH_FILE_MAX) : DUMP_FILE.test(e.key) ? safeText(e.key, CRASH_FILE_MAX) : '';
     if (name && !all.includes(name)) all.push(name);
   }
@@ -253,16 +259,22 @@ export function causeSql(a: CauseAnswer): '' | 'off' | 'locked' {
   return cannot.length === sql.length && cannot.every((s) => s.reason === NOT_RECORDED || s.reason === SWITCHED_OFF) ? 'off' : '';
 }
 
-/** True when no check could tell and every one says nothing was recorded then (or the recording stops before). */
-export function causeUnrecorded(a: CauseAnswer): boolean {
+/**
+ * True when no check could tell because nothing was recorded in the checked time: every check has no reading, or the recording stops
+ * before the checked time starts. "The recording stops before the end" is also the code of a recorder that stopped part way through
+ * the checked time, with readings before it stopped: then something was recorded, so this is true only when the last reading
+ * (`lastReadingMs`, from the list of Blackboxes) is before the checked time. Not known is not claimed.
+ */
+export function causeUnrecorded(a: CauseAnswer, lastReadingMs: number | null = null): boolean {
   const g = causeGroups(a);
-  return a.suspects.length > 0 && g.cannot.length === a.suspects.length && g.cannot.every((s) => s.reason === NOT_RECORDED || s.reason === STOPS_BEFORE);
+  if (!a.suspects.length || g.cannot.length !== a.suspects.length || !g.cannot.every((s) => s.reason === NOT_RECORDED || s.reason === STOPS_BEFORE)) return false;
+  return !g.cannot.some((s) => s.reason === STOPS_BEFORE) || (lastReadingMs !== null && Number.isFinite(lastReadingMs) && lastReadingMs < a.startMs);
 }
 
 /** The title of an answer. It never says all is fine. */
-export function causeTitle(a: CauseAnswer): string {
+export function causeTitle(a: CauseAnswer, lastReadingMs: number | null = null): string {
   const n = causeGroups(a).named.length;
-  return n ? T.standOut(n) : causeUnrecorded(a) ? T.nothingRecorded : T.nothing;
+  return n ? T.standOut(n) : causeUnrecorded(a, lastReadingMs) ? T.nothingRecorded : T.nothing;
 }
 
 /** The web chart: how long the slowest 5 in 100 requests took, from the IIS request log (one line per website). */
@@ -276,6 +288,12 @@ const CAUSE_FIELDS: Record<string, string[]> = {
 export const USUAL_FIELDS = ['cpu', 'diskMs', WEB_FIELD];
 /** A finding with no chart of its own is marked on the processor chart. */
 export const causeFields = (id: string): string[] => (Object.hasOwn(CAUSE_FIELDS, id) ? CAUSE_FIELDS[id] : ['cpu']);
+
+/**
+ * The line a finding's readings are marked on: its own chart, else the processor chart (always one of the charts drawn). '' when
+ * neither was recorded: nothing can be marked then.
+ */
+export const causeMarkKey = (id: string, lines: Array<{ key: string }>): string => fieldKeys(causeFields(id), lines, 1)[0] ?? fieldKeys(['cpu'], lines, 1)[0] ?? '';
 
 /** The line keys for some fields, from what was recorded, in the order of the fields. At most `max` lines per field. */
 export function fieldKeys(fields: string[], lines: Array<{ key: string }>, max = 3): string[] {
@@ -296,6 +314,16 @@ export function causeChartKeys(a: CauseAnswer | null, lines: Array<{ key: string
   return fieldKeys(fields, lines);
 }
 
+/**
+ * Whether the heading of a result may take the keyboard focus (so the result is read out). It does when the focus is nowhere (the
+ * pressed button is gone: Stop, Try again), or still where it was when the check was started (`same`; for a result that comes at
+ * once: on a control of the panel) and nothing was typed since. It never takes it from a control the person moved to meanwhile, from
+ * a box they are typing in, or from a range button outside the panel.
+ */
+export function takesFocus(at: { body: boolean; same: boolean; edited: boolean }): boolean {
+  return at.body || (at.same && !at.edited);
+}
+
 export type TimesError = 'missing' | 'bad' | 'order' | 'outside';
 export type TimesRead = { error: TimesError } | { startMs: number; endMs: number };
 const MINUTE = 60_000;
@@ -312,17 +340,23 @@ export const causeBox = (ms: number, zone: string, range: { startMs: number; end
 export const causeClock = (ms: number, zone: string): string => clock(ms, zone, false);
 
 // "14:05", "14.05", "1405" or "905", with its day in front when the person wrote one: "25 Dec 14:05".
-const TYPED = /^\s*(?:(\d{1,2})\s*[a-z]{3,}\.?\s+)?(\d{1,2})[:.]?(\d{2})\s*$/i;
+const TYPED = /^\s*(?:(\d{1,2})\s*([a-z]{3,})\.?\s+)?(\d{1,2})[:.]?(\d{2})\s*$/i;
 const HAS_DAY = /[a-z]/i;
+// The months as a person writes them: three letters or more of the name ("Dec", "Sept", "December").
+const MONTH_NAMES = Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat('en-GB', { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, i, 1))).toLowerCase());
+/** The months (1 to 12) a typed word can mean; none when it is not a month. */
+const monthsOf = (word: string): number[] => MONTH_NAMES.flatMap((name, i) => (name.startsWith(word.toLowerCase()) ? [i + 1] : []));
 
 /**
  * Every moment inside the range that a typed time can mean, latest first: the same wall time on each day the range touches (and the
- * day typed, when there is one). 'bad' when the text is not a time; an empty list when the time is not on the chart.
+ * day and month typed, when there are). 'bad' when the text is not a time; an empty list when the time is not on the chart.
  */
 function typedMoments(text: string, zone: string, range: { startMs: number; endMs: number }): number[] | 'bad' {
   const m = TYPED.exec(text);
-  if (!m || Number(m[2]) > 23 || Number(m[3]) > 59) return 'bad';
-  const hhmm = m[2].padStart(2, '0') + ':' + m[3];
+  if (!m || Number(m[3]) > 23 || Number(m[4]) > 59) return 'bad';
+  const months = m[2] ? monthsOf(m[2]) : [];
+  if (m[2] && !months.length) return 'bad';
+  const hhmm = m[3].padStart(2, '0') + ':' + m[4];
   const out: number[] = [];
   const first = parseStamp(utcToWall(formatStamp(range.startMs), zone).slice(0, 10) + 'T00:00');
   if (!Number.isFinite(first)) return 'bad';
@@ -330,7 +364,7 @@ function typedMoments(text: string, zone: string, range: { startMs: number; endM
     const wall = formatStamp(d).slice(0, 10) + 'T' + hhmm;
     const at = parseStamp(wallToUtc(wall, zone));
     if (!Number.isFinite(at) || at < range.startMs - MINUTE || at > range.endMs + MINUTE) continue;
-    if (m[1] && Number(wall.slice(8, 10)) !== Number(m[1])) continue;
+    if (m[1] && (Number(wall.slice(8, 10)) !== Number(m[1]) || !months.includes(Number(wall.slice(5, 7))))) continue;
     if (!out.includes(at)) out.push(at);
   }
   return out;

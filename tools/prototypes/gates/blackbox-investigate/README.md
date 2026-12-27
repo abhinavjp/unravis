@@ -24,12 +24,15 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
   in `index.mjs`).
 - The answer of `POST /api/blackbox/{id}/suspects` is the prototype's own answer for the asked time (`D` in the prototype file,
   read at run time and written in the shape `internal/correlate` sends). A stopped recorder sets `state.state`.
-- "Reading" and "Read failed" are staged states of the prototype. Only the read the state opens with hangs or answers 500;
-  every later read is answered in full, and a reading that still hangs is answered when the range changes, as the prototype
+- "Reading" and "Read failed" are staged states of the prototype. Only the read the state opens with hangs or answers 500
+  (with words of the fixture's own, `STAGED_FAILURE`, not the sentence the page shows: a page that printed the server's words
+  would differ); every later read is answered in full, and a reading that still hangs is answered when the range changes, as the prototype
   does. The prototype also leaves "Read failed" by itself when the range changes; the app keeps saying the read failed until
   "Try again", so those paths are reported as unreproducible.
 - "Part could not be read" stays partly unreadable for every check until "Try again", which the prototype answers in full
   (its `retry`); the built fixture does the same.
+- A read the fixture cannot answer from the prototype (no time in it, or a time the prototype has no answer for) is refused
+  with 422 and counted as a failed request. The demo's own answer never stands in for the prototype's.
 - The list of Blackboxes says the first reading was written at the prototype's minute 0 (24 Dec 03:00): the prototype's
   recording is 36 hours long, the demo's 4, and the app starts a range at the first reading. "Last 6 hours" and "Last 24 hours"
   are then the same times on both sides. A stopped recorder also gets the prototype's last reading. The readings stay the demo's.
@@ -40,7 +43,8 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
   website worker meaning of `internal/blackbox/events_providers.go`. The readings stay the demo's, except that "no events" also
   empties the demo's event counts per reading, or the app lists times of events under the sentence that says there were none.
 - Server details (`POST /api/blackbox/{id}/facts`) gets the prototype's three setup rows, no change, and its files list (`PATHS`
-  and `SIZE` in its script), in the shape the route sends; "Files and folders not recorded" has no `paths`.
+  and `SIZE` in its script), in the shape the route sends; "Files and folders not recorded" has no `paths`: the fixture takes the
+  demo's own list out, whatever the demo records. A facts read the app itself fails is passed on as it failed.
 - The built side opens What happened from Charts (Last hour, the view button, then the fold "Windows events in this range",
   which the app keeps closed at first), and Server details from the Blackbox's status window, as a person does.
 - The screen is the side column with the three tabs (`.bbc-side` on both sides). The picture check covers the tabs and every part
@@ -48,9 +52,9 @@ Use `--built` with `start-demo.mjs`, not `--built-exe`: the prototype's recordin
 - What happened and Server details are screens of their own that the prototype draws only "to place" its additions (SPEC.md). The
   screen compared there is the addition itself, the same element on both sides: the Windows events table (or the sentence "No
   events were recorded in this time range."), and the files fold of Server details (or its "Not read" line). The two one-line
-  screens have no part inside them, so they are compared by their text only: there is no picture check, and the gate reads the
-  style of classed elements inside a screen, not of the screen's own element. Their size and colour are checked by eye (on
-  27 Dec 2026 "Not read" was 13 px in the app against 14 px in the prototype, and every state passed).
+  screens have no part inside them, so there is no picture check. They are compared by their text and by their own look (`own`
+  on the container: font, colour, padding, border and height of the sentence itself). Where the sentence stands among its
+  neighbours (its margins, the width of its column) is not compared, like the surroundings of every other screen here.
 - Both sides are pictured in a window 2,600 px high, from the top of the column, so the whole column is in the picture. The Charts
   header above the column is today's header in the app and is taller than the prototype's sketch of it; in a short window the two
   columns would be cut at different places.

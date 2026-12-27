@@ -48,26 +48,27 @@ export const fixtures = () => [
 const PARTS = 12;
 const parts = (selector) => Object.fromEntries(Array.from({ length: PARTS }, (_, i) => ['part' + (i + 1), selector(i + 1)]));
 // The parts of the two additions, for the picture check (a region is found inside its container, so the container itself is no region;
-// the two one-line containers, "No events" and "Not read", have no part inside them and are compared by text and style only).
+// the two one-line containers, "No events" and "Not read", have no part inside them: they are compared by their text and by their
+// own style and size, `own`, because the gate otherwise reads the style of the elements inside a container only).
 const EVENTS = { head: 'thead', rows: 'tbody' };
 const FILES = { summary: ':scope > summary', top: ':scope > p', found: ':scope > ul', unread: ':scope > details:nth-of-type(1)', missing: ':scope > details:nth-of-type(2)' };
 const containers = {
   proto: [
     { key: 'files', title: 'Logs and settings files', selector: '.sd:not(.stub) details[data-fold="paths"]', regions: FILES },
-    { key: 'notread', title: 'Logs and settings files: not read', selector: '.sd:not(.stub) h4 + p', regions: { window: ':scope' } },
+    { key: 'notread', title: 'Logs and settings files: not read', selector: '.sd:not(.stub) h4 + p', own: true, regions: {} },
     { key: 'details', title: 'Server details', selector: '.sd:not(.stub)', screenTitle: 'h2', regions: { head: '.sd-head', body: '.sd-body' } },
     { key: 'events', title: 'Windows events', selector: '.bbc-main.wide table.bbc-list-table', regions: EVENTS },
-    { key: 'noevents', title: 'Windows events: none', selector: '.bbc-main.wide .bbc-chart-area > h3.bbc-h + p.bbc-note', regions: { window: ':scope' } },
+    { key: 'noevents', title: 'Windows events: none', selector: '.bbc-main.wide .bbc-chart-area > h3.bbc-h + p.bbc-note', own: true, regions: {} },
     { key: 'cause', title: 'Find the cause', selector: '.bbc .bbc-side', regions: { tabs: '.bbc-tabs', ...parts((n) => '.bbc-tabs ~ :nth-child(' + (n + 1) + ')') } },
     { key: 'charts', title: 'Charts', selector: '.bbc', screenTitle: 'h2', regions: { window: ':scope' } },
     { key: 'status', title: 'Blackbox status', selector: '.sd.stub', screenTitle: 'h2', regions: { window: ':scope' } }
   ],
   built: [
     { key: 'files', title: 'Logs and settings files', selector: 'dialog.sd[open] details.sd-files', regions: FILES },
-    { key: 'notread', title: 'Logs and settings files: not read', selector: 'dialog.sd[open] h4 + p', regions: { window: ':scope' } },
+    { key: 'notread', title: 'Logs and settings files: not read', selector: 'dialog.sd[open] h4 + p', own: true, regions: {} },
     { key: 'details', title: 'Server details', selector: 'dialog.sd[open]', screenTitle: 'h2', regions: { head: '.sd-head', body: '.sd-body' } },
     { key: 'events', title: 'Windows events', selector: 'dialog.bbc[open] table.bbc-events', regions: EVENTS },
-    { key: 'noevents', title: 'Windows events: none', selector: 'dialog.bbc[open] details.bbc-extra:has(#bbc-win-title) > summary + p.bbc-note + p.bbc-note', regions: { window: ':scope' } },
+    { key: 'noevents', title: 'Windows events: none', selector: 'dialog.bbc[open] details.bbc-extra:has(#bbc-win-title) > summary + p.bbc-note + p.bbc-note', own: true, regions: {} },
     { key: 'cause', title: 'Find the cause', selector: 'dialog.bbc[open] .bbc-side', regions: { tabs: '.bbc-tabs', ...parts((n) => '[data-bbc-cause] > :nth-child(' + n + ')') } },
     { key: 'charts', title: 'Charts', selector: 'dialog.bbc[open]', screenTitle: 'h2', regions: { window: ':scope' } },
     { key: 'status', title: 'Blackbox status', selector: 'dialog[open]', last: true, screenTitle: 'h2', regions: { window: ':scope' } }

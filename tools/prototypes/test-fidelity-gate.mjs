@@ -1484,3 +1484,26 @@ test('comparing the shape of two states does not reorder their deviations, which
   assert.deepEqual(diffShape(state), ['text|WARN|a|b']);
   assert.equal(stateSeal([state]), before);
 });
+
+// A container that is one sentence has nothing classed inside it, so nothing of its look was read: a sentence 13 px high on one side and
+// 14 px on the other passed (blackbox-investigate, "Not read" and "No events"). `own` reads the container's own look.
+test('a one-element container is compared by its own look when it asks for it (own), not only by its text', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (style) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="margin:7px 0;max-width:300px;' + style + '">Not read</p></main>');
+      return { page, plain: await inspect(page, { key: 'line', selector: 'h4 + p' }), own: await inspect(page, { key: 'line', selector: 'h4 + p', own: true }) };
+    };
+    const proto = await side('font-size:14px'), small = await side('font-size:13px'), same = await side('font-size:14px;margin:0;max-width:none');
+    // Without `own` the difference is not seen: this was the gap.
+    assert.deepEqual(structuralDiff(proto.plain, small.plain).filter((diff) => diff.severity === 'FAIL'), []);
+    const found = structuralDiff(proto.own, small.own).filter((diff) => diff.severity === 'FAIL');
+    assert.equal(found.length, 1);
+    assert.ok(found[0].proto.includes('container fontSize: 14px') && found[0].built.includes('container fontSize: 13px'), JSON.stringify(found[0]));
+    // Where the sentence stands among its neighbours (margins, the column's width) is not its look.
+    assert.deepEqual(structuralDiff(proto.own, same.own).filter((diff) => diff.severity === 'FAIL'), []);
+    for (const { page } of [proto, small, same]) await page.close();
+  } finally { await browser.close(); }
+});

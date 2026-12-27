@@ -34,7 +34,7 @@
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import BlackboxCause from './BlackboxCause.svelte';
   import ServerDetails from './ServerDetails.svelte';
-  import { WEB_FIELD, causeBox, causeChartKeys, causeFields, causeMarks, dragTimes, fieldKeys, type CauseSuspect } from '../lib/blackboxCause';
+  import { WEB_FIELD, causeBox, causeChartKeys, causeMarkKey, causeMarks, dragTimes, type CauseSuspect } from '../lib/blackboxCause';
   import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
   import { CAUSE_TEXT as CT } from '../lib/copy/blackboxCauseCopy';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
@@ -283,18 +283,17 @@
   $effect(() => { const w = win; if (w) untrack(() => cause.rangeChanged(w)); });
   $effect(() => { void timeZone.zone; const w = untrack(() => win); if (w) untrack(() => cause.rezone(w)); });
   $effect(() => () => cause.dispose());
-  $effect(() => { if (!cause.shown) causeMark = null; });
-  // The charts drawn without asking: processor, disk and web, then the charts of the findings to start with. Set once for each answer
-  // and each range read, so a counter ticked afterwards stays.
-  let causeDrawnFor = '';
-  $effect(() => {
-    const a = cause.shown, w = cause.win, lines = answer?.lines, k = shownKey;
-    // A check that is still reading, or that failed, draws the usual three; its answer then adds the charts of its findings.
-    if (!w || !lines || cause.status === 'toolong') { if (!w) causeDrawnFor = ''; return; }
-    const id = w.startMs + '-' + w.endMs + '|' + k + '|' + (a ? 'answer' : 'usual');
-    if (id === causeDrawnFor) return;
-    causeDrawnFor = id;
-    untrack(() => { const next = causeChartKeys(a, lines, causeMark?.id ?? ''); if (next.length) keys = next; });
+  // The marks go with their answer, and with the line they are on: a range that has no such line has no marks.
+  $effect(() => { const m = causeMark, lines = answer?.lines; if (m && (!cause.shown || (lines && !lines.some((l) => l.key === m.key)))) causeMark = null; });
+  // The charts Find the cause draws without asking: processor, disk and web, then the charts of the findings to start with and of
+  // the marked finding. A check that is still reading, or that failed, draws the usual three. The list is worked out from the lines
+  // read so far, so a line that a later part of a long read brings is drawn too. It is the tab's own list: the counters the person
+  // ticked (the saved picks) are never changed by a check, and are what the other tabs draw. Null: the person's own picks are drawn.
+  const causeKeys = $derived.by((): string[] | null => {
+    const lines = answer?.lines;
+    if (tab !== 'cause' || !cause.win || !lines || cause.status === 'toolong') return null;
+    const next = causeChartKeys(cause.shown, lines, causeMark?.id ?? '');
+    return next.length ? next : null;
   });
   // The everyday word of a Windows event source ("Disk"), from the server's fixed table in the charts' answer (BL-1141).
   const causeSources = $derived(new Map((answer?.eventProviders ?? []).filter((e) => e.providerName && e.providerPlain).map((e) => [e.providerName!, e.providerPlain!])));
@@ -308,11 +307,11 @@
       return;
     }
     const lines = answer?.lines ?? [];
-    const own = fieldKeys(causeFields(s.id), lines);
-    const base = cause.shown ? causeChartKeys(cause.shown, lines, s.id) : own;
-    keys = [...base, ...keys.filter((k) => !base.includes(k))];
+    // The finding's own chart, else the processor chart. With neither recorded there is no chart to mark: the button stays as it is.
+    const key = causeMarkKey(s.id, lines);
+    if (!key) return;
     const m = causeMarks(s);
-    causeMark = { id: s.id, key: own[0] ?? '', times: m.times, text: m.cut ? CT.markedCut(m.shown, m.total) : CT.marked(m.shown) };
+    causeMark = { id: s.id, key, times: m.times, text: m.cut ? CT.markedCut(m.shown, m.total) : CT.marked(m.shown) };
     await tick();
     dialog?.querySelector<HTMLElement>('[data-bbc-onchart]')?.scrollIntoView({ block: wide ? 'nearest' : 'start' });
   }
@@ -349,6 +348,9 @@
   // Dragging across a chart while Find the cause is open picks the slow time. The press is taken before the chart sees it, so the chart
   // does not pan; the wheel, the bar under the charts and the tooltip stay the chart's own.
   let dragFrom: { x: number; ms: number } | null = null;
+  // Ends the drag that is under way without checking a time; null when there is none.
+  let dragEnd: (() => void) | null = null;
+  $effect(() => () => dragEnd?.());
   const dragAt = (e: MouseEvent): { x: number; ms: number; inGrid: boolean } | null => {
     if (!chart || !node) return null;
     const r = node.getBoundingClientRect();
@@ -365,19 +367,29 @@
     e.stopPropagation();
     if (e.type !== 'pointerdown') return;
     e.preventDefault();
+    dragEnd?.();
     dragFrom = { x: at.x, ms: at.ms };
     const move = (ev: PointerEvent) => { const now = dragAt(ev); if (dragFrom && now) causeBand = { left: Math.min(dragFrom.x, now.x), width: Math.abs(now.x - dragFrom.x) }; };
-    const up = (ev: PointerEvent) => {
+    // A drag the browser takes away (pointercancel: a system gesture, a pen lifted out of range, the window losing the pointer) ends
+    // like one that is let go, but checks nothing: no listener and no band is left behind.
+    const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      const from = dragFrom, now = dragAt(ev), w = win;
+      window.removeEventListener('pointercancel', end);
+      dragEnd = null;
       dragFrom = null;
       causeBand = null;
+    };
+    const up = (ev: PointerEvent) => {
+      const from = dragFrom, now = dragAt(ev), w = win;
+      end();
       const picked = from && now && w ? dragTimes(from.ms, now.ms, w) : null;
       if (picked) cause.ask(picked.startMs, picked.endMs);
     };
+    dragEnd = end;
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', end);
   }
 
   // The lines the chart draws: picked counters, or the busiest programs for one measure.
@@ -393,7 +405,7 @@
       const unit: SeriesUnit = procMetric === 'cpu' ? 'pct' : 'bytes';
       return src.processes.map((p) => ({ key: 'proc:' + p.name, title: p.name, unit, points: p[procMetric] })).filter((d) => d.points.length);
     }
-    return pickedLines(src, answer ? keys : summaryKeys(keys, src.lines, defaultSelection));
+    return pickedLines(src, answer ? causeKeys ?? keys : summaryKeys(keys, src.lines, defaultSelection));
   });
   // Find the cause draws how long the slowest web requests took (a line of the IIS request log) as the web chart: a chart of its own,
   // never on the axis of the disk times.

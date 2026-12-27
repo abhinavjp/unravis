@@ -586,3 +586,125 @@ test('BL-1178: the first check works by keyboard alone', async ({ page }) => {
   // The result takes the focus, so it is read out.
   await expect(cause.locator('#inv-h')).toBeFocused();
 });
+
+// Review findings of 27 Dec 2026 (F3, F6, F11, F12, F13): each test failed before its fix.
+test('BL-1178: a check never changes the counters the person ticked', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { charts, cause } = await openCause(page, 'web-a');
+  // The person's own pick on the Counters tab: one counter, so one chart.
+  await charts.locator('[data-bbc-tab="counters"]').click();
+  await charts.locator('[data-bbc-clear]').click();
+  const boxes = charts.locator('.bbc-side label.bbc-pick input[type="checkbox"]:not([data-testid])');
+  await boxes.nth(3).check();
+  const ticked = () => boxes.evaluateAll((list) => list.map((box, i) => ((box as HTMLInputElement).checked ? i : -1)).filter((i) => i >= 0));
+  expect(await ticked()).toEqual([3]);
+  await expect(charts.locator('.bbc-legend')).toHaveCount(1);
+  const saved = () => page.evaluate(() => JSON.stringify(Object.entries(localStorage).filter(([, v]) => /"keys":/.test(v)).map(([, v]) => JSON.parse(v).keys)));
+  const before = await saved();
+  expect(JSON.parse(before)[0]).toHaveLength(1);
+  // Find the cause draws its own charts (processor, disk, web and the findings').
+  await charts.locator('[data-bbc-tab="cause"]').click();
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(charts.locator('.bbc-legend').first()).toContainText('Processor');
+  expect(await charts.locator('.bbc-legend').count()).toBeGreaterThan(1);
+  await cause.locator('[data-cause-chart="hostCpu"]').click();
+  await expect(charts.locator('[data-bbc-onchart]')).toContainText('Marked: 1 reading.');
+  // The saved picks are as the person left them, and the Counters tab draws them again.
+  expect(await saved()).toBe(before);
+  await charts.locator('[data-bbc-tab="counters"]').click();
+  expect(await ticked()).toEqual([3]);
+  await expect(charts.locator('.bbc-legend')).toHaveCount(1);
+  expect(await saved()).toBe(before);
+});
+
+test('BL-1178: a result does not take the focus from a box being typed in, and a wrong time stops the read that is running', async ({ page, allow }) => {
+  allow(/suspects|Failed to load resource|ERR_FAILED|ERR_ABORTED/, 'this test stops a read by typing a wrong time');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release: () => void = () => {};
+  let held = 0;
+  const failed: string[] = [];
+  page.on('requestfailed', (r) => { if (r.url().endsWith('/suspects')) failed.push(r.failure()?.errorText ?? ''); });
+  await page.route(SUSPECTS, async (route) => {
+    held += 1;
+    await new Promise<void>((done) => { release = done; });
+    await route.continue().catch(() => {});
+  });
+  const { cause } = await openCause(page, 'web-a');
+  await check(cause, '07:35', '08:00');
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  // The person goes on typing another time while the check reads; its result does not move the focus or the text.
+  const from = cause.locator('[data-cause-from]');
+  await from.click();
+  await from.fill('07:4');
+  release();
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(from).toBeFocused();
+  await expect(from).toHaveValue('07:4');
+  await page.keyboard.type('0');
+  await expect(from).toHaveValue('07:40');
+
+  // A wrong time while a check reads: the page shows only what is wrong (no "Checking…", no Stop), so the read is stopped.
+  await cause.locator('[data-cause-check]').click();
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  expect(held).toBe(2);
+  await from.fill('half past two');
+  await cause.locator('[data-cause-check]').click();
+  await expect(cause.locator('#inv-err')).toHaveText('Write a time like 14:05.');
+  await expect(cause.locator('[data-cause-stop]')).toHaveCount(0);
+  await expect.poll(() => failed.length).toBe(1);
+  release();
+  await expect(title(cause)).toHaveCount(0);
+  // Put right, the time is checked as usual.
+  await from.fill('07:35');
+  await cause.locator('[data-cause-check]').click();
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  release();
+  await expect(title(cause)).toContainText('3 things stand out');
+  expect(held).toBe(3);
+});
+
+test('BL-1178: a drag the browser takes away ends without a check, and leaves no band on the chart', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { charts, cause } = await openCause(page, 'web-a');
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/suspects')) asked.push(r.postData() ?? ''); });
+  const box = (await charts.locator('.bbc-canvas').boundingBox())!;
+  await page.mouse.move(box.x + 300, box.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 100, { steps: 4 });
+  await expect(charts.locator('.bbc-band')).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })));
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  // Letting go afterwards checks nothing, and moving draws no band: the drag is over.
+  await page.mouse.move(box.x + 600, box.y + 100, { steps: 2 });
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
+  expect(asked).toHaveLength(0);
+  // The next drag works as usual.
+  await page.mouse.move(box.x + 300, box.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 100, { steps: 4 });
+  await page.mouse.up();
+  await expect(title(cause)).toBeVisible();
+  expect(asked).toHaveLength(1);
+});
+
+test('BL-1178: changed answer: a recorder that stopped part way through the checked time is not said to have recorded nothing', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const SQL = ['sqlBlocking', 'sqlPlanChange', 'sqlQueryCost', 'sqlDeadlock'];
+  await changeAnswer(page, (a) => { for (const s of a.suspects) cannot(s, SQL.includes(s.id) ? 'no_data' : 'stale'); a.links = []; });
+  const { cause } = await openCause(page, 'web-a');
+  // The demo's last reading (08:59) is after the checked time, so readings exist in it.
+  await check(cause, '07:35', '08:00');
+  await expect(title(cause)).toContainText('Nothing stands out');
+  await expect(cause).not.toContainText('The recorder was not running.');
+  await cause.locator('[data-cause-fold="cannot"] > summary').click();
+  await expect(cause.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: The recording stops before the end.');
+  // With no reading of anything, the page says so, as approved.
+  await changeAnswer(page, (a) => { for (const s of a.suspects) cannot(s, 'no_data'); a.links = []; });
+  await cause.locator('[data-cause-check]').click();
+  await expect(title(cause)).toContainText('Nothing was recorded then');
+  await expect(cause.locator('[data-cause-fold="cannot"]')).toContainText('All 16 checks: The recorder was not running.');
+});

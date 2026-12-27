@@ -64,6 +64,8 @@ export const CAUSE_TEXT = {
   backToCause: 'Back to Find the cause',
   seeEvents: 'See Windows events',
   queryCode: 'Query code:',
+  // The tooltip of a bar: the reading as recorded (the bar's own number is rounded, as approved).
+  exact: (value: number, unit: string) => value + ' ' + unit,
   cutReadings: (n: number, total: number) => 'The first and the highest, ' + n + ' of ' + total + ' readings.',
   cannotTell: (n: number) => 'Cannot tell (' + n + ')',
   ruledOut: (n: number) => 'Ruled out (' + n + ')',

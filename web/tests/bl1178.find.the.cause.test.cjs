@@ -499,3 +499,142 @@ test('BL-1178 D3d a crash finding names its file: the name only, plain text, cut
   assert.match(page, /data-cause-file>\{T\.crashFile\(/);
   assert.equal(/@html|<a\b/.test(page), false);
 });
+
+// Review findings of 27 Dec 2026 (F1 to F14): each test failed before its fix.
+test('BL-1178 F1 a typed month is read: "1 Dec" is never 1 January, another month is not on the chart, a word that is no month is not a time', () => {
+  const long = { startMs: Date.parse('2026-12-01T00:00:00Z'), endMs: Date.parse('2027-01-02T00:00:00Z') };
+  assert.deepEqual(c.readTimes('1 Dec 10:00', '1 Dec 11:00', 'UTC', long), { startMs: Date.parse('2026-12-01T10:00:00Z'), endMs: Date.parse('2026-12-01T11:00:00Z') });
+  assert.deepEqual(c.readTimes('1 Jan 10:00', '1 January 11:00', 'UTC', long), { startMs: Date.parse('2027-01-01T10:00:00Z'), endMs: Date.parse('2027-01-01T11:00:00Z') });
+  assert.deepEqual(c.readTimes('1 dec. 10:00', '1 JAN 11:00', 'UTC', long), { startMs: Date.parse('2026-12-01T10:00:00Z'), endMs: Date.parse('2027-01-01T11:00:00Z') });
+  const range = { startMs: Date.parse('2026-12-25T14:00:00Z'), endMs: Date.parse('2026-12-25T15:00:00Z') };
+  assert.deepEqual(c.readTimes('25 Jan 14:05', '14:30', 'UTC', range), { error: 'outside' });
+  assert.deepEqual(c.readTimes('25 Foo 14:05', '14:30', 'UTC', range), { error: 'bad' });
+  assert.deepEqual(c.readTimes('25 De 14:05', '14:30', 'UTC', range), { error: 'bad' });
+  const sept = { startMs: Date.parse('2026-09-25T14:00:00Z'), endMs: Date.parse('2026-09-25T15:00:00Z') };
+  for (const month of ['Sep', 'Sept', 'September']) assert.deepEqual(c.readTimes('25 ' + month + ' 14:05', '14:30', 'UTC', sept), { startMs: Date.parse('2026-09-25T14:05:00Z'), endMs: Date.parse('2026-09-25T14:30:00Z') }, month);
+  // What a box holds is still read back as the same moment.
+  assert.equal(c.readTimes(c.causeBox(long.startMs, 'UTC', long), c.causeBox(long.endMs, 'UTC', long), 'UTC', long).startMs, long.startMs);
+});
+
+test('BL-1178 F3 "The recorder was not running" is said only when nothing was recorded in the checked time', () => {
+  // A recorder that stopped part way: every other check says the recording stops before the end, the SQL checks have no reading.
+  const stopped = answer(engineIds.map((id) => sus(id, 'cannot_tell', { reason: c.SQL_CHECKS.includes(id) ? 'no_data' : 'stale' })));
+  // The last reading is inside the checked time (14:05 to 14:30): readings exist, so the page does not say nothing was recorded.
+  assert.equal(c.causeUnrecorded(stopped, ms('14:20')), false);
+  assert.equal(c.causeTitle(stopped, ms('14:20')), 'Nothing stands out');
+  assert.equal(c.causeWhy(stopped.suspects.find((s) => s.id === 'hostCpu')), 'The recording stops before the end.');
+  // The last reading is before the checked time: nothing was recorded then.
+  assert.equal(c.causeUnrecorded(stopped, ms('13:50')), true);
+  assert.equal(c.causeTitle(stopped, ms('13:50')), 'Nothing was recorded then');
+  // Not known when the last reading was: the page does not claim it.
+  assert.equal(c.causeUnrecorded(stopped), false);
+  assert.equal(c.causeUnrecorded(stopped, null), false);
+  // No reading of anything, as the approved prototype draws it: said without the last reading.
+  assert.equal(c.causeUnrecorded(answer(every('cannot_tell', 'no_data'))), true);
+  // Any other code is never "not running": switched off, not allowed, no answer, part read, not clear, nothing to compare with.
+  for (const reason of ['disabled', 'insufficient_permissions', 'service_unavailable', 'partial', 'inconclusive', 'no_comparison', 'a_code_from_later', '']) {
+    const mixed = answer(every('cannot_tell', 'no_data').map((s) => (s.id === 'redis' ? { ...s, reason } : s)));
+    assert.equal(c.causeUnrecorded(mixed, ms('13:50')), false, reason);
+  }
+  assert.match(read('src/components/BlackboxCause.svelte'), /causeUnrecorded\(a, lastReadingMs\)/);
+  assert.match(read('src/components/BlackboxCause.svelte'), /causeTitle\(a, lastReadingMs\)/);
+});
+
+test('BL-1178 F5 a crash reading without a key names its file by the time alone, when one crash file has that time', () => {
+  const say = 'A memory dump file was written.';
+  const crash = (evidence) => answer([named('crashDump', '14:20', evidence)]).suspects[0];
+  const one = { name: 'C:\\CrashDumps\\w3wp.exe.4412.dmp', size: 1, mtime: at('14:20'), target: 'w3wp' };
+  const other = { name: 'other.exe.1.dmp', size: 1, mtime: at('14:20'), target: 'other' };
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say)]), [{ name: 'old.dmp', size: 1, mtime: at('09:00') }, one]), { names: ['w3wp.exe.4412.dmp'], more: 0 });
+  // Two crash files of the same time and no key: nothing says which one, so none is named.
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say)]), [one, other]), { names: [], more: 0 });
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:21', say)]), [one]), { names: [], more: 0 });
+  // With a key, the key still decides.
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say, 'other')]), [one, other]), { names: ['other.exe.1.dmp'], more: 0 });
+  assert.deepEqual(c.causeCrashFiles(crash([ev('14:20', say, 'third')]), [one]), { names: [], more: 0 });
+});
+
+test('BL-1178 F9 a processor reading the page has no number or card line for is listed in Details', () => {
+  const onset = 'Processor time became busy and stayed busy from here.';
+  const peak = 'Highest processor reading: 94% of the whole machine. The busiest process then used 71%.';
+  // The two sentences the engine writes today are on the card (the first time, the highest reading): Details does not repeat them.
+  assert.ok(read('../internal/correlate/host.go').includes('Say: "' + onset + '"'));
+  const cpu = (evidence) => answer([named('hostCpu', '14:06', evidence, { key: 'w3wp' })]).suspects[0];
+  assert.deepEqual(c.causeDetails(cpu([ev('14:06', onset), ev('14:09', peak)])).lines, []);
+  // Any other sentence is a reading the card does not say: it is listed, never dropped.
+  const later = 'The processor queue held 40 threads.';
+  assert.deepEqual(c.causeDetails(cpu([ev('14:06', onset), ev('14:08', later), ev('14:09', peak)])).lines, [{ t: ms('14:08'), say: later }]);
+});
+
+test('BL-1178 F11 a wrong time typed while a check is reading stops that read: nothing runs unseen, and no late answer appears', async () => {
+  let finish = () => {};
+  let signal = null;
+  const { run, sent } = makeRun((_, s) => { signal = s; return new Promise((done) => { finish = () => done(body()); }); });
+  run.rangeChanged(RANGE);
+  const first = run.check(ms('14:05'), ms('14:30'));
+  assert.equal(run.status, 'loading');
+  run.from = 'half past two';
+  run.submit(RANGE);
+  assert.equal(run.error, 'bad');
+  assert.equal(signal.aborted, true);
+  assert.equal(run.reading, false);
+  assert.deepEqual([run.win, run.from, run.to], [null, 'half past two', '14:30']);
+  finish();
+  await first;
+  assert.deepEqual([run.answer, run.shown, run.status === 'answer'], [null, null, false]);
+  // The time put right is checked as usual; a new range leaves no "Checking…" behind.
+  run.from = '14:10';
+  run.submit(RANGE);
+  assert.deepEqual([run.error, run.status, run.reading, sent.length], ['', 'loading', true, 2]);
+  run.from = '';
+  run.submit(RANGE);
+  assert.deepEqual([run.error, run.reading], ['missing', false]);
+  run.rangeChanged(RANGE);
+  assert.deepEqual([run.error, run.status, run.win], ['', 'first', null]);
+  // The page shows "Checking…" and Stop only for a read that runs.
+  assert.match(read('src/components/BlackboxCause.svelte'), /\{:else if run\.status === 'loading'\}/);
+});
+
+test('BL-1178 F6 F7 F8 the charts of Find the cause are worked out from what is recorded now, never written over the person\'s own picks', () => {
+  const charts = read('src/components/BlackboxCharts.svelte');
+  // F6: no line of Find the cause assigns the saved picks (`keys`); the tab draws its own list.
+  const causeCode = charts.slice(charts.indexOf('// Find the cause (BL-1178)'), charts.indexOf('// The lines the chart draws'));
+  assert.ok(causeCode.length > 500);
+  assert.deepEqual([...causeCode.matchAll(/(?<![A-Za-z.])keys\s*=[^=>]/g)].map((m) => m[0]), []);
+  assert.match(charts, /const causeKeys = \$derived\.by\(/);
+  assert.match(charts, /pickedLines\(src, answer \? causeKeys \?\? keys : /);
+  // F7: the list is worked out again whenever the lines read so far change (a later part of a long read brings more lines).
+  const lines = [{ key: 'cpu' }, { key: 'diskMs' }];
+  assert.deepEqual(c.causeChartKeys(null, lines), ['cpu', 'diskMs']);
+  assert.deepEqual(c.causeChartKeys(null, [...lines, { key: 'iisLog.W3SVC1.p95Ms' }]), ['cpu', 'diskMs', 'iisLog.W3SVC1.p95Ms']);
+  assert.match(charts, /causeChartKeys\(cause\.shown, lines, causeMark\?\.id \?\? ''\)/);
+  assert.equal(/causeDrawnFor/.test(charts), false);
+  // F8: a finding is marked on its own chart, else on the processor chart; with neither recorded nothing is marked and the button is not pressed.
+  assert.equal(c.causeMarkKey('network', [{ key: 'cpu' }, { key: 'tcp.retransmitsPerSec' }]), 'tcp.retransmitsPerSec');
+  assert.equal(c.causeMarkKey('network', [{ key: 'cpu' }, { key: 'diskMs' }]), 'cpu');
+  assert.equal(c.causeMarkKey('appPool', [{ key: 'cpu' }]), 'cpu');
+  assert.equal(c.causeMarkKey('crashDump', [{ key: 'cpu' }]), 'cpu');
+  assert.equal(c.causeMarkKey('network', [{ key: 'diskMs' }]), '');
+  assert.equal(c.causeMarkKey('network', []), '');
+  assert.match(charts, /const key = causeMarkKey\(s\.id, lines\);\s*if \(!key\) return;/);
+});
+
+test('BL-1178 F12 F13 F14 the heading takes the focus only from where the check was started; a cancelled drag ends; a bar says its exact reading', () => {
+  const panel = read('src/components/BlackboxCause.svelte');
+  const charts = read('src/components/BlackboxCharts.svelte');
+  // F12: the rule is a pure function, so it is tested here; the e2e spec types in a box while a check reads.
+  const keep = { body: false, same: false, edited: false };
+  assert.equal(c.takesFocus({ ...keep, body: true }), true); // the pressed button is gone (Stop, Try again)
+  assert.equal(c.takesFocus({ ...keep, same: true }), true); // still where the check was started
+  assert.equal(c.takesFocus(keep), false); // moved to another control meanwhile, or a range button outside the panel
+  assert.equal(c.takesFocus({ ...keep, same: true, edited: true }), false); // typing in a box
+  assert.match(panel, /if \(takesFocus\(\{ body, same: wasReading \? at === from : inPanel, edited: wasReading && run\.edited \}\)\)/);
+  // F13: pointercancel ends a drag as pointerup does, without checking a time, and the listeners go with the window.
+  assert.match(charts, /window\.addEventListener\('pointercancel', /);
+  assert.match(charts, /window\.removeEventListener\('pointercancel', /);
+  // F14: the bars round as approved; the exact reading is the bar's tooltip.
+  assert.match(panel, /<span class="num" title=\{T\.exact\(b\.v, x\.unit\)\}>/);
+  assert.equal(T.exact(1.2, 's'), '1.2 s');
+  assert.equal(T.exact(1.4, 's'), '1.4 s');
+  assert.equal(T.exact(94, '%'), '94 %');
+});
