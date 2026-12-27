@@ -22,19 +22,35 @@ func figMap(figs []SQLFig) map[string]float64 {
 func extraSamples() []SQLSample {
 	var out []SQLSample
 	for kind, payload := range extraPayloads() {
-		s, res := decodeSQLLine([]byte(writerLineT(kind, payload)))
-		if res != sqlLineOK {
-			panic("fixture does not decode: " + kind)
+		if more, ok := extraMore()[kind]; ok {
+			payload = bbsql.WithMore{Payload: payload, More: more}
 		}
-		out = append(out, s)
+		out = append(out, readBack(kind, payload))
 	}
 	// bb:requests is a Standard kind; its head blockers and maintenance requests are the sqlDmv.blocking figures (BL-815, BL-819).
-	s, res := decodeSQLLine([]byte(writerLineT("requests", blockingRequests())))
-	if res != sqlLineOK {
-		panic("fixture does not decode: requests")
-	}
-	out = append(out, s)
+	// bb:waits is Standard too: its totals are lines of sqlDmv.perfLocking (BL-1591).
+	out = append(out, readBack("requests", blockingRequests()), readBack("waits", waitRows()))
 	sort.Slice(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
+	return out
+}
+
+// readBack reads what the recorder writes for one reading, its second line included.
+func readBack(kind string, rows any) SQLSample {
+	var out SQLSample
+	for i, doc := range bbsql.SampleDocs(sqlT0, kind, false, rows) {
+		b, err := json.Marshal(doc)
+		if err != nil {
+			panic(err)
+		}
+		s, res := decodeSQLLine(b)
+		switch {
+		case i == 0 && res == sqlLineOK:
+			out = s
+		case i == 1 && res == sqlLineMore && addSQLMore(&out, s):
+		default:
+			panic("fixture does not decode: " + kind)
+		}
+	}
 	return out
 }
 
@@ -295,23 +311,20 @@ func strp(v string) *string   { return &v }
 
 // blockingRequests is one bb:requests reading with two wait-type groups headed by the same blocker, one headed by a blocker that ran no
 // statement, one with nothing blocking, and backups or checks running in two groups.
-func blockingRequests() []bbsql.Requests {
-	return []bbsql.Requests{
+func blockingRequests() bbsql.WithMore {
+	return bbsql.WithMore{More: bbsql.RequestsMore{RollbackOps: 3, RollbackMinPct: f64p(12.5)}, Payload: []bbsql.Requests{
 		{WaitType: "LCK_M_X", Tasks: 4, MaxWaitMs: 9000, Blocked: 4, HeadBlockers: 1, MaxBlockMs: 8000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")},
 		{WaitType: "LCK_M_S", Tasks: 2, MaxWaitMs: 3000, Blocked: 2, HeadBlockers: 1, MaxBlockMs: 3000, HeadSessionID: u32(52), HeadQueryHash: strp("0x00AB00CD00EF0011")},
 		{WaitType: "LCK_M_U", Tasks: 1, MaxWaitMs: 500, Blocked: 1, HeadBlockers: 1, MaxBlockMs: 500, HeadSessionID: u32(77)},
 		{WaitType: "BACKUPIO", Tasks: 2, MaxWaitMs: 40, MaintOps: 1, MaintMaxPct: f64p(37.5)},
 		{WaitType: "PAGEIOLATCH_SH", Tasks: 3, MaxWaitMs: 15, MaintOps: 1},
-	}
+	}}
 }
 
 // BL-815 and BL-819: one bb:requests reading gives the head blockers by session and query hash, and the maintenance requests with their
 // progress; a reading without them (nothing blocking, nothing running, a recording older than either) gives no line at all, never a 0.
 func TestSQLBlockingFigures(t *testing.T) {
-	s, res := decodeSQLLine([]byte(writerLineT("requests", blockingRequests())))
-	if res != sqlLineOK {
-		t.Fatalf("decode = %v", res)
-	}
+	s := readBack("requests", blockingRequests())
 	got := figMap(SQLExtraFigures(&s))
 	want := map[string]float64{
 		"headBlocker.s52_0x00AB00CD00EF0011.maxBlockMs":   8000,
@@ -320,6 +333,8 @@ func TestSQLBlockingFigures(t *testing.T) {
 		"headBlocker.s77.blockedTasks":                    1,
 		"maint.ops":                                       2,
 		"maint.maxPct":                                    37.5,
+		"maint.rollbacks":                                 3,
+		"maint.rollbackPct":                               12.5,
 	}
 	if len(got) != len(want) {
 		t.Errorf("figures = %v, want %v", got, want)
@@ -359,6 +374,9 @@ func TestSQLBlockingFigures(t *testing.T) {
 	}
 	if _, ok := cut["maint.maxPct"]; ok {
 		t.Error("a cut reading gave a maintenance percentage")
+	}
+	if _, ok := cut["maint.rollbacks"]; ok {
+		t.Error("a cut reading gave a count of rollbacks")
 	}
 	if cut["headBlocker.s77.maxBlockMs"] != 500 {
 		t.Errorf("a cut reading lost its head blockers: %v", cut)

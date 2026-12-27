@@ -288,7 +288,7 @@ func (b *SQLRowBuilder) Add(samples []blackbox.SQLSample) []SQLRow {
 				rows = append(rows, SQLRow{T: s.T.UTC(), Group: SQLQhashGroup, Figures: figs})
 			}
 		default:
-			if s.Kind == "requests" && b.want["sqlDmv.blocking"] { // its head blockers and maintenance requests are the sqlDmv.blocking lines
+			if blackbox.SQLSharedAsked(s.Kind, func(sel string) bool { return b.want[sel] }) { // the lines of a sub-selector that this kind carries as well
 				b.addExtras(s, ext)
 			}
 			if !b.want[SQLGroup] {

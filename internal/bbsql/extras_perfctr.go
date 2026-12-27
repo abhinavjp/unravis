@@ -37,8 +37,15 @@ import (
 
 const CapPerfctr = 1024 // bb:perfctr fetches TOP 1025, keeps 1024
 
+// perfMoreNames are the counters of the second line (perfMore in more.go).
+const perfMoreNames = `N'Background writer pages/sec', N'Free Memory (KB)', N'Maximum Workspace Memory (KB)', N'Stolen Server Memory (KB)', N'Suboptimal plans/sec'`
+
 // The counter names in the IN list must equal the names in perfDefs;
 // TestPerfctrStatementMatchesTable enforces it both ways.
+//
+// The counters of the second line (perfMoreNames, BL-1591) come last, so a server with more databases than the cap loses them and never a
+// counter it gave before. The numbers above 32760 are the engine's own hidden databases (SQL Server 2022 shows two), which took ten rows
+// each and have no name a person could look up.
 const stmtPerfctr = setPrefix + `SELECT TOP 1025 SUBSTRING(RTRIM(object_name), CHARINDEX(N':', RTRIM(object_name)) + 1, 128) AS pc_object,
   RTRIM(counter_name) AS pc_counter,
   CASE WHEN RTRIM(instance_name) = N'' THEN N'' WHEN RTRIM(instance_name) = N'_Total' THEN N'_Total' ELSE N'db' END AS pc_inst,
@@ -61,9 +68,10 @@ WHERE counter_name IN (N'Page life expectancy', N'Buffer cache hit ratio', N'Buf
   N'Free Space in tempdb (KB)', N'Version Store Size (KB)', N'Version Generation rate (KB/s)', N'Version Cleanup rate (KB/s)',
   N'Longest Transaction Running Time', N'Snapshot Transactions', N'Errors/sec',
   N'Transactions/sec', N'Active Transactions', N'Log Flushes/sec', N'Log Bytes Flushed/sec', N'Log Growths', N'Log Shrinks',
-  N'Percent Log Used', N'Data File(s) Size (KB)', N'Log File(s) Size (KB)', N'Log File(s) Used Size (KB)')
-  AND (RTRIM(instance_name) = N'' OR RTRIM(instance_name) = N'_Total' OR DB_ID(RTRIM(instance_name)) IS NOT NULL)
-ORDER BY pc_inst, pc_db, pc_object, pc_counter /* unravis:bb:perfctr */`
+  N'Percent Log Used', N'Data File(s) Size (KB)', N'Log File(s) Size (KB)', N'Log File(s) Used Size (KB)',
+  ` + perfMoreNames + `)
+  AND (RTRIM(instance_name) = N'' OR RTRIM(instance_name) = N'_Total' OR DB_ID(RTRIM(instance_name)) <= 32760 OR counter_name = N'Suboptimal plans/sec')
+ORDER BY CASE WHEN counter_name IN (` + perfMoreNames + `) THEN 1 ELSE 0 END, pc_inst, pc_db, pc_object, pc_counter /* unravis:bb:perfctr */`
 
 // perfKind says how a counter is turned into a number.
 type perfKind uint8
@@ -83,6 +91,7 @@ const (
 	instNone  perfInst = iota + 1 // the instance name is empty
 	instTotal                     // '_Total' only
 	instDB                        // '_Total' and one row per database (numeric id)
+	instSum                       // every named instance, added up (the workload groups, which have no '_Total')
 )
 
 // Counter types, as documented for sys.dm_os_performance_counters.
@@ -105,7 +114,8 @@ type perfDef struct {
 // server with more databases than the cap loses whole databases at the tail,
 // never one counter for every database. The WHERE keeps an instance row only
 // when it is empty, '_Total' or a real database, which drops lock types, buffer
-// nodes and the like in SQL instead of spending the row cap on them.
+// nodes and the like in SQL instead of spending the row cap on them. The one
+// exception is a counter of the workload groups (BL-1591), one row per group.
 
 // perfDefs is the fixed counter list. The key is what the charts read: keep it
 // stable. The order is the output order.
@@ -118,6 +128,7 @@ var perfDefs = []perfDef{
 	{"Buffer Manager", "Page lookups/sec", pcRate, instNone, "bm.lookups", ""},
 	{"Buffer Manager", "Lazy writes/sec", pcRate, instNone, "bm.lazy", ""},
 	{"Buffer Manager", "Checkpoint pages/sec", pcRate, instNone, "bm.ckpt", ""},
+	{"Buffer Manager", "Background writer pages/sec", pcRate, instNone, "bm.bgwriter", ""},
 	{"Buffer Manager", "Free list stalls/sec", pcRate, instNone, "bm.freestall", ""},
 	{"Buffer Manager", "Readahead pages/sec", pcRate, instNone, "bm.readahead", ""},
 	{"Buffer Manager", "Database pages", pcGauge, instNone, "bm.dbpages", ""},
@@ -129,6 +140,9 @@ var perfDefs = []perfDef{
 	{"Memory Manager", "Granted Workspace Memory (KB)", pcGauge, instNone, "mm.workspace", ""},
 	{"Memory Manager", "Connection Memory (KB)", pcGauge, instNone, "mm.conn", ""},
 	{"Memory Manager", "Optimizer Memory (KB)", pcGauge, instNone, "mm.optim", ""},
+	{"Memory Manager", "Free Memory (KB)", pcGauge, instNone, "mm.free", ""},
+	{"Memory Manager", "Maximum Workspace Memory (KB)", pcGauge, instNone, "mm.maxworkspace", ""},
+	{"Memory Manager", "Stolen Server Memory (KB)", pcGauge, instNone, "mm.stolen", ""},
 	{"SQL Statistics", "Batch Requests/sec", pcRate, instNone, "ss.batches", ""},
 	{"SQL Statistics", "SQL Compilations/sec", pcRate, instNone, "ss.compiles", ""},
 	{"SQL Statistics", "SQL Re-Compilations/sec", pcRate, instNone, "ss.recompiles", ""},
@@ -163,6 +177,7 @@ var perfDefs = []perfDef{
 	{"Transactions", "Longest Transaction Running Time", pcGauge, instNone, "tx.longest", ""},
 	{"Transactions", "Snapshot Transactions", pcGauge, instNone, "tx.snapshots", ""},
 	{"SQL Errors", "Errors/sec", pcRate, instTotal, "er.errors", ""},
+	{"Workload Group Stats", "Suboptimal plans/sec", pcRate, instSum, "wg.suboptimal", ""},
 	{"Databases", "Transactions/sec", pcRate, instDB, "db.trans", ""},
 	{"Databases", "Active Transactions", pcGauge, instDB, "db.active", ""},
 	{"Databases", "Log Flushes/sec", pcRate, instDB, "db.logflush", ""},
@@ -239,15 +254,26 @@ func typeOK(k perfKind, t int64) bool {
 	}
 }
 
+// isPerfMoreRow says whether a row is a counter of the second line.
+func isPerfMoreRow(r Row) bool {
+	name, ok := r["pc_counter"].(string)
+	if b, isBytes := r["pc_counter"].([]byte); isBytes {
+		name, ok = string(b), true
+	}
+	return ok && strings.Contains(perfMoreNames, "N'"+name+"'")
+}
+
 // Decode keeps the rows whose (object, counter, instance kind, type) match the
 // fixed table and ignores the rest: a counter this build does not know, or one
 // whose type is not the documented one, is dropped, never guessed.
 func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 	var raw []perfRaw
-	truncated, err := decodeRows(rows, &raw, CapPerfctr)
+	cut, err := decodeRows(rows, &raw, CapPerfctr)
 	if err != nil {
 		return nil, false, err
 	}
+	// The counters of the second line are the last rows. When the first row over the cap is one of them, the first line lost nothing.
+	truncated := cut && !isPerfMoreRow(rows[CapPerfctr])
 	cur := make(map[perfKey]int64, len(raw))
 	for _, r := range raw {
 		i, ok := perfIndex[strings.ToLower(r.Object+"\x00"+r.Counter)]
@@ -268,6 +294,12 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 			if r.Inst != "_Total" {
 				continue
 			}
+		case instSum:
+			if cut || r.Inst == "" || r.Inst == "_Total" { // a cut reply may lack some of the groups: no sum is better than a wrong one
+				continue
+			}
+			cur[k] += r.Value
+			continue
 		case instDB:
 			switch r.Inst {
 			case "_Total":
@@ -330,10 +362,7 @@ func (s *perfctrSampler) Decode(rows []Row) (any, bool, error) {
 	}
 	s.prev = cur
 	s.baselineEpoch = s.obs.Epoch
-	if len(out) == 0 {
-		return nil, truncated, nil
-	}
-	return out, truncated, nil
+	return PerfPayload(out), truncated, nil
 }
 
 func init() {

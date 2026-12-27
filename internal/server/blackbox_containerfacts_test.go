@@ -15,6 +15,21 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
+// containerLogin makes the recorder's login with the product's own grant script and nothing more.
+func containerLogin(t *testing.T, exec func(...string), user string, major float64) *bbsql.Login {
+	t.Helper()
+	login := &bbsql.Login{User: user, Password: "Bb!facts" + strconv.FormatInt(time.Now().UnixNano(), 16)}
+	grant, ok := blackbox.SQLGrantScriptFor(login.User)
+	if !ok {
+		t.Fatal("no grant script")
+	}
+	if major < 16 { // what the script itself says to use there
+		grant = strings.ReplaceAll(grant, "GRANT VIEW SERVER PERFORMANCE STATE TO", "GRANT VIEW SERVER STATE TO")
+	}
+	exec(`IF SUSER_ID('`+login.User+`') IS NOT NULL DROP LOGIN `+login.User, `CREATE LOGIN `+login.User+` WITH PASSWORD='`+login.Password+`'`, grant)
+	return login
+}
+
 // TestContainerSQLFacts checks the daily facts (BL-1590) against the server itself: the recorder reads with the product's own grant,
 // a setting is changed, and the figures change with it. Then the two server views are denied, and the figures that need them are absent
 // while the rest stay. tools/blackbox/container-verify/sql.sh <report> 5m TestContainerSQLFacts; UNRAVIS_VERIFY_SQL_IMAGE names another image.
@@ -47,16 +62,8 @@ func TestContainerSQLFacts(t *testing.T) {
 		return n.Float64
 	}
 	major := number(`SELECT CAST(PARSENAME(CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(32)), 4) AS int)`)
-	login := &bbsql.Login{User: "unravis_bb_facts", Password: "Bb!facts" + strconv.FormatInt(time.Now().UnixNano(), 16)}
-	grant, ok := blackbox.SQLGrantScriptFor(login.User)
-	if !ok {
-		t.Fatal("no grant script")
-	}
-	if major < 16 { // what the script itself says to use there
-		grant = strings.ReplaceAll(grant, "GRANT VIEW SERVER PERFORMANCE STATE TO", "GRANT VIEW SERVER STATE TO")
-	}
-	exec(`IF SUSER_ID('`+login.User+`') IS NOT NULL DROP LOGIN `+login.User, `CREATE LOGIN `+login.User+` WITH PASSWORD='`+login.Password+`'`, grant,
-		`IF DB_ID('factsdb') IS NULL CREATE DATABASE factsdb`)
+	login := containerLogin(t, exec, "unravis_bb_facts", major)
+	exec(`IF DB_ID('factsdb') IS NULL CREATE DATABASE factsdb`)
 
 	read := func() map[string]float64 {
 		t.Helper()

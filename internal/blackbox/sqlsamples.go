@@ -93,11 +93,13 @@ const (
 // the field of the line's own kind is set. A nil payload (the sampler had nothing to
 // report that tick) leaves every field empty and still counts as an observation.
 type SQLSample struct {
-	T          time.Time
-	Kind       string
-	Truncated  bool
-	Requests   []bbsql.Requests
-	Waits      []bbsql.Waits
+	T         time.Time
+	Kind      string
+	Truncated bool
+	Requests  []bbsql.Requests
+	Waits     []bbsql.Waits
+	// More holds the figures of the reading's second line (BL-1591). Empty in older recordings.
+	More       SQLMore `json:",omitzero"`
 	Schedulers *bbsql.Schedulers
 	Semaphores []bbsql.Semaphores
 	Tempdb     *bbsql.Tempdb
@@ -303,17 +305,22 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 	var st sqlFileStatus
 	var out []SQLSample
 	br := bufio.NewReaderSize(r, 64<<10)
+	var last *SQLSample // the reading of the line before: the recorder writes a reading and its second line in one go
+	kept := false       // it is the last one of out
 	for {
 		line, tooLong, terminated, err := readBoundedLine(br, maxSQLLineBytes, bytesLeft)
 		if len(bytes.TrimSpace(line)) > 0 || tooLong {
 			*linesLeft--
 			st.lines++
+			before := last
+			last = nil
 			if tooLong {
 				st.corrupt++
 			} else {
 				s, res := decodeSQLLine(line)
 				switch res {
 				case sqlLineOK:
+					last, kept = &s, false
 					if !s.T.Before(from) && s.T.Before(to) {
 						if st.kinds == nil {
 							st.kinds = map[string]int{}
@@ -321,8 +328,19 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 						st.kinds[s.Kind]++
 						if !sqlHeldBack(s.Kind) || extras[s.Kind] {
 							out = append(out, s)
+							kept = true
 						}
 					}
+				case sqlLineMore:
+					if before != nil && !addSQLMore(before, s) {
+						st.corrupt++
+						break
+					}
+					if before != nil && kept {
+						out[len(out)-1].More = before.More
+					}
+					*linesLeft++ // part of the reading before it, or of one that was already counted as damaged
+					st.lines--
 				case sqlLineNewer:
 					st.newer = true
 				case sqlLineNotServed:
@@ -394,6 +412,8 @@ const (
 	sqlLineNewer
 	// sqlLineNotServed: a well-formed line of a kind the reader skips on purpose (bbsql.NotServedKinds).
 	sqlLineNotServed
+	// sqlLineMore: the second line of a reading (sqlmore.go).
+	sqlLineMore
 )
 
 func strictJSON(b []byte, v any) bool {
@@ -413,6 +433,9 @@ func decodeSQLLine(b []byte) (SQLSample, sqlLineResult) {
 		V int `json:"v"`
 	}
 	if json.Unmarshal(b, &head) == nil && head.V > 1 {
+		if head.V == bbsql.MoreVersion {
+			return decodeSQLMore(b)
+		}
 		return SQLSample{}, sqlLineNewer
 	}
 	var l sqlLine
