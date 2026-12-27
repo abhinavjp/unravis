@@ -38,6 +38,9 @@ var SampleKinds = map[string]int{
 	jobFailsKind: CapJobFails, jobsRunningKind: CapJobsRunning,
 	// BL-795: global trace flags.
 	traceFlagsKind: CapTraceFlags,
+	// Incident evidence (extras_incident.go).
+	logReuseKind: CapLogReuse, connErrorsKind: CapConnRecords, exceptionsKind: CapExcRecords, vlfKind: CapVLF, memNodesKind: CapMemNodes,
+	versionStoreKind: CapVersionStore, replicaKind: CapReplica, spinlocksKind: CapSpinRead, planCacheKind: CapPlanCache, mirroringKind: CapMirroring,
 	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
 	queryStoreKind: CapQueryStorePlans,
 }

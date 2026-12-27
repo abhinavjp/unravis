@@ -282,7 +282,7 @@ func TestBL1012SQLKinds(t *testing.T) {
 	if e != nil || len(seen) < 150 {
 		t.Fatalf("%v, %d figures", e, len(seen))
 	}
-	ofOne := regexp.MustCompile(`^(fileStats|locksByDb|perfDatabases|agDetail|factsDb|backups|checkdb)\.db\d+\.|^(blockingByHead|headBlocker)\.s\d+|^blockingByHeadQuery\.0x|^jobs\.j|^traceFlags\.tf\d+\.|^queryStore\.`)
+	ofOne := regexp.MustCompile(`^(fileStats|locksByDb|perfDatabases|agDetail|factsDb|backups|checkdb)\.db\d+\.|^(blockingByHead|headBlocker)\.s\d+|^blockingByHeadQuery\.0x|^jobs\.j|^traceFlags\.tf\d+\.|^(logReuse|vlf|versionStore|mirroring)\.db\d+\.|^memNodes\.n\d+\.|^queryStore\.`)
 	for k := range seen {
 		family, rest, _ := strings.Cut(k, ".")
 		if _, ranked := sqlRankItems[family]; strings.Contains(rest, ".") && !ranked {
@@ -327,14 +327,14 @@ func TestBL1012SQLNoNames(t *testing.T) {
 // TestBL1012SQLHostileNames: a statement, a login, a Windows account or a database name in any text field of the SQL files reaches no key,
 // label, id, sentence or error of the ranked answer.
 //
-// One exception, by design: the names of SQL Server's own kinds of things (wait type, lock type, memory clerk, latch class) are shown, and
+// One exception, by design: the names of SQL Server's own kinds of things (wait type, lock type, memory clerk, latch class, spinlock) are shown, and
 // the reader can only check their shape (bbsql.ValidWaitType, ValidLockCount, ValidClerkType, ValidLatchClass). A word of that shape in
 // exactly that field is taken for such a name. The service fills these fields from engine views that hold no user text.
 func TestBL1012SQLHostileNames(t *testing.T) {
 	t.Parallel()
 	rec, plain, m := synthMinute(t, 2*time.Hour, false)
-	for value, shapedLike := range map[string]string{"SELECT * FROM t": "", "sa.login": "", `DOM\user`: "", "CustomerDB": "memClerks|latches",
-		"PAYROLL_SECRET_DB": "requestsByWait|waits|waitingByType|locksByType|memClerks|latches"} {
+	for value, shapedLike := range map[string]string{"SELECT * FROM t": "", "sa.login": "", `DOM\user`: "", "CustomerDB": "memClerks|latches|spinlocks",
+		"PAYROLL_SECRET_DB": "requestsByWait|waits|waitingByType|locksByType|memClerks|latches|spinlocks"} {
 		fields := map[string]bool{}
 		// Beside every line of a whole minute stands one copy for each of its text fields, with the hostile value in that field alone: a
 		// second bad field would hide the first, for the reader refuses the whole line.

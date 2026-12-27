@@ -173,7 +173,7 @@ const (
 	SQLProfileDeep       = "deep"
 	maxSQLExtras         = 64
 	// maxSQLChecks and maxSQLHostCounters bound the per-item lists (sql.checks, sql.hostCounters).
-	maxSQLChecks       = 32
+	maxSQLChecks       = 64
 	maxSQLHostCounters = 32
 )
 
