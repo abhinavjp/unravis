@@ -71,7 +71,7 @@ func (h *handler) bbIISRoutes(w http.ResponseWriter, r *http.Request, id string)
 	for i := range samples {
 		ranker.Add(samples[i].IISLog, body.Site)
 	}
-	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep})
+	state := h.bb.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rep}), rd.Manifest.LastSample)
 	writeJSON(w, http.StatusOK, bbIISRoutesAnswer{Start: win.Start, End: win.End, State: state, Read: summarize(rep), Partial: rep.CoverageIncomplete(),
 		IISRouteRanking: ranker.Rank(body.Sort, body.Limit)}, maxResponseBytes)
 }

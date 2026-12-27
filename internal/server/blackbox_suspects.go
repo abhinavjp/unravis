@@ -81,7 +81,7 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 		}
 	}
 	rp := rep
-	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
+	state := b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	writeJSON(w, http.StatusOK, bbSuspectsAnswer{Start: incident.Start, End: incident.End, CompareStart: reference.Start, CompareEnd: reference.End,
 		State: state, Read: summarize(rep), Result: correlate.Run(in)}, maxResponseBytes)
 }
