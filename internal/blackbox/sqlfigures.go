@@ -288,12 +288,10 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			w := float64(c.PagesKb) + float64(c.VmKb)
 			addItem("clerk", c.Type, "memClerks."+c.Type+".pagesBytes", kb(c.PagesKb), w)
 			addItem("clerk", c.Type, "memClerks."+c.Type+".virtualBytes", kb(c.VmKb), w)
-			switch c.Type { // recorded at any size, so drawn at any size (BL-1591)
-			case bbsql.ClerkTokenPerm:
-				add("memClerks.tokenPermBytes", kb(c.PagesKb)+kb(c.VmKb))
-			case bbsql.ClerkXTP:
-				add("memClerks.inMemoryOltpBytes", kb(c.PagesKb)+kb(c.VmKb))
-			}
+			watchedClerkFigure(c, add)
+		}
+		for _, c := range s.More.Clerks { // too small for the ten biggest: no line of its own, so the biggest stay what they were
+			watchedClerkFigure(c, add)
 		}
 	case "grants":
 		if g := s.Grants; g != nil {
@@ -303,11 +301,18 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			add("grants.grantedBytes", kb(g.GrantedKb))
 			add("grants.usedBytes", kb(g.UsedKb))
 			add("grants.maxWaitMs", float64(g.MaxWaitMs))
-			if g.MaxGrantedKb != nil {
-				add("grants.largestGrantedBytes", kb(*g.MaxGrantedKb))
-			}
-			if g.MaxRequestedKb != nil {
-				add("grants.largestRequestedBytes", kb(*g.MaxRequestedKb))
+			m := s.More.Grants
+			switch {
+			case g.Total == 0: // the largest of none; the recorder writes no second line for it
+				add("grants.largestGrantedBytes", 0)
+				add("grants.largestRequestedBytes", 0)
+			case m != nil:
+				if m.MaxGrantedKb != nil {
+					add("grants.largestGrantedBytes", kb(*m.MaxGrantedKb))
+				}
+				if m.MaxRequestedKb != nil {
+					add("grants.largestRequestedBytes", kb(*m.MaxRequestedKb))
+				}
 			}
 		}
 	case "workers":
@@ -327,8 +332,10 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			add("conns.sleeping", float64(c.Sleeping))
 			add("conns.inTransaction", float64(c.InTran))
 			add("conns.idleInTransactionSec", float64(c.IdleTranMaxSec))
-			if c.IdleTran != nil {
-				add("conns.idleInTransaction", float64(*c.IdleTran))
+			if c.InTran == 0 || c.Sleeping == 0 { // so none is both; the recorder writes no second line for it
+				add("conns.idleInTransaction", 0)
+			} else if m := s.More.Conns; m != nil {
+				add("conns.idleInTransaction", float64(m.IdleTran))
 			}
 		}
 	case "trans":
@@ -336,8 +343,10 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 			add("trans.open", float64(t.Open))
 			add("trans.oldestSec", float64(t.OldestSec))
 			add("trans.rollingBack", float64(t.RollingBack))
-			if t.Implicit != nil {
-				add("trans.implicit", float64(*t.Implicit))
+			if t.Open == 0 { // no second line for it either
+				add("trans.implicit", 0)
+			} else if m := s.More.Trans; m != nil {
+				add("trans.implicit", float64(m.Implicit))
 			}
 		}
 	case "pendingio":
@@ -396,7 +405,7 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 	case "agdetail":
 		agDetailFigures(s, add, addItem)
 	case "perfctr":
-		for _, c := range s.Perf {
+		for _, c := range slices.Concat(s.Perf, s.More.Perf) {
 			lane, ok := perfLanes[c.K]
 			if !ok {
 				continue
@@ -434,33 +443,45 @@ func SQLExtraFigures(s *SQLSample) []SQLFig {
 	return out
 }
 
-// watchedWaitLines names the lines of the wait types that are dangerous at any size: SQL Server has no worker thread free, no memory for a
+// watchedClerkFigure draws one of the two clerks that are recorded at any size (BL-1591).
+func watchedClerkFigure(c bbsql.MemClerk, add func(string, float64)) {
+	switch c.Type {
+	case bbsql.ClerkTokenPerm:
+		add("memClerks.tokenPermBytes", kb(c.PagesKb)+kb(c.VmKb))
+	case bbsql.ClerkXTP:
+		add("memClerks.inMemoryOltpBytes", kb(c.PagesKb)+kb(c.VmKb))
+	}
+}
+
+// watchedWaitLines names the lines of the wait types that are recorded however short they are (bbsql.WatchedWaits): SQL Server has no worker thread free, no memory for a
 // query to run or to be compiled, had to try a disk read or write again, or holds requests back at a Resource Governor limit.
 var watchedWaitLines = map[string]string{
 	"THREADPOOL": "threadpoolMs", "RESOURCE_SEMAPHORE": "memoryGrantMs", "RESOURCE_SEMAPHORE_QUERY_COMPILE": "compileMemoryMs",
 	"IO_RETRY": "ioRetryMs", "RESMGR_THROTTLED": "governorMs", "PREEMPTIVE_DEBUG": "debuggerMs",
 }
 
-// waitTotalFigures draws the wait time over every wait type of one bb:waits sample (BL-1591) and that of the watched types. The recorder
-// always reads the watched types, and writes no row for one that did not wait, so beside a total a missing one waited 0. A recording from
-// before BL-1591 has no total and gives nothing. A reading that found the statistics cleared says so and holds no time.
+// waitTotalFigures draws the wait time over every wait type of one bb:waits sample and that of the watched types (BL-1591), from its second
+// line; a recording from before BL-1591 has none and gives nothing. A watched type that is on neither list of the line was read and waited
+// 0; one the server never returned gives no line. A reading that found the statistics cleared says so and holds no time.
 func waitTotalFigures(s *SQLSample, add func(string, float64)) {
-	a := s.WaitsAll
-	if a == nil {
+	m := s.More.Waits
+	if m == nil {
 		return
 	}
-	add("waitTotals.cleared", float64(a.Cleared))
-	if a.Cleared != 0 {
+	add("waitTotals.cleared", float64(m.Cleared))
+	if m.Cleared != 0 {
 		return
 	}
-	add("waitTotals.waitMs", float64(a.DeltaMs))
-	add("waitTotals.waits", float64(a.DeltaTasks))
+	add("waitTotals.waitMs", float64(m.AllMs))
+	add("waitTotals.waits", float64(m.AllTasks))
 	ms := map[string]float64{}
-	for _, w := range s.Waits {
+	for _, w := range m.Watched {
 		ms[w.WaitType] = float64(w.DeltaMs)
 	}
-	for waitType, line := range watchedWaitLines {
-		add("waitTotals."+line, ms[waitType])
+	for _, waitType := range bbsql.WatchedWaits {
+		if !slices.Contains(m.Unread, waitType) {
+			add("waitTotals."+watchedWaitLines[waitType], ms[waitType])
+		}
 	}
 }
 
@@ -477,16 +498,12 @@ func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(
 	}
 	var order []string
 	byItem := map[string]*blocker{}
-	var maintOps, maxPct, rollbacks, minPct float64
-	havePct, haveRollbackPct := false, false
+	var maintOps, maxPct float64
+	havePct := false
 	for _, r := range s.Requests {
 		maintOps += float64(r.MaintOps)
 		if r.MaintMaxPct != nil && (!havePct || *r.MaintMaxPct > maxPct) {
 			maxPct, havePct = *r.MaintMaxPct, true
-		}
-		rollbacks += float64(r.RollbackOps)
-		if r.RollbackMinPct != nil && (!haveRollbackPct || *r.RollbackMinPct < minPct) {
-			minPct, haveRollbackPct = *r.RollbackMinPct, true
 		}
 		item, ok := sqlHeadBlockerItem(r)
 		if !ok {
@@ -518,11 +535,11 @@ func requestsExtraFigures(s *SQLSample, add func(string, float64), addItem func(
 	if havePct {
 		add("maint.maxPct", maxPct)
 	}
-	if rollbacks > 0 {
-		add("maint.rollbacks", rollbacks)
-	}
-	if haveRollbackPct {
-		add("maint.rollbackPct", minPct)
+	if m := s.More.Requests; m != nil {
+		add("maint.rollbacks", float64(m.RollbackOps))
+		if m.RollbackMinPct != nil {
+			add("maint.rollbackPct", *m.RollbackMinPct)
+		}
 	}
 }
 

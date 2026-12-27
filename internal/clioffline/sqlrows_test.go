@@ -237,8 +237,7 @@ func TestSQLRowsDailyServerFacts(t *testing.T) {
 
 func TestSQLRowsWaitTotalsOnlyWhenAskedFor(t *testing.T) {
 	samples := []blackbox.SQLSample{{T: sqlRowsT0.Add(time.Minute), Kind: "waits",
-		Waits:    []bbsql.Waits{{WaitType: "THREADPOOL", DeltaMs: 700, DeltaTasks: 2}},
-		WaitsAll: &bbsql.Waits{WaitType: bbsql.WaitTypeAll, DeltaMs: 9000, DeltaTasks: 40}}}
+		More: blackbox.SQLMore{Waits: &bbsql.WaitsMore{AllMs: 9000, AllTasks: 40, Watched: []bbsql.Waits{{WaitType: "THREADPOOL", DeltaMs: 700, DeltaTasks: 2}}}}}}
 	build := func(group string) []SQLRow {
 		return NewSQLRowBuilder(sqlRowsT0, sqlRowsT0.Add(time.Hour), []string{group}).Add(samples)
 	}
@@ -248,7 +247,7 @@ func TestSQLRowsWaitTotalsOnlyWhenAskedFor(t *testing.T) {
 	}
 	for _, r := range build(SQLGroup) {
 		for key := range r.Figures {
-			if strings.HasPrefix(key, "waitTotals.") || strings.Contains(key, bbsql.WaitTypeAll) {
+			if strings.HasPrefix(key, "waitTotals.") || strings.Contains(key, "THREADPOOL") {
 				t.Errorf("the plain group gave %s", key)
 			}
 		}

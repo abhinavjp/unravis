@@ -20,12 +20,15 @@ import (
 	"errors"
 	"reflect"
 	"regexp"
+	"sort"
 	"time"
 )
 
 const (
 	CapMem       = CapSingleRow
-	CapMemClerks = 12 // bb:memclerks fetches TOP 13, keeps the 2 watched clerks and the 10 biggest others
+	CapMemClerks = 10 // the first line of bb:memclerks keeps 10
+
+	readMemClerks = CapMoreClerks + CapMemClerks // the reply holds the 2 watched clerks and the 10 biggest others
 )
 
 const memSource = "sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory"
@@ -48,12 +51,6 @@ const stmtMem = setPrefix + `SELECT physical_memory_in_use_kb AS mem_proc_kb,
   CASE WHEN system_high_memory_signal_state = 1 THEN 1 ELSE 0 END AS mem_sys_high,
   CASE WHEN system_low_memory_signal_state = 1 THEN 1 ELSE 0 END AS mem_sys_low
 FROM sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory /* unravis:bb:mem */`
-
-// The two clerks that are reported at any size (BL-1591): the security token cache and In-Memory OLTP.
-const (
-	ClerkTokenPerm = "USERSTORE_TOKENPERM"
-	ClerkXTP       = "MEMORYCLERK_XTP"
-)
 
 const stmtMemClerks = setPrefix + `SELECT TOP 13 type AS clerk_type, SUM(pages_kb) AS clerk_pages_kb,
   SUM(virtual_memory_committed_kb) AS clerk_vm_kb
@@ -167,7 +164,7 @@ func (memClerksSampler) Interval() time.Duration { return DemotedInterval }
 
 func (memClerksSampler) Decode(rows []Row) (any, bool, error) {
 	var out []MemClerk
-	truncated, err := decodeRows(rows, &out, CapMemClerks)
+	_, err := decodeRows(rows, &out, readMemClerks+1)
 	if err != nil {
 		return nil, false, err
 	}
@@ -179,7 +176,21 @@ func (memClerksSampler) Decode(rows []Row) (any, bool, error) {
 	if len(out) == 0 {
 		return nil, false, nil
 	}
-	return out, truncated, nil
+	// The watched clerks came first: put them back in their place by size, as the ten biggest were always listed.
+	sort.SliceStable(out, func(i, j int) bool { return out[i].PagesKb+out[i].VmKb > out[j].PagesKb+out[j].VmKb })
+	if len(out) <= CapMemClerks {
+		return out, false, nil
+	}
+	var more []MemClerk
+	for _, c := range out[CapMemClerks:] {
+		if WatchedClerk(c.Type) {
+			more = append(more, c)
+		}
+	}
+	if len(more) == 0 {
+		return out[:CapMemClerks], true, nil
+	}
+	return WithMore{Payload: out[:CapMemClerks], More: more}, true, nil
 }
 
 func init() {
@@ -198,7 +209,7 @@ func init() {
 		"memCacheKb", "memPagedKb", "memNonpagedKb", "memSysHigh", "memSysLow"))
 	RegisterExtraFactory(TierEverything, func() Sampler { return &memSampler{} })
 
-	registerExtraStatement("bb:memclerks", stmtMemClerks, CapMemClerks, "sys.dm_os_memory_clerks")
+	registerExtraStatement("bb:memclerks", stmtMemClerks, readMemClerks, "sys.dm_os_memory_clerks")
 	registerExtraColumns(map[string]string{
 		"clerk_type": "clerkType", "clerk_pages_kb": "clerkPagesKb", "clerk_vm_kb": "clerkVmKb",
 	})

@@ -14,7 +14,6 @@
 package bbsql
 
 import (
-	"math"
 	"reflect"
 	"time"
 )
@@ -39,11 +38,7 @@ type Conns struct {
 	Sleeping       uint32 `json:"connsSleeping"`
 	InTran         uint32 `json:"connsInTran"`
 	IdleTranMaxSec uint64 `json:"connsIdleTranSec"`
-	// IdleTran counts the sessions IdleTranMaxSec is the longest of (BL-1591). Nil in recordings from before it existed.
-	IdleTran *uint32 `json:"connsIdleTran,omitempty"`
 }
-
-var connsOptional = map[string]valueRange{"conns_idle_tran": {0, math.MaxUint32}}
 
 type connsSampler struct{}
 
@@ -52,8 +47,7 @@ func (connsSampler) Kind() string            { return "conns" }
 func (connsSampler) Interval() time.Duration { return DemotedInterval }
 
 func (connsSampler) Decode(rows []Row) (any, bool, error) {
-	dropOutOfRange(rows, connsOptional)
-	return extraSingleRow[Conns](rows, CapConns)
+	return singleRowMore("bb:conns", rows, CapConns, connsMore)
 }
 
 func init() {
@@ -61,9 +55,8 @@ func init() {
 	registerExtraColumns(map[string]string{
 		"conns_total": "connsTotal", "conns_user": "connsUser", "conns_running": "connsRunning",
 		"conns_sleeping": "connsSleeping", "conns_in_tran": "connsInTran", "conns_idle_tran_sec": "connsIdleTranSec",
-		"conns_idle_tran": "connsIdleTran",
 	})
-	registerExtraRowSpec(reflect.TypeOf(Conns{}), specWith([]string{"connsIdleTran"},
+	registerExtraRowSpec(reflect.TypeOf(Conns{}), specAll(
 		"connsTotal", "connsUser", "connsRunning", "connsSleeping", "connsInTran", "connsIdleTranSec"))
 	RegisterExtraFactory(TierEverything, func() Sampler { return &connsSampler{} })
 }

@@ -12,7 +12,6 @@
 package bbsql
 
 import (
-	"math"
 	"reflect"
 	"time"
 )
@@ -37,12 +36,7 @@ type Grants struct {
 	GrantedKb   uint64 `json:"grantsGrantedKb"`
 	UsedKb      uint64 `json:"grantsUsedKb"`
 	MaxWaitMs   uint64 `json:"grantsMaxWaitMs"`
-	// The largest single grant given and asked for (BL-1591). Nil in recordings from before it existed.
-	MaxGrantedKb   *uint64 `json:"grantsMaxGrantedKb,omitempty"`
-	MaxRequestedKb *uint64 `json:"grantsMaxRequestedKb,omitempty"`
 }
-
-var grantsOptional = map[string]valueRange{"grants_max_granted_kb": {0, math.MaxInt64}, "grants_max_requested_kb": {0, math.MaxInt64}}
 
 type grantsSampler struct{}
 
@@ -51,8 +45,7 @@ func (grantsSampler) Kind() string            { return "grants" }
 func (grantsSampler) Interval() time.Duration { return BaseInterval }
 
 func (grantsSampler) Decode(rows []Row) (any, bool, error) {
-	dropOutOfRange(rows, grantsOptional)
-	return extraSingleRow[Grants](rows, CapGrants)
+	return singleRowMore("bb:grants", rows, CapGrants, grantsMore)
 }
 
 func init() {
@@ -61,9 +54,10 @@ func init() {
 		"grants_total": "grantsTotal", "grants_waiting": "grantsWaiting",
 		"grants_requested_kb": "grantsRequestedKb", "grants_granted_kb": "grantsGrantedKb",
 		"grants_used_kb": "grantsUsedKb", "grants_max_wait_ms": "grantsMaxWaitMs",
-		"grants_max_granted_kb": "grantsMaxGrantedKb", "grants_max_requested_kb": "grantsMaxRequestedKb",
 	})
-	registerExtraRowSpec(reflect.TypeOf(Grants{}), specWith([]string{"grantsMaxGrantedKb", "grantsMaxRequestedKb"},
-		"grantsTotal", "grantsWaiting", "grantsRequestedKb", "grantsGrantedKb", "grantsUsedKb", "grantsMaxWaitMs"))
+	registerExtraRowSpec(reflect.TypeOf(Grants{}), rowSpec{cols: map[string]colRule{
+		"grantsTotal": req(), "grantsWaiting": req(), "grantsRequestedKb": req(),
+		"grantsGrantedKb": req(), "grantsUsedKb": req(), "grantsMaxWaitMs": req(),
+	}})
 	RegisterExtraFactory(TierEverything, func() Sampler { return &grantsSampler{} })
 }

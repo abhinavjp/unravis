@@ -16,7 +16,6 @@
 package bbsql
 
 import (
-	"math"
 	"reflect"
 	"time"
 )
@@ -35,12 +34,7 @@ type Trans struct {
 	Open        uint32 `json:"transOpen"`
 	OldestSec   uint64 `json:"transOldestSec"`
 	RollingBack uint32 `json:"transRollingBack"`
-	// Implicit counts the transactions a client with implicit transactions on left SQL Server to open (BL-1591). Nil in
-	// recordings from before it existed.
-	Implicit *uint32 `json:"transImplicit,omitempty"`
 }
-
-var transOptional = map[string]valueRange{"trans_implicit": {0, math.MaxUint32}}
 
 type transSampler struct{}
 
@@ -49,16 +43,14 @@ func (transSampler) Kind() string            { return "trans" }
 func (transSampler) Interval() time.Duration { return DemotedInterval }
 
 func (transSampler) Decode(rows []Row) (any, bool, error) {
-	dropOutOfRange(rows, transOptional)
-	return extraSingleRow[Trans](rows, CapTrans)
+	return singleRowMore("bb:trans", rows, CapTrans, transMore)
 }
 
 func init() {
 	registerExtraStatement("bb:trans", stmtTrans, CapTrans, "sys.dm_tran_active_transactions")
 	registerExtraColumns(map[string]string{
 		"trans_open": "transOpen", "trans_oldest_sec": "transOldestSec", "trans_rolling_back": "transRollingBack",
-		"trans_implicit": "transImplicit",
 	})
-	registerExtraRowSpec(reflect.TypeOf(Trans{}), specWith([]string{"transImplicit"}, "transOpen", "transOldestSec", "transRollingBack"))
+	registerExtraRowSpec(reflect.TypeOf(Trans{}), specAll("transOpen", "transOldestSec", "transRollingBack"))
 	RegisterExtraFactory(TierEverything, func() Sampler { return &transSampler{} })
 }

@@ -20,7 +20,7 @@ import (
 // never arrive and an over-cap result looked complete. Never dbhealth's 5000 cap.
 const (
 	CapRequests   = 256 // bb:requests fetches TOP 257, keeps 256
-	CapWaits      = 26  // bb:waits fetches TOP 27, keeps the 6 watched types and the 20 longest others
+	CapWaits      = 20  // the first line of bb:waits keeps 20 (readWaits)
 	CapSchedulers = 1   // summed in SQL
 	CapSemaphores = 16  // bb:semaphores fetches TOP 17, keeps 16
 	CapTempdb     = 1   // summed in SQL
@@ -47,7 +47,7 @@ func statementCap(text string) int {
 	case stmtRequests:
 		return CapRequests
 	case stmtWaits:
-		return CapWaits
+		return readWaits
 	case stmtSchedulers:
 		return CapSchedulers
 	case stmtSemaphores:
@@ -134,15 +134,9 @@ var rowSpecs = map[reflect.Type]rowSpec{
 		"headSessionId": {nullable: true}, "headQueryHash": {nullable: true},
 		// BL-819: absent in older recordings; maint_pct is NULL without a maintenance command.
 		"maintOps": {nullable: true}, "maintMaxPct": {nullable: true},
-		// BL-1591: the same for a rollback.
-		"rollbackOps": {nullable: true}, "rollbackMinPct": {nullable: true},
 	}},
 	reflect.TypeOf(Waits{}): {cols: map[string]colRule{
 		"waitType": req(), "deltaMs": req(), "deltaTasks": req(),
-	}},
-	reflect.TypeOf(waitsRaw{}): {cols: map[string]colRule{
-		"waitType": req(), "deltaMs": req(), "deltaTasks": req(),
-		"waitAllMs": {nullable: true}, "waitAllTasks": {nullable: true},
 	}},
 	reflect.TypeOf(Schedulers{}): {summed: true, cols: map[string]colRule{
 		"currentTasks": reqNull(), "runnableTasks": reqNull(),
@@ -207,9 +201,6 @@ func validateRowSpec(keyed map[string]any, spec rowSpec) error {
 // is a backup, restore or DBCC, and give their highest percent_complete (0..100).
 // A group with none carries neither key: zero is never stored. MaintMaxPct is nil
 // too when no such request reports a percentage. No command text is read.
-//
-// RollbackOps and RollbackMinPct (BL-1591) say the same of the requests that are
-// rolling back, with the lowest percent: the rollback that has most left to do.
 type Requests struct {
 	WaitType      string   `json:"waitType"`
 	Tasks         uint32   `json:"tasks"`
@@ -221,9 +212,6 @@ type Requests struct {
 	HeadQueryHash *string  `json:"headQueryHash,omitempty"`
 	MaintOps      uint32   `json:"maintOps,omitempty"`
 	MaintMaxPct   *float64 `json:"maintMaxPct,omitempty"`
-
-	RollbackOps    uint32   `json:"rollbackOps,omitempty"`
-	RollbackMinPct *float64 `json:"rollbackMinPct,omitempty"`
 }
 
 // Waits (bb:waits, BL-102): decode holds the cumulative wait_time_ms /
@@ -232,25 +220,6 @@ type Waits struct {
 	WaitType   string `json:"waitType"`
 	DeltaMs    uint64 `json:"deltaMs"`
 	DeltaTasks uint64 `json:"deltaTasks"`
-	// Cleared is 1 only on the WaitTypeAll row of a reading that found the wait
-	// statistics cleared since the one before (BL-1591). That row's two numbers are
-	// then 0 and say nothing.
-	Cleared uint8 `json:"cleared,omitempty"`
-}
-
-// WaitTypeAll is the name of the one row of a waits sample that is about every wait
-// type the filter keeps (BL-1591), not only the types that have a row. No SQL Server
-// wait type has this name.
-const WaitTypeAll = "ALL_TYPES"
-
-// waitsRaw is one bb:waits row as selected: cumulative counters, and the total over
-// all types, the same on every row.
-type waitsRaw struct {
-	WaitType string  `json:"waitType"`
-	Ms       uint64  `json:"deltaMs"`
-	Tasks    uint64  `json:"deltaTasks"`
-	AllMs    *uint64 `json:"waitAllMs"`
-	AllTasks *uint64 `json:"waitAllTasks"`
 }
 
 // Schedulers (bb:schedulers, BL-118): VISIBLE ONLINE totals summed in SQL.
@@ -319,8 +288,7 @@ var columnKeys = map[string]string{
 	"wait_type": "waitType", "tasks": "tasks", "max_wait_ms": "maxWaitMs",
 	"blocked": "blocked", "head_blockers": "headBlockers", "max_block_ms": "maxBlockMs",
 	"head_spid": "headSessionId", "head_qhash": "headQueryHash",
-	"maint_ops": "maintOps", "maint_pct": "maintMaxPct", "rollback_ops": "rollbackOps", "rollback_pct": "rollbackMinPct",
-	"wait_all_ms": "waitAllMs", "wait_all_tasks": "waitAllTasks",
+	"maint_ops": "maintOps", "maint_pct": "maintMaxPct",
 	"wait_time_ms": "deltaMs", "waiting_tasks_count": "deltaTasks",
 	"current_tasks": "currentTasks", "runnable_tasks": "runnableTasks",
 	"pool_id":               "poolId",
@@ -364,15 +332,8 @@ func decodeRows(rows []Row, dst interface{}, cap int) (truncated bool, err error
 			if !waitTypeRe.MatchString(v.WaitType) {
 				return false, errWaitType
 			}
-			if !validProgress(v.Tasks, v.RollbackOps, v.RollbackMinPct) { // an odd answer to this question never costs the row
-				v.RollbackOps, v.RollbackMinPct = 0, nil
-			}
 			if err := normalizeHeadBlocker(v); err != nil {
 				return false, err
-			}
-		case *waitsRaw:
-			if !waitTypeRe.MatchString(v.WaitType) {
-				return false, errWaitType
 			}
 		case *Waits:
 			if !waitTypeRe.MatchString(v.WaitType) {

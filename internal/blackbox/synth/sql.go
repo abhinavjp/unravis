@@ -31,7 +31,7 @@ func (s *sqlFiles) flush() error {
 	return err
 }
 
-// line writes one line the way the SQL service does: a bbsql.SampleDoc, then a newline.
+// line writes one reading the way the SQL service does: its bbsql.SampleDocs, each with a newline.
 func (s *sqlFiles) line(path string, t time.Time, kind string, rows any) error {
 	if path != s.path {
 		if err := s.flush(); err != nil {
@@ -43,12 +43,16 @@ func (s *sqlFiles) line(path string, t time.Time, kind string, rows any) error {
 		}
 		s.f, s.w, s.path = f, bufio.NewWriterSize(f, 1<<16), path
 	}
-	data, err := json.Marshal(bbsql.SampleDoc{V: 1, T: t, Kind: kind, Rows: rows})
-	if err != nil {
-		return err
+	for _, doc := range bbsql.SampleDocs(t, kind, false, rows) {
+		data, err := json.Marshal(doc)
+		if err != nil {
+			return err
+		}
+		if _, err = s.w.Write(append(data, '\n')); err != nil {
+			return err
+		}
 	}
-	_, err = s.w.Write(append(data, '\n'))
-	return err
+	return nil
 }
 
 func i32(v int32) *int32   { return &v }
@@ -106,8 +110,8 @@ func (b *builder) writeSQL() error {
 		pending := uint32(pick(spike, 1, 9))
 		put("pendingio", bbsql.PendingIO{Total: pending, Disk: pending, InOS: pending / 2, InSQL: pending - pending/2})
 		grantWait, largest := uint32(pick(spike, 0, 3)), uint64(pick(spike, 150000, 420000))
-		put("grants", bbsql.Grants{Total: 4 + grantWait, Waiting: grantWait, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(grantWait) * 2000,
-			MaxGrantedKb: &largest, MaxRequestedKb: &largest})
+		put("grants", bbsql.WithMore{Payload: bbsql.Grants{Total: 4 + grantWait, Waiting: grantWait, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(grantWait) * 2000},
+			More: bbsql.GrantsMore{MaxGrantedKb: &largest, MaxRequestedKb: &largest}})
 		put("workers", bbsql.Workers{Total: 200, Running: uint32(pick(spike, 4, 16)), Runnable: uint32(pick(spike, 1, 18)), Suspended: 150, Preemptive: 2})
 
 		if every(bbsql.ExtraEvery30s) {
@@ -163,12 +167,11 @@ func (b *builder) writeSQL() error {
 
 // minuteKinds are the kinds the service reads once a minute.
 func (b *builder) minuteKinds(put func(string, any), blocking, spike bool) {
-	put("waits", []bbsql.Waits{
+	put("waits", bbsql.WithMore{Payload: []bbsql.Waits{
 		{WaitType: "PAGEIOLATCH_SH", DeltaMs: 2500, DeltaTasks: 60},
 		{WaitType: "WRITELOG", DeltaMs: 600, DeltaTasks: 300},
 		{WaitType: "LCK_M_X", DeltaMs: uint64(pick(blocking, 200, 360000)), DeltaTasks: uint64(pick(blocking, 3, 24))},
-		{WaitType: bbsql.WaitTypeAll, DeltaMs: uint64(pick(blocking, 3400, 363200)), DeltaTasks: uint64(pick(blocking, 380, 400))},
-	})
+	}, More: bbsql.WaitsMore{AllMs: uint64(pick(blocking, 3400, 363200)), AllTasks: uint64(pick(blocking, 380, 400))}})
 	put("tempdb", bbsql.Tempdb{InternalPages: 2000, UserPages: 5000})
 	put("filestats", []bbsql.FileStats{
 		{DatabaseID: 5, FileID: 1, ReadStallMs: uint64(pick(spike, 240, 2400)), WriteStallMs: 80, Reads: 60, Writes: 40, SizeOnDiskBytes: 1 << 30},
@@ -185,9 +188,8 @@ func (b *builder) minuteKinds(put func(string, any), blocking, spike bool) {
 		PfTotalKb: 36 << 20, PfAvailKb: 20 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
 	put("memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 8 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000},
 		{Type: bbsql.ClerkTokenPerm, PagesKb: 60000}, {Type: bbsql.ClerkXTP, PagesKb: 11000}})
-	idle, implicit := uint32(pick(blocking, 1, 2)), uint32(0)
-	put("conns", bbsql.Conns{Total: 130, User: 120, Running: uint32(pick(spike, 8, 40)), Sleeping: 70, InTran: uint32(pick(blocking, 5, 12)), IdleTranMaxSec: uint64(pick(blocking, 30, 620)), IdleTran: &idle})
-	put("trans", bbsql.Trans{Open: uint32(pick(blocking, 9, 16)), OldestSec: uint64(pick(blocking, 20, 620)), Implicit: &implicit})
+	put("conns", bbsql.WithMore{Payload: bbsql.Conns{Total: 130, User: 120, Running: uint32(pick(spike, 8, 40)), Sleeping: 70, InTran: uint32(pick(blocking, 5, 12)), IdleTranMaxSec: uint64(pick(blocking, 30, 620))}, More: bbsql.ConnsMore{IdleTran: uint32(pick(blocking, 1, 2))}})
+	put("trans", bbsql.WithMore{Payload: bbsql.Trans{Open: uint32(pick(blocking, 9, 16)), OldestSec: uint64(pick(blocking, 20, 620))}, More: bbsql.TransMore{}})
 	put("latches", []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: uint64(pick(spike, 300, 2100))}})
 	put("rg", []bbsql.ResourcePool{{PoolID: 2, CPUMs: &zero, GrantTimeouts: &zero, OOMCount: &zero, UsedKb: 7 << 20, TargetKb: 8 << 20, Waiters: uint32(pick(spike, 0, 3)), Active: 6}})
 	sendQ, rate := uint64(pick(spike, 500, 5000)), uint64(200)
@@ -247,7 +249,7 @@ func (b *builder) queries(t time.Time, cum *[3]bbsql.QHash) []bbsql.QHash {
 
 // perfCounters gives every performance counter the service can write a value, so a new counter has data without a change here. The
 // lock-wait counters rise in the blocking freeze.
-func perfCounters(blocking bool) []bbsql.PerfCounter {
+func perfCounters(blocking bool) any {
 	var out []bbsql.PerfCounter
 	for i, k := range bbsql.PerfKeys() {
 		v := int64(100 + 10*i)
@@ -260,7 +262,7 @@ func perfCounters(blocking bool) []bbsql.PerfCounter {
 			out = append(out, bbsql.PerfCounter{K: k, V: v / 2, DB: &db})
 		}
 	}
-	return out
+	return bbsql.PerfPayload(out)
 }
 
 // checkStates is the state file of one hour: every optional check runs.

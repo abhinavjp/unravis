@@ -94,6 +94,9 @@ func healthyBefore(src blackbox.Source, blocking synth.Window) *sqlOpens {
 		if at, _ := time.Parse(time.RFC3339, line["t"].(string)); blocking.Has(at) {
 			return []map[string]any{line}
 		}
+		if line["v"] != 1.0 { // the second line of a reading holds no wait type of the longest
+			return []map[string]any{line}
+		}
 		switch line["kind"] {
 		case "blocking":
 			line["rows"] = nil

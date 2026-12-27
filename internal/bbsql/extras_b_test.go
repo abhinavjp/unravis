@@ -874,10 +874,10 @@ func TestPerfctrDeltaKindsAcceptEitherCumulativeType(t *testing.T) {
 // instances that are empty, _Total or a real database, but for the one counter of
 // the workload groups.
 func TestPerfctrOrderAndFilterKeepWholeDatabases(t *testing.T) {
-	if !strings.Contains(stmtPerfctr, "ORDER BY pc_inst, pc_db, pc_object, pc_counter") {
-		t.Errorf("perfctr must order by instance kind, then database id")
+	if !strings.Contains(stmtPerfctr, "THEN 1 ELSE 0 END, pc_inst, pc_db, pc_object, pc_counter") {
+		t.Errorf("perfctr must order the counters of the second line last, then by instance kind, then database id")
 	}
-	if !strings.Contains(stmtPerfctr, "DB_ID(RTRIM(instance_name)) IS NOT NULL OR counter_name = N'Suboptimal plans/sec')") {
+	if !strings.Contains(stmtPerfctr, "DB_ID(RTRIM(instance_name)) <= 32760 OR counter_name = N'Suboptimal plans/sec')") {
 		t.Errorf("perfctr must drop instances that are not a database in SQL")
 	}
 }
@@ -913,7 +913,7 @@ func TestAGDetailNullHealthIsAbsent(t *testing.T) {
 // The per-database counters sort after the server-wide ones, so a cut on a server with many databases drops database rows, never the
 // server-wide ones (docs/BACKLOG.md BL-555 says so).
 func TestPerfctrKeepsServerWideRowsFirst(t *testing.T) {
-	if !strings.Contains(stmtPerfctr, "ORDER BY pc_inst, pc_db") {
+	if !strings.Contains(stmtPerfctr, " THEN 1 ELSE 0 END, pc_inst, pc_db") {
 		t.Fatal("perfctr no longer sorts server-wide rows ahead of per-database rows")
 	}
 }

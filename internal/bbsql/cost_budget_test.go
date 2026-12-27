@@ -85,7 +85,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:latches":       {Load: loadDMV},
 	"bb:locks":         {Load: loadDMV},
 	"bb:mem":           {Load: loadDMV},
-	"bb:memclerks":     {Load: loadDMV, RowCap: CapMemClerks},
+	"bb:memclerks":     {Load: loadDMV, RowCap: readMemClerks},
 	"bb:pendingio":     {Load: loadDMV},
 	"bb:perfctr":       {Load: loadDMV, RowCap: CapPerfctr},
 	"bb:qhash":         {Load: "one five-minute plan-cache DMV read; grouping and sorting query/plan fingerprint pairs can increase groups; the longest-execution maxima (BL-1172) are three more MAX/DATEDIFF_BIG aggregates over the same grouped rows, no extra statement; the BL-1004 D-5 split order adds one RANK window (a sort of every group by cumulative CPU) and a per-row CPU-per-minute sum, cost not measured, measured in the UK-01 read-only checks before use; TOP 51 bounds only the reply", RowCap: 50},
@@ -101,7 +101,7 @@ var statementCostBudget = map[string]costBudget{
 	"bb:tempdb":        {Load: loadDMV},
 	"bb:trans":         {Load: loadDMV, RowCap: CapTrans},
 	"bb:waiting":       {Load: loadDMV},
-	"bb:waits":         {Load: "once a minute: one read of the engine's wait statistics, about 1,400 fixed rows whatever the load; since BL-1591 two sums over them in the same pass, TOP 27", RowCap: CapWaits},
+	"bb:waits":         {Load: "once a minute: one read of the engine's wait statistics, about 1,400 fixed rows whatever the load; since BL-1591 two sums over them in the same pass, TOP 27", RowCap: readWaits},
 	"bb:workers":       {Load: loadDMV},
 }
 

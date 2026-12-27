@@ -518,9 +518,7 @@ func (r *Runner) tickExtras(ctx, parent context.Context, now time.Time) error {
 		if kind == qtextKind {
 			path = TextSamplePath(r.Dir, now) // statement text never shares a file with the numbers the read key can fetch
 		}
-		if err := r.appendSample(path, SampleDoc{
-			V: 1, T: now.UTC(), Kind: kind, Truncated: truncated, Rows: payload,
-		}); err != nil {
+		if err := r.appendSample(path, SampleDocs(now, kind, truncated, payload)...); err != nil {
 			if restore != nil {
 				restore()
 			}
