@@ -275,7 +275,9 @@
         "BL-1009"
       ],
       "reservedAt": "2026-12-22",
-      "expiresAt": "2027-01-05"
+      "expiresAt": "2027-01-05",
+      "releasedAt": "2026-12-26",
+      "reason": "Built by the Blackbox threads instead: PR 1520 and PR 1532 merged on 26 Dec, charts in PR 1548. external-3 had parked it and has no branch or unmerged work on it"
     },
     {
       "package": "h3-15",
