@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import net from 'node:net'
+import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { dockerOwner } from './docker-owner.mjs'
+import { execFileSync } from 'node:child_process'
 
 const env = { USERDOMAIN: 'PC', USERNAME: 'owner' }
 const state = async (o) => (await dockerOwner({ platform: 'win32', env: { ...env, DOCKER_HOST: 'npipe:////./pipe/engine' }, ask: async () => '42', run: async () => '"docker.exe","42","x"', ...o })).state
@@ -52,4 +54,12 @@ test('every tool that calls Docker checks whose it is, or says why not', () => {
   walk(path.join(root, 'tools'))
   assert.deepEqual(Object.keys(found).filter((f) => !found[f]).sort(), Object.keys(WITHOUT).sort())
   assert.ok(Object.values(found).filter(Boolean).length >= 5, JSON.stringify(found))
+})
+
+test('the check also runs when the script is reached through a junction', { skip: process.platform !== 'win32' }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unravis-owner-'))
+  const link = path.join(dir, 'tools')
+  t.after(() => { fs.unlinkSync(link); fs.rmdirSync(dir) })
+  fs.symlinkSync(path.join(import.meta.dirname, '..'), link, 'junction')
+  assert.throws(() => execFileSync(process.execPath, [path.join(link, 'ci', 'docker-owner.mjs')], { env: { ...process.env, DOCKER_HOST: 'tcp://127.0.0.1:1' }, stdio: 'ignore' }), { status: 1 })
 })

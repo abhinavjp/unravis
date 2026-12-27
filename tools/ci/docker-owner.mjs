@@ -3,6 +3,7 @@
 // sent to it and answer that every step passed. So a tool asks here before its first Docker call. The Go side is internal/localci/docker_pipe_windows.go.
 //   node tools/ci/docker-owner.mjs     exit 0: this account's own Docker (or not Windows), 3: no Docker runs, 1: someone else's or not known
 import { execFile } from 'node:child_process'
+import { realpathSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { taskIsListed } from '../factory/dashboard/peer.mjs'
@@ -51,7 +52,7 @@ export async function dockerOwner({ platform = process.platform, env = process.e
   } catch { return { state: 'refused', reason: 'cannot read who serves the Docker pipe' } }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) { // through a junction argv[1] differs, and a skipped check would exit 0
   const { state, reason } = await dockerOwner()
   if (state !== 'mine') console.error(`Docker not used: ${reason}`)
   process.exitCode = { mine: 0, absent: 3, refused: 1 }[state]
