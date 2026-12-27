@@ -311,7 +311,7 @@ func TestBL800OneRanker(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, f := range files {
-			b, err := os.ReadFile(f)
+			b, err := os.ReadFile(f) //nolint:gosec // G304: a source file of this repository
 			if err != nil {
 				t.Fatal(err)
 			}
