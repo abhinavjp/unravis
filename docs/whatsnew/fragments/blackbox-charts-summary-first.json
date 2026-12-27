@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "headline": "Long Blackbox charts appear sooner",
+  "highlights": [
+    {
+      "text": "On a range over 2 hours the charts now draw the per-minute summary first and say so, then every reading takes its place. In the test the first lines of 7 days came after about 1.5 seconds, against about 4 for the newest day alone. The timings come from a test machine, not a real server."
+    }
+  ],
+  "changes": [
+    "Charts: on a range over 2 hours the lines are drawn from the per-minute summary first and a line says so; every reading then takes its place.",
+    "A server gets it only after its recorder is updated."
+  ]
+}

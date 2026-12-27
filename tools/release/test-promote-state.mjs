@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { masterContains, promoteState, RELEASE_LOCK_BRANCH } from './promote-state.mjs';
+import { closePromotion, masterContains, promoteState, RELEASE_LOCK_BRANCH } from './promote-state.mjs';
 
 const G = 'a'.repeat(40); const HEAD = 'b'.repeat(40);
 const NOW = Date.parse('2026-12-23T18:00:00Z');
@@ -83,4 +83,25 @@ test('anything GitHub did not clearly say is unreadable, never a go', () => {
 test('contract: the lock branch is the one ReleaseLib.ps1 writes', () => {
   const lib = fs.readFileSync(new URL('./ReleaseLib.ps1', import.meta.url), 'utf8');
   assert.equal(/\$script:ReleaseLockBranch = '([^']+)'/u.exec(lib)[1], RELEASE_LOCK_BRANCH);
+});
+
+test('closing a replaced promotion touches only the open promote/<sha7> pull request of an unmerged commit', () => {
+  const run = (answers) => {
+    const calls = [];
+    const gh = (args) => {
+      calls.push(args.join(' '));
+      if (args[2] === 'PATCH') return answers.patch ?? { code: 0, out: '{}' };
+      return { code: 0, out: JSON.stringify(args[3].includes('/compare/') ? answers.compare ?? { status: 'diverged' } : answers.pulls) };
+    };
+    return { result: closePromotion({ sha: G, repo: 'o/r' }, { gh }), patched: calls.filter((c) => c.includes('PATCH')) };
+  };
+  const ours = { number: 5, head: { ref: 'promote/aaaaaaa' } };
+  const one = run({ pulls: [ours, { number: 6, head: { ref: 'promote/bbbbbbb' } }] });
+  assert.deepEqual(one.result, { closed: [5] });
+  assert.deepEqual(one.patched, ['api --method PATCH repos/o/r/pulls/5 -f state=closed']);
+  assert.deepEqual(run({ pulls: [] }).result, { closed: [] });
+  const merged = run({ compare: { status: 'ahead' }, pulls: [ours] });
+  assert.ok(merged.result.error);
+  assert.equal(merged.patched.length, 0);
+  assert.match(run({ pulls: [ours], patch: { code: 1, out: '' } }).result.error, /could not be closed/u);
 });

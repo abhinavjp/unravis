@@ -277,4 +277,5 @@ func TestOwnKeyArchiveRefusesATypedPassphrase(t *testing.T) {
 	if res.Code != http.StatusAccepted {
 		t.Fatalf("unkeyed archive = %d %s", res.Code, res.Body)
 	}
+	a.wait(plain, "archive") // the job writes into the test's folder, which is removed when the test ends
 }
