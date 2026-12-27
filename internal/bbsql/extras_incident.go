@@ -1,4 +1,4 @@
-// extras_incident.go: ten incident samplers (BL ids in docs/BACKLOG.md): why a log is not reused, connection and exception errors
+// extras_incident.go: ten incident samplers (BL-1630 to BL-1639): why a log is not reused, connection and exception errors
 // from the engine's ring buffers, virtual log files, processor nodes, version store per database, availability replica states,
 // spinlocks, plan cache shape and database mirroring.
 //
