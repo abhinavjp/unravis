@@ -467,7 +467,7 @@ function Register-HousekeepingTask {
     $guardArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'StorageGuard.ps1'))
     $guardAction = New-HiddenTaskAction -Task 'storage-guard' -Exe $pwsh -ArgumentList $guardArgs -Launcher $launcher
     $guardTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
-    $guardSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -MultipleInstances IgnoreNew -Hidden
+    $guardSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 8) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName 'Unravis-StorageGuard' -Action $guardAction -Trigger $guardTrigger -Settings $guardSettings -Force | Out-Null
     Unregister-ScheduledTask -TaskName 'Unravis-CleanScratch' -Confirm:$false -ErrorAction SilentlyContinue
     Write-Host "registered '$($script:HkTask)' (hourly, user level), scripts copied to $dir, repository $RepoFolder"

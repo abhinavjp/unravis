@@ -94,6 +94,21 @@ try {
     $state = Get-Content "$root\trimmed\state\storage-state.json" -Raw | ConvertFrom-Json
     Check 'space others freed under pressure is not ineffective' ($state.cleanup.result -eq 'none' -and $state.cleanup.ineffectiveRuns -eq 0)
 
+    # The Docker build cache, against a stand-in for the docker command that records what it was asked.
+    Set-Content "$root\docker.ps1" @'
+Add-Content "$PSScriptRoot\docker.log" ($args -join ' ')
+if ($args[0] -eq 'images') { 'localci-linux:t' }
+if ($args[0] -eq 'run') { if (Test-Path "$PSScriptRoot\docker.fail") { [Console]::Error.WriteLine('boom'); exit 1 }; '3000 1000' }
+'@
+    $state = Invoke-Guard docker -FreeD 60 -Extra '-Docker', "$root\docker.ps1"
+    $asked = Get-Content "$root\docker.log" -Raw
+    Check 'docker build cache trimmed and reported apart from drive space' ($state.cleanup.dockerCacheFreedBytes -eq 2000KB -and $state.cleanup.reclaimedBytes -eq 0 -and $state.cleanup.result -eq 'ineffective')
+    Check 'docker trim downloads nothing, has no network and keeps recent entries' ($asked -match '--pull never' -and $asked -match '--network none' -and $asked -match 'localci-gocache:/c' -and $asked -match 'for h in 96 48 24;')
+    Set-Content "$root\docker.fail" 1
+    Skip-Backoff docker
+    $state = Invoke-Guard docker -FreeD 60 -Extra '-Docker', "$root\docker.ps1"
+    Check 'docker trim failure is reported' ($state.cleanup.dockerCacheError -like '*boom*' -and $state.cleanup.result -eq 'ineffective')
+
     $s = "$root\locked\scratch"
     New-Run "$s\g" 100
     New-Run "$s\n" 1
