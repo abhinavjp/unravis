@@ -362,7 +362,6 @@ jobs:
       - name: Go - test scratch files on the fast drive
         # A hosted Windows runner's TEMP is on its slow system drive; the tests that write databases and builds spend their time there (BL-1370).
         if: ${{ runner.environment == 'github-hosted' }}
-        shell: bash
         run: |
           echo "TMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
           echo "TEMP=$RUNNER_TEMP" >> "$GITHUB_ENV"
