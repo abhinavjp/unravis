@@ -12,6 +12,7 @@
       "windowStart": {"type": ["string", "null"], "format": "date-time"}, "windowEnd": {"type": ["string", "null"], "format": "date-time"}, "bucketSeconds": {"type": "integer"},
       "retainedFrom": {"type": ["string", "null"], "format": "date-time"}, "newest": {"type": ["string", "null"], "format": "date-time"}, "lagSeconds": {"type": ["integer", "null"]},
       "gaps": {"type": "integer"}, "gapsScope": {"enum": ["retained", "window"]}, "stale": {"type": "boolean"},
+      "copy": {"type": "object", "required": ["pulledThrough", "say"], "description": "Only for a saved copy pulled from a server: stale, status and state are judged as of pulledThrough, lagSeconds is the age now", "properties": {"pulledThrough": {"type": "string", "format": "date-time", "description": "When the copy was last pulled, UTC"}, "say": {"type": "string", "description": "Saved copy. Last pulled ... UTC."}}},
       "sql": {"type": "object", "required": ["verdict", "say", "source"], "description": "The SQL rights verdict, closed-set words only. not-reported: a remote recorder's status page cannot tell; run unravis-blackbox sql-status --json on that host", "properties": {
         "verdict": {"enum": ["ready", "too-many-rights", "needs-grant", "denied", "not-installed", "not-reported"]},
         "state": {"enum": ["ok", "needs-grant", "waiting", "starting", "turned-off", "unknown", "not-installed", "on", "off", "denied"], "description": "The recorder's own SQL state word; left out when unknown"},

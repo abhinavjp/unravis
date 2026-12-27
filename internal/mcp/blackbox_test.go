@@ -26,6 +26,7 @@ const bbTestID = "bb-0123456789abcdef01234567"
 var bbPlanted = []string{"ubk-PLANTEDSECRET", "sealed:v1:", "10.1.2.3", `srv\\share`, `srv\share`, `C:\\ProgramData\\Rec`, `C:\ProgramData\Rec`, "GRANT VIEW SERVER STATE", "0.0.0.0", "update.log", "SRV01", "recorderHost", "canon", "location", "thisPc\":{"} // winok: planted text compared as a string, never opened as a path
 
 type bbFake struct {
+	saved   bool // the item is another recording, not the recorder on this PC
 	t       *testing.T
 	srv     *httptest.Server
 	mu      sync.Mutex
@@ -80,6 +81,9 @@ func (f *bbFake) hitList() string {
 
 func (f *bbFake) item() map[string]any {
 	it := f.item0()
+	if f.saved {
+		it["thisPc"] = false
+	}
 	for k, v := range f.facts {
 		it["facts"].(map[string]any)[k] = v
 	}

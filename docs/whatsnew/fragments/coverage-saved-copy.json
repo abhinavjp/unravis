@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Blackbox coverage recognises a saved copy",
+  "highlights": [
+    {
+      "text": "When you ask the command line or an AI tool what a recording copied from a server holds, it now says Saved copy and when it was last pulled. Before, an old copy was reported as a recorder that had stopped. The Coverage screen does not show this sentence yet. This has been tried on synthetic recordings only, not on a real server."
+    }
+  ],
+  "changes": [
+    "unravis blackbox coverage and unravis ops coverage judge a saved copy as of the time it was pulled, and still show the true age of its newest record. The AI tools and Code mode give the same answer.",
+    "Charts and server facts of a saved copy say Pulled copy, as the list of Blackboxes does, not that the recorder is late.",
+    "A live recording is reported as before."
+  ]
+}
