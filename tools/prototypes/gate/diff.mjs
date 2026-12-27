@@ -156,10 +156,25 @@ function measure(scope, config) {
     // it is keyed 'container' on both sides, whatever its classes, because it is the same element by definition. Its look is its
     // text, its box and its height. Where it stands among its neighbours (its margins and its width, which is the column's) is not
     // read: a container's surroundings are never part of a comparison.
+    // An element without a class inside it (a wrapping span) is not read by the walk below, so it could carry another look than
+    // the container's and pass. The container's entry therefore also says which elements are inside it (`inside`) and how each
+    // run of its text is drawn (`text`): a wrapper on one side only, or text drawn another way, is a difference of the container.
     if (config.own) {
       const css = getComputedStyle(scope);
       const entry = { key: 'container', size: [0, Math.round(scope.getBoundingClientRect().height)] };
       for (const prop of props) if (!/^margin|^maxWidth$/u.test(prop)) entry[prop] = css[prop];
+      entry.inside = [...scope.querySelectorAll('*')].filter(visible).map((node) => node.tagName.toLowerCase()).join(' ');
+      const looks = [];
+      const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+      for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+        const parent = text.parentElement;
+        if (!text.nodeValue.trim() || !parent || parent !== scope && !visible(parent)) continue;
+        const at = getComputedStyle(parent);
+        const look = ['fontSize', 'fontWeight', 'fontStyle', 'lineHeight', 'color', 'backgroundColor', 'letterSpacing', 'textTransform', 'textDecorationLine', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'verticalAlign']
+          .map((prop) => (parent === scope && /^padding|^border|^background|^vertical/u.test(prop) ? '' : at[prop])).join(';');
+        if (!looks.includes(look)) looks.push(look);
+      }
+      entry.text = looks.join(' | ');
       styles.push(entry);
     }
     for (const node of scope.querySelectorAll('*')) {

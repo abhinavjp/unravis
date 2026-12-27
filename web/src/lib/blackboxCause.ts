@@ -263,11 +263,13 @@ export function causeSql(a: CauseAnswer): '' | 'off' | 'locked' {
  * True when no check could tell because nothing was recorded in the checked time: every check has no reading, or the recording stops
  * before the checked time starts. "The recording stops before the end" is also the code of a recorder that stopped part way through
  * the checked time, with readings before it stopped: then something was recorded, so this is true only when the last reading
- * (`lastReadingMs`, from the list of Blackboxes) is before the checked time. Not known is not claimed.
+ * (`lastReadingMs`, from the list of Blackboxes) is before the checked time. Not known is not claimed. Nor is it claimed when a part of
+ * the recording could not be read (`unread`): the readings of that time may be in the part that was not read, and the page says
+ * "Part was unreadable" instead.
  */
 export function causeUnrecorded(a: CauseAnswer, lastReadingMs: number | null = null): boolean {
   const g = causeGroups(a);
-  if (!a.suspects.length || g.cannot.length !== a.suspects.length || !g.cannot.every((s) => s.reason === NOT_RECORDED || s.reason === STOPS_BEFORE)) return false;
+  if (a.unread || !a.suspects.length || g.cannot.length !== a.suspects.length || !g.cannot.every((s) => s.reason === NOT_RECORDED || s.reason === STOPS_BEFORE)) return false;
   return !g.cannot.some((s) => s.reason === STOPS_BEFORE) || (lastReadingMs !== null && Number.isFinite(lastReadingMs) && lastReadingMs < a.startMs);
 }
 
@@ -316,13 +318,27 @@ export function causeChartKeys(a: CauseAnswer | null, lines: Array<{ key: string
 
 /**
  * Whether the heading of a result may take the keyboard focus (so the result is read out). It does when the focus is nowhere (the
- * pressed button is gone: Stop, Try again), or still where it was when the check was started (`same`; for a result that comes at
- * once: on a control of the panel) and nothing was typed since. It never takes it from a control the person moved to meanwhile, from
- * a box they are typing in, or from a range button outside the panel.
+ * pressed button is gone: Stop, Try again), or on a control of the panel (`inPanel`) that is still the one the check was started from
+ * (`same`; a result that comes at once has no other) and nothing was typed since (`edited`). It never takes it from a control the
+ * person moved to meanwhile, from a box they are typing in, or from a control outside the panel (a range button, a tab, a chart
+ * button: a drag starts a check from wherever the focus is). A result that does not take the focus is said in the panel's quiet
+ * line for screen readers instead (causeSaid).
  */
-export function takesFocus(at: { body: boolean; same: boolean; edited: boolean }): boolean {
-  return at.body || (at.same && !at.edited);
+export function takesFocus(at: { body: boolean; inPanel: boolean; same: boolean; edited: boolean }): boolean {
+  return at.body || (at.inPanel && at.same && !at.edited);
 }
+
+/** What a screen reader is told when a result came and the focus stayed where it was: the title and the time it is for. */
+export function causeSaid(a: CauseAnswer, lastReadingMs: number | null, box: (ms: number) => string): string {
+  return T.resultFor(causeTitle(a, lastReadingMs), box(a.startMs), box(a.endMs));
+}
+
+/**
+ * True when the marks of a finding must go because the range shown has no such line. While the range is still being read (a long
+ * range comes part by part, and a first part may not hold the counter) nothing is known yet, so the marks stay.
+ */
+export const causeMarkLost = (key: string, lines: Array<{ key: string }> | null | undefined, reading: boolean): boolean =>
+  !reading && !!lines && !lines.some((l) => l.key === key);
 
 export type TimesError = 'missing' | 'bad' | 'order' | 'outside';
 export type TimesRead = { error: TimesError } | { startMs: number; endMs: number };

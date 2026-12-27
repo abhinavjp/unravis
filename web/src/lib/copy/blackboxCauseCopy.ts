@@ -38,6 +38,8 @@ export const CAUSE_TEXT = {
   nothing: 'Nothing stands out',
   nothingRecorded: 'Nothing was recorded then',
   span: (from: string, to: string) => from + ' to ' + to,
+  // Said to a screen reader when a result came and the focus stayed where it was.
+  resultFor: (title: string, from: string, to: string) => title + ', ' + from + ' to ' + to + '.',
   notProof: 'Places to look, not proof.',
   startWith: (n: number) => 'Start with ' + (n === 1 ? 'this one' : 'these ' + (WORDS[n] ?? n)) + '.',
   earliestFirst: 'Earliest first.',

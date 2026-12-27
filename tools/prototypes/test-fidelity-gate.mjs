@@ -21,6 +21,7 @@ import { printSummary, writeReports, writeSheets } from './gate/report.mjs';
 import { chromium, readJson, root, sha256, urlFor, workerCount, writeJson } from './gate/runtime.mjs';
 import { classify } from './gates/blackbox-status/deps.mjs';
 import { configureBuilt } from './gates/blackbox-status/built-fixtures.mjs';
+import { configureBuilt as configureCauseBuilt, finishReading as finishCauseReading } from './gates/blackbox-investigate/built-fixtures.mjs';
 import { fixtures as blackboxFixtures, hooks as blackboxHooks, recordingDepth } from './gates/blackbox-status/index.mjs';
 import { mergeVerdicts, readiness, sheetCandidates, verdictKey } from './gate/verdicts.mjs';
 import { coverDeviations } from './gate/deviations.mjs';
@@ -1506,4 +1507,69 @@ test('a one-element container is compared by its own look when it asks for it (o
     assert.deepEqual(structuralDiff(proto.own, same.own).filter((diff) => diff.severity === 'FAIL'), []);
     for (const { page } of [proto, small, same]) await page.close();
   } finally { await browser.close(); }
+});
+
+// The walk of a container reads classed elements only. A span without a class around the sentence could carry another look (colour,
+// weight, size) while the container itself stayed as approved, and the one-line screen passed.
+test('a one-element container that asks for its own look (own) is not hidden by a wrapping element without a class', { skip: browserMissing }, async () => {
+  const { inspect } = await import('./gate/diff.mjs');
+  const browser = await chromium();
+  try {
+    const side = async (inner) => {
+      const page = await browser.newPage();
+      await page.setContent('<main><h4>Files</h4><p style="font-size:14px;color:rgb(10,10,10)">' + inner + '</p></main>');
+      return { page, own: await inspect(page, { key: 'line', selector: 'h4 + p', own: true }) };
+    };
+    const fails = (a, b) => structuralDiff(a.own, b.own).filter((diff) => diff.severity === 'FAIL');
+    const proto = await side('Not read'), again = await side('Not read');
+    const wrapped = await side('<span style="color:rgb(200,0,0);font-weight:700">Not read</span>');
+    const plainWrap = await side('<span>Not read</span>');
+    const part = await side('Not <span style="text-decoration:line-through">read</span>');
+    assert.deepEqual(fails(proto, again), []);
+    // The same words in another colour and weight, inside a span the walk does not read.
+    const found = fails(proto, wrapped);
+    assert.equal(found.length, 1, JSON.stringify(found));
+    assert.ok(found[0].proto.some((line) => line.startsWith('container text: ')) && found[0].proto.some((line) => line === 'container inside: '), JSON.stringify(found[0]));
+    assert.ok(found[0].built.includes('container inside: span'), JSON.stringify(found[0]));
+    // A wrapper with the same look is still an element one side has and the other has not; a part of the sentence drawn another way too.
+    assert.equal(fails(proto, plainWrap).length, 1);
+    assert.equal(fails(proto, part).length, 1);
+    // The same wrapper on both sides, drawn the same, is the same screen; drawn differently it is not.
+    assert.deepEqual(fails(wrapped, await side('<span style="color:rgb(200,0,0);font-weight:700">Not read</span>')), []);
+    assert.equal(fails(wrapped, plainWrap).length, 1);
+  } finally { await browser.close(); }
+});
+
+// "Find the cause": a staged "Reading" or "Read failed" must not hide a time the prototype has no answer for.
+test('blackbox-investigate fixtures: a time the prototype has no answer for is refused with 422 in every state, also a staged one', async () => {
+  const ask = async (sit, start, end, raw) => {
+    const routes = [];
+    const page = { route: async (matcher, handler) => { routes.push([matcher, handler]); } };
+    await configureCauseBuilt(page, { screen: 'charts', sit });
+    const handler = routes.find(([matcher]) => typeof matcher === 'string' && matcher.endsWith('/suspects'))[1];
+    const sent = [];
+    const route = { request: () => ({ postData: () => raw ?? JSON.stringify({ start, end }) }), fulfill: async (value) => { sent.push(value); } };
+    await handler(route);
+    return { page, sent };
+  };
+  const known = ['2026-12-25T14:05:00.000Z', '2026-12-25T14:30:00.000Z'];
+  // A time outside the prototype's recording (it starts on 24 Dec 03:00): no state has an answer for it.
+  const unknown = ['2026-11-01T14:05:00.000Z', '2026-11-01T14:30:00.000Z'];
+  for (const sit of ['found', 'quiet', 'sqloff', 'locked', 'partial', 'stale', 'loading', 'failed']) {
+    const { page, sent } = await ask(sit, ...unknown);
+    assert.deepEqual([sit, sent.length, sent[0]?.status, page.__pending], [sit, 1, 422, null]);
+    assert.equal(sent[0].headers?.['x-fidelity-expected'], undefined, sit);
+    assert.match(JSON.parse(sent[0].body).error, /the prototype has no answer for 2026-11-01T14:05:00\.000Z to 2026-11-01T14:30:00\.000Z\./);
+  }
+  for (const sit of ['loading', 'failed']) assert.equal((await ask(sit, null, null, 'not json')).sent[0].status, 422);
+  // A time the prototype knows is staged as before: "Reading" hangs until the range changes, "Read failed" answers 500 as expected.
+  const reading = await ask('loading', ...known);
+  assert.deepEqual([reading.sent.length, reading.page.__pending?.asked], [0, { start: known[0], end: known[1] }]);
+  const pending = reading.page.__pending;
+  await finishCauseReading(reading.page);
+  assert.equal(reading.sent.length, 1);
+  assert.ok(Array.isArray(reading.sent[0].json.suspects) && pending.asked.start === reading.sent[0].json.start);
+  const failed = await ask('failed', ...known);
+  assert.deepEqual([failed.sent[0].status, failed.sent[0].headers['x-fidelity-expected']], [500, '1']);
+  assert.ok(Array.isArray((await ask('found', ...known)).sent[0].json.suspects));
 });

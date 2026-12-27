@@ -623,12 +623,12 @@ test('BL-1178 F12 F13 F14 the heading takes the focus only from where the check 
   const panel = read('src/components/BlackboxCause.svelte');
   const charts = read('src/components/BlackboxCharts.svelte');
   // F12: the rule is a pure function, so it is tested here; the e2e spec types in a box while a check reads.
-  const keep = { body: false, same: false, edited: false };
+  const keep = { body: false, inPanel: false, same: false, edited: false };
   assert.equal(c.takesFocus({ ...keep, body: true }), true); // the pressed button is gone (Stop, Try again)
-  assert.equal(c.takesFocus({ ...keep, same: true }), true); // still where the check was started
+  assert.equal(c.takesFocus({ ...keep, inPanel: true, same: true }), true); // still where the check was started
   assert.equal(c.takesFocus(keep), false); // moved to another control meanwhile, or a range button outside the panel
-  assert.equal(c.takesFocus({ ...keep, same: true, edited: true }), false); // typing in a box
-  assert.match(panel, /if \(takesFocus\(\{ body, same: wasReading \? at === from : inPanel, edited: wasReading && run\.edited \}\)\)/);
+  assert.equal(c.takesFocus({ ...keep, inPanel: true, same: true, edited: true }), false); // typing in a box
+  assert.match(panel, /takesFocus\(\{ body, inPanel, same: wasReading \? at === from : true, edited: run\.edited \}\)/);
   // F13: pointercancel ends a drag as pointerup does, without checking a time, and the listeners go with the window.
   assert.match(charts, /window\.addEventListener\('pointercancel', /);
   assert.match(charts, /window\.removeEventListener\('pointercancel', /);
@@ -637,4 +637,154 @@ test('BL-1178 F12 F13 F14 the heading takes the focus only from where the check 
   assert.equal(T.exact(1.2, 's'), '1.2 s');
   assert.equal(T.exact(1.4, 's'), '1.4 s');
   assert.equal(T.exact(94, '%'), '94 %');
+});
+
+// Second review of 27 Dec 2026 (R1 to R9): each test failed before its fix.
+test('BL-1178 R1 an answer is only ever shown for the time that was asked: one that comes after the boxes were changed names its time', async () => {
+  const panel = read('src/components/BlackboxCause.svelte');
+  const waiting = [];
+  const { run, sent } = makeRun((b) => new Promise((done) => { waiting.push(() => done({ ...body(), start: b.start, end: b.end })); }));
+  const asked = { startMs: ms('14:05'), endMs: ms('14:30') };
+  run.rangeChanged(RANGE);
+  // The usual order: asked, answered, nothing typed between. The boxes say the checked time, so the title needs no time of its own.
+  let read1 = run.check(asked.startMs, asked.endMs);
+  waiting.shift()();
+  await read1;
+  assert.deepEqual([run.status, run.late, run.edited], ['answer', false, false]);
+  // The boxes changed AFTER the result is shown: the findings stay as they are (approved prototype), and are not marked late.
+  run.from = '14:1';
+  assert.deepEqual([run.edited, run.late, run.shown !== null], [true, false, true]);
+
+  // The boxes changed while the check reads: the answer is the asked time's, never the boxes', and says so.
+  run.from = '14:05';
+  read1 = run.check(asked.startMs, asked.endMs);
+  run.from = '14:1';
+  run.to = '14:50';
+  assert.equal(run.edited, true);
+  waiting.shift()();
+  await read1;
+  assert.deepEqual([run.status, run.late, run.win, run.from, run.to], ['answer', true, asked, '14:1', '14:50']);
+  assert.deepEqual([run.shown.startMs, run.shown.endMs], [asked.startMs, asked.endMs]);
+  // The title names the time of the ANSWER (what the route says it checked), not the boxes.
+  assert.match(panel, /\{#if !n \|\| run\.late\}<span class="when" data-cause-when>\{T\.span\(box\(a\.startMs\), box\(a\.endMs\)\)\}<\/span>/);
+  assert.equal(/T\.span\(run\.(from|to)/.test(panel), false);
+  // Typing on does not change that; the checked time typed back needs no name, and typed away again it is named again.
+  run.from = '14:05';
+  run.to = '14:30';
+  assert.deepEqual([run.edited, run.late], [false, false]);
+  run.to = '14:50';
+  run.from = '14:10';
+  assert.equal(run.late, true);
+  // Checking the typed time ends it, and so do Stop and a range that writes the boxes again.
+  run.submit(RANGE);
+  assert.deepEqual([run.status, run.late, run.win, sent.length], ['loading', false, { startMs: ms('14:10'), endMs: ms('14:50') }, 3]);
+  // A second request while the first still reads: the first is stopped and its answer never appears, whichever comes back first.
+  const older = waiting.shift();
+  run.from = '14:20';
+  const read2 = run.check(ms('14:20'), ms('14:50'));
+  older();
+  await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([run.status, run.answer], ['loading', null]);
+  run.to = '14:55';
+  waiting.shift()();
+  await read2;
+  assert.deepEqual([run.status, run.late, run.shown.startMs, run.win.startMs], ['answer', true, ms('14:20'), ms('14:20')]);
+  run.rangeChanged(RANGE);
+  assert.deepEqual([run.late, run.edited, run.from, run.to, run.status], [false, false, '14:20', '14:50', 'answer']);
+
+  // A late answer after Stop, after a wrong time, or for a time over 24 hours chosen meanwhile is dropped, not shown late.
+  const read3 = run.check(asked.startMs, asked.endMs);
+  run.from = '14:1';
+  run.stop();
+  waiting.shift()();
+  await read3;
+  assert.deepEqual([run.status, run.answer, run.late, run.from], ['first', null, false, '14:1']);
+  const read4 = run.check(asked.startMs, asked.endMs);
+  run.ask(ms('14:00') - 3 * c.MAX_WINDOW_MS, ms('15:00'));
+  waiting.shift()();
+  await read4;
+  assert.deepEqual([run.status, run.answer, run.late], ['toolong', null, false]);
+  // A read that fails after the boxes were changed says so; Try again repeats the time that was asked, and the boxes say it again.
+  const { run: bad } = makeRun((_, __, n) => (n === 1 ? Promise.reject(new Error('gone')) : Promise.resolve(body())));
+  bad.rangeChanged(RANGE);
+  const read5 = bad.check(asked.startMs, asked.endMs);
+  bad.from = '14:1';
+  await read5;
+  assert.deepEqual([bad.status, bad.late, bad.shown], ['failed', false, null]);
+  bad.retry();
+  assert.deepEqual([bad.from, bad.to, bad.win], ['14:05', '14:30', asked]);
+  await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+  assert.deepEqual([bad.status, bad.late], ['answer', false]);
+});
+
+test('BL-1178 R2 the marks of a finding wait for a range that is still being read, and go only when the range read has no such line', () => {
+  const charts = read('src/components/BlackboxCharts.svelte');
+  const first = [{ key: 'diskMs' }], later = [{ key: 'diskMs' }, { key: 'cpu' }];
+  // The first part of a long range does not hold the counter: nothing is known yet.
+  assert.equal(c.causeMarkLost('cpu', first, true), false);
+  assert.equal(c.causeMarkLost('cpu', later, true), false);
+  assert.equal(c.causeMarkLost('cpu', later, false), false);
+  // The range is read (or its read stopped or failed) and has no such line: the marks go.
+  assert.equal(c.causeMarkLost('cpu', first, false), true);
+  assert.equal(c.causeMarkLost('cpu', [], false), true);
+  // No answer of the charts yet: nothing to judge by.
+  assert.equal(c.causeMarkLost('cpu', null, false), false);
+  assert.equal(c.causeMarkLost('cpu', undefined, true), false);
+  assert.match(charts, /reading = shown\?\.status === 'loading'; if \(m && \(!cause\.shown \|\| causeMarkLost\(m\.key, lines, reading\)\)\) causeMark = null;/);
+  assert.equal(/lines && !lines\.some\(\(l\) => l\.key === m\.key\)/.test(charts), false);
+});
+
+test('BL-1178 R3 "The recorder was not running" is not said when a part of the recording could not be read', () => {
+  const unread = { read: { files: 1, samples: 0, torn: 0, dropped: ['bb-20261225-14.ndjson'], missing: [] } };
+  // Every check has no reading, and a file of that time was dropped: the readings may be in it.
+  const torn = answer(every('cannot_tell', 'no_data'), unread);
+  assert.deepEqual([torn.unread, c.causeUnrecorded(torn), c.causeTitle(torn)], [true, false, 'Nothing stands out']);
+  assert.equal(c.causeWhy(torn.suspects.find((s) => s.id === 'hostCpu'), false, true), 'Not recorded: off, or not on this server.');
+  // The same with a recording that stops before the checked time.
+  const stale = answer(every('cannot_tell', 'stale'), unread);
+  assert.equal(c.causeUnrecorded(stale, ms('13:50')), false);
+  assert.equal(c.causeUnrecorded(answer(every('cannot_tell', 'stale')), ms('13:50')), true);
+  // Read in full with no reading of anything: as the approved prototype says it.
+  const none = answer(every('cannot_tell', 'no_data'));
+  assert.deepEqual([c.causeUnrecorded(none), c.causeTitle(none)], [true, 'Nothing was recorded then']);
+});
+
+test('BL-1178 R4 R5 the heading never takes the focus from outside the panel or in a panel opened while a check reads; the result is then said', () => {
+  const panel = read('src/components/BlackboxCause.svelte');
+  const at = { body: false, inPanel: true, same: true, edited: false };
+  assert.equal(c.takesFocus(at), true);
+  // A drag starts a check from wherever the focus is (a range button, a tab): it is still there, and it is not the panel's.
+  assert.equal(c.takesFocus({ ...at, inPanel: false }), false);
+  assert.equal(c.takesFocus({ ...at, inPanel: false, edited: true }), false);
+  // Moved to another control of the panel meanwhile, or typed in a box (whether the result came at once or later).
+  assert.equal(c.takesFocus({ ...at, same: false }), false);
+  assert.equal(c.takesFocus({ ...at, edited: true }), false);
+  // Nowhere: always taken.
+  assert.equal(c.takesFocus({ body: true, inPanel: false, same: false, edited: true }), true);
+  // A panel that is opened while a check reads did not see where it was started: no control counts as "the same".
+  assert.match(panel, /if \(run\.status === 'loading'\) \{ wasReading = true; from = first \? null : document\.activeElement; said = ''; return; \}\n    if \(first\) return;/);
+  // R5: a quiet line that is always there says the result when the focus stayed; it is not drawn and is emptied by the next check.
+  assert.match(panel, /<p class="visually-hidden" role="status" aria-live="polite" data-cause-said>\{said\}<\/p>/);
+  assert.match(panel, /if \(!took && reading && run\.shown && run\.status === 'answer'\) said = causeSaid\(run\.shown, lastReadingMs, box\);/);
+  const a = answer([named('hostCpu', '14:06'), named('hostDisk', '14:07')]);
+  assert.equal(c.causeSaid(a, null, (v) => c.causeClock(v, 'UTC')), '2 things stand out, 14:05 to 14:30.');
+  assert.equal(c.causeSaid(answer(every('cannot_tell', 'no_data')), null, (v) => c.causeClock(v, 'UTC')), 'Nothing was recorded then, 14:05 to 14:30.');
+  assert.match(read('src/app.css'), /\.visually-hidden \{ position: absolute;/);
+});
+
+test('BL-1178 R8 R9 a drag belongs to the pointer that started it and to Find the cause: no other pointer and no other tab ends it with a check', () => {
+  const charts = read('src/components/BlackboxCharts.svelte');
+  const dragCode = charts.slice(charts.indexOf('function causeDragStart('), charts.indexOf('// The lines the chart draws'));
+  // R9: move, up and cancel of another pointer are not this drag's; a second pointer's press does not take it over.
+  assert.match(dragCode, /if \(drag && drag\.id !== id\) return;/);
+  assert.match(dragCode, /const move = \(ev: PointerEvent\) => \{\n\s+if \(!drag \|\| ev\.pointerId !== id\) return;/);
+  assert.match(dragCode, /const cancel = \(ev: PointerEvent\) => \{ if \(ev\.pointerId === id\) end\(\); \};/);
+  assert.match(dragCode, /const up = \(ev: PointerEvent\) => \{\n\s+if \(ev\.pointerId !== id\) return;/);
+  assert.equal(/addEventListener\('pointercancel', end\)/.test(dragCode), false);
+  // R8: leaving the tab or the view ends the drag, and letting go checks a time only while Find the cause is open.
+  assert.match(charts, /\$effect\(\(\) => \{ if \(!causeOn\) untrack\(\(\) => drag\?\.end\(\)\); \}\);/);
+  assert.match(dragCode, /const picked = from && now && w && causeOn \? dragTimes\(from\.ms, now\.ms, w\) : null;/);
+  // Escape ends a drag instead of closing the window; a mouse button let go outside the window ends it too.
+  assert.match(charts, /if \(e\.key === 'Escape' && drag\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); drag\.end\(\); return; \}/);
+  assert.match(dragCode, /if \(ev\.pointerType === 'mouse' && ev\.buttons === 0\) \{ end\(\); return; \}/);
 });

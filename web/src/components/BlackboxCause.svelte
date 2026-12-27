@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import {
-    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeCrashFiles, causeDetails, causeFact, causeGroups, causeLead, causeShortened, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated, takesFocus,
+    CAUSE_COUNT, LONG_WINDOW_MS, causeBox, causeClock, causeCrashFiles, causeDetails, causeFact, causeGroups, causeLead, causeSaid, causeShortened, causeSql, causeTiming, causeTitle, causeUnrecorded, causeWhy, rangeDated, takesFocus,
     type CauseSuspect
   } from '../lib/blackboxCause';
   import type { CauseRun } from '../lib/blackboxCauseRun.svelte';
@@ -61,28 +61,39 @@
   const doorLabel = (kind: 'logs' | 'details') => (kind === 'logs' ? T.whereLogs : T.openServerDetails);
 
   // After a check, a stop or a cleared answer the heading takes the focus, so the result is read out and the keyboard is on it. A
-  // check answers later: the focus is taken only when it is still where it was when the check started, never from a control the
-  // person moved to meanwhile or a box they are typing in (takesFocus).
+  // check answers later: the focus is taken only when it is still on the control of this panel the check was started from, never from
+  // a control the person moved to meanwhile, a box they are typing in, or a control outside the panel (takesFocus). A panel that is
+  // opened while a check reads (back from another tab) did not see where it was started, so only a focus that is nowhere is taken.
+  // An answer that does not take the focus is said in the quiet line below (`said`), so a screen reader still hears that it came.
   let seen = '';
   let wasReading = false;
   let from: Element | null = null;
+  let said = $state('');
   $effect(() => {
     const now = run.status + '|' + (run.win ? run.win.startMs + '-' + run.win.endMs : '');
     if (now === seen) return;
     const first = seen === '';
     seen = now;
+    if (run.status === 'loading') { wasReading = true; from = first ? null : document.activeElement; said = ''; return; }
     if (first) return;
-    if (run.status === 'loading') { wasReading = true; from = document.activeElement; return; }
     const reading = wasReading, started = from;
     wasReading = false;
     from = null;
-    void tick().then(() => focusHeading(reading, started));
+    said = '';
+    void tick().then(() => {
+      const took = focusHeading(reading, started);
+      // The same result may have been replaced meanwhile: only the answer that is on the page now is said.
+      if (!took && reading && run.shown && run.status === 'answer') said = causeSaid(run.shown, lastReadingMs, box);
+    });
   });
-  function focusHeading(wasReading: boolean, from: Element | null) {
+  function focusHeading(wasReading: boolean, from: Element | null): boolean {
     const at = document.activeElement;
     const body = !at || at === document.body || !at.isConnected;
     const inPanel = !!at && !!root?.contains(at);
-    if (takesFocus({ body, same: wasReading ? at === from : inPanel, edited: wasReading && run.edited })) root?.querySelector<HTMLElement>('#inv-h')?.focus({ preventScroll: true });
+    const heading = root?.querySelector<HTMLElement>('#inv-h');
+    if (!heading || !takesFocus({ body, inPanel, same: wasReading ? at === from : true, edited: run.edited })) return false;
+    heading.focus({ preventScroll: true });
+    return document.activeElement === heading;
   }
 
   function submit(e: Event) { e.preventDefault(); run.submit(range); }
@@ -183,7 +194,7 @@
     {:else if a && groups && lead && run.win}
       {@const n = groups.named.length}
       <div class="inv-head">
-        <h3 id="inv-h" tabindex="-1" data-cause-title>{causeTitle(a, lastReadingMs) + ' '}{#if !n}<span class="when">{T.span(box(a.startMs), box(a.endMs))}</span>{' '}{/if}<button type="button" class="why" data-cause-compare aria-expanded={run.compareOpen} aria-label={T.compareLabel} onclick={() => { run.compareOpen = !run.compareOpen; }}>?</button>
+        <h3 id="inv-h" tabindex="-1" data-cause-title>{causeTitle(a, lastReadingMs) + ' '}{#if !n || run.late}<span class="when" data-cause-when>{T.span(box(a.startMs), box(a.endMs))}</span>{' '}{/if}<button type="button" class="why" data-cause-compare aria-expanded={run.compareOpen} aria-label={T.compareLabel} onclick={() => { run.compareOpen = !run.compareOpen; }}>?</button>
 </h3>
         {#if n}<p class="bbc-note">{T.notProof}</p>{/if}
         {#if run.compareOpen && Number.isFinite(a.compareStartMs) && Number.isFinite(a.compareEndMs)}<p class="bbc-note" data-cause-compared>{T.compared(box(a.compareStartMs), box(a.compareEndMs))}</p>{/if}
@@ -251,6 +262,8 @@
     {/if}
   {/if}
 </div>
+<!-- Said to a screen reader when a result came and the focus stayed where it was. It is not drawn. -->
+<p class="visually-hidden" role="status" aria-live="polite" data-cause-said>{said}</p>
 
 <style>
   /* The look is the approved prototype's (docs/prototypes/blackbox-investigate, layout A), class for class, so the fidelity gate

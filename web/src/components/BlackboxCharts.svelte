@@ -34,7 +34,7 @@
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import BlackboxCause from './BlackboxCause.svelte';
   import ServerDetails from './ServerDetails.svelte';
-  import { WEB_FIELD, causeBox, causeChartKeys, causeMarkKey, causeMarks, dragTimes, type CauseSuspect } from '../lib/blackboxCause';
+  import { WEB_FIELD, causeBox, causeChartKeys, causeMarkKey, causeMarkLost, causeMarks, dragTimes, type CauseSuspect } from '../lib/blackboxCause';
   import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
   import { CAUSE_TEXT as CT } from '../lib/copy/blackboxCauseCopy';
   import { httpPoolsModel, noIis as httpNoIis } from '../lib/blackboxHttpPools';
@@ -283,8 +283,9 @@
   $effect(() => { const w = win; if (w) untrack(() => cause.rangeChanged(w)); });
   $effect(() => { void timeZone.zone; const w = untrack(() => win); if (w) untrack(() => cause.rezone(w)); });
   $effect(() => () => cause.dispose());
-  // The marks go with their answer, and with the line they are on: a range that has no such line has no marks.
-  $effect(() => { const m = causeMark, lines = answer?.lines; if (m && (!cause.shown || (lines && !lines.some((l) => l.key === m.key)))) causeMark = null; });
+  // The marks go with their answer, and with the line they are on: a range that has no such line has no marks. A long range is read
+  // part by part, and a first part may not hold the counter: the marks wait until the range is read (they are drawn when the line is).
+  $effect(() => { const m = causeMark, lines = answer?.lines, reading = shown?.status === 'loading'; if (m && (!cause.shown || causeMarkLost(m.key, lines, reading))) causeMark = null; });
   // The charts Find the cause draws without asking: processor, disk and web, then the charts of the findings to start with and of
   // the marked finding. A check that is still reading, or that failed, draws the usual three. The list is worked out from the lines
   // read so far, so a line that a later part of a long read brings is drawn too. It is the tab's own list: the counters the person
@@ -347,10 +348,12 @@
   }
   // Dragging across a chart while Find the cause is open picks the slow time. The press is taken before the chart sees it, so the chart
   // does not pan; the wheel, the bar under the charts and the tooltip stay the chart's own.
-  let dragFrom: { x: number; ms: number } | null = null;
-  // Ends the drag that is under way without checking a time; null when there is none.
-  let dragEnd: (() => void) | null = null;
-  $effect(() => () => dragEnd?.());
+  // The drag that is under way: the pointer that started it (no other pointer moves, ends or cancels it), where it started, and `end`,
+  // which ends it without checking a time. Null when there is none.
+  let drag: { id: number; x: number; ms: number; end: () => void } | null = null;
+  $effect(() => () => drag?.end());
+  // Leaving Find the cause while the button is held (another tab or view chosen by keyboard) ends the drag: letting go checks nothing.
+  $effect(() => { if (!causeOn) untrack(() => drag?.end()); });
   const dragAt = (e: MouseEvent): { x: number; ms: number; inGrid: boolean } | null => {
     if (!chart || !node) return null;
     const r = node.getBoundingClientRect();
@@ -367,29 +370,43 @@
     e.stopPropagation();
     if (e.type !== 'pointerdown') return;
     e.preventDefault();
-    dragEnd?.();
-    dragFrom = { x: at.x, ms: at.ms };
-    const move = (ev: PointerEvent) => { const now = dragAt(ev); if (dragFrom && now) causeBand = { left: Math.min(dragFrom.x, now.x), width: Math.abs(now.x - dragFrom.x) }; };
+    const id = (e as PointerEvent).pointerId;
+    // A second pointer (a pen beside the mouse) does not take over or end the drag of the first.
+    if (drag && drag.id !== id) return;
+    drag?.end();
+    const move = (ev: PointerEvent) => {
+      if (!drag || ev.pointerId !== id) return;
+      // The button was let go where the page could not see it (outside the window): the drag is over, and nothing is checked.
+      if (ev.pointerType === 'mouse' && ev.buttons === 0) { end(); return; }
+      const now = dragAt(ev);
+      if (!now) return;
+      // The start is where its time is drawn now (the range may have been zoomed meanwhile).
+      const x0 = chart?.convertToPixel({ xAxisIndex: 0 }, drag.ms);
+      const start = typeof x0 === 'number' && Number.isFinite(x0) ? x0 : drag.x;
+      causeBand = { left: Math.min(start, now.x), width: Math.abs(now.x - start) };
+    };
     // A drag the browser takes away (pointercancel: a system gesture, a pen lifted out of range, the window losing the pointer) ends
-    // like one that is let go, but checks nothing: no listener and no band is left behind.
+    // like one that is let go, but checks nothing: no listener and no band is left behind. So does Escape.
     const end = () => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
-      window.removeEventListener('pointercancel', end);
-      dragEnd = null;
-      dragFrom = null;
+      window.removeEventListener('pointercancel', cancel);
+      drag = null;
       causeBand = null;
     };
+    const cancel = (ev: PointerEvent) => { if (ev.pointerId === id) end(); };
     const up = (ev: PointerEvent) => {
-      const from = dragFrom, now = dragAt(ev), w = win;
+      if (ev.pointerId !== id) return;
+      const from = drag, now = dragAt(ev), w = win;
       end();
-      const picked = from && now && w ? dragTimes(from.ms, now.ms, w) : null;
+      // Only while Find the cause is still open (D3a): a drag never starts a check from another tab or view.
+      const picked = from && now && w && causeOn ? dragTimes(from.ms, now.ms, w) : null;
       if (picked) cause.ask(picked.startMs, picked.endMs);
     };
-    dragEnd = end;
+    drag = { id, x: at.x, ms: at.ms, end };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
-    window.addEventListener('pointercancel', end);
+    window.addEventListener('pointercancel', cancel);
   }
 
   // The lines the chart draws: picked counters, or the busiest programs for one measure.
@@ -747,7 +764,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !causeDoor && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape' && drag) { e.preventDefault(); e.stopPropagation(); drag.end(); return; } const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !causeDoor && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>

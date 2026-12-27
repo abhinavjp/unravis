@@ -78,6 +78,20 @@ export const STAGED_FAILURE = 'Staged by the fidelity fixture: this read fails.'
  */
 const refuse = (route, why) => route.fulfill({ status: 422, contentType: 'application/json', body: JSON.stringify({ error: 'Fidelity fixture: ' + why }) });
 
+/**
+ * Answers one read of a state. A time the prototype has no answer for is refused first, whatever the state: a staged "Reading" or
+ * "Read failed" never hides it, or a state would hang or fail for a time the prototype cannot show at all and still be compared.
+ */
+export function stagedAnswer(page, route, sit, asked) {
+  const answer = answerOf(sit, Date.parse(asked.start), Date.parse(asked.end));
+  if (!answer) return refuse(route, 'the prototype has no answer for ' + asked.start + ' to ' + asked.end + '.');
+  if (sit === 'loading') { page.__pending = { route, asked }; return undefined; } // "Reading": not answered until the range changes
+  if (sit === 'failed') {
+    return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-fidelity-expected': '1' }, body: JSON.stringify({ error: STAGED_FAILURE }) });
+  }
+  return route.fulfill({ json: answer });
+}
+
 export async function configureBuilt(page, fixture) {
   page.__asked = 0;
   page.__left = false;
@@ -91,12 +105,7 @@ export async function configureBuilt(page, fixture) {
     let asked = null;
     try { asked = JSON.parse(route.request().postData() ?? ''); } catch { /* refused below */ }
     if (!asked || !Number.isFinite(Date.parse(asked.start)) || !Number.isFinite(Date.parse(asked.end))) return refuse(route, 'the read names no time this fixture can read.');
-    if (sit === 'loading') { page.__pending = { route, asked }; return; } // "Reading": not answered until the range changes
-    if (sit === 'failed') {
-      return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-fidelity-expected': '1' }, body: JSON.stringify({ error: STAGED_FAILURE }) });
-    }
-    const answer = answerOf(sit, Date.parse(asked.start), Date.parse(asked.end));
-    return answer ? route.fulfill({ json: answer }) : refuse(route, 'the prototype has no answer for ' + asked.start + ' to ' + asked.end + '.');
+    return stagedAnswer(page, route, sit, asked);
   });
   // The Windows events are the prototype's own, for the time each read asks for. The readings (the lines of the charts) stay the demo's.
   // The read is asked as JSON here, which the app takes as it takes the packed form.

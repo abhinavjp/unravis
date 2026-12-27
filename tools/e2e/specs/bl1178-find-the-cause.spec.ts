@@ -641,6 +641,11 @@ test('BL-1178: a result does not take the focus from a box being typed in, and a
   await expect(title(cause)).toContainText('3 things stand out');
   await expect(from).toBeFocused();
   await expect(from).toHaveValue('07:4');
+  // The answer is the one of the time that was asked, not of what the box says now: its title names that time, and a screen
+  // reader is told that it came, because the focus stayed in the box.
+  await expect(cause.locator('[data-cause-when]')).toHaveText('07:35 to 08:00');
+  await expect(cause.locator('xpath=following-sibling::*[@data-cause-said]')).toHaveText('3 things stand out, 07:35 to 08:00.');
+  await expect(cause.locator('xpath=following-sibling::*[@data-cause-said]')).toHaveAttribute('aria-live', 'polite');
   await page.keyboard.type('0');
   await expect(from).toHaveValue('07:40');
 
@@ -662,6 +667,120 @@ test('BL-1178: a result does not take the focus from a box being typed in, and a
   release();
   await expect(title(cause)).toContainText('3 things stand out');
   expect(held).toBe(3);
+  // Asked and answered with nothing typed between: the boxes say the checked time, so the title is as approved (no time of its own),
+  // the heading has the focus and nothing more is said.
+  await expect(cause.locator('[data-cause-when]')).toHaveCount(0);
+  await expect(cause.locator('#inv-h')).toBeFocused();
+  await expect(cause.locator('xpath=following-sibling::*[@data-cause-said]')).toHaveText('');
+});
+
+// Second review of 27 Dec 2026 (R4, R5, R8, R9): each test failed before its fix.
+test('BL-1178: a result never takes the focus in a panel opened while the check reads, or from a button outside the panel', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  let release: () => void = () => {};
+  await page.route(SUSPECTS, async (route) => {
+    await new Promise<void>((done) => { release = done; });
+    await route.continue().catch(() => {});
+  });
+  const { charts, cause } = await openCause(page, 'web-a');
+  const said = charts.locator('[data-cause-said]');
+  await check(cause, '07:35', '08:00');
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  // Another tab and back while the check reads, then into a box (not one keystroke yet): the result leaves the focus there.
+  await charts.locator('[data-bbc-tab="processes"]').click();
+  await charts.locator('[data-bbc-tab="cause"]').click();
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  const to = cause.locator('[data-cause-to]');
+  await to.click();
+  release();
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(to).toBeFocused();
+  await expect(said).toHaveText('3 things stand out, 07:35 to 08:00.');
+  // The same on a button of the panel the person moved to by keyboard.
+  await cause.locator('[data-cause-check]').click();
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  await expect(said).toHaveText('');
+  await cause.locator('[data-cause-stop]').focus();
+  await page.keyboard.press('Shift+Tab');
+  const at = await page.evaluate(() => document.activeElement?.getAttribute('data-cause-check'));
+  expect(at).not.toBeNull();
+  await page.keyboard.press('Shift+Tab');
+  await expect(to).toBeFocused();
+  release();
+  await expect(title(cause)).toContainText('3 things stand out');
+  await expect(to).toBeFocused();
+  await expect(said).toHaveText('3 things stand out, 07:35 to 08:00.');
+
+  // A drag starts a check from wherever the focus is. On a range button (outside the panel) it stays there.
+  const range = charts.getByRole('button', { name: 'Last 6 hours', exact: true });
+  await range.focus();
+  const box = (await charts.locator('.bbc-canvas').boundingBox())!;
+  await page.mouse.move(box.x + 300, box.y + 90);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 500, box.y + 100, { steps: 4 });
+  await page.mouse.up();
+  await expect(cause.locator('[data-cause-loading]')).toBeVisible();
+  await expect(range).toBeFocused();
+  release();
+  await expect(title(cause)).toBeVisible();
+  await expect(range).toBeFocused();
+  await expect(said).toContainText(' to ');
+  // Stop leaves the focus nowhere (its button is gone): the heading takes it, and nothing is said twice.
+  await cause.locator('[data-cause-check]').click();
+  await cause.locator('[data-cause-stop]').click();
+  await expect(cause.locator('#inv-h')).toBeFocused();
+  await expect(said).toHaveText('');
+  release();
+});
+
+test('BL-1178: a drag checks nothing once Find the cause was left by keyboard, or after Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { charts, cause } = await openCause(page, 'web-a');
+  const asked: string[] = [];
+  page.on('request', (r) => { if (r.url().endsWith('/suspects')) asked.push(r.postData() ?? ''); });
+  const box = (await charts.locator('.bbc-canvas').boundingBox())!;
+  const drag = async () => {
+    await page.mouse.move(box.x + 300, box.y + 90);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 500, box.y + 100, { steps: 4 });
+    await expect(charts.locator('.bbc-band')).toBeVisible();
+  };
+  // The focus is on the Counters tab; the button of the mouse is held on the chart, and Enter opens that tab.
+  await charts.locator('[data-bbc-tab="counters"]').focus();
+  await drag();
+  await page.keyboard.press('Enter');
+  await expect(charts.locator('[data-bbc-tab="counters"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await page.mouse.move(box.x + 600, box.y + 100, { steps: 2 });
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await page.mouse.up();
+  await charts.locator('[data-bbc-tab="cause"]').click();
+  await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
+  expect(asked).toHaveLength(0);
+  // The same for another view chosen by keyboard while the button is held.
+  await charts.getByRole('button', { name: 'What happened', exact: true }).focus();
+  await drag();
+  await page.keyboard.press('Enter');
+  await skipTour(page);
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await page.mouse.up();
+  await charts.getByRole('button', { name: 'Charts', exact: true }).click();
+  await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
+  expect(asked).toHaveLength(0);
+  // Escape ends the drag and leaves the window open.
+  await expect(charts.locator('canvas').first()).toBeVisible();
+  await drag();
+  await page.keyboard.press('Escape');
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await expect(charts).toBeVisible();
+  await page.mouse.up();
+  await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
+  expect(asked).toHaveLength(0);
+  // The next drag works as usual.
+  await drag();
+  await page.mouse.up();
+  await expect(title(cause)).toBeVisible();
+  expect(asked).toHaveLength(1);
 });
 
 test('BL-1178: a drag the browser takes away ends without a check, and leaves no band on the chart', async ({ page }) => {
@@ -670,11 +789,27 @@ test('BL-1178: a drag the browser takes away ends without a check, and leaves no
   const asked: string[] = [];
   page.on('request', (r) => { if (r.url().endsWith('/suspects')) asked.push(r.postData() ?? ''); });
   const box = (await charts.locator('.bbc-canvas').boundingBox())!;
+  // The drag belongs to the pointer that started it (its id is read from its own press).
+  await page.evaluate(() => window.addEventListener('pointerdown', (e) => { (window as unknown as { dragPointer: number }).dragPointer = e.pointerId; }, { capture: true, once: true }));
   await page.mouse.move(box.x + 300, box.y + 90);
   await page.mouse.down();
   await page.mouse.move(box.x + 500, box.y + 100, { steps: 4 });
   await expect(charts.locator('.bbc-band')).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })));
+  // Another pointer (a pen lifted, a second finger) that is cancelled, let go or pressed on the chart does not end this drag.
+  const other = await page.evaluate(({ x, y }) => {
+    const mine = (window as unknown as { dragPointer: number }).dragPointer;
+    const pen = { bubbles: true, pointerId: mine + 7, pointerType: 'pen', clientX: x, clientY: y, button: 0, buttons: 1 };
+    window.dispatchEvent(new PointerEvent('pointercancel', pen));
+    window.dispatchEvent(new PointerEvent('pointerup', { ...pen, buttons: 0 }));
+    document.elementFromPoint(x, y)!.dispatchEvent(new PointerEvent('pointerdown', { ...pen, clientX: x + 5 }));
+    window.dispatchEvent(new PointerEvent('pointermove', { ...pen, clientX: x + 90 }));
+    return mine;
+  }, { x: box.x + 340, y: box.y + 95 });
+  // The band is still the first pointer's, from where it was pressed to where it is (the browser hands moves over once per frame).
+  await expect.poll(async () => Math.round((await charts.locator('.bbc-band').boundingBox())?.width ?? 0)).toBe(200);
+  expect(asked).toHaveLength(0);
+  await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
+  await page.evaluate((id) => window.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true, pointerId: id })), other);
   await expect(charts.locator('.bbc-band')).toHaveCount(0);
   // Letting go afterwards checks nothing, and moving draws no band: the drag is over.
   await page.mouse.move(box.x + 600, box.y + 100, { steps: 2 });
@@ -707,4 +842,14 @@ test('BL-1178: changed answer: a recorder that stopped part way through the chec
   await cause.locator('[data-cause-check]').click();
   await expect(title(cause)).toContainText('Nothing was recorded then');
   await expect(cause.locator('[data-cause-fold="cannot"]')).toContainText('All 16 checks: The recorder was not running.');
+  // Second review (R3): the same answer with a part of the recording unread. The readings may be in that part, so the page says the
+  // part was unreadable and does not say the recorder was not running.
+  await changeAnswer(page, (a) => { for (const s of a.suspects) cannot(s, 'no_data'); a.links = []; a.read.dropped = ['bb-20261020-07.ndjson']; });
+  await cause.locator('[data-cause-check]').click();
+  await expect(cause.locator('[data-cause-note="partial"]')).toContainText('Part was unreadable.');
+  await expect(title(cause)).toContainText('Nothing stands out');
+  await expect(cause).not.toContainText('The recorder was not running.');
+  await expect(cause).not.toContainText('Nothing was recorded then');
+  await cause.locator('[data-cause-fold="cannot"] > summary').click();
+  await expect(cause.locator('[data-cause-check-id="hostCpu"]')).toContainText('Processor: Not recorded: off, or not on this server.');
 });
