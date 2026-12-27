@@ -1,9 +1,0 @@
-{
-  "schema": 1,
-  "headline": "Uninstall no longer deletes recordings you keep",
-  "highlights": [
-    {
-      "text": "If the Blackbox recorded into a folder inside the Unravis data folder, uninstalling and choosing to delete your cases also deleted the recordings. They now stay unless you choose to delete them too."
-    }
-  ]
-}
