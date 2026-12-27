@@ -417,8 +417,10 @@ func (g *redisGroup) Collect(now time.Time, _ float64) (any, error) {
 func (g *redisGroup) collect(now time.Time) *RedisGroup {
 	start := time.Now()
 	deadline := start.Add(redisBudget)
-	if g.client() != nil && g.connMark.Changed() {
-		g.drop() // the password or the server it belongs to changed: sign in again, to the saved address
+	if g.client() != nil && (g.connMark.Changed() || g.remote == nil && g.connTLS.Changed()) {
+		// The password, the server it belongs to or this machine's encryption setting changed: sign in again, the saved way.
+		// Without the last one an open plain connection stayed plain after the owner switched encryption on (BL-1595).
+		g.drop()
 		g.holdState = ""
 	}
 	if g.client() == nil {

@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
@@ -104,5 +105,40 @@ func TestMongoCredentialSavedDuringTheRefusedSignInIsTriedAtOnce(t *testing.T) {
 	delete(r.fake.errs, bbmongo.CmdConnectionStatus)
 	if out := r.collect(g); out.State != MongoOK {
 		t.Fatalf("the credential saved during the sign-in was not noticed: %q", out.State)
+	}
+}
+
+// set-redis-tls says "The Blackbox uses it at its next sample": an open plain connection must not go on being used.
+func TestRedisEncryptionSavedWhileConnectedIsUsedAtTheNextSample(t *testing.T) {
+	f := newRedisFake(t)
+	cfg := redisTestConfig(t, "")
+	dir := RedisDataDir(cfg.Folder)
+	tlsDials := 0
+	old := redisDialTLS
+	redisDialTLS = func(_ int, timeout time.Duration, _ bbredis.TLSSettings) (*bbredis.Client, error) {
+		tlsDials++
+		return redisDial(0, timeout)
+	}
+	defer func() { redisDialTLS = old }()
+	g, _ := newRedisGroup(GroupDeps{Config: cfg})
+	defer func() { _ = g.(*redisGroup).Close() }()
+	if s := collectN(t, g, 2)[1]; s.State != RedisOK || tlsDials != 0 {
+		t.Fatalf("plain: %s, %d TLS connects", s.State, tlsDials)
+	}
+	if err := bbredis.SaveTLS(dir, bbredis.TLSSettings{Mode: bbredis.TLSModeInsecure}, xorSealer{}); err != nil {
+		t.Fatal(err)
+	}
+	if s := collectN(t, g, 1)[0]; s.State != RedisOK || tlsDials != 1 {
+		t.Fatalf("after encryption was switched on: %s, %d TLS connects, want 1", s.State, tlsDials)
+	}
+	if collectN(t, g, 2); tlsDials != 1 {
+		t.Fatalf("an unchanged setting connected again: %d TLS connects", tlsDials)
+	}
+	if err := bbredis.RemoveTLS(dir); err != nil {
+		t.Fatal(err)
+	}
+	sent := len(f.commands())
+	if s := collectN(t, g, 1)[0]; s.State != RedisOK || tlsDials != 1 || len(f.commands()) == sent {
+		t.Fatalf("after encryption was switched off: %s, %d TLS connects", s.State, tlsDials)
 	}
 }
