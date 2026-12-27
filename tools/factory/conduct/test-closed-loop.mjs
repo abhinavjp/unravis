@@ -309,7 +309,7 @@ test('a pull request whose only real stop was a time limit counts as a machine f
   const g = github({ pulls: [pull(7)], jobs: stopped }); await go(factory(), g);
   assert.deepEqual([g.reruns.length, g.comments.length], [1, 0]);
 });
-// BL-1570: checks that failed only because develop was broken, and the merge job that gave up on them.
+// BL-1571: checks that failed only because develop was broken, and the merge job that gave up on them.
 const HEALTH = 'Develop is healthy, or this repairs it';
 const blocked = (over = {}) => github({ pulls: [pull(9)], jobs: [{ name: 'ci-tools', conclusion: 'failure', databaseId: 5, steps: [{ name: HEALTH, conclusion: 'failure' }] }, { name: 'fast-build', conclusion: 'failure', databaseId: 6, steps: [{ name: 'Everything the fast gate runs passed', conclusion: 'failure' }] }], ...over });
 const ran = (...conclusions) => conclusions.map((conclusion, i) => ({ databaseId: 90 - i, headSha: B, status: conclusion ? 'completed' : 'in_progress', conclusion, attempt: 2 }));

@@ -2,7 +2,7 @@
 // answered elsewhere, looks at every open pull request that stands still (red checks, a conflict, green and nobody merging) and does one
 // bounded thing about it, and watches free disk space. Bounds, per pull request and commit: one re-run, and only when the machine failed and
 // not the change, and up to three when only a broken develop failed it and develop is green again; two comments whatever the reason, the second SECOND_NOTICE after the first, counted on GitHub itself; then the hourly report lists it until it moves. It never merges,
-// approves, pushes, closes a pull request, or starts a stopped job again, except that a merge job that gave up on red checks looks again once the same commit is green (BL-1570). The newest full CI run on develop, which a release waits for, is
+// approves, pushes, closes a pull request, or starts a stopped job again, except that a merge job that gave up on red checks looks again once the same commit is green (BL-1571). The newest full CI run on develop, which a release waits for, is
 // re-run once when a time limit or a lost machine ended it (BL-1387; asked at most three times when GitHub refuses); a re-run is never a pass, the release still needs it green. State: followup.json in the factory folder.
 import fs from 'node:fs';
 import path from 'node:path';
