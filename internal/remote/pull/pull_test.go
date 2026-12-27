@@ -110,6 +110,37 @@ func run(t *testing.T, f *fakeT, kind, pattern string, lim Limits, job string, d
 	return Run(context.Background(), f, req, plan, Options{StagingDir: dir, JobID: job, Server: "srv", Limits: lim, Free: func(string) (int64, error) { return 1 << 40, nil }})
 }
 
+// BL-1597: a Redis password is removed in every way Redis writes it, not only as a plain word.
+func TestBL1597PullRemovesRedisPasswordsInEverySpelling(t *testing.T) {
+	lines := []string{
+		`1700000000.1 [0 127.0.0.1:1] "config" "set" "requirepass" "S3cretPw"`,
+		`1700000000.1 [0 127.0.0.1:1] "CONFIG" "SET" "masterauth" "S3cretPw"`,
+		`>>> 'requirepass "my S3cretPw"'`,
+		`config set requirepass 'my S3cretPw'`,
+		`"auth" "app" "a\"S3cretPw"`,
+		`AUTH app "my S3cretPw"`,
+		`"ACL" "SETUSER" "bob" "on" ">S3cretPw" "~*"`,
+		`>>> 'user alice on ~* >S3cretPw +@all'`,
+		`>>> 'sentinel auth-pass mymaster S3cretPw'`,
+	}
+	keep := "1234:M 20 Nov 2026 10:00:00.000 # User requested shutdown..."
+	f := newFake(map[string]string{"a.log": strings.Join(append(lines, keep), "\n") + "\n"})
+	dir := t.TempDir()
+	if res, err := run(t, f, "redis", "", Limits{}, "job1", dir); err != nil || !res.OK() {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	got, _ := os.ReadFile(filepath.Join(dir, "job1", "a.log")) //nolint:gosec // path comes from a checked, app-owned location
+	out := strings.Split(strings.TrimSpace(string(got)), "\n")
+	if len(out) != len(lines)+1 || out[len(lines)] != keep {
+		t.Fatalf("a line without a password changed: %q", out)
+	}
+	for i, l := range lines {
+		if strings.Contains(out[i], "S3cretPw") {
+			t.Errorf("the password of %s reached this PC: %s", l, out[i])
+		}
+	}
+}
+
 func TestPullScrubsHashesAndLeavesNoRawSecretOnDisk(t *testing.T) {
 	f := newFake(map[string]string{
 		"a.log": "ok line\npassword=hunter2 here\nconnect mongodb://u:pw@h/db now\nlast line no newline",
