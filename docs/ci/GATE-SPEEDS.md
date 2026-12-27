@@ -271,3 +271,7 @@ and 474 s.
 `TestSQLDataFolderRealLockOrUnchangedRefusal` (`NETWORK SERVICE` owns `D:\`, so the product rightly warns),
 `TestRedisRefusedPasswordIsNotRetriedUntilTheFileChanges` and `TestBL1040MongoCollectorUsesAndClearsPin` (two saves land in one file-time tick),
 and `TestOwnKeyArchiveRefusesATypedPassphrase` (its temp folder could not be removed). Fix those four first, then move the scratch files (BL-1370).
+
+**The four tests fixed (27 Dec 2026).** The scratch step is back, with `D:\` handed to the administrators on the throwaway runner. The two save
+tests give each save its own file time, and the own-key archive test waits for its last job. Also: a code download that stalls (265 s against a
+median of 7 s, 3 of 209 checkouts) is given up by git after 45 s and fetched again.
