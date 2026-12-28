@@ -203,8 +203,12 @@ func (h *GHHost) BranchTip(ctx context.Context, repo, branch, etag string) (Bran
 
 // FileAt implements Host with the raw contents endpoint.
 func (h *GHHost) FileAt(ctx context.Context, repo, ref, path string) ([]byte, error) {
-	return h.gh(ctx, "api", "-H", "Accept: application/vnd.github.raw+json",
+	out, err := h.gh(ctx, "api", "-H", "Accept: application/vnd.github.raw+json",
 		"repos/"+repo+"/contents/"+escapePath(path)+"?ref="+url.QueryEscape(ref))
+	if err != nil && strings.Contains(err.Error(), "(HTTP 404)") {
+		return nil, fmt.Errorf("%w: %w", ErrNoFile, err)
+	}
+	return out, err
 }
 
 // ListDir implements Host with the contents endpoint of a folder.

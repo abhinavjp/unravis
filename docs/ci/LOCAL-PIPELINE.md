@@ -134,6 +134,23 @@ At execution time the runner fetches the current PR body and labels for `github.
 
 A job the workflow's own gate does not wait for (the lint job of `fast-gate.yml`: its `fast-build` job lists the jobs it needs and leaves lint out) is advisory on GitHub: it can fail and the required status still passes. `.github/local-ci.yml` marks such a job `advisory: <why>`: its failure is reported (and posted as its own `local/<job>` status), `needs.<id>.result` is still `failure` for jobs after it, but it does not fail the run. Without this the local `fast-build` was stricter than GitHub's and every lint-only failure counted as a disagreement in the streak.
 
+## Schedules of our own
+
+A workflow can be scheduled here without a GitHub `on.schedule` trigger. Name it in `.github/local-ci.yml` with its cron entries (five fields, UTC):
+
+```yaml
+schedule:
+  release-scope.yml: ["7 * * * *"]
+```
+
+- The agent reads this from the tip of the schedule branch only (`serve --schedule-branch`, default `develop`). A pull request's own copy never causes a scheduled run.
+- No command line flag is needed. `--schedule file.yml` still works for a workflow the map does not name (it reads the workflow's `on.schedule`). If a workflow is in both, the map wins.
+- A new entry starts counting when the agent first sees it; nothing from the past is made up. A removed entry stops firing.
+- While the setting cannot be read (a failed read or a broken file), no schedule fires, `--schedule` ones included, and nothing is forgotten. It is logged once per commit. A 404 for the file is looked at again on the next poll before it counts as "no file".
+- An entry whose name the agent cannot claim is a broken setting; one naming no workflow on the branch is logged.
+- The agent keeps polling and queueing pull requests and pushes, but a run whose own checkout holds a broken `local-ci.yml` still fails with that error.
+- Redeploy the agent before adding the map to the real file: an older agent refuses the unknown `schedule` key.
+
 ## Modules, config and extraction (owner direction 2026-11-25: modular, reusable for other projects)
 
 Research behind this: [research-ci-structure.md](research-ci-structure.md) (TeamCity, Buildkite, Jenkins, the GitHub runner, act, Woodpecker/Drone, Dagger, Gitea; sources listed there, gaps marked "unverified"). What we take and what we leave out on purpose is the table in its section 10; in short: take pull-based agents with outbound-only traffic, label routing, repo-side workflow files, quiet period plus branch filter, commit statuses, host execution, own-repos-only; leave out plugin systems, containers per step, a database server, pools, templates, priorities, dynamic pipelines. One deliberate difference: our "server" is GitHub itself (claims by ref, statuses by API), so one PC needs no daemon besides the agent and a second PC needs no new server.

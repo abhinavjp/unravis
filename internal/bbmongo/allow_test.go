@@ -140,7 +140,7 @@ func TestBL1386ProfileCountIsCountsOnlyWithoutItsOwnMaxTime(t *testing.T) {
 
 func TestServerStatusSections(t *testing.T) {
 	_, d, _ := CmdServerStatus.build()
-	want := map[string]int{"repl": 0, "metrics": 0, "locks": 0, "tcmalloc": 0, "wiredTiger": 1, "connections": 1, "opcounters": 1,
+	want := map[string]int{"opLatencies": 1, "repl": 0, "metrics": 0, "locks": 0, "tcmalloc": 0, "wiredTiger": 1, "connections": 1, "opcounters": 1,
 		"network": 1, "mem": 1, "globalLock": 1, "asserts": 1, "extra_info": 1}
 	if len(d) != len(want)+1 {
 		t.Fatalf("%d keys", len(d))

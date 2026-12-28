@@ -265,6 +265,7 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   getmorePerSec: 'MongoDB cursor reads', commandPerSec: 'MongoDB commands', pageFaultsPerSec: 'MongoDB page faults',
   queueReaders: 'Reads waiting', queueWriters: 'Writes waiting', activeReaders: 'Reads running', activeWriters: 'Writes running',
   asserts: 'MongoDB asserts',
+  readLatencyMs: 'MongoDB read time', writeLatencyMs: 'MongoDB write time', commandLatencyMs: 'MongoDB command time',
   cacheBytes: 'MongoDB cache in use', cacheDirtyBytes: 'MongoDB cache not yet saved', cacheMaxBytes: 'MongoDB cache size',
   cacheUsedPct: 'MongoDB cache full', cacheDirtyPct: 'MongoDB cache not yet saved (share)',
   ticketsReadOut: 'Read slots in use', ticketsReadAvail: 'Read slots free', ticketsWriteOut: 'Write slots in use', ticketsWriteAvail: 'Write slots free',
