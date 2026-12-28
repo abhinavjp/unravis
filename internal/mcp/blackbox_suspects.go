@@ -19,6 +19,7 @@ var bbSuspectReasons = func() string {
 		correlate.ReasonNoPermission: "the reader or the recorder is not allowed to read it", correlate.ReasonServiceUnavailable: "the server behind it is not installed or did not answer",
 		correlate.ReasonStale: "the recording stops before the window ends", correlate.ReasonPartial: "recorded, but with holes or a part cut or unreadable",
 		correlate.ReasonInconclusive: "read through, neither over the mark nor provably quiet", correlate.ReasonNoComparison: "the comparison window was not read",
+		correlate.ReasonNoNewLines: "the recorder was reading and nothing new was written", correlate.ReasonLogMissing: "the log was not found or could not be opened",
 	}
 	var parts []string
 	for _, code := range correlate.Reasons() {

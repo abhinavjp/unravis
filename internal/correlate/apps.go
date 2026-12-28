@@ -257,7 +257,41 @@ func (c *ctx) sqlLines() (lines []blackbox.SQLLogEvent, through bool, reason str
 	partial := c.flagged(FactsTail, func(x blackbox.Sample) bool {
 		return x.SQLLog != nil && (x.SQLLog.Truncated || x.SQLLog.Unreadable > 0 || x.SQLLog.Lost > 0)
 	})
-	return lines, covered(times, c.in.Incident, holeGroup) && !partial, unreadReason(inWindow(times, c.in.Incident))
+	reason = unreadReason(inWindow(times, c.in.Incident))
+	if reason == ReasonNotRecorded {
+		reason = c.sqlLogSilent(partial)
+	}
+	return lines, covered(times, c.in.Incident, holeGroup) && !partial, reason
+}
+
+// sqlLogSilent is why the incident window holds no error log line. "No new line" is said only when something shows the log was being
+// read: the recorder's settings, or an error log block elsewhere in what was read.
+func (c *ctx) sqlLogSilent(partial bool) string {
+	switch {
+	case c.off("sqlLog"):
+		return ReasonDisabled
+	case c.absent("sqlLog") || c.incidentHas(func(x blackbox.Sample) bool { return x.SQLLog != nil && x.SQLLog.Unreadable > 0 }):
+		return ReasonLogMissing
+	case partial:
+		return ReasonPartial
+	case c.incidentHas(func(blackbox.Sample) bool { return true }) &&
+		(c.in.Config != nil || slices.ContainsFunc(c.in.Samples, func(x blackbox.Sample) bool { return x.SQLLog != nil })):
+		return ReasonNoNewLines
+	}
+	return ReasonNotRecorded
+}
+
+// sqlLogSay is the sentence for an error log that was not read through.
+func sqlLogSay(reason string) string {
+	switch reason {
+	case ReasonDisabled:
+		return "The recorder is running with the SQL Server error log switched off."
+	case ReasonLogMissing:
+		return "The SQL Server error log was not found or could not be opened in the incident window."
+	case ReasonNoNewLines:
+		return "The SQL Server error log had no new line in the incident window. That is not proof that nothing happened."
+	}
+	return sqlLogUnread
 }
 
 // sqlHealth returns the system_health events of the incident that the recorder read from the files on disk.
@@ -349,7 +383,7 @@ func (c *ctx) sqlLogin() Suspect {
 	return decide(s, through,
 		"Sign-ins to SQL Server failed many times in the incident window.",
 		"The SQL error log was read through the whole incident window and sign-ins did not fail in numbers.",
-		sqlLogUnread, reason)
+		sqlLogSay(reason), reason)
 }
 
 // healthWords says each system_health event kind in plain words.
@@ -380,7 +414,7 @@ func (c *ctx) sqlErrors() Suspect {
 	return decide(s, through,
 		"The SQL error log holds a serious error or a slow disk warning in the incident window.",
 		"The SQL error log was read through the whole incident window and holds no serious error or slow disk warning.",
-		sqlLogUnread, reason)
+		sqlLogSay(reason), reason)
 }
 
 func (c *ctx) rowEvidence(s *Suspect, kind string, minMs int64, say string) {
