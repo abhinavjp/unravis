@@ -60,7 +60,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
-tmp="$(mktemp -d)"
+tmp="$(mktemp -d)" && [ -d "$tmp" ] || { tmp=""; echo "prepush: cannot make a temporary folder (TMPDIR is '${TMPDIR:-}'), so nothing was checked" >&2; exit 2; }
 fails=(); warns=()
 fail() { fails+=("$1"); printf 'FAIL: %s\n' "$1"; }
 warn() { warns+=("$1"); printf 'WARN: %s\n' "$1"; }
@@ -434,15 +434,18 @@ fi
 
 if [ "$web" != 1 ]; then pp_skip 12 "--skip-web" skipped
 elif [ "$web_on" != "true" ]; then pp_skip 12 "web is not affected by this change"
-elif [ ! -d web/node_modules ]; then
-  warn "web/node_modules missing: run  (cd web && npm ci)  once"
+elif [ "$PP_SCOPE" = scoped ] && [ ! -d web/node_modules ]; then
+  # A scoped run has a short limit and is never a full pass, so it installs nothing.
+  warn "web/node_modules missing: a full run installs it"
   pp_skip 12 "web/node_modules is missing" skipped
 else
   pp_begin 12
-  # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
-  heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
-  node tools/codemode/check-dts.mjs || fail "code mode declarations"
-  echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
+  if pp_web_deps; then
+    # One slot for both, so a run queues once here. npm test runs even when the check failed, so one run shows both.
+    heavy "web: npm run check and npm test" - "$BASH" -c 'cd web || exit 1; r=0; npm run check || { r=1; echo "FAILED: npm run check"; }; npm test || { r=1; echo "FAILED: npm test"; }; exit $r' || heavy_failed "$?" "web: npm run check and npm test (the lines that start with FAILED say which)"
+    node tools/codemode/check-dts.mjs || fail "code mode declarations"
+    echo "(The web build is not run here: it writes the generated folders. The fast gate builds it.)"
+  else fail "the web checks did not run: their packages are not installed (see above)"; fi
   pp_end
 fi
 

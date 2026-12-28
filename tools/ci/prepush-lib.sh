@@ -94,6 +94,22 @@ pp_end() {
   printf 'step %s/%s %s ... %s\n' "$n" "$PP_TOTAL" "${PP_NAMES[$n]}" "$res"
   PP_CUR=0
 }
+# pp_web_deps: install web/node_modules when a new worktree has none, so the web checks run instead of being skipped.
+# npm ci empties the folder first, and a folder can be a link to one that other worktrees share. So it runs only when there is no
+# folder, or when the mark in this worktree's git folder says that an install started here never finished.
+pp_web_deps() {
+  local dir=web/node_modules mark
+  mark="$(git rev-parse --git-path prepush-web-install)" && [ -n "$mark" ] || return 1
+  if [ -L "$dir" ]; then
+    [ -d "$dir" ] || { echo "$dir links to a folder that is gone. Remove the link, then run this again"; return 1; }
+    return 0
+  fi
+  if [ -d "$dir" ] && [ ! -e "$mark" ]; then return 0; fi
+  echo "$dir is missing or half installed: running npm ci"
+  : >"$mark" || return 1
+  (cd web && npm ci --prefer-offline --no-audit --no-fund) || { echo "npm ci failed (see above)"; return 1; }
+  rm -f "$mark"
+}
 # pp_skip N REASON: this step does not apply to this run; say so.
 pp_skip() {
   PP_RESULT[$1]="SKIPPED ($2)"
