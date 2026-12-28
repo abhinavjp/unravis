@@ -2462,13 +2462,13 @@ function commit(x, untested, noaccess) {
   ui.confirm = null; ui.next = { id, conf, first, bad: !!(untested || noaccess), noaccess: !!noaccess }; ui.capOpen[id] = true;
   ui.auditWarn = run.auditPending; run.auditPending = false;
   renderPop('[data-key="done"]', false);
-  announce(conf + ' Next: choose what to record.');
+  announce(conf + ' Next: check What to record, below.');
 }
 const nextBanner = (id) => {
   const n = ui.next, head = n.fixed ? 'Fixed.' : 'Saved.';
   const nxt = n.noaccess ? '<strong>Next: give the login access.</strong> Recording stays off until the login can read the numbers. Use the button below.'
     : n.bad ? '<strong>Next: press Check connection.</strong> Recording starts only after the check passes. You can look at what will be recorded below.'
-    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
+    : '<strong>Next: check What to record, below.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
   return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
 };
 /* ===== Keeper handover (BL-999): Start recording on Redis or MongoDB on this PC asks Windows once, then starts the Blackbox with the typed login. ===== */
@@ -2500,7 +2500,7 @@ function khFinish(noRestart) {
     ui.next = { id, conf, first: false, bad: false, noaccess: false, kh: true }; ui.capOpen[id] = true;
     ui.auditWarn = run.auditPending; run.auditPending = false;
     renderPop('[data-key="done"]', false);
-    announce(conf + ' Next: choose what to record.');
+    announce(conf + ' Next: check What to record, below.');
     return;
   }
   ui.hs = null; ui.busy = false; ui.done = { id, addr }; ui.confirm = null; ui.notice = '';
@@ -2864,6 +2864,7 @@ document.addEventListener('keydown', (e) => {
     else if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
     else if (ui.saveAsk) askKeep();
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
+    else if (ui.warn) warnCancel();
     else if (ui.note) closeNote();
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();

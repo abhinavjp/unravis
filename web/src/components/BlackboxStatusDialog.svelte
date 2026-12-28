@@ -257,6 +257,7 @@
     else if (openHelp) { openHelp.click(); openHelp.focus(); }
     else if (pending) void answerAsk('keep');
     else if (status.stop) void runner.perform(button('stop-no', BB_TEXT.stopKeep), screen);
+    else if (status.warning && !status.busy) void answerWarning('warn-cancel');
     else if (status.note) closeNote();
     else if (screen) maybeLeave(back);
     else maybeLeave(onClose);

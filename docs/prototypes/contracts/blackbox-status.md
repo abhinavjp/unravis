@@ -96,3 +96,13 @@ prototype does not draw the inside of the charts pop-up, so no drawn state of it
   `unravis blackbox events` and `blackbox_get_events`.
 
 Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Next-step words and Escape (BL-1204, 28 Dec 2026)
+
+- After a save the next step reads "Next: check What to record, below."
+- Escape on the other-server save warning answers Cancel; focus goes back to Save. The form stays open.
+- Escape on the Add sources "Leave this form?" question means Keep editing (already built).
+
+Decided under the owner's small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
