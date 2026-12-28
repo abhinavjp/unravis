@@ -8,7 +8,7 @@ export type AiConnection = {
 };
 export type AiList = { state: AiState; generation: number; limit: number; connections: AiConnection[]; notForAi?: string[] };
 export type AiCatalog = { databases: { database: string; collections: string[] }[] };
-export type AiResult = 'done' | 'cancelled' | 'changed' | 'refused' | 'full' | 'old' | 'failed' | 'unknown';
+export type AiResult = 'done' | 'cancelled' | 'changed' | 'refused' | 'full' | 'old' | 'failed' | 'unknown' | 'unsafe';
 export type AiChange = { databases: string[]; collection: string; reads: string[]; fingerprint: string; generation: number };
 
 /** The typed reads, in the prototype's order. The last three show single requests. */

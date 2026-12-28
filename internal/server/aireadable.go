@@ -243,6 +243,8 @@ func (h *handler) aiReadableChange(w http.ResponseWriter, r *http.Request, req a
 	switch {
 	case errors.Is(err, blackbox.ErrDeclined):
 		answer.Result = aireadable.Cancelled
+	case errors.Is(err, blackbox.ErrUnsafeProgram):
+		answer.Result = aireadable.Unsafe
 	case err == nil:
 		var got aireadable.Answer
 		if json.Unmarshal(out, &got) == nil && got.Result != "" {

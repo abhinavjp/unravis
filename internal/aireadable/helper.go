@@ -39,6 +39,7 @@ const (
 	Old       = "old"    // the key keeper is older than this program
 	Failed    = "failed" // nothing was saved
 	Unknown   = "unknown"
+	Unsafe    = "unsafe" // this program may not be started as administrator from where it is
 )
 
 // Request is one change as the screen showed it.
@@ -220,8 +221,8 @@ func Pages(link history.Recent, r Request, databases []string) []string {
 		if len(chunks) > 1 {
 			part = fmt.Sprintf(" (page %d of %d)", i+1, len(chunks))
 		}
-		out[i] = fmt.Sprintf("Saved connection: %s\nServer: %s\nUser: %s\nCollection: %s\n\nQuestions it may ask:\n%s\n\nDatabases it may read, %d in all%s:\n  %s\n\nAllow this?",
-			Plain(link.Label), Plain(hostsOf(link.URI)), Plain(link.Username), Plain(r.Collection), strings.Join(asks, "\n"), len(databases), part, strings.Join(c, "\n  "))
+		out[i] = fmt.Sprintf("Server: %s\nSaved connection: %s\nUser: %s\nCollection: %s\n\nQuestions it may ask:\n%s\n\nDatabases it may read, %d in all%s:\n  %s\n\nAllow this?",
+			Plain(hostsOf(link.URI)), Plain(link.Label), Plain(link.Username), Plain(r.Collection), strings.Join(asks, "\n"), len(databases), part, strings.Join(c, "\n  "))
 	}
 	return out
 }
@@ -239,14 +240,19 @@ func hostsOf(uri string) string {
 	return u.Host
 }
 
-// Plain shows a name as text that cannot hide or reorder what is around it, and cannot start a new line.
+// Plain shows a name as text that cannot hide or reorder what is around it, and cannot start a new line: invisible and blank characters
+// are taken out and every run of white space is one space.
 func Plain(s string) string {
 	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
-			return '\uFFFD'
+		if unicode.IsSpace(r) {
+			return ' '
+		}
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf) || keeper.Blank(r) {
+			return -1
 		}
 		return r
 	}, s)
+	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 200 {
 		s = string(r[:200]) + "..."
 	}

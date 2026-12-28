@@ -315,3 +315,49 @@ func TestOpsSeveralDatabasesNotMarkedWithoutALog(t *testing.T) {
 		t.Fatalf("marked without a log line: %+v %v", marks, err)
 	}
 }
+
+func TestOpsOneDatabaseIsLoggedInFullBeforeItIsSaved(t *testing.T) {
+	h, id := opsDBHarness(t)
+	name := strings.Repeat("é", 120) // longer in bytes than one log line holds
+	a := OpsMarkArgs{ID: id, Database: name, Collection: "events", Ops: []string{"analyze"}}
+	if err := opsCall(h, opsAdmin, OpOpsMark, a, nil); err != nil {
+		t.Fatal(err)
+	}
+	var listed strings.Builder
+	for _, line := range strings.Split(strings.TrimSpace(h.log.String()), "\n") {
+		var e AuditEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Op == OpOpsMark && e.Outcome == "start" {
+			_, part, _ := strings.Cut(e.Reason, ": ")
+			listed.WriteString(part)
+		}
+	}
+	if listed.String() != name+"|" {
+		t.Fatalf("the durable record cut the name: %q", listed.String())
+	}
+}
+
+func TestOpsOneDatabaseNotMarkedWithoutALog(t *testing.T) {
+	h, id := opsDBHarness(t)
+	h.server.log = NewAuditWriter(brokenLog{})
+	a := OpsMarkArgs{ID: id, Database: "payroll", Collection: "events", Ops: []string{"analyze"}}
+	if code := wireCode(opsCall(h, opsAdmin, OpOpsMark, a, nil)); code != CodeUnavailable {
+		t.Fatalf("want unavailable, got %q", code)
+	}
+	if marks, _, err := h.backend.Policy.Marks(); err != nil || len(marks) != 0 {
+		t.Fatalf("marked without a log line: %+v %v", marks, err)
+	}
+}
+
+func TestOpsNamesWithBlankGlyphsAreRefused(t *testing.T) {
+	for _, r := range []rune{0x1D159, 0x13441, 0x13442, 0x16FE4, 0xE000, 0x0378, 0x2800, 0x3164} {
+		if OpsDatabaseNameOK("pay"+string(r)) || OpsCollectionNameOK("au"+string(r)) {
+			t.Errorf("U+%04X accepted", r)
+		}
+	}
+	if OpsCollectionNameOK("a  b") || !OpsCollectionNameOK("a b") || !OpsDatabaseNameOK("zahlungen_é") {
+		t.Error("ordinary names")
+	}
+}

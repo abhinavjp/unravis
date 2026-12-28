@@ -147,6 +147,7 @@
       if (result === 'old') failText = 'The key keeper here is older than this window.';
       if (result === 'refused') failText = 'This account may not change it.';
       if (result === 'full') failText = 'The most connections possible are already allowed.';
+      if (result === 'unsafe') failText = 'Windows was not asked: this copy of Unravis can be changed without an administrator. Install Unravis for all users.';
       await reload();
       go('failed');
     }

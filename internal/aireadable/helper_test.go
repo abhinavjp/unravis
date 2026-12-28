@@ -93,3 +93,10 @@ func TestDecodeRefusesWhatTheKeeperWouldRefuse(t *testing.T) {
 		}
 	}
 }
+
+func TestPlainCannotHideOrMakeALine(t *testing.T) {
+	in := "Orders\u3164\u3164     Server:\t\u00a0\u3000evil\U0001D159\u202e\nx"
+	if got := Plain(in); got != "Orders Server: evil x" {
+		t.Fatalf("%q", got)
+	}
+}

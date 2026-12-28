@@ -2,11 +2,16 @@ package cmdtree
 
 import (
 	"context"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -384,8 +389,10 @@ func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 				return rerr
 			}
 			scanned++
-			if strings.Contains(string(b), "aireadable.Apply(") && !strings.HasSuffix(slash, "/cmd/audit-explorer/aireadablehelper.go") {
-				bad = append(bad, slash)
+			for _, use := range helperUses(t, path, b) {
+				if !helperUseAllowed(slash, use) {
+					bad = append(bad, slash+" uses aireadable."+use)
+				}
 			}
 			// OpOpsMarks (the list) is a read; the two writes are OpOpsMark and OpOpsUnmark.
 			if policyWrite.MatchString(string(b)) || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`) {
@@ -402,6 +409,69 @@ func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 	}
 	if len(bad) > 0 {
 		t.Errorf("these files name the policy-writing keeper operations, which only the person's command may call: %v", bad)
+	}
+}
+
+// helperUses lists what a file takes from internal/aireadable that can start or be the policy write: Apply and Flag, under any import
+// name, called or only referred to, and the flag written out as text.
+func helperUses(t *testing.T, path string, src []byte) []string {
+	t.Helper()
+	f, err := parser.ParseFile(token.NewFileSet(), path, src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, out := "", []string{}
+	for _, imp := range f.Imports {
+		if imp.Path.Value != `"api-audit-explorer/internal/aireadable"` {
+			continue
+		}
+		switch {
+		case imp.Name == nil:
+			name = "aireadable"
+		case imp.Name.Name == ".":
+			out = append(out, "Apply", "Flag") // unqualified uses cannot be told apart
+		default:
+			name = imp.Name.Name
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.SelectorExpr:
+			if x, ok := v.X.(*ast.Ident); ok && name != "" && x.Name == name && (v.Sel.Name == "Apply" || v.Sel.Name == "Flag") {
+				out = append(out, v.Sel.Name)
+			}
+		case *ast.BasicLit:
+			if strings.Contains(v.Value, "--ai-readable-helper") {
+				out = append(out, "Flag")
+			}
+		}
+		return true
+	})
+	return out
+}
+
+func helperUseAllowed(slash, use string) bool {
+	allowed := map[string][]string{
+		"Apply": {"/cmd/audit-explorer/aireadablehelper.go"},
+		// main starts the helper; the server hands the flag to the guarded elevator. Tests stand in for both.
+		"Flag": {"/cmd/audit-explorer/main.go", "/internal/server/aireadable.go", "/internal/server/aireadable_test.go"},
+	}
+	return slices.ContainsFunc(allowed[use], func(s string) bool { return strings.HasSuffix(slash, s) })
+}
+
+func TestTheHelperGuardSeesAliasesAndValues(t *testing.T) {
+	const imp = "package x\nimport %s \"api-audit-explorer/internal/aireadable\"\n"
+	for name, src := range map[string]string{
+		"alias":  fmt.Sprintf(imp, "ar") + "func f() { ar.Apply(nil, ar.Request{}, nil, nil) }",
+		"value":  fmt.Sprintf(imp, "") + "var g = aireadable.Apply",
+		"flag":   fmt.Sprintf(imp, "ar") + "var a = []string{ar.Flag}",
+		"dot":    fmt.Sprintf(imp, ".") + "var g = Apply",
+		"string": "package x\nvar a = \"--ai-readable-helper\"",
+	} {
+		uses := helperUses(t, name+".go", []byte(src))
+		if len(uses) == 0 || helperUseAllowed("/internal/mcp/x.go", uses[0]) {
+			t.Errorf("%s was not caught: %v", name, uses)
+		}
 	}
 }
 

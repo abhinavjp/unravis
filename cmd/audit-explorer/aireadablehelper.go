@@ -7,7 +7,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
+	"sync"
 	"time"
 
 	"api-audit-explorer/internal/aireadable"
@@ -22,18 +24,26 @@ func runAIReadableHelper(args []string, call aireadable.Call, confirm aireadable
 	if len(args) != 3 || args[1] != blackbox.AnswerFileFlag {
 		return 2
 	}
-	// The answer file was made by the unprivileged app before the prompt: it is opened as it is and a link is refused.
+	// Nothing is opened or changed until the path is one the app makes and the request is good; it is written only after the person decided.
+	if blackbox.CheckAnswerSlot(args[2]) != nil {
+		return 1
+	}
+	r, err := aireadable.Decode(args[0])
+	if err != nil {
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	answer := aireadable.Apply(ctx, r, call, confirm)
+	// The answer file was made by the unprivileged app before the prompt: it is checked again, opened as it is and a link is refused.
+	if blackbox.CheckAnswerSlot(args[2]) != nil {
+		return 1
+	}
 	out, err := blackbox.OpenAnswerFile(args[2])
 	if err != nil {
 		return 1
 	}
 	defer func() { _ = out.Close() }()
-	answer := aireadable.Answer{Result: aireadable.Failed}
-	if r, err := aireadable.Decode(args[0]); err == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
-		defer cancel()
-		answer = aireadable.Apply(ctx, r, call, confirm)
-	}
 	if json.NewEncoder(out).Encode(answer) != nil {
 		return 1
 	}
@@ -47,14 +57,32 @@ func keeperPipeCall(ctx context.Context, op string, args, out any) error {
 
 // aiReadableOption wires the screen to the key keeper and to the administrator prompt. The helper is this same program.
 func aiReadableOption(c *keeper.Client) server.Option {
+	exe, exeErr := os.Executable()
+	// Hashed as early as possible: a program swapped after this start is not elevated.
+	startSum := sync.OnceValues(func() (string, error) { return blackbox.OSEnv{}.FileSHA256(exe) })
+	go func() { _, _ = startSum() }()
+	elevator := blackbox.OSElevator{Timeout: 5 * time.Minute}
 	return server.WithAIReadable(server.AIReadableDeps{
 		Call: c.Call,
 		Elevate: func(ctx context.Context, args []string) ([]byte, error) {
-			exe, err := os.Executable()
-			if err != nil {
-				return nil, err
+			if exeErr != nil {
+				return nil, exeErr
 			}
-			return blackbox.OSElevator{Timeout: 5 * time.Minute}.Run(ctx, exe, args, true)
+			sum, err := startSum()
+			if err != nil {
+				return nil, fmt.Errorf("%w: %w", blackbox.ErrUnsafeProgram, err)
+			}
+			return elevateSelf(ctx, elevator, func(p string) (func(), error) { return blackbox.GuardSelf(p, sum) }, exe, args)
 		},
 	})
+}
+
+// elevateSelf runs this program as administrator only while the guard holds it locked.
+func elevateSelf(ctx context.Context, elev blackbox.Elevator, guard func(string) (func(), error), exe string, args []string) ([]byte, error) {
+	release, err := guard(exe)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return elev.Run(ctx, exe, args, true)
 }

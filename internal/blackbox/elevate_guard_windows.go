@@ -5,6 +5,7 @@ package blackbox
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"io"
 	"os"
 	"unsafe"
@@ -18,6 +19,37 @@ import (
 // file, and asks Windows whether its signature is valid. The returned release
 // function closes the lock; keep it until the program has ended.
 func GuardHelper(program string) (func(), error) {
+	return guardLocked(program, func(sum string, trust uint32) error { return helperDecision(PinnedHelperSHA256, sum, trust) })
+}
+
+// GuardSelf is GuardHelper for this program elevating itself. startSum is the SHA-256 taken when this program started, so a file swapped
+// since then is refused; a signature that is present but wrong is refused too. The program, its folder and the folders above must be
+// changeable only by administrators, or anyone could put a program or a DLL there for the prompt to run.
+func GuardSelf(program, startSum string) (func(), error) {
+	resolved, err := resolveSettingsPath(program)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+	}
+	if err := adminOnlyProgram(resolved, readProgramACL); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+	}
+	release, err := guardLocked(resolved, func(sum string, trust uint32) error { return selfDecision(startSum, sum, trust) })
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+	}
+	return release, nil
+}
+
+func readProgramACL(path string) (string, bool, []fileACE, error) {
+	owner, err := ownerSID(path)
+	if err != nil {
+		return "", false, nil, err
+	}
+	present, aces, err := describeFileDACL(path, "the program")
+	return owner, present, aces, err
+}
+
+func guardLocked(program string, decide func(sum string, trust uint32) error) (func(), error) {
 	p, err := windows.UTF16PtrFromString(program)
 	if err != nil {
 		return nil, err
@@ -40,7 +72,7 @@ func GuardHelper(program string) (func(), error) {
 		return nil, err
 	}
 	trust := verifyTrust(program, h)
-	if err := helperDecision(PinnedHelperSHA256, hex.EncodeToString(sum.Sum(nil)), trust); err != nil {
+	if err := decide(hex.EncodeToString(sum.Sum(nil)), trust); err != nil {
 		release()
 		return nil, err
 	}

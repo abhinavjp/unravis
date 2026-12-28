@@ -109,13 +109,11 @@ func (b *Backend) opsMark(_ context.Context, c *Call) (any, error) {
 		return nil, errOpsMoved
 	}
 	mark := canonicalDatabases(OpsMark{LinkID: rec.ID, Fingerprint: LinkFingerprint(rec), Database: a.Database, Databases: a.Databases, Collection: a.Collection, Ops: a.Ops, MarkedBy: c.Caller.SID})
-	// A list is too long for the one line written after the mark: every name is on disk before the mark is saved, or there is no mark.
-	if names := mark.DatabaseNames(); len(names) > 1 {
-		for _, line := range opsMarkListLines(names) {
-			if c.begin == nil || c.begin(line) != nil {
-				c.Reason = "the keeper log cannot be written"
-				return nil, errOpsMarkUnlogged
-			}
+	// The one line written after the mark is cut when long and may be lost: every name is on disk before the mark is saved, or there is no mark.
+	for _, line := range opsMarkListLines(mark.DatabaseNames()) {
+		if c.begin == nil || c.begin(line) != nil {
+			c.Reason = "the keeper log cannot be written"
+			return nil, errOpsMarkUnlogged
 		}
 	}
 	gen, err := b.Policy.MarkExpecting(mark, a.ExpectGeneration)
@@ -192,15 +190,25 @@ func OpsDatabaseNameOK(d string) bool {
 // OpsCollectionNameOK is the same for the collection of a mark.
 func OpsCollectionNameOK(c string) bool {
 	otherSpace := func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }
-	return okOpsName(c) && !hidesInName(c) && strings.IndexFunc(c, otherSpace) < 0 && !strings.ContainsAny(c, `/\$`) && c == strings.TrimSpace(c) && !strings.HasPrefix(strings.ToLower(c), "system.")
+	return okOpsName(c) && !hidesInName(c) && strings.IndexFunc(c, otherSpace) < 0 && !strings.ContainsAny(c, `/\$`) && c == strings.TrimSpace(c) && !strings.Contains(c, "  ") && !strings.HasPrefix(strings.ToLower(c), "system.")
 }
 
 // hidesInName reports a character that shows as nothing or as a blank and is not a space or a format character (okOpsName refuses
-// those): fillers such as U+3164, variation selectors, and the empty braille pattern.
-func hidesInName(s string) bool {
-	return strings.IndexFunc(s, func(r rune) bool {
-		return r == 0x2800 || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
-	}) >= 0
+// those).
+func hidesInName(s string) bool { return strings.IndexFunc(s, Blank) >= 0 }
+
+// Blank reports a character that draws nothing or a blank although it is neither a space nor a control or format character: fillers such
+// as U+3164, variation selectors, the empty braille pattern, the musical null notehead, the blank Egyptian hieroglyphs, the Khitan filler,
+// and any code point with no picture at all (unassigned or private use).
+func Blank(r rune) bool {
+	switch r {
+	case 0x2800, 0x1D159, 0x13441, 0x13442, 0x16FE4:
+		return true
+	}
+	if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {
+		return true
+	}
+	return !unicode.IsGraphic(r) && !unicode.IsSpace(r) && !unicode.IsControl(r) && !unicode.In(r, unicode.Cf)
 }
 
 // systemDatabase is one of MongoDB's own databases, which hold its users and its settings: never marked and never read for AI.
