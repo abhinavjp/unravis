@@ -184,7 +184,7 @@ func TestSQLIncidentGroupsStayInsideOneAnswer(t *testing.T) {
 			put(SQLFig{Key: lane.family + "." + lane.name}, SQLExtraSelectorOf(lane.family))
 		}
 	}
-	for _, sel := range []string{"sqlDmv.memory", "sqlDmv.pressure", "sqlDmv.blocking", "sqlDmv.perfBuffer", "sqlDmv.perfMemory", "sqlDmv.perfActivity", "sqlDmv.perfLocking", "sqlDmv.errors", "sqlDmv.internals"} {
+	for _, sel := range []string{"sqlDmv.memory", "sqlDmv.pressure", "sqlDmv.blocking", "sqlDmv.perfBuffer", "sqlDmv.perfMemory", "sqlDmv.perfActivity", "sqlDmv.perfLocking", "sqlDmv.errors", "sqlDmv.internals", "sqlDmv.agDetail"} {
 		n := len(fixed[sel])
 		for dim, fields := range perItem[sel] {
 			n += SQLDimCap(dim) * len(fields)

@@ -151,8 +151,8 @@ func TestBBCK4AbsentKeysGiveTodaysSetForEachProfile(t *testing.T) {
 	if got := (Config{}).SQLEffectiveExtras(); len(got) != 0 {
 		t.Fatalf("no sql block is Standard and adds nothing, got %v", got)
 	}
-	// The sizes the owner will see: Standard adds 0, Everything 34, Deep 36 (Everything plus qhash and deadlocks); BL-793 and BL-795 added seven, the incident samplers ten.
-	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 34, SQLProfileDeep: 36} {
+	// The sizes the owner will see: Standard adds 0, Everything 39, Deep 41 (Everything plus qhash and deadlocks); BL-793 and BL-795 added seven, the incident samplers ten, the cluster and memory samplers five.
+	for profile, n := range map[string]int{SQLProfileStandard: 0, SQLProfileEverything: 39, SQLProfileDeep: 41} {
 		if got := len((Config{SQL: &SQLSettings{Profile: profile}}).SQLEffectiveExtras()); got != n {
 			t.Errorf("%s: %d extra checks, want %d", profile, got, n)
 		}

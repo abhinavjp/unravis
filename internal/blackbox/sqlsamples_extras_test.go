@@ -63,9 +63,14 @@ func extraPayloads() map[string]any {
 		"versionstore": []bbsql.VersionStore{{DatabaseID: 5, ReservedKb: 81920}, {DatabaseID: 6}},
 		"replica": []bbsql.Replica{{Local: 1, Role: u8(1), Operational: u8(2), Connected: u8(1), Health: u8(2), LastError: i64(0)},
 			{Role: u8(2), Connected: u8(0), Health: u8(0), LastError: i64(10060)}},
-		"spinlocks": []bbsql.Spinlock{{Name: "LOCK_HASH", Collisions: 900, Spins: 240000, Backoffs: 30}},
-		"plancache": []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}},
-		"mirroring": []bbsql.Mirroring{{DatabaseID: 6, State: u8(4), Role: u8(1), Safety: u8(2)}, {DatabaseID: 7, State: u8(0)}},
+		"spinlocks":    []bbsql.Spinlock{{Name: "LOCK_HASH", Collisions: 900, Spins: 240000, Backoffs: 30}},
+		"plancache":    []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}},
+		"quorum":       []bbsql.Quorum{{Type: 2, State: 1, MemberType: u8(0), MemberState: u8(0), Votes: u32(1)}, {Type: 2, State: 1}},
+		"clusternodes": []bbsql.ClusterNode{{Status: 0, Owner: 1}, {Status: -1}},
+		"pvs":          []bbsql.PVS{{DatabaseID: 5, Kb: 614400, Aborted: 3}, {DatabaseID: 6}},
+		"membrokers":   []bbsql.MemBroker{{Pool: 1, Type: "MEMORYBROKER_FOR_CACHE", Kb: 900, TargetKb: 950, Note: "SHRINK"}},
+		"clockhands":   []bbsql.ClockHand{{Type: "CACHESTORE_SQLCP", Hand: "HAND_EXTERNAL", Rounds: 2, Removed: 640}},
+		"mirroring":    []bbsql.Mirroring{{DatabaseID: 6, State: u8(4), Role: u8(1), Safety: u8(2)}, {DatabaseID: 7, State: u8(0)}},
 	}
 }
 
@@ -94,7 +99,8 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 		"factsdb": "FactsDB", "factscfg": "FactsCfg", "cpusplit": "CPU", "backups": "Backups", "checkdb": "CheckDB", "suspect": "Suspect",
 		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore", "traceflags": "TraceFlags",
 		"logreuse": "LogReuse", "connerrors": "ConnErrors", "exceptions": "Exceptions", "vlf": "VLF", "memnodes": "MemNodes",
-		"versionstore": "VersionStore", "replica": "Replicas", "spinlocks": "Spinlocks", "plancache": "PlanCache", "mirroring": "Mirroring"}
+		"versionstore": "VersionStore", "replica": "Replicas", "spinlocks": "Spinlocks", "plancache": "PlanCache", "mirroring": "Mirroring",
+		"quorum": "Quorum", "clusternodes": "ClusterNodes", "pvs": "PVS", "membrokers": "MemBrokers", "clockhands": "ClockHands"}
 	for kind, payload := range extraPayloads() {
 		s, res := decodeSQLLine([]byte(writerLine(t, kind, payload, false)))
 		if res != sqlLineOK || s.Kind != kind {

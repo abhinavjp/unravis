@@ -46,7 +46,8 @@ var sqlRankItems = map[string]struct {
 	"memClerks": {blackbox.SQLMaxClerkLines, []string{"pagesBytes", "virtualBytes"}}, "latches": {blackbox.SQLMaxLatchLines, []string{"waitMs"}},
 	"rg":         {blackbox.SQLMaxPoolLines, []string{"usedBytes"}},
 	"connErrors": {blackbox.SQLMaxIncidentLines, []string{"count"}}, "exceptions": {blackbox.SQLMaxIncidentLines, []string{"count"}},
-	"spinlocks": {blackbox.SQLMaxIncidentLines, []string{"spins"}}, "planCache": {blackbox.SQLMaxIncidentLines, []string{"bytes"}}, "semaphores": {}, "blockingByClass": {},
+	"spinlocks":  {blackbox.SQLMaxIncidentLines, []string{"spins"}},
+	"memBrokers": {blackbox.SQLMaxIncidentLines, []string{"bytes"}}, "clockHands": {blackbox.SQLMaxIncidentLines, []string{"removed"}}, "planCache": {blackbox.SQLMaxIncidentLines, []string{"bytes"}}, "semaphores": {}, "blockingByClass": {},
 }
 
 // sqlRankLists are the kinds of sample that list everything there was at that moment: a wait type or a lock type that such a list does not
