@@ -1860,6 +1860,9 @@
     "timeline",
     "case-home"
    ],
+   "update-import.spec.ts": [
+    "updates"
+   ],
    "update.spec.ts": [
     "updates"
    ],
