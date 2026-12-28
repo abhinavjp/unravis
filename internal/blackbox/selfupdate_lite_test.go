@@ -7,6 +7,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -191,5 +193,41 @@ func TestBL617OnlyAnInstallingRecorderOnThisReleaseTouchesLite(t *testing.T) {
 				t.Fatalf("Lite was changed to %q", b)
 			}
 		})
+	}
+}
+
+// The internet path: an unchanged feed answers 304, and a Lite that was locked must still be retried then.
+func TestBL617ALockedLiteIsRetriedWhenTheHTTPSFeedSaysUnchanged(t *testing.T) {
+	r := newLiteRig(t)
+	r.publish(newLite(), nil)
+	r.install("old lite")
+	notModified := 0
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+		b, err := os.ReadFile(filepath.Join(r.feed, filepath.Base(q.URL.Path)))
+		if err != nil {
+			http.NotFound(w, q)
+			return
+		}
+		if q.Header.Get("If-None-Match") == `"v1"` && strings.HasSuffix(q.URL.Path, ".json") {
+			notModified++
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"v1"`)
+		_, _ = w.Write(b)
+	}))
+	defer srv.Close()
+	allow := func(string) bool { return true }
+	f := &update.Fetcher{Keys: []update.Key{{Role: update.ChannelStable, Pub: r.pub}}, Build: update.ChannelStable, Current: "1.2.0",
+		StatePath: filepath.Join(r.u.Dir, "state.json"), Base: srv.URL, HTTP: srv.Client(), AllowHost: allow}
+	r.l = newLiteRefresher(r.prog, &update.Downloader{Dir: r.u.Dir, Current: "1.2.0", Base: srv.URL, HTTP: srv.Client(), AllowHost: allow})
+	r.u.Check, r.u.Lite = f.Check, r.l.run
+	real := r.l.replace
+	r.l.replace = func(string, string) error { return errors.New("sharing violation") }
+	r.check("old lite")
+	r.l.replace = real
+	r.check("new lite")
+	if notModified != 1 {
+		t.Fatalf("the second check should have been answered 304, got %d", notModified)
 	}
 }
