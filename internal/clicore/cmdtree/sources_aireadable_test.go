@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -358,6 +359,8 @@ func TestAIReadableListWithNoLinksIsAnEmptyList(t *testing.T) {
 // denied in the matrix (the golden table of internal/clicap pins every cell).
 // No Go file outside the keeper and this command package may name the policy-writing operations: a new door (an MCP tool, a Code mode binding,
 // a server route) would have to change this test, and so be seen in review.
+var policyWrite = regexp.MustCompile(`\bOpOps(Mark|Unmark)\b`)
+
 func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	var bad []string
@@ -371,7 +374,9 @@ func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 				return nil
 			}
 			slash := filepath.ToSlash(path)
-			if strings.Contains(slash, "/internal/keeper/") || strings.Contains(slash, "/internal/clicore/cmdtree/") {
+			// internal/aireadable is the screen's elevated helper (BL-1007): it writes only after the Windows prompt and its own Yes box, and
+			// only the program's helper argument may run it (checked below).
+			if strings.Contains(slash, "/internal/keeper/") || strings.Contains(slash, "/internal/clicore/cmdtree/") || strings.Contains(slash, "/internal/aireadable/") {
 				return nil
 			}
 			b, rerr := os.ReadFile(path) //nolint:gosec,nolintlint // a source file of this repository
@@ -379,7 +384,11 @@ func TestOnlyTheCommandAndTheKeeperNameThePolicyWrites(t *testing.T) {
 				return rerr
 			}
 			scanned++
-			if strings.Contains(string(b), "OpOpsMark") || strings.Contains(string(b), "OpOpsUnmark") || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`) {
+			if strings.Contains(string(b), "aireadable.Apply(") && !strings.HasSuffix(slash, "/cmd/audit-explorer/aireadablehelper.go") {
+				bad = append(bad, slash)
+			}
+			// OpOpsMarks (the list) is a read; the two writes are OpOpsMark and OpOpsUnmark.
+			if policyWrite.MatchString(string(b)) || strings.Contains(string(b), `"ops.mark"`) || strings.Contains(string(b), `"ops.unmark"`) {
 				bad = append(bad, slash)
 			}
 			return nil

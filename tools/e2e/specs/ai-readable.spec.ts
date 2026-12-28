@@ -31,7 +31,7 @@ async function mock(page: Page, box: { list: List; catalog?: number; result?: st
 
 async function openPage(page: Page) {
   await page.getByRole('button', { name: 'AI access', exact: true }).click();
-  await page.getByRole('button', { name: 'Let the AI agent read this', exact: true }).click();
+  await page.locator('[data-ai-readable-access]').click();
   await expect(page.getByTestId('ai-readable-page')).toBeVisible();
 }
 const shot = async (page: Page, name: string) => {

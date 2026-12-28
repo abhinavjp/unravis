@@ -133,7 +133,7 @@
 <Drawer title={T.title} titleId="mcp-title" intro={T.intro} closeLabel={T.closeLabel} class="mcp-drawer" focusTitle bind:element {onClose}>
   <div class="mcp-body" data-testid="mcp-panel">
     <CodeModeEntry />
-    <button type="button" class="quiet-button" data-ai-readable onclick={() => { onClose(); aiReadableView.show(); }}>Let the AI agent read this</button>
+    <button type="button" class="quiet-button" data-ai-readable-access onclick={() => { onClose(); aiReadableView.show(); }}>Let the AI agent read this</button>
     {#if loading}
       <p class="field-note" role="status">{T.loading}</p>
     {:else if loadError && !list}

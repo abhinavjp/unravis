@@ -1,8 +1,10 @@
 # Contract: Let the AI agent read this (BL-1007)
 
-Prototype: `docs/prototypes/ai-readable-mark/ai-readable-mark-PROTOTYPE.html` (approved 28 Dec 2026, round `2026-12-28-unravis-bl1007-ai-switch-v2`).
+Prototype file: docs/prototypes/ai-readable-mark/ai-readable-mark-PROTOTYPE.html
 
-- Container: a page (not a drawer), one centred column of 800px. Reached from AI access, and from the saved list of Connections.
+(approved 28 Dec 2026, round `2026-12-28-unravis-bl1007-ai-switch-v2`).
+
+- Container: a page (not a drawer), one centred column of 800px. Reached from AI access; the saved list of Connections carries the mark (no e2e test: the demo cannot open that list).
 - Regions: heading with "?", banner, summary card (number, bar, one action), search and filters (7 rows or more), one card per connection, "What can the agent read?".
 - Widgets: a `switch` per MongoDB connection; a modal dialog with three steps; database checkboxes with find, tick all shown, clear, show ticked, paste names; question checkboxes in two groups.
 - States: off, on, partly, mixed, many, stale, orphan, denied, down, unreadable, old, nokeeper, full, busy, none, demo; dialog pick (loading, list failed), ask, take, waiting, cancelled, failed, unknown, done.
