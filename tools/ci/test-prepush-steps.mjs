@@ -184,13 +184,13 @@ assert.match(r.out, /^WARN could not build the CI lock helper[^\n]*\nran\n$/);
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-web-'));
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-shared-'));
   const modules = path.join(repo, 'web', 'node_modules');
-  const left = () => fs.readdirSync(path.join(repo, '.git')).filter((name) => name.startsWith('prepush-web.'));
+  const left = () => fs.readdirSync(path.join(repo, 'web')).filter((name) => name.endsWith('.tmp'));
   try {
     spawnSync('git', ['init', '-q', repo]);
     fs.mkdirSync(path.join(repo, 'web'));
     for (const file of ['package.json', 'package-lock.json', '.npmrc']) fs.writeFileSync(path.join(repo, 'web', file), '');
     const deps = (npm) => bash(`npm() { echo "npm $*"; ${npm}; }\ncd "$REPO" && pp_web_deps; echo "code $?"`, { REPO: repo });
-    const install = 'test -f package-lock.json && test -f .npmrc && mkdir node_modules && touch node_modules/done';
+    const install = 'case "$PWD" in */web/node_modules.*.tmp) ;; *) return 1 ;; esac; test -f package-lock.json && test -f .npmrc && mkdir node_modules && touch node_modules/done';
     assert.match(deps('mkdir node_modules; return 1').out, /npm ci [^\n]*\nnpm ci failed[^\n]*\ncode 1\n$/, 'a failed install must fail the step');
     assert.ok(!fs.existsSync(modules), 'a failed install leaves no half filled folder');
     assert.match(deps(`${install}; mkdir "$REPO/web/node_modules"; touch "$REPO/web/node_modules/other"`).out, /code 0\n$/, 'another run finished first');

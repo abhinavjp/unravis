@@ -96,15 +96,15 @@ pp_end() {
 }
 # pp_web_deps: install web/node_modules when a new worktree has none, so the web checks run instead of being skipped.
 # npm ci empties the folder it installs into, and other worktrees can link to this one. So it installs in a folder of its own and
-# moves the finished result into place: an existing folder is never changed, and a stopped install is never taken for a finished one.
+# renames the finished result into place: an existing folder is never changed, and a stopped install is never taken for a finished one.
+# That folder is beside node_modules, because only a rename on the same drive is one step. Its name ends in .tmp, which git ignores.
 pp_web_deps() {
-  local dir=web/node_modules git_dir stage ok=0
+  local dir=web/node_modules stage ok=0
   [ ! -d "$dir" ] || return 0
   if [ -L "$dir" ]; then echo "$dir links to a folder that is gone. Remove the link, then run this again"; return 1; fi
-  git_dir="$(git rev-parse --absolute-git-dir)" && [ -d "$git_dir" ] || return 1
   # What a killed run left behind. A day is far longer than any install.
-  find "$git_dir" -maxdepth 1 -type d -name 'prepush-web.*' -mmin +1440 -exec rm -rf {} +
-  stage="$(mktemp -d "$git_dir/prepush-web.XXXXXX")" && [ -d "$stage" ] || return 1
+  find web/ -maxdepth 1 -type d -name 'node_modules.*.tmp' -mmin +1440 -exec rm -rf {} +
+  stage="$(mktemp -d "$dir.XXXXXX.tmp")" && [ -d "$stage" ] || return 1
   echo "$dir is missing: installing it with npm ci"
   if cp web/package.json web/package-lock.json "$stage/" && { [ ! -f web/.npmrc ] || cp web/.npmrc "$stage/"; } &&
     (cd "$stage" && npm ci --prefer-offline --no-audit --no-fund); then
