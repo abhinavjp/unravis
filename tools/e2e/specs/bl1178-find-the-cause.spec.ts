@@ -927,3 +927,18 @@ test('BL-1178, BL-1620: What to record beside "SQL Server not recorded" opens th
   await expect(page.locator('dialog.bbc[open]')).toHaveCount(0);
   await expect(page.locator('[data-record-pick="recorder"] [data-record-picker="recorder"] details.cap-list')).toHaveJSProperty('open', true);
 });
+
+test('BL-1620: changed answer: a log with no new line and a log that was not found each say their own sentence', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const by = (a: Answer, id: string) => a.suspects.find((s) => s.id === id)!;
+  await changeAnswer(page, (a) => {
+    cannot(by(a, 'redis'), 'no_new_lines');
+    cannot(by(a, 'mongo'), 'log_missing');
+  });
+  const { cause } = await openCause(page, 'web-a');
+  await check(cause, '07:35', '08:00');
+  const fold = cause.locator('[data-cause-fold="cannot"]');
+  await fold.locator('> summary').click();
+  await expect(fold.locator('[data-cause-check-id="redis"]')).toContainText('Redis: Nothing new was written.');
+  await expect(fold.locator('[data-cause-check-id="mongo"]')).toContainText('MongoDB: The log was not found.');
+});
