@@ -21,7 +21,7 @@ It works in Git Bash on the PC and in a Linux container. It repeats what GitHub 
 7. Go tests of the affected packages, compared with the baseline, like `fast-build`.
 8. `go mod tidy` when `go.mod` or `go.sum` changed.
 9. `golangci-lint --new-from-rev` (the pull request's lint job).
-10. Web type check and tests when `web/` or a file the web tests read changed (needs `cd web && npm ci` once). It never runs `npm run build`: that rewrites the generated folders.
+10. Web type check and tests when `web/` or a file the web tests read changed (a worktree without `web/node_modules` gets it by `npm ci` first; a link to shared packages is used as it is). It never runs `npm run build`: that rewrites the generated folders.
 
 Every check that waits for no lock and no slot runs first: steps 2, 3, 13, 5 and 6, then `go vet` (7) and lint (11). If one fails, the steps that wait (tool tests, Go tests, web) are skipped and the run ends (PREPUSH_FAILFAST=0 runs everything anyway). The step numbers are names, not the order (BL-1260).
 
@@ -89,6 +89,15 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 - [ ] **Self-documenting** (owner rule 2026-12-03): every new CLI command has a Short line, an example and a usage line on each flag; every new MCP tool and input has a description; the Code mode typings come from those descriptions. The tests `TestEveryCommandIsSelfDocumenting` and `TestEveryToolIsSelfDocumenting` fail a new gap. The reviewer reads the help as a stranger would: could an AI use the command from `--help` alone? Never add a line to a `*-debt.txt` file to make the test pass.
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
+
+### Hand the merge to the Factory
+
+When the review of the pushed commit is clean and written on the pull request, register it and end the turn. Do not keep a session open to wait for GitHub:
+
+`node tools/factory/watchdog/merge-when-green.mjs register --pr <n> --head <full sha> --reviewed-by "<who>" --review "<verdict and where it is>"`
+
+It waits for the required check on that exact commit, then merges it; a new commit needs a new review and a new registration.
+Rules and limits: `docs/factory/DURABLE-DEVELOPMENT.md`, "Merging a reviewed pull request with no session open".
 
 ## 4a. Completeness: does a person reach this?
 A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.

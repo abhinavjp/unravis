@@ -134,7 +134,7 @@ func TestPairRecordsHostile(t *testing.T) {
 	} {
 		start := time.Now()
 		out := Mask(in, m)
-		if d := time.Since(start); d > 3*time.Second {
+		if d := time.Since(start); d > hostileInputLimit {
 			t.Errorf("%s: %s for %d bytes", name, d, len(in))
 		}
 		if len(out) > 4*len(in)+64 {

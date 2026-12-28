@@ -787,7 +787,8 @@ test('BL-1178 R8 R9 a drag belongs to the pointer that started it and to Find th
   assert.match(dragCode, /const picked = from && now && w && causeOn \? dragTimes\(from\.ms, now\.ms, w\) : null;/);
   // Escape ends a drag instead of closing the window; a mouse button let go outside the window ends it too.
   assert.match(charts, /if \(e\.key === 'Escape' && drag\) \{ e\.preventDefault\(\); e\.stopPropagation\(\); drag\.end\(\); return; \}/);
-  assert.match(dragCode, /if \(ev\.pointerType === 'mouse' && ev\.buttons === 0\) \{ end\(\); return; \}/);
+  // BL-1620: the left button is the one that drags, so letting it go ends the drag even while another button is still held.
+  assert.match(dragCode, /if \(ev\.pointerType === 'mouse' && !\(ev\.buttons & 1\)\) \{ end\(\); return; \}/);
 });
 
 // Third review of 27 Dec 2026 (P1): each test failed before its fix.

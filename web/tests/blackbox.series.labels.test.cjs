@@ -97,3 +97,22 @@ test('BL-1376: busiest core and time sync figures have plain names', () => {
   assert.equal(seriesName('diskCpu.cpu.maxCorePct').name, 'Busiest core: processor time');
   assert.deepEqual([seriesName('diskCpu.timeSync.offsetUs').name, seriesName('diskCpu.timeSync.offsetUs').where], ['Clock offset from the time source', '']);
 });
+
+test('BL-1376: watched targets, unnamed web queues and disks have plain names', () => {
+  assert.equal(seriesName('proc10.svc:EmailSvc.cpuPct').where, 'service EmailSvc');
+  assert.equal(seriesName('proc10.pool:DefaultAppPool.cpuPct').where, 'app pool DefaultAppPool');
+  assert.equal(seriesName('http.---1.currentQueueSize').where, 'unnamed queue 1');
+  assert.equal(seriesName('diskCpu.0 C: D:.readMs').where, 'disk 0 (C: D:)');
+  assert.equal(seriesName('diskCpu.1.readMs').where, 'disk 1');
+  assert.equal(seriesName('diskCpu.C:.readMs').where, 'C:');
+  for (const g of ['iisLog', 'extraCounters', 'dumps']) assert.ok(GROUP_TITLES[g], g);
+});
+
+test('BL-1376: a shaded stretch is named only where the name fits inside it', () => {
+  const { chartLabels } = loadTypeScript('src/lib/blackboxSeries.ts');
+  const DAY = 86_400_000;
+  // 7 days on a phone (about 270 px of plot): a short stop has no room for its name, a long one has.
+  assert.deepEqual(chartLabels([[0, 3_600_000], [2 * DAY, 5 * DAY]], [6 * DAY], 7 * DAY, 270), [false, true, true]);
+  // Zoomed to the short stop, its name fits.
+  assert.deepEqual(chartLabels([[0, 3_600_000]], [], 7_200_000, 270), [true]);
+});

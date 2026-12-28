@@ -27,6 +27,11 @@ test('does not accept doc-only or subjectless evidence and runs declared checks 
   const r=rcStatus({...base, commits:()=>[{sha:'a',subject:'other',code:1},{sha:'b',subject:'BL-1',code:0}], runChecks:true, exe:'demo', markerScan:()=>true, runner:(check,exe)=>{ calls++; assert.equal(exe,'demo'); return false; }});
   assert.equal(calls,1); assert.deepEqual(r.failedChecks,['BL-6']); assert.equal(r.items.find(x=>x.id==='BL-1').commit,null);
 });
+test('a run of ids in a title is a commit for each item in it, not for one the title leaves out', () => {
+  const named=(subject)=>rcStatus({...base, commits:()=>[{sha:'a',subject,code:1}]}).blockersWithoutCommit;
+  assert.ok(!named('BL-1 to BL-6: six items').includes('BL-6')); assert.ok(!named('BL-5..7: three items').includes('BL-6'));
+  assert.ok(named('BL-2 to BL-5: four items').includes('BL-6'));
+});
 test('risk starts at 24 hours, and untagged approvals do not block', () => {
   const r=rcStatus({...base,slotAt:'2026-01-02T00:00:01Z'});
   assert.equal(r.items.find(x=>x.id==='BL-1').atRisk,null);
@@ -87,7 +92,7 @@ test('validates new and delivered checks using injected readers', () => {
   };
   const commitReader = range => {
     assert.equal(range, 'base..HEAD');
-    return new Map([['BL-3',[{subject:'BL-3 delivered',code:1}]]]);
+    return new Map([['BL-3',[{subject:'BL-2..4: delivered',code:1}]]]);
   };
   let calls = 0;
   const options = {base:'base',exe:'fake',gitReader,commitReader,runner:(c,exe)=>{ calls++; assert.deepEqual(c,check); assert.equal(exe,'fake'); return true; }};

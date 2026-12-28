@@ -200,6 +200,10 @@ func TestContainerSQLRecording(t *testing.T) {
 		EXEC sp_add_jobstep @job_name=N'verify_long', @step_name=N's', @command=N'WAITFOR DELAY ''00:20:00''';
 		EXEC sp_add_jobserver @job_name=N'verify_long'; EXEC sp_start_job N'verify_fails'; EXEC sp_start_job N'verify_long'; USE master;`,
 		// Query Store is off unless switched on: the database keeps one and the recorder has a user in it (the product's grant).
+		// A database with accelerated database recovery and some updated rows, so bb:pvs has a version store to size.
+		`IF DB_ID('verifyadr') IS NULL CREATE DATABASE verifyadr`, `ALTER DATABASE verifyadr SET ACCELERATED_DATABASE_RECOVERY = ON`,
+		`USE verifyadr; CREATE TABLE dbo.t (a int, b char(500)); INSERT dbo.t SELECT TOP 5000 1, 'x' FROM sys.all_objects AS x CROSS JOIN sys.all_objects AS y;
+		UPDATE dbo.t SET b = 'y'; USE master;`,
 		"ALTER DATABASE verifydb SET QUERY_STORE = ON (OPERATION_MODE = READ_WRITE, QUERY_CAPTURE_MODE = ALL)",
 		strings.ReplaceAll(strings.ReplaceAll(blackbox.SQLQueryStoreGrant, `NT SERVICE\UnravisBlackboxSql`, login.User), "[your database]", "verifydb") + "\nUSE master;",
 	} {

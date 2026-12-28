@@ -241,6 +241,8 @@ type Fleet struct {
 
 	mu   sync.Mutex
 	held map[string]*heldClaim // by request id
+	// lease orders the writes to held claims: a refresh that started earlier must not overwrite a finished one.
+	lease sync.Mutex
 }
 
 type heldClaim struct {
@@ -407,13 +409,18 @@ func (f *Fleet) Refresh(ctx context.Context) (lost []string) {
 	}
 	f.mu.Unlock()
 	for id, h := range hs {
-		switch f.refreshOne(ctx, h) {
-		case refreshLost:
+		f.lease.Lock()
+		f.mu.Lock()
+		_, held := f.held[id]
+		f.mu.Unlock()
+		// Ended since the list above was made: nothing to renew.
+		if held && f.refreshOne(ctx, h) == refreshLost {
 			f.mu.Lock()
 			delete(f.held, id)
 			f.mu.Unlock()
 			lost = append(lost, id)
 		}
+		f.lease.Unlock()
 	}
 	sort.Strings(lost)
 	return lost
@@ -462,6 +469,8 @@ func noteFor(found bool, top RefRecord) string {
 // PCs, which still have the request in their own queues, do not run it again. Anything else (cancelled,
 // superseded, an error, a stop) removes the claim, so that another PC may run the request.
 func (f *Fleet) Finish(ctx context.Context, r Request, conclusion string) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	h := f.held[r.ID]
 	delete(f.held, r.ID)
@@ -482,6 +491,8 @@ func (f *Fleet) Finish(ctx context.Context, r Request, conclusion string) {
 
 // Release removes the claim of a request without a result (cancelled, stopped, lost).
 func (f *Fleet) Release(ctx context.Context, r Request) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	h := f.held[r.ID]
 	delete(f.held, r.ID)
@@ -499,6 +510,8 @@ func (f *Fleet) drop(ctx context.Context, h *heldClaim) {
 
 // ReleaseAll removes every claim still held, for an agent that ends.
 func (f *Fleet) ReleaseAll(ctx context.Context) {
+	f.lease.Lock()
+	defer f.lease.Unlock()
 	f.mu.Lock()
 	hs := f.held
 	f.held = nil

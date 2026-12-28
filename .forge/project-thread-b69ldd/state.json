@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "item": "project-thread-b69ldd",
+  "title": "Local CI: a late lease refresh no longer reopens a finished claim",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:83e1518"
+          ],
+          "rev": "83e151875e04182145fbc12695c6e379d5d39e2b",
+          "at": "2026-12-28T12:11:43.176Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:83e1518"
+          ],
+          "rev": "83e151875e04182145fbc12695c6e379d5d39e2b",
+          "at": "2026-12-28T12:11:44.645Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:03ca235"
+          ],
+          "rev": "03ca235aca528a41e754e5e36ac5b1f6dcabb758",
+          "at": "2026-12-28T12:30:24.402Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:03ca235"
+          ],
+          "rev": "03ca235aca528a41e754e5e36ac5b1f6dcabb758",
+          "at": "2026-12-28T12:30:26.064Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:c83cdce"
+          ],
+          "rev": "c83cdcea81b2016b5c9ee7cb84b900375970e9c9",
+          "at": "2026-12-28T15:55:18.800Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:c83cdce"
+          ],
+          "rev": "c83cdcea81b2016b5c9ee7cb84b900375970e9c9",
+          "at": "2026-12-28T15:55:18.971Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-28T15:55:18.971Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T11:50:39.902Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Local CI: a late lease refresh no longer reopens a finished claim"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T11:50:39.902Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-b69ldd\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-28T12:11:43.176Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-28T12:11:44.645Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T12:30:24.402Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T12:30:26.064Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T15:55:18.800Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T15:55:18.971Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-b69ldd",
+    "thread": null,
+    "backlog": []
+  }
+}

@@ -40,6 +40,7 @@ func upkeepFigures(s *SQLSample, add func(string, float64), addItem sqlAddItem) 
 		traceFlagFigures(s, add, addItem)
 	default:
 		incidentFigures(s, add, addItem)
+		clusterFigures(s, add, addItem)
 	}
 }
 

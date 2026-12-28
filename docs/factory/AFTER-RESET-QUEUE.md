@@ -30,3 +30,5 @@ Seen in the logs of the PC on 27 December, about 12:35 Dubai. All are Windows sc
 | Housekeeping | Storage guard every 5 minutes, disk sweep and housekeeping every hour | Deletes nothing ambiguous |
 | Monitoring | Pulse every minute, watchdog every 10 minutes | Nothing outside the PC notices when the PC is off |
 | Writing code | No | The unattended worker is off. Development waits for Claude. |
+
+- Blackbox charts thread (28 Dec): PR from claude/project-thread-9tz08v holds BL-1120, BL-1376/1362, BL-1620(b), BL-1360; it needs the blackbox-status screen check, then merge. Left: BL-1620(a) reason codes (patch in project files handoff/charts-2812/go; blackbox matrix rule R1 refuses its literal group list, so the groups must come from one shared definition), then BL-1620(c) owner answers.

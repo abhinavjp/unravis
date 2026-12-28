@@ -64,7 +64,19 @@ const PLAIN: Record<string, Entry> = {
   'replica.replicas': { name: 'Availability replicas seen', meaning: 'Availability group replicas this server reports. A secondary reports only itself.' },
   'replica.withConnectError': { name: 'Availability replicas with a connection error', meaning: 'Availability replicas with a last connection error recorded.' },
   'versionStore.bytes': { name: 'Row version space in tempdb', meaning: 'Space in tempdb that this database\'s row versions reserve.' },
-  'vlf.maxCount': { name: 'Most virtual log files in one database', meaning: 'Virtual log files in the database whose log has the most, read once an hour. Thousands of them slow recovery, restore and log backups.' }
+  'vlf.maxCount': { name: 'Most virtual log files in one database', meaning: 'Virtual log files in the database whose log has the most, read once an hour. Thousands of them slow recovery, restore and log backups.' },
+  'quorum.state': { name: 'Failover cluster quorum state', meaning: 'State of the Windows failover cluster quorum as SQL Server sees it: 0 unknown, 1 normal, 2 forced. Anything but 1 is worth a look at once.' },
+  'quorum.members': { name: 'Failover cluster members', meaning: 'Members of the failover cluster: nodes and witnesses.' },
+  'quorum.membersOffline': { name: 'Failover cluster members offline', meaning: 'Failover cluster members that are offline. Each one brings the cluster closer to losing quorum.' },
+  'quorum.votes': { name: 'Cluster quorum votes', meaning: 'Quorum votes all cluster members hold.' },
+  'quorum.votesOnline': { name: 'Cluster quorum votes online', meaning: 'Quorum votes of the members that are online. At half of all votes or fewer the cluster stops.' },
+  'clusterNodes.nodes': { name: 'Failover cluster instance nodes', meaning: 'Nodes of the failover cluster instance.' },
+  'clusterNodes.notUp': { name: 'Cluster instance nodes not up', meaning: 'Failover cluster instance nodes that are not up (down, paused, joining or unknown), so a failover has fewer places to go.' },
+  'pvs.bytes': { name: 'Persistent version store size', meaning: 'Space the persistent version store takes inside the databases, all together (accelerated database recovery).' },
+  'pvs.abortedTransactions': { name: 'Rolled back transactions not yet cleaned up', meaning: 'Rolled back transactions whose row versions are still waiting to be cleaned up.' },
+  'memBrokers.shrinking': { name: 'Memory brokers told to shrink', meaning: 'Memory brokers SQL Server last told to give memory back. Above 0 means it is short of memory inside.' },
+  'clockHands.removed': { name: 'Cache entries thrown out', meaning: 'Entries the cache clock hands threw out since the reading before. A large jump means memory pressure is emptying caches.' },
+  'clockHands.rounds': { name: 'Cache clock hand sweeps', meaning: 'Sweeps the cache clock hands made since the reading before.' }
 };
 
 /** Lines about a named thing, by "<kind>.<field>"; the thing is shown after the name. */
@@ -99,7 +111,11 @@ const NAMED: Record<string, Entry> = {
   'spinlocks.backoffs': { name: 'SQL Server spinlock backoffs', meaning: 'Times a thread gave up spinning on this internal lock and slept, since the reading before.' },
   'spinlocks.spins': { name: 'SQL Server spinlock spins', meaning: 'Spins on this internal lock since the reading before. Compare with a normal hour: a large jump points at contention.' },
   'versionStore.bytes': { name: 'Row version space in tempdb', meaning: 'Space in tempdb that this database\'s row versions reserve.' },
-  'vlf.count': { name: 'Virtual log files of a database', meaning: 'Virtual log files in this database\'s log.' }
+  'vlf.count': { name: 'Virtual log files of a database', meaning: 'Virtual log files in this database\'s log.' },
+  'pvs.bytes': { name: 'Persistent version store size', meaning: 'Space this database\'s persistent version store takes.' },
+  'memBrokers.bytes': { name: 'Memory a memory broker allocated', meaning: 'Memory SQL Server\'s memory broker of this kind has allocated, all resource pools together.' },
+  'clockHands.removed': { name: 'Cache entries thrown out', meaning: 'Entries thrown out of this cache since the reading before.' },
+  'clockHands.rounds': { name: 'Cache clock hand sweeps', meaning: 'Sweeps of this cache\'s clock hands since the reading before.' }
 };
 
 /** Per-database file lines: "fileStats.db12.readLatencyMs". */
@@ -142,7 +158,8 @@ export function sqlDmvLine(key: string): SqlDmvName | null {
     }
     const db = /^db(\d+)$/.exec(p[2]);
     const num = /^([en])(\d+)$/.exec(p[2]);
-    const where = db ? 'database ' + db[1] : num ? (num[1] === 'e' ? 'error ' : 'node ') + num[2] : p[2];
+    const where = db ? 'database ' + db[1] : num ? (num[1] === 'e' ? 'error ' : 'node ') + num[2]
+      : kind === 'memBrokers' ? 'memory broker ' + p[2].replace(/_/g, ' ') : p[2];
     return { name: e.name, where, meaning: e.meaning };
   }
   return null;

@@ -19,7 +19,7 @@
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
     PRESET_LABELS, PRESET_MS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    presetWindow, readSeriesAnswer, chartLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesRequest, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, type EventRow, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -33,6 +33,7 @@
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import BlackboxCause from './BlackboxCause.svelte';
+  import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
   import { WEB_FIELD, causeBox, causeChartKeys, causeMarkKey, causeMarkLost, causeMarks, dragTimes, type CauseSuspect } from '../lib/blackboxCause';
   import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
@@ -253,6 +254,8 @@
     win = prev.win;
     dialog?.querySelector<HTMLElement>('.bbc-seg button')?.focus();
   }
+  // Set by the drawing effect: prints the chart names that fit the time now on screen.
+  let relabel: ((visibleMs: number) => void) | null = null;
   function onZoom() {
     if (!chart || !win) return;
     const dz = (chart.getOption() as { dataZoom?: Array<{ startValue?: number; endValue?: number; start?: number; end?: number }> }).dataZoom?.[0];
@@ -261,6 +264,7 @@
     const s = typeof dz.startValue === 'number' ? dz.startValue : win.startMs + span * (dz.start ?? 0) / 100;
     const e = typeof dz.endValue === 'number' ? dz.endValue : win.startMs + span * (dz.end ?? 100) / 100;
     zoom = e - s < span * 0.98 ? { startMs: Math.round(s), endMs: Math.round(e) } : null;
+    relabel?.(e - s);
   }
 
   function toggle(key: string) { keys = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]; }
@@ -275,6 +279,8 @@
   let causeMark = $state.raw<{ id: string; key: string; times: number[]; text: string } | null>(null);
   // Server details opened from a finding ("Where are the logs?"); `from` gets the focus back.
   let causeDoor = $state.raw<{ filesOpen: boolean; from: HTMLElement } | null>(null);
+  // The times of one slow-command or operation list, drawn as dashed lines on every chart (BL-1120).
+  let rowMarks = $state.raw<number[]>([]);
   let causeBand = $state.raw<{ left: number; width: number } | null>(null);
   const causeOn = $derived(tab === 'cause' && view === 'charts');
   // On a phone the list of counters is folded away; Find the cause is never folded, it comes before the charts.
@@ -377,7 +383,7 @@
     const move = (ev: PointerEvent) => {
       if (!drag || ev.pointerId !== id) return;
       // The button was let go where the page could not see it (outside the window): the drag is over, and nothing is checked.
-      if (ev.pointerType === 'mouse' && ev.buttons === 0) { end(); return; }
+      if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { end(); return; }
       const now = dragAt(ev);
       if (!now) return;
       // The start is where its time is drawn now (the range may have been zoomed meanwhile).
@@ -648,7 +654,7 @@
     const p = palette();
     const a = lineAnswer;
     const w = win;
-    if (!a || !w || !strips.length) { chart.clear(); hidden = 0; return; }
+    if (!a || !w || !strips.length) { chart.clear(); hidden = 0; relabel = null; return; }
     const byKey = new Map(drawn.map((d) => [d.key, d]));
     const lookup = new Map(drawn.map((d) => [d.key, new Map(d.points.map((pt) => [pt[0], pt]))]));
     const axis = { axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.text2 }, nameTextStyle: { color: p.text2 }, splitLine: { lineStyle: { color: p.grid } } };
@@ -668,11 +674,19 @@
     const cw = causeWin, cm = causeMark;
     const causeArea = cw ? [[{ xAxis: cw.startMs, name: CT.windowLabel, label: { show: false }, itemStyle: { color: p.accent, opacity: 0.14, borderColor: p.accent, borderWidth: 1 } }, { xAxis: cw.endMs }]] : [];
     const causeLines = cm ? cm.times.map((t) => ({ xAxis: t, name: CT.markLabel, label: { show: false }, lineStyle: { color: p.warn, type: 'dashed', width: 1.5 } })) : [];
-    // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
+    // "No recording" and "Restart" share one row of room: chartLabels prints a name only where it fits. Zooming changes what fits.
     const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
-    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
-    const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
-    const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
+    const labelled = (visibleMs: number) => {
+      const shownLabels = chartLabels(gapAreas.map((g) => [at(g[0].xAxis), at(g[1].xAxis)]), markerLines.map((m) => at(m.xAxis)), visibleMs, chart!.getWidth() - LEFT - 24);
+      return {
+        areas: gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]),
+        // A mark's name is written inside the chart, along its line, so it never sits on the chart's title above it.
+        lines: markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6, position: 'insideEndTop' } }))
+      };
+    };
+    const z = untrack(() => zoom);
+    const { areas, lines } = labelled(z ? z.endMs - z.startMs : w.endMs - w.startMs);
+    const rowLines = rowMarks.map((t) => ({ xAxis: t, name: '', label: { show: false }, lineStyle: { color: p.accent, type: 'dashed', width: 1.5 } }));
     let hiddenNow = 0;
     const markedAt = markAt;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: stripTop(i, markedAt), height: STRIP_H }));
@@ -703,13 +717,12 @@
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
           markArea: j === 0 && (gapAreas.length || causeArea.length) ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? areas : gapAreas), ...causeArea] } : undefined,
-          markLine: j === 0 && (markerLines.length || (cm && s.keys.includes(cm.key))) ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? lines : markerLines), ...(cm && s.keys.includes(cm.key) ? causeLines : [])] } : undefined
+          markLine: j === 0 && (markerLines.length || rowLines.length || (cm && s.keys.includes(cm.key))) ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? lines : markerLines), ...rowLines, ...(cm && s.keys.includes(cm.key) ? causeLines : [])] } : undefined
         });
       });
     });
     hidden = hiddenNow;
     const all = strips.map((_, i) => i);
-    const z = untrack(() => zoom);
     const keep = z ? { startValue: z.startMs, endValue: z.endMs } : {};
     chart.setOption({
       animation: false, textStyle: { color: p.text2 }, grid: grids, xAxis: xAxes, yAxis: yAxes, series,
@@ -743,6 +756,12 @@
         }
       }
     }, true);
+    // The marks of the first chart carry the names; after a zoom they are worked out again for the time now on screen.
+    const first = strips[0].keys[0];
+    relabel = (visibleMs) => {
+      const next = labelled(visibleMs);
+      chart?.setOption({ series: [{ id: first, ...(gapAreas.length || causeArea.length ? { markArea: { data: [...next.areas, ...causeArea] } } : {}), ...(markerLines.length || rowLines.length ? { markLine: { data: [...next.lines, ...rowLines, ...(cm && strips[0].keys.includes(cm.key) ? causeLines : [])] } } : {}) }] });
+    };
     const sample = untrack(() => paintSample);
     if (sample?.answer === a) {
       paintSample = null;
@@ -1015,6 +1034,9 @@
           {/if}
           {#if answer && !problem && answer.sql?.checks?.length}
             <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
+          {/if}
+          {#if answer && !problem && win}
+            <SlowRows item={item.id} {win} zone={timeZone.zone} onMark={(t) => { rowMarks = t; }} />
           {/if}
 
         {:else if view === 'happened'}
