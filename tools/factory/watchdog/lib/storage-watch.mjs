@@ -2,6 +2,7 @@
  * maint/storage-state.json at each run. The watchdog only reads that file, starts the guard again when it stopped, and tells the owner when
  * that did not help. It never deletes anything and never decides what may be deleted: that stays with the guard.
  * Recovery is never assumed: only a newer state file closes a stopped guard, and only a finished cleanup closes a cleanup problem. Sleep closes nothing. */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STORAGE_TASK } from './actions.mjs';
@@ -29,6 +30,40 @@ const CALM = 2;
 const MAX_BYTES = 1024 * 1024;
 const RESULTS = ['none', 'ok', 'ineffective', 'failed'];
 const LEVELS = ['ok', 'warn', 'critical'];
+
+// What Housekeeping.ps1 -Install copies: installed name, source under tools/.
+const INSTALLED = [['Housekeeping.ps1', 'maint/Housekeeping.ps1'], ['Clean-Scratch.ps1', 'maint/Clean-Scratch.ps1'], ['StorageGuard.ps1', 'maint/StorageGuard.ps1'],
+  ['HiddenTask.ps1', 'factory/tasklog/HiddenTask.ps1'], ['ci/docker-owner.mjs', 'ci/docker-owner.mjs'], ['factory/dashboard/peer.mjs', 'factory/dashboard/peer.mjs']];
+const bytes = (file) => { try { return fs.readFileSync(file); } catch { return null; } };
+
+// Is this file an earlier version of what the runtime has now? Only then may it be replaced: a copy that was changed by hand, or that is newer than
+// the runtime, was never in its history. Git compares the content (line endings are its business). No answer from git means no.
+export function wasInRuntime(runtimeDir, source, file) {
+  const git = (...args) => execFileSync('git', ['-C', runtimeDir, ...args], { encoding: 'utf8', windowsHide: true, timeout: 15_000, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 16 * MAX_BYTES });
+  try {
+    const id = git('hash-object', `--path=tools/${source}`, '--', file).trim();
+    return id !== '' && git('log', '--format=', '--raw', '--no-abbrev', '-m', 'HEAD', '--', `tools/${source}`).includes(id);
+  } catch { return false; }
+}
+
+/** One row when the installed cleanup is not the one in the runtime (develop), else null (BL-1650). A merged fix used to reach the PC only when a
+ * person ran the installer. Not installed at all, or a runtime without the scripts, is not this problem. */
+export function maintRow(stateDir, runtimeDir, known = wasInRuntime) {
+  const installed = path.dirname(storageFile(stateDir));
+  if (!bytes(path.join(installed, 'Housekeeping.ps1'))) return null;
+  const pairs = INSTALLED.map(([name, source]) => [name, bytes(path.join(installed, name)), bytes(path.join(runtimeDir, 'tools', source))]);
+  if (pairs.some(([, , source]) => !source)) return null;
+  const old = pairs.filter(([, have, source]) => !have?.equals(source)).map(([name]) => name);
+  if (!old.length) return null;
+  const foreign = pairs.filter(([name, have, source]) => have && !have.equals(source) && !known(runtimeDir, INSTALLED.find(([n]) => n === name)[1], path.join(installed, name))).map(([name]) => name);
+  if (foreign.length) return { id: 'task:storage-install', kind: 'task', subject: { name: 'Unravis-Housekeeping' }, class: 'cleanup-changed',
+    evidence: [`the installed disk cleanup was changed by hand or is newer than the merged one (${foreign.join(', ')}), so it is not replaced`],
+    suggestedAction: 'merge the change, or run Housekeeping.ps1 -Install from the runtime to drop it' };
+  return { id: 'task:storage-install', kind: 'task', subject: { name: 'Unravis-Housekeeping' }, class: 'cleanup-outdated',
+    evidence: [`the installed disk cleanup is older than the merged one (${old.join(', ')})`],
+    suggestedAction: 'the watchdog runs Housekeeping.ps1 -Install from the runtime and compares the files again',
+    exhaustedAction: 'The installed disk cleanup still differs after 3 installs; the old copy keeps working. watchdog.log in the factory folder says why a start failed, logs/cleanup-install.log what the installer said.' };
+}
 
 export const storageFile = (stateDir) => path.join(path.dirname(path.resolve(stateDir)), 'maint', 'storage-state.json');
 const memoryFile = (stateDir) => path.join(stateDir, 'storage-watch.json');
