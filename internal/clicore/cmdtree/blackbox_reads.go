@@ -1354,6 +1354,7 @@ var (
 		"write-recovered": "Samples are being saved again", "settings-applied": "New settings were applied",
 		"diag-log-stopped": "The recorder's diagnostics file stopped growing", "diag-log-resumed": "The recorder's diagnostics file is growing again",
 		"recorder-crashed": "The recorder crashed and was started again",
+		"sql-waiting":      "SQL recording is waiting for SQL Server", "sql-recovered": "SQL recording works again",
 	}
 	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
 		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}
