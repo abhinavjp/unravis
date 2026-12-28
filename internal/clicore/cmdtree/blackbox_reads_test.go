@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -290,8 +292,115 @@ func TestBlackboxEventsNothingRecorded(t *testing.T) {
 	d.serie = map[string]any{"start": bbStart, "end": bbEnd, "state": map[string]any{"state": "running", "label": "Running"}}
 	o := newBBOwner(t, d)
 	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
-	if r.code != 0 || !strings.Contains(r.out, "Nothing was recorded") {
+	if r.code != 0 || !strings.Contains(r.out, "Nothing was recorded") || !strings.Contains(r.out, "service changes") {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// BL-1008 P-13: events prints the changes of the watched Windows services as a table, in words, and a window that holds only a
+// service change is not "nothing recorded".
+func TestBlackboxServiceChangesPrint(t *testing.T) {
+	d := newBBDash()
+	d.serie = map[string]any{"start": bbStart, "end": bbEnd, "state": map[string]any{"state": "running", "label": "Running"},
+		"serviceChanges": []any{
+			map[string]any{"t": "2026-12-01T10:20:00Z", "service": "W3SVC", "state": 1, "from": 4, "restart": false, "exitCode": 1067},
+			map[string]any{"t": "2026-12-01T10:30:00Z", "service": "W3SVC", "state": 4, "from": 1, "restart": true},
+			map[string]any{"t": "2026-12-01T10:40:00Z", "service": "MSSQLSERVER", "state": 1, "exitCode": 0},
+			// A name a hand-edited recording could hold: the tool drops it, so the table never shows it.
+			map[string]any{"t": "2026-12-01T10:45:00Z", "service": `C:\PLANTED_BINARY_PATH`, "state": 1}, // winok: a hostile name string, never opened
+		},
+		"serviceChangesTruncated": true}
+	o := newBBOwner(t, d)
+	r := o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	if strings.Contains(r.out, "Nothing was recorded") {
+		t.Errorf("a window with service changes reads as nothing recorded:\n%s", r.out)
+	}
+	for _, want := range []string{"Service changes:", "TIME", "SERVICE", "CHANGED TO", "RESTART", "RECORD ID",
+		"2026-12-01T10:20:00Z", "stopped, was running, exit code 1067", "running, was stopped", "exit code 0 (a normal stop)",
+		"The service changes were cut at 100"} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("table lacks %q:\n%s", want, r.out)
+		}
+	}
+	rows := map[string][]string{}
+	for _, l := range strings.Split(r.out, "\n") {
+		if f := strings.Fields(l); len(f) > 1 && strings.HasPrefix(f[0], "2026-12-01T10:") {
+			rows[f[0]] = f
+		}
+	}
+	for at, restart := range map[string]string{"2026-12-01T10:20:00Z": "no", "2026-12-01T10:30:00Z": "yes", "2026-12-01T10:40:00Z": "-"} {
+		f := rows[at]
+		if len(f) < 3 || !slices.Contains(f, restart) || !strings.HasPrefix(f[len(f)-1], bbCLIID+":servicechange:"+at) {
+			t.Errorf("the change at %s is %v, want RESTART %s and a record id", at, f, restart)
+		}
+	}
+	if strings.Contains(r.out, "PLANTED") {
+		t.Errorf("table shows a name that is not a service name:\n%s", r.out)
+	}
+	j := data(t, o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "-o", "json"))
+	if ch, _ := j["serviceChanges"].([]any); len(ch) != 3 || j["serviceChangesTruncated"] != true {
+		t.Errorf("json: %v / %v", j["serviceChanges"], j["serviceChangesTruncated"])
+	}
+	// The --help names every column of the new table in its Output text.
+	help := o.run("blackbox", "events", "--help").out
+	for _, col := range bbServiceChangeHeader {
+		for _, word := range strings.Fields(col) {
+			if !regexp.MustCompile(`\b` + regexp.QuoteMeta(word) + `\b`).MatchString(help[strings.Index(help, "Output:"):]) {
+				t.Errorf("events --help does not name the column word %q", word)
+			}
+		}
+	}
+	for _, jargon := range []string{"SCM", "PID"} {
+		if strings.Contains(help, jargon) {
+			t.Errorf("events --help says %q", jargon)
+		}
+	}
+}
+
+// BL-1008 P-13 (REQ-026): series prints the services group's notes under the lines, each only when it has a name.
+func TestBlackboxServiceNotesPrint(t *testing.T) {
+	d := newBBDash()
+	d.serie["lines"] = []any{map[string]any{"key": "services.W3SVC.state", "group": "services", "label": "IIS web sites (W3SVC)", "unit": "state", "points": [][]float64{{1.7e12, 4, 4, 4}}}}
+	d.serie["serviceNotes"] = map[string]any{"notFound": []string{"MyAddedSvc", `NT AUTHORITY\PLANTED_SID`}, "leftOut": []string{"ZzLeftOutSvc", "YyLeftOutSvc"}} // winok: a hostile name string
+	o := newBBOwner(t, d)
+	r := o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "services")
+	if r.code != 0 {
+		t.Fatalf("%+v", r)
+	}
+	for _, want := range []string{"services.W3SVC.state", "Added, not found on this host: MyAddedSvc.", "Left out (more than 16 matched): ZzLeftOutSvc, YyLeftOutSvc."} {
+		if !strings.Contains(r.out, want) {
+			t.Errorf("series lacks %q:\n%s", want, r.out)
+		}
+	}
+	if strings.Contains(r.out, "PLANTED") {
+		t.Errorf("series shows a name that is not a service name:\n%s", r.out)
+	}
+	if strings.Index(r.out, "Added, not found") < strings.Index(r.out, "services.W3SVC.state") {
+		t.Errorf("the notes are not under the lines:\n%s", r.out)
+	}
+	// An empty list prints no line; without the services group there are no notes at all.
+	d.serie["serviceNotes"] = map[string]any{"leftOut": []string{"ZzLeftOutSvc"}}
+	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "services")
+	if strings.Contains(r.out, "Added, not found") || !strings.Contains(r.out, "Left out (more than 16 matched): ZzLeftOutSvc.") {
+		t.Errorf("one list:\n%s", r.out)
+	}
+	r = o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "host")
+	if strings.Contains(r.out, "Left out") {
+		t.Errorf("notes without the services group:\n%s", r.out)
+	}
+	help := o.run("blackbox", "series", "--help").out
+	for _, want := range []string{"--group services", "never a path, command line or account", "a very fast restart can be missed", "Added, not found on this host", "Left out (more than 16 matched)", "text written by the monitored host"} {
+		if !strings.Contains(help, want) {
+			t.Errorf("series --help lacks %q", want)
+		}
+	}
+	for _, jargon := range []string{"SCM", "PID"} {
+		if strings.Contains(help, jargon) {
+			t.Errorf("series --help says %q", jargon)
+		}
 	}
 }
 

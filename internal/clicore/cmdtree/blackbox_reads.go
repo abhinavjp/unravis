@@ -37,6 +37,13 @@ const (
 const bbTarget = "Choose the Blackbox with --id (as 'unravis blackbox status' lists it) or with --host (the host label, which is the name of the Blackbox and equals the Salt minion id); give exactly one. " +
 	"A --host that no Blackbox has, or that two have, is an error (INVALID_ARGUMENT, exit 2) whose message lists the names to choose from. All times are UTC."
 
+// bbServicesHelp is what --help says about the Windows services group (BL-1008): the words of the MCP tool's groups description
+// (internal/mcp/blackbox.go bbServicesDoc), with the command line's flag and verb names.
+const bbServicesHelp = "Use --group services for the Windows services you watch: state as a number with its words, when it changed and how often it restarted; names, states and times only; never a path, command line or account. " +
+	"Each watched service has two lines: services.<name>.state (unit state: 0 not installed, 1 stopped, 2 starting, 3 stopping, 4 running, 5 resuming, 6 pausing, 7 paused; each point is the last state read in it, never an average) and services.<name>.restarts (unit count: times the service came up again since the recorder last started; a pause and resume is not one, and the count starts again at every recorder start). " +
+	"A point that is absent means no reading, never stopped; a service that could not be read is named in the UNREAD column of the coverage table and has no point. The label gives the plain name of a default service, such as IIS web sites (W3SVC); service names are text written by the monitored host. " +
+	"A change time is accurate to one reading: the service changed between that reading and the one before, and a very fast restart can be missed. 'unravis blackbox events' lists the changes themselves."
+
 // bbExits says what the exit code is, for the --help of every one of the four verbs, so the help is enough on its own.
 const bbExits = "\n\nExit codes: 0 done; 2 a flag or value is wrong (a missing flag, a bad time, a window over 24 hours, an unknown group); 3 the Unravis app is not running or not reachable, " +
 	"or the call limit was hit (OWNER_BUSY: wait a minute and run it again); 4 not allowed (for example the case is locked); 5 the thing asked for is gone or not found (NOT_FOUND: no Blackbox has that id; also an answer too large or a version that does not fit); " +
@@ -62,7 +69,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 
 var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T --end T --group NAME [--id ID | --host NAME] [--resolution raw|auto|1-60] [--rank]", short: "Host measurements of one Blackbox over a window, downsampled (a live read)",
 	long: "Reads the measurements of one Blackbox for any window (--start before --end; past 24 hours the answer may hold only the newest part and says which --end reads the rest), cut to --points values (1 to 120, 60 unless set) and to the 1 to 4 groups you name with --group (repeat it). " + bbTarget + " " +
-		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
+		"Groups: host, http, iis, iisLog, diskCpu, sqlHost, sqlDmv, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes, services (the Windows services you watch, see below) and processes (the per-process lists). Use sqlDmv.health for deadlocks by event time or sqlDmv.qhash for the three busiest query and plan pairs by CPU; either one, or sqlDmv, also prints the Top statements table and the Deadlocks: line (see Output). The query fingerprint precedes the optional plan fingerprint in each series key. Three pairs with the longest single execution since the plan was cached (even a quiet one that was only blocked or waiting) also carry it (qMaxElapsedUs, qMaxCpuUs) and qNewRecord for an interval that set a new one; a plan recompile resets both, which qPlanCreated shows (unix seconds, UTC). Two pairs with a plan change or several plans carry qPlanChange (1 = this plan hash appeared since the last sample for a query that had a different plan) and qPlans (how many plan hashes the query has cached). " + blackbox.SQLExtraHelp + " " +
 		"iisLog is the IIS request log read as numbers per site (a W3SVC<id> folder), where the recorder has it. Each site has: requests; the counts by status class (2xx, 3xx, 4xx, 5xx) and the exact 500, 502, 503 and 504; requests slower than 1, 5 and 30 seconds; the 50th, 95th and 99th percentile (an upper bound) and the slowest time taken (ms); how many requests had a time taken; unreadable log lines; log bytes not read yet. " +
 		"Flags are lines named flagReset, flagRollover, flagNoTimeTaken, flagLayoutUnverified, flagBehind and flagUnreadable: a point means it happened in that reading, no point means it did not. " +
 		"Counts are per reading, covering the seconds the iisLog.coverSec line gives, and nothing about a single request is ever recorded. " +
@@ -71,11 +78,14 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only; names, addresses and messages are never returned (sqlLog has one count line per error or message number, sqlLog.<instance>.error.<number>.count and sqlLog.<instance>.message.<number>.count, summed per bucket), and row-level slow-log and operation lists are not part of them (blackbox events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group not read in the window has no lines. " +
 		"Use --group http for HTTP.sys queues, total ASP.NET application queue depth and IIS requests blocked by bandwidth limits (current count and per-second rate), where recorded: one set of lines per app pool, named by the pool. " +
 		"Use --group volumes for the free space of each fixed local drive over the window, one pair of lines per drive letter: volumes.C.p is the free percent and volumes.C.f the free bytes (the letter only, never a path or a label), where the recorder has them. " +
+		bbServicesHelp + " " +
 		"A bucket with no reading is left out, never counted as 0: each missing stretch is listed as a gap (at most 20 per line). At most 40 lines are returned; ask for fewer groups to see the rest. Names and labels come from the monitored host. " +
 		"Read only; at most 6 Blackbox calls a minute, one at a time. Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC), the seconds each point covers and how many samples were read, then one row per line: LINE (its key), GROUP, LABEL, UNIT, POINTS (how many values), " +
 		"the MIN, AVG, MAX and LAST value over the window, MISSING STRETCHES (how many stretches have no reading) and the RECORD ID to cite that line. " +
-		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part) and UNREAD (parts that could not be read in some samples). " +
+		"Then one row per missing stretch: LINE, FROM, TO, SECONDS and its RECORD ID; a missing stretch is a gap, never a zero. " +
+		"With --group services, two lines under them name services by their short names (text written by the monitored host), each only when it has a name: \"Added, not found on this host: ...\" (services you added that are not on this server) and \"Left out (more than 16 matched): ...\" (services not recorded because more than 16 matched), from the newest reading of the window; with --resolution minute, or auto on a window over 2 hours, they are not given. " +
+		"Then the gaps the recorder itself reports: FROM, TO, SECONDS, the CAUSE and the RECORD ID. Then the coverage per group: READ samples read, MISSING with no reading, SLOW and BUSY (the host was slow or busy while reading) PARTIAL (read in part) and UNREAD (parts that could not be read in some samples). " +
 		"Then, when a selected app pool or service had no figures in part of the window: KIND, NAME, STATE (not-running, unavailable or ambiguous) and SAMPLES (how many samples). " +
 		"Then one row per PROCESS with its PEAK CPU %. " +
 		"With --group sqlDmv, sqlDmv.health or sqlDmv.qhash, the Top statements table follows: the statements that used the most SQL Server time in this range (at most 20, ranked by the app from what each added in this range, never lifetime totals), one row each: RANK; STATEMENT, SQL Server's short code for this kind of statement (0x and 16 hexadecimal characters; it is not the statement's text, which is never shown, and procedure and function names are not recorded yet); " +
@@ -86,7 +96,7 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		"--rank adds two short tables at the top: the figures that changed first (in time order) and the figures that changed most (against their own normal level), at most 10 each: SINCE (the minute it started to change, UTC), FIGURE, WENT (up or down), NORMAL (its normal level), FURTHEST (the reading furthest from it), UNIT and LINE (its key). This is order and size, not cause. Every group is looked at, whatever --group says, and points and resolution change nothing; only the figures of the SQL Server service wait to be asked for: --group sqlDmv, or one of its parts, adds them (figures of the whole instance or of a fixed kind such as a wait type, never of one query, session, database or job; one that is read too rarely is listed as not judged; a wait type that was idle before the window cannot be ranked by its wait time; and the start of a figure that counts, once a minute, what happened since the reading before can be up to 3 minutes late, for the service reconnects about once an hour). The window must be 20 minutes to 24 hours. " +
 		"Normal is the same length of time just before the window, or the time you give with --compare-from and --compare-to; when too little was recorded before the window it is the window's own first quarter, and the lines under the tables say which and what was not looked at. With -o json it is the ranked object. " +
 		"A line that says the answer was cut means the 40-line limit was reached. With -o json it prints the same data as the MCP tool blackbox_get_series " +
-		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal)." +
+		"(lines[].points are [time in ms, average, lowest, highest]; lines[].gaps and gaps[] carry recordId, from, to and seconds; sql carries topStatements, topStatementsState, deadlocksState, deadlocksCut and deadlocksTotal; serviceNotes carries notFound and leftOut)." +
 		strings.Replace(bbExits, "a window over 24 hours, ", "", 1) + "\n\nExamples:\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T10:00:00Z --group host --group http\n  unravis blackbox series --id bb-0123456789abcdef01234567 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --points 12 -o json\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T00:00:00Z --end 2026-12-02T00:00:00Z --group host --resolution minute\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group host --rank\n  unravis blackbox series --host UK-WEB-01 --start 2026-12-01T08:00:00Z --end 2026-12-01T09:00:00Z --group sqlDmv --rank",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"start", "start", bbStartUsage, kTime, true}, {"end", "end", bbRangeEndUsage, kTime, true},
 		{"points", "points", "values per line, 1 to 120 (60 unless set)", kInt, false},
@@ -94,17 +104,20 @@ var blackboxSeriesSpec = readSpec{op: "blackbox.series", use: "series --start T 
 		{"rank", "rank", "also list which figures changed first and which changed most, and by how much; this is order and size, not cause", kBool, false},
 		{"compare-from", "compareFrom", "with --rank: start of the time that counts as normal, RFC 3339 with a zone; goes with --compare-to (default: the same length of time just before the window)", kTime, false},
 		{"compare-to", "compareTo", "with --rank: end of the time that counts as normal, 10 minutes to 24 hours after its start and not inside the window", kTime, false},
-		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes or processes", kStrings, true}},
+		{"group", "groups", "a group to read (repeat for up to 4): host, http, iis, iisLog (IIS request log numbers per site; iisLog.W3SVC1 reads one site), diskCpu, sqlHost, sqlDmv, sqlDmv.health, sqlDmv.qhash (these three also print the Top statements table and the Deadlocks: line), sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs, sqlDmv.queryStore, clr, proc10, procIO, events, tcp, aspnet, memPressure, vm, dumps, redis, mongo, mongoOps, sqlLog, extraCounters, volumes, services (the Windows services you watch: state as a number with its words, when it changed and how often it restarted; names, states and times only; never a path, command line or account) or processes", kStrings, true}},
 	table: blackboxSeriesTable}
 
-var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T --end T [--id ID | --host NAME]", short: "Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read)",
-	long: "Reads what happened on the monitored host in a window of at most 24 hours: how often each event id was logged (counts only, with no message text), crash dump names, gaps in the recording and markers. " + bbTarget + " " +
-		"Dump names, gap causes and marker kinds come from the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
+var blackboxEventsSpec = readSpec{op: "blackbox.events", use: "events --start T --end T [--id ID | --host NAME]", short: "Event counts, crash dumps, gaps, markers and Windows service changes of one Blackbox over a window (a live read)",
+	long: "Reads what happened on the monitored host in a window of at most 24 hours: how often each event id was logged (counts only, with no message text), crash dump names, gaps in the recording, markers and the changes of the Windows services you watch. " + bbTarget + " " +
+		"Dump names, gap causes, marker kinds and service names are text written by the monitored host. Read only; at most 6 Blackbox calls a minute, one at a time. " +
 		"Give the same arguments as one JSON object with --request FILE (or - for the input).\n\n" +
 		"Output: a header with the Blackbox name, the window (UTC) and the Blackbox state, then a section for each kind that has rows. Every row ends with its RECORD ID, a stable id to cite that record " +
 		"(it is made from the Blackbox id and the kind and, except for an event id, the UTC time; an event id has no time, so its id is made from the channel, event id, level and, when recorded, the source; it holds no path or address). Event ids: CHANNEL, SOURCE (the Windows provider that logged it, from the recorder's fixed list; \"unlisted source\" for one the list does not name, \"source not read\" when the recorder could not read its name, - on older recordings that did not record it), EVENT ID, LEVEL, COUNT (how often it was logged), FIRST and LAST (the earliest and the latest time the recorder gave for the row in the window, UTC, exact to one recording round; left out when the recording holds no time) and MEANING (one plain line on what it usually means). " +
 		"Crash dumps: NAME of the dump file, its size in BYTES, the TIME it was written and the TARGET process. Gaps: FROM, TO, SECONDS and the CAUSE of a break in the recording. Markers: the TIME and KIND of a marker and its MEANING, the fixed sentence on what the recorder noted or else the title the app's What happened gives it (for example Clean stop and restart, Held back: a reading with the reason, or a reading read less often by design). " +
 		"SQL Server deadlocks are markers too: kind deadlock (an exact deadlock time, read from SQL Server's own log) and kind deadlock-seen (a reading in which SQL Server's deadlock counter rose, so the time is that of the reading). The app keeps the newest 50 of them, and 'unravis blackbox series --group sqlDmv.health' says how many there were. At most 100 markers are listed; when there are more, the deadlock markers are kept first and a line says the list was cut. " +
+		"Service changes: one row for each change of a Windows service you watch, oldest first: TIME (UTC, the reading that first saw the change: the service changed between that reading and the one before, so a very fast restart can be missed), " +
+		"SERVICE (its short name, such as W3SVC; text written by the monitored host, never a path, command line or account), CHANGED TO (the new state in words: running, stopped, paused, starting, stopping, resuming, pausing or not installed, then the state before it when an earlier reading of the same recorder run is in the window, and for a stop the exit code Windows kept, 0 being a normal stop), " +
+		"RESTART (yes when the recorder counted the service coming up again, no when it did not, - when no earlier reading of the same recorder run is in the window; the count starts again at every recorder start, and a pause and resume is not one) and its RECORD ID. At most the newest 100 changes are listed; a line under the table says when the list was cut. 'unravis blackbox series --group services' draws the same states as lines. " +
 		"Host breaks: FROM, TO and SECONDS of a break on the monitored host, and its RECORD ID. " +
 		"Redis slow commands: TIME, COMMAND (the command name only, never its arguments or keys) and MS (how long it took, in milliseconds). Redis latency spikes: TIME, EVENT, LAST MS and MAX MS. " +
 		"MongoDB operations seen running for a second or more: FIRST SEEN, LAST SEEN, OP (the kind), PLAN (the plan word), SECONDS, WAITING (yes when it waited for a lock), YIELDS and SEEN (how many samples saw it); never a namespace or query. " +
@@ -161,6 +174,8 @@ var (
 	bbWhyHeader         = []string{"BLACKBOX", "WHAT", "STATE", "WHY"}
 	// bbTopHeader is the Top statements table (BL-1004): the words the web panel uses (spec REQ-042), times in milliseconds.
 	bbTopHeader = []string{"RANK", "STATEMENT", "CPU TIME MS", "TOTAL TIME MS", "DISK READS", "TIMES RUN", "PLANS SEEN", "NEW PLAN"}
+	// bbServiceChangeHeader is the Service changes table of events (BL-1008 REQ-012).
+	bbServiceChangeHeader = []string{"TIME", "SERVICE", "CHANGED TO", "RESTART", "RECORD ID"}
 )
 
 func blackboxReadSpecs() []readSpec {
@@ -494,6 +509,11 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			Busiest      []blackbox.BusyProcess `json:"busiestProcesses"`
 		} `json:"summary"`
 		Ranked *bbrank.Ranked `json:"ranked"` // with --rank only
+		// ServiceNotes is in an answer with the services group only (BL-1008 REQ-026).
+		ServiceNotes *struct {
+			NotFound []string `json:"notFound"`
+			LeftOut  []string `json:"leftOut"`
+		} `json:"serviceNotes"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.Lines == nil {
 		return pretty(w, data)
@@ -562,6 +582,11 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 			if err := clicore.WriteTable(w, bbStretchHeader, st); err != nil {
 				return err
 			}
+		}
+	}
+	if n := d.ServiceNotes; n != nil {
+		if err := bbServiceNotesLines(w, n.NotFound, n.LeftOut); err != nil {
+			return err
 		}
 	}
 	if len(d.Gaps) > 0 {
@@ -829,6 +854,17 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		MarkersTruncated bool                          `json:"markersTruncated"`
 		State            struct{ Label, State string } `json:"state"`
 		HostName         string                        `json:"hostName"`
+		// ServiceChanges are the changes of the watched Windows services (BL-1008 REQ-012), oldest first.
+		ServiceChanges []struct {
+			RecordID string  `json:"recordId"`
+			T        bbStamp `json:"t"`
+			Service  string  `json:"service"`
+			State    uint8   `json:"state"`
+			From     *uint8  `json:"from"`
+			Restart  *bool   `json:"restart"`
+			ExitCode *uint32 `json:"exitCode"`
+		} `json:"serviceChanges"`
+		ServiceChangesTruncated bool `json:"serviceChangesTruncated"`
 	}
 	if err := json.Unmarshal(data, &d); err != nil || d.EventIDs == nil {
 		return pretty(w, data)
@@ -840,8 +876,8 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	if err := writeLine(w, head+"."); err != nil {
 		return err
 	}
-	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations)+len(d.ErrorLog) == 0 {
-		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers or host breaks.\n"+blackbox.EventsStorageResetNote())
+	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations)+len(d.ErrorLog)+len(d.ServiceChanges) == 0 {
+		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers, service changes or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
 		if len(rows) == 0 {
@@ -879,7 +915,14 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	for _, b := range d.HostBreaks {
 		hb = append(hb, []string{b.From.String(), b.To.String(), itoa(b.Seconds), b.RecordID})
 	}
-	var sc, sp, mo, el [][]string
+	var sc, sp, mo, el, sv [][]string
+	for _, c := range d.ServiceChanges {
+		restart := "-"
+		if c.Restart != nil {
+			restart = yesNo(*c.Restart)
+		}
+		sv = append(sv, []string{c.T.String(), c.Service, bbServiceChangedTo(c.State, c.From, c.ExitCode), restart, c.RecordID})
+	}
 	for _, e := range d.ErrorLog {
 		num, sev, st, rep := "", "", "", ""
 		if e.Number != 0 {
@@ -919,6 +962,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 		{"Crash dumps:", bbDumpHeader, du},
 		{"Gaps in the recording:", bbGapHeader, ga},
 		{"Markers:", bbMarkerHeader, ma},
+		{"Service changes:", bbServiceChangeHeader, sv},
 		{"Host breaks:", bbBreakHeader, hb},
 	} {
 		h, rows := dropEmpty(s.header, s.rows)
@@ -930,6 +974,11 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	}
 	if d.MarkersTruncated {
 		if err := writeLine(w, "\nThe markers were cut at 100: the deadlock markers were kept first, newest first, then the others."); err != nil {
+			return err
+		}
+	}
+	if d.ServiceChangesTruncated {
+		if err := writeLine(w, "\nThe service changes were cut at 100: the newest were kept. Ask for a shorter window to see the rest."); err != nil {
 			return err
 		}
 	}
@@ -949,6 +998,48 @@ type bbStretch struct {
 	From     bbStamp `json:"from"`
 	To       bbStamp `json:"to"`
 	Seconds  int     `json:"seconds"`
+}
+
+// bbServiceChangedTo is the CHANGED TO cell of a service change (BL-1008): the new state in words, the state before when it is known
+// and the exit code of a stop. Every number has its word.
+func bbServiceChangedTo(state uint8, from *uint8, exitCode *uint32) string {
+	out := bbServiceStateWord(state)
+	if from != nil {
+		out += ", was " + bbServiceStateWord(*from)
+	}
+	if exitCode != nil {
+		out += ", exit code " + strconv.FormatUint(uint64(*exitCode), 10)
+		if *exitCode == 0 {
+			out += " (a normal stop)"
+		}
+	}
+	return out
+}
+
+// bbServiceStateWord is the word of a services state number, or "state N" for a number the recorder does not write.
+func bbServiceStateWord(state uint8) string {
+	if w := blackbox.ServiceStateWord(state); w != "" {
+		return w
+	}
+	return "state " + strconv.Itoa(int(state))
+}
+
+// bbServiceNotesLines prints the services group's notes under the series lines (BL-1008 REQ-026), each only when it has a name.
+func bbServiceNotesLines(w io.Writer, notFound, leftOut []string) error {
+	sep := "\n"
+	for _, n := range []struct {
+		say   string
+		names []string
+	}{{"Added, not found on this host: ", notFound}, {"Left out (more than 16 matched): ", leftOut}} {
+		if len(n.names) == 0 {
+			continue
+		}
+		if err := writeLine(w, sep+n.say+strings.Join(n.names, ", ")+"."); err != nil {
+			return err
+		}
+		sep = ""
+	}
+	return nil
 }
 
 // bbHeadName starts a header line with the name of the Blackbox, when the answer has it.
