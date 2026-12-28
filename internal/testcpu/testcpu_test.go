@@ -11,13 +11,11 @@ func TestOfCountsWorkNotWaiting(t *testing.T) {
 	if got := Of(t, func() { time.Sleep(wait) }); got > wait/2 {
 		t.Errorf("a wait of %v was counted as %v of work", wait, got)
 	}
-	n := 0
-	worked := Of(t, func() {
-		for from := time.Now(); time.Since(from) < wait || Process(t) == 0; {
-			n++
+	// Works until the count has risen, however long this process waits for a core. A count that never rises ends at the test timeout.
+	if got := Of(t, func() {
+		for from := Process(t); Process(t) == from; {
 		}
-	})
-	if worked <= 0 {
-		t.Errorf("%d rounds of work were counted as %v", n, worked)
+	}); got <= 0 {
+		t.Errorf("work was counted as %v", got)
 	}
 }

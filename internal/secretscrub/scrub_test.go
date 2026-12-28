@@ -271,16 +271,13 @@ func TestMaskLongNamesAreLinear(t *testing.T) {
 				in := tc.gen(n)
 				b := time.Hour
 				for i := 0; i < 3; i++ {
-					start := time.Now()
-					_ = Mask(in, m)
-					if d := time.Since(start); d < b {
+					if d := testcpu.Of(t, func() { _ = Mask(in, m) }); d < b {
 						b = d
 					}
 				}
 				return b
 			}
-			// A shared runner can stall for a few hundred milliseconds in the middle of a run (the full CI hit 300 ms and 620 ms against 16 ms), so
-			// a ratio that is off is measured again before it counts: a real quadratic is off every time, a stall is not.
+			// A ratio that is off is measured again before it counts: a real quadratic is off every time, a garbage collection is not.
 			var small, big time.Duration
 			for attempt := 0; attempt < 3; attempt++ {
 				small, big = best(256<<10), best(1<<20)
