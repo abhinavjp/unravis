@@ -121,41 +121,47 @@ ul { padding: 0; list-style: none; }
 .svgw .gl { stroke: var(--line); stroke-width: 1; }
 .svgw text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
 .svgw .ln { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.svgw .dl { stroke: var(--bad); stroke-width: 1.5; stroke-dasharray: 2 3; }
-.svgw .rs { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 6 3; }
-.lane { display: grid; gap: 2px; }
-.lane-l { font-size: 12px; color: var(--text-2); font-weight: 600; }
-.lane-t { position: relative; height: 34px; border-bottom: 1px solid var(--line); }
-.mk { position: absolute; top: 2px; width: 28px; height: 28px; margin-left: -14px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; color: var(--bad); }
-.mk svg { width: 16px; height: 16px; overflow: visible; }
-.mk.seen { color: var(--bad); }
-.mk .n { position: absolute; top: -2px; left: 22px; font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; }
-.mk:hover svg, .mk[aria-expanded="true"] svg { transform: scale(1.3); }
-.mk.bin { align-items: end; padding-bottom: 4px; }
-.mk.bin svg { width: 10px; height: 16px; }
-.mk.bin .n { left: 22px; top: 0; }
-.lane > .btn { justify-self: start; }
+/* BL-1004 round 3: deadlocks are a count per interval. Solid = exact time recorded, hatched = counted only. */
+.svgw .bs { fill: var(--bad); }
+.svgw .bh { fill: url(#dl-hatch); stroke: var(--bad); stroke-width: 1; }
+#dl-hatch .hb { fill: color-mix(in srgb, var(--bad) 14%, transparent); }
+#dl-hatch .hl { stroke: var(--bad); stroke-width: 1.6; }
+.svgw .gapb { fill: color-mix(in srgb, var(--text-2) 15%, transparent); }
+.svgw .selb { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 1; }
+.svgw .bandl { fill: var(--text); font-weight: 600; }
+.rsm { fill: var(--warn); }
+.lane-h { min-height: 32px; align-items: center; gap: var(--space-2) var(--space-3); }
+.lg { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text); }
+.lane-w { position: relative; }
+.bar { position: absolute; top: 0; height: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; }
+.bar:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.bar[aria-pressed="true"] { box-shadow: inset 0 -3px 0 var(--accent); }
+.tip { position: absolute; z-index: 5; top: calc(100% + 4px); width: max-content; max-width: min(340px, 100%); padding: 6px 10px; background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 12px; color: var(--text); pointer-events: none; }
+.selbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-left: auto; font-size: 13px; }
+.selbar b { font-weight: 600; }
 .lane-msg { display: flex; align-items: center; gap: var(--space-2); min-height: 40px; font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); }
 .lane-msg svg { width: 18px; height: 18px; flex: none; color: var(--text-2); }
 .lane-msg.good svg { color: var(--tone-ok); }
+.sw { display: inline-block; width: 12px; height: 12px; flex: none; border-radius: 1px; }
+.sw.solid { background: var(--bad); }
+.sw.hatch { border: 1px solid var(--bad); background: repeating-linear-gradient(135deg, var(--bad) 0 1.5px, transparent 1.5px 4px); }
+.sw.gap { background: color-mix(in srgb, var(--text-2) 34%, transparent); }
 .key { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); font-size: 12px; color: var(--text-2); }
-.key span { display: inline-flex; align-items: center; gap: 6px; }
-.key svg { width: 12px; height: 12px; color: var(--bad); flex: none; }
+.key > span { display: inline-flex; align-items: center; gap: 6px; }
+.key svg { width: 12px; height: 12px; color: var(--warn); flex: none; }
 .key .cut { color: var(--text); font-weight: 600; }
 .axis svg { display: block; }
 .axis text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
-@media (forced-colors: active) { .svgw text, .axis text { fill: CanvasText; } .svgw .ln { stroke: CanvasText !important; } .svgw .dl, .svgw .rs { stroke: CanvasText; } .svgw .gl { stroke: GrayText; } .key svg { color: CanvasText; } }
-.pop { position: relative; margin-top: 4px; width: min(360px, 100%); padding: var(--space-3) var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); font-size: 13px; }
-.pop::before { content: ""; position: absolute; top: -7px; left: calc(var(--cx, 24px) - 6px); width: 12px; height: 12px; background: var(--surface); border-left: 1px solid var(--control-line); border-top: 1px solid var(--control-line); transform: rotate(45deg); }
-.pop .lst { display: grid; gap: 2px; }
-.pop .lst li { display: flex; align-items: center; gap: var(--space-2); }
-.pop .lst svg { width: 12px; height: 12px; color: var(--bad); flex: none; }
-.pop h4 { font-size: 15px; display: flex; align-items: center; gap: var(--space-2); }
-.pop h4 svg { width: 14px; height: 14px; color: var(--bad); flex: none; }
-.pop .t { font-family: var(--mono); font-size: 12px; color: var(--text); }
-.chiplist { display: grid; gap: var(--space-1); }
-.chiplist button { display: flex; align-items: center; gap: var(--space-2); min-height: 44px; width: 100%; padding: 2px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); text-align: left; color: var(--text); }
-.chiplist svg { width: 14px; height: 14px; color: var(--bad); flex: none; }
+/* the list of deadlocks under the charts: one row per deadlock, time first */
+.dll { display: grid; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.dll h4 { font-size: 15px; }
+.dlt { width: 100%; border-collapse: collapse; font-size: 13px; }
+.dlt td { height: 44px; padding: 2px 8px 2px 0; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.dlt td.tm { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; width: 1%; padding-right: var(--space-5); }
+.dlt td.wt .sw { margin-right: var(--space-2); vertical-align: -1px; }
+.dlt td.ac { text-align: right; width: 1%; white-space: nowrap; padding-right: 0; }
+.win.n .dlt td.tm { white-space: normal; width: auto; min-width: 9ch; }
+@media (forced-colors: active) { .svgw text, .axis text { fill: CanvasText; } .svgw .ln { stroke: CanvasText !important; } .svgw .bs, .rsm { fill: CanvasText; } .svgw .bh { stroke: CanvasText; } #dl-hatch .hl { stroke: CanvasText; } .svgw .selb { stroke: Highlight; } .svgw .gl { stroke: GrayText; } .sw { forced-color-adjust: none; } .key svg { color: CanvasText; } }
 
 /* What happened */
 .wh > summary { cursor: pointer; min-height: 40px; display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
@@ -185,8 +191,6 @@ ul { padding: 0; list-style: none; }
 .sortb:hover { border-color: var(--control-line); }
 .sortb .ar { color: var(--text-2); }
 th.sorted .sortb .ar { color: var(--text); }
-.undrawn { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--surface-2) 0 4px, transparent 4px 8px); border-right: 1px dashed var(--control-line); }
-.key .hatch { width: 12px; height: 12px; display: inline-block; background: repeating-linear-gradient(135deg, var(--control-line) 0 2px, transparent 2px 4px); }
 .tb .rk { width: 28px; text-align: right; color: var(--text-2); }
 .tb .stc { text-align: left; white-space: normal; width: 40%; }
 .rowbtn { display: grid; gap: 0; width: 100%; max-width: 100%; min-height: 36px; padding: 2px 4px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; text-align: left; color: var(--text); }
@@ -271,11 +275,12 @@ tr.det td { text-align: left; white-space: normal; background: var(--surface); }
   </div>
   <p class="exb"><strong>Example data, not read from a server.</strong></p>
   <div class="proto-note" id="pnote" hidden>
-    <p><b>What it is.</b> BL-1004: one new card (Top statements) after the five SQL Server cards approved on 24 Dec (shown shortened here, unchanged), and deadlock marks on the SQL Server charts. Numbers are examples in the shape of <code>sql.topStatements</code> and the deadlock markers of origin/develop (golden <code>bl1004-series.golden.json</code>). UK-01 is not on Deep, so no live recording exists yet.</p>
-    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: counted marks say about how many deadlocks they stand for, and are hidden only where exact times account for all of them (here 14:01:12 and 14:14:03 hide their counted marks; 14:31:40 does not, because SQL Server counted about 3, so that ring says "+2 more" and every count adds up to the summary). D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
+    <p><b>What it is.</b> BL-1004: one new card (Top statements) after the five SQL Server cards approved on 24 Dec (shown shortened here, unchanged), and deadlocks on the SQL Server charts. Numbers are examples in the shape of <code>sql.topStatements</code> and the deadlock markers of origin/develop (golden <code>bl1004-series.golden.json</code>). UK-01 is not on Deep, so no live recording exists yet.</p>
+    <p><b>Decisions followed.</b> D-6 A: "A new plan was seen" with both plan codes. D-2: both sources, never counted twice. Each bar's solid part is deadlocks with an exact time; its hatched part is "counted only": the counter's rise in a 15-second reading minus the exact times inside that reading (never below 0). Counted ones get a rough count and the 15-second window they fell in, never an exact time. The bars add up to the summary. D-5: split list sentence (switch "Watched list" for the fallback words). D-1 B: procedure name or id under each statement; "name not visible" where SQL Server returns none.</p>
     <p><b>Query text (D-4 B) is not shown at all.</b> It is not built, and it waits for an independent review and BL-1211 H10. A placeholder would promise a feature that may change or not pass review, and would add words to every row. The "?" says the statement code is not the text.</p>
-    <p><b>Not yet in the server's answer on develop</b> (comes with the packets that build D-1 B and D-2): the procedure id and name per row, and the rough count on a counted mark. The close buttons are the existing screen's and do nothing here.</p>
-    <p><b>Times and ranges.</b> Times show in the Unravis time zone (here UTC+4) first and UTC second, as in the approved status screen. The range chips work: over 24 hours or 7 days, and when more than 12 deadlocks would draw a mark each, the lane counts deadlocks per bin and no lines cross the charts.</p>
+    <p><b>Not yet in the server's answer on develop</b> (comes with the packets that build D-1 B and D-2): the procedure id and name per row, and the counter's rise per reading as a number (develop gives one deadlock-seen marker per reading, without its count). The close buttons are the existing screen's and do nothing here.</p>
+    <p><b>Times and ranges.</b> Times show in the Unravis time zone (here UTC+4); UTC is in the range line. Bars count deadlocks per minute (last hour), per 15 minutes (24 hours) or per 2 hours (7 days). Clicking a bar shades that time on every chart, narrows Top statements to the 5-minute readings around it and narrows the deadlock list. A reading across a gap in the recording is drawn as a low band over the gap, not as one bar.</p>
+    <p><b>Round 3 (owner, 26-27 Dec: the deadlock chart was hard to understand).</b> Redrawn after research of 15 monitoring tools: a count per interval on the same time axis as the other charts, and a list of deadlocks with their times, as SolarWinds DPA, SQL Sentry, Erik Darling's monitor and Azure do. The diamond and ring strip and the dotted lines through the charts are gone; a recorder restart is a small mark on the time axis.</p>
     <p><b>Round 2 changes.</b> CPU time and Total time sort the returned rows (the server still picks the 20 by CPU). An opened row shows the average per run over the whole range; the answer has no timings per plan, so "did it get slower" points to Query Store. The Query Store card reads "No slow query changed plan" (a change to the approved card, for the owner to confirm).</p>
     <p><b>Parity.</b> CLI <code>unravis blackbox series --group sqlDmv.qhash</code> and <code>unravis blackbox events</code>; MCP and Code mode <code>blackbox_get_series</code>, <code>blackbox_get_events</code>.</p>
   </div>
@@ -295,14 +300,10 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 /* ?order=first draws Top statements before the five approved SQL Server cards: only for the owner's approval pictures, so nothing in the page shows it. */
 const ORDER_FIRST = new URLSearchParams(location.search).get('order') === 'first';
-const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', sort: 'cpu', narrow: false, note: null, chipOpen: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
+const ui = { top: 'rows', why: 'deep', dl: 'rows', list: 'split', range: 'h', sort: 'cpu', narrow: false, sel: null, dlAll: false, open: new Set(), showAll: false, help: new Set(), from: null, hl: null, act: '' };
 
 /* ---------- icons ---------- */
 const IC = {
-  diamond: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l7 7-7 7-7-7z" fill="currentColor"/></svg>',
-  ring: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2"/></svg>',
-  bar: '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="1" y="2" width="8" height="14" fill="currentColor"/></svg>',
-  barH: '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="1.75" y="2.75" width="6.5" height="12.5" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
   warn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v1"/></svg>',
   ok: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>',
   idle: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
@@ -316,9 +317,9 @@ const IC = {
 const OFF = 4 * 3600, ZONE = 'UTC+4';
 const END = 11 * 3600; /* the range ends 25 Dec 11:00 UTC, 15:00 your time */
 const RANGES = {
-  h: { span: 3600, bin: 300, word: 'this hour', per: '5 minutes', K: 1 },
-  d: { span: 86400, bin: 3600, word: 'these 24 hours', per: 'hour', K: 14.2 },
-  w: { span: 7 * 86400, bin: 6 * 3600, word: 'these 7 days', per: '6 hours', K: 88 }
+  h: { span: 3600, bin: 60, word: 'this hour', per: 'minute', whole: 'Show the whole hour', K: 1 },
+  d: { span: 86400, bin: 900, word: 'these 24 hours', per: '15 minutes', whole: 'Show all 24 hours', K: 14.2 },
+  w: { span: 7 * 86400, bin: 7200, word: 'these 7 days', per: '2 hours', whole: 'Show all 7 days', K: 88 }
 };
 const R = () => RANGES[ui.range];
 let SPAN = 3600, START = END - SPAN;
@@ -335,71 +336,75 @@ function rangeText() {
   return day(START) + ' ' + hm(START) + ' to ' + day(END) + ' ' + hm(END) + ' your time, ' + day(START, 1) + ' ' + hm(START, 1) + ' to ' + day(END, 1) + ' ' + hm(END, 1) + ' UTC';
 }
 
-/* ---------- deadlock marks, in the shape of markers[] plus the D-2 rough count ---------- */
-/* exact: {t, kind:'deadlock'}; counted: {t: reading time, kind:'deadlock-seen', about: n, from: start of the reading, exactIn: exact ones inside}. */
-const DL = {
-  rows: [
-    { t: S(10, 1, 12), kind: 'deadlock' },
-    { t: S(10, 10), kind: 'deadlock-seen', about: 2, from: S(10, 5), exactIn: [] },
-    { t: S(10, 14, 3), kind: 'deadlock' },
-    { t: S(10, 31, 40), kind: 'deadlock' },
-    { t: S(10, 35), kind: 'deadlock-seen', about: 3, from: S(10, 30), exactIn: [S(10, 31, 40)] }
-  ],
-  counter: [
-    { t: S(10, 5), kind: 'deadlock-seen', about: 1, from: S(10, 0), exactIn: [] },
-    { t: S(10, 10), kind: 'deadlock-seen', about: 2, from: S(10, 5), exactIn: [] },
-    { t: S(10, 15), kind: 'deadlock-seen', about: 1, from: S(10, 10), exactIn: [] },
-    { t: S(10, 35), kind: 'deadlock-seen', about: 3, from: S(10, 30), exactIn: [] }
-  ],
-  cut: (() => { const a = []; for (let i = 0; i < 50; i++) a.push({ t: S(10, 6) + Math.round(i * 61.3 + (i % 3) * 9), kind: 'deadlock' }); return a; })(),
-  none: [], nr: []
-};
+/* ---------- deadlocks: exact times plus SQL Server's deadlock counter (D-2) ---------- */
+/* Exact: a UTC time from bb:deadlocks (markers[] kind 'deadlock', REQ-010). Counted: one reading of the counter, every 15 seconds,
+   {from, to, rise}. Its "counted only" part is the rise minus the exact times inside the same reading, never below 0, so nothing
+   is counted twice and a counted deadlock never gets a made-up time. A reading across a gap in the recording covers the gap. */
+const RD = (from, sec, rise) => ({ from, to: from + sec, rise });
+/* not recorded (the recorder was off); it started again at "to" */
+const GAPS = [{ from: S(10, 5, 50), to: S(10, 6, 0) }, { from: S(13, 10, 0, -1), to: S(13, 50, 0, -1) }];
+/* a gap shorter than one bar's time sits inside that bar: only the restart mark shows it. A longer gap is shaded "Not recorded" on every chart. */
+const shownGaps = () => GAPS.filter((x) => x.to > START && x.from < END && x.to - x.from >= R().bin);
+const EX_H = [S(10, 1, 12), S(10, 14, 3), S(10, 31, 40)];
+const RD_H = [RD(S(10, 1, 0), 15, 1), RD(S(10, 9, 0), 15, 2), RD(S(10, 14, 0), 15, 1), RD(S(10, 31, 30), 15, 3)];
 /* earlier deadlocks, seen only in Last 24 hours and Last 7 days */
-const EXTRA = [
-  { t: S(17, 2, 11, -6), kind: 'deadlock' },
-  { t: S(9, 12, 30, -5), kind: 'deadlock' },
-  { t: S(13, 25, 0, -3), kind: 'deadlock-seen', about: 2, from: S(13, 20, 0, -3), exactIn: [] },
-  { t: S(22, 14, 9, -1), kind: 'deadlock' },
-  { t: S(3, 5), kind: 'deadlock-seen', about: 4, from: S(3, 0), exactIn: [] },
-  { t: S(6, 40, 51), kind: 'deadlock' }
-];
+const EX_OLD = [S(17, 2, 11, -6), S(9, 12, 30, -5), S(22, 14, 9, -1), S(6, 40, 51)];
+const RD_OLD = [RD(S(17, 2, 0, -6), 15, 1), RD(S(9, 12, 30, -5), 15, 1), RD(S(13, 25, 0, -3), 15, 2), RD(S(13, 9, 45, -1), 2430, 2), RD(S(22, 14, 0, -1), 15, 1), RD(S(3, 5, 0), 15, 4), RD(S(6, 40, 45), 15, 1)];
+/* Over 50: the answer keeps the newest 50 exact times (deadlocksCut 23, deadlocksTotal 73). The counter still counts the 23 older ones. */
+const CUT = (() => {
+  const ex = [], rd = [], per = new Map();
+  for (let i = 0; i < 50; i++) ex.push(S(10, 6, 10) + Math.round(i * 61.3 + (i % 3) * 9));
+  ex.forEach((t) => { const f = Math.floor(t / 15) * 15; per.set(f, (per.get(f) || 0) + 1); });
+  per.forEach((n, f) => rd.push(RD(f, 15, n)));
+  [3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2].forEach((n, i) => rd.push(RD(S(10, 0, 0) + i * 30, 15, n)));
+  return { ex, rd };
+})();
 const DL_TOTAL = { cut: 73 }; /* deadlocksTotal when deadlocksCut > 0 */
-const more = (m) => Math.max(0, m.about - m.exactIn.length); /* what a counted mark adds to the exact marks */
-function marksNow() {
-  let a = DL[ui.dl] || [];
-  if (ui.dl === 'rows') a = EXTRA.concat(a);
-  else if (ui.dl === 'counter') a = EXTRA.map((m) => m.kind === 'deadlock' ? { t: Math.floor(m.t / 300) * 300 + 300, kind: 'deadlock-seen', about: 1, from: Math.floor(m.t / 300) * 300, exactIn: [] } : m).concat(a);
-  return a.filter((m) => m.t > START && m.t <= END).sort((x, y) => x.t - y.t);
+function dlData() {
+  if (ui.dl === 'cut') return CUT;
+  if (ui.dl !== 'rows' && ui.dl !== 'counter') return { ex: [], rd: [] };
+  return { ex: ui.dl === 'counter' ? [] : EX_OLD.concat(EX_H), rd: RD_OLD.concat(RD_H) };
+}
+const inRange = (t) => t > START && t <= END;
+/* what the range holds: the exact times, and each reading's counted-only part */
+function dlItems() {
+  const { ex, rd } = dlData();
+  const exact = ex.filter(inRange).sort((a, b) => a - b);
+  const counted = rd.filter((r) => inRange(r.to)).map((r) => ({ from: r.from, to: r.to, gap: r.to - r.from > 15, n: Math.max(0, r.rise - ex.filter((t) => t >= r.from && t < r.to).length) }))
+    .filter((r) => r.n > 0).sort((a, b) => a.to - b.to);
+  return { exact, counted };
 }
 function dlCount() {
-  if (ui.dl === 'cut') return { n: DL_TOTAL.cut, about: false };
-  let n = 0, about = false;
-  for (const m of marksNow()) { if (m.kind === 'deadlock') n++; else { n += more(m); about = true; } }
-  return { n, about };
+  const { exact, counted } = dlItems(), nc = counted.reduce((a, r) => a + r.n, 0);
+  return { n: exact.length + nc, nx: exact.length, nc, about: nc > 0 };
 }
-/* One mark per deadlock fits only a short range with few marks; otherwise the lane counts them per bin and draws no lines through the charts. */
-const binned = () => ui.range !== 'h' || marksNow().filter((m) => m.kind === 'deadlock').length > 12;
-function bins() {
-  const b = R().bin, nb = Math.round(SPAN / b), out = [];
-  marksNow().forEach((m, i) => {
-    const k = Math.min(nb - 1, Math.floor((m.t - (m.kind === 'deadlock' ? 0 : 1) - START) / b));
-    let g = out.find((x) => x.k === k);
-    if (!g) { g = { k, from: START + k * b, to: START + (k + 1) * b, idx: [], n: 0, approx: false }; out.push(g); }
-    g.idx.push(i);
-    if (m.kind === 'deadlock') g.n++; else { g.n += more(m); g.approx = true; }
-  });
-  return out.filter((g) => g.n > 0);
+/* One bar per minute, 15 minutes or 2 hours. A reading goes to the bin that holds its end. A reading longer than a bin
+   (across a gap) is not put in one bar: it is a low band over the time it covers. */
+function lanes() {
+  const b = R().bin, nb = Math.round(SPAN / b), { exact, counted } = dlItems(), out = new Map(), bands = [];
+  const kOf = (t) => Math.max(0, Math.min(nb - 1, Math.floor((t - START) / b)));
+  const bin = (k) => { if (!out.has(k)) out.set(k, { k, from: START + k * b, to: START + (k + 1) * b, ex: [], ct: [], nx: 0, nc: 0 }); return out.get(k); };
+  exact.forEach((t) => { const g = bin(kOf(t)); g.ex.push(t); g.nx++; });
+  counted.forEach((r) => { if (r.to - r.from > b) bands.push(r); else { const g = bin(kOf(r.to - 1)); g.ct.push(r); g.nc += r.n; } });
+  return { bins: [...out.values()].sort((x, y) => x.k - y.k), bands, kOf };
 }
+/* where a list item sits on the chart: its bin, or its band */
+function placeOf(x) {
+  const L = lanes();
+  if (x.r) { const bi = L.bands.findIndex((r) => r.from === x.r.from && r.to === x.r.to); if (bi >= 0) return { kind: 'g', k: bi }; return { kind: 'b', k: L.kOf(x.r.to - 1) }; }
+  return { kind: 'b', k: L.kOf(x.t) };
+}
+const inSel = (x) => { if (!ui.sel) return true; const p = placeOf(x); return p.kind === ui.sel.kind && p.k === ui.sel.k; };
 
 /* ---------- top statements, in the shape of sql.topStatements plus the D-1 B procedure ---------- */
 /* proc: {name} | {id, name:''} (name not visible) | null (not part of a procedure). Times in seconds, as the server's microseconds would print. */
 const P = (h, t) => ({ qPlanHash: h, firstSeen: t });
 const BASE = [
-  { qHash: '0x1A2B3C4D5E6F7081', proc: { name: 'dbo.usp_GetOrderLines', id: 245575913 }, cpu: 41.2, el: 58.9, reads: 12400, execs: 1203, plans: [P('0xAAAA000000000001', S(10, 0))] },
-  { qHash: '0x7F00A1C2B3D4E5F6', proc: { name: 'dbo.usp_SaveBasket', id: 1150627142 }, cpu: 18.4, el: 22.1, reads: 3100, execs: 9870, plans: [P('0x9A11F0C2D4E5B6A7', S(10, 0)), P('0x5D02B7E1C3A49F80', S(10, 31))], planSeenAt: S(10, 31) },
-  { qHash: '0x7F00A1D9E2C3B4A5', proc: null, cpu: 9.2, el: 31.0, reads: 88000, execs: 14, plans: [P('0x0C4D2E5F6A7B8C9D', S(10, 0))] },
+  { qHash: '0x1A2B3C4D5E6F7081', proc: { name: 'dbo.usp_GetOrderLines', id: 245575913 }, cpu: 41.2, el: 58.9, reads: 12400, execs: 1203, plans: [P('0xAAAA000000000001', S(10, 0))], bump: [] },
+  { qHash: '0x7F00A1C2B3D4E5F6', proc: { name: 'dbo.usp_SaveBasket', id: 1150627142 }, cpu: 18.4, el: 22.1, reads: 3100, execs: 9870, plans: [P('0x9A11F0C2D4E5B6A7', S(10, 0)), P('0x5D02B7E1C3A49F80', S(10, 31))], planSeenAt: S(10, 31), bump: [[S(10, 31), 8]] },
+  { qHash: '0x7F00A1D9E2C3B4A5', proc: null, cpu: 9.2, el: 31.0, reads: 88000, execs: 14, plans: [P('0x0C4D2E5F6A7B8C9D', S(10, 0))], bump: [[S(10, 1), 3], [S(10, 14), 3], [S(10, 31), 5]] },
   { qHash: '0xB8124E6F0A9C3D7A', proc: { id: 1977058079, name: '' }, cpu: 4.1, el: 4.6, reads: 210, execs: 52300, plans: [P('0x3E90D15C77A2B4E1', S(10, 0))] },
-  { qHash: '0x3E5591AC0D7F2B64', proc: { name: 'dbo.usp_PostInvoice', id: 581577110 }, cpu: 2.7, el: 6.0, reads: 1950, execs: 640, plans: [P('0x44C1A0B2D3E4F506', S(10, 0))] }
+  { qHash: '0x3E5591AC0D7F2B64', proc: { name: 'dbo.usp_PostInvoice', id: 581577110 }, cpu: 2.7, el: 6.0, reads: 1950, execs: 640, plans: [P('0x44C1A0B2D3E4F506', S(10, 0))], bump: [[S(10, 9), 4]] }
 ];
 const LONGROW = { qHash: '0xC0FFEE1234567890', proc: { name: 'dbo.usp_Reconcile_Customer_Ledger_Entries_For_Month_End_Close', id: 2071678428 }, cpu: 4321.5, el: 9876.4, reads: 1234567890, execs: 98765432,
   plans: ['0x1111', '0x2222', '0x3333', '0x4444', '0x5555', '0x6666', '0x7777', '0x8888'].map((p, i) => P(p + 'A0B1C2D3E4F5', S(10, 4 + i * 6))), plansMore: 3, planSeenAt: S(10, 46) };
@@ -422,12 +427,26 @@ function scaled(r) {
 }
 const asList = () => ui.narrow || ui.slim;
 const rowsShown = () => ['rows', 'cut', 'long', 'many'].includes(ui.top);
-function topRows() {
+function rangeRows() {
   let a = [];
   if (ui.top === 'many') a = manyRows();
   else if (ui.top === 'long') a = [LONGROW, ...BASE.slice(0, 4)];
   else if (ui.top === 'rows' || ui.top === 'cut') a = BASE;
   return a.map(scaled);
+}
+/* A selected bar narrows Top statements to the statement readings around it. They are 5 minutes apart, so the window
+   snaps out to 5-minute edges. The server answers the narrower window the same way (it is just a shorter range). */
+const qwin = () => ui.sel ? { a: Math.floor(ui.sel.from / 300) * 300, b: Math.ceil(ui.sel.to / 300) * 300 } : null;
+const inR = () => ui.sel ? 'then' : 'in this range';
+function topRows() {
+  const all = rangeRows(), w = qwin();
+  if (!w) return all;
+  const wt = (r, a, b) => (b - a) / 300 + (r.bump || []).filter(([t]) => t >= a && t < b).reduce((x, [, h]) => x + h, 0);
+  return all.map((r) => {
+    const f = wt(r, w.a, w.b) / wt(r, START, END);
+    return Object.assign({}, r, { cpu: r.cpu * f, el: r.el * f, reads: Math.max(1, Math.round(r.reads * f)), execs: Math.max(1, Math.round(r.execs * f)),
+      planSeenAt: r.planSeenAt != null && r.planSeenAt >= w.a && r.planSeenAt < w.b ? r.planSeenAt : undefined });
+  }).sort((x, y) => y.cpu - x.cpu || (x.qHash < y.qHash ? -1 : 1));
 }
 /* Label: "Statement" plus the first 6 hex digits, lengthened until no two rows share one (REQ-042). */
 function labels(rows) {
@@ -465,15 +484,14 @@ const T = {
   codeHelp: "This is SQL Server's query hash. Find the query with it in Query Store or sys.dm_exec_query_stats. The plan codes are its query plan hash there.",
   nameHelp: "SQL Server gives a procedure's name only to a login with rights in that database. The recorder's read-only login has none there. Whoever runs the database can look the id up.",
   totalOrder: 'The list holds the statements that used the most CPU, ordered by total time.',
-  exactTitle: 'A deadlock happened here',
-  exactBody: 'SQL Server stopped one of two sessions that were waiting on each other.',
-  whoLost: 'The recording does not say which sessions or statements were in it.',
-  seenTitle: 'Deadlocks counted here',
+  dlHelp: 'A deadlock: two sessions waited on each other, so SQL Server stopped one. Solid: its exact time was recorded. Hatched: only counted.',
+  countedHelp: "SQL Server's deadlock counter is read every 15 seconds. A counted deadlock has a rough count and that 15-second window, no exact time.",
+  whoLost: 'The recording keeps only the time, not which sessions or statements were in a deadlock.',
+  topScope: 'Statement figures are read every 5 minutes. The recording does not link them to a deadlock.',
   dlNone: 'No deadlock in this range.',
-  dlCounter: 'Counted by SQL Server, exact times are not recorded on this setting.',
+  dlCounter: 'Exact times are not recorded on this setting.',
   dlNr: 'Deadlocks are not recorded for this range.',
-  cutLine: (n) => 'Showing the newest 50 of ' + n + ' deadlocks',
-  undrawn: (n) => n + ' older, not drawn'
+  cutLine: (n) => 'Exact times kept for the newest 50 of ' + n
 };
 
 /* what the button to the statements card says: nothing to see when the list is empty, the reason when there is no list */
@@ -496,16 +514,21 @@ const SER = {
   d: [series(5, 30, 8, [[59, 32], [44, 12], [17, 9]]), series(6, 15, 5, [[59, 60], [49, 40], [40, 35], [28, 30]])],
   w: [series(7, 28, 6, [[60, 30], [30, 14], [12, 10]]), series(8, 14, 4, [[60, 55], [57, 35], [55, 30], [35, 25], [17, 25], [11, 20]])]
 };
-function chart(title, unit, data, max, color, exact, tick) {
+/* shaded spans every chart shares: time not recorded, and the selected bar's time */
+function spans(H) {
+  const g = shownGaps().map((x) => { const a = xOf(Math.max(x.from, START)), b = xOf(Math.min(x.to, END));
+    return '<rect class="gapb" x="' + a + '" y="0" width="' + Math.max(2, b - a) + '" height="' + H + '"/>' + (b - a > 80 ? '<text x="' + (a + 4) + '" y="12">Not recorded</text>' : ''); }).join('');
+  if (!ui.sel) return g;
+  const a = xOf(ui.sel.from), b = xOf(ui.sel.to), w = Math.max(4, b - a);
+  return g + '<rect class="selb" x="' + ((a + b) / 2 - w / 2) + '" y="0.5" width="' + w + '" height="' + (H - 1) + '"/>';
+}
+function chart(title, unit, data, max, color, tick) {
   const H = 120, y = (v) => 6 + (1 - v / max) * (H - 14);
   const pts = data.map((v, i) => xOf(START + i * SPAN / 60) + ',' + y(v)).join(' ');
-  const lines = exact.map((m) => '<line class="dl" x1="' + xOf(m.t) + '" x2="' + xOf(m.t) + '" y1="2" y2="' + (H - 4) + '"/>').join('');
-  const rs = S(10, 6);
-  const restart = '<line class="rs" x1="' + xOf(rs) + '" x2="' + xOf(rs) + '" y1="2" y2="' + (H - 4) + '"/>';
   const typical = Math.round(data.reduce((a, b) => a + b, 0) / data.length), peak = Math.round(Math.max(...data));
   const pc = unit ? ' ' + unit : '';
   return '<div class="strip"><div class="st-head"><h4>' + title + '</h4><span class="unit">' + unit + '</span></div><div class="svgw"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" height="' + H + '" role="img" aria-label="' + esc(title + ', averaged ' + typical + pc + ', peak ' + peak + pc + ', ' + rangeText()) + '">' +
-    [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === max / 2 ? '' : '<text x="0" y="' + (y(v) + 4) + '">' + v + (v && tick ? tick : '') + '</text>')).join('') + restart + lines + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
+    spans(H) + [0, max / 2, max].map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === max / 2 ? '' : '<text x="0" y="' + (y(v) + 4) + '">' + v + (v && tick ? tick : '') + '</text>')).join('') + '<polyline class="ln" style="stroke:var(' + color + ')" points="' + pts + '"/></svg></div></div>';
 }
 function ticks() {
   if (ui.range !== 'w') { const step = ui.range === 'h' ? 900 : 21600; return [0, 1, 2, 3, 4].map((k) => [START + k * step, hm(START + k * step)]); }
@@ -513,98 +536,105 @@ function ticks() {
   for (let i = 0; t <= END; t += 86400, i++) if (!ui.narrow || i % 2 === 0) out.push([t, day(t)]);
   return out;
 }
+const restarts = () => GAPS.map((g) => g.to).filter(inRange);
+const tri = (x) => '<path class="rsm" d="M' + x + ' 0l5 7h-10z"/>';
+/* the time axis, with a small mark where the recorder started again (not a line through the charts) */
 function axis() {
-  return '<div class="axis"><svg viewBox="0 0 ' + W + ' 16" width="100%" height="16" aria-hidden="true">' + ticks().map(([s, l]) => '<text x="' + Math.max(0, Math.min(xOf(s) - l.length * 3, W - l.length * 6.5)) + '" y="12">' + l + '</text>').join('') + '</svg></div>';
+  return '<div class="axis"><svg viewBox="0 0 ' + W + ' 22" width="100%" height="22" aria-hidden="true">' + restarts().map((t) => tri(xOf(t))).join('') + ticks().map(([s, l]) => '<text x="' + Math.max(0, Math.min(xOf(s) - l.length * 3, W - l.length * 6.5)) + '" y="19">' + l + '</text>').join('') + '</svg></div>';
 }
 const dls = (n) => n + ' deadlock' + (n === 1 ? '' : 's');
-function markLabel(m) {
-  if (m.kind === 'deadlock') return 'Deadlock at ' + when(m.t, 1) + ', exact time';
-  return 'About ' + (m.exactIn.length ? more(m) + ' more deadlock' + (more(m) === 1 ? '' : 's') : dls(more(m))) + ' counted from ' + when(m.from) + ' to ' + hm(m.t);
+/* a bin's time: "14:31 to 14:32", with the day when the range is longer than an hour */
+const span = (a, b) => when(a) + ' to ' + (ui.range === 'h' || day(a) === day(b) ? hm(b) : when(b));
+/* a counted reading's time: the 15-second window it fell in, never a single second */
+const between = (r) => (ui.range === 'h' ? 'Between ' : day(r.from) + ', between ') + hms(r.from) + ' and ' + hms(r.to);
+function binText(g) {
+  const n = g.nx + g.nc, head = span(g.from, g.to) + ': ' + (g.nc ? 'about ' : '') + dls(n);
+  if (g.nx && g.nc) return head + '. ' + g.nx + ' with exact time, about ' + g.nc + ' counted only.';
+  return head + (g.nx ? ', exact time recorded.' : ', counted only.');
 }
-const binLabel = (g) => (g.approx ? 'About ' : '') + dls(g.n) + ' from ' + when(g.from) + ' to ' + when(g.to);
+const bandText = (r) => 'Sometime from ' + when(r.from) + ' to ' + when(r.to) + ': about ' + dls(r.n) + ', counted only. The recorder was off for part of it.';
+function selText() {
+  if (!ui.sel) return '';
+  const L = lanes();
+  if (ui.sel.kind === 'g') { const r = L.bands[ui.sel.k]; return r ? 'about ' + dls(r.n) + ', counted only' : ''; }
+  const g = L.bins.find((x) => x.k === ui.sel.k); return g ? (g.nc ? 'about ' : '') + dls(g.nx + g.nc) : '';
+}
+const LH = 80; /* height of the deadlock lane */
 function lane() {
-  if (ui.dl === 'none') return '<div class="lane-msg good">' + IC.ok + '<span>' + T.dlNone + '</span></div>';
-  if (ui.dl === 'nr') return '<div class="lane-msg">' + IC.idle + '<span>' + T.dlNr + ' The deadlock counter was not in these readings.</span></div>';
-  const marks = marksNow();
-  if (!marks.length) return '<div class="lane-msg good">' + IC.ok + '<span>' + T.dlNone + '</span></div>';
-  if (ui.narrow) {
-    const c = dlCount();
-    const word = (c.about ? 'About ' : '') + dls(c.n);
-    const list = ui.chipOpen ? '<div class="chiplist" id="dl-list">' + marks.map((m, i) => [m, i]).reverse().map(([m, i]) => '<button type="button" data-mark="' + i + '" aria-expanded="' + (ui.note === 'm' + i) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + '<span>' + esc(markLabel(m)) + '</span></button>').join('') + '</div>' : '';
-    return '<div class="lane"><button type="button" class="btn small" id="dl-chip" aria-expanded="' + ui.chipOpen + '" aria-controls="dl-list">' + IC.diamond.replace('<svg', '<svg width="12" height="12" style="color:var(--bad)"') + ' ' + word + '</button>' + list + '</div>';
-  }
-  /* deadlocksCut: the older ones lie somewhere before the oldest drawn one, so that stretch is shaded */
-  const shade = ui.dl === 'cut' ? '<div class="undrawn" aria-hidden="true" style="left:' + X0 + 'px;width:' + Math.max(0, xOf(marks[0].t) - X0 - 4) + 'px"></div>' : '';
-  const head = '<div class="lane"><span class="lane-l" id="lane-l">Deadlocks</span><div class="lane-t" role="group" aria-labelledby="lane-l">' + shade;
-  if (binned()) {
-    const bs = bins(), mx = Math.max(...bs.map((g) => g.n));
-    return head + bs.map((g, i) => {
-      const h = Math.round(4 + 12 * g.n / mx);
-      const bar = '<svg viewBox="0 0 10 16" aria-hidden="true"><rect x="' + (g.approx ? 1.75 : 1) + '" y="' + (16 - h + (g.approx ? 0.75 : 0)) + '" width="' + (g.approx ? 6.5 : 8) + '" height="' + (h - (g.approx ? 1.5 : 0)) + '" ' + (g.approx ? 'fill="none" stroke="currentColor" stroke-width="1.5"' : 'fill="currentColor"') + '/></svg>';
-      return '<button type="button" class="mk bin" style="left:' + xOf((g.from + g.to) / 2) + 'px" data-bin="' + i + '" data-testid="bb-deadlock-mark" data-kind="bin" aria-expanded="' + (ui.note === 'b' + i) + '" aria-label="' + esc(binLabel(g)) + '">' + bar + '<span class="n" aria-hidden="true">' + (g.approx ? '≈' : '') + g.n + '</span></button>';
-    }).join('') + '</div></div>';
-  }
-  return head + marks.map((m, i) => '<button type="button" class="mk' + (m.kind === 'deadlock' ? '' : ' seen') + '" style="left:' + xOf(m.t) + 'px" data-mark="' + i + '" data-testid="bb-deadlock-mark" data-kind="' + m.kind + '" aria-expanded="' + (ui.note === 'm' + i) + '" aria-label="' + esc(markLabel(m)) + '">' + (m.kind === 'deadlock' ? IC.diamond : IC.ring) + (m.kind !== 'deadlock' ? '<span class="n" aria-hidden="true">' + (m.exactIn.length ? '+' + more(m) + ' more' : 'about ' + more(m)) + '</span>' : '') + '</button>').join('') + '</div></div>';
+  const per = 'Deadlocks per ' + R().per;
+  const msg = (cls, ic, t) => '<div class="strip"><div class="st-head"><h4>' + per + '</h4></div><div class="lane-msg ' + cls + '">' + IC[ic] + '<span>' + t + '</span></div></div>';
+  if (ui.dl === 'nr') return msg('', 'idle', T.dlNr + ' The deadlock counter was not in these readings.');
+  const c = dlCount();
+  if (!c.n) return msg('good', 'ok', T.dlNone);
+  const { bins, bands } = lanes();
+  const top = 6, ph = LH - 12, base = top + ph;
+  let ym = Math.max(1, ...bins.map((g) => g.nx + g.nc));
+  if (ym > 4 && ym % 2) ym++;
+  const yt = ym <= 4 ? Array.from({ length: ym + 1 }, (_, i) => i) : [0, ym / 2, ym];
+  const y = (v) => base - v / ym * ph;
+  const bw = (W - X0 - 6) * R().bin / SPAN, w = Math.max(3, Math.min(bw - 2, 14));
+  const grid = yt.map((v) => '<line class="gl" x1="' + X0 + '" x2="' + W + '" y1="' + y(v) + '" y2="' + y(v) + '"/>' + (v === 0 || v === ym || ym > 4 ? '<text x="0" y="' + (y(v) + 4) + '">' + v + '</text>' : '')).join('');
+  const bars = bins.map((g) => { const x = xOf(g.from) + (bw - w) / 2;
+    return (g.nx ? '<rect class="bs" x="' + x + '" y="' + y(g.nx) + '" width="' + w + '" height="' + (base - y(g.nx)) + '"/>' : '') +
+      (g.nc ? '<rect class="bh" x="' + (x + 0.5) + '" y="' + (y(g.nx + g.nc) + 0.5) + '" width="' + (w - 1) + '" height="' + (y(g.nx) - y(g.nx + g.nc) - (g.nx ? 1 : 0.5)) + '"/>' : ''); }).join('');
+  const bandSvg = bands.map((r) => { const a = xOf(Math.max(r.from, START)), b = xOf(r.to), mid = (a + b) / 2;
+    return '<rect class="bh" x="' + a + '" y="' + (base - 6) + '" width="' + Math.max(4, b - a) + '" height="6"/><text class="bandl" x="' + Math.max(X0, mid - 18) + '" y="' + (base - 10) + '">about ' + r.n + '</text>'; }).join('');
+  const svg = '<svg viewBox="0 0 ' + W + ' ' + LH + '" width="100%" height="' + LH + '" aria-hidden="true"><defs><pattern id="dl-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect class="hb" width="4" height="4"/><line class="hl" x1="0" y1="0" x2="0" y2="4"/></pattern></defs>' + spans(LH) + grid + bars + bandSvg + '</svg>';
+  const hit = Math.max(bw, 12);
+  const btns = bins.map((g) => '<button type="button" class="bar" data-bin="' + g.k + '" data-testid="bb-deadlock-bar" style="left:' + (xOf(g.from) + bw / 2 - hit / 2) + 'px;width:' + hit + 'px" aria-pressed="' + !!(ui.sel && ui.sel.kind === 'b' && ui.sel.k === g.k) + '" aria-label="' + esc(span(g.from, g.to) + ', ' + (g.nc ? 'about ' : '') + dls(g.nx + g.nc)) + '" aria-describedby="dl-tip" data-tip="' + esc(binText(g)) + '"></button>').join('') +
+    bands.map((r, i) => { const a = xOf(Math.max(r.from, START)), b = xOf(r.to), wd = Math.max(12, b - a);
+      return '<button type="button" class="bar" data-band="' + i + '" data-testid="bb-deadlock-bar" style="left:' + ((a + b) / 2 - wd / 2) + 'px;width:' + wd + 'px" aria-pressed="' + !!(ui.sel && ui.sel.kind === 'g' && ui.sel.k === i) + '" aria-label="' + esc(span(r.from, r.to) + ', about ' + dls(r.n)) + '" aria-describedby="dl-tip" data-tip="' + esc(bandText(r)) + '"></button>'; }).join('');
+  /* the legend is the breakdown: it names each fill with its count, so the parts add up to the summary */
+  const sum = (c.nx ? '<span class="lg"><i class="sw solid" aria-hidden="true"></i>' + c.nx + ' exact</span>' : '') + (c.nc ? '<span class="lg"><i class="sw hatch" aria-hidden="true"></i>' + (c.nx ? 'about ' : 'About ') + c.nc + ' counted only</span>' : '');
+  const head = ui.sel
+    ? '<div class="selbar" id="selbar"><span><b>Showing ' + span(ui.sel.from, ui.sel.to) + '</b>: ' + selText() + '</span><button type="button" class="btn small" data-go="top" data-from="sel">Top statements then <span aria-hidden="true">↓</span></button><button type="button" class="btn small" data-clear="1">' + R().whole + '</button></div>'
+    : sum + helpBtn('dl', 'What do the bars mean?', true);
+  return '<div class="strip" id="lane"><div class="st-head lane-h"><h4 id="lane-l">' + per + '</h4>' + head + '</div>' + (ui.help.has('dl') && !ui.sel ? '<p class="note">' + T.dlHelp + ' ' + T.countedHelp + '</p>' : '') +
+    '<div class="svgw lane-w" role="group" aria-labelledby="lane-l">' + svg + btns + '<div class="tip" id="dl-tip" role="tooltip" hidden></div></div></div>';
 }
 function key() {
   const parts = [];
-  if (ui.dl === 'none' || ui.dl === 'nr') { /* no marks */ }
-  else if (binned() && !ui.narrow) {
-    parts.push('<span>' + IC.bar + 'Deadlocks per ' + R().per + '</span>');
-    if (bins().some((g) => g.approx)) parts.push('<span>' + IC.barH + '≈ About: includes counted deadlocks</span>');
-  } else {
-    if (ui.dl === 'rows') parts.push('<span>' + IC.diamond + 'Deadlock, exact time</span>');
-    if (ui.dl === 'rows' || ui.dl === 'counter') parts.push('<span>' + IC.ring + 'Counted, time approximate</span>');
-  }
   if (ui.dl === 'counter') parts.push('<span>' + T.dlCounter + '</span>');
-  if (ui.dl === 'cut') {
-    parts.push('<span class="cut">' + T.cutLine(DL_TOTAL.cut) + '</span>');
-    if (!ui.narrow) parts.push('<span><i class="hatch" aria-hidden="true"></i>' + T.undrawn(DL_TOTAL.cut - marksNow().length) + '</span>');
-  }
-  parts.push('<span><svg viewBox="0 0 12 12" aria-hidden="true" style="color:var(--warn)"><path d="M6 0v12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2"/></svg>Recorder restart</span>');
-  return '<div class="key">' + parts.join('') + '</div>';
+  if (ui.dl === 'cut') parts.push('<span class="cut">' + T.cutLine(DL_TOTAL.cut) + '</span>');
+  if (shownGaps().length) parts.push('<span><i class="sw gap" aria-hidden="true"></i>Not recorded</span>');
+  if (restarts().length) parts.push('<span><svg viewBox="-6 0 12 8" aria-hidden="true">' + tri(0).replace('class="rsm"', 'fill="currentColor"') + '</svg>Recorder restart</span>');
+  return parts.length ? '<div class="key">' + parts.join('') + '</div>' : '';
 }
-/* The note opens in the flow under the lane, so it never covers the chart titles or lines. */
-function notePop() {
-  if (ui.note === null) return '';
-  const ms = marksNow(), k = ui.note[0], i = +ui.note.slice(1);
-  let x, body;
-  if (k === 'b') {
-    const g = bins()[i]; if (!g) return '';
-    x = xOf((g.from + g.to) / 2);
-    const oneDay = ui.range === 'h' || day(g.from) === day(g.to - 1);
-    const tt = (a, sec) => oneDay ? (sec ? hms(a) : hm(a)) : when(a, sec);
-    body = '<h4>' + IC.bar + 'Deadlocks ' + (oneDay && ui.range !== 'h' ? 'on ' + day(g.from) + ', ' : 'from ') + tt(g.from) + ' to ' + tt(g.to) + '</h4><ul class="lst">' + g.idx.map((j) => { const m = ms[j];
-      return '<li>' + (m.kind === 'deadlock' ? IC.diamond + '<span><span class="t">' + tt(m.t, 1) + '</span> exact time</span>' : IC.ring + '<span>About ' + more(m) + (m.exactIn.length ? ' more' : '') + ' counted, ' + hm(m.from) + ' to ' + hm(m.t) + '</span>') + '</li>'; }).join('') + '</ul>';
-  } else {
-    const m = ms[i]; if (!m) return '';
-    x = xOf(m.t);
-    if (m.kind === 'deadlock') body = '<h4>' + IC.diamond + T.exactTitle + '</h4><p>' + T.exactBody + '</p><p>Exact time: <span class="t">' + when(m.t, 1) + '</span> <span class="quiet">(' + when(m.t, 1, 1) + ' UTC)</span></p>';
-    else body = '<h4>' + IC.ring + T.seenTitle + '</h4><p>SQL Server counted about ' + dls(m.about) + ' from <span class="t">' + hm(m.from) + '</span> to <span class="t">' + hm(m.t) + '</span>. The time is approximate.</p>' +
-      (m.exactIn.length ? '<p>' + m.exactIn.length + ' is drawn at its exact time, <span class="t">' + m.exactIn.map((t) => hms(t)).join(', ') + '</span>. This mark stands for about ' + more(m) + ' more.</p>' : '');
-  }
-  const left = ui.narrow ? 0 : Math.max(0, Math.min(x - 28, W - 372));
-  return '<div class="pop" id="dl-note" role="dialog" aria-labelledby="dl-note-h" style="margin-left:' + left + 'px;--cx:' + (ui.narrow ? 24 : Math.round(x - left)) + 'px">' + body.replace('<h4>', '<h4 id="dl-note-h">') +
-    '<p class="quiet">' + T.whoLost + '</p>' +
-    '<div class="row-btns">' + goBtn('btn small primary', 'deadlock', '', ' for ' + R().word) + '<button type="button" class="btn small" data-close="note">Close</button></div></div>';
+/* one row per deadlock, newest first, time first */
+function dlRows() {
+  const { exact, counted } = dlItems();
+  return exact.map((t) => ({ t, ex: true })).concat(counted.map((r) => ({ t: r.to, r }))).sort((a, b) => b.t - a.t);
+}
+function showBtn(x, cls) {
+  const p = placeOf(x), lab = x.ex ? 'deadlock at ' + when(x.t, 1) : 'counted deadlocks ' + between(x.r).toLowerCase();
+  return '<button type="button" class="' + cls + '" ' + (p.kind === 'g' ? 'data-band' : 'data-bin') + '="' + p.k + '" data-show="1" aria-label="' + esc('Show on chart, ' + lab) + '">Show on chart</button>';
+}
+function dlList() {
+  if (ui.dl === 'nr' || !dlCount().n) return '';
+  const rows = dlRows().filter(inSel), lim = ui.dlAll ? rows.length : 5, shown = rows.slice(0, lim);
+  const h = ui.sel ? 'Deadlocks from ' + span(ui.sel.from, ui.sel.to) : 'Deadlocks in ' + R().word;
+  return '<div class="dll" id="dll"><h4 id="dll-h">' + h + '</h4><table class="dlt" aria-labelledby="dll-h"><thead class="vh"><tr><th scope="col">Time</th><th scope="col">Deadlocks</th>' + (ui.sel ? '' : '<th scope="col">Chart</th>') + '</tr></thead><tbody>' +
+    shown.map((x) => '<tr><td class="tm">' + (x.ex ? when(x.t, 1) : between(x.r)) + '</td><td class="wt"><i class="sw ' + (x.ex ? 'solid' : 'hatch') + '" aria-hidden="true"></i>' +
+      (x.ex ? 'Deadlock, exact time' : 'About ' + x.r.n + ', counted only' + (x.r.gap ? ' (recorder off)' : '')) + '</td>' + (ui.sel ? '' : '<td class="ac">' + showBtn(x, 'btn small') + '</td>') + '</tr>').join('') + '</tbody></table>' +
+    (rows.length > lim ? '<div class="row-btns"><button type="button" class="btn small" data-dlall="1">Show ' + (rows.length - lim) + ' more</button></div>' : ui.dlAll && rows.length > 5 ? '<div class="row-btns"><button type="button" class="btn small" data-dlall="1">Show fewer</button></div>' : '') +
+    '<p class="quiet">' + T.whoLost + '</p></div>';
 }
 
 /* ---------- What happened ---------- */
 function happened() {
-  const ms = marksNow();
-  let list = ms.map((m, i) => [m, i]);
-  if (ui.dl === 'cut') list = list.slice(-3);
-  const items = list.map(([m, i]) => ({ t: m.t, sec: m.kind === 'deadlock', ic: m.kind === 'deadlock' ? IC.diamond : IC.ring, tone: 'bad',
-    txt: m.kind === 'deadlock' ? 'Deadlock, exact time' : m.exactIn.length ? 'About ' + more(m) + ' more deadlocks counted (about ' + m.about + ' in all)' : 'About ' + dls(more(m)) + ' counted',
-    act: '<button type="button" class="btn small" data-mark="' + i + '" data-scroll="1" aria-label="' + esc('Show on chart, ' + (m.kind === 'deadlock' ? 'deadlock ' + when(m.t, 1) : 'counted deadlocks ' + when(m.t))) + '">Show on chart</button>' }));
-  items.push({ t: S(10, 6), ic: IC.restart, tone: 'info', txt: 'The recorder started again', act: '' });
-  const rows = topRows();
+  let dl = dlRows();
+  const more2 = ui.dl === 'cut' ? '<li><span class="tm"></span><span></span><span class="quiet">' + (dl.length - 3) + ' more in the deadlock list under the charts.</span></li>' : '';
+  if (ui.dl === 'cut') dl = dl.slice(0, 3);
+  const items = dl.map((x) => ({ t: x.ex ? x.t : x.r.from, sec: x.ex, ic: '<i class="sw ' + (x.ex ? 'solid' : 'hatch') + '"></i>', tone: 'bad',
+    txt: x.ex ? 'Deadlock, exact time' : 'About ' + dls(x.r.n) + (x.r.gap ? ' counted while the recorder was off' : ' counted between ' + hms(x.r.from) + ' and ' + hms(x.r.to)),
+    act: showBtn(x, 'btn small').replace('data-show="1"', 'data-show="1" data-scroll="1"') }));
+  restarts().forEach((t) => items.push({ t, ic: IC.restart, tone: 'info', txt: 'The recorder started again', act: '' }));
+  const rows = rangeRows();
   if (rowsShown()) {
     const lb = labels(rows);
     rows.forEach((r, i) => { if (r.planSeenAt != null) items.push({ t: r.planSeenAt, ic: IC.plan, tone: 'warn', txt: 'A new plan was seen for ' + lb[i], act: '<button type="button" class="btn small" data-row-go="' + i + '" aria-label="' + esc('Show s' + lb[i].slice(1)) + '">Show statement</button>' }); });
   }
   items.sort((a, b) => b.t - a.t);
-  const more2 = ui.dl === 'cut' ? '<li><span class="tm"></span><span></span><span class="quiet">' + (ms.length - 3) + ' more on the chart. ' + (DL_TOTAL.cut - ms.length) + ' older ones have no time kept.</span></li>' : '';
   return '<section class="card" aria-label="What happened"><details class="wh" id="wh"' + (ui.whOpen ? ' open' : '') + '><summary>What happened</summary><ul class="' + (ui.range === 'h' ? '' : 'long') + '">' +
     items.map((it) => '<li><span class="tm">' + when(it.t, it.sec) + '</span><span class="' + it.tone + '">' + it.ic + '</span><span>' + it.txt + '</span>' + (it.act || '<span></span>') + '</li>').join('') + more2 + '</ul></details></section>';
 }
@@ -621,7 +651,7 @@ const helpBtn = (k, label, sm) => '<button type="button" class="help' + (sm ? ' 
 function topCard() {
   const help = ui.help.has('stmt');
   const head = '<div class="card-head"><h3 id="t-top" tabindex="-1">Top statements</h3>' + helpBtn('stmt', 'What do statements and the columns mean?').replace('<button', '<button aria-controls="h-stmt"') +
-    (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'deadlock' ? 'the deadlock' : ui.from === 'jump' ? 'the top' : 'What happened') + '</button>' : '') + '</div>' +
+    (ui.from ? '<button type="button" class="btn small back" data-back="1">← Back to ' + (ui.from === 'sel' ? 'the chart' : ui.from === 'jump' ? 'the top' : 'What happened') + '</button>' : '') + '</div>' + scope() +
     '<p class="note" id="h-stmt"' + (help ? '' : ' hidden') + '>' + T.stmtHelp + '</p>';
   let inner = '';
   if (ui.top === 'none') inner = st('good', 'ok', T.none[0], dlCount().n ? '' : T.none[1]);
@@ -637,6 +667,12 @@ function topCard() {
   const ws = ui.help.has('watch');
   const watch = ui.top === 'nr' || ui.top === 'error' ? '' : '<div class="watch"><p>' + T.watch[ui.list][0] + ' ' + helpBtn('watch', 'Which statements are watched?', true) + (ws ? '<br><span>' + T.watch[ui.list][1] + '</span>' : '') + '</p></div>';
   return '<section class="card" id="top" data-testid="bb-sqltop" data-state="' + ui.top + '" aria-labelledby="t-top">' + head + inner + watch + '</section>';
+}
+/* a selected bar narrows the card; one button undoes it */
+function scope() {
+  const w = qwin();
+  if (!w) return '';
+  return '<div class="row-btns"><span class="chip warn">From ' + span(w.a, w.b) + '</span><button type="button" class="btn small" data-clear="1">' + R().whole + '</button></div><p class="quiet">' + T.topScope + '</p>';
 }
 /* Only the new plan gets a box: the heaviest statement is already row 1. */
 function planLine(rows, lb) {
@@ -655,7 +691,7 @@ function rowOrder(all) {
 }
 function sortHead(k) {
   const on = ui.sort === k;
-  return '<th class="' + (on ? 'sorted' : '') + '" scope="col" aria-sort="' + (on ? 'descending' : 'none') + '"><button type="button" class="sortb" data-sort="' + k + '">' + SORTS[k] + '<small>in this range <span class="ar" aria-hidden="true">' + (on ? '▼' : '▽') + '</span></small></button></th>';
+  return '<th class="' + (on ? 'sorted' : '') + '" scope="col" aria-sort="' + (on ? 'descending' : 'none') + '"><button type="button" class="sortb" data-sort="' + k + '">' + SORTS[k] + '<small>' + inR() + ' <span class="ar" aria-hidden="true">' + (on ? '▼' : '▽') + '</span></small></button></th>';
 }
 function table() {
   const all = topRows(), lb = labels(all);
@@ -676,7 +712,7 @@ function table() {
     }).join('') + '</ul>';
   } else {
     const cols = byCpu ? 7 : 6;
-    h += '<div class="scroll"><table class="tb"><caption class="vh">Top statements, sorted by ' + SORTS[ui.sort] + ' in this range</caption><thead><tr>' + (byCpu ? '<th class="rk" scope="col"><span class="vh">Rank</span><span aria-hidden="true">#</span></th>' : '') + '<th class="stc" scope="col">Statement</th>' + sortHead('cpu') + sortHead('el') + '<th scope="col">Disk reads</th><th scope="col">Times run</th><th scope="col">Plans seen</th></tr></thead><tbody>' +
+    h += '<div class="scroll"><table class="tb"><caption class="vh">Top statements, sorted by ' + SORTS[ui.sort] + ' ' + inR() + '</caption><thead><tr>' + (byCpu ? '<th class="rk" scope="col"><span class="vh">Rank</span><span aria-hidden="true">#</span></th>' : '') + '<th class="stc" scope="col">Statement</th>' + sortHead('cpu') + sortHead('el') + '<th scope="col">Disk reads</th><th scope="col">Times run</th><th scope="col">Plans seen</th></tr></thead><tbody>' +
       shown.map((i) => {
         const r = all[i], o = ui.open.has(i);
         return '<tr id="row-' + i + '" class="' + (ui.hl === i ? 'hl' : '') + '">' + (byCpu ? '<td class="rk">' + (i + 1) + '</td>' : '') + '<td class="stc"><button type="button" class="rowbtn" data-row="' + i + '" aria-expanded="' + o + '" aria-controls="det-' + i + '"><span class="lbl">' + lb[i] + (r.planSeenAt != null ? planChip : '') + '<span class="chev" aria-hidden="true">' + (o ? '▴' : '▾') + '</span></span><span class="proc" title="' + esc(procLine(r)) + '">' + esc(procLine(r)) + '</span></button></td>' +
@@ -706,13 +742,13 @@ function detail(r, label, i) {
     '<div class="row-btns"><span>Statement code <span class="code">' + r.qHash + '</span></span><button type="button" class="btn small" data-copy="' + i + '">' + (copied ? 'Copied' : 'Copy code') + '</button>' + helpBtn('code' + i, 'Where do I use this code?', true) + '</div>' +
     (ui.help.has('code' + i) ? '<p class="note">' + T.codeHelp + '</p>' : '') +
     '<p class="quiet">' + name + '</p>' + (ui.help.has('name' + i) ? '<p class="note">' + T.nameHelp + '</p>' : '') +
-    plans + '<p class="quiet">Average per run in this range: <b style="color:var(--text)">' + perRun(r.el / r.execs) + '</b> total time, <b style="color:var(--text)">' + perRun(r.cpu / r.execs) + '</b> CPU time</p></div>';
+    plans + '<p class="quiet">Average per run ' + inR() + ': <b style="color:var(--text)">' + perRun(r.el / r.execs) + '</b> total time, <b style="color:var(--text)">' + perRun(r.cpu / r.execs) + '</b> CPU time</p></div>';
 }
 
 /* ---------- the summary (focal point) ---------- */
 function summary() {
   const c = dlCount();
-  const plans = rowsShown() ? topRows().filter((r) => r.planSeenAt != null).length : 0;
+  const plans = rowsShown() ? rangeRows().filter((r) => r.planSeenAt != null).length : 0;
   const pl = plans ? plans + ' new plan' + (plans > 1 ? 's' : '') : '';
   let txt;
   if (ui.dl === 'nr') txt = pl ? pl + '; deadlocks not recorded' : 'Deadlocks not recorded';
@@ -746,11 +782,10 @@ function draw() {
   if (ui.top === 'loading') {
     body.innerHTML = '<div class="card"><p class="quiet">Reading the recording…</p><div class="skels">' + '<div class="skel" style="width:60%"></div><div class="skel" style="height:120px"></div><div class="skel" style="width:40%"></div><div class="skel" style="height:120px"></div>' + '</div></div>';
   } else {
-    const exact = binned() ? [] : marksNow().filter((m) => m.kind === 'deadlock');
     const [cpu, lock] = SER[ui.range];
     body.innerHTML = summary() +
-      '<section class="card" id="sqlcard" aria-labelledby="t-sql"><div class="card-head"><h3 id="t-sql">SQL Server</h3></div>' + lane() + notePop() +
-      chart('Processor used by SQL Server', '%', cpu, 100, '--c1', exact) + chart('Lock waits per second', '', lock, 100, '--c3', exact, '/s') + axis() + key() + '</section>' +
+      '<section class="card" id="sqlcard" aria-labelledby="t-sql"><div class="card-head"><h3 id="t-sql">SQL Server</h3></div>' + lane() +
+      chart('Processor used by SQL Server', '%', cpu, 100, '--c1') + chart('Lock waits per second', '', lock, 100, '--c3', '/s') + axis() + key() + dlList() + '</section>' +
       happened() + (ORDER_FIRST ? topCard() + minis() : minis() + topCard());
   }
   document.querySelectorAll('[data-top]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.top === ui.top)));
@@ -759,13 +794,37 @@ function draw() {
   document.querySelectorAll('[data-list]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.list === ui.list)));
 }
 function focusSel(sel) { requestAnimationFrame(() => { const e = [].concat(sel).map((q) => $(q)).find(Boolean); if (e) { e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest' }); } }); }
-const noteOpener = (key) => key[0] === 'b' ? '.mk[data-bin="' + key.slice(1) + '"]' : ui.narrow ? ['#dl-list [data-mark="' + key.slice(1) + '"]', '#dl-chip'] : ['.mk[data-mark="' + key.slice(1) + '"]', '.mk[data-bin]'];
-function closeNote() { if (ui.note === null) return; const k = ui.note; ui.note = null; draw(); focusSel(noteOpener(k)); }
-function reset() { ui.note = null; ui.open.clear(); ui.showAll = false; ui.from = null; ui.hl = null; ui.chipOpen = false; ui.act = ''; ui.copied = null; }
-function openNote(key, scroll) {
-  ui.note = ui.note === key && !scroll ? null : key; draw();
-  if (ui.note !== null) { if (scroll) $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary, #dl-note [data-close]'); } else focusSel(noteOpener(key));
+function reset() { ui.sel = null; ui.dlAll = false; ui.open.clear(); ui.showAll = false; ui.from = null; ui.hl = null; ui.act = ''; ui.copied = null; }
+const barSel = (kind, k) => '.bar[data-' + (kind === 'g' ? 'band' : 'bin') + '="' + k + '"]';
+/* select a bar (or a band): shade its time on every chart, narrow Top statements and the list. Clicking it again undoes it. */
+function select(kind, k, show) {
+  const same = ui.sel && ui.sel.kind === kind && ui.sel.k === k;
+  const L = lanes(), g = kind === 'g' ? L.bands[k] : L.bins.find((x) => x.k === k);
+  if (!g) return;
+  ui.open.clear(); ui.showAll = false; ui.hl = null; ui.from = null; ui.copied = null; ui.dlAll = false;
+  ui.sel = same && !show ? null : { kind, k, from: g.from, to: g.to };
+  draw();
+  $('#live').textContent = ui.sel ? 'Showing ' + span(ui.sel.from, ui.sel.to) + ': ' + selText() + '. Top statements and the deadlock list follow.' : 'Showing ' + R().word + ' again.';
+  if (show) $('#lane').scrollIntoView({ block: 'start' });
+  focusSel(barSel(kind, k));
 }
+function clearSel(focusTop) {
+  if (!ui.sel) return;
+  const { kind, k } = ui.sel;
+  ui.sel = null; ui.open.clear(); ui.showAll = false; ui.hl = null; ui.from = null; draw();
+  $('#live').textContent = 'Showing ' + R().word + ' again.';
+  focusSel(focusTop ? '#t-top' : [barSel(kind, k), '.bar']);
+}
+/* the tooltip over a bar, on hover and on keyboard focus: the same words as its label */
+function tip(b) {
+  const t = $('#dl-tip'); if (!t) return;
+  if (!b) { t.hidden = true; return; }
+  t.textContent = b.dataset.tip; t.hidden = false;
+  const box = b.parentElement.clientWidth, mid = b.offsetLeft + b.offsetWidth / 2;
+  t.style.left = Math.max(0, Math.min(mid - t.offsetWidth / 2, box - t.offsetWidth)) + 'px';
+}
+document.addEventListener('mouseover', (e) => { const b = e.target.closest && e.target.closest('.bar'); tip(b); });
+document.addEventListener('focusin', (e) => tip(e.target.classList && e.target.classList.contains('bar') ? e.target : null));
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -776,24 +835,19 @@ document.addEventListener('click', (e) => {
   else if (d.range) { ui.range = d.range; reset(); draw(); const sm = $('.sum h3'); $('#live').textContent = b.textContent + ': ' + (sm ? sm.textContent : ''); focusSel('[data-range="' + d.range + '"]'); }
   else if (d.list) { ui.list = d.list; ui.help.add('watch'); draw(); }
   else if (b.id === 'thbtn') { const l = document.documentElement.dataset.theme !== 'light'; document.documentElement.dataset.theme = l ? 'light' : 'dark'; b.setAttribute('aria-pressed', String(l)); }
-  else if (b.id === 'wbtn') { ui.narrowBtn = !ui.narrowBtn; b.setAttribute('aria-pressed', String(ui.narrowBtn)); ui.note = null; draw(); }
+  else if (b.id === 'wbtn') { ui.narrowBtn = !ui.narrowBtn; b.setAttribute('aria-pressed', String(ui.narrowBtn)); draw(); }
   else if (b.id === 'abtn') { const n = $('#pnote'); n.hidden = !n.hidden; b.setAttribute('aria-expanded', String(!n.hidden)); }
-  else if (b.id === 'dl-chip') { ui.chipOpen = !ui.chipOpen; if (!ui.chipOpen) ui.note = null; draw(); focusSel('#dl-chip'); }
-  else if (d.bin != null) openNote('b' + d.bin, false);
-  else if (d.mark != null) {
-    const i = +d.mark;
-    if (d.scroll && ui.narrow) ui.chipOpen = true;
-    const key = d.scroll && !ui.narrow && binned() ? 'b' + bins().findIndex((g) => g.idx.includes(i)) : 'm' + i;
-    openNote(key, !!d.scroll);
-  }
-  else if (d.close === 'note') closeNote();
+  else if (d.bin != null) select('b', +d.bin, !!d.show);
+  else if (d.band != null) select('g', +d.band, !!d.show);
+  else if (d.clear) clearSel(!!b.closest('#top'));
+  else if (d.dlall) { ui.dlAll = !ui.dlAll; draw(); focusSel('[data-dlall]'); }
   else if (d.help) { ui.help.has(d.help) ? ui.help.delete(d.help) : ui.help.add(d.help); draw(); focusSel('[data-help="' + d.help + '"]'); }
-  else if (d.go === 'top') { ui.from = d.from || null; ui.backMark = ui.note; ui.note = null; draw(); const t = $('#top'); if (t) t.scrollIntoView({ block: 'start' }); focusSel('#t-top'); }
+  else if (d.go === 'top') { ui.from = d.from || null; draw(); const t = $('#top'); if (t) t.scrollIntoView({ block: 'start' }); focusSel('#t-top'); }
   else if (d.back) { const from = ui.from; ui.from = null; ui.hl = null;
-    if (from === 'deadlock' && ui.backMark != null) { ui.note = ui.backMark; draw(); $('#sqlcard').scrollIntoView({ block: 'start' }); focusSel('#dl-note .btn.primary, #dl-note [data-close]'); }
+    if (from === 'sel' && ui.sel) { draw(); $('#lane').scrollIntoView({ block: 'start' }); focusSel(barSel(ui.sel.kind, ui.sel.k)); }
     else if (from === 'jump') { draw(); $('#body').scrollTop = 0; focusSel('#jump'); }
     else { ui.whOpen = true; draw(); $('#wh').scrollIntoView({ block: 'start' }); focusSel('#wh summary'); } }
-  else if (d.rowGo != null) { const i = +d.rowGo; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
+  else if (d.rowGo != null) { const i = +d.rowGo; ui.sel = null; ui.from = 'happened'; ui.hl = i; ui.open.add(i); ui.whOpen = true; if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
   else if (d.openRow != null) { const i = +d.openRow; ui.hl = i; ui.open.add(i); if (rowOrder(topRows()).indexOf(i) >= 10) ui.showAll = true; draw(); $('#row-' + i).scrollIntoView({ block: 'center' }); focusSel('[data-row="' + i + '"]'); }
   else if (d.row != null) { const i = +d.row; ui.open.has(i) ? ui.open.delete(i) : ui.open.add(i); draw(); focusSel('[data-row="' + i + '"]'); }
   else if (d.sort) { ui.sort = d.sort; draw(); focusSel('[data-sort="' + d.sort + '"]'); }
@@ -805,9 +859,15 @@ document.addEventListener('click', (e) => {
 document.addEventListener('toggle', (e) => { if (e.target.id === 'wh') ui.whOpen = e.target.open; }, true);
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Tab') $('#win').classList.add('kb');
+  const a = document.activeElement;
+  if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') && a && a.classList.contains('bar')) {
+    const all = [...document.querySelectorAll('.bar')].sort((x, y) => x.offsetLeft - y.offsetLeft), i = all.indexOf(a);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowRight' ? 1 : -1)));
+    e.preventDefault(); all[j].focus();
+  }
   if (e.key === 'Escape') {
-    if (ui.note !== null) { e.preventDefault(); closeNote(); }
-    else if (ui.chipOpen) { ui.chipOpen = false; draw(); focusSel('#dl-chip'); }
+    const el0 = document.activeElement;
+    if (ui.sel && el0 && el0.closest && el0.closest('#lane, #dll, #top')) { e.preventDefault(); clearSel(!!el0.closest('#top')); }
     else {
       const el = document.activeElement, host = el && el.closest('[id^="row-"], [id^="det-"]');
       const i = host ? +host.id.split('-')[1] : -1;
@@ -822,11 +882,11 @@ draw();
 function redrawKeepingFocus() {
   const a = document.activeElement, body = $('#body');
   if (!body.contains(a)) return draw();
-  const d = a.dataset, mark = d.bin != null || (d.mark != null && !d.scroll), host = a.closest('[id^="row-"], [id^="det-"]');
+  const d = a.dataset, mark = a.classList.contains('bar'), host = a.closest('[id^="row-"], [id^="det-"]');
   const data = [...a.attributes].filter((x) => x.name.startsWith('data-')).map((x) => '[' + x.name + '="' + CSS.escape(x.value) + '"]').join('');
-  const sel = a.id ? '#' + a.id : mark ? '.mk' + data + ', #dl-list ' + data : data || (a.closest('#wh') ? '#wh summary' : host ? '#' + host.id + ' summary' : '');
+  const sel = a.id ? '#' + a.id : mark ? '.bar' + data : data || (a.closest('#wh') ? '#wh summary' : host ? '#' + host.id + ' summary' : '');
   draw();
-  const e = (sel && body.querySelector(sel)) || body.querySelector(mark ? '#dl-chip, .mk' : a.id === 'dl-chip' ? '.mk' : '#t-top');
+  const e = (sel && body.querySelector(sel)) || body.querySelector(mark ? '.bar' : '#t-top');
   if (e) e.focus({ preventScroll: true });
 }
 let rz; window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(redrawKeepingFocus, 80); });

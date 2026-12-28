@@ -39,9 +39,12 @@ Top statements ↓
 About 7 deadlocks and 1 new plan
 See top statements
 SQL Server
-Deadlocks
-about 2
-+2 more
+Deadlocks per minute
+3 exact
+about 4 counted only
+?
+0
+3
 Processor used by SQL Server
 %
 0
@@ -54,9 +57,17 @@ Lock waits per second
 14:30
 14:45
 15:00
-Deadlock, exact time
-Counted, time approximate
 Recorder restart
+Deadlocks in this hour
+Time	Deadlocks	Chart
+Between 14:31:30 and 14:31:45	About 2, counted only	Show on chart
+14:31:40	Deadlock, exact time	Show on chart
+14:14:03	Deadlock, exact time	Show on chart
+Between 14:09:00 and 14:09:15	About 2, counted only	Show on chart
+14:01:12	Deadlock, exact time	Show on chart
+
+The recording keeps only the time, not which sessions or statements were in a deadlock.
+
 What happened
 SQL Server processor share
 Normal: averaged 36 %, peak 69 %
