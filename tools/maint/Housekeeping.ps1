@@ -176,7 +176,7 @@ function Get-WorktreeKeepReason {
     $sm = [regex]::Match($Path, '(?i)\\Temp\\claude\\[^\\]+\\([^\\]+)(\\|$)')
     if ($sm.Success -and $null -ne $OwnerDirs) {
         $ov = Get-OwnerVerdict -Id $sm.Groups[1].Value -OwnerDirs $OwnerDirs -IdleMinutes $IdleMinutes -Clock $Clock
-        if ($ov -like 'its transcript changed*' -or $ov -like 'more than one session*') { return 'its Claude session may be alive' }
+        if ($ov -like 'its transcript changed*' -or $ov -like 'more than one session*' -or $ov -like 'a project folder could not be read*') { return 'its Claude session may be alive' }
     }
     # If a Claude project folder exists under this worktree's own name, anything in it (at any depth) that changed within the same
     # -AgeHours window the worktree itself must have been quiet for keeps the worktree. A folder that cannot be read keeps it too.

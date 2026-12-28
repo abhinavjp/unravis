@@ -183,6 +183,11 @@ try {
     }
     Check ((& $why) -eq 'its Claude session may be alive') 'worktree under a short name two sessions share is kept'
     Remove-Item -LiteralPath $twins
+    $idsFor = ${function:Get-SessionIdsFor}
+    try {
+        function Get-SessionIdsFor { throw 'access denied' }
+        Check ((& $why) -eq 'its Claude session may be alive') 'worktree is kept while the project folders cannot be read'
+    } finally { ${function:Get-SessionIdsFor} = $idsFor }
 
     # ---- the owner's keep list, in both directions; a list that cannot be read keeps everything
     $keepSaved = $script:KeepFile

@@ -266,7 +266,7 @@ watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never dele
 
 - Class `cleanup-outdated` (BL-1650): an installed cleanup file is missing, or is an earlier version of the runtime's (develop), in two passes in a row. The watchdog runs
   `Housekeeping.ps1 -Install` from the runtime, with the same three starts. It does not when one of the two tasks is switched off, because the
-  installer would switch it on. A failed install leaves the old copy working. Output: `logs/cleanup-install.log`.
+  installer would switch it on. An install that fails before the last step leaves the old copy as it was; one that stops halfway through the last step is finished by the next check. Output: `logs/cleanup-install.log`.
 - Class `cleanup-changed`: an installed file is not in the runtime's history (changed by hand, or newer). It is never replaced; the log says so.
 
 Memory: `storage-watch.json` in the state folder. A dry run does not write it.
