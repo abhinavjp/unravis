@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,7 +20,10 @@ import (
 
 // The AI-readable mark (OPS-R4b-1, docs/ops/OPS-READER-SPEC.md section 6). A saved MongoDB link may be read by the one-shot ops reader only
 // when an administrator marked it. The mark binds to the CONTENT of the saved link (a fingerprint of its address, user and auth source), the
-// database, the collection and a list of typed operations, not to an id alone: a link that is later rewritten reads as unmarked.
+// database or databases, the collection and a list of typed operations, not to an id alone: a link that is later rewritten reads as unmarked.
+// The databases are an exact list of names (BL-1007): no pattern, no "all", and a database made later is not in it. A mark of one database is
+// written as before (field database), so marks made before the list existed keep working, unchanged and not widened; only a mark of two or
+// more writes the field databases. A keeper that does not know that field reads the whole policy as unavailable and serves nothing.
 //
 // The policy lives in a sealed file of the keeper's own folder. It is read whole on every call and fails closed: a file that cannot be read
 // or does not parse is "unavailable" and nothing is served. It carries a generation number that goes up on every change. An administrator
@@ -32,6 +36,8 @@ const (
 	maxOpsMarks    = 64
 	maxOpsPolicy   = 256 << 10
 	maxOpsFieldLen = 256
+	// MaxOpsDatabases is the most databases one mark may list. The 64 marks count saved links, not databases.
+	MaxOpsDatabases = 100
 )
 
 // Policy errors. ErrPolicyUnavailable is the closed state: nothing is served while it holds.
@@ -45,7 +51,8 @@ var (
 type OpsMark struct {
 	LinkID      string    `json:"linkId"`
 	Fingerprint string    `json:"fingerprint"`
-	Database    string    `json:"database"`
+	Database    string    `json:"database,omitempty"`  // the one database; empty when Databases is used
+	Databases   []string  `json:"databases,omitempty"` // two or more databases, sorted; nil for one
 	Collection  string    `json:"collection"`
 	Ops         []string  `json:"ops"`
 	MarkedAt    time.Time `json:"markedAt"`
@@ -56,6 +63,45 @@ type opsPolicyDoc struct {
 	Version    int       `json:"version"`
 	Generation uint64    `json:"generation"`
 	Marks      []OpsMark `json:"marks"`
+}
+
+// DatabaseNames is the exact list of databases the mark allows.
+func (m OpsMark) DatabaseNames() []string {
+	if m.Databases != nil {
+		return append([]string(nil), m.Databases...)
+	}
+	return []string{m.Database}
+}
+
+// canonicalDatabases brings a mark to its stored form: a list of one is the field Database, a longer list is a sorted copy.
+func canonicalDatabases(m OpsMark) OpsMark {
+	if len(m.Databases) == 1 && m.Database == "" {
+		m.Database, m.Databases = m.Databases[0], nil
+	} else if m.Databases != nil {
+		m.Databases = append([]string{}, m.Databases...)
+		sort.Strings(m.Databases)
+	}
+	return m
+}
+
+// validDatabases checks the stored form: exactly one of Database and Databases, and a list that is sorted, has 2 to MaxOpsDatabases names and
+// no name twice (also not in another letter case, which MongoDB treats as the same database).
+func validDatabases(m OpsMark) bool {
+	if m.Databases == nil {
+		return m.Database != "" && len(m.Database) <= maxOpsFieldLen
+	}
+	if m.Database != "" || len(m.Databases) < 2 || len(m.Databases) > MaxOpsDatabases || !sort.StringsAreSorted(m.Databases) {
+		return false
+	}
+	seen := map[string]bool{}
+	for _, d := range m.Databases {
+		k := strings.ToLower(d)
+		if d == "" || len(d) > maxOpsFieldLen || seen[k] {
+			return false
+		}
+		seen[k] = true
+	}
+	return true
 }
 
 // OpsPolicy is the sealed policy file.
@@ -124,6 +170,10 @@ func (p *OpsPolicy) writeLocked(d opsPolicyDoc) error {
 	if err != nil {
 		return ErrPolicyUnavailable
 	}
+	// A file over the read limit would make the whole policy unreadable, so it is never written.
+	if len(sealed) > maxOpsPolicy {
+		return ErrPolicyFull
+	}
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
 		return ErrPolicyUnavailable
 	}
@@ -134,10 +184,13 @@ func (p *OpsPolicy) writeLocked(d opsPolicyDoc) error {
 }
 
 func validateMark(m OpsMark) error {
-	for _, s := range []string{m.LinkID, m.Fingerprint, m.Database, m.Collection} {
+	for _, s := range []string{m.LinkID, m.Fingerprint, m.Collection} {
 		if s == "" || len(s) > maxOpsFieldLen {
 			return ErrPolicyInvalid
 		}
+	}
+	if !validDatabases(m) {
+		return ErrPolicyInvalid
 	}
 	if len(m.Ops) == 0 || len(m.Ops) > len(OpsReadOps) {
 		return ErrPolicyInvalid
@@ -174,6 +227,7 @@ func (p *OpsPolicy) Marks() ([]OpsMark, uint64, error) {
 
 // Mark adds or replaces the mark of m.LinkID and returns the new generation. MarkedAt is set here.
 func (p *OpsPolicy) Mark(m OpsMark) (uint64, error) {
+	m = canonicalDatabases(m)
 	if err := validateMark(m); err != nil {
 		return 0, err
 	}

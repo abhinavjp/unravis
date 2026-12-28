@@ -13,6 +13,14 @@
         {
           "label": "Blackbox",
           "text": "When a check cannot tell, it now says whether nothing new was written, the log was not found, or that part is switched off."
+        },
+        {
+          "label": "Updates",
+          "text": "You can now update from a release folder you copied to this PC. Unravis checks it is genuine before anything starts."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
         }
       ],
       "changes": [
@@ -26,7 +34,9 @@
         "test: name the offline reader test for BL-391",
         "factory: sync gates for project-thread-9tz08v",
         "factory: sync gates for project-thread-b69ldd",
-        "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116"
+        "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
+        "factory: start bl149-import",
+        "factory: sync gates for bl149-import"
       ]
     },
     {
