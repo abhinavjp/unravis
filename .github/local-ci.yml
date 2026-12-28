@@ -1,6 +1,9 @@
 # Local pipeline (unravis-ci) overrides. The workflows stay the single source; this file only says
 # what differs when a job runs on a developer PC instead of a GitHub runner.
 # See docs/ci/LOCAL-PIPELINE.md.
+# Workflows Home Stretch runs by the clock (cron, UTC), read only from the tip of develop. GitHub's own trigger stays until these runs are seen to pass.
+schedule:
+  release-scope.yml: ["7 * * * *"]
 jobs:
   fast-gate.yml:
     ci-tools:
