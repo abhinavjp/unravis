@@ -1,4 +1,4 @@
-// schema_sha256: 43961aa86e8ded83f4c175ce5a3b9079764352a734d7644cd60a2393685f742f
+// schema_sha256: 8a4a69a4e20fdee7816054bc9fb4b0e5a9540e4ba276891025e2f79b0a6e756e
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -3610,9 +3610,10 @@ declare namespace unravis {
      * IIS web sites (W3SVC). A change time is accurate to one reading: the service changed between that
      * reading and the one before, and a very fast restart can be missed. The answer adds serviceNotes
      * {notFound (services you added that are not on this server), leftOut (services left out because more
-     * than 16 matched)} from the newest reading of the window, when it has either list. The changes
-     * themselves are listed by blackbox_get_events in serviceChanges. processes adds the per-process
-     * lists.
+     * than 16 matched)} from the newest reading of the window, when it has either list; at minute
+     * resolution (resolution minute, or auto on a window over 2 hours) the notes are not given. The
+     * changes themselves are listed by blackbox_get_events in serviceChanges. processes adds the
+     * per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "httpErr" | "iisSites" | "netCore" | "redisLog" | "mongoLog" | "saltLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "services" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | "sqlDmv.blocking" | "sqlDmv.dbOptions" | "sqlDmv.cpu" | "sqlDmv.upkeep" | "sqlDmv.jobs" | "sqlDmv.errors" | "sqlDmv.internals" | "sqlDmv.queryStore" | string)[];
