@@ -1,4 +1,4 @@
-// schema_sha256: 35de1a181c3685c2241db5ed75daf08c29d107e94a3a9d1971caf1540f617571
+// schema_sha256: e7b8fee2a3fcd5765a01d63a91c0eda3ce100c4083a0434f493fe7747a31d735
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -8570,17 +8570,19 @@ declare namespace unravis {
    * service_unavailable (the server behind it is not installed or did not answer), stale (the recording
    * stops before the window ends), partial (recorded, but with holes or a part cut or unreadable),
    * inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison
-   * window was not read)), key (the process, pool, query fingerprint, error number or command, when
-   * named), firstSeen, afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection,
-   * key, say} (at most 8: the first reading and the highest ones, in time order), evidenceTotal (how
-   * many readings there were), evidenceCut (true when evidence lists only some of them), collections[]},
-   * links[] {a, b, minute, say} (named suspects with a reading in the same minute of the window: what
-   * happened together, timing only), ruledOut[] (ids of suspects ruled out), state, read, note. Named
-   * comes first, earliest first. A named suspect is a place to look, never a proven cause. ruled_out
-   * only when that collection was read through the whole incident window; a collection that was not
-   * recorded or not read is cannot_tell, never quiet. Each window is at most 24 hours; the comparison
-   * window is compareStart and compareEnd, or the same length just before start. All times in the answer
-   * are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * window was not read), no_new_lines (the recorder was reading and nothing new was written),
+   * log_missing (the log was not found or could not be opened)), key (the process, pool, query
+   * fingerprint, error number or command, when named), firstSeen, afterOnsetSeconds (negative: seen
+   * before the onset), evidence[] {t, collection, key, say} (at most 8: the first reading and the
+   * highest ones, in time order), evidenceTotal (how many readings there were), evidenceCut (true when
+   * evidence lists only some of them), collections[]}, links[] {a, b, minute, say} (named suspects with
+   * a reading in the same minute of the window: what happened together, timing only), ruledOut[] (ids of
+   * suspects ruled out), state, read, note. Named comes first, earliest first. A named suspect is a
+   * place to look, never a proven cause. ruled_out only when that collection was read through the whole
+   * incident window; a collection that was not recorded or not read is cannot_tell, never quiet. Each
+   * window is at most 24 hours; the comparison window is compareStart and compareEnd, or the same length
+   * just before start. All times in the answer are RFC3339 UTC (end in Z), and every time you give must
+   * carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,

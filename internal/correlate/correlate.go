@@ -70,11 +70,16 @@ const (
 	ReasonInconclusive = "inconclusive"
 	// ReasonNoComparison: the incident window was read, but the comparison window was not, so a rise cannot be told.
 	ReasonNoComparison = "no_comparison"
+	// ReasonNoNewLines: the recorder was running and reading a log or the Windows events, and nothing new was written there. That is
+	// no proof the problem did not happen.
+	ReasonNoNewLines = "no_new_lines"
+	// ReasonLogMissing: the recorder was running, and the log it would read was not found or could not be opened.
+	ReasonLogMissing = "log_missing"
 )
 
 // Reasons lists every reason code, for the schemas, the help and the tests of the doors.
 func Reasons() []string {
-	return []string{ReasonNotRecorded, ReasonDisabled, ReasonNoPermission, ReasonServiceUnavailable, ReasonStale, ReasonPartial, ReasonInconclusive, ReasonNoComparison}
+	return []string{ReasonNotRecorded, ReasonDisabled, ReasonNoPermission, ReasonServiceUnavailable, ReasonStale, ReasonPartial, ReasonInconclusive, ReasonNoComparison, ReasonNoNewLines, ReasonLogMissing}
 }
 
 // Evidence is one reading behind a verdict.
@@ -146,6 +151,8 @@ type Input struct {
 	// SQLLocked says the SQL sample files are there but the reading account may not open them, so a SQL suspect says that and not that
 	// SQL is not collected.
 	SQLLocked bool
+	// Config is the recorder's settings when they could be read, else nil: then only the recording itself says why something is absent.
+	Config *blackbox.Config
 }
 
 // Result is the answer.
@@ -222,9 +229,12 @@ func Run(in Input) Result {
 		if s.Verdict == CannotTell && in.SQLLocked && sqlOnly[s.ID] {
 			s.Why, s.Reason = coverage.SQLLockedSay, ReasonNoPermission
 		}
+		if s.Verdict == CannotTell && s.Reason == ReasonNotRecorded && c.allOff(blackbox.SuspectGroups(s.ID)...) {
+			s.Why, s.Reason = switchedOffSay, ReasonDisabled
+		}
 		if s.Verdict != CannotTell {
 			s.Reason = ""
-		} else if ended && !sqlOnly[s.ID] && (s.Reason == ReasonNotRecorded || s.Reason == ReasonPartial || s.Reason == ReasonInconclusive) {
+		} else if ended && !sqlOnly[s.ID] && (s.Reason == ReasonNotRecorded || s.Reason == ReasonNoNewLines || s.Reason == ReasonPartial || s.Reason == ReasonInconclusive) {
 			s.Reason = ReasonStale
 		}
 		if s.Evidence == nil {
@@ -359,6 +369,54 @@ func (c *ctx) eventsSeen() bool {
 }
 
 const eventsUnseen = " No Windows event was recorded around the incident, so the event log may be switched off or unread; blackbox coverage says more."
+
+const switchedOffSay = "The recorder is running with this part switched off, so the recording holds nothing to check."
+
+// off says the recorder's settings switch this group off. Without the settings nothing is called switched off.
+func (c *ctx) off(group string) bool {
+	cfg := c.in.Config
+	if cfg == nil {
+		return false
+	}
+	if group == "sqlLog" {
+		if errlog, _ := cfg.SQLHostLogs(); !errlog {
+			return true
+		}
+	}
+	col, ok := blackbox.CollectorOfGroup(group)
+	return ok && !col.Always && !cfg.CollectorOn(col.ID)
+}
+
+func (c *ctx) allOff(groups ...string) bool {
+	for _, g := range groups {
+		if !c.off(g) {
+			return false
+		}
+	}
+	return len(groups) > 0
+}
+
+// incidentHas says a sample of the incident window matches.
+func (c *ctx) incidentHas(has func(blackbox.Sample) bool) bool {
+	return slices.ContainsFunc(c.in.Samples, func(x blackbox.Sample) bool { return c.inIncident(x.T) && has(x) })
+}
+
+// absent says the recorder, in the incident window, said this group found nothing on the server to read.
+func (c *ctx) absent(group string) bool {
+	return c.incidentHas(func(x blackbox.Sample) bool { return slices.Contains(x.Absent, group) })
+}
+
+// eventsUnread is what a suspect adds when no Windows event at all was recorded, with the reason code. Only the recorder's settings
+// can show that the event log was being read, because the recorder writes events only when there are some.
+func (c *ctx) eventsUnread() (say, reason string) {
+	switch {
+	case c.off("events"):
+		return " The recorder is running with Windows events switched off.", ReasonDisabled
+	case c.in.Config != nil && c.incidentHas(func(blackbox.Sample) bool { return true }):
+		return " The recorder was reading Windows events and none was written around the incident, so this is not proof.", ReasonNoNewLines
+	}
+	return eventsUnseen, ReasonNotRecorded
+}
 
 // coverageHint is the next step of a SQL suspect that was not read.
 const coverageHint = " Blackbox coverage says whether that is off, stopped or not allowed."
