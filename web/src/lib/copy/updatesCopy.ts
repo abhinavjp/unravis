@@ -144,6 +144,7 @@ export const IMPORT_TEXT = {
     'folder-link': { title: 'That path goes through a shortcut link', next: 'Copy the release folder to an ordinary folder, such as your Downloads, and import that one.' },
     'manifest-missing': { title: 'This folder has no release list', next: 'Pick the release folder itself. If you downloaded a zip file, extract it first.' },
     'signature-missing': { title: 'The release signature file is missing', next: 'Copy the whole release folder again, with every file in it.' },
+    'memory-unreadable': { title: 'The update record on this PC cannot be read', next: 'Close other programs that may be holding the file, then try again. If it keeps happening, use Check for updates first.' },
     'setup-missing': { title: 'The setup program is missing from this folder', next: 'Copy the whole release folder again. The unravis-setup file must be in it.' },
     'not-genuine': { title: 'This release could not be proven to come from Unravis', next: 'Do not run anything from this folder. Get a fresh copy from the official releases page.' },
     'bad-hash': { title: 'A file was changed or damaged', next: 'Do not run anything from this folder. Copy or download the release again.' },

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -102,7 +103,14 @@ func (u *Updater) Import(ctx context.Context, dir string) importReply {
 // importRefusal says why a genuine release must still not be installed: not newer, older than one this PC has seen, held back by
 // the publisher (the last control file this PC read), or a version that already failed here. "" means install it.
 func (u *Updater) importRefusal(m *update.Manifest, channel string) string {
-	st, _ := update.ReadState(u.fetcher.StatePath) // no state yet: nothing seen and nothing held
+	// No memory file yet means nothing seen and nothing held. A file that is there but cannot be read refuses, as the
+	// online check does: it may hold the publisher's hold or a newer release.
+	st, rerr := update.ReadState(u.fetcher.StatePath)
+	if rerr != nil && u.fetcher.StatePath != "" {
+		if _, serr := os.Stat(u.fetcher.StatePath); !errors.Is(serr, fs.ErrNotExist) {
+			return "memory-unreadable"
+		}
+	}
 	decision, _, err := update.Judge(m, u.fetcher.Current, st.SeenSeq[channel])
 	if err != nil {
 		return "not-genuine"
