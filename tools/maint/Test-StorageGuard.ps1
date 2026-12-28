@@ -38,6 +38,7 @@ try {
     New-Run "$s\unreviewed" 100 -Verdict ''
     New-Run "$s\recent" 30
     New-Run "$s\kept" 200
+    New-Run "$s\kept-inside" 200
     New-Run "$s\latest-of-other-gate" 200 -Gate other
     New-Run "$s\live" 100
     New-File "$s\live\journal.jsonl" 1          # still being written, even though the folders look old
@@ -53,7 +54,7 @@ try {
     (Get-Item "$s\full\verdicts.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-100)
     New-Run "$s\one-screen-rerun" 1 -Gate part
     New-Item -ItemType Directory -Force "$root\clean\state" | Out-Null
-    Set-Content "$root\clean\state\storage-keep.txt" "$s\kept"
+    Set-Content "$root\clean\state\storage-keep.txt" "$s\kept", "$s\kept-inside\shots"
     New-File "$root\clean\go\ab\old-a" 48
     New-File "$root\clean\go\cd\old-b" 48
     New-File "$root\clean\go\ef\fresh" 0
@@ -66,6 +67,7 @@ try {
     Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
     Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
     Check 'run on the keep list untouched' (Test-Path "$s\kept\shots\p.png")
+    Check 'run with a kept folder inside untouched' (Test-Path "$s\kept-inside\shots\p.png")
     Check 'latest run of a gate kept however old' (Test-Path "$s\latest-of-other-gate\shots\p.png")
     Check 'active run untouched (newest file rule)' (Test-Path "$s\live\shots\p.png")
     Check 'folder that is not a gate run untouched' (Test-Path "$s\notarun\shots\keep.png")

@@ -22,7 +22,10 @@
       rename step below also exists);
     - the same session id is kept under another project folder (one session can have folders under several projects);
     - it holds a git worktree (a `.git` file), a clone that other worktrees depend on, or a clone with uncommitted or unpushed work
-      (git failing also keeps it);  -IncludeWorktrees lifts only the `.git` FILE rule.
+      (git failing also keeps it);  -IncludeWorktrees lifts only the `.git` FILE rule;
+    - it holds a Blackbox recording (`bb-<day>-<hour>.ndjson`) or a saved case (`case.db`), or storage-keep.txt next to the installed copy lists it, a folder
+      in it or a folder above it. A line in that file that is not a full path keeps everything.
+  Newer Claude versions name the folder with 12 digits made from the session id. Every check above treats that name as the session's.
   Before a folder is deleted it is renamed to `<id>.deleting` in the same parent. Windows refuses that rename while a process has a
   file open in the folder or has it as its working directory, so a live folder is never half deleted. After the rename the checks run
   again, and the rename is undone if anything changed.
@@ -115,6 +118,55 @@ function Format-Size { param([double]$Bytes) '{0:N2} GB' -f ($Bytes / 1GB) }
 
 function Get-BaseName { param([string]$Name) return ($Name -replace '\.deleting2?$', '') }
 
+# Get-ShortSessionName: the 12 digits newer Claude versions use as the folder name of a session (BL-1650): the first 8 bytes of the
+# id's SHA-256, big-endian, modulo 10^12. Checked against real session folders whose id was known.
+$script:ShortNames = @{}
+function Get-ShortSessionName {
+    param([string]$Id)
+    $k = $Id.ToLowerInvariant()
+    if (-not $script:ShortNames.ContainsKey($k)) {
+        $sha = [Security.Cryptography.SHA256]::Create()
+        try { $head = [byte[]]($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($k))[7..0]) } finally { $sha.Dispose() }
+        $script:ShortNames[$k] = '{0:D12}' -f [uint64]([BitConverter]::ToUInt64($head, 0) % [uint64]1000000000000)
+    }
+    return $script:ShortNames[$k]
+}
+$script:SessionIdPattern = '(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b'
+
+# Get-SessionKey: one key for a session, whichever of its two names the folder has, so both folders stay or go together.
+function Get-SessionKey {
+    param([string]$Id)
+    if ($Id -match "^$($script:SessionIdPattern)$") { return (Get-ShortSessionName $Id) }
+    return $Id.ToLowerInvariant()
+}
+
+# Get-SessionIdsFor: the session ids in $OwnerDirs that a 12-digit folder name stands for (none, one, or more when names collide).
+function Get-SessionIdsFor {
+    param([string]$Short, [string[]]$OwnerDirs)
+    $ids = @{}
+    foreach ($d in $OwnerDirs) {
+        if (-not [IO.Directory]::Exists($d)) { continue }
+        foreach ($p in [IO.Directory]::EnumerateFileSystemEntries($d)) {
+            $n = [IO.Path]::GetFileName($p) -replace '\.jsonl$', ''
+            if ($n.Length -eq 36 -and (Get-SessionKey $n) -eq $Short) { $ids[$n.ToLowerInvariant()] = $true }
+        }
+    }
+    return @($ids.Keys)
+}
+
+# Get-StorageKeepList: the folders the owner protects by hand. Throws on a line that is not a full path, so a typo deletes nothing.
+function Get-StorageKeepList {
+    param([string]$File)
+    if (-not $File -or -not (Test-Path -LiteralPath $File)) { return }
+    foreach ($line in Get-Content -LiteralPath $File -ErrorAction Stop) {
+        $path = $line.Trim().Trim('"', "'")
+        if (-not $path -or $path.StartsWith('#')) { continue }
+        if (-not [IO.Path]::IsPathFullyQualified($path)) { throw "storage-keep.txt: not a full path: $line" }
+        [IO.Path]::GetFullPath($path).TrimEnd('\')
+    }
+}
+$script:KeepFile = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'Unravis\maint\storage-keep.txt' } else { '' }
+
 # Test-CloneAtRisk: a reason string when a clone (a `.git` folder) holds work that exists nowhere else or git cannot say; else $null.
 function Test-CloneAtRisk {
     param([string]$GitDir)
@@ -146,6 +198,14 @@ function Get-SessionVerdict {
     $bytes = 0L
     $gitFiles = @()
     $gitDirs = @()
+    $recording = $null; $caseFile = $null
+    # The rename probe adds ".deleting" to the name; the keep list knows the folder by its own name.
+    $plain = Join-Path (Split-Path -Parent $Dir.FullName) $v.Id
+    foreach ($k in @(Get-StorageKeepList $script:KeepFile)) {
+        if ("$plain\".StartsWith("$k\", [StringComparison]::OrdinalIgnoreCase) -or "$k\".StartsWith("$plain\", [StringComparison]::OrdinalIgnoreCase)) {
+            $v.Why = 'storage-keep.txt protects it'; return [pscustomobject]$v
+        }
+    }
     $errs = $null
     $entries = Get-ChildItem -LiteralPath $Dir.FullName -Recurse -Force -ErrorAction SilentlyContinue -ErrorVariable errs
     if ($errs -and $errs.Count -gt 0) { $v.Why = 'could not read all of it, so "old" cannot be proven'; return [pscustomobject]$v }
@@ -158,10 +218,14 @@ function Get-SessionVerdict {
         } else {
             $bytes += $e.Length
             if ($e.Name -eq '.git') { $gitFiles += $e.FullName }
+            if ($e.Name -match '^bb-.*\.ndjson') { $recording = $e.FullName }
+            if ($e.Name -eq 'case.db') { $caseFile = $e.FullName }
         }
     }
     $v.Bytes = $bytes
     if ($newest -ge $Cutoff) { $v.Why = 'written recently (' + $newest.ToString('yyyy-MM-dd HH:mm') + ' UTC)'; return [pscustomobject]$v }
+    if ($recording) { $v.Why = 'holds a Blackbox recording (' + $recording + ')'; return [pscustomobject]$v }
+    if ($caseFile) { $v.Why = 'holds a saved case (' + $caseFile + ')'; return [pscustomobject]$v }
     if ($gitFiles.Count -gt 0 -and -not $WithWorktrees) { $v.Why = 'holds a git worktree'; return [pscustomobject]$v }
     # A linked worktree (.git file) is only deleted with -IncludeWorktrees, and then only when it holds nothing unsaved.
     # Except the board-evidence test's own fixture (tools/factory/board/test-live.mjs): a killed run leaves a half-made clone of
@@ -171,7 +235,13 @@ function Get-SessionVerdict {
         $risk = Test-CloneAtRisk -GitDir $g
         if ($risk) { $v.Why = $risk + ' (' + $g + ')'; return [pscustomobject]$v }
     }
+    $isShort = $v.Id -match '^\d{12}$'
     foreach ($line in $Running) {
+        if ($isShort) {
+            foreach ($m in [regex]::Matches($line, $script:SessionIdPattern)) {
+                if ((Get-ShortSessionName $m.Value) -eq $v.Id) { $v.Why = 'a running process names its session'; return [pscustomobject]$v }
+            }
+        }
         if ($line.IndexOf($v.Id, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or
             $line.IndexOf($Dir.FullName, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
             $v.Why = 'a running process names it'; return [pscustomobject]$v
@@ -189,6 +259,11 @@ function Get-OwnerVerdict {
     param([string]$Id, [string[]]$OwnerDirs, [int]$IdleMinutes, [datetime]$Clock)
     if ($null -eq $OwnerDirs) { return $null }
     $latest = $null
+    if ($Id -match '^\d{12}$') {
+        try { $ids = @(Get-SessionIdsFor -Short $Id -OwnerDirs $OwnerDirs) } catch { return 'a project folder could not be read, so its session is not known' }
+        if ($ids.Count -gt 1) { return 'more than one session has this short name' }
+        if ($ids.Count -eq 1) { $Id = $ids[0] }
+    }
     foreach ($d in $OwnerDirs) {
         foreach ($p in @((Join-Path $d ($Id + '.jsonl')), (Join-Path $d $Id))) {
             $it = Get-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue
@@ -234,15 +309,15 @@ function Invoke-ScratchClean {
     }
     # One session id can have folders under several projects: if any of them must stay, they all stay.
     $mustKeep = @{}
-    foreach ($v in $verdicts) { if (-not $v.Delete) { $mustKeep[$v.Id.ToLowerInvariant()] = $true } }
+    foreach ($v in $verdicts) { if (-not $v.Delete) { $mustKeep[(Get-SessionKey $v.Id)] = $true } }
 
     $groups = [ordered]@{}
     foreach ($v in $verdicts) {
-        if ($v.Delete -and $mustKeep.ContainsKey($v.Id.ToLowerInvariant())) { $v.Delete = $false; $v.Why = 'the same session id is kept under another project' }
+        if ($v.Delete -and $mustKeep.ContainsKey((Get-SessionKey $v.Id))) { $v.Delete = $false; $v.Why = 'the same session id is kept under another project' }
         if (-not $v.Delete) { $kept++; Write-Host ("keep  {0}  [{1}]  {2}" -f $v.Path, (Format-Size $v.Bytes), $v.Why); continue }
         if (-not (Test-Inside -Root $root -Child $v.Path -Depth 2)) { $kept++; Write-Host "keep  $($v.Path): outside the expected depth"; continue }
         if (-not $DoApply) { $would += $v.Bytes; Write-Host ("would delete  {0}  [{1}]  {2}" -f $v.Path, (Format-Size $v.Bytes), $v.Why); continue }
-        $k = $v.Id.ToLowerInvariant()
+        $k = Get-SessionKey $v.Id
         if (-not $groups.Contains($k)) { $groups[$k] = New-Object System.Collections.ArrayList }
         [void]$groups[$k].Add($v)
     }

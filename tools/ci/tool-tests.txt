@@ -231,3 +231,4 @@ node --test tools/factory/watchdog/test-redeploy-start.mjs
 node --test tools/ci/test-docker-owner.mjs
 node --test tools/factory/test-elsewhere.mjs
 @2 node --test tools/ci/test-linux-copy.mjs
+@52 node --test tools/maint/test-maint.mjs

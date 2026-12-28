@@ -17,7 +17,7 @@ import { detectReleaseStall, gitFacts, planSlotStart, rcRetriedSince, readSlot, 
 import { jobPids, jobStatus, listJobs, readJson } from './lib/jobs.mjs';
 import { advancePackets, packetJobPids } from './lib/packets.mjs';
 import { quietPulse } from './lib/quiet-watch.mjs';
-import { storageRow } from './lib/storage-watch.mjs';
+import { maintRow, storageRow } from './lib/storage-watch.mjs';
 import {
   checkHub, filetime, liveness, lookupWindows, readDesktop, readRegistry,
   sessionActivity, taskBuckets, TASK_NAMES,
@@ -260,6 +260,8 @@ export async function runWatchdog(paths, options = {}) {
     if (pulse) rows.push(pulse);
     const storage = storageRow(paths.stateDir, now, { remember: paths.act });
     if (storage) rows.push(storage);
+    const outdated = maintRow(paths.stateDir, runtimeDir);
+    if (outdated) rows.push(outdated);
     const { state, open } = updateEpisodes(old, rows, now, unknownKinds);
     const unknownRuns = state.subjects.hub?.unknownRuns ?? 0;
     const classifications = rows.filter((row) => row.class !== 'hub-unreachable' || unknownRuns >= 3);
