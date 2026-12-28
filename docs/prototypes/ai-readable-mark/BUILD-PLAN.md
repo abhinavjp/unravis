@@ -42,8 +42,8 @@ Approved for building 28 Dec 2026 (round `2026-12-28-unravis-bl1007-ai-switch-v2
 
 ## CLI and the other doors (PR 2)
 
-- `sources ai-readable mark --database A --database B` (repeatable; no comma splitting is assumed for names). `list` shows every database (until PR 2 the column is blank for a several-database mark).
-- `ops live --database NAME`; MCP `ops_live` and Code mode get the same optional input. Until then a several-database mark cannot be read by the reader (fails closed).
+- `sources ai-readable mark --database A --database B` (repeatable; no comma splitting is assumed for names). `list` shows every database.
+- `ops live --database NAME`; MCP `ops_live` and Code mode get the same optional input, required for a several-database mark.
 - Mark and unmark stay closed to MCP and Code mode.
 - Open: how the agent learns the allowed names. Today only the administrator tells it; a listing for SYSTEM would be a new disclosure and needs the review.
 

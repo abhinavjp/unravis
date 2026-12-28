@@ -103,7 +103,7 @@ func TestOpsSeveralDatabasesRefusals(t *testing.T) {
 			t.Errorf("%s may not widen the list", name)
 		}
 	}
-	many := make([]string, maxOpsDatabases+1)
+	many := make([]string, MaxOpsDatabases+1)
 	for i := range many {
 		many[i] = fmt.Sprintf("db%03d", i)
 	}
@@ -207,7 +207,7 @@ func TestOpsPolicyDamagedDatabaseListServesNothing(t *testing.T) {
 
 func TestOpsPolicyNeverWritesAFileItCannotRead(t *testing.T) {
 	p, _ := newTestPolicy(t)
-	dbs := make([]string, maxOpsDatabases)
+	dbs := make([]string, MaxOpsDatabases)
 	for i := range dbs {
 		dbs[i] = fmt.Sprintf("d%03d%s", i, strings.Repeat("x", 100))
 	}
@@ -275,7 +275,7 @@ func TestOpsSystemDatabasesAreNotMarkable(t *testing.T) {
 
 func TestOpsSeveralDatabasesAreAllInTheLog(t *testing.T) {
 	h, id := opsDBHarness(t)
-	names := make([]string, maxOpsDatabases)
+	names := make([]string, MaxOpsDatabases)
 	for i := range names {
 		names[i] = fmt.Sprintf("tenant_database_%03d", i)
 	}

@@ -159,15 +159,25 @@ func okMarkNames(a OpsMarkArgs) bool {
 	names := a.Databases
 	if a.Databases == nil {
 		names = []string{a.Database}
-	} else if a.Database != "" || len(names) == 0 || len(names) > maxOpsDatabases {
+	} else if a.Database != "" || len(names) == 0 || len(names) > MaxOpsDatabases {
 		return false
 	}
 	for _, d := range names {
-		if !okOpsName(d) || hidesInName(d) || strings.IndexFunc(d, unicode.IsSpace) >= 0 || systemDatabase(d) || strings.ContainsAny(d, "/\\.\"$*<>:|?@") {
+		if !OpsDatabaseNameOK(d) {
 			return false
 		}
 	}
-	c := a.Collection
+	return OpsCollectionNameOK(a.Collection)
+}
+
+// OpsDatabaseNameOK reports whether the keeper accepts a database name in a mark. The command line and the MCP tools ask the same
+// function, so they refuse exactly the names the keeper refuses.
+func OpsDatabaseNameOK(d string) bool {
+	return okOpsName(d) && !hidesInName(d) && strings.IndexFunc(d, unicode.IsSpace) < 0 && !systemDatabase(d) && !strings.ContainsAny(d, "/\\.\"$*<>:|?@")
+}
+
+// OpsCollectionNameOK is the same for the collection of a mark.
+func OpsCollectionNameOK(c string) bool {
 	otherSpace := func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }
 	return okOpsName(c) && !hidesInName(c) && strings.IndexFunc(c, otherSpace) < 0 && !strings.ContainsAny(c, `/\$`) && c == strings.TrimSpace(c) && !strings.HasPrefix(strings.ToLower(c), "system.")
 }

@@ -36,8 +36,8 @@ const (
 	maxOpsMarks    = 64
 	maxOpsPolicy   = 256 << 10
 	maxOpsFieldLen = 256
-	// maxOpsDatabases is the most databases one mark may list. The 64 marks count saved links, not databases.
-	maxOpsDatabases = 100
+	// MaxOpsDatabases is the most databases one mark may list. The 64 marks count saved links, not databases.
+	MaxOpsDatabases = 100
 )
 
 // Policy errors. ErrPolicyUnavailable is the closed state: nothing is served while it holds.
@@ -84,13 +84,13 @@ func canonicalDatabases(m OpsMark) OpsMark {
 	return m
 }
 
-// validDatabases checks the stored form: exactly one of Database and Databases, and a list that is sorted, has 2 to maxOpsDatabases names and
+// validDatabases checks the stored form: exactly one of Database and Databases, and a list that is sorted, has 2 to MaxOpsDatabases names and
 // no name twice (also not in another letter case, which MongoDB treats as the same database).
 func validDatabases(m OpsMark) bool {
 	if m.Databases == nil {
 		return m.Database != "" && len(m.Database) <= maxOpsFieldLen
 	}
-	if m.Database != "" || len(m.Databases) < 2 || len(m.Databases) > maxOpsDatabases || !sort.StringsAreSorted(m.Databases) {
+	if m.Database != "" || len(m.Databases) < 2 || len(m.Databases) > MaxOpsDatabases || !sort.StringsAreSorted(m.Databases) {
 		return false
 	}
 	seen := map[string]bool{}
