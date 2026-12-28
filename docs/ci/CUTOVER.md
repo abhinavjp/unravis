@@ -107,7 +107,7 @@ Order matters. Steps 1 and 2 are two separate pull requests into develop (both a
 2. **Try the fallback once (G7)** on a real open pull request, while GitHub still gates:
    `unravis-ci fallback <N>`; watch with the `gh run list` line it prints.
 3. **Switch the agent (G8):** stop the shadow agent (`unravis-ci drain`), start `unravis-ci serve --repo abhinavjp/unravis --post-required --context ci.yml=local/build`. Open a throwaway draft pull request into develop and check the row G8. Also look at what GitHub shows when both a GitHub check and the agent post `fast-build`.
-4. **Step 2, `claude/local-ci-trigger-removal`** (a draft pull request into develop; it contains step 1 as well, so after step 1 is merged with a merge commit it shows only the removal). Do not merge before G6 is go. When merged, GitHub stops starting the fast gate; the agent's `fast-build` is the only one. If the repository ever squash-merges step 1, rebase step 2 on develop first.
+4. **Step 2, `claude/local-ci-trigger-removal`** (a draft pull request into develop; it contains step 1 as well, so after step 1 is merged with a merge commit it shows only the removal). Do not merge before G6 and G10 are go (after this merge GitHub no longer runs the tool test cases that G10 lists). When merged, GitHub stops starting the fast gate; the agent's `fast-build` is the only one. If the repository ever squash-merges step 1, rebase step 2 on develop first.
 5. After the merge: open one small real pull request into develop and see `fast-build` go pending, then green, from the agent (`gh pr checks <N>`).
 
 Rollback: revert the step 2 merge (GitHub gates again within minutes), then stop using `--post-required`.
@@ -192,7 +192,7 @@ Nothing merges unverified. After step 2, a pull request into `develop` shows `fa
 
 ## What the owner must NOT do
 
-- Do not merge step 2 (`claude/local-ci-trigger-removal`) before G6, G7 and G8 are go. It leaves develop with no gate if the agent cannot run it.
+- Do not merge step 2 (`claude/local-ci-trigger-removal`) before G6, G7, G8 and G10 are go. It leaves develop with no gate if the agent cannot run it.
 - Do not use `--post-required` without `--context ci.yml=local/build` in phase 1: it would post the real `build` as well.
 - Do not use `compare` as evidence after step 2. Its streak is only valid in phase 0.
 - Do not merge past a pending or red check as admin to save time (`enforce_admins` is off, so GitHub lets you). A pending check with no agent is what `fallback` is for.
