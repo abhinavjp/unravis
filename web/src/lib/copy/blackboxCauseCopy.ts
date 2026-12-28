@@ -144,7 +144,9 @@ export const CAUSE_REASON: Record<string, string> = {
   stale: 'The recording stops before the end.',
   partial: 'Not fully read.',
   inconclusive: 'Raised a little, not clearly.',
-  no_comparison: 'No earlier recording to compare with.'
+  no_comparison: 'No earlier recording to compare with.',
+  no_new_lines: 'Nothing new was written.',
+  log_missing: 'The log was not found.'
 };
 
 /** Checks whose missing reading has a more exact plain reason than the code's. Used only for "not recorded" and "not clear". */
