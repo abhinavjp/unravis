@@ -41,6 +41,8 @@ var SampleKinds = map[string]int{
 	// Incident evidence (extras_incident.go).
 	logReuseKind: CapLogReuse, connErrorsKind: CapConnRecords, exceptionsKind: CapExcRecords, vlfKind: CapVLF, memNodesKind: CapMemNodes,
 	versionStoreKind: CapVersionStore, replicaKind: CapReplica, spinlocksKind: CapSpinRead, planCacheKind: CapPlanCache, mirroringKind: CapMirroring,
+	// Cluster, version store and memory evidence (extras_cluster.go).
+	quorumKind: CapQuorum, clusterNodesKind: CapClusterNodes, pvsKind: CapPVS, memBrokersKind: CapMemBrokers, clockHandsKind: CapHandRead,
 	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
 	queryStoreKind: CapQueryStorePlans,
 }

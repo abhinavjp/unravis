@@ -668,6 +668,8 @@
     "sqlkind:plancache": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlkind:mirroring": "incident sampler added after the inventory was written (docs/BACKLOG.md, 27 Dec 2026); not an inventory row",
     "sqlselector:sqlDmv.errors": "selector view: a named selection of the incident sampler kinds",
+    "sqlselector:sqlDmv.caches": "selector view: a named selection of the memory broker and clock hand sampler kinds",
+    "sqlselector:sqlDmv.cluster": "selector view: a named selection of the cluster and version store sampler kinds",
     "sqlselector:sqlDmv.internals": "selector view: a named selection of the incident sampler kinds"
   }
 }

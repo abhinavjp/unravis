@@ -921,7 +921,9 @@ const SQLCK = [
     { key: 'mem', t: 'SQL Server and Windows memory', cost: 'Light', d: 'How much memory SQL Server uses and how much Windows has left. Every minute.', f: ['Memory used by SQL Server', 'Memory use percentage', 'Locked and large pages', 'Page file total and available', 'System memory total and available', 'Cache, paged and non-paged memory', 'Low memory signals', 'Page faults'] },
     { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] },
     { key: 'memnodes', t: 'Processor nodes', cost: 'Light', d: 'The state and scheduler count of each processor node.', f: ['Nodes online', 'Schedulers per node'] },
-    { key: 'plancache', t: 'Plan cache', cost: 'Light', d: 'Size of the plan cache by object type, and how much is used only once. No query text.', f: ['Plans and memory', 'Used only once'] }
+    { key: 'plancache', t: 'Plan cache', cost: 'Light', d: 'Size of the plan cache by object type, and how much is used only once. No query text.', f: ['Plans and memory', 'Used only once'] },
+    { key: 'membrokers', t: 'Memory brokers', cost: 'Light', d: 'How much memory each memory broker holds, and whether it was told to give memory back.', f: ['Memory per broker', 'Brokers told to shrink'] },
+    { key: 'clockhands', t: 'Cache clock hands', cost: 'Light', d: 'How many entries memory pressure threw out of each cache.', f: ['Entries thrown out per cache', 'Sweeps per cache'] }
   ] },
   { theme: 'Sessions and work', rows: [
     { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
@@ -946,6 +948,9 @@ const SQLCK = [
     { key: 'vlf', t: 'Virtual log files', cost: 'Light', d: 'How many virtual log files each database\'s log has. Needs SQL Server 2016 SP2 or later.', f: ['Log files per database'] },
     { key: 'versionstore', t: 'Row versions by database', cost: 'Light', d: 'Space in tempdb that each database\'s row versions reserve. Needs SQL Server 2016 SP2 or later.', f: ['Space per database'] },
     { key: 'replica', t: 'Availability replicas', cost: 'Light', d: 'Whether each availability replica is connected and healthy, and this server\'s role. No replica names.', f: ['Connected and health', 'This server\'s role'] },
+    { key: 'quorum', t: 'Failover cluster quorum', cost: 'Light', d: 'The quorum state of the Windows failover cluster and how many members and votes are online. No member names.', f: ['Quorum state', 'Members online and offline', 'Votes online'] },
+    { key: 'clusternodes', t: 'Failover cluster instance nodes', cost: 'Light', d: 'How many nodes of a failover cluster instance are up. No node names.', f: ['Nodes', 'Nodes not up'] },
+    { key: 'pvs', t: 'Persistent version store', cost: 'Light', d: 'The space old row versions take inside each database that uses accelerated database recovery. Needs SQL Server 2019 or later.', f: ['Size per database', 'Rolled back transactions not yet cleaned up'] },
     { key: 'mirroring', t: 'Database mirroring', cost: 'Light', d: 'The mirroring state of each mirrored database. Databases show as numbers.', f: ['State per database'] }
   ] },
   { theme: 'Server facts', rows: [
@@ -973,7 +978,7 @@ const PNL = {
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 32 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 37 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { recorder: RROWS, sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
