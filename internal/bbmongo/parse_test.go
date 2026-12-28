@@ -364,3 +364,25 @@ func TestOpsFromAggregateCursor(t *testing.T) {
 		t.Fatalf("a planted value reached the output: %s", all)
 	}
 }
+
+func latencyDoc(uptime, rMicros, rOps, wMicros, wOps int64) bson.D {
+	side := func(us, n int64) bson.D { return bson.D{{Key: "latency", Value: us}, {Key: "ops", Value: n}} }
+	return bson.D{{Key: "uptime", Value: float64(uptime)}, {Key: "opLatencies", Value: bson.D{
+		{Key: "reads", Value: side(rMicros, rOps)}, {Key: "writes", Value: side(wMicros, wOps)}}}}
+}
+
+// BL-1647: average time per operation from the running totals of opLatencies.
+func TestStatusLatency(t *testing.T) {
+	st, _, c1 := ParseStatus(mustRaw(t, latencyDoc(100, 4_000_000, 1000, 500_000, 10)), nil, 0)
+	absent(t, "readLatencyMs on the first round", st.ReadLatencyMs)
+	st, _, c2 := ParseStatus(mustRaw(t, latencyDoc(115, 4_600_000, 1300, 500_000, 10)), &c1, 15)
+	want(t, "readLatencyMs", st.ReadLatencyMs, 2)
+	absent(t, "writeLatencyMs when no write finished", st.WriteLatencyMs)
+	absent(t, "commandLatencyMs when the section has no commands", st.CommandLatencyMs)
+	// A restart lowers uptime and the totals: nothing to say for one round.
+	st, _, _ = ParseStatus(mustRaw(t, latencyDoc(5, 900, 1, 900, 1)), &c2, 15)
+	absent(t, "readLatencyMs after a restart", st.ReadLatencyMs)
+	// A reply without the section (an account or server that leaves it out) gives nothing.
+	st, _, _ = ParseStatus(mustRaw(t, bson.D{{Key: "uptime", Value: 130.0}}), &c2, 15)
+	absent(t, "readLatencyMs without opLatencies", st.ReadLatencyMs)
+}

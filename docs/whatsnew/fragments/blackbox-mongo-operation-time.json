@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Blackbox records how long MongoDB takes",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Where MongoDB is being recorded, Blackbox now also records the average time of its reads, writes and commands."
+    }
+  ]
+}
