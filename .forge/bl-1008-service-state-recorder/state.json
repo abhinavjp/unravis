@@ -218,9 +218,31 @@
           "at": "2026-12-28T15:51:44.507Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:a2bf811"
+          ],
+          "rev": "a2bf8118b6ab099cbced309306fd9072fd78ad03",
+          "at": "2026-12-28T17:34:29.884Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:a2bf811"
+          ],
+          "rev": "a2bf8118b6ab099cbced309306fd9072fd78ad03",
+          "at": "2026-12-28T17:34:32.596Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
         }
       ],
-      "updatedAt": "2026-12-28T15:51:44.507Z"
+      "updatedAt": "2026-12-28T17:34:32.596Z"
     },
     "review": {
       "status": "pending",
@@ -410,11 +432,29 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T17:15:32.883Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p13\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
+    },
+    {
+      "at": "2026-12-28T17:34:29.884Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-28T17:34:32.596Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "external3/bl-1008-p08",
+    "branch": "external3/bl-1008-p13",
     "thread": null,
     "backlog": [
       "BL-1008"

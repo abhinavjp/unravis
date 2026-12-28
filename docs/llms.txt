@@ -137,7 +137,7 @@ unravis.exe in the bin folder of the install (it is on the PATH after setup) is 
 - unravis blackbox disks get - Which drives and shares the Disk space card watches, and how each one reads (a live read) [needs: app, blackbox]
 - unravis blackbox disks plan --mode MODE [--letter L] [--share PATH] [--check] - Say what a choice of drives and shares would do (a plan: nothing is written) [needs: app, blackbox]
 - unravis blackbox doctor - Check every dependency of the Blackbox recorder on this PC and say what to do about each problem [needs: app, app, blackbox]
-- unravis blackbox events --start T --end T [--id ID | --host NAME] - Event counts, crash dumps, gaps and markers of one Blackbox over a window (a live read) [needs: app, blackbox]
+- unravis blackbox events --start T --end T [--id ID | --host NAME] - Event counts, crash dumps, gaps, markers and Windows service changes of one Blackbox over a window (a live read) [needs: app, blackbox]
 - unravis blackbox facts --start T --end T [--id ID | --host NAME] - Latest server facts of one Blackbox and what changed in a window (a live read) [needs: app, app, blackbox]
 - unravis blackbox fix-script KIND [--why WHY] [--login NAME] - The steps and the script that fix a database card of the Open status (text only) [needs: app, blackbox]
 - unravis blackbox happened --from T --to T [--id ID | --host NAME] - Say what the screen says happened on one server in a window (a live read) [needs: app, app, blackbox]
