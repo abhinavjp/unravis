@@ -22,12 +22,24 @@ export function commitToRc(tags = rcTags()) {
   return map;
 }
 
+// A title may open with a run of items named by its two ends: "BL-1642 to BL-1646: ..." or "BL-1592..1595: ...". Write out the ids
+// between them, or the middle items look as if no commit names them (that refused rc.114 for BL-1643, 1644 and 1645, all built).
+// Only at the start of the title, where it says what the commit does: "add backlog items BL-1170 to BL-1176" builds none of them.
+// A hyphen is not a run: BL-1009-07 is a slice of BL-1009. A run of more than 25 stays as it is: that is a sweep, not one piece of work.
+export function expandIdRanges(subject) {
+  return subject.replace(/^((?:BL-(?:[A-Z]+-)?\d+[a-z]?,? )*)BL-([1-9]\d*)(?: to |\.\.)(?:BL-)?(\d+)(?=[:,\s]|$)/, (all, before, a, b) => {
+    const from = Number(a); const to = Number(b);
+    if (to <= from || to - from >= 25) return all;
+    return before + Array.from({ length: to - from + 1 }, (_, i) => `BL-${from + i}`).join(' ');
+  });
+}
+
 // BL id -> [{sha, subject, date, rc}] from commit messages on a ref
 export function blCommits(ref, rcMap) {
   const out = git('log', ref, '--name-only', '--format=%x01%H%x02%aI%x02%s%x02%b%x03').split('\x01').filter(Boolean);
   const m = new Map();
   for (const rec of out) {
-    const [head, filesRaw = ''] = rec.split('\x03'); const [sha, date, subject, body = ''] = head.split('\x02');
+    const [head, filesRaw = ''] = rec.split('\x03'); const [sha, date, subject, body = ''] = head.split('\x02'); const named = expandIdRanges(subject);
     let files = filesRaw.split('\n').map(x => x.trim()).filter(Boolean);
     const idRe = /\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g;
     // A pull-request merge commit carries the PR title in its body and no file list: credit the id with what the PR changed (first parent to merge).
@@ -35,8 +47,8 @@ export function blCommits(ref, rcMap) {
     if (isPrMerge) { try { files = git('diff', '--name-only', `${sha}^1`, sha).split('\n').map(x => x.trim()).filter(Boolean); } catch { /* keep empty */ } }
     const code = files.filter(f => !/^(docs\/|\.forge\/|\.claude\/|README|CLAUDE\.md|NOTICE|MCP\.md|START-HERE)/.test(f) && !/(^|\/)test[^/]*\.|_test\.go|\.spec\.ts|testdata\//.test(f)).length;
     const tests = files.filter(f => /_test\.go|\.spec\.ts|\.test\.|(^|\/)test-[^/]*\.mjs|testdata\//.test(f)).length;
-    const ids = new Set((`${subject}\n${body}`).match(idRe) ?? []);
-    for (const id of ids) { if (!m.has(id)) m.set(id, []); m.get(id).push({ sha, subject, date, rc: rcMap.get(sha), code, tests, files: files.length, fileList: files.slice(0, 40), inSubject: subject.includes(id) || isPrMerge }); }
+    const ids = new Set((`${named}\n${isPrMerge ? expandIdRanges(body) : body}`).match(idRe) ?? []);
+    for (const id of ids) { if (!m.has(id)) m.set(id, []); m.get(id).push({ sha, subject, date, rc: rcMap.get(sha), code, tests, files: files.length, fileList: files.slice(0, 40), inSubject: named.includes(id) || isPrMerge }); }
   }
   return m;
 }
