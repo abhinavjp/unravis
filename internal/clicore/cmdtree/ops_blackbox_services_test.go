@@ -107,7 +107,7 @@ func TestOpsBlackboxServicesPrivacy(t *testing.T) {
 	// dropped; the safe row next to it stays.
 	dir := opsRecordServices(t, blackbox.ServicesGroup{
 		Items: []blackbox.ServiceRow{
-			{Name: `C:\PLANTED_BINARY_PATH\svc.exe`, State: blackbox.ServiceRunning},
+			{Name: `C:\PLANTED_BINARY_PATH\svc.exe`, State: blackbox.ServiceRunning}, // winok: planted text only, never opened as a path
 			{Name: "svc.exe PLANTED_CMDLINE --run", State: blackbox.ServiceRunning},
 			{Name: `NT AUTHORITY\PLANTED_ACCOUNT`, State: blackbox.ServiceRunning},
 			{Name: "S-1-5-21:PLANTED_SID", State: blackbox.ServiceRunning},
@@ -115,7 +115,7 @@ func TestOpsBlackboxServicesPrivacy(t *testing.T) {
 			{Name: "PLANTED_DESCRIPTION_" + strings.Repeat("x", 64), State: blackbox.ServiceRunning},
 			{Name: "W3SVC", State: blackbox.ServiceRunning},
 		},
-		NotFound:   []string{`D:\PLANTED_BINARY_PATH`, "PLANTED_DISPLAY name"},
+		NotFound:   []string{`D:\PLANTED_BINARY_PATH`, "PLANTED_DISPLAY name"}, // winok: planted text only, never opened as a path
 		LeftOut:    []string{"PLANTED_ACCOUNT@corp", "PLANTED_CMDLINE -k"},
 		Unreadable: []string{"PLANTED_SID", "PLANTED_DESCRIPTION"},
 	})
@@ -163,7 +163,7 @@ func TestOpsBlackboxServicesPrivacy(t *testing.T) {
 	untrusted := false
 	got, ok := opsCleanServices("services", map[string]any{
 		"items": []any{map[string]any{
-			"name": "W3SVC", "state": float64(4), "binaryPath": `C:\PLANTED_BINARY_PATH\w3wp.exe`, "commandLine": "PLANTED_CMDLINE",
+			"name": "W3SVC", "state": float64(4), "binaryPath": `C:\PLANTED_BINARY_PATH\w3wp.exe`, "commandLine": "PLANTED_CMDLINE", // winok: planted text only, never opened as a path
 			"account": "PLANTED_ACCOUNT", "sid": "PLANTED_SID", "displayName": "PLANTED_DISPLAY", "description": "PLANTED_DESCRIPTION",
 			"note": "PLANTED_DESCRIPTION", "nested": map[string]any{"name": "PLANTED DISPLAY x"},
 		}},
@@ -189,7 +189,7 @@ func TestOpsBlackboxServicesPrivacy(t *testing.T) {
 	if k := opsServiceKey("MSSQL$A#1"); k != "MSSQL$A#1" {
 		t.Errorf("safe key %q", k)
 	}
-	if k := opsServiceKey(`C:\PLANTED_BINARY_PATH`); strings.Contains(k, "PLANTED") || !strings.HasPrefix(k, "name-") {
+	if k := opsServiceKey(`C:\PLANTED_BINARY_PATH`); strings.Contains(k, "PLANTED") || !strings.HasPrefix(k, "name-") { // winok: planted text only, never opened as a path
 		t.Errorf("unsafe key %q", k)
 	}
 }

@@ -53,7 +53,7 @@ var servicesPlanted = []string{"PLANTED_BINARY_PATH", "PLANTED_CMDLINE", "PLANTE
 
 func TestServicesGroupPrivacy(t *testing.T) {
 	line := `{"v":1,"run":"r","seq":1,"t":"2026-12-01T10:00:00Z","services":{` +
-		`"items":[{"name":"W3SVC","state":4,"restarts":0,"binaryPath":"C:\\PLANTED_BINARY_PATH\\w3.exe","commandLine":"PLANTED_CMDLINE -k",` +
+		`"items":[{"name":"W3SVC","state":4,"restarts":0,"binaryPath":"C:\\PLANTED_BINARY_PATH\\w3.exe","commandLine":"PLANTED_CMDLINE -k",` + // winok: planted text only, never opened as a path
 		`"account":"NT AUTHORITY\\PLANTED_ACCOUNT","sid":"S-1-5-PLANTED_SID","displayName":"PLANTED_DISPLAY","description":"PLANTED_DESCRIPTION"}],` +
 		`"binaryPath":"PLANTED_BINARY_PATH","account":"PLANTED_ACCOUNT","displayNames":["PLANTED_DISPLAY"],"description":"PLANTED_DESCRIPTION",` +
 		`"sid":"PLANTED_SID","commandLine":"PLANTED_CMDLINE"}}`
