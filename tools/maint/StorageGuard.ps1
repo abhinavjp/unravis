@@ -187,7 +187,7 @@ function Remove-OldShots {
     }
     foreach ($r in $runs) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
-        if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
+        if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$($r.run)\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
         $newest = $null
         foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle

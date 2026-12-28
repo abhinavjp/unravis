@@ -161,12 +161,18 @@ function Get-WorktreeKeepReason {
         $pp = [IO.Path]::GetFullPath($p).TrimEnd('\')
         if ($pp -ieq $Path -or $pp.StartsWith($Path + '\', [StringComparison]::OrdinalIgnoreCase)) { return 'the main checkout or the checkout in use' }
     }
+    # The owner's own list protects a worktree at, inside or around a listed folder; a list that cannot be read protects them all.
+    try { $kept = @(Get-StorageKeepList $script:KeepFile) } catch { return 'storage-keep.txt could not be read' }
+    foreach ($k in $kept) {
+        if ("$Path\".StartsWith("$k\", [StringComparison]::OrdinalIgnoreCase) -or "$k\".StartsWith("$Path\", [StringComparison]::OrdinalIgnoreCase)) { return 'storage-keep.txt protects it' }
+    }
     $it = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $it) { return $null }
     if ($it.Attributes -band [IO.FileAttributes]::ReparsePoint) { return 'is a link' }
     $fwd = $Path.Replace("\", "/")
     foreach ($line in $Running) { if ($line.IndexOf($Path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $line.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0) { return 'a running process names it' } }
-    # A worktree inside a Claude session folder follows that session: a recently written transcript means it may be in use.
+    # A worktree inside a Claude session folder follows that session: a recently written transcript means it may be in use. A session that
+    # is not known here falls through: the worktree then still has to be quiet, clean and merged, so nothing in it can be lost.
     $sm = [regex]::Match($Path, '(?i)\\Temp\\claude\\[^\\]+\\([^\\]+)(\\|$)')
     if ($sm.Success -and $null -ne $OwnerDirs) {
         $ov = Get-OwnerVerdict -Id $sm.Groups[1].Value -OwnerDirs $OwnerDirs -IdleMinutes $IdleMinutes -Clock $Clock
@@ -353,6 +359,8 @@ function Get-RepoFolder {
     $cfg = Join-Path $Dir 'housekeeping.json'
     if (Test-Path -LiteralPath $cfg) {
         try { $c = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json; if ($c.repo -and (Test-Path -LiteralPath $c.repo -PathType Container)) { return [string]$c.repo } } catch { }
+        # A saved repository that is away for a moment must not be replaced by whatever checkout this copy runs from.
+        return $null
     }
     $top = Get-GitLines -Dir $PSScriptRoot -GitArgs @('rev-parse', '--show-toplevel')
     if ($top) { return [IO.Path]::GetFullPath($top[0]) }
@@ -441,18 +449,59 @@ function Get-InstallRefusal {
     return $null
 }
 
+# Install-CleanupFiles: replaces the installed scripts together. Every file is copied aside and checked first, so a missing, unreadable or broken
+# source changes nothing, and it waits for a running cleanup, which must not load half of the old and half of the new.
+function Install-CleanupFiles {
+    param([string]$Dir, [Collections.IDictionary]$Files, [int]$WaitSeconds = 120)
+    $ErrorActionPreference = 'Stop'
+    $stage = Join-Path $Dir ".install-$PID"
+    $lock = $null
+    try {
+        foreach ($name in $Files.Keys) {
+            $to = Join-Path $stage $name
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Copy-Item -LiteralPath $Files[$name] -Destination $to
+            if ($name -notlike '*.ps1') { continue }
+            $bad = $null
+            [Management.Automation.Language.Parser]::ParseFile($to, [ref]$null, [ref]$bad) | Out-Null
+            if ($bad) { throw "$name is not a valid script, so nothing was installed: $($bad[0].Message)" }
+        }
+        $until = (Get-Date).AddSeconds($WaitSeconds)
+        while (-not $lock) {
+            try { $lock = [IO.File]::Open((Join-Path $Dir 'housekeeping.lock'), 'OpenOrCreate', 'ReadWrite', 'None') } catch {
+                if ((Get-Date) -ge $until) { throw 'a cleanup is still running, so nothing was installed' }
+                Start-Sleep -Milliseconds 500
+            }
+        }
+        foreach ($name in $Files.Keys) {
+            $to = Join-Path $Dir $name
+            New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
+            Move-Item -LiteralPath (Join-Path $stage $name) -Destination $to -Force
+        }
+    } finally {
+        if ($lock) { $lock.Dispose() }
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Register-HousekeepingTask {
     param([string]$RepoFolder)
     $refusal = Get-InstallRefusal -Self $PSCommandPath -LocalAppData $env:LOCALAPPDATA
     if ($refusal) { throw $refusal }
+    $ErrorActionPreference = 'Stop'
+    if (-not $RepoFolder) { throw 'the repository folder saved in housekeeping.json cannot be found, so nothing was installed. Pass -Repo to choose another.' }
     $dir = Get-StateDir
     New-Item -ItemType Directory -Force -Path $dir | Out-Null
     $self = [IO.Path]::GetFullPath($PSCommandPath)
     if ($self -match '(?i)\\Temp\\claude\\') { throw 'Run -Install from the repository checkout, not from a Temp\claude folder: the cleanup itself prunes it.' }
-    Copy-Item -LiteralPath $self -Destination (Join-Path $dir 'Housekeeping.ps1') -Force
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Clean-Scratch.ps1') -Destination (Join-Path $dir 'Clean-Scratch.ps1') -Force
     if (-not $script:HiddenTaskScript) { throw 'HiddenTask.ps1 was not found next to this script or in tools/factory/tasklog, so the task cannot be registered hidden.' }
-    if ((Join-Path $dir 'HiddenTask.ps1') -ne $script:HiddenTaskScript) { Copy-Item -LiteralPath $script:HiddenTaskScript -Destination (Join-Path $dir 'HiddenTask.ps1') -Force }
+    $tools = Split-Path $PSScriptRoot
+    Install-CleanupFiles -Dir $dir -Files ([ordered]@{
+        'Clean-Scratch.ps1' = Join-Path $PSScriptRoot 'Clean-Scratch.ps1'; 'HiddenTask.ps1' = $script:HiddenTaskScript; 'StorageGuard.ps1' = Join-Path $PSScriptRoot 'StorageGuard.ps1'
+        # The guard asks whose Docker it is before using it; same layout as tools/, so the import inside it resolves.
+        'ci\docker-owner.mjs' = Join-Path $tools 'ci\docker-owner.mjs'; 'factory\dashboard\peer.mjs' = Join-Path $tools 'factory\dashboard\peer.mjs'
+        'Housekeeping.ps1' = $self
+    })
     $launcher = Install-HiddenLauncher
     @{ repo = $RepoFolder } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'housekeeping.json') -Encoding utf8
     $pwsh = (Get-Command pwsh -ErrorAction Stop).Source
@@ -462,13 +511,6 @@ function Register-HousekeepingTask {
     $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -MultipleInstances IgnoreNew -Hidden
     Register-ScheduledTask -TaskName $script:HkTask -Action $action -Trigger $trigger -Settings $settings -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'StorageGuard.ps1') -Destination (Join-Path $dir 'StorageGuard.ps1') -Force
-    # The guard asks whose Docker it is before using it; same layout as tools/, so the import inside it resolves.
-    foreach ($f in 'ci\docker-owner.mjs', 'factory\dashboard\peer.mjs') {
-        $to = Join-Path $dir $f
-        New-Item -ItemType Directory -Force -Path (Split-Path $to) | Out-Null
-        Copy-Item -LiteralPath (Join-Path (Split-Path $PSScriptRoot) $f) -Destination $to -Force
-    }
     # Every 5 minutes: free-space watch, forecast and safe cleanup (writes storage-state.json).
     $guardArgs = @('-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $dir 'StorageGuard.ps1'))
     $guardAction = New-HiddenTaskAction -Task 'storage-guard' -Exe $pwsh -ArgumentList $guardArgs -Launcher $launcher

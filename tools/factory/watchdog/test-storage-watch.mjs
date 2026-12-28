@@ -184,6 +184,8 @@ function installs(t) {
   const maint = path.dirname(r.file), runtime = path.join(path.dirname(r.state), 'runtime');
   const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
   for (const [name, from] of FILES) put(path.join(runtime, 'tools', from, name), `${name} 1`);
+  const git = (...a) => { const g = spawnSync('git', ['-C', runtime, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=none', ...a], { encoding: 'utf8', windowsHide: true }); assert.equal(g.status, 0, g.stderr); };
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'one');
   const install = () => { for (const [name, from, to = ''] of FILES) put(path.join(maint, to, name), fs.readFileSync(path.join(runtime, 'tools', from, name))); };
   return { ...r, maint, runtime, put, install, row: () => maintRow(r.state, runtime) };
 }
@@ -220,6 +222,25 @@ async function updates(r, works, minutes) {
   }
   return { starts, alerts: [...alerts] };
 }
+
+test('a file that was changed by hand is never replaced, an older one with other line endings is', async (t) => {
+  const r = installs(t);
+  r.install();
+  const guard = path.join(r.maint, 'StorageGuard.ps1');
+  r.put(path.join(r.runtime, 'tools', 'maint', 'StorageGuard.ps1'), 'line\n');
+  spawnSync('git', ['-C', r.runtime, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'two'], { windowsHide: true });
+  r.put(path.join(r.runtime, 'tools', 'maint', 'StorageGuard.ps1'), 'line 2\n');
+  r.put(guard, 'line\n');
+  assert.equal(r.row()?.class, 'cleanup-outdated');
+  r.put(guard, 'by hand');
+  assert.equal(r.row()?.class, 'cleanup-changed');
+  r.put(path.join(r.runtime, 'tools', 'maint', 'Clean-Scratch.ps1'), 'fixed');
+  const { starts, alerts } = await updates(r, true, every10(60));
+  assert.deepEqual([starts, alerts], [[], []]);
+  assert.equal(fs.readFileSync(guard, 'utf8'), 'by hand');
+  fs.rmSync(path.join(r.runtime, '.git'), { recursive: true, force: true });
+  assert.equal(r.row()?.class, 'cleanup-changed', 'no answer from git is not a yes');
+});
 
 test('a merged cleanup fix is installed once and then stays quiet', async (t) => {
   const r = installs(t);
@@ -262,16 +283,31 @@ test('the install script itself: starts the runtime copy, or nothing when a task
   fs.writeFileSync(file, '');
   const run = (state) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
     `function Get-ScheduledTask { param($TaskName) ${state} }`, 'function Get-Command { [pscustomobject]@{ Source = "pwsh.exe" } }',
-    'function Start-Process { param($FilePath, $WindowStyle, $RedirectStandardOutput, $ArgumentList) Write-Output ("STARTED " + ($ArgumentList -join " ")) }', maintInstall()].join('\n')],
+    'function Start-Process { param($FilePath, $WindowStyle, $ArgumentList) Write-Output ("STARTED " + ($ArgumentList -join " ")) }', maintInstall()].join('\n')],
   { encoding: 'utf8', windowsHide: true, env: { ...process.env, LOCALAPPDATA: root } });
   const good = run("[pscustomobject]@{ State = 'Ready' }");
   assert.equal(good.status, 0, good.stderr);
-  assert.ok(good.stdout.includes(`-File "${file}" -Install`), good.stdout);
+  assert.ok(good.stdout.includes(`& '${file}' -Install`), good.stdout);
   for (const bad of ["[pscustomobject]@{ State = $(if ($TaskName -like '*Guard') { 'Disabled' } else { 'Ready' }) }", "throw 'no such task'"]) {
     const r = run(bad);
     assert.notEqual(r.status, 0);
     assert.doesNotMatch(r.stdout, /STARTED/u);
   }
+});
+
+test('the started installer writes what it said and why it failed to its log, from a folder with a quote in its name', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "owner's cleanup "));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+  const factory = path.join(root, 'Unravis', 'factory'), file = path.join(factory, 'runtime', 'tools', 'maint', 'Housekeeping.ps1');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "param([switch]$Install) Write-Host \"said $Install\"; throw 'broke here'");
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `function Get-ScheduledTask { [pscustomobject]@{ State = 'Ready' } }\n${maintInstall()}`],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, LOCALAPPDATA: root } });
+  assert.equal(r.status, 0, r.stderr);
+  const log = path.join(factory, 'logs', 'cleanup-install.log');
+  const read = () => { try { const b = fs.readFileSync(log); return b.toString(b[1] === 0 ? 'utf16le' : 'utf8'); } catch { return ''; } };
+  for (let i = 0; i < 300 && !read().includes('broke here'); i += 1) await new Promise((ok) => setTimeout(ok, 100));
+  assert.match(read(), /said True[\s\S]*broke here/u);
 });
 
 // Runs passes at the given minutes; before(m) writes what the guard would have written.

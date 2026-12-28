@@ -42,7 +42,8 @@ export function executeAllowed(cmd, args, run = command) {
 }
 
 // The installer registers both tasks again, which would switch on a task that a person switched off: then it does not run. Detached, because
-// it can take longer than a pass may wait; whether it worked is read from the installed files by the next pass.
+// it can take longer than a pass may wait: the new pwsh writes the log itself, as a redirected Start-Process would keep this one waiting.
+// Whether it worked is read from the installed files by the next pass.
 export function maintInstall() {
   return [
     "$ErrorActionPreference = 'Stop'",
@@ -50,7 +51,10 @@ export function maintInstall() {
     "$script = Join-Path $env:LOCALAPPDATA 'Unravis\\factory\\runtime\\tools\\maint\\Housekeeping.ps1'",
     "if (-not (Test-Path -LiteralPath $script)) { throw 'the factory runtime has no Housekeeping.ps1' }",
     "$log = Join-Path $env:LOCALAPPDATA 'Unravis\\factory\\logs\\cleanup-install.log'",
-    "Start-Process (Get-Command pwsh).Source -WindowStyle Hidden -RedirectStandardOutput $log -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',('\"' + $script + '\"'),'-Install'",
+    "New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null",
+    "$q = { \"'\" + $args[0].Replace(\"'\", \"''\") + \"'\" }",
+    "$run = 'try { & ' + (& $q $script) + ' -Install *>&1 | Out-File -LiteralPath ' + (& $q $log) + ' } catch { $_ | Out-File -Append -LiteralPath ' + (& $q $log) + ' }'",
+    "Start-Process (Get-Command pwsh).Source -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command',('\"' + $run + '\"')",
   ].join('\n');
 }
 

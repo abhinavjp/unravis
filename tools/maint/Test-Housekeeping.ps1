@@ -172,6 +172,32 @@ try {
     $null = Run $true $running
     Check (Test-Path $liveWt) 'worktree of a session with a recent transcript is kept'
 
+    # ---- two sessions with one short name: either could be alive
+    $twinDir = Join-Path $claude 's\000000000077'; $twinWt = Join-Path $twinDir 'wt'; New-Item -ItemType Directory -Force -Path $twinDir | Out-Null
+    G $repo worktree add -q -b b-twinwt $twinWt | Out-Null; Set-Worktree-Time $twinWt $now.AddDays(-2)
+    $why = { Get-WorktreeKeepReason -Path $twinWt -Running @() -Clock $clock -AgeHours 24 -Roots @($claude) -Protect @() -OwnerDirs @($projectDir) }
+    Check ($null -eq (& $why)) 'worktree under an unknown short name: quiet, clean and merged is enough'
+    $twins = foreach ($i in 1, 2) {
+        $id = [guid]::NewGuid().ToString(); $script:ShortNames[$id] = '000000000077'
+        $f = Join-Path $projectDir "$id.jsonl"; Set-Content -LiteralPath $f -Value '{}'; (Get-Item -LiteralPath $f).LastWriteTimeUtc = $clock.AddDays(-2); $f
+    }
+    Check ((& $why) -eq 'its Claude session may be alive') 'worktree under a short name two sessions share is kept'
+    Remove-Item -LiteralPath $twins
+
+    # ---- the owner's keep list, in both directions; a list that cannot be read keeps everything
+    $keepSaved = $script:KeepFile
+    try {
+        $script:KeepFile = Join-Path $base 'wt-keep.txt'
+        foreach ($line in $twinWt, (Join-Path $twinWt 'inside'), (Split-Path $twinWt)) {
+            Set-Content -LiteralPath $script:KeepFile -Value $line
+            Check ((& $why) -eq 'storage-keep.txt protects it') "worktree kept by the keep list line $(Split-Path -Leaf $line)"
+        }
+        Set-Content -LiteralPath $script:KeepFile -Value ($twinWt + '-other')
+        Check ($null -eq (& $why)) 'a keep line for a neighbour with a longer name does not keep it'
+        Set-Content -LiteralPath $script:KeepFile -Value 'relative\path'
+        Check ((& $why) -eq 'storage-keep.txt could not be read') 'an unreadable keep list keeps the worktree'
+    } finally { $script:KeepFile = $keepSaved }
+
     # ---- prune only touches folders that are gone from our own roots
     $wtGone = Join-Path $base 'gone-wt'; G $repo worktree add -q -b b-gone $wtGone | Out-Null
     $wtGoneMoved = $wtGone + '-moved'; Move-Item -LiteralPath $wtGone -Destination $wtGoneMoved
@@ -385,6 +411,25 @@ try {
     try { $env:LOCALAPPDATA = $sandboxLocal; try { Register-HousekeepingTask -RepoFolder $repo } catch { $thrown = $_.Exception.Message } } finally { $env:LOCALAPPDATA = $savedLocal }
     Check ($thrown -and $thrown -match 'normal terminal' -and -not $script:registerCalled) 'install: Register-HousekeepingTask throws before registering a task (task cmdlets stubbed)'
     Remove-Item Function:\Register-ScheduledTask, Function:\Unregister-ScheduledTask -ErrorAction SilentlyContinue
+
+    # ---- the installed files are replaced together or not at all
+    $inst = Join-Path $base 'inst'; $src = Join-Path $base 'instsrc'
+    New-Item -ItemType Directory -Force -Path $inst, $src | Out-Null
+    foreach ($n in 'a.ps1', 'b.ps1', 'c.mjs') { Set-Content -LiteralPath (Join-Path $src $n) -Value "'new'"; Set-Content -LiteralPath (Join-Path $inst $n) -Value "'old'" }
+    $files = [ordered]@{ 'a.ps1' = "$src\a.ps1"; 'b.ps1' = "$src\b.ps1"; 'c.mjs' = "$src\c.mjs"; 'sub\d.mjs' = "$src\c.mjs" }
+    function Test-Old { -not (Test-Path "$inst\sub") -and -not (Get-ChildItem $inst -Filter '.install-*' -Force) -and -not (Get-Content "$inst\a.ps1", "$inst\b.ps1", "$inst\c.mjs" | Where-Object { $_ -ne "'old'" }) }
+    function Try-Install { param([Collections.IDictionary]$F) try { Install-CleanupFiles -Dir $inst -Files $F -WaitSeconds 1; $null } catch { $_.Exception.Message } }
+    $gone = [ordered]@{ 'a.ps1' = "$src\a.ps1"; 'b.ps1' = "$src\none.ps1" }
+    Check ((Try-Install $gone) -and (Test-Old)) 'install: a missing source changes no installed file'
+    Set-Content -LiteralPath "$src\b.ps1" -Value 'function {'
+    Check ((Try-Install $files) -match 'b.ps1 is not a valid script' -and (Test-Old)) 'install: a broken script changes no installed file'
+    Set-Content -LiteralPath "$src\b.ps1" -Value "'new'"
+    $lk = [IO.File]::Open("$inst\housekeeping.lock", 'OpenOrCreate', 'ReadWrite', 'None')
+    try { Check ((Try-Install $files) -match 'still running' -and (Test-Old)) 'install: waits for a running cleanup, then gives up unchanged' } finally { $lk.Dispose() }
+    Check ($null -eq (Try-Install $files) -and @(Get-Content "$inst\a.ps1", "$inst\b.ps1", "$inst\c.mjs", "$inst\sub\d.mjs" | Where-Object { $_ -eq "'new'" }).Count -eq 4) 'install: all files are replaced'
+    Set-Content -LiteralPath "$inst\housekeeping.json" -Value (@{ repo = "$base\away" } | ConvertTo-Json)
+    Check ($null -eq (Get-RepoFolder -Dir $inst)) 'install: a saved repository that is away is not replaced by this checkout'
+    Check ((Get-RepoFolder -Explicit $repo -Dir $inst) -eq $repo) 'install: an explicit repository wins'
 
     # ---- owner filter edge cases
     $script:ProcessLinesOverride = $null

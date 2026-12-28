@@ -65,12 +65,14 @@ try {
     function Set-Transcript { param([string]$Id, [datetime]$When) $f = Join-Path $own ($Id + '.jsonl'); Set-Content -LiteralPath $f -Value '{}'; (Get-Item -LiteralPath $f).LastWriteTimeUtc = $When }
     function Clean-Short { param([string[]]$Running = @()) Invoke-ScratchClean -RootPath $sroot -DoApply $true -AgeDays 1 -Clock $now -Running $Running -WithWorktrees $false -OwnerDirs @($own) -InformationAction SilentlyContinue | Out-Null }
     $ids = @{}; $dirs = @{}
-    foreach ($n in 'done', 'alive', 'named', 'recording', 'case', 'worktree', 'keep', 'twin') {
+    $recordings = [ordered]@{ sql = 'bb-sql-20261228-09.ndjson'; sqlq = 'bb-sqlq-20261228-09.ndjson'; sqlstate = 'bb-sqlstate-20261228-09.ndjson'; packed = 'bb-20261228-09.ndjson.gz' }
+    foreach ($n in @('done', 'alive', 'named', 'recording', 'case', 'worktree', 'keep', 'twin') + $recordings.Keys) {
         $ids[$n] = New-Id; $dirs[$n] = New-Sess (Get-ShortSessionName $ids[$n]) $old $s1
         Set-Transcript $ids[$n] $(if ($n -eq 'alive') { $now } else { $old })
     }
     $foreign = New-Sess '000000000042' $old $s1
     Set-Content -LiteralPath (Join-Path $dirs.recording 'scratchpad\bb-20261228-09.ndjson') -Value '{}'; Set-All $dirs.recording $old
+    foreach ($n in $recordings.Keys) { Set-Content -LiteralPath (Join-Path $dirs[$n] ('scratchpad\' + $recordings[$n])) -Value '{}'; Set-All $dirs[$n] $old }
     Set-Content -LiteralPath (Join-Path $dirs.case 'scratchpad\case.db') -Value 'x'; Set-All $dirs.case $old
     Set-Content -LiteralPath (Join-Path $dirs.worktree 'scratchpad\.git') -Value 'gitdir: x'; Set-All $dirs.worktree $old
     Set-Content -LiteralPath $script:KeepFile -Value '# kept by hand', (Join-Path $dirs.keep 'scratchpad')
@@ -81,6 +83,7 @@ try {
     Check (Test-Path -LiteralPath $foreign) 'short name without a transcript here: kept'
     Check (Test-Path -LiteralPath $dirs.named) 'short name, a process names only the long id: kept'
     Check (Test-Path -LiteralPath $dirs.recording) 'a folder with a Blackbox recording is kept'
+    foreach ($n in $recordings.Keys) { Check (Test-Path -LiteralPath $dirs[$n]) "a folder with $($recordings[$n]) is kept" }
     Check (Test-Path -LiteralPath $dirs.case) 'a folder with a saved case is kept'
     Check (Test-Path -LiteralPath $dirs.worktree) 'short name with a git worktree: kept'
     Check (Test-Path -LiteralPath $dirs.keep) 'a folder above a path in storage-keep.txt is kept'

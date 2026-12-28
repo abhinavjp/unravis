@@ -218,7 +218,7 @@ function Get-SessionVerdict {
         } else {
             $bytes += $e.Length
             if ($e.Name -eq '.git') { $gitFiles += $e.FullName }
-            if ($e.Name -match '^bb-\d{8}-\d{2}\.ndjson$') { $recording = $e.FullName }
+            if ($e.Name -match '^bb-.*\.ndjson') { $recording = $e.FullName }
             if ($e.Name -eq 'case.db') { $caseFile = $e.FullName }
         }
     }
@@ -260,7 +260,7 @@ function Get-OwnerVerdict {
     if ($null -eq $OwnerDirs) { return $null }
     $latest = $null
     if ($Id -match '^\d{12}$') {
-        $ids = @(Get-SessionIdsFor -Short $Id -OwnerDirs $OwnerDirs)
+        try { $ids = @(Get-SessionIdsFor -Short $Id -OwnerDirs $OwnerDirs) } catch { return 'a project folder could not be read, so its session is not known' }
         if ($ids.Count -gt 1) { return 'more than one session has this short name' }
         if ($ids.Count -eq 1) { $Id = $ids[0] }
     }
