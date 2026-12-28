@@ -21,6 +21,10 @@
         {
           "label": "Blackbox",
           "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
         }
       ],
       "changes": [
