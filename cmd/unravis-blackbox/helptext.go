@@ -24,7 +24,8 @@ var helpGroups = []helpGroup{
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
 	"install": `  install     Install and start the recorder as the UnravisBlackbox service.
-              Prints the read key once. Options: --name --folder --port --bind
+              Windows is set to restart the service if it fails (after 5,
+              15, then 60 seconds); doctor checks this. Prints the read key once. Options: --name --folder --port --bind
               Extra permissions that other accounts already have on the
               program folder are reported as warnings; nothing is changed or
               removed.`,
