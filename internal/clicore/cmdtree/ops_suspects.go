@@ -166,7 +166,7 @@ func opsSuspectsRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 		return opsResult{}, e
 	}
 	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: partial, Rows: correlate.RowEvents(samples, incident),
-		Host: correlate.HostInput(rec.m, samples)}
+		Host: correlate.HostInput(rec.m, samples), Config: opsReadConfig()}
 	for _, part := range []struct {
 		win  investigate.Window
 		into *[]blackbox.SQLSample
