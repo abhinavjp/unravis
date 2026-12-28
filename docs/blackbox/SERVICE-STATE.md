@@ -48,9 +48,10 @@ stop. It is left out while the service is not stopped. The recorder does not tur
 - MongoDB: `MongoDB`
 - The three Unravis services: `UnravisBlackbox`, `UnravisBlackboxSql`, `UnravisKeeper`
 
-A default service that is not installed on a server is simply not shown there. When none of the watched services is installed,
-the collector stays silent, writes nothing and no missing reading, and says once at recorder start: "none of the watched
-services is installed on this host". It checks again about every 30 minutes, so a service installed later is picked up. On a
+A default service that is not installed on a server is simply not shown there. When none of the watched services is installed
+and no names were added, the collector stays silent, writes nothing and no missing reading, and says once at recorder start:
+"none of the watched services is installed on this host". It checks again about every 30 minutes, so a service installed later
+is picked up. Names you added keep the group running: an added name that is not installed is listed as not found. On a
 system that is not Windows the collector does not apply.
 
 A service you chose as a per-process watch target (`targets`, kind `service`) is also watched.
@@ -168,8 +169,9 @@ services of 200 installed). Like every optional collector it backs off when the 
 | Salt | `unravis.blackbox` with `group=services` (runs the file reader on the minion) | the same | `unravis.coverage` |
 | Settings, on the server | `unravis-blackbox config show`, `config set services.watch add/remove <name>`, `config set host.services on/off/--every N`, `config validate <file>` | | |
 
-The Blackbox charts in the app have no "Windows services" lane yet: it waits for the owner to approve its prototype. The
-command line, AI tools, Code mode and the file reader work without it.
+The owner approved the chart prototype on 27 Dec 2026 (decision page round 6). The dedicated "Windows services" chart lane is
+not built yet (BL-1008 P-11); until then the chart picker shows the services lines through the generic group. The command line,
+AI tools, Code mode and the file reader work without it.
 
 The Salt minion is not on the default list. To see whether it is up in every reading, add it:
 `unravis-blackbox config set services.watch add salt-minion`. The hourly server facts already list its state once an hour.
