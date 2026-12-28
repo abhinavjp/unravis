@@ -166,7 +166,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_status": {
 		rows:      "items",
-		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin"},
+		untrusted: []string{"items[].name", "items[].facts.name", "items[].facts.version", "items[].facts.state", "items[].facts.sql.state", "items[].cards[].sub", "items[].cards[].note", "items[].headline.sub", "items[].recorder.bind", "items[].recorder.folderName", "items[].recorder.sqlLogin", "items[].autoSnapshots.items[].triggers[].subject"},
 		stable:    []string{"items", "note"},
 		hint:      "ask for one Blackbox with id",
 	},
@@ -217,9 +217,16 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_doctor": {
 		rows:      "checks",
-		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]"},
+		untrusted: []string{"version", "say", "checks[].id", "checks[].reason", "checks[].say", "checks[].fix[]", "collections[].say", "collections[].fix[]", "autoSnapshots.say", "autoSnapshots.fix[]"},
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
+	},
+	"blackbox_get_captures": {
+		rows: "captures",
+		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
+			"defender.defender.processes[].name", "defender.defender.extensions[].name", "defender.defender.scanTypes[].name"},
+		stable: []string{"captures", "network", "defender", "howToStart"},
+		hint:   "run unravis-blackbox capture show <id> on the host for one result",
 	},
 	"blackbox_get_disks": {
 		untrusted: []string{"drives[].label", "disks.rows[].label", "disks.rows[].path", "selection.shares[]"},
@@ -366,6 +373,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "start", "end", "timeZone", "screen", "note"},
 		hint:      "ask for a shorter window",
 	},
+	"blackbox_get_iis_routes": {
+		rows:      "routes",
+		untrusted: []string{"hostName", "routes[].siteName", "routes[].route", "other[].siteName", "sites[].siteName"},
+		stable:    []string{"id", "start", "end", "timeZone", "sort", "recorded", "partial", "routes", "totalRoutes", "other", "sites", "state", "read", "note"},
+		hint:      "ask for fewer routes with limit, or one site",
+	},
 	"blackbox_get_suspects": {
 		rows:      "suspects",
 		untrusted: []string{"hostName", "suspects[].key", "suspects[].why", "suspects[].evidence[].key", "suspects[].evidence[].say"},
@@ -409,6 +422,8 @@ type errorBody struct {
 	Message   string `json:"message"`
 	Action    string `json:"action"`
 	Retryable bool   `json:"retryable"`
+	// Plan is set only when a call named more sources than one read takes (sourceplan.go).
+	Plan *audit.BatchPlan `json:"plan,omitempty"`
 }
 
 // costOf is what one envelope takes on the wire: its structured copy, and the text copy as a JSON string.
@@ -630,16 +645,24 @@ func encodeError(tool string, err error) []byte {
 			message = message[:len(message)-1]
 		}
 	}
-	return errorEnvelope(tool, code, message, errorActions[code])
+	action := errorActions[code]
+	var ce *CodedError
+	if !errors.As(err, &ce) {
+		return errorEnvelope(tool, code, message, action, nil)
+	}
+	if ce.Action != "" {
+		action = ce.Action
+	}
+	return errorEnvelope(tool, code, message, action, ce.Plan)
 }
 
 // errorEnvelope is the one place an error answer is built: encodeError (a call that failed in this process) and ErrorEnvelope (a refusal
 // the backend makes before or after the tool ran) both end here, so the two shapes cannot differ.
-func errorEnvelope(tool, code, message, action string) []byte {
+func errorEnvelope(tool, code, message, action string, plan *audit.BatchPlan) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"schemaVersion": SchemaVersion, "tool": tool, "partial": false, "truncation": nil,
 		"untrusted": untrusted{Paths: []string{}, Note: untrustedNote},
-		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable},
+		"error":     errorBody{Code: code, Message: message, Action: action, Retryable: code == WireBackendUnavailable, Plan: plan},
 	})
 	return body
 }

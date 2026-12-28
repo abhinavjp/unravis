@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Records the MongoDB groups from a disposable MongoDB 7 container and reads the recording back with the CLI (container evidence only).
-# Needs Docker and Go. Usage: tools/blackbox/container-verify/mongo.sh [report.json]
+# Fails unless every sample after the first has a slow-operation count above zero while the load runs (BL-1310).
+# Needs Docker and Go. UNRAVIS_VERIFY_PREFIX names the container. Usage: tools/blackbox/container-verify/mongo.sh [report.json]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+node "tools/ci/docker-owner.mjs" || exit 2 # the containers get passwords: only this account's own Docker
 report=$(realpath -m "${1:-blackbox-mongo-container.json}")
 work=$(mktemp -d)
-name=unravis-verify-mongo-$$
+name=${UNRAVIS_VERIFY_PREFIX:-unravis-verify-}mongo-$$
 rootpw=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 pw=$(head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n')
 trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$work"' EXIT
@@ -31,7 +33,10 @@ done
 node -e '
 const fs=require("fs"),w=process.argv[1],out={method:"container: MongoDB 7, recorder mongo groups and store run in a test, listener-trust check bypassed, not the Windows service",at:new Date().toISOString(),groups:{}};
 for(const g of ["mongo","mongoOps"]){const s=JSON.parse(fs.readFileSync(`${w}/${g}.json`)).data.samples.summary??[];const f=JSON.parse(fs.readFileSync(`${w}/${g}-samples.json`)).data.samples.first??[];
-out.groups[g]={figures:s.map(x=>x.name),states:[...new Set(f.map(x=>x[g]?.state))],skipped:[...new Set(f.map(x=>x[g]?.skipped).filter(Boolean))],last:f.at(-1)?.[g]}}
+out.groups[g]={figures:s.map(x=>x.name),states:[...new Set(f.map(x=>x[g]?.state))],skipped:[...new Set(f.map(x=>x[g]?.skipped).filter(Boolean))],last:f.at(-1)?.[g]};
+if(g==="mongoOps")out.groups[g].slowCounts=f.map(x=>x[g]?.slowCount??null)}
 fs.writeFileSync(process.argv[2],JSON.stringify(out,null,1));
-for(const [g,v] of Object.entries(out.groups)) if(!v.figures.length||v.states.join()!=="ok"||v.skipped.length){console.error(g+": not ok "+JSON.stringify(v.states));process.exit(1)}' "$work" "$report"
+for(const [g,v] of Object.entries(out.groups)) if(!v.figures.length||v.states.join()!=="ok"||v.skipped.length){console.error(g+": not ok "+JSON.stringify(v.states));process.exit(1)}
+const slow=out.groups.mongoOps.slowCounts; console.log("slow counts per sample: "+JSON.stringify(slow));
+if(slow.length<2||!slow.slice(1).every(n=>n>0)){console.error("mongoOps: a sample under load has no slow count");process.exit(1)}' "$work" "$report"
 echo "report: $report"

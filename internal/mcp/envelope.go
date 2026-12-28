@@ -31,7 +31,8 @@ func KnownTool(name string) bool { return knownTool(name) }
 
 // CallEnvelope runs one tool as tools/call does and returns the envelope (the bytes that are both the structured and the text content)
 // and whether it is an error answer. The call ends with ctx and, at the latest, after the five-minute operation deadline. The answer
-// never repeats the arguments, a path or upstream text.
+// never repeats the arguments, a path or upstream text; the one exception is the plan of a call with too many sources, which names the
+// sources of that call it could not place (cleaned and cut).
 func (b *Bridge) CallEnvelope(ctx context.Context, name string, args json.RawMessage) (body []byte, isError bool) {
 	if IsCodeTool(name) {
 		return codeRefused(name), true // the loopback bridge has no grant: it never runs code
@@ -55,6 +56,11 @@ func (b *Bridge) CallEnvelope(ctx context.Context, name string, args json.RawMes
 // internal), message and action are fixed text of the caller (cut at 400 bytes), tool is a catalog name ("unknown" for any other
 // string, so a client's own text never comes back).
 func ErrorEnvelope(tool, code, message, action string) []byte {
+	return ErrorEnvelopeWithPlan(tool, code, message, action, nil)
+}
+
+// ErrorEnvelopeWithPlan is ErrorEnvelope with the source groups of a call that named too many sources (nil: none).
+func ErrorEnvelopeWithPlan(tool, code, message, action string, plan *audit.BatchPlan) []byte {
 	if !knownTool(tool) {
 		tool = "unknown"
 	}
@@ -67,7 +73,7 @@ func ErrorEnvelope(tool, code, message, action string) []byte {
 			message = message[:len(message)-1]
 		}
 	}
-	return errorEnvelope(tool, code, message, action)
+	return errorEnvelope(tool, code, message, action, plan)
 }
 
 // StrictJSON says whether data is one valid JSON value in which no object, at any depth, has two keys that are equal or differ only in

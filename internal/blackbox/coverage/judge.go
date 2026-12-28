@@ -98,6 +98,10 @@ func RowVerdict(in Input) Verdict {
 	if v.Status == Quiet && in.Last == nil && in.Type != TypeEvents {
 		v.Status, v.Stale, v.Say = NotRecorded, true, Say(NotRecorded, in.Type)
 	}
+	// The server facts and the files list are read once an hour: 40 minutes behind the host is on time, not behind (the window's limit).
+	if (in.Type == TypeHostConfig || in.Type == TypePaths) && v.Status == Behind && v.BehindHostSeconds != nil && time.Duration(*v.BehindHostSeconds)*time.Second <= factsHoleLimit {
+		v.Status, v.Stale, v.Say = Recording, false, Say(Recording, in.Type)
+	}
 	if v.Status != Behind {
 		v.BehindHostSeconds = nil
 	}

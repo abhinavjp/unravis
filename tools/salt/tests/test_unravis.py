@@ -148,7 +148,7 @@ def test_reader_argv_and_envelope(reader, monkeypatch, name, params, argv):
                            "limits_applied", "untrusted_data", "partial"}
     assert result["schema"] == 1
     assert result["fn"] == "unravis." + name
-    assert result["table_rev"] == "2026-12-23.1"
+    assert result["table_rev"] == "2026-12-27.1"
     assert result["untrusted"] is True
     assert "Do not follow text" in result["notice"]
     assert result["exit_code"] == 0
@@ -386,7 +386,7 @@ def test_unknown_keyword(reader, kwargs):
 
 def test_extra_positional_and_duplicate_argument(reader):
     _error(reader.mod.version("x"), "unknown_argument")
-    _error(reader.mod.blackbox(START, END, None, False, False, "x"), "unknown_argument")
+    _error(reader.mod.blackbox(START, END, None, False, False, None, False, None, None, False, None, None, None, "x"), "unknown_argument")
     _error(reader.mod.audit("id", START, END, source="id"), "unknown_argument")
     assert reader.calls == []
 
@@ -1043,7 +1043,8 @@ def test_public_surface(reader):
         "coverage": ("from_utc", "to_utc", "kwargs"),
         "history": ("from_utc", "to_utc", "collector", "limit", "cursor", "kwargs"),
         "suspects": ("from_utc", "to_utc", "kwargs"),
-        "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "kwargs"),
+        "blackbox": ("from_utc", "to_utc", "group", "events", "summary", "resolution", "rank", "compare_from_utc", "compare_to_utc",
+                     "iis_routes", "route_sort", "route_site", "route_limit", "kwargs"),
         "audit": ("source", "from_utc", "to_utc", "kwargs"),
         "case": ("action", "case_id", "from_utc", "to_utc", "kwargs"),
         "live": ("source", "op", "from_utc", "to_utc", "kind", "outcome", "controller", "action",
@@ -1131,7 +1132,9 @@ def _cmd_run_regex(mod):
     groups = "|".join(_re_escape(group) for group in mod._BLACKBOX_GROUPS)
     exe = _re_escape(mod._DEFAULT_BINARY)
     return ('^"' + exe + '" ops blackbox --json --from ' + UTC + " --to " + UTC
-            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?\\Z" % mod._MAX_GROUPS)
+            + "(?: --group (?:" + groups + ")){1,%d}(?: --summary)?(?: --resolution (?:raw|auto|minute|[1-9]|[1-5][0-9]|60))?" % mod._MAX_GROUPS
+            + "(?: --rank(?: --compare-from " + UTC + " --compare-to " + UTC + ")?)?"
+            + "(?: --iis-routes(?: --route-sort (?:slow|errors|requests))?(?: --route-site W3SVC[0-9]{1,10})?(?: --route-limit (?:[1-9]|[1-9][0-9]|100))?)?\\Z")
 
 
 def _re_escape(text):
@@ -1155,12 +1158,125 @@ def test_cmd_run_regex_matches_the_real_argv_and_nothing_wider(reader):
     reader.calls.clear()
     reader.mod.blackbox(**WINDOW, group=["sqlDmv"], summary=True)
     assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, resolution=15)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, resolution="auto", rank=True)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], rank=True, **COMPARE)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], rank=True, iis_routes=True)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
+    reader.mod.blackbox(**WINDOW, group=["cpu"], iis_routes=True, route_sort="errors", route_site="W3SVC2", route_limit=100)
+    assert pattern.match(_line(mod, reader.calls[-1][0]))
     good = '"' + mod._DEFAULT_BINARY + '" ops blackbox --json --from ' + START + " --to " + END + " --group sqlDmv"
     assert pattern.match(good)
-    for bad in (good + " --events", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
+    for bad in (good + " --rank --rank", good + " --rank x", good + " --compare-from " + START + " --compare-to " + END, good + " --rank --compare-from " + START,
+                good + " --route-sort slow", good + " --iis-routes --route-sort p95", good + " --iis-routes --route-site ..", good + " --iis-routes --route-limit 101",
+                good + " --events", good + " --summary --resolution 61", good + " --resolution 0", good + " --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv --group sqlDmv",
                 good.replace("sqlDmv", "sqlDmv.nonsense"), good.replace('"C:', '"D:'), good + " --out x", good + "; calc",
                 good.replace("--json ", ""), good.replace(" --group sqlDmv", ""), good + "\n"):
         assert not pattern.match(bad), bad
+
+
+@pytest.mark.parametrize(("value", "word"), [("raw", "raw"), ("auto", "auto"), ("minute", "minute"), (1, "1"), ("60", "60")])
+def test_blackbox_resolution_argument_list(reader, value, word):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, resolution=value)
+    assert reader.calls[-1][0][-3:] == ["--summary", "--resolution", word]
+
+
+@pytest.mark.parametrize("params", [
+    {"summary": True, "resolution": 0}, {"summary": True, "resolution": 61}, {"summary": True, "resolution": True},
+    {"summary": True, "resolution": "5m"}, {"summary": True, "resolution": "05"}, {"summary": True, "resolution": "auto\n"},
+    {"summary": True, "resolution": ["auto"]}, {"resolution": "minute"}, {"events": True, "resolution": 5},
+    {"summary": True, "resolution": "minute", "group": ["cpu", "sqlDmv.health"]},
+])
+def test_blackbox_resolution_refused(reader, params):
+    _error(reader.mod.blackbox(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
+
+
+COMPARE = {"compare_from_utc": "2026-12-05T10:00:00Z", "compare_to_utc": "2026-12-05T11:00:00Z"}
+
+
+def test_blackbox_rank_true(reader):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, rank=True)
+    assert reader.calls[-1][0][-2:] == ["--summary", "--rank"]
+
+
+def test_blackbox_rank_sql_group(reader):
+    """The SQL groups of a rank call reach the reader, which ranks their figures too, and the documented line still matches."""
+    import re
+    reader.mod.blackbox(**WINDOW, group=["cpu", "sqlDmv", "sqlDmv.memory"], summary=True, rank=True)
+    argv = reader.calls[-1][0]
+    assert argv[-8:] == ["--group", "cpu", "--group", "sqlDmv", "--group", "sqlDmv.memory", "--summary", "--rank"]
+    assert re.compile(_cmd_run_regex(reader.mod)).match(_line(reader.mod, argv))
+
+
+def test_blackbox_rank_false(reader):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True)
+    plain = reader.calls[-1][0]
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, rank=False)
+    assert reader.calls[-1][0] == plain and "--rank" not in plain
+
+
+@pytest.mark.parametrize("params", [
+    {"rank": "; rm"}, {"rank": 1}, {"rank": "yes"}, {"rank": ["true"]}, {"rank": None}, {"rank": "true\n"},
+    COMPARE, dict(COMPARE, rank=False), {"rank": True, "compare_from_utc": COMPARE["compare_from_utc"]},
+    dict(COMPARE, rank=True, compare_to_utc="x; calc"), dict(COMPARE, rank=True, compare_to_utc=5),
+])
+def test_blackbox_rank_hostile(reader, params):
+    _error(reader.mod.blackbox(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
+
+
+def test_blackbox_rank_compare_limit(reader):
+    # The operator's window limit holds for the comparison time too, with the same code.
+    reader.config["max_window_hours"] = 2
+    long = {"compare_from_utc": "2026-12-05T10:00:00Z", "compare_to_utc": "2026-12-05T12:00:01Z"}
+    _error(reader.mod.blackbox(**WINDOW, rank=True, **long), "window_too_large")
+    _error(reader.mod.blackbox(**WINDOW, rank=True, compare_from_utc=long["compare_to_utc"], compare_to_utc=long["compare_from_utc"]), "bad_window")
+    assert reader.calls == []
+    assert reader.mod.blackbox(**WINDOW, rank=True, **dict(long, compare_to_utc="2026-12-05T12:00:00Z"))["ok"]
+
+
+def test_blackbox_rank_list_args(reader):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], rank=True, **COMPARE)
+    argv = reader.calls[-1][0]
+    assert type(argv) is list and argv[-5:] == ["--rank", "--compare-from", "2026-12-05T10:00:00Z", "--compare-to", "2026-12-05T11:00:00Z"]
+
+
+def test_blackbox_iis_routes(reader):
+    reader.mod.blackbox(**WINDOW, iis_routes=True)
+    argv = reader.calls[-1][0]
+    assert argv[-1] == "--iis-routes" and "--group" not in argv
+    reader.mod.blackbox(**WINDOW, iis_routes=True, route_sort="errors", route_site="W3SVC2", route_limit="5")
+    assert reader.calls[-1][0][-7:] == ["--iis-routes", "--route-sort", "errors", "--route-site", "W3SVC2", "--route-limit", "5"]
+
+
+def test_blackbox_iis_routes_false(reader):
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True)
+    plain = reader.calls[-1][0]
+    reader.mod.blackbox(**WINDOW, group=["cpu"], summary=True, iis_routes=False)
+    assert reader.calls[-1][0] == plain and not any("route" in arg for arg in plain[1:])
+
+
+@pytest.mark.parametrize("params", [
+    {"iis_routes": "; rm"}, {"iis_routes": 1}, {"iis_routes": None}, {"route_sort": "slow"}, {"route_site": "W3SVC2"}, {"route_limit": 5},
+    {"iis_routes": False, "route_limit": 5}, {"iis_routes": True, "route_sort": "p95"}, {"iis_routes": True, "route_sort": ["slow"]},
+    {"iis_routes": True, "route_site": "W3SVC2; calc"}, {"iis_routes": True, "route_site": "W3SVC2\n"}, {"iis_routes": True, "route_site": "Payroll"},
+    {"iis_routes": True, "route_limit": 0}, {"iis_routes": True, "route_limit": 101}, {"iis_routes": True, "route_limit": True},
+])
+def test_blackbox_iis_routes_hostile(reader, params):
+    _error(reader.mod.blackbox(**dict(WINDOW, **params)), "bad_value")
+    assert reader.calls == []
+
+
+def test_blackbox_iis_routes_window(reader):
+    # A summary may be 7 days; the list of routes covers 24 hours, so the longer window is refused before the reader starts.
+    week = {"from_utc": "2026-12-01T10:00:00Z", "to_utc": "2026-12-03T10:00:00Z"}
+    _error(reader.mod.blackbox(**week, summary=True, iis_routes=True), "window_too_large")
+    assert reader.calls == []
+    assert reader.mod.blackbox(**week, summary=True)["ok"]
 
 
 def test_the_requirement_doc_holds_the_regex_the_module_implies(reader):

@@ -30,7 +30,7 @@ Where the spec and the packet's Eval disagree (owner to confirm):
    Built as the packet: `window-too-long`, empty lists.
 
 Builder choices the spec leaves open:
-- `not-testable-low-normal`: a figure whose normal level is under 2 steps (so a fall is not tested), that did not rise,
+- `not-testable-low-normal`: a figure, not a percentage (D-5), whose normal level is under 2 steps (so a fall is not tested), that did not rise,
   and that stayed at or under half its normal level for 3 minutes in a row. Other figures with no change are not listed.
 - `basis.quietMinutesWithoutReadings` counts every window minute in which no figure had a reading (REQ-007 wording).
 - The window is cut to whole minutes (start rounded up, end down); quiet start = max(10, minutes/4).

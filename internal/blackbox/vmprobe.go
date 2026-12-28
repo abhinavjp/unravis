@@ -78,6 +78,22 @@ type VMProbeSample struct {
 	Value  *float64 `json:"value"`
 	Status string   `json:"status"`
 	OK     bool     `json:"ok"`
+	// Raw is the counter before PDH formats it, when the source can give it.
+	Raw *VMProbeRaw `json:"raw,omitempty"`
+}
+
+// VMProbeRaw is what the counter really holds. The formatted value depends on the type VMware declared for the counter, so
+// a unit can be checked only against the raw number and its type (BL-803: CPU stolen time is documented in milliseconds,
+// but published formatted readings of it are small fractions).
+type VMProbeRaw struct {
+	Type   string `json:"type"` // the Windows counter type in hex, for example 0x00010100
+	First  int64  `json:"first"`
+	Second int64  `json:"second"`
+}
+
+// rawCounterSource is a source that can also give the unformatted counters of its last collect, by path.
+type rawCounterSource interface {
+	RawCounters() map[string]VMProbeRaw
 }
 
 // VMProbeLine is one counter of the fixed list.
@@ -246,6 +262,10 @@ func readProbeSamples(src CounterSource, base string) []VMProbeSample {
 	if len(readings) > maxProbeInstances {
 		readings = readings[:maxProbeInstances]
 	}
+	var raws map[string]VMProbeRaw
+	if rs, ok := src.(rawCounterSource); ok {
+		raws = rs.RawCounters()
+	}
 	out := make([]VMProbeSample, 0, len(readings))
 	for _, r := range readings {
 		s := VMProbeSample{Status: hex32(r.Status), OK: r.OK}
@@ -257,6 +277,9 @@ func readProbeSamples(src CounterSource, base string) []VMProbeSample {
 			s.Value = &v
 		} else {
 			s.OK = false
+		}
+		if raw, ok := raws[r.Path]; ok {
+			s.Raw = &raw
 		}
 		out = append(out, s)
 	}
@@ -279,7 +302,11 @@ func FormatVMProbeText(r VMProbeResult) string {
 				if s.Path != "" {
 					v = s.Path + "=" + v
 				}
-				parts = append(parts, fmt.Sprintf("%s [%s]", v, s.Status))
+				raw := ""
+				if s.Raw != nil {
+					raw = fmt.Sprintf(" raw %d/%d type %s", s.Raw.First, s.Raw.Second, s.Raw.Type)
+				}
+				parts = append(parts, fmt.Sprintf("%s [%s]%s", v, s.Status, raw))
 			}
 			fmt.Fprintf(&b, "%s: found; %s%s\n", c.Path, strings.Join(parts, ", "), foundNote(c))
 		case c.AbsentStatus != "":

@@ -173,6 +173,9 @@ type DoctorReport struct {
 	// Collections is one entry per recorded collection with its recovery lines (doctor_collections.go). Only a full run
 	// has it; it never changes Verdict.
 	Collections []DoctorCollection `json:"collections,omitempty"`
+	// AutoSnapshots is there on a full run when a trigger of the automatic snapshots is on (doctor_autosnapshot.go). It never
+	// changes Verdict.
+	AutoSnapshots *DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
 }
 
 // DoctorReasonEntry is one entry in the closed reason registry.
@@ -1230,6 +1233,13 @@ func runDoctor(env DoctorEnv, now time.Time, only []string) DoctorReport {
 			ci.evidence, ci.samplesOK = sr.s, done && sr.err == nil
 		}
 		rep.Collections = evalCollections(ci)
+		if ci.cfgOK {
+			if s, done := withDeadline(doctorCallTimeout, func() *AutoSnapshotStatus { return ReadAutoSnapshots(cfgRes.Config) }); done {
+				rep.AutoSnapshots = judgeAutoSnapshots(s)
+			} else if len(cfgRes.Config.AutoSnapshotOn()) > 0 {
+				rep.AutoSnapshots = RebuildAutoDoctor(&DoctorAutoSnapshots{Reason: autoDoctorUnreadable})
+			}
+		}
 	}
 	return rep
 }

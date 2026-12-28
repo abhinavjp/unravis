@@ -247,6 +247,9 @@ type TCPGroup struct {
 	// When StatesTruncated is true the ranking covers only the part of the
 	// table that was scanned, so it may not be the true top.
 	Owners []TCPOwner `json:"owners,omitempty"`
+	// DynamicPorts is the dynamic port range and the TIME_WAIT connections on it
+	// (BL-818, dynports.go). Absent unless "host.tcpports" is switched on.
+	DynamicPorts *TCPDynamicPorts `json:"dynamicPorts,omitempty"`
 }
 
 // TCPOwner is one process's socket count. Only the owning process id and the

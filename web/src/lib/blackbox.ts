@@ -382,8 +382,10 @@ export interface Settings {
   redis?: { profile?: string; port?: number; slowlog?: boolean; latency?: boolean; clients?: boolean; slowArgs?: boolean };
   /** What the MongoDB collector reads on this PC. Settings only: no user or password lives here. */
   mongo?: { profile?: string; port?: number; ops?: boolean; slow?: boolean };
-  /** Collectors the owner switched off, by catalogue id (host.facts, paths.files). A missing id is on. Never carries everySec. */
+  /** Collectors the owner switched away from their default, by catalogue id (host.facts, web.iisroutes). Never carries everySec. */
   collectors?: Record<string, { on?: boolean }>;
+  /** Automatic snapshot triggers. Every one is off unless true. */
+  autoSnapshot?: { crashDump?: boolean; serviceRestart?: boolean; lowDisk?: boolean; sqlBlocking?: boolean; sqlBlockingMinutes?: number };
   /** Windows counters recorded on top of the built-in ones. A missing block means nothing extra. */
   counters?: { extra?: string[] };
   /** The app pools and services the owner picked for per-process detail. Empty means machine-wide only. */
@@ -657,6 +659,8 @@ export const blackboxApi = {
   updateThisPc: () => call<UpdateAnswer>('POST', '/this-pc/update', {}),
   hostReading: (id: string, body: { incident: { start: string; end: string }; reference: { start: string; end: string } }) =>
     call<HostAnswer>('POST', '/' + encodeURIComponent(id) + '/host-reading', body),
+  /** What stands out in one time window: each usual cause named, ruled out or marked as not tellable (Find the cause, BL-1178). Reads only. */
+  suspects: (id: string, body: { start: string; end: string }, signal?: AbortSignal) => call<unknown>('POST', '/' + encodeURIComponent(id) + '/suspects', body, signal),
   /** Every recorded measurement for one window. Browser charts opt into packed M4 data; JSON remains the fallback. */
   series: async (id: string, body: SeriesRequest, signal?: AbortSignal, binary = false): Promise<unknown> => {
     const path = '/' + encodeURIComponent(id) + '/series';

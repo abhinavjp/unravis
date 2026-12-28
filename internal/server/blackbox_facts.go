@@ -66,7 +66,7 @@ func (b *blackboxHub) factsAnswer(ctx context.Context, e bbsaved.Entry, win bbWi
 		return bbFactsAnswer{}, false, err
 	}
 	rp := rep
-	state := blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
+	state := b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	view := blackbox.BuildFactsView(samples)
 	ans := bbFactsAnswer{Start: win.Start, End: win.End, State: state, Read: summarize(rep), Facts: view, Missing: view.Latest == nil}
 	ans.Paths, ans.PathsAt = blackbox.BuildPathsView(samples)

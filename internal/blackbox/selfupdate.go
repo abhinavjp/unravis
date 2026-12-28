@@ -392,6 +392,13 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 		return res
 	}
 	v := res.Manifest.Version
+	// BL-1550: an update that never swapped the program no longer restarts this service, so its result is judged here, not at the
+	// next start: without this the version would be tried again at every check, not once.
+	if p, ok := readPendingMarker(u.Dir); ok && p.To != u.Version {
+		if outcome, ok := readUpdateResult(u.Dir, p); ok && outcome == UpdateNeverStarted {
+			u.Reconcile(ctx)
+		}
+	}
 	if u.tracker().Skipped(v) {
 		u.set("skipped", v, "Version "+v+" failed on this server before, so it is not offered again.")
 		return res
@@ -540,7 +547,7 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 			return stageFromZip(got.Path, filepath.Join(dir, "stage-"+m.Version), m.BlackboxExeSHA256)
 		},
 		Apply:   applyUpdateHelper(dir, update.StartVerified),
-		Confirm: 2 * time.Minute,
+		Confirm: selfUpdateConfirm,
 	}
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
 	if src != "" && logf != nil {
@@ -632,10 +639,16 @@ func fileSHA256Hex(path string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-// DropStalePending removes a pending update marker beside exe without judging it. The service calls it when self-update cannot run
-// (off, development build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version.
+// DropStalePending removes a pending update marker beside exe. The service calls it when self-update cannot run (off, development
+// build, no keys), so an old marker is not read later, after self-update is switched on, and wrongly skip a version. Only a
+// rollback the helper recorded for that very marker is kept: the version goes on the skip list first (BL-717).
 func DropStalePending(exe string) {
 	dir := filepath.Join(filepath.Dir(exe), "updates")
+	if p, ok := readPendingMarker(dir); ok {
+		if outcome, ok := readUpdateResult(dir, p); ok && outcome == UpdateRolledBack {
+			(&update.Tracker{StateDir: dir}).Skip(p.To)
+		}
+	}
 	_ = os.Remove(filepath.Join(dir, pendingName))
 	_ = os.Remove(updateResultPath(dir))
 }

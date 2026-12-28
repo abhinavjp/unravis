@@ -883,7 +883,13 @@ const RROWS = [
      in web/src/lib/blackboxIisLog.ts; the recorder reads the logs at its 15 s cadence. */
   { id: 'iisLog', key: 'iisLog', t: 'IIS request logs (numbers only)', d: 'Counts and times of web requests for each website. Numbers only: no address, page name or user name is kept.', tag: 'new', f: ['Requests and their status classes (2xx to 5xx)', 'Exact server error codes (500, 502, 503, 504)', 'Requests slower than 1, 5 and 30 seconds', 'Typical, slowest 5% and slowest times'], extra: 'iisnote' },
   { id: 'counters', key: 'counters', t: 'Extra Windows counters', d: 'Any counter you name, read the same way Performance Monitor reads it.', tag: 'new', f: ['Counters you add'], extra: 'counters' },
-  { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] }
+  { id: 'paths', key: 'paths', t: 'Log and config file paths', d: 'Where the logs and settings files are. Path, size and time only, never what is in them.', tag: 'new', f: ['IIS, HTTP.sys and failed request tracing folders', 'SQL Server and Redis logs and settings', 'Salt minion log', 'Unravis and Blackbox own logs'] },
+  { id: 'iisRoutes', key: 'iisRoutes', t: 'IIS requests by page pattern', d: 'Counts and times for each method and path pattern, with ids and values taken out. Never a full address.', tag: 'new', f: ['Requests by method and path pattern'] },
+  { id: 'tcpPorts', key: 'tcpPorts', t: 'Outgoing port use', d: 'The range of ports Windows hands out, and how many closed connections still wait on it.', tag: 'new', f: ['Dynamic port range and waiting connections'] },
+  { id: 'autoCrashDump', key: 'autoCrashDump', t: 'Snapshot when a program crashes', d: 'Saves a small bundle by itself when a new crash file appears. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot after a crash'] },
+  { id: 'autoServiceRestart', key: 'autoServiceRestart', t: 'Snapshot when a service restarts', d: 'Saves a small bundle by itself when a watched service restarts. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot after a restart'] },
+  { id: 'autoLowDisk', key: 'autoLowDisk', t: 'Snapshot when a disk runs low', d: 'Saves a small bundle by itself when a drive is nearly full. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot on low disk space'] },
+  { id: 'autoSqlBlocking', key: 'autoSqlBlocking', t: 'Snapshot when SQL Server is blocked', d: 'Saves a small bundle by itself when SQL Server reports blocked work without a break. At most 5 are kept, 500 MB in all.', tag: 'new', f: ['Automatic snapshot during blocking'] }
 ];
 const XROWS = {
   redis: [
@@ -908,11 +914,16 @@ const SQLCK = [
     { key: 'blocking', t: 'Full blocking chain', cost: 'Light', d: 'Who blocks whom and how deep the chain runs, one row per blocked task. No session detail beyond numbers and query fingerprints. Every 15 s.', f: ['Blocked session and its blocker', 'Resource class and wait type', 'Query fingerprints of both sessions'] },
     { key: 'latches', t: 'Latch waits', cost: 'Light', d: 'Short internal locks that made work wait. Every minute.', f: ['Waits per latch class', 'Wait time per latch class'] },
     { key: 'trans', t: 'Open transactions', cost: 'Light', d: 'Writing transactions that are still open. Every minute.', f: ['Open transactions', 'Age of the oldest one', 'Transactions rolling back'] },
-    { key: 'grants', t: 'Memory grants in detail', cost: 'Light', d: 'Sizes and waits behind the always-on grant queue. Every 15 s.', f: ['Queries waiting for a grant', 'Memory requested, granted and used', 'Longest wait for a grant'] }
+    { key: 'grants', t: 'Memory grants in detail', cost: 'Light', d: 'Sizes and waits behind the always-on grant queue. Every 15 s.', f: ['Queries waiting for a grant', 'Memory requested, granted and used', 'Longest wait for a grant'] },
+    { key: 'spinlocks', t: 'Spinlocks', cost: 'Light', d: 'Spins and backoffs on SQL Server\'s internal locks since the reading before.', f: ['Spins', 'Backoffs'] }
   ] },
   { theme: 'Memory', rows: [
     { key: 'mem', t: 'SQL Server and Windows memory', cost: 'Light', d: 'How much memory SQL Server uses and how much Windows has left. Every minute.', f: ['Memory used by SQL Server', 'Memory use percentage', 'Locked and large pages', 'Page file total and available', 'System memory total and available', 'Cache, paged and non-paged memory', 'Low memory signals', 'Page faults'] },
-    { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] }
+    { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] },
+    { key: 'memnodes', t: 'Processor nodes', cost: 'Light', d: 'The state and scheduler count of each processor node.', f: ['Nodes online', 'Schedulers per node'] },
+    { key: 'plancache', t: 'Plan cache', cost: 'Light', d: 'Size of the plan cache by object type, and how much is used only once. No query text.', f: ['Plans and memory', 'Used only once'] },
+    { key: 'membrokers', t: 'Memory brokers', cost: 'Light', d: 'How much memory each of the engine\'s memory brokers holds, and whether it was told to give memory back.', f: ['Memory per broker', 'Brokers told to shrink'] },
+    { key: 'clockhands', t: 'Cache clock hands', cost: 'Light', d: 'How many entries memory pressure threw out of each cache.', f: ['Entries thrown out per cache', 'Sweeps per cache'] }
   ] },
   { theme: 'Sessions and work', rows: [
     { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
@@ -922,6 +933,8 @@ const SQLCK = [
     { key: 'cpusplit', t: 'Processor split', cost: 'Light', d: 'How much processor time SQL Server used, how much other programs used and how much was idle. Once a minute.', f: ['SQL Server’s share', 'Other programs’ share', 'Idle share'] },
     { key: 'jobsrunning', t: 'Running Agent jobs', cost: 'Light', d: 'Which SQL Server Agent jobs are running and for how long. A job shows as the first eight characters of its id, never its name. Needs the Agent jobs grant.', f: ['Jobs running', 'How long each has run'] },
     { key: 'jobfails', t: 'Failed Agent jobs', cost: 'Light', d: 'Job runs that failed or were cancelled in the last day. A job shows as the first eight characters of its id, never its name or message. Needs the Agent jobs grant.', f: ['Failed and cancelled runs', 'When and for how long'] },
+    { key: 'connerrors', t: 'Connection errors', cost: 'Light', d: 'Counts of refused, timed out, dropped and closed connections SQL Server noted, by error number. No logins or addresses.', f: ['Connection records', 'Error numbers'] },
+    { key: 'exceptions', t: 'Errors raised', cost: 'Light', d: 'Counts of the errors SQL Server raised, by error number. No messages or statements.', f: ['Errors by number'] },
     { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
@@ -929,7 +942,16 @@ const SQLCK = [
     { key: 'agdetail', t: 'Availability group queues', cost: 'Light', d: 'Only if you use availability groups. Send and redo queues and rates. Every minute.', f: ['Health and suspended state', 'Log send queue and rate', 'Redo queue and rate'] },
     { key: 'backups', t: 'Backup age', cost: 'Light', d: 'How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.', f: ['Last full, differential and log backup', 'Databases with no backup in 35 days'] },
     { key: 'checkdb', t: 'Last consistency check', cost: 'Light', d: 'How long ago each database last passed DBCC CHECKDB. Databases show as numbers.', f: ['Hours since the last clean check', 'Databases never checked'] },
-    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] }
+    { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] },
+    { key: 'traceflags', t: 'Trace flags', cost: 'Light', d: 'Which SQL Server trace flags are switched on for every session. Numbers only. Every hour.', f: ['Flags switched on'] },
+    { key: 'logreuse', t: 'Why the log is not reused', cost: 'Light', d: 'The reason SQL Server gives when a transaction log cannot be reused, per database. Databases show as numbers.', f: ['Reason per database'] },
+    { key: 'vlf', t: 'Virtual log files', cost: 'Light', d: 'How many virtual log files each database\'s log has. Needs SQL Server 2016 SP2 or later.', f: ['Log files per database'] },
+    { key: 'versionstore', t: 'Row versions by database', cost: 'Light', d: 'Space in tempdb that each database\'s row versions reserve. Needs SQL Server 2016 SP2 or later.', f: ['Space per database'] },
+    { key: 'replica', t: 'Availability replicas', cost: 'Light', d: 'Whether each availability replica is connected and healthy, and this server\'s role. No replica names.', f: ['Connected and health', 'This server\'s role'] },
+    { key: 'mirroring', t: 'Database mirroring', cost: 'Light', d: 'The mirroring state of each mirrored database. Databases show as numbers.', f: ['State per database'] },
+    { key: 'quorum', t: 'Failover cluster quorum', cost: 'Light', d: 'The quorum state of the Windows failover cluster and how many of its members and votes are online. No member names. Records nothing without availability groups turned on.', f: ['Quorum state', 'Members online and offline', 'Votes online'] },
+    { key: 'clusternodes', t: 'Failover cluster instance nodes', cost: 'Light', d: 'How many nodes of a failover cluster instance are up. No node names. Records nothing on a server that is not one.', f: ['Nodes', 'Nodes not up'] },
+    { key: 'pvs', t: 'Persistent version store', cost: 'Light', d: 'The space old row versions take inside each database that uses accelerated database recovery. Needs SQL Server 2019 or later. Databases show as numbers.', f: ['Size per database', 'Rolled back transactions not yet cleaned up'] }
   ] },
   { theme: 'Server facts', rows: [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
@@ -945,8 +967,8 @@ const SQLEV = SQLXK.filter((k) => k !== 'qhash' && k !== 'qtext' && k !== 'deadl
 const sqlTicks = (on) => ({ ...Object.fromEntries(SQLH.map((h) => [h.key, 1])), ...Object.fromEntries(SQLXK.map((k) => [k, on.includes(k) ? 1 : 0])) });
 const SQLALWAYS = { id: 'sqlalways', t: 'Seven standard checks', d: 'The usual health checks. Read with a SQL login.', tag: 'always on', f: ['Running requests', 'Wait types', 'Processor queues', 'Memory grant queues', 'Tempdb use', 'Database file reads and writes', 'Availability group health'] };
 /* A check that needs another is tied to it: ticking one ticks the other, unticking the parent unticks the child. */
-const DEPS = { sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
-const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths'];
+const DEPS = { recorder: { iisRoutes: 'iisLog' }, sql: { qtext: 'qhash' }, redis: { slowArgs: 'slow' } };
+const T6 = ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths', 'iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking'];
 const ON6 = (on) => Object.fromEntries(T6.map((k) => [k, on.includes(k) ? 1 : 0]));
 const PNL = {
   recorder: { keys: T6, def: 'recommended', pre: { recommended: ON6(['processes', 'logsCatalogue', 'iisLog', 'facts', 'paths']), light: ON6([]) },
@@ -956,9 +978,9 @@ const PNL = {
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 21 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 37 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
-const ALLR = { sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
+const ALLR = { recorder: RROWS, sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;
 const PNAME = { recommended: 'Recommended', light: 'Light', standard: 'Standard', everything: 'Everything', deep: 'Deep', custom: 'Custom' };
 const FIGS_ALL = RROWS.reduce((n, r) => n + r.f.length, 0);
@@ -1627,7 +1649,7 @@ const sqlNamed = (k) => { const who = sqlWho(); if (k !== 'perm' || who === RECO
 const sqlScriptOf = (k) => sqlNamed(k) || SQL_SCRIPTS[k];
 /* L31: the person picks their version. The 2019 script swaps the one permission name; the old 'change it yourself' comment line goes, because the choice replaces it. */
 const sqlScript = (k, ver) => { let t = sqlScriptOf(k).split('\n').filter((l) => !/^-- SQL Server 2019 and older/.test(l)).join('\n'); if (ver === '2019') t = t.split('VIEW SERVER PERFORMANCE STATE').join('VIEW SERVER STATE'); return t; };
-const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list';
+const REDIS_CMD = 'ACL SETUSER unravis-bb reset on >PASTE_A_PASSWORD -@all +ping +info +slowlog|get +latency|latest +client|list +cluster|info';
 const MONGO_SCRIPT = [
   'use admin',
   'var privs = [{resource: {cluster: true}, actions: ["serverStatus", "replSetGetStatus", "inprog"]}, {resource: {db: "", collection: "system.profile"}, actions: ["find"]}]',

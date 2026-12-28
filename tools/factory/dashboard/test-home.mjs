@@ -157,7 +157,7 @@ const visibleText = (page) => page.evaluate((labels) => {
 const sub = (t, name, fn) => t.test(name, { skip: process.env.ONLY && !name.includes(process.env.ONLY) && 'not selected by ONLY' }, fn);
 test('the home page', { skip }, async (t) => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'home-test-'));
-  server = createDashboard({ ctx: { roundsDir: tmp }, collector: async () => BASE, stamp: () => 'x' });
+  server = createDashboard({ ctx: { roundsDir: tmp }, collector: async () => BASE, stamp: () => 'x', sameAccount: async () => true });
   const { port } = await server.listen(0); base = `http://127.0.0.1:${port}`;
   t.after(async () => { await server.close(); await browser.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 

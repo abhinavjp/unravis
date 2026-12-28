@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -54,7 +55,17 @@ func (s *Store) StepEnv(base []string, runID string, untrusted bool) (env []stri
 			return nil, nil, err
 		}
 	}
-	cleanup = func() { _ = os.RemoveAll(home); _ = os.RemoveAll(tmp) }
+	release := func() {}
+	if runtime.GOOS == "windows" {
+		_, release = startMsysAnchor(base)
+	}
+	cleanup = func() {
+		release()
+		// The temp folder first: the profile is how the trim finds it again, so it stays if this fails.
+		if os.RemoveAll(tmp) == nil {
+			_ = os.RemoveAll(home)
+		}
+	}
 	gitconfig := filepath.Join(home, "gitconfig")
 	if err := os.WriteFile(gitconfig, nil, 0o600); err != nil {
 		cleanup()

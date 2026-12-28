@@ -196,6 +196,7 @@ var matrix = []Row{
 	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
 	{Op: "blackbox.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},     // blackbox_get_history (BL-1211): the same
 	{Op: "blackbox.suspects", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_suspects (BL-1178): the same
+	{Op: "blackbox.iisroutes", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},   // blackbox_get_iis_routes (BL-800): the same
 	{Op: "blackbox.happened", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_happened (BL-1067): the same
 	{Op: "blackbox.coverage", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},    // blackbox_get_coverage (RC R7): the same
 	{Op: "blackbox.doctor", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},      // blackbox_doctor: read-only this-PC dependency check
@@ -206,6 +207,8 @@ var matrix = []Row{
 	{Op: "blackbox.items", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.record.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-823, BL-824: 'unravis blackbox captures' reads the saved results of the on-demand captures. Nothing in the app starts one.
+	{Op: "blackbox.captures", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// FID-22: 'unravis blackbox disks get' and 'unravis blackbox disks plan' run the corresponding MCP tools on the owner's bridge.
 	// Saving the choice is blackbox.disks.set, a window-only write.
 	{Op: "blackbox.disks.get", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

@@ -26,18 +26,20 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64, extras bool)
 	}
 	byHour := map[time.Time]*bytes.Buffer{}
 	put := func(t time.Time, kind string, rows any) {
-		doc, err := json.Marshal(bbsql.SampleDoc{V: 1, T: t, Kind: kind, Rows: rows})
-		if err != nil {
-			return
-		}
 		h := t.UTC().Truncate(time.Hour)
 		b := byHour[h]
 		if b == nil {
 			b = &bytes.Buffer{}
 			byHour[h] = b
 		}
-		b.Write(doc)
-		b.WriteByte('\n')
+		for _, d := range bbsql.SampleDocs(t, kind, false, rows) {
+			doc, err := json.Marshal(d)
+			if err != nil {
+				return
+			}
+			b.Write(doc)
+			b.WriteByte('\n')
+		}
 	}
 	i32 := func(v int32) *int32 { return &v }
 	for t := start.UTC().Truncate(time.Minute); !t.After(end); t = t.Add(15 * time.Second) {
@@ -63,11 +65,11 @@ func simSQLFiles(start, end time.Time, cpu func(time.Time) float64, extras bool)
 		})
 		if t.Second() == 0 {
 			dMs := uint64(2000 + c*40)
-			put(t, "waits", []bbsql.Waits{
+			put(t, "waits", bbsql.WithMore{Payload: []bbsql.Waits{
 				{WaitType: "PAGEIOLATCH_SH", DeltaMs: dMs, DeltaTasks: 40 + uint64(c)},
 				{WaitType: "WRITELOG", DeltaMs: 600, DeltaTasks: 300},
 				{WaitType: "LCK_M_X", DeltaMs: map[bool]uint64{true: 30000, false: 200}[busy], DeltaTasks: map[bool]uint64{true: 20, false: 3}[busy]},
-			})
+			}, More: bbsql.WaitsMore{AllMs: dMs + map[bool]uint64{true: 30900, false: 1100}[busy], AllTasks: 400 + uint64(c)}})
 			put(t, "tempdb", bbsql.Tempdb{InternalPages: uint64(2000 + c*20), UserPages: 5000})
 			stall := uint64(40 + c*c/40)
 			put(t, "filestats", []bbsql.FileStats{
@@ -119,19 +121,20 @@ func (s *simHandle) OpenSQLFile(ctx context.Context, name string) (io.ReadCloser
 // counters every 30 seconds, and the slower ones (memory, clerks, sessions, transactions, latches, pools, availability queues) every minute.
 // A busy stretch queues memory grants, piles up pending I/O and lets a pool wait.
 func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy bool) {
-	waiting, pending := uint32(0), uint32(1)
+	waiting, pending, largest := uint32(0), uint32(1), uint64(350000)
 	if busy {
 		waiting, pending = 3, 9
 	}
 	put(t, "pendingio", bbsql.PendingIO{Total: pending, Disk: pending, InOS: pending / 2, InSQL: pending - pending/2})
-	put(t, "grants", bbsql.Grants{Total: 4 + waiting, Waiting: waiting, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(waiting) * 2000})
+	put(t, "grants", bbsql.WithMore{Payload: bbsql.Grants{Total: 4 + waiting, Waiting: waiting, RequestedKb: 900000, GrantedKb: 600000, UsedKb: 200000, MaxWaitMs: uint64(waiting) * 2000},
+		More: bbsql.GrantsMore{MaxGrantedKb: &largest, MaxRequestedKb: &largest}})
 	put(t, "workers", bbsql.Workers{Total: 200, Running: 4, Runnable: uint32(c / 10), Suspended: 150, Sick: 0, Preemptive: 2})
 	if t.Second()%30 == 0 {
-		put(t, "perfctr", []bbsql.PerfCounter{
+		put(t, "perfctr", bbsql.PerfPayload([]bbsql.PerfCounter{
 			{K: "bm.ple", V: 3600}, {K: "bm.hit", V: 9900}, {K: "ss.batches", V: 1500}, {K: "mm.total", V: 8 << 20}, {K: "lk.deadlocks", V: 0},
 			{K: "db.trans", V: 40}, {K: "db.logpct", V: 41}, {K: "db.trans", V: 30, DB: func() *uint32 { v := uint32(5); return &v }()},
 			{K: "db.logpct", V: 77, DB: func() *uint32 { v := uint32(5); return &v }()},
-		})
+		}))
 	}
 	if t.Second() != 0 {
 		return
@@ -140,9 +143,10 @@ func simSQLExtras(put func(time.Time, string, any), t time.Time, c float64, busy
 	simSQLChecks(put, t, c)
 	put(t, "mem", bbsql.Mem{ProcKb: 8 << 20, UtilPct: 97, CommitAvail: 1 << 20, PageFaults: &faults, SysTotalKb: 16 << 20, SysAvailKb: 1 << 20,
 		PfTotalKb: 20 << 20, PfAvailKb: 9 << 20, CacheKb: 400000, PagedKb: 90000, NonpagedKb: 60000})
-	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000}})
-	put(t, "conns", bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900})
-	put(t, "trans", bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 0})
+	put(t, "memclerks", []bbsql.MemClerk{{Type: "MEMORYCLERK_SQLBUFFERPOOL", PagesKb: 6 << 20}, {Type: "CACHESTORE_SQLCP", PagesKb: 800000},
+		{Type: bbsql.ClerkTokenPerm, PagesKb: 60000}, {Type: bbsql.ClerkXTP, PagesKb: 11000}})
+	put(t, "conns", bbsql.WithMore{Payload: bbsql.Conns{Total: 80, User: 70, Running: 6, Sleeping: 60, InTran: 5, IdleTranMaxSec: 900}, More: bbsql.ConnsMore{IdleTran: 2}})
+	put(t, "trans", bbsql.WithMore{Payload: bbsql.Trans{Open: 9, OldestSec: 420, RollingBack: 0}, More: bbsql.TransMore{}})
 	put(t, "latches", []bbsql.Latches{{Class: "BUFFER", DeltaWaits: 40, DeltaMs: uint64(100 + c*10)}})
 	zero := uint64(0)
 	put(t, "rg", []bbsql.ResourcePool{
@@ -158,6 +162,7 @@ func simSQLChecks(put func(time.Time, string, any), t time.Time, c float64) {
 	sqlPct, other := uint8(min(c*0.8, 95)), uint8(3)
 	idle := 100 - sqlPct - other
 	put(t, "cpusplit", bbsql.CPUSplit{SQLPct: sqlPct, OtherPct: &other, IdlePct: &idle})
+	demoIncidentKinds(func(kind string, rows any) { put(t, kind, rows) }, c > 50)
 	if t.Minute()%5 == 0 {
 		put(t, "suspect", []bbsql.SuspectPages{})
 		put(t, "jobsrunning", []bbsql.JobRunning{{Job: "4d5e6f70", Seconds: 300}})
@@ -181,4 +186,51 @@ func simSQLCheckStates(hour time.Time) []byte {
 		return nil
 	}
 	return append(doc, '\n')
+}
+
+// demoIncidentKinds are the demo rows of the incident samplers.
+func demoIncidentKinds(put func(string, any), busy bool) {
+	u8v := func(v uint8) *uint8 { return &v }
+	noErr := int64(0)
+	lastErr := int64(0)
+	if busy {
+		put("logreuse", []bbsql.LogReuse{{DatabaseID: 5, Wait: 4}, {DatabaseID: 6, Wait: 2}})
+	} else {
+		put("logreuse", []bbsql.LogReuse{{DatabaseID: 6, Wait: 2}})
+	}
+	connErrs, excs := []bbsql.ConnError{{Type: "ConnectionClose", Count: 3}}, []bbsql.ExceptionCount{{Error: 8134, Count: 1}}
+	if busy {
+		connErrs = append(connErrs, bbsql.ConnError{Type: "Error", Error: 17830, Count: 14})
+		excs = append(excs, bbsql.ExceptionCount{Error: 1205, Count: 6})
+	}
+	put("connerrors", connErrs)
+	put("exceptions", excs)
+	put("memnodes", []bbsql.MemNode{{Node: 0, State: "ONLINE", Schedulers: 8, MemoryNode: 0}, {Node: 64, State: "ONLINE DAC", Schedulers: 1, MemoryNode: 64}})
+	put("versionstore", []bbsql.VersionStore{{DatabaseID: 5, ReservedKb: 81920}, {DatabaseID: 6}})
+	put("replica", []bbsql.Replica{
+		{Local: 1, Role: u8v(1), Operational: u8v(2), Connected: u8v(1), Health: u8v(2), LastError: &noErr},
+		{Role: u8v(2), Connected: u8v(1), Health: u8v(1), LastError: &lastErr}})
+	put("spinlocks", []bbsql.Spinlock{{Name: "LOCK_HASH", Collisions: 900, Spins: 240000, Backoffs: 30}, {Name: "SOS_CACHESTORE", Collisions: 120, Spins: 18000, Backoffs: 2}})
+	put("plancache", []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}, {Type: "Proc", Plans: 260, Bytes: 140 << 20, Single: 20, SingleBytes: 6 << 20}})
+	put("vlf", []bbsql.VLF{{DatabaseID: 6, Count: 1840, Active: 12}, {DatabaseID: 5, Count: 96, Active: 3}})
+	put("mirroring", []bbsql.Mirroring{{DatabaseID: 6, State: u8v(4), Role: u8v(1), Safety: u8v(2)}})
+	// Cluster, version store and memory evidence: in the busy a node goes down and memory runs short.
+	state, note, down := u8v(1), "GROW", int8(0)
+	offline := u8v(1)
+	if busy {
+		offline, note, down = u8v(0), "SHRINK", 1
+	}
+	vote := uint32(1)
+	put("quorum", []bbsql.Quorum{
+		{Type: 2, State: 1, MemberType: u8v(0), MemberState: state, Votes: &vote},
+		{Type: 2, State: 1, MemberType: u8v(0), MemberState: offline, Votes: &vote},
+		{Type: 2, State: 1, MemberType: u8v(2), MemberState: state, Votes: &vote}})
+	put("clusternodes", []bbsql.ClusterNode{{Status: 0, Owner: 1}, {Status: down}})
+	put("pvs", []bbsql.PVS{{DatabaseID: 5, Kb: 614400, Aborted: 3}, {DatabaseID: 6}})
+	put("membrokers", []bbsql.MemBroker{
+		{Pool: 1, Type: "MEMORYBROKER_FOR_CACHE", Kb: 900000, TargetKb: 950000, Note: note},
+		{Pool: 1, Type: "MEMORYBROKER_FOR_STEAL", Kb: 250000, TargetKb: 950000, Note: "STABLE"}})
+	put("clockhands", []bbsql.ClockHand{
+		{Type: "CACHESTORE_SQLCP", Hand: "HAND_EXTERNAL", Rounds: 2, Removed: 640},
+		{Type: "CACHESTORE_OBJCP", Hand: "HAND_INTERNAL", Rounds: 1, Removed: 12}})
 }

@@ -22,11 +22,11 @@ test('BL1089-1: the prototype still has the disclosure, the group chip and the o
 
 test('BL1089-2: the list sits in <details id="cap-list"> named exactly Pick items one by one, open for Custom or when the person opened it', () => {
   assert.match(copy, /pickOneByOne: 'Pick items one by one'/);
-  assert.match(picker, /<details id="cap-list" class="cap-list" data-cl=\{area\} use:listFold=\{\{ key: area, initial: !!capList\[area\] \|\| custom \}\}>/);
+  assert.match(picker, /<details id="cap-list" class="cap-list" data-cl=\{area\} use:listFold=\{\{ key: area, initial: capList\[area\] \?\? custom \}\}>/);
   assert.doesNotMatch(picker, /<details id="cap-list"[^>]* open=/); // one owner: no reactive open attribute
   assert.match(picker, /<summary>\{T\.pickOneByOne\}<\/summary>/);
   const folds = fs.readFileSync(path.join(__dirname, '..', 'src', 'lib', 'blackboxListFolds.svelte.ts'), 'utf8');
-  assert.match(folds, /if \(!!capList\[args\.key\] !== el\.open\) capList\[args\.key\] = el\.open;/);
+  assert.match(folds, /if \(capList\[args\.key\] !== el\.open\) capList\[args\.key\] = el\.open;/);
   assert.match(folds, /update\s*\(\s*next:/);
   assert.match(folds, /if\s*\(!prev\s*&&\s*next\.initial\s*&&\s*!el\.open\)\s*\{\s*skip\s*=\s*true;\s*el\.open\s*=\s*true;\s*\}/);
   assert.match(folds, /prev\s*=\s*next\.initial;/);

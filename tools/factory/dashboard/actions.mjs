@@ -85,7 +85,7 @@ export function createActions(ctx, {
     },
     async 'homestretch.recover'() {
       const s = await state();
-      const keep = s.copies.find((c) => c.serving && c.port === LAUNCH_PORT) ?? (s.copies.filter((c) => c.serving).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]) ?? null;
+      const keep = s.copies.find((c) => c.installed === true && c.serving && c.port === LAUNCH_PORT) ?? (s.copies.filter((c) => c.installed === true && c.serving).sort((a, b) => (b.started ?? 0) - (a.started ?? 0))[0]) ?? null;
       const stop = s.copies.filter((c) => c !== keep && c.installed === true);
       const foreign = s.copies.filter((c) => c !== keep && c.installed !== true);
       if (s.state === 'stopped' || s.state === 'not-installed') return { outcome: 'refused', detail: `nothing runs to recover (${s.state}); use Start`, state: s };
@@ -110,7 +110,7 @@ export function createActions(ctx, {
     async 'homestretch.open'() {
       const s = await state();
       if (!s.ready) return { outcome: 'refused', detail: `not ready (${s.state}: ${s.why})`, state: s };
-      const copy = s.copies.find((c) => c.port === s.port);
+      const copy = s.copies.find((c) => c.installed === true && c.port === s.port);
       const { link, why } = sessionLink(ctx.hsDir, copy);
       return { outcome: 'done', detail: link ? `open signed in on port ${s.port}` : `open port ${s.port}; no sign-in link: ${why}`, state: s, open: link ?? s.url };
     },

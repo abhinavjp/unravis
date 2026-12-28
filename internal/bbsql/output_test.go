@@ -303,6 +303,9 @@ func TestDecodeAllStatementColumns(t *testing.T) {
 				row[c] = int64(1)
 			}
 		}
+		if more := takeMore(k.id, []Row{row}); len(more[0]) != len(moreColumns[k.id]) { // the columns of the second line
+			t.Errorf("%s does not select every one of %v", k.id, moreColumns[k.id])
+		}
 		if _, err := decodeRows([]Row{row}, k.dst, 256); err != nil {
 			t.Errorf("%s: SELECTed columns %v rejected: %v", k.id, cols, err)
 		}

@@ -135,10 +135,11 @@ function checkMatrix(job, t) {
 for (const job of ['go-tests', 'go-race', 'linux-tests']) checkMatrix(job, jobText(job))
 for (const job of ['go-tests', 'go-race', 'linux-tests']) {
   const text = jobText(job)
-  const badCount = text.replace('--of 4', '--of 3')
+  const n = /shard: \[([^\]]*)\]/.exec(text)[1].split(',').length
+  const badCount = text.replace(`--of ${n}`, '--of 3')
   assert.notEqual(text, badCount, `${job}: shard-count mutant changes the file`)
   assert.throws(() => checkMatrix(job, badCount), `${job}: reject planner/matrix mismatch`)
-  assert.throws(() => checkMatrix(job, text.replace('shard: [1, 2, 3, 4]', 'shard: [1, 2, 4]')), `${job}: reject missing matrix leg`)
+  assert.throws(() => checkMatrix(job, text.replace(/shard: \[[^\]]*\]/, 'shard: [1, 2, 4]')), `${job}: reject missing matrix leg`)
 }
 assert.match(jobText('go-race'), /--weights tools\/ci\/go-race-shard-weights\.json/, 'go-race uses its own weights')
 assert.match(jobText('linux-tests'), /--weights tools\/ci\/go-linux-shard-weights\.json/, 'linux-tests uses measured Linux weights')

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -330,6 +330,30 @@ test('auto-start claims ids from the branch and subjects, not ones a commit body
   assert.equal(result.kind, 'created');
   assert.deepEqual(readClaims(a).map((c) => [c.id, c.branch]), [['BL-1', 'feat/a'], ['BL-3', 'feat/b']]);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(a, '.forge', result.item, 'state.json'), 'utf8')).links.backlog, ['BL-1', 'BL-2']);
+});
+
+test("auto-start links a reserved id on its executor's own branch, whatever the executor is called, and on nobody else's", (t) => {
+  const { main, base } = repo(t);
+  const linked = (branch, executor) => {
+    const dir = path.join(base, branch.replace('/', '-'));
+    git(main, 'worktree', 'add', '-b', branch, dir, 'develop');
+    fs.mkdirSync(path.join(dir, 'docs', 'factory'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'docs', 'factory', 'reservations.json'),
+      JSON.stringify({ schema: 1, reservations: [{ package: 'p', executor, items: ['BL-1'], expiresAt: '2999-01-01' }] }));
+    git(dir, 'add', '-A');
+    commit(dir, 'internal/x.go', 'BL-1: build it');
+    const { item } = autoStart({ root: dir, base: 'develop', dryRun: false });
+    const ids = JSON.parse(fs.readFileSync(path.join(dir, '.forge', item, 'state.json'), 'utf8')).links?.backlog ?? [];
+    if (ids.length) releaseClaims(dir, ['BL-1'], 'next case');
+    return ids.includes('BL-1');
+  };
+  assert.equal(linked('external-2/bl-1', 'external-2'), true);
+  assert.equal(linked('Codex/bl-1', 'codex'), true);
+  assert.equal(linked('external3/bl-1', 'external-3'), true, 'the prefix an older page names');
+  assert.equal(linked('codex-two/bl-1', 'codex'), false);
+  assert.equal(linked('external2/bl-1', 'external'), false, 'one external handler does not take the id of another');
+  assert.equal(linked('external/bl-1', 'external-2'), false);
+  assert.equal(linked('feat/bl-1', 'codex'), false);
 });
 
 test('claims for two branches from one folder belong to those branches, not to the folder', (t) => {
@@ -731,4 +755,68 @@ test('BL-1316: a reservation that cannot be ended does not hide the ones that we
   assert.deepEqual(r.released.map((x) => x.id), ['BL-1']);
   assert.match(r.kept[0].why, /could not be ended: disk full/u);
   assert.deepEqual(readClaims(main).map((c) => c.id), ['BL-2']);
+});
+
+// One thread keeps one branch for all its work, so the branch is never quiet and its finished items stayed reserved for good.
+test('an item that was built and merged is given back although its branch goes on with other work', (t) => {
+  const { base, main, a } = withOrigin(t);
+  const ids = ['BL-1', 'BL-2', 'BL-3', 'BL-4', 'BL-5'];
+  claim(a, ids, { branch: 'feat/a' });
+  const dated = (days, dir, ...args) => {
+    const when = new Date(later(days)).toISOString();
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { cwd: dir, env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when }, windowsHide: true });
+  };
+  const at = (days, dir, file, subject) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), subject);
+    git(dir, 'add', '.');
+    dated(days, dir, 'commit', '-m', subject);
+  };
+  const mergeAt = (days, branch, pr) => {
+    dated(days, main, 'merge', '--no-ff', '-m', `Merge pull request #${pr} from owner/${branch}`, branch);
+    git(main, 'update-ref', 'refs/remotes/origin/develop', 'develop');
+  };
+  at(0.1, a, 'one.txt', 'Built it (BL-1)');
+  at(0.1, a, 'docs/two.md', 'Backlog: a row for BL-2');
+  at(0.1, a, 'three.txt', 'BL-3: first half');
+  at(0.1, a, 'four.txt', 'BL-9: a helper (needed by BL-4)');
+  mergeAt(4, 'feat/a', 1); // committed on day 0, on develop from day 4
+  git(main, 'branch', 'feat/other', 'develop');
+  const other = path.join(base, 'other');
+  git(main, 'worktree', 'add', other, 'feat/other');
+  at(4, other, 'five.txt', 'Somebody else built a part (BL-5)');
+  mergeAt(4.1, 'feat/other', 2);
+  at(9, a, 'three.txt', 'BL-3: second half');
+  const run = (days, extra = {}) => releaseAbandoned(main, { openBranches: new Set(['feat/a']), now: later(days), ...extra }).released.map((r) => r.id);
+  assert.deepEqual(run(6.9), [], 'the days count from the merge, not from the commit');
+  assert.deepEqual(run(9.5, { openTitles: ['feat/a More of BL-1'] }), [], 'an open pull request names it');
+  assert.deepEqual(run(9.5, { limitMs: 1 }), [], 'no time to look');
+
+  const url = git(main, 'remote', 'get-url', 'origin').trim();
+  git(main, 'remote', 'set-url', 'origin', path.join(base, 'nowhere'));
+  assert.deepEqual(run(9.5), [], 'GitHub cannot be asked');
+  git(main, 'remote', 'set-url', 'origin', url);
+
+  // Pushed from another copy and never fetched here: git cannot say what it holds.
+  const clone = path.join(base, 'clone');
+  git(base, 'clone', '-q', main, clone);
+  git(clone, 'checkout', '-q', '-b', 'feat/a', 'origin/feat/a');
+  at(9, clone, 'far.txt', 'More of it (BL-1)');
+  git(clone, 'push', '-q', url, 'feat/a:feat/a');
+  assert.deepEqual(run(9.5), [], 'the branch on GitHub has commits that are not here');
+  git(clone, 'push', '-q', url, ':feat/a');
+
+  git(a, 'branch', '-m', 'feat/a', 'feat/renamed');
+  assert.deepEqual(run(9.5), [], 'the branch is gone');
+  git(a, 'branch', '-m', 'feat/renamed', 'feat/a');
+
+  at(9, a, 'more.txt', 'Second part reads UTF-8, still without a number');
+  assert.deepEqual(run(9.5), [], 'work without a number may belong to it');
+  git(a, 'reset', '-q', '--hard', 'HEAD~1');
+
+  at(9, a, '.forge/local-heavy-slot/state.json', 'factory: sync gates for local-heavy-slot');
+  assert.deepEqual(run(9.5), ['BL-1'], 'BL-2 only has a row, BL-3 has work develop lacks, BL-4 is only mentioned, BL-5 was built by another branch');
+  assert.deepEqual(readClaims(main).map((c) => c.id), ids.slice(1));
+  const ended = path.join(claimsDir(main), 'ended');
+  assert.match(fs.readFileSync(path.join(ended, fs.readdirSync(ended)[0]), 'utf8'), /merged: nothing on BL-1 for 5 days/u);
 });

@@ -47,7 +47,7 @@ func TestBL1005CoverageScreenRouteIsTheToolAnswer(t *testing.T) {
 			}
 		}
 	}
-	if code != http.StatusOK || json.Unmarshal(out, &answer) != nil || len(answer.Items) != 1 || len(answer.Items[0].DataTypes) != 9 || len(answer.Items[0].Windows.Investigation.Kinds) != 13 {
+	if code != http.StatusOK || json.Unmarshal(out, &answer) != nil || len(answer.Items) != 1 || len(answer.Items[0].DataTypes) != 12 || len(answer.Items[0].Windows.Investigation.Kinds) != 13 {
 		t.Fatalf("%d %s", code, out)
 	}
 	if code, _ := do(http.MethodPost, path, body, "wrong"); code != http.StatusUnauthorized {

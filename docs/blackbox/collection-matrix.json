@@ -2,6 +2,49 @@
   "generatedBy": "go test ./internal/blackbox/matrix -run TestMatrixFile -update",
   "rows": [
     {
+      "collection": "catalogue:host.tcpports",
+      "id": "catalogue:host.tcpports",
+      "kind": "catalogue",
+      "title": "Dynamic port range and TIME_WAIT connections on it (off until switched on)",
+      "implemented": true,
+      "registry": "blackbox.Catalogue",
+      "enabledBy": "host.tcpports",
+      "defaultOn": false,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "host.tcpports"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "catalogue:mongo.slow",
       "id": "catalogue:mongo.slow",
       "kind": "catalogue",
@@ -36,6 +79,55 @@
         },
         "salt": {
           "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "catalogue:web.iisroutes",
+      "id": "catalogue:web.iisroutes",
+      "kind": "catalogue",
+      "title": "IIS request logs: the same counts for each route, a method and a path pattern, never an address (off until switched on)",
+      "implemented": true,
+      "registry": "blackbox.Catalogue",
+      "enabledBy": "web.iisroutes",
+      "defaultOn": false,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "web.iisroutes"
+      ],
+      "doors": {
+        "chart": {
+          "state": "no",
+          "reason": "no approved prototype yet (BL-800)"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "hand-asserted: the blackbox_get_iis_routes tool (internal/mcp/blackbox_iisroutes.go)"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: unravis.blackbox_get_iis_routes, generated from the tool"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "hand-asserted: unravis blackbox iis-routes (internal/clicore/cmdtree/blackbox_iisroutes.go)"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "hand-asserted: unravis ops blackbox --iis-routes (internal/clicore/cmdtree/ops_blackbox_iisroutes.go)"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports the IIS request log as a whole; the routes answer itself says recorded or not"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "hand-asserted: unravis.blackbox iis_routes=True, which runs the ops reader (tools/salt/_modules/unravis.py)"
         }
       },
       "stateWords": {
@@ -324,7 +416,8 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "hand-asserted: shown by the Server details screen (web/src/components/ServerDetails.svelte, BL-1325), which reads POST /api/blackbox/{id}/facts (bbFacts in internal/server/blackbox_facts.go), not the series group list"
         },
         "mcp": {
           "state": "yes",
@@ -351,9 +444,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:http",
@@ -811,7 +902,8 @@
       ],
       "doors": {
         "chart": {
-          "state": "no"
+          "state": "yes",
+          "reason": "hand-asserted: listed by the Server details screen under \"Logs and settings files\" (web/src/components/ServerDetails.svelte, BL-1178), which reads POST /api/blackbox/{id}/facts (bbFactsAnswer.Paths in internal/server/blackbox_facts.go), not the series group list"
         },
         "mcp": {
           "state": "yes",
@@ -838,9 +930,7 @@
         "words": [],
         "reason": "state vocabulary not wired yet"
       },
-      "gaps": [
-        "chart"
-      ]
+      "gaps": []
     },
     {
       "collection": "group:proc10",
@@ -987,6 +1077,50 @@
       "persisted": "host-sample",
       "legacyIds": [
         "redis.log"
+      ],
+      "doors": {
+        "chart": {
+          "state": "yes"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "yes"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "group:saltLog",
+      "group": "saltLog",
+      "id": "group:saltLog",
+      "kind": "group",
+      "title": "Salt minion log: lines counted by severity and kind (numbers only)",
+      "implemented": true,
+      "registry": "blackbox.RegisterGroup",
+      "enabledBy": "salt.log",
+      "defaultOn": true,
+      "persisted": "host-sample",
+      "legacyIds": [
+        "salt.log"
       ],
       "doors": {
         "chart": {
@@ -1240,100 +1374,6 @@
       "gaps": []
     },
     {
-      "collection": "planned:107",
-      "id": "planned:107",
-      "kind": "planned",
-      "title": "Scrubbed log tails in the bundle",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 107 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:108",
-      "id": "planned:108",
-      "kind": "planned",
-      "title": "Automatic snapshots on a trigger",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 108 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:56",
       "id": "planned:56",
       "kind": "planned",
@@ -1381,294 +1421,12 @@
       "gaps": []
     },
     {
-      "collection": "planned:59",
-      "id": "planned:59",
-      "kind": "planned",
-      "title": "SQL trace flags",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 59 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:72",
-      "id": "planned:72",
-      "kind": "planned",
-      "title": "API timing per route",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 72 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:90",
-      "id": "planned:90",
-      "kind": "planned",
-      "title": "Dynamic port range and TIME_WAIT share",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 90 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
       "collection": "planned:91",
       "id": "planned:91",
       "kind": "planned",
       "title": "Virtual machine CPU steal",
       "implemented": false,
       "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 91 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:92",
-      "id": "planned:92",
-      "kind": "planned",
-      "title": "Windows Defender performance",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 92 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:93",
-      "id": "planned:93",
-      "kind": "planned",
-      "title": "Network bytes per program (ETW)",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 93 (not built)",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": null,
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "mcp": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "codemode": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "cli": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "opsReader": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        },
-        "salt": {
-          "state": "not_applicable",
-          "reason": "not built: nothing records this yet, so no door has anything to read"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "planned:94",
-      "id": "planned:94",
-      "kind": "planned",
-      "title": "Per-minute summaries",
-      "implemented": false,
-      "registry": "docs/blackbox/COLLECTIONS-STATUS.md row 94 (not built)",
       "enabledBy": null,
       "defaultOn": null,
       "persisted": null,
@@ -1951,6 +1709,147 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:clockhands",
+      "id": "sqlkind:clockhands",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfMemory"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfMemory"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfMemory"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfMemory"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:clusternodes",
+      "id": "sqlkind:clusternodes",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:connerrors",
+      "id": "sqlkind:connerrors",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:conns",
       "id": "sqlkind:conns",
       "kind": "sqlkind",
@@ -2096,6 +1995,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:exceptions",
+      "id": "sqlkind:exceptions",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:facts",
       "id": "sqlkind:facts",
       "kind": "sqlkind",
@@ -2115,7 +2061,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -2123,11 +2069,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -2135,7 +2081,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
@@ -2164,7 +2110,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "codemode": {
           "state": "yes",
@@ -2172,11 +2118,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         },
         "coverage": {
           "state": "not_applicable",
@@ -2184,7 +2130,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv"
+          "reason": "via group sqlDmv.cpu"
         }
       },
       "stateWords": {
@@ -2582,6 +2528,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:logreuse",
+      "id": "sqlkind:logreuse",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:mem",
       "id": "sqlkind:mem",
       "kind": "sqlkind",
@@ -2631,6 +2624,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:membrokers",
+      "id": "sqlkind:membrokers",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:memclerks",
       "id": "sqlkind:memclerks",
       "kind": "sqlkind",
@@ -2671,6 +2711,100 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.memory"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:memnodes",
+      "id": "sqlkind:memnodes",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:mirroring",
+      "id": "sqlkind:mirroring",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
@@ -2769,6 +2903,100 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.perfBuffer"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:plancache",
+      "id": "sqlkind:plancache",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:pvs",
+      "id": "sqlkind:pvs",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfLocking"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfLocking"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfLocking"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.perfLocking"
         }
       },
       "stateWords": {
@@ -2914,6 +3142,100 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.queryStore"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:quorum",
+      "id": "sqlkind:quorum",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.agDetail"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:replica",
+      "id": "sqlkind:replica",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
@@ -3119,6 +3441,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:spinlocks",
+      "id": "sqlkind:spinlocks",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:suspect",
       "id": "sqlkind:suspect",
       "kind": "sqlkind",
@@ -3215,6 +3584,53 @@
       "gaps": []
     },
     {
+      "collection": "sqlkind:traceflags",
+      "id": "sqlkind:traceflags",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.upkeep"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlkind:trans",
       "id": "sqlkind:trans",
       "kind": "sqlkind",
@@ -3255,6 +3671,100 @@
         "salt": {
           "state": "yes",
           "reason": "via group sqlDmv.pressure"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:versionstore",
+      "id": "sqlkind:versionstore",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.internals"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlkind:vlf",
+      "id": "sqlkind:vlf",
+      "kind": "sqlkind",
+      "title": "",
+      "implemented": true,
+      "registry": "bbsql.SampleKinds",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "not_applicable",
+          "reason": "the series route draws SQL lines from its own SQL read (internal/server/blackbox_sqlseries.go), not from the group list, so the list cannot say; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "opsReader": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes",
+          "reason": "via group sqlDmv.errors"
         }
       },
       "stateWords": {
@@ -3587,6 +4097,50 @@
       "gaps": []
     },
     {
+      "collection": "sqlselector:sqlDmv.errors",
+      "group": "sqlDmv.errors",
+      "id": "sqlselector:sqlDmv.errors",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
       "collection": "sqlselector:sqlDmv.health",
       "group": "sqlDmv.health",
       "id": "sqlselector:sqlDmv.health",
@@ -3602,6 +4156,50 @@
         "chart": {
           "state": "not_applicable",
           "reason": "always part of the series answer's SQL lines, not asked for by name; a journey test must prove it"
+        },
+        "mcp": {
+          "state": "yes"
+        },
+        "codemode": {
+          "state": "yes",
+          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
+        },
+        "cli": {
+          "state": "yes"
+        },
+        "opsReader": {
+          "state": "yes"
+        },
+        "coverage": {
+          "state": "not_applicable",
+          "reason": "coverage reports by host sample group, not by this kind of collection"
+        },
+        "salt": {
+          "state": "yes"
+        }
+      },
+      "stateWords": {
+        "words": [],
+        "reason": "state vocabulary not wired yet"
+      },
+      "gaps": []
+    },
+    {
+      "collection": "sqlselector:sqlDmv.internals",
+      "group": "sqlDmv.internals",
+      "id": "sqlselector:sqlDmv.internals",
+      "kind": "sqlselector",
+      "title": "",
+      "implemented": true,
+      "registry": "blackbox.SQLExtraSelectors",
+      "enabledBy": null,
+      "defaultOn": null,
+      "persisted": "sql-sample",
+      "legacyIds": [],
+      "doors": {
+        "chart": {
+          "state": "yes",
+          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
         },
         "mcp": {
           "state": "yes"

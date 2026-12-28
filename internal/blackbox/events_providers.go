@@ -342,6 +342,33 @@ var eventMeanings = map[eventMeaningKey]string{
 	{provWHEA, 47}:              "A memory error was found and corrected",
 	{provDNSClient, 1014}:       "A DNS name lookup timed out: no DNS server answered",
 	{provNetlogon, 5719}:        "The server could not reach a domain controller",
+	// The four events the website check of the investigation engine reads (appPoolEvents in internal/correlate/host.go).
+	{provWAS, 5002}: eventWorkerMeaning,
+	{provWAS, 5011}: eventWorkerMeaning,
+	{provWAS, 5013}: eventWorkerMeaning,
+	{provWAS, 5074}: eventWorkerMeaning,
+}
+
+// eventWorkerMeaning is the meaning of the website worker events the investigation engine counts (BL-1141).
+const eventWorkerMeaning = "A website worker failed, restarted or was stopped"
+
+// eventProviderPlain are the everyday words a screen shows for a source, beside its name (BL-1141). A source without one is
+// shown by its name alone.
+var eventProviderPlain = map[uint8]string{
+	provDisk:          "Disk",
+	provWAS:           "Website workers",
+	provTimeService:   "Windows clock",
+	provAppError:      "Program crashes",
+	provDotNetRuntime: ".NET programs",
+}
+
+// EventProviderPlain is the everyday word for a recorded provider code: "Storage driver" for every listed storage driver
+// (miniport), the word of eventProviderPlain for the sources that have one, and "" otherwise.
+func EventProviderPlain(code uint8) string {
+	if code >= provMiniportFirst && int(code-provMiniportFirst) < len(eventMiniports) {
+		return "Storage driver"
+	}
+	return eventProviderPlain[code]
 }
 
 // eventMiniportResetMeaning is the meaning of event 129 under any miniport.

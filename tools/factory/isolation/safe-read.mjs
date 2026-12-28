@@ -2,15 +2,14 @@
 // lstat and the open is followed). Usage readings therefore never use this: they arrive over an owner-held loopback socket (conduct/cli-usage.mjs).
 // Reads of files the worker wrote (<root>\outbox\...), by the owner's runner. The worker can plant links (Developer Mode lets a standard
 // account create symlinks and junctions); a link to a UNC or WebDAV path would make the owner's process connect there and send the owner's
-// credential. So nothing here ever opens a path through a link: every component below the base is lstat-ed (symlink, junction and any
-// other reparse point refused), UNC, device and traversal paths are refused before touching the disk, only regular files are opened, the
+// credential. So nothing here ever opens a path through a link: the base and every component below it are lstat-ed (symlinks and
+// junctions refused), UNC, device and traversal paths are refused before touching the disk, only regular files are opened, the
 // opened descriptor must be the file that was checked (dev and ino), and reads are bounded. Any problem is null: never an error to follow.
 import fs from 'node:fs';
 import path from 'node:path';
 
 export const MAX_TEXT = 1024 * 1024;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/u;
-const FILE_ATTRIBUTE_REPARSE_POINT = 0x400;
 
 /** Pure: why `file` may not be read as a path below `base`, or null. Never touches the disk. */
 export function pathProblem(base, file) {
@@ -25,14 +24,16 @@ export function pathProblem(base, file) {
   return null;
 }
 
-const isLink = (st) => st.isSymbolicLink() || (typeof st.attributes === 'number' && (st.attributes & FILE_ATTRIBUTE_REPARSE_POINT) !== 0);
+// Node reports a symlink and a junction as a symbolic link; Windows file attributes are not in its Stats.
+const isLink = (st) => st.isSymbolicLink();
 
-/** The lstat of `file` when every component below `base` is a real folder and the last is the wanted kind (regular file or folder). */
+/** The lstat of `file` when `base` and every component below it is a real folder and the last is the wanted kind (regular file or folder). */
 function checked(base, file, kind) {
   if (pathProblem(base, file)) return null;
   try {
     const parts = path.relative(path.resolve(base), path.resolve(file)).split(path.sep);
-    let current = path.resolve(base), st = null;
+    let current = path.resolve(base), st = fs.lstatSync(current);
+    if (isLink(st) || !st.isDirectory()) return null; // the base itself may have been swapped for a link
     for (const [i, part] of parts.entries()) {
       current = path.join(current, part);
       st = fs.lstatSync(current, { bigint: false });

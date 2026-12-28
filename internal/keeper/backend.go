@@ -76,7 +76,7 @@ const (
 	storeTimeout  = 15 * time.Second
 	reachTimeout  = 60 * time.Second
 	runTimeout    = 150 * time.Second // same as one health run in Unravis
-	bbFileTimeout = 5 * time.Minute
+	bbFileTimeout = 5 * time.Minute   // with nothing received; a silent recorder is given up much sooner (blackbox.StallTimeout)
 	// BBMaxBody bounds one Blackbox file passed through the keeper.
 	BBMaxBody = 256 << 20
 )
@@ -126,7 +126,7 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpBBSetRecorder, classWrite, storeTimeout, b.bbSetRecorder)
 	s.Handle(OpBBRemove, classWrite, storeTimeout, b.bbRemove)
 	s.Handle(OpBBImport, classWrite, storeTimeout, b.bbImport)
-	s.Handle(OpBBHTTP, classBlob, bbFileTimeout, b.bbHTTP)
+	s.HandleStream(OpBBHTTP, classBlob, bbFileTimeout, b.bbHTTP)
 
 	b.registerOpsPolicy(s)
 	b.registerOpsRead(s)
@@ -763,7 +763,7 @@ func (b *Backend) bbImport(_ context.Context, c *Call) (any, error) {
 	return ImportResult{Imported: n}, err
 }
 
-// bbPathAllowed is the whole list of what the keeper GETs from a Blackbox: the manifest, the status, the diagnostics log, one recording file and one SQL sample file.
+// bbPathAllowed is the whole list of what the keeper GETs from a Blackbox: the manifest, the status, the diagnostics log, one recording file (or its per-minute summary) and one SQL sample file.
 func bbPathAllowed(p string) bool {
 	if p == "/manifest" || p == "/status" || p == "/diag" {
 		return true
@@ -772,7 +772,7 @@ func bbPathAllowed(p string) bool {
 		return blackbox.ValidSQLFileName(name)
 	}
 	name, ok := strings.CutPrefix(p, "/files/")
-	return ok && blackbox.ValidFileName(name)
+	return ok && (blackbox.ValidFileName(name) || blackbox.ValidSummaryName(name))
 }
 
 func (b *Backend) httpClient() *http.Client {

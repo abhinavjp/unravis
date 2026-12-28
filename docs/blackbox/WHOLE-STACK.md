@@ -115,6 +115,8 @@ From your PC: the remote tool gets one new write action, `BlackboxConfig`, that 
 
 Auto-snapshot (opt in): when the recorder sees a trigger (crash dump written, service restart, low disk, SQL blocking over N minutes) it makes a small bundle. Capped to 5 and 500 MB.
 
+Built 26 Dec 2026 (BL-697), not live-verified. The log tails are not scrubbed text: a line is reduced to its time, a fixed kind and numbers, and any other line is only counted (`bundle_logs.go`). The triggers are switched on one by one with `unravis-blackbox config set autoSnapshot...` (`autosnapshot.go`; limits and cost in `AUTO-SNAPSHOT-FOOTPRINT.md`).
+
 **Pull**: the existing read-only Salt tool reads files only inside allowed folders, as text. A zip is binary and can be large. Proposal: a `LogPull` recipe that reads the bundle in base64 chunks (about 64 KB each) with sha256 check at the end, only inside the `snapshots\` folder. **Not verified**: Salt master limits on output size, speed over your link, whether 100 MB is practical. First test: pull a 5 MB bundle from one server. Fallback if too slow: bundle goes to a share you name.
 
 ### 4.6 Live view

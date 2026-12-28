@@ -285,6 +285,7 @@
    "reason": "needs a SQL Server; none on the checked PC"
   },
   { "id": "group:iisSites", "reason": "needs IIS" },
+  { "id": "catalogue:web.iisroutes", "reason": "needs IIS" },
   { "id": "group:mongoLog", "reason": "needs MongoDB" },
   { "id": "group:redisLog", "reason": "needs Redis" },
   { "id": "group:netCore", "reason": "needs an elevated recorder or a watched .NET program it can read; an unelevated run on the owner PC recorded none" },

@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { findRoot, parseArgs, requireValid } from '../lib/cli-util.mjs';
 import { registerActions } from './actions.mjs';
+import { guardConnections } from '../dashboard/peer.mjs';
 import { reportDir } from '../conduct/hourly-report.mjs';
 
 const uiDir = fileURLToPath(new URL('./ui/', import.meta.url));
@@ -40,7 +41,7 @@ function reply(res, status, body, type = 'text/plain; charset=utf-8', headers = 
   res.end(body);
 }
 
-export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir, now = Date.now, actionOptions = {} } = {}) {
+export function createBoardServer({ root, getSnapshot = collect, staticDir = uiDir, now = Date.now, actionOptions = {}, peer = {} } = {}) {
   const routes = new Map();
   let cache, inFlight;
   function snapshot() {
@@ -95,6 +96,8 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
       // Refuse DNS-rebinding hosts even though the listener is loopback-only.
       const address = server.address();
       if (!address || req.headers.host !== `127.0.0.1:${address.port}`) return reply(res, 403, 'Forbidden');
+      // The page carries the token its buttons need, and every account on this PC can reach 127.0.0.1.
+      if (!await allowed(req)) return reply(res, 403, 'Forbidden: this page answers only the Windows account it runs as');
       const route = pathname(req.url);
       if (route === null) return reply(res, req.method === 'GET' ? 400 : 405, 'Invalid path');
       const handler = routes.get(`${req.method} ${route}`);
@@ -123,6 +126,7 @@ export function createBoardServer({ root, getSnapshot = collect, staticDir = uiD
       else res.destroy();
     }
   });
+  const allowed = guardConnections(server, peer);
   // Expose only a fixed loopback listener, not the underlying server's listen().
   return {
     register,

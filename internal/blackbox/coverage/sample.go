@@ -32,6 +32,7 @@ func SampleKinds(s *blackbox.Sample) []string {
 	add(TypeEvents, s.Events != nil || s.Dumps != nil)
 	add(TypeIISLog, s.IISLog != nil)
 	add(TypeQueue, s.HTTP != nil)
+	add(TypeServices, s.Services != nil)
 	return out
 }
 

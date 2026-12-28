@@ -8,7 +8,58 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/clicore"
+	"api-audit-explorer/internal/correlate"
 )
+
+// The schemas of both suspects commands list the engine's own suspects and reason codes, and their words say how many there are: a
+// suspect or a reason added to internal/correlate fails here until the schemas and the help say it.
+func TestSuspectsSchemasAndHelpFollowTheEngine(t *testing.T) {
+	enum := func(op, field string) []string {
+		t.Helper()
+		m, ok := clicore.NativeSchema(op)
+		if !ok {
+			t.Fatalf("no schema %s", op)
+		}
+		props := m["output"].(map[string]any)["properties"].(map[string]any)["suspects"].(map[string]any)["items"].(map[string]any)["properties"].(map[string]any)
+		for _, f := range []string{"reason", "evidenceTotal", "evidenceCut"} {
+			if p, _ := props[f].(map[string]any); p == nil || p["description"] == nil {
+				t.Errorf("%s: suspects[].%s is not described", op, f)
+			}
+		}
+		var out []string
+		p, _ := props[field].(map[string]any)
+		list, _ := p["enum"].([]any)
+		for _, v := range list {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	same := func(what string, got, want []string) {
+		t.Helper()
+		if strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s = %v, want the engine's %v", what, got, want)
+		}
+	}
+	same("blackbox.suspects ids", enum("blackbox.suspects", "id"), correlate.IDs())
+	same("blackbox.suspects reasons", enum("blackbox.suspects", "reason"), correlate.Reasons())
+	same("ops.suspects reasons", enum("ops.suspects", "reason"), correlate.Reasons())
+	count := fmt.Sprintf("%d", len(correlate.IDs()))
+	for _, op := range []string{"blackbox.suspects", "ops.suspects"} {
+		m, _ := clicore.NativeSchema(op)
+		if d, _ := m["description"].(string); !strings.Contains(d, count+" ") {
+			t.Errorf("%s: the description does not say %s suspects: %s", op, count, d)
+		}
+	}
+	for _, args := range [][]string{{"blackbox", "suspects", "--help"}, {"ops", "suspects", "--help"}} {
+		r := newBBOwner(t, newBBDash()).run(args...)
+		for _, w := range append([]string{count + " suspects", "web requests", "evidenceCut"}, correlate.Reasons()...) {
+			if !strings.Contains(r.out+r.err, w) {
+				t.Errorf("%v does not say %q", args, w)
+			}
+		}
+	}
+}
 
 // BL-1178: `unravis ops suspects` over fixture recordings, through the real command tree: the server itself names what it saw, never
 // rules out what it could not read, and prints no name the host wrote unless asked.
@@ -26,8 +77,8 @@ func opsSuspects(t *testing.T, e *opsEnv, from, to time.Time, more ...string) (m
 		m := s.(map[string]any)
 		out[m["id"].(string)] = m
 	}
-	if len(out) != 15 {
-		t.Fatalf("%d suspects, want all 15: %v", len(out), data)
+	if len(out) != len(correlate.IDs()) {
+		t.Fatalf("%d suspects, want all %d: %v", len(out), len(correlate.IDs()), data)
 	}
 	return out, data
 }
@@ -120,5 +171,38 @@ func TestBL1178OpsSuspectsRefusesAWindowItCannotRead(t *testing.T) {
 		if r := e.bbRun("suspects", c[0], c[1], c[2:]...); r.code != 2 {
 			t.Errorf("%v: code %d, want 2: %+v", c, r.code, r)
 		}
+	}
+}
+
+// Every suspect of the server's own answer says how many readings it has, and one that cannot be told carries a reason code of the
+// engine's closed list (and no other does).
+func TestOpsSuspectsCarryReasonCodesAndEvidenceCounts(t *testing.T) {
+	fx := incidentHost(t, true)
+	at := opsFixT0.Add(incSpikeAt)
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	got, _ := opsSuspects(t, e, at, at.Add(5*time.Minute))
+	cannot := 0
+	for id, s := range got {
+		reason, _ := s["reason"].(string)
+		total, okTotal := s["evidenceTotal"].(float64)
+		cut, okCut := s["evidenceCut"].(bool)
+		if !okTotal || !okCut || int(total) < len(s["evidence"].([]any)) || cut != (int(total) > len(s["evidence"].([]any))) {
+			t.Errorf("%s: evidenceTotal %v, evidenceCut %v with %d readings listed", id, s["evidenceTotal"], s["evidenceCut"], len(s["evidence"].([]any)))
+		}
+		if s["verdict"] == correlate.CannotTell {
+			cannot++
+			if !strings.Contains(","+strings.Join(correlate.Reasons(), ",")+",", ","+reason+",") || reason == "" {
+				t.Errorf("%s cannot be told and has reason %q", id, reason)
+			}
+		} else if reason != "" {
+			t.Errorf("%s is %v with reason %q", id, s["verdict"], reason)
+		}
+	}
+	if cannot == 0 {
+		t.Fatal("the fixture has no suspect that cannot be told")
+	}
+	if got["webRequests"] == nil || got["webRequests"]["verdict"] != correlate.CannotTell || got["webRequests"]["reason"] != correlate.ReasonNotRecorded {
+		t.Errorf("webRequests on a recording with no IIS readings = %v", got["webRequests"])
 	}
 }

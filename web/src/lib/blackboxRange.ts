@@ -3,7 +3,7 @@
  * reads on one bucket grid (newest first), and how the answers are joined back into one. One read holds only so much, so a
  * long range is many ordinary reads; a part that was not read stays "not loaded", never "not recorded".
  */
-import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc, type SeriesTargetState } from './blackboxSeries';
+import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesEventProvider, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc, type SeriesTargetState } from './blackboxSeries';
 import { joinSqlCards } from './blackboxSqlChecks';
 import type { SeriesSql } from './blackboxSqlNames';
 import { parseStamp } from './tracing/pickerModel';
@@ -177,6 +177,13 @@ export function mergeAnswers(loaded: Array<{ chunk: Chunk; answer: SeriesAnswer 
 
   const eventIds = sumBy<SeriesEventId>(all((a) => a.eventIds), (e) => `${e.channel}/${e.eventId}/${e.level}`, (into, e) => { into.count += e.count; }, (e) => ({ ...e }))
     .sort((a, b) => b.count - a.count || a.eventId - b.eventId || a.channel - b.channel || a.level - b.level);
+  // The rows split by source (BL-1141): one per channel, event id, level and source, with the earliest first and the latest last time.
+  const eventProviders = answers.some((a) => a.eventProviders) ? sumBy<SeriesEventProvider>(all((a) => a.eventProviders ?? []), (e) => `${e.channel}/${e.eventId}/${e.level}/${e.provider ?? 0}`, (into, e) => {
+    into.count += e.count;
+    if (e.firstAt && (!into.firstAt || Date.parse(e.firstAt) < Date.parse(into.firstAt))) into.firstAt = e.firstAt;
+    if (e.lastAt && (!into.lastAt || Date.parse(e.lastAt) > Date.parse(into.lastAt))) into.lastAt = e.lastAt;
+  }, (e) => ({ ...e }))
+    .sort((a, b) => b.count - a.count || a.eventId - b.eventId || (a.provider ?? 0) - (b.provider ?? 0) || a.channel - b.channel || a.level - b.level) : undefined;
   const groups = sumBy(all((a) => a.groups), (g) => g.group, (into, g) => {
     into.read += g.read; into.missing += g.missing; into.slow += g.slow; into.busy += g.busy;
     if (g.partial !== undefined) into.partial = (into.partial ?? 0) + g.partial;
@@ -197,7 +204,7 @@ export function mergeAnswers(loaded: Array<{ chunk: Chunk; answer: SeriesAnswer 
     samples: sum((a) => a.samples),
     first: answers.find((a) => a.first)?.first,
     last: [...answers].reverse().find((a) => a.last)?.last,
-    lines, processes, eventIds, groups, gaps, targetStates,
+    lines, processes, eventIds, eventProviders, groups, gaps, targetStates,
     hostBreaks: once(all((a) => a.hostBreaks ?? []), (g) => g.from),
     markers: once(all((a) => a.markers), (m) => `${m.t}/${m.kind}/${m.detail ?? ''}`).sort((a, b) => Date.parse(a.t) - Date.parse(b.t)),
     dumps: once(all((a) => a.dumps), (d) => d.name).sort((a, b) => Date.parse(b.mtime) - Date.parse(a.mtime)),

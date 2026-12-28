@@ -10,6 +10,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"api-audit-explorer/internal/update"
 )
 
 // BL-710: the helper that runs an update records what became of it, so a restart on the old version does not have to guess from the
@@ -81,8 +83,9 @@ func writeUpdateResult(dir string, p pending, outcome string, now time.Time) err
 
 // readUpdateResult reads the helper's result for this marker. It answers false unless the file is a regular file of at most
 // updateResultMaxBytes that holds exactly the known keys with a word from the closed list, names the marker's own from and to, carries
-// the marker's own word, and was written no earlier than the marker. Anything else, a file without the word included, is not a result
-// for this attempt, and the caller falls back to the marker's age.
+// the marker's own word, and has a time. Anything else, a file without the word included, is not a result for this attempt, and the
+// caller falls back to the marker's age. The time is not compared with the marker's: the word already names the attempt, and a clock
+// that went backwards between the two must not hide a rollback (BL-717).
 func readUpdateResult(dir string, p pending) (string, bool) {
 	path := updateResultPath(dir)
 	fi, err := os.Lstat(path)
@@ -110,7 +113,7 @@ func readUpdateResult(dir string, p pending) (string, bool) {
 	if doc.Marker == "" || doc.Marker != markerToken(p) {
 		return "", false
 	}
-	if doc.At.IsZero() || doc.At.Before(p.At) {
+	if doc.At.IsZero() {
 		return "", false
 	}
 	return doc.Outcome, true
@@ -143,7 +146,7 @@ func readPendingMarker(dir string) (pending, bool) {
 }
 
 // noteOutcome records what became of this update attempt. It is best effort: a helper that cannot write leaves no result, and the
-// service then judges the marker by its age exactly as before.
+// service then judges the marker by its age exactly as before. Only a rollback that cannot be recorded goes on the skip list at once.
 //
 // A result is written only for the attempt this helper was started for: the updater passes the word of the marker it wrote, and
 // nothing is written unless the marker on disk still has that word. An update started from the app's own button carries no word
@@ -162,5 +165,9 @@ func (m *Manager) noteOutcome(outcome string) {
 	if !ok || markerToken(p) != m.ForMarker {
 		return
 	}
-	_ = writeUpdateResult(dir, p, outcome, time.Now())
+	if err := writeUpdateResult(dir, p, outcome, time.Now()); err != nil && outcome == UpdateRolledBack {
+		// BL-717: without this word the next start could read the old "never-started", or only the marker's age, and install the
+		// version again. The skip list is another file, so it can still say it.
+		(&update.Tracker{StateDir: dir}).Skip(p.To)
+	}
 }

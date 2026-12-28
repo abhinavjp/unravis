@@ -217,3 +217,7 @@ func (b *Budget) stepBack() {
 }
 
 func (b *Budget) OptionalInterval() int { return b.optional }
+
+// Slowed says the budget has widened the optional cadence because the recorder itself costs too much. Work that can wait
+// (the per-minute summaries) waits while it is true.
+func (b *Budget) Slowed() bool { return b.optional > b.base }

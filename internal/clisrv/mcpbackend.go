@@ -3,6 +3,7 @@ package clisrv
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
 	"api-audit-explorer/internal/clicore"
 	"api-audit-explorer/internal/mcp"
@@ -32,7 +33,12 @@ func (m mcpBackend) Call(ctx context.Context, tool string, args json.RawMessage)
 	}
 	// The message is the fixed text of the tool code: it never repeats a connection string or a driver error (the bridge guarantees it
 	// for the MCP clients, and the same text goes out here). The work may have started, so it is never retryable.
-	return nil, clicore.NewErrorAfterWork(code, err.Error(), actionFor(code))
+	out := clicore.NewErrorAfterWork(code, err.Error(), actionFor(code))
+	var ce *mcp.CodedError
+	if errors.As(err, &ce) && ce.Plan != nil { // too many audit sources: the groups to run, as the MCP answer gives them
+		out.Plan, out.Action = ce.Plan, ce.Action
+	}
+	return nil, out
 }
 
 // actionFor is the one-line next step for the codes people meet.

@@ -17,3 +17,13 @@ func extraSingleRow[T any](rows []Row, rowCap int) (any, bool, error) {
 	}
 	return out[0], truncated, nil
 }
+
+// singleRowMore is extraSingleRow for a statement with columns of the second line (more.go): with gives the payload with those beside it.
+func singleRowMore[T any](id string, rows []Row, rowCap int, with func(T, Row) any) (any, bool, error) {
+	more := takeMore(id, rows)
+	payload, truncated, err := extraSingleRow[T](rows, rowCap)
+	if one, ok := payload.(T); ok {
+		payload = with(one, more[0])
+	}
+	return payload, truncated, err
+}

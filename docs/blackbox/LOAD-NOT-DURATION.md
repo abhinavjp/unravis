@@ -45,10 +45,10 @@ WRONG = treats slowness as failure and is safe to change. KEEP = a real load or 
 | SQL rights proof (`bbsql/ceiling.go:27`) | 3 s | one slow check latches "denied" at once | fixed in BL-812 |
 | SQL slow demotion (`bbsql/backoff.go:96`) | over half the limit, 3 strikes | demoted to a 60 s interval by duration | fixed in BL-812 |
 | Recorder groups and host read (`blackbox/groups.go`, `budget.go`) | 1 s | sample dropped, probation 10 min, mandatory slow widens the interval | WRONG (BL-813) |
-| Recorder reader / keeper HTTP (`reader.go` 15 s, `keeper/backend.go` 30 s Client.Timeout incl. body) | 15 to 30 s | file read cut as "did not answer" | WRONG (BL-814, connect guard stays) |
-| Salt reads (`saltmaster.go` `-t` 30 s, `Invoke-RemoteSalt.ps1` 45 to 60 s) | 30 to 60 s | slow minion shown as offline / "timed out" | WRONG (BL-814) |
-| Server reads: probe 8 s, multi-file 40 s, Servers browse and plan 90 s, health checks 20 s / 60 s / 150 s | 8 to 150 s | read fails | WRONG (BL-814) |
-| Web read limit (`web/src/lib/requestTimeout.ts`) | 150 s | aborts the client while the server keeps working | WRONG (BL-814) |
+| Recorder reader / keeper HTTP (`reader.go` 15 s, `keeper/backend.go` 30 s Client.Timeout incl. body) | 15 to 30 s | file read cut as "did not answer" | fixed in BL-814 (ends after silence only) |
+| Salt reads (`saltmaster.go` `-t` 30 s, `Invoke-RemoteSalt.ps1` 45 to 60 s) | 30 to 60 s | slow minion shown as offline / "timed out" | KEEP: `salt` prints only at the end, no progress to follow (BL-814) |
+| Server reads: probe 8 s, multi-file 40 s, Servers browse and plan 90 s, health checks 20 s / 60 s / 150 s | 8 to 150 s | read fails | probe, multi-file, browse and plan fixed in BL-814 (ends after silence only); health checks NEEDS-DESIGN |
+| Web read limit (`web/src/lib/requestTimeout.ts`) | 150 s | aborts the client while the server keeps working | KEEP: nothing arrives until the server has finished (BL-814) |
 | Mongo `maxTimeMS` 10 s / 60 s, keeper `auditReadCap` 90 s, `OperationTimeout` 5 min | | server cancels the query (protects the server) | NEEDS-DESIGN |
 | `tickBudget` 5 s (SQL) | | cap on work per tick; the Event Log cursor continues, nothing lost | KEEP (Event Log read: record caps only, BL-804) |
 | One read in flight, row and byte caps, `LOCK_TIMEOUT 1000`, dial and handshake timeouts, 25 MB/s pull throttle | | real load or network guards | KEEP |
@@ -76,6 +76,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `httpErr` | optional | every sample | 600,000 | 4,000 | 213,088 and 523 (500 new rows a round) |
 | `redisLog` | optional | every sample | 320,000 | 1,100 | 153,448 and 507 (500 new lines a round) |
 | `mongoLog` | optional | every sample | 130,000 | 1,100 | 58,723 and 507 (500 new lines a round) |
+| `saltLog` | optional | every sample | 130,000 | 1,100 | 88,701 and 1,008 (500 new lines a round) |
 | `iisSites` | optional | every sample | 20,000 | 90 | 5,192 and 22 (2 sites, fake counter source; a real IIS has not been measured) |
 | `netCore` | optional, off by default | every sample | not budgeted | not budgeted | one open session per watched program, 8 at most; on Linux an idle .NET 8 program used 3 CPU ticks a minute with a session and 2 without |
 | `services` | optional | every sample | 2,000 | 10 | 928 and 4 (12 watched services of 200 installed, one state change a round; a normal round reads each watched service once and lists nothing; the Windows reads are not in this figure, see BL-1008 P-03) |

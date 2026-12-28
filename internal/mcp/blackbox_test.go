@@ -26,6 +26,7 @@ const bbTestID = "bb-0123456789abcdef01234567"
 var bbPlanted = []string{"ubk-PLANTEDSECRET", "sealed:v1:", "10.1.2.3", `srv\\share`, `srv\share`, `C:\\ProgramData\\Rec`, `C:\ProgramData\Rec`, "GRANT VIEW SERVER STATE", "0.0.0.0", "update.log", "SRV01", "recorderHost", "canon", "location", "thisPc\":{"} // winok: planted text compared as a string, never opened as a path
 
 type bbFake struct {
+	saved   bool // the item is another recording, not the recorder on this PC
 	t       *testing.T
 	srv     *httptest.Server
 	mu      sync.Mutex
@@ -52,6 +53,7 @@ type bbFake struct {
 	mongoRemote     map[string]any                          // BL-1040: when set, the this-PC block says the recorder reads another Mongo server
 	restarting      map[string]any                          // BL-1049: when set, the this-PC item and block say the app is restarting the recorder
 	pcExtra         map[string]any                          // GAP-31: merged into the this-PC block (installed, running, ...)
+	suspects        map[string]any                          // when set, the answer of the suspects route
 }
 
 func newBBFake(t *testing.T) *bbFake {
@@ -79,6 +81,9 @@ func (f *bbFake) hitList() string {
 
 func (f *bbFake) item() map[string]any {
 	it := f.item0()
+	if f.saved {
+		it["thisPc"] = false
+	}
 	for k, v := range f.facts {
 		it["facts"].(map[string]any)[k] = v
 	}
@@ -125,7 +130,7 @@ func (f *bbFake) series() map[string]any {
 		"groups":        []any{map[string]any{"group": "host", "read": 360, "missing": 0, "slow": 0, "busy": 0, "partial": 0}, map[string]any{"group": "iis", "read": 300, "missing": 60, "slow": 0, "busy": 0, "partial": 0}},
 		"processes":     []any{map[string]any{"name": f.procName, "peakCpuPct": 12.5, "cpu": [][]float64{{1.7e12, 1, 0, 2}}, "workingSet": [][]float64{}, "privateBytes": nil}},
 		"processStarts": []any{map[string]any{"name": f.procName, "samples": 2, "first": "2026-12-01T10:02:00Z", "last": "2026-12-01T10:40:00Z"}},
-		"eventIds":      []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4}},
+		"eventIds":      []any{map[string]any{"channel": 1, "eventId": 1000, "level": 2, "count": 4, "firstAt": "2026-12-01T12:05:00+02:00", "lastAt": "2026-12-01T10:40:00Z"}},
 		"dumps":         []any{map[string]any{"name": f.dumpName, "size": 100, "mtime": "2026-12-01T10:30:00Z", "target": f.procName}},
 		"gaps":          []any{map[string]any{"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:11:00Z", "seconds": 60, "cause": f.gapCause}},
 		"hostBreaks":    []any{map[string]any{"from": "2026-12-01T10:20:00Z", "to": "2026-12-01T10:21:00Z", "seconds": 60, "cause": "ubk-PLANTEDSECRET"}},
@@ -199,6 +204,12 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 			_ = json.Unmarshal(body, &req)
 			out = f.seriesFn(req)
 		}
+	case "POST /api/blackbox/" + bbTestID + "/suspects":
+		if f.suspects == nil {
+			w.WriteHeader(404)
+			return
+		}
+		out = f.suspects
 	default:
 		w.WriteHeader(404)
 		return
@@ -230,13 +241,13 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 		op   bbOp
 		id   string
 		want string
-	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}, {opCoverageWindow, bbTestID, "/api/blackbox/" + bbTestID + "/coverage-window"}, {opSuspects, bbTestID, "/api/blackbox/" + bbTestID + "/suspects"}} {
+	}{{opList, "", "/api/blackbox"}, {opCheck, bbTestID, "/api/blackbox/" + bbTestID + "/check"}, {opSeries, bbTestID, "/api/blackbox/" + bbTestID + "/series"}, {opCoverageWindow, bbTestID, "/api/blackbox/" + bbTestID + "/coverage-window"}, {opSuspects, bbTestID, "/api/blackbox/" + bbTestID + "/suspects"}, {opIISRoutes, bbTestID, "/api/blackbox/" + bbTestID + "/iis-routes"}} {
 		if got, err := bbPath(tc.op, tc.id); err != nil || got != tc.want {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 10 {
-		t.Errorf("the table has %d operations, want 10", len(bbOps))
+	if len(bbOps) != 12 {
+		t.Errorf("the table has %d operations, want 12", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -265,12 +276,13 @@ func TestBBIDFuzzIsRefusedWithZeroRequests(t *testing.T) {
 			}
 		}
 		for name, args := range map[string]json.RawMessage{
-			"blackbox_get_status":   bbArgsOf(map[string]any{"id": id}),
-			"blackbox_get_series":   bbSeriesArgs(map[string]any{"id": id}),
-			"blackbox_get_events":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
-			"blackbox_get_facts":    bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
-			"blackbox_get_suspects": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
-			"blackbox_get_happened": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_status":     bbArgsOf(map[string]any{"id": id}),
+			"blackbox_get_series":     bbSeriesArgs(map[string]any{"id": id}),
+			"blackbox_get_events":     bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_facts":      bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_suspects":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_iis_routes": bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
+			"blackbox_get_happened":   bbArgsOf(map[string]any{"id": id, "start": "2026-12-01T10:00:00Z", "end": "2026-12-01T11:00:00Z"}),
 		} {
 			if _, err := b.call(context.Background(), name, args); err == nil {
 				t.Errorf("%s accepted id %q", name, id)
@@ -356,13 +368,14 @@ func TestScopedBridgeRefusesTheBlackboxTools(t *testing.T) {
 	f := newBBFake(t)
 	for name, b := range map[string]*Bridge{"granted sources": f.bridge(WithSources([]string{"s1"})), "empty grant": f.bridge(WithSources(nil))} {
 		for tool, args := range map[string]json.RawMessage{
-			"blackbox_get_status":   bbArgsOf(map[string]any{"id": bbTestID}),
-			"blackbox_get_series":   bbSeriesArgs(nil),
-			"blackbox_get_events":   bbEventsArgs(),
-			"blackbox_get_facts":    bbEventsArgs(),
-			"blackbox_get_suspects": bbEventsArgs(),
-			"blackbox_get_happened": bbEventsArgs(),
-			"blackbox_get_history":  bbHistoryArgs(nil),
+			"blackbox_get_status":     bbArgsOf(map[string]any{"id": bbTestID}),
+			"blackbox_get_series":     bbSeriesArgs(nil),
+			"blackbox_get_events":     bbEventsArgs(),
+			"blackbox_get_facts":      bbEventsArgs(),
+			"blackbox_get_suspects":   bbEventsArgs(),
+			"blackbox_get_iis_routes": bbEventsArgs(),
+			"blackbox_get_happened":   bbEventsArgs(),
+			"blackbox_get_history":    bbHistoryArgs(nil),
 		} {
 			for _, a := range []json.RawMessage{args, json.RawMessage(`{}`), json.RawMessage(`{"nonsense":1}`)} {
 				_, err := b.call(context.Background(), tool, a)
@@ -443,7 +456,7 @@ func TestBlackboxBoundsAreRefusedBeforeAnyRequest(t *testing.T) {
 
 func TestBBGroupsAreTheRealSeriesGroups(t *testing.T) {
 	// From internal/server/blackbox_series.go: "host" for the core measurements, bbSeriesGroups, and bbDmvGroup. "processes" is this tool's own.
-	real := []string{"host", "http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes"}
+	real := []string{"host", "http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "saltLog", "diskCpu", "sqlHost", "sqlDmv", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "redis", "mongo", "mongoOps", "sqlLog", "extraCounters", "volumes"}
 	if got := strings.Join(bbSeriesGroupNames, ","); got != strings.Join(real, ",")+",processes" {
 		t.Errorf("groups: %s", got)
 	}
@@ -718,7 +731,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 8 || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 9 || !names["blackbox_get_iis_routes"] || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

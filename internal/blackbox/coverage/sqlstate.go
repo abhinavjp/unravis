@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox/state"
 )
 
@@ -70,6 +71,9 @@ type SQLStateOut struct {
 	ServiceState string      `json:"serviceState"`
 	Profile      string      `json:"profile"`
 	Readable     bool        `json:"readable"`
+	// Setting is what is off (disabled) and Missing the right that is missing (insufficient_permissions): fixed words, never a secret.
+	Setting string `json:"setting,omitempty"`
+	Missing string `json:"missing,omitempty"`
 }
 
 // NormalizeProfile returns one of standard, everything, deep, or unknown.
@@ -160,6 +164,9 @@ const (
 	sqlLockedSay   = "This account may not read the SQL samples: run the reader as an administrator or as SYSTEM."
 )
 
+// SQLLockedSay is the sentence for SQL sample files this account may not open, for a door that names no state.
+const SQLLockedSay = sqlLockedSay
+
 // lockedOut says whether locked sample files are the answer: nothing was read, and the service record does not already explain why
 // there would be nothing (not installed, turned off, stopped, a missing grant).
 func lockedOut(locked bool, rows int, svc string) bool {
@@ -228,7 +235,7 @@ func finishSQLState(in SQLStateInput, svc, profile string, ans state.Answer, err
 		ans, _ = state.NoData("sql")
 	}
 
-	say := ans.Say
+	say := sqlSay(ans)
 	if in.HostCountersOnly && !in.Readable && !in.Truncated && !in.Locked {
 		say += " Only host SQL counters (sqlHost) were recorded in this window; the SQL service wrote no rows."
 	}
@@ -236,9 +243,37 @@ func finishSQLState(in SQLStateInput, svc, profile string, ans state.Answer, err
 	return SQLStateOut{
 		State:        ans.State,
 		StateReason:  ans.Reason,
+		Setting:      settingOf(ans),
+		Missing:      ans.Missing,
 		Say:          say,
 		ServiceState: svc,
 		Profile:      profile,
 		Readable:     in.Readable,
 	}
+}
+
+// settingOf is the setting of a disabled answer; no_data carries one too, but there nothing is off.
+func settingOf(ans state.Answer) string {
+	if ans.State != state.StateDisabled {
+		return ""
+	}
+	return ans.Setting
+}
+
+// sqlSay is the sentence of a SQL answer: a disabled one names the setting and a refused one the missing right, each with the next step.
+func sqlSay(ans state.Answer) string {
+	const look = " unravis-blackbox sql-status on that server says more and prints the exact read-only rights to give."
+	switch {
+	case ans.State == state.StateDisabled && ans.Setting == "sql":
+		return "SQL recording is switched off on this server (setting sql). Run unravis-blackbox sql-status there to see why."
+	case ans.State == state.StateInsufficientPermissions && ans.Missing == sqlSampleFiles:
+		return sqlLockedSay
+	case ans.State == state.StateInsufficientPermissions && ans.Missing == bbsql.CodeTooManyRights:
+		return "The SQL login holds more rights than the recorder accepts, so it stopped (" + ans.Missing + ")." + look
+	case ans.State == state.StateInsufficientPermissions && (ans.Missing == bbsql.CodeLoginFailed || ans.Missing == bbsql.ReasonLogin || ans.Missing == "sql_login"):
+		return "SQL Server refused the recorder's sign-in (" + ans.Missing + ")." + look
+	case ans.State == state.StateInsufficientPermissions:
+		return "The recorder's SQL login lacks a right it needs (" + ans.Missing + "): VIEW SERVER PERFORMANCE STATE, or VIEW SERVER STATE on SQL Server 2019 and older." + look
+	}
+	return ans.Say
 }

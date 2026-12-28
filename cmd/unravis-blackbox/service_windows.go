@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/eventlog"
@@ -46,6 +47,10 @@ func serviceEntry(args []string, d deps) (bool, int) {
 	}
 	return true, exitOK
 }
+
+// updaterStopLimit is how long a stop waits for the updater after the recorder ended. Together with hostStopLimit it stays below the
+// 30 seconds an update or setup waits for this service.
+const updaterStopLimit = 5 * time.Second
 
 type handler struct {
 	cfgPath, keyPath string
@@ -104,7 +109,9 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 	// in that first moment is not recorded. Every panic after it is, in any goroutine (the runtime crash output is process wide).
 	// The service updates itself (docs/auto-updater/SPEC.md 8.1). Without trusted keys in this build, or on a development build, it
 	// runs exactly as before. The updater stops with the service.
+	var watch *blackbox.ProgramWatch // BL-1550: the program this service was started from
 	if exe, xerr := os.Executable(); xerr == nil {
+		watch = blackbox.WatchProgram(exe)
 		if upd, uerr := blackbox.NewServiceUpdater(cfg, version, exe, logf); uerr != nil {
 			blackbox.DropStalePending(exe)
 			if logf != nil {
@@ -114,11 +121,17 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 			opts.Update = upd.Status
 			updDone := make(chan struct{})
 			go func() { defer close(updDone); upd.Run(ctx) }()
-			defer func() { cancel(); <-updDone }()
+			defer func() {
+				cancel()
+				select {
+				case <-updDone:
+				case <-time.After(updaterStopLimit):
+				}
+			}()
 		}
 	}
 	go func() {
-		done <- h.d.hostRun(ctx, opts)
+		done <- runHostService(ctx, h.d, opts)
 	}()
 	var ended atomic.Bool
 	stop := s.PromoteWhenHealthy(h.cfgPath, blackbox.LastKnownGoodAfter, func() bool { return !ended.Load() }, logfOrNoop)
@@ -146,6 +159,17 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 				cancel()
 				<-done
 				return false, 0
+			case svc.Cmd(blackbox.ControlProgramReplaced):
+				// BL-1550: an update replaced the program. End with an error, so that Windows starts the service again on the new
+				// program even when the update helper is gone. Anyone may send this control, so the file decides, not the sender.
+				if !watch.Replaced() {
+					continue
+				}
+				ended.Store(true)
+				status <- svc.Status{State: svc.StopPending}
+				cancel()
+				<-done
+				return false, blackbox.ProgramReplacedExitCode
 			}
 		}
 	}

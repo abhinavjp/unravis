@@ -461,6 +461,9 @@ func applyGroup(s *Sample, name string, v any) {
 	case *HTTPErrGroup:
 		s.HTTPErr = block
 		return
+	case *SaltLogGroup:
+		s.SaltLog = block
+		return
 	case *DBLogGroup:
 		if block.source == RedisLogName {
 			s.RedisLog = block

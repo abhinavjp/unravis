@@ -279,3 +279,28 @@ func TestBL1005WindowSlowKindsTolerateTheirRhythm(t *testing.T) {
 		t.Fatalf("a ten minute hole is a gap: %+v", k)
 	}
 }
+
+// BL-1185: minutes after a saved copy was pulled are not in it, so they are not counted as missing; a window after the pull cannot be told.
+func TestBL1185WindowOfASavedCopyEndsAtThePull(t *testing.T) {
+	pull := winAt(1800)
+	in := WindowInput{From: winAt(0), To: winAt(3600), Now: winAt(100000), IntervalSeconds: 15, Times: winEvery(winRun(0, 1800, 15)), PulledThrough: &pull}
+	r := JudgeWindow(in)
+	if !r.ClampedToPull || r.ClampedToNow || !r.To.Equal(pull) || r.TotalMinutes != 30 || r.Kinds[0].State != WindowRecorded {
+		t.Errorf("copy: %+v", r)
+	}
+	in.Times = winEvery(winRun(0, 900, 15)) // the recorder had stopped before the pull: that gap stays
+	if r = JudgeWindow(in); r.Kinds[0].State != WindowPartly {
+		t.Errorf("a gap before the pull: %+v", r.Kinds[0])
+	}
+	in.From = winAt(2400)
+	r = JudgeWindow(in)
+	for _, k := range r.Kinds {
+		if !r.ClampedToPull || k.State != WindowCannotTell || k.Say != afterPullSay {
+			t.Errorf("after the pull: %+v", k)
+		}
+	}
+	in.From, in.To = winAt(0), winAt(900)
+	if r = JudgeWindow(in); r.ClampedToPull {
+		t.Error("a window before the pull was cut")
+	}
+}

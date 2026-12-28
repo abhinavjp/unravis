@@ -196,8 +196,8 @@ func TestDecodeSQLLineRefusesWhatTheWriterNeverWrites(t *testing.T) {
 		}
 	}
 	// A newer writer is told apart from a damaged line, so the view can say "update Unravis".
-	if _, res := decodeSQLLine([]byte(`{"v":2,"t":"2026-11-23T10:00:15Z","kind":"waits","rows":[]}`)); res != sqlLineNewer {
-		t.Errorf("v2 = %v", res)
+	if _, res := decodeSQLLine([]byte(`{"v":3,"t":"2026-11-23T10:00:15Z","kind":"waits","rows":[]}`)); res != sqlLineNewer {
+		t.Errorf("v3 = %v", res)
 	}
 }
 
@@ -304,7 +304,7 @@ func (noSQLSource) OpenFile(context.Context, string) (io.ReadCloser, error) {
 func TestReadSQLSamplesCountsDamageAndCutLines(t *testing.T) {
 	good := sqlLineAt(sqlT0.Add(time.Minute), "tempdb", `{"internalPages":1,"userPages":1}`)
 	body := good + "not json\n" + `{"v":1,"t":"2026-11-23T10:02:00Z","kind":"waits","rows":[{"waitType":"x y","deltaMs":1,"deltaTasks":1}]}` + "\n" +
-		`{"v":2,"t":"2026-11-23T10:03:00Z","kind":"waits","rows":[]}` + "\n" + good +
+		`{"v":3,"t":"2026-11-23T10:03:00Z","kind":"waits","rows":[]}` + "\n" + good +
 		`{"v":1,"t":"2026-11-23T10:04:00Z","kind":"tempdb","rows":{"inter` // cut: the writer is in the middle of this line
 	f := &fakeSQLSource{files: map[string]string{SQLFileNameFor(sqlT0): body}}
 	got, rep, err := ReadSQLSamples(context.Background(), f, sqlT0, sqlT0.Add(time.Hour))

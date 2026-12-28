@@ -276,7 +276,17 @@ function Invoke-RcNative {
     return [pscustomobject]@{ Code = $code; Lines = $lines }
 }
 
-function Invoke-RcGit { param([string]$Dir, [string[]]$GitArgs) return (Invoke-RcNative -Exe 'git' -CmdArgs (@('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs)) }
+# A fetch is tried three times: one failed on 26 Dec, cause unknown (git's text was not recorded), and cost a two hour slot.
+function Invoke-RcGit {
+    param([string]$Dir, [string[]]$GitArgs)
+    $all = @('--no-optional-locks', '-c', 'core.fsmonitor=false', '-C', $Dir) + $GitArgs
+    $tries = if ($GitArgs[0] -ceq 'fetch') { 3 } else { 1 }
+    for ($i = 1; ; $i++) {
+        $r = Invoke-RcNative -Exe 'git' -CmdArgs $all
+        if ($r.Code -eq 0 -or $i -ge $tries) { return $r }
+        Wait-RcSeconds (10 * $i)
+    }
+}
 
 function Invoke-RcGh { param([string[]]$GhArgs) return (Invoke-RcNative -Exe 'gh' -CmdArgs $GhArgs) }
 
@@ -631,7 +641,8 @@ function Invoke-NotesPr {
         if (-not $j) { return (New-SlotResult 'failed' ('release notes pull request could not be read: ' + (Format-OneLine (($m.Lines | Select-Object -Last 2) -join ' ') 200)) '' $Prev $G) }
         switch ([string]$j.state) {
             'merged' {
-                if ((Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')).Code -ne 0) { return (New-SlotResult 'failed' "What's new notes for $v merged (pull request #$($j.pr)); git fetch origin failed" '' $Prev $G) }
+                $f = Invoke-RcGit $script:Cfg.RepoFolder @('fetch', '--tags', '--force', 'origin')
+                if ($f.Code -ne 0) { return (New-SlotResult 'failed' ("What's new notes for $v merged (pull request #$($j.pr)); git fetch origin failed: " + (Format-OneLine ([string](@($f.Lines) | Select-Object -Last 1)) 200)) '' $Prev $G) }
                 $done = New-SlotResult 'skipped' "What's new notes for $v merged (pull request #$($j.pr)); the next slot freezes at a green develop commit that holds them" '' $Prev $G
                 if ((Test-NotesWaiting 'origin/develop') -ne $true) { $done.Again = $true; return $done }
                 # A note file that landed after the merge leaves the merge commit itself covered: go on to that one, not to more notes.
@@ -913,7 +924,9 @@ function Invoke-SlotAct {
         if (Test-Path -LiteralPath $preflightPath -PathType Leaf) {
             $pfRun = Invoke-RcScript $wt $preflightPath @('-Ref', $g, '-Repo', $script:Cfg.Repo)
             Save-LastOutput 'preflight' $pfRun
-            if ($pfRun.Code -ne 0) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
+            # Only the What's new notes missing: Promote-Develop.ps1 below refuses that itself, and it is recorded as a skip.
+            $noNotesOnly = $pfRun.Code -eq $script:PromoteNoNotesExit -and -not $Ctx.ReleaseOnly
+            if ($pfRun.Code -ne 0 -and -not $noNotesOnly) { return (& $fail (Get-RunFailure 'preflight' $pfRun)) }
         }
         if (-not $Ctx.ReleaseOnly) {
             $dev = Get-RefSha 'origin/develop'
@@ -1146,6 +1159,17 @@ function Get-RcInstallRefusal {
     return ($m -replace 'Housekeeping\.ps1', 'Invoke-RcSlot.ps1' -replace '%LOCALAPPDATA%\\Unravis\\maint', '%LOCALAPPDATA%\Unravis\rcslot' -replace 'hourly task', '2-hourly task')
 }
 
+# A repository folder without the release tooling (an old or stale checkout) would make every later slot fail at its first node step.
+function Get-RcRepoRefusal {
+    param([string]$RepoFolder)
+    foreach ($tool in 'tools/release/rc-status.mjs', 'tools/release/rc-cadence.mjs') {
+        if (-not (Test-Path -LiteralPath (Join-Path $RepoFolder $tool) -PathType Leaf)) {
+            return "$RepoFolder has no $tool, so the slot could not run from it. Nothing was changed. Run -Install with -RepoFolder set to an up-to-date checkout (the factory runtime: %LOCALAPPDATA%\Unravis\factory\runtime)."
+        }
+    }
+    return $null
+}
+
 function Resolve-RepoFolder {
     param([string]$Explicit, [string]$Dir)
     if ($Explicit) { return [IO.Path]::GetFullPath($Explicit) }
@@ -1191,6 +1215,7 @@ if ($MyInvocation.InvocationName -ne '.') {
         $folder = Resolve-RepoFolder -Explicit $RepoFolder -Dir $state
         if ($Install) {
             $refusal = Get-RcInstallRefusal -Self $PSCommandPath -LocalAppData $env:LOCALAPPDATA
+            if (-not $refusal) { $refusal = Get-RcRepoRefusal $folder }
             if ($refusal) { Write-Host $refusal; exit 1 }
             Register-RcSlotTask -RepoFolder $folder -StateDir $state
             exit 0

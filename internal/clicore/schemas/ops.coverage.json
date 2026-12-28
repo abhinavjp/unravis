@@ -1,6 +1,6 @@
 {
   "operation": "ops.coverage",
-  "description": "Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metrics, processes, events, sql, iis_log, queue, services, redis, mongo; all nine always listed): first, last, lag in seconds, gaps, stale and truncated, read from the recording files. Read only.",
+  "description": "Say what this server's Blackbox has recorded in a UTC window of at most 24 hours, per data type (host_metrics, processes, events, sql, iis_log, queue, services, redis, mongo, host_config, paths, extra_counters; all always listed): first, last, lag in seconds, gaps, stale and truncated, read from the recording files. Read only.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["from", "to"], "properties": {
     "from": {"type": "string", "format": "date-time", "description": "Start of the window, UTC, RFC 3339 with Z or an offset. Required."},
     "to": {"type": "string", "format": "date-time", "description": "End of the window, UTC, RFC 3339 with Z or an offset. Required. Not later than now, and at most 24 hours after from."},
@@ -23,21 +23,26 @@
     "stale": {"type": "boolean"},
     "truncated": {"type": "boolean"},
     "dataTypes": {"type": "array", "items": {"type": "object", "required": ["type", "recorded", "first", "last", "lagSeconds", "gaps", "stale", "truncated"], "properties": {
-      "type": {"enum": ["host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo"]}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
+      "type": {"enum": ["host_metrics", "processes", "events", "sql", "iis_log", "queue", "services", "redis", "mongo", "host_config", "paths", "extra_counters"]}, "rows": {"type": "integer", "description": "How many readings of the type the window holds: recorder samples that carry it, or the SQL service's own samples on sql."}, "recorded": {"type": "boolean"}, "first": {"type": ["string", "null"]}, "last": {"type": ["string", "null"]},
       "lagSeconds": {"type": ["integer", "null"]}, "gaps": {"type": "integer", "description": "Stretches with no record of the type longer than the Coverage window's hole limit (sql: its own rule). events take the host_metrics gaps whenever host_metrics was recorded, so events can read recorded false with gaps above 0."}, "stale": {"type": "boolean"}, "truncated": {"type": "boolean"}, "reason": {"type": "string", "description": "Only for redis, mongo or iis_log with no record in the window: in fixed words, why it may be off."},
       "readable": {"type": "boolean", "description": "True only when this read returned rows for the type in the window. recorded without readable is never a healthy sign."},
-      "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"], "description": "The one shared state word (sql row): observed needs rows with a newest time; zero activity is never observed."},
+      "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"], "description": "The one shared state word, on every row: observed needs rows with a newest time; zero activity is never observed."},
       "stateReason": {"type": "string", "description": "Closed reason word that goes with state (for example not_installed, stopped, unknown, stale, partial)."},
       "say": {"type": "string", "description": "One plain sentence for the state."},
+      "setting": {"type": "string", "description": "Only when state is disabled: the recorder setting that is off."},
+      "missing": {"type": "string", "description": "Only when state is insufficient_permissions: a fixed word for the right that is missing, never a secret."},
       "status": {"enum": ["recording", "behind", "quiet", "stopped", "not-recorded", "not-allowed", "cannot-tell"], "description": "One word for the row, judged at the end of the window; the same words as the MCP tool blackbox_get_coverage."},
       "statusSay": {"type": "string", "description": "The fixed sentence of status."},
       "behindHostSeconds": {"type": "integer", "description": "Only when status is behind: seconds behind the newest host sample."},
       "serviceState": {"enum": ["not_installed", "needs_grant", "working", "turned_off", "stopped", "unknown"], "description": "State of the Blackbox SQL service from its status files (sql row); unknown when the files cannot say."},
       "profile": {"enum": ["standard", "everything", "deep", "unknown"], "description": "SQL profile in use (sql row); unknown when the recorder settings cannot be read."},
-      "kinds": {"type": "array", "description": "sql row only: per-SQL-kind breakdown (for example blocking, qhash). Omitted when the recorder settings cannot be read, so a kind cannot be told disabled from enabled.", "items": {"type": "object", "required": ["kind", "state", "say"], "properties": {
+      "kinds": {"type": "array", "description": "sql row only: per-SQL-kind breakdown (for example blocking, qhash). Every kind is always listed; when the recorder settings cannot be read none is called disabled.", "items": {"type": "object", "required": ["kind", "state", "say"], "properties": {
         "kind": {"type": "string"},
         "state": {"enum": ["observed", "no_incident", "no_data", "disabled", "service_unavailable", "insufficient_permissions", "recorded_not_exposed", "stale_or_failed"]},
         "stateReason": {"type": "string"},
+        "rows": {"type": "integer", "description": "Readings of the kind in the window; left out when the SQL files were not read."},
+        "setting": {"type": "string", "description": "Only when state is disabled: the setting that is off."},
+        "missing": {"type": "string", "description": "Only when state is insufficient_permissions: a fixed word for the missing right."},
         "say": {"type": "string"}}}}}}},
     "warnings": {"type": "array", "items": {"type": "string"}},
     "caps": {"type": "array", "items": {"type": "string"}}}},

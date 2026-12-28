@@ -36,6 +36,13 @@ var SampleKinds = map[string]int{
 	// BL-793 and BL-795: the processor split, database upkeep and Agent jobs.
 	cpuSplitKind: CapCPUSplit, backupsKind: CapBackups, checkdbKind: CapCheckDB, suspectKind: CapSuspect,
 	jobFailsKind: CapJobFails, jobsRunningKind: CapJobsRunning,
+	// BL-795: global trace flags.
+	traceFlagsKind: CapTraceFlags,
+	// Incident evidence (extras_incident.go).
+	logReuseKind: CapLogReuse, connErrorsKind: CapConnRecords, exceptionsKind: CapExcRecords, vlfKind: CapVLF, memNodesKind: CapMemNodes,
+	versionStoreKind: CapVersionStore, replicaKind: CapReplica, spinlocksKind: CapSpinRead, planCacheKind: CapPlanCache, mirroringKind: CapMirroring,
+	// Cluster, version store and memory evidence (extras_cluster.go).
+	quorumKind: CapQuorum, clusterNodesKind: CapClusterNodes, pvsKind: CapPVS, memBrokersKind: CapMemBrokers, clockHandsKind: CapHandRead,
 	// BL-1172: one object per line, one database's Query Store with at most this many plans in it.
 	queryStoreKind: CapQueryStorePlans,
 }
@@ -283,19 +290,24 @@ func ValidAGDetail(r AGDetail) bool {
 // ValidPerfCounter: the key is one of the writer's fixed counter keys; a database id is only given to a per-database counter and is at least 1.
 func ValidPerfCounter(c PerfCounter) bool {
 	known, perDB := PerfKeyScope(c.K)
-	return known && (c.DB == nil || (perDB && *c.DB >= 1))
+	return known && !perfMore[c.K] && (c.DB == nil || (perDB && *c.DB >= 1))
 }
 
 // ValidFacts: the product version has its shape and the two flags are 0 or 1. The writer's own decode refuses the same values.
 func ValidFacts(f Facts) bool {
-	return versionRe.MatchString(f.Version) && f.Clustered <= 1 && f.Hadr <= 1
+	return versionRe.MatchString(f.Version) && f.Clustered <= 1 && f.Hadr <= 1 && atMost(f.IFI, 1) &&
+		(f.MemModel == nil || *f.MemModel >= 1) && (f.DumpAgeMin == nil || (*f.DumpAgeMin >= 0 && f.Dumps != nil && *f.Dumps > 0))
 }
 
 // ValidFactsDB: every option flag is 0 or 1. The writer's own decode refuses the same values.
 func ValidFactsDB(d FactsDB) bool {
 	return d.ReadOnly <= 1 && d.AutoClose <= 1 && d.AutoShrink <= 1 && d.AutoCreate <= 1 && d.AutoUpdate <= 1 &&
-		d.RCSI <= 1 && d.QueryStore <= 1 && d.Encrypted <= 1
+		d.RCSI <= 1 && d.QueryStore <= 1 && d.Encrypted <= 1 && atMost(d.AsyncStats, 1) && atMost(d.ForcedParam, 1) &&
+		atMost(d.IsSnapshot, 1) && atMost(d.DelayedDur, 2) && atMost(d.ADR, 1) && atMost(d.TdUneven, 1)
 }
+
+// atMost: the figure is absent, or no more than top.
+func atMost(v *uint8, top uint8) bool { return v == nil || *v <= top }
 
 // PerfKeyScope says whether k is a counter key the writer can store, and whether that counter is per database (it may then carry a database id).
 func PerfKeyScope(k string) (known, perDB bool) {

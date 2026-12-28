@@ -5,12 +5,14 @@
 // verified = docs/blackbox/live-verified.json (a row is listed only with a read of a real recording); missing = planned rows.
 // containerOnly = that file's "container" list (a disposable server in a container); shown apart, never as verified.
 // charts = the same rows through the matrix chart door (see status() below).
+// synthetic = docs/blackbox/synthetic-charts.json, the rows the chart journey (internal/server, TestSynthChartJourneyDrawsEveryMatrixRow)
+// drew from the synthetic recording of internal/blackbox/synth. It is test data: shown on its own lines, never as a real recording.
 // blocked = a row of that file's "blocked" list, with its reason. Stage gaps come from collection-expectations.json.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function status({ matrix, expectations, released, live }) {
+export function status({ matrix, expectations, released, live, synthetic }) {
   const built = matrix.rows.filter((r) => r.implemented === true);
   const ids = new Set(built.map((r) => r.id));
   const inRelease = released ? released.rows.filter((r) => r.implemented === true && ids.has(r.id)).map((r) => r.id) : null;
@@ -28,11 +30,18 @@ export function status({ matrix, expectations, released, live }) {
   const drawn = chartable.filter((r) => r.doors?.chart?.state === 'yes').map((r) => r.id);
   const releasedChart = released ? released.rows.filter((r) => r.implemented === true && r.doors?.chart?.state === 'yes' && drawn.includes(r.id)).length : null;
   const seen = (live.charts ?? []).filter((v) => drawn.includes(v.id)).map((v) => v.id);
+  // Synthetic evidence is a third class, apart from a real recording and from a container: it proves the chart path draws the row, not
+  // that a server ever produced it. Rows the chart door calls not_applicable ("a journey test must prove it") are counted on their own.
+  const synth = [...new Set((synthetic?.charts ?? []).map((v) => v.id))].filter((id) => ids.has(id));
   const charts = {
     applicable: chartable.length,
     built: drawn.length,
     released: releasedChart,
     seenOnRealRecording: seen.length,
+    drawnFromSynthetic: synth.filter((id) => drawn.includes(id)).length,
+    journeyOnlyDrawnFromSynthetic: synth.filter((id) => !drawn.includes(id)).length,
+    builtNotDrawnFromSynthetic: drawn.filter((id) => !synth.includes(id)),
+    syntheticNotDrawn: (synthetic?.notDrawn ?? []).filter((v) => ids.has(v.id)).map((v) => ({ id: v.id, reason: v.reason })),
     noChart: chartable.filter((r) => r.doors?.chart?.state !== 'yes').map((r) => ({ id: r.id, state: r.doors?.chart?.state ?? 'no' })),
   };
   return {
@@ -66,6 +75,10 @@ export function markdown(s, tag) {
     `- Chart built: ${s.charts.built}`,
     `- Chart released (${tag ?? 'no rc tag found'}): ${s.charts.released ?? 'unknown'}`,
     `- Chart checked drawn from a real recording (recorded evidence only): ${s.charts.seenOnRealRecording}`,
+    `- Chart checked drawn from the synthetic recording: ${s.charts.drawnFromSynthetic}`,
+    `- SQL lines with no chart door of their own, checked drawn from the synthetic recording: ${s.charts.journeyOnlyDrawnFromSynthetic}`,
+    ...s.charts.builtNotDrawnFromSynthetic.map((id) => `- Chart built but not drawn from the synthetic recording: ${id}`),
+    ...s.charts.syntheticNotDrawn.map((c) => `- Not drawn by the series route: ${c.id} (${c.reason})`),
     ...s.charts.noChart.map((c) => `- No chart: ${c.id} (${c.state})`), '',
     '## Missing', ...s.missing.map((m) => `- ${m.id}: ${m.title}`), '',
     '## Blocked', ...s.blocked.map((b) => `- ${b.id}: ${b.reason}`), '',
@@ -87,6 +100,7 @@ function main(argv) {
     matrix: read('docs/blackbox/collection-matrix.json'),
     expectations: read('docs/blackbox/collection-expectations.json'),
     live: read('docs/blackbox/live-verified.json'),
+    synthetic: (() => { try { return read('docs/blackbox/synthetic-charts.json'); } catch { return null; } })(),
     released,
   });
   console.log(argv.includes('--json') ? JSON.stringify({ releasedTag: tag, ...s }, null, 2) : markdown(s, tag));

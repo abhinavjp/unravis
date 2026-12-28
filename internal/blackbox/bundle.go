@@ -25,8 +25,10 @@ import (
 // list, with the SHA-256 of the zip itself, is written NEXT to the zip, so a zip that was cut or changed in transit is
 // told apart from a good one.
 //
-// Not in this slice, stated plainly: scrubbed tails of the SQL ERRORLOG and the Redis log, the SQL service's own files,
-// and the automatic bundle on a trigger (crash dump, restart, low disk). Those are separate steps (BL-697).
+// It also holds the end of the SQL Server ERRORLOG and of the Redis and MongoDB logs, reduced to times, fixed words and numbers
+// (bundle_logs.go). The recorder can make a small one by itself on a trigger (autosnapshot.go).
+//
+// Not in this slice, stated plainly: the SQL service's own files (BL-697).
 
 // bundleMaxBytes is the unpacked size of one bundle (a variable so a test can lower it).
 var bundleMaxBytes int64 = 500 << 20
@@ -44,6 +46,41 @@ type BundleOptions struct {
 	Since time.Duration // how far back; 0 means two hours
 	Out   string        // file name without folder and without .zip; "" means <name>-bundle-<UTC time>
 	Disk  DiskSpace
+
+	// The rest is for the bundle the recorder makes by itself (autosnapshot.go); a person's bundle leaves it empty.
+	Triggers        []AutoTrigger   // what set it off, written into the file list
+	MaxBytes        int64           // unpacked size limit when lower than the usual one; 0 means the usual one
+	KeepFreePercent float64         // refuse when the bundle could leave less than this free on the drive; 0 means only that it must fit
+	BytesPerSecond  int64           // read no faster than this, so the work never competes with the recording; 0 means no limit
+	Stop            <-chan struct{} // closed: give up and leave nothing behind
+}
+
+// errBundleStopped ends a bundle whose Stop channel was closed.
+var errBundleStopped = errors.New("bundle stopped")
+
+// bundleReader applies Stop and BytesPerSecond to a file being copied.
+type bundleReader struct {
+	src io.Reader
+	o   *BundleOptions
+}
+
+func (r bundleReader) Read(p []byte) (int, error) {
+	select {
+	case <-r.o.Stop: // a nil channel is never ready
+		return 0, errBundleStopped
+	default:
+	}
+	n, err := r.src.Read(p)
+	if r.o.BytesPerSecond > 0 && n > 0 {
+		t := time.NewTimer(time.Duration(float64(n) / float64(r.o.BytesPerSecond) * float64(time.Second)))
+		defer t.Stop()
+		select {
+		case <-r.o.Stop:
+			return 0, errBundleStopped
+		case <-t.C:
+		}
+	}
+	return n, err
 }
 
 // BundleEntry is one file of the bundle.
@@ -55,15 +92,20 @@ type BundleEntry struct {
 
 // BundleManifest lists the bundle. The copy inside the zip cannot hold the zip's own hash; the one beside it does.
 type BundleManifest struct {
-	Version   int           `json:"version"`
-	Name      string        `json:"name"` // the Blackbox name
-	Created   time.Time     `json:"created"`
-	From      time.Time     `json:"from"`
-	To        time.Time     `json:"to"`
-	Files     []BundleEntry `json:"files"`
-	Notes     []string      `json:"notes,omitempty"`
-	ZipSHA256 string        `json:"zipSha256,omitempty"`
-	ZipBytes  int64         `json:"zipBytes,omitempty"`
+	Version int           `json:"version"`
+	Name    string        `json:"name"` // the Blackbox name
+	Created time.Time     `json:"created"`
+	From    time.Time     `json:"from"`
+	To      time.Time     `json:"to"`
+	Files   []BundleEntry `json:"files"`
+	// Triggers is set only on a bundle the recorder made by itself, and says what set it off (autosnapshot.go). Only a bundle
+	// that has it is ever removed by the recorder.
+	Triggers []AutoTrigger `json:"triggers,omitempty"`
+	// Logs says what was read of each server log, and why not for the ones that were not.
+	Logs      []BundleLog `json:"logs,omitempty"`
+	Notes     []string    `json:"notes,omitempty"`
+	ZipSHA256 string      `json:"zipSha256,omitempty"`
+	ZipBytes  int64       `json:"zipBytes,omitempty"`
 }
 
 // BundleResult is a finished bundle.
@@ -76,6 +118,7 @@ type BundleResult struct {
 	SHA256       string // of the zip
 	From, To     time.Time
 	Notes        []string
+	Logs         []BundleLog
 }
 
 // ParseBundleSince reads "2h", "90m", "1d" style windows. Whole days are accepted for convenience.
@@ -141,6 +184,23 @@ func lastFacts(dir string, names []string) (json.RawMessage, bool) {
 	return nil, false
 }
 
+var errSnapshotsLink = errors.New("the snapshots folder is a link")
+
+// makeSnapshotsDir makes the snapshots folder when it is missing and refuses one that is a link.
+func makeSnapshotsDir(folder string) (string, error) {
+	base := filepath.Join(folder, SnapshotsDir)
+	if fi, err := os.Lstat(base); err == nil && fi.Mode().Type() != os.ModeDir {
+		return "", errSnapshotsLink
+	}
+	if err := os.MkdirAll(base, 0o750); err != nil {
+		return "", err
+	}
+	if fi, err := os.Lstat(base); err != nil || fi.Mode().Type() != os.ModeDir {
+		return "", errSnapshotsLink
+	}
+	return base, nil
+}
+
 // MakeBundle writes <folder>\snapshots\<out>.zip and <out>.manifest.json. Nothing is left behind on failure.
 func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, err error) {
 	now = now.UTC()
@@ -152,6 +212,10 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	}
 	if o.Disk == nil {
 		o.Disk = OSDisk{}
+	}
+	maxBytes := bundleMaxBytes
+	if o.MaxBytes > 0 {
+		maxBytes = min(maxBytes, o.MaxBytes)
 	}
 	out := o.Out
 	if out == "" {
@@ -187,24 +251,31 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	}
 	sort.Strings(names)
 	if len(names) == 0 {
-		return res, bundleErr(SnapOther, "There are no recordings in that window.", nil)
+		return res, bundleErr(SnapNoRecordings, "There are no recordings in that window.", nil)
 	}
-	if total > bundleMaxBytes {
-		return res, bundleErr(SnapOther, fmt.Sprintf("That window holds %s of recordings, more than one bundle may hold (%s). Use a shorter --since.", mb(nonNeg(total)), mb(nonNeg(bundleMaxBytes))), nil)
+	if total > maxBytes {
+		return res, bundleErr(SnapTooBig, fmt.Sprintf("That window holds %s of recordings, more than one bundle may hold (%s). Use a shorter --since.", mb(nonNeg(total)), mb(nonNeg(maxBytes))), nil)
 	}
-	if info, derr := o.Disk.Free(cfg.Folder); derr == nil && nonNeg(total) > info.Free {
+	info, derr := o.Disk.Free(cfg.Folder)
+	if o.KeepFreePercent > 0 {
+		// The recorder's own bundle must never make a short drive worse: an unknown amount of space is not enough space. The
+		// copies are packed, so counting them unpacked errs on the safe side.
+		if derr != nil || info.Total == 0 {
+			return res, bundleErr(SnapNoReading, "The free space of the drive could not be read, so nothing was written.", nil)
+		}
+		if info.Free < nonNeg(total) || (DiskInfo{Free: info.Free - nonNeg(total), Total: info.Total}).FreePercent() < o.KeepFreePercent {
+			return res, bundleErr(SnapDriveFull, "The drive is short of space, so nothing was written.", nil)
+		}
+	}
+	if derr == nil && nonNeg(total) > info.Free {
 		return res, bundleErr(SnapDriveFull, fmt.Sprintf("The drive is full: %s needed, %s free. Free space, then bundle again.", mb(nonNeg(total)), mb(info.Free)), nil)
 	}
 
-	base := filepath.Join(cfg.Folder, SnapshotsDir)
-	if fi, lerr := os.Lstat(base); lerr == nil && fi.Mode().Type() != os.ModeDir {
+	base, derr := makeSnapshotsDir(cfg.Folder)
+	if errors.Is(derr, errSnapshotsLink) {
 		return res, bundleErr(SnapOther, "The snapshots folder is a link, not a folder. Nothing was written.", nil)
-	}
-	if merr := os.MkdirAll(base, 0o750); merr != nil {
-		return res, classifySnapErr(merr, total)
-	}
-	if fi, lerr := os.Lstat(base); lerr != nil || fi.Mode().Type() != os.ModeDir {
-		return res, bundleErr(SnapOther, "The snapshots folder is a link, not a folder. Nothing was written.", nil)
+	} else if derr != nil {
+		return res, classifySnapErr(derr, total)
 	}
 	// Claim both names at once, exclusively: a second bundle, a leftover file or a planted link is never overwritten or
 	// followed. Only the files this run made are removed on failure.
@@ -248,18 +319,18 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	// The files are whole hours, so the real coverage starts at the first included hour, up to 59 minutes before the
 	// requested start.
 	firstHour, _ := HourOfName(names[0])
-	man := BundleManifest{Version: 1, Name: cfg.Name, Created: now.Truncate(time.Second), From: firstHour, To: now.Truncate(time.Second)}
+	man := BundleManifest{Version: 1, Name: cfg.Name, Created: now.Truncate(time.Second), From: firstHour, To: now.Truncate(time.Second), Triggers: o.Triggers}
 	add := func(name string, src io.Reader) error {
 		w, err := zw.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Deflate, Modified: now})
 		if err != nil {
 			return err
 		}
 		h := sha256.New()
-		n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(src, bundleMaxBytes-res.Bytes+1))
+		n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(bundleReader{src, &o}, maxBytes-res.Bytes+1))
 		if err != nil {
 			return err
 		}
-		if res.Bytes+n > bundleMaxBytes {
+		if res.Bytes+n > maxBytes {
 			return errBundleTooBig // a file grew while it was copied
 		}
 		man.Files = append(man.Files, BundleEntry{Name: name, Bytes: n, SHA256: hex.EncodeToString(h.Sum(nil))})
@@ -268,8 +339,11 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	}
 	fail := func(err error) (BundleResult, error) {
 		_ = zw.Close()
+		if errors.Is(err, errBundleStopped) {
+			return res, bundleErr(SnapStopped, "The bundle was stopped before it was finished. Nothing was left behind.", nil)
+		}
 		if errors.Is(err, errBundleTooBig) {
-			return res, bundleErr(SnapOther, "The recordings grew past the size one bundle may hold while it was written. Use a shorter --since.", nil)
+			return res, bundleErr(SnapTooBig, "The recordings grew past the size one bundle may hold while it was written. Use a shorter --since.", nil)
 		}
 		return res, classifySnapErr(err, total)
 	}
@@ -303,8 +377,14 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	} else {
 		man.Notes = append(man.Notes, "no server facts in this window (they are written once an hour)")
 	}
+	logs, lerr := bundleLogTails(cfg, now, func(name string, data []byte) error { return add(name, bytes.NewReader(data)) })
+	if lerr != nil {
+		return fail(lerr)
+	}
+	man.Logs = logs
+	man.Notes = append(man.Notes, "logs: each line is reduced to its time, a fixed kind and numbers; every other line is only counted, and no log text is in this bundle")
 	man.Notes = append(man.Notes, "recordings are whole hours: they start at 'from', which can be earlier than the requested start; bundle-manifest.json lists every other file but not itself")
-	man.Notes = append(man.Notes, "not included: ERRORLOG and Redis log tails, SQL service files")
+	man.Notes = append(man.Notes, "not included: SQL service files")
 	mb2, _ := json.MarshalIndent(man, "", "  ")
 	if err := add("bundle-manifest.json", strings.NewReader(string(mb2))); err != nil {
 		return fail(err)
@@ -335,7 +415,7 @@ func MakeBundle(cfg Config, now time.Time, o BundleOptions) (res BundleResult, e
 	}
 	done = true
 	res.Path, res.ManifestPath, res.Files = zipPath, manPath, len(man.Files)
-	res.ZipBytes, res.SHA256, res.From, res.To, res.Notes = size, sum, man.From, man.To, man.Notes
+	res.ZipBytes, res.SHA256, res.From, res.To, res.Notes, res.Logs = size, sum, man.From, man.To, man.Notes, man.Logs
 	return res, nil
 }
 

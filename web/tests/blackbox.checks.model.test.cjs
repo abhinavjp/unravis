@@ -42,15 +42,15 @@ test('BBCK-1 fixture: four areas, unique ids, groups and needs point at things t
   }
 });
 
-test('BBCK-1 fixture: SQL has 7 always-on checks, 13 Windows counters, 22 extra rows covering the 24 extras, Heaviest queries and its text', () => {
+test('BBCK-1 fixture: SQL has 7 always-on checks, 13 Windows counters, 38 extra rows covering the 40 extras, Heaviest queries and its text', () => {
   assert.deepEqual(ids('sql', (i) => i.kind === 'always'), ['requests', 'waits', 'schedulers', 'semaphores', 'tempdb', 'filestats', 'ag']);
   assert.equal(counters.length, 13);
   assert.deepEqual(catalog.areas.sql.groups.map((g) => g.label), ['Windows counters', 'Waiting and blocking', 'Memory', 'Sessions and work', 'Disk and availability', 'Server facts', 'Heaviest queries']);
   const extras = items('sql').filter((i) => i.kind === 'check' && i.id !== 'qhash');
-  assert.equal(extras.length, 22);
+  assert.equal(extras.length, 38);
   const recorderIds = extras.flatMap((i) => i.recorderIds ?? [i.id]).sort();
-  assert.deepEqual(recorderIds, ['agdetail', 'blocking', 'conns', 'deadlocks', 'facts', 'factsdb', 'factscfg', 'grants', 'latches', 'locks', 'mem', 'memclerks', 'pendingio', 'perfctr', 'rg', 'trans', 'waiting', 'workers', 'cpusplit', 'jobsrunning', 'jobfails', 'backups', 'checkdb', 'suspect'].sort());
-  assert.equal(recorderIds.length, 24);
+  assert.deepEqual(recorderIds, ['agdetail', 'backups', 'blocking', 'checkdb', 'clockhands', 'clusternodes', 'connerrors', 'conns', 'cpusplit', 'deadlocks', 'exceptions', 'facts', 'factscfg', 'factsdb', 'grants', 'jobfails', 'jobsrunning', 'latches', 'locks', 'logreuse', 'mem', 'membrokers', 'memclerks', 'memnodes', 'mirroring', 'pendingio', 'perfctr', 'plancache', 'pvs', 'quorum', 'replica', 'rg', 'spinlocks', 'suspect', 'traceflags', 'trans', 'versionstore', 'vlf', 'waiting', 'workers'].sort());
+  assert.equal(recorderIds.length, 40);
   const qhash = items('sql').find((i) => i.id === 'qhash');
   const qtext = items('sql').find((i) => i.id === 'qtext');
   assert.equal(qhash.cost, 'Heavier');
@@ -62,13 +62,13 @@ test('BBCK-1 fixture: Redis slowArgs needs slowlog; Redis, MongoDB and Recorder 
   assert.deepEqual(items('redis').find((i) => i.id === 'slowArgs').needs, ['slowlog']);
   assert.deepEqual(ids('redis', (i) => i.kind !== 'always'), ['slowlog', 'latency', 'clients', 'slowArgs']);
   assert.deepEqual(ids('mongo', () => true), ['ops', 'slow']);
-  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths']);
+  assert.deepEqual(ids('recorder', (i) => i.kind !== 'always'), ['processes', 'logsCatalogue', 'copyLogsOnSnapshot', 'facts', 'iisLog', 'counters', 'paths', 'iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking']);
   assert.deepEqual(catalog.areas.sql.startingPoints.map((s) => s.id), ['standard', 'everything', 'deep']);
 });
 
-test('BBCK-1 fixture: every starting point is a real set (Standard 13 counters, Everything adds 21 rows, Deep adds qhash)', () => {
+test('BBCK-1 fixture: every starting point is a real set (Standard 13 counters, Everything adds 37 rows, Deep adds qhash)', () => {
   assert.deepEqual(m.startingPointItems(catalog, 'sql', 'standard'), counters);
-  assert.equal(m.startingPointItems(catalog, 'sql', 'everything').length, 13 + 21);
+  assert.equal(m.startingPointItems(catalog, 'sql', 'everything').length, 13 + 37);
   assert.deepEqual(m.startingPointItems(catalog, 'sql', 'deep').slice(-1), ['qhash']);
   assert.ok(!m.startingPointItems(catalog, 'sql', 'deep').includes('qtext'));
   assert.deepEqual(m.startingPointItems(catalog, 'sql', 'nonsense'), []);
@@ -100,15 +100,15 @@ test('BBCK-1 changing one tick names Custom with the starting point and the chan
   sel = tick('sql', sel, 'locks', false).selection;
   let d = m.describeSelection(catalog, 'sql', sel);
   assert.equal(d.pick, 'custom');
-  assert.equal(d.line, 'Custom, based on Everything: 1 change. 13 of 13 Windows counters. 7 always-on checks. 20 extra checks. Load: Light.');
+  assert.equal(d.line, 'Custom, based on Everything: 1 change. 13 of 13 Windows counters. 7 always-on checks. 36 extra checks. Load: Light.');
   assert.equal(d.resetLabel, 'Start over from Everything');
   sel = tick('sql', sel, 'latches', false).selection;
-  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Everything: 2 changes. 13 of 13 Windows counters. 7 always-on checks. 19 extra checks. Load: Light.');
+  assert.equal(m.describeSelection(catalog, 'sql', sel).line, 'Custom, based on Everything: 2 changes. 13 of 13 Windows counters. 7 always-on checks. 35 extra checks. Load: Light.');
   sel = tick('sql', sel, 'locks', true).selection;
   sel = tick('sql', sel, 'latches', true).selection;
   d = m.describeSelection(catalog, 'sql', sel);
   assert.equal(d.pick, 'everything');
-  assert.equal(d.line, 'Everything set. 13 of 13 Windows counters. 7 always-on checks. 21 extra checks. Load: Medium. Change any setting and this becomes Custom.');
+  assert.equal(d.line, 'Everything set. 13 of 13 Windows counters. 7 always-on checks. 37 extra checks. Load: Medium. Change any setting and this becomes Custom.');
 });
 
 test('BBCK-1 ticks that equal a different set are measured against that set', () => {
@@ -210,8 +210,8 @@ test('BBCK-1 Tick all and Untick all leave the checks alone', () => {
 
 test('BBCK-1 the live line counts what is ticked, with the heaviest ticked extra as the load', () => {
   assert.equal(m.liveLine(catalog, 'sql', sql('standard')), '13 of 13 Windows counters. 7 always-on checks. 0 extra checks. Load: Light.');
-  assert.equal(m.liveLine(catalog, 'sql', sql('everything')), '13 of 13 Windows counters. 7 always-on checks. 21 extra checks. Load: Medium.');
-  assert.equal(m.liveLine(catalog, 'sql', sql('deep')), '13 of 13 Windows counters. 7 always-on checks. 23 extra checks. Load: Heavier.');
+  assert.equal(m.liveLine(catalog, 'sql', sql('everything')), '13 of 13 Windows counters. 7 always-on checks. 37 extra checks. Load: Medium.');
+  assert.equal(m.liveLine(catalog, 'sql', sql('deep')), '13 of 13 Windows counters. 7 always-on checks. 39 extra checks. Load: Heavier.');
   const one = tick('sql', m.untickAll(catalog, 'sql', sql('standard')), 'latches', true).selection;
   assert.equal(m.liveLine(catalog, 'sql', one), '0 of 13 Windows counters. 7 always-on checks. 1 extra check. Load: Light.');
   assert.equal(m.liveLine(catalog, 'redis', m.selectionFor(catalog, 'redis', 'standard')), '');
@@ -244,7 +244,7 @@ test('BBCK-1 Custom saves the starting point, the checks (query text left out) a
   assert.equal(s.hostCounters, undefined);
   assert.equal('hostCounters' in s, false);
   assert.ok(!s.checks.includes('locks'));
-  assert.equal(s.checks.length, 22);
+  assert.equal(s.checks.length, 38);
   assert.ok(s.checks.includes('facts') && s.checks.includes('factsdb') && s.checks.includes('factscfg'), 'Server facts is three queries, saved as three');
   assert.ok(!s.checks.includes('qtext'));
   assert.equal(s.queryText, undefined);
@@ -397,3 +397,20 @@ test('BBCK-1 loading the catalog gives the server\'s answer, or a plain sentence
   assert.equal(odd.ok, false);
   assert.match(odd.error, /could not read the list/);
 });
+
+test('BBCK default-off collectors and automatic snapshots: absent is unticked, a tick saves it, an untick drops it', () => {
+  const extra = ['iisRoutes', 'tcpPorts', 'autoCrashDump', 'autoServiceRestart', 'autoLowDisk', 'autoSqlBlocking'];
+  const sel = m.fromRecorderSettings(catalog, 'recorder', {});
+  for (const id of extra) assert.equal(sel.ticks[id], false, id);
+  const plain = m.toRecorderSettings(catalog, 'recorder', sel);
+  assert.equal(plain.autoSnapshot, undefined);
+  assert.ok(!('web.iisroutes' in (plain.collectors ?? {})));
+  for (const id of extra) sel.ticks[id] = true;
+  const saved = m.toRecorderSettings(catalog, 'recorder', sel);
+  assert.deepEqual(saved.collectors['web.iisroutes'], { on: true });
+  assert.deepEqual(saved.collectors['host.tcpports'], { on: true });
+  assert.deepEqual(saved.autoSnapshot, { crashDump: true, serviceRestart: true, lowDisk: true, sqlBlocking: true });
+  const back = m.fromRecorderSettings(catalog, 'recorder', saved);
+  for (const id of extra) assert.equal(back.ticks[id], true, id);
+});
+

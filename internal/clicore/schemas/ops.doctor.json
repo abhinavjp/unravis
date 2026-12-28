@@ -90,6 +90,7 @@
      }
     }
    },
+   "autoSnapshots": {"type": "object", "description": "Whether the automatic snapshots that are switched on can and do work; absent when none is on", "required": ["state", "reason", "say"], "properties": {"state": {"type": "string"}, "reason": {"type": "string"}, "say": {"type": "string"}, "fix": {"type": "array", "items": {"type": "string"}}}},
    "collections": {
     "type": "array",
     "items": {

@@ -10,6 +10,8 @@
           "group:diskCpu",
           "group:memPressure",
           "group:tcp",
+          "catalogue:host.tcpports",
+          "group:saltLog",
           "group:vm",
           "group:services",
           "group:extraCounters"
@@ -204,6 +206,59 @@
         },
         "visualization": {
           "state": "yes"
+        },
+        "investigation": {
+          "state": "gap",
+          "backlog": "BL-1172"
+        },
+        "diagnosis": {
+          "state": "gap",
+          "backlog": "BL-1173"
+        },
+        "recovery": {
+          "state": "gap",
+          "backlog": "BL-1174"
+        }
+      }
+    },
+    {
+      "id": "iis-routes",
+      "title": "IIS request counts and times per route (off until switched on)",
+      "match": {
+        "ids": [
+          "catalogue:web.iisroutes"
+        ]
+      },
+      "doors": [
+        "mcp",
+        "codemode",
+        "cli",
+        "opsReader",
+        "salt"
+      ],
+      "notExpected": {
+        "chart": "A chart needs an approved prototype first (BL-800); the ranking is read through MCP, Code mode, the command line, the one-shot reader and Salt.",
+        "coverage": "Coverage reports the IIS request log as a whole; the routes answer says itself whether a split was recorded."
+      },
+      "stages": {
+        "collection": {
+          "state": "yes"
+        },
+        "configuration": {
+          "state": "yes"
+        },
+        "recording": {
+          "state": "yes"
+        },
+        "storage": {
+          "state": "yes"
+        },
+        "retrieval": {
+          "state": "yes"
+        },
+        "visualization": {
+          "state": "gap",
+          "backlog": "BL-800"
         },
         "investigation": {
           "state": "gap",

@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 21 extra checks, all read only.",
+          "plain": "Adds 37 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -56,6 +56,22 @@
             "backups",
             "checkdb",
             "suspect",
+            "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -97,6 +113,22 @@
             "backups",
             "checkdb",
             "suspect",
+            "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -819,6 +851,273 @@
           "tag": ""
         },
         {
+          "id": "traceflags",
+          "kind": "check",
+          "group": "disk",
+          "label": "Trace flags",
+          "plain": "Which SQL Server trace flags are switched on for every session. Numbers only.",
+          "cost": "Light",
+          "cadence": "Every hour",
+          "figures": [
+            "Flags switched on"
+          ],
+          "needs": [],
+          "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "logreuse",
+          "kind": "check",
+          "group": "disk",
+          "label": "Why the log is not reused",
+          "plain": "The reason SQL Server gives when a transaction log cannot be reused, per database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Reason per database"
+          ],
+          "needs": [],
+          "needsRight": "View any database",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "connerrors",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Connection errors",
+          "plain": "Counts of refused, timed out, dropped and closed connections SQL Server noted, by error number. No logins or addresses.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connection records",
+            "Error numbers"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "exceptions",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Errors raised",
+          "plain": "Counts of the errors SQL Server raised, by error number. No messages or statements.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Errors by number"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "vlf",
+          "kind": "check",
+          "group": "disk",
+          "label": "Virtual log files",
+          "plain": "How many virtual log files each database's log has. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every hour",
+          "figures": [
+            "Log files per database"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "memnodes",
+          "kind": "check",
+          "group": "memory",
+          "label": "Processor nodes",
+          "plain": "The state and scheduler count of each processor node.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes online",
+            "Schedulers per node"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "versionstore",
+          "kind": "check",
+          "group": "disk",
+          "label": "Row versions by database",
+          "plain": "Space in tempdb that each database's row versions reserve. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Space per database"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "replica",
+          "kind": "check",
+          "group": "disk",
+          "label": "Availability replicas",
+          "plain": "Whether each availability replica is connected and healthy, and this server's role. No replica names.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connected and health",
+            "This server's role"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "spinlocks",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Spinlocks",
+          "plain": "Spins and backoffs on SQL Server's internal locks since the reading before.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Spins",
+            "Backoffs"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "plancache",
+          "kind": "check",
+          "group": "memory",
+          "label": "Plan cache",
+          "plain": "Size of the plan cache by object type, and how much is used only once. No query text.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Plans and memory",
+            "Used only once"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "mirroring",
+          "kind": "check",
+          "group": "disk",
+          "label": "Database mirroring",
+          "plain": "The mirroring state of each mirrored database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "State per database"
+          ],
+          "needs": [],
+          "needsRight": "View any database",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "quorum",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster quorum",
+          "plain": "The quorum state of the Windows failover cluster and how many of its members and votes are online. No member names. Records nothing without availability groups turned on.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Quorum state",
+            "Members online and offline",
+            "Votes online"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clusternodes",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster instance nodes",
+          "plain": "How many nodes of a failover cluster instance are up. No node names. Records nothing on a server that is not one.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes",
+            "Nodes not up"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "pvs",
+          "kind": "check",
+          "group": "disk",
+          "label": "Persistent version store",
+          "plain": "The space old row versions take inside each database that uses accelerated database recovery. Needs SQL Server 2019 or later. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Size per database",
+            "Rolled back transactions not yet cleaned up"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "membrokers",
+          "kind": "check",
+          "group": "memory",
+          "label": "Memory brokers",
+          "plain": "How much memory each of the engine's memory brokers holds, and whether it was told to give memory back.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Memory per broker",
+            "Brokers told to shrink"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clockhands",
+          "kind": "check",
+          "group": "memory",
+          "label": "Cache clock hands",
+          "plain": "How many entries memory pressure threw out of each cache.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Entries thrown out per cache",
+            "Sweeps per cache"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
           "id": "deadlocks",
           "kind": "check",
           "group": "sessions",
@@ -1075,7 +1374,7 @@
         {
           "id": "included",
           "label": "Included"
-        }
+        }, {"id": "optional", "label": "Off until you switch it on"}
       ],
       "items": [
         {
@@ -1318,7 +1617,113 @@
           "mergedNote": "",
           "tag": "new",
           "collector": "paths.files"
-        }
+        },
+{
+ "id": "iisRoutes",
+ "kind": "check",
+ "group": "optional",
+ "label": "IIS requests by page pattern",
+ "plain": "Counts and times for each method and path pattern, with ids and values taken out. Never a full address.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Requests by method and path pattern"
+ ],
+ "needs": [
+  "iisLog"
+ ],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "web.iisroutes",
+ "defaultOff": true
+},
+{
+ "id": "tcpPorts",
+ "kind": "check",
+ "group": "optional",
+ "label": "Outgoing port use",
+ "plain": "The range of ports Windows hands out, and how many closed connections still wait on it.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Dynamic port range and waiting connections"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "collector": "host.tcpports",
+ "defaultOff": true
+},
+{
+ "id": "autoCrashDump",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a program crashes",
+ "plain": "Saves a small bundle by itself when a new crash file appears. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a crash"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "crash-dump"
+},
+{
+ "id": "autoServiceRestart",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a service restarts",
+ "plain": "Saves a small bundle by itself when a watched service restarts. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot after a restart"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "service-restart"
+},
+{
+ "id": "autoLowDisk",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when a disk runs low",
+ "plain": "Saves a small bundle by itself when a drive is nearly full. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot on low disk space"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "low-disk"
+},
+{
+ "id": "autoSqlBlocking",
+ "kind": "flag",
+ "group": "optional",
+ "label": "Snapshot when SQL Server is blocked",
+ "plain": "Saves a small bundle by itself when SQL Server reports blocked work without a break. At most 5 are kept, 500 MB in all.",
+ "cost": "Light",
+ "cadence": "",
+ "figures": [
+  "Automatic snapshot during blocking"
+ ],
+ "needs": [],
+ "needsRight": "",
+ "mergedNote": "",
+ "tag": "new",
+ "autoTrigger": "sql-blocking"
+}
       ]
     }
   }

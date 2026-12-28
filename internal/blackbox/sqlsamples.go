@@ -93,11 +93,13 @@ const (
 // the field of the line's own kind is set. A nil payload (the sampler had nothing to
 // report that tick) leaves every field empty and still counts as an observation.
 type SQLSample struct {
-	T          time.Time
-	Kind       string
-	Truncated  bool
-	Requests   []bbsql.Requests
-	Waits      []bbsql.Waits
+	T         time.Time
+	Kind      string
+	Truncated bool
+	Requests  []bbsql.Requests
+	Waits     []bbsql.Waits
+	// More holds the figures of the reading's second line (BL-1591). Empty in older recordings.
+	More       SQLMore `json:",omitzero"`
 	Schedulers *bbsql.Schedulers
 	Semaphores []bbsql.Semaphores
 	Tempdb     *bbsql.Tempdb
@@ -129,7 +131,7 @@ type SQLSample struct {
 	AGDetail  []bbsql.AGDetail
 	Perf      []bbsql.PerfCounter
 	// Facts, FactsDB and FactsCfg are the daily facts of the instance. They are read so a recording that holds them is not called damaged;
-	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg have none.
+	// the database options of FactsDB are the sqlDmv.dbOptions lines, Facts and FactsCfg are lines of sqlDmv.cpu.
 	Facts *bbsql.Facts
 	// The processor split, database upkeep and Agent jobs (BL-793, BL-795). An empty Suspect, JobFails or JobsRunning list is a
 	// reading ("none"); a sample of another kind has nil.
@@ -139,6 +141,25 @@ type SQLSample struct {
 	Suspect     []bbsql.SuspectPages
 	JobFails    []bbsql.JobFailure
 	JobsRunning []bbsql.JobRunning
+	// TraceFlags are the global flags that are on (BL-795). An empty list is a reading.
+	TraceFlags []bbsql.TraceFlag
+	// The incident samplers (bbsql/extras_incident.go). An empty list is a reading.
+	LogReuse     []bbsql.LogReuse
+	ConnErrors   []bbsql.ConnError
+	Exceptions   []bbsql.ExceptionCount
+	VLF          []bbsql.VLF
+	MemNodes     []bbsql.MemNode
+	VersionStore []bbsql.VersionStore
+	Replicas     []bbsql.Replica
+	Spinlocks    []bbsql.Spinlock
+	PlanCache    []bbsql.PlanCache
+	Mirroring    []bbsql.Mirroring
+	// Cluster, version store and memory evidence (bbsql/extras_cluster.go).
+	Quorum       []bbsql.Quorum
+	ClusterNodes []bbsql.ClusterNode
+	PVS          []bbsql.PVS
+	MemBrokers   []bbsql.MemBroker
+	ClockHands   []bbsql.ClockHand
 	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
 	QueryStore *bbsql.QueryStore
 	FactsDB    []bbsql.FactsDB
@@ -292,30 +313,31 @@ func readSQLFile(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *i
 }
 
 // sqlHeldBack says whether a kind is one of the extras that a read hands back only when it is asked for: the eleven that have chart
-// lines, and the daily facts that have none.
+// lines, and the daily facts.
 func sqlHeldBack(kind string) bool {
-	switch kind {
-	case "facts", "factsdb", "factscfg":
-		return true
-	}
-	return SQLExtraKind(kind)
+	return SQLDailyKind(kind) || SQLExtraKind(kind)
 }
 
 func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft *int, extras map[string]bool) ([]SQLSample, sqlFileStatus) {
 	var st sqlFileStatus
 	var out []SQLSample
 	br := bufio.NewReaderSize(r, 64<<10)
+	var last *SQLSample // the reading of the line before: the recorder writes a reading and its second line in one go
+	kept := false       // it is the last one of out
 	for {
 		line, tooLong, terminated, err := readBoundedLine(br, maxSQLLineBytes, bytesLeft)
 		if len(bytes.TrimSpace(line)) > 0 || tooLong {
 			*linesLeft--
 			st.lines++
+			before := last
+			last = nil
 			if tooLong {
 				st.corrupt++
 			} else {
 				s, res := decodeSQLLine(line)
 				switch res {
 				case sqlLineOK:
+					last, kept = &s, false
 					if !s.T.Before(from) && s.T.Before(to) {
 						if st.kinds == nil {
 							st.kinds = map[string]int{}
@@ -323,8 +345,19 @@ func readSQLFileFor(r io.Reader, from, to time.Time, bytesLeft *int64, linesLeft
 						st.kinds[s.Kind]++
 						if !sqlHeldBack(s.Kind) || extras[s.Kind] {
 							out = append(out, s)
+							kept = true
 						}
 					}
+				case sqlLineMore:
+					if before != nil && !addSQLMore(before, s) {
+						st.corrupt++
+						break
+					}
+					if before != nil && kept {
+						out[len(out)-1].More = before.More
+					}
+					*linesLeft++ // part of the reading before it, or of one that was already counted as damaged
+					st.lines--
 				case sqlLineNewer:
 					st.newer = true
 				case sqlLineNotServed:
@@ -396,6 +429,8 @@ const (
 	sqlLineNewer
 	// sqlLineNotServed: a well-formed line of a kind the reader skips on purpose (bbsql.NotServedKinds).
 	sqlLineNotServed
+	// sqlLineMore: the second line of a reading (sqlmore.go).
+	sqlLineMore
 )
 
 func strictJSON(b []byte, v any) bool {
@@ -415,6 +450,9 @@ func decodeSQLLine(b []byte) (SQLSample, sqlLineResult) {
 		V int `json:"v"`
 	}
 	if json.Unmarshal(b, &head) == nil && head.V > 1 {
+		if head.V == bbsql.MoreVersion {
+			return decodeSQLMore(b)
+		}
 		return SQLSample{}, sqlLineNewer
 	}
 	var l sqlLine
@@ -566,6 +604,54 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"jobfails": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobFails, bbsql.ValidJobFailure)
+	},
+	"traceflags": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.TraceFlags, bbsql.ValidTraceFlag)
+	},
+	"quorum": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Quorum, bbsql.ValidQuorum)
+	},
+	"clusternodes": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ClusterNodes, bbsql.ValidClusterNode)
+	},
+	"pvs": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.PVS, bbsql.ValidPVS)
+	},
+	"membrokers": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.MemBrokers, bbsql.ValidMemBroker)
+	},
+	"clockhands": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ClockHands, bbsql.ValidClockHand)
+	},
+	"logreuse": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.LogReuse, bbsql.ValidLogReuse)
+	},
+	"connerrors": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ConnErrors, bbsql.ValidConnError)
+	},
+	"exceptions": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Exceptions, bbsql.ValidException)
+	},
+	"vlf": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.VLF, bbsql.ValidVLF)
+	},
+	"memnodes": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.MemNodes, bbsql.ValidMemNode)
+	},
+	"versionstore": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.VersionStore, bbsql.ValidVersionStore)
+	},
+	"replica": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Replicas, bbsql.ValidReplica)
+	},
+	"spinlocks": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Spinlocks, bbsql.ValidSpinlock)
+	},
+	"plancache": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.PlanCache, bbsql.ValidPlanCache)
+	},
+	"mirroring": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Mirroring, bbsql.ValidMirroring)
 	},
 	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)

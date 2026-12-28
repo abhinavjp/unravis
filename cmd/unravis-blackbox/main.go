@@ -104,7 +104,9 @@ type deps struct {
 	// diagProbe is the read-only .NET diagnostic probe (BL-110 step 1). Tests
 	// inject a fake; realDeps binds the real transport. Only the literal
 	// command diag-probe reaches it; the service entry points never do.
-	diagProbe      func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	diagProbe func(ctx context.Context, t dotnetdiag.Target, o dotnetdiag.Options) (dotnetdiag.Result, error)
+	// capture is the Windows side of the capture command. nil means the real one; tests inject fakes.
+	capture        *captureDeps
 	restartStatus  func(context.Context) []byte
 	sqlSampleCheck func(folder string, now time.Time) bool
 }
@@ -389,7 +391,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 	}
 	// These commands bypass the shared flag set below.
-	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe"}, cmd) {
+	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe", "capture"}, cmd) {
 		if short := firstShortFlag(rest); short != "" {
 			return rejectShortFlag(stderr, cmd, short)
 		}
@@ -409,6 +411,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	if cmd == "vm-probe" {
 		return runVMProbe(rest, stdout, stderr, d.vmProbe)
+	}
+	// capture needs no config, key or manager either (BL-823, BL-824).
+	if cmd == "capture" {
+		return runCapture(rest, stdout, stderr, d.capture)
 	}
 	// diag-probe needs no config, key or manager: dispatch before all of that.
 	if cmd == "diag-probe" {
@@ -1249,6 +1255,25 @@ func loadLiveSQLSettings(read func(string) ([]byte, error), path string, d deps,
 	return blackbox.LoadConfig(path)
 }
 
+// sqlStopLimit and hostStopLimit are how long a stop waits for the SQL runner and for the recorder to end. Tests shorten them.
+var (
+	sqlStopLimit  = blackbox.ServiceStopLimit
+	hostStopLimit = blackbox.ServiceStopLimit
+)
+
+// sqlOffLimit is how long a stop that gave up on its runner still tries to publish the off status: the same disk may be what hangs.
+const sqlOffLimit = 2 * time.Second
+
+// runHostService runs the recorder until ctx is done. A recorder that does not end in time after a stop is left behind (BL-1552): the
+// process exits right after, and the next start finds the recordings as after a power cut.
+func runHostService(ctx context.Context, d deps, o blackbox.HostOptions) error {
+	ended, err := blackbox.EndRun(ctx, hostStopLimit, func() error { return d.hostRun(ctx, o) })
+	if !ended && o.Log != nil {
+		o.Log("recorder: stop-forced")
+	}
+	return err
+}
+
 // runSQLService loads the settings and runs the SQL runner until ctx is done.
 // It never starts the host recorder or its status page: no HTTP in this mode.
 // A clean stop publishes the off status (W8-04) so the host never keeps
@@ -1258,7 +1283,21 @@ func runSQLService(ctx context.Context, p blackbox.Paths, d deps, logf func(stri
 	if err != nil {
 		return err
 	}
-	err = d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf, FellBack: fellBack})
+	ended, err := blackbox.EndRun(ctx, sqlStopLimit, func() error {
+		return d.sqlRun(ctx, sqlRunOptions{Config: cfg, Dir: blackbox.SQLDataDir(cfg.Folder), Log: logf, FellBack: fellBack})
+	})
+	if !ended {
+		if logf != nil {
+			logf("sql: stop-forced")
+		}
+		off := make(chan struct{})
+		go func() { defer close(off); _ = blackbox.PublishSQLStopped(cfg.Folder) }()
+		select {
+		case <-off:
+		case <-time.After(sqlOffLimit):
+		}
+		return nil // a stop, not a failure: an error would have Windows start the service again
+	}
 	if err == nil {
 		if perr := blackbox.PublishSQLStopped(cfg.Folder); perr != nil && logf != nil {
 			logf("sql: status-off")
@@ -1289,6 +1328,7 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
+	b.WriteString(autoSnapshotShowText(cfg))
 	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {
 		state := "on"

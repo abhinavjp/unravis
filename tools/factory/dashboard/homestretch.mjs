@@ -88,12 +88,14 @@ export async function hsState(ctx, procs = null) {
       answer: answer ? (answer.error ? `no answer: ${answer.error}` : answer.auth ? '401 asks for its session link' : `HTTP ${answer.status}`) : null,
       serving: !!answer && !answer.error && (answer.status === 200 || answer.auth) });
   }
-  const serving = copies.filter((c) => c.serving);
+  // A program can call itself homestretch.exe. Only the installed file is ever called ready, linked or opened; the rest are listed.
+  const ours = copies.filter((c) => c.installed === true);
+  const serving = ours.filter((c) => c.serving);
   let logTime = null; try { logTime = fs.statSync(p.log).mtimeMs; } catch { /* no log */ }
   const one = serving.length === 1 ? serving[0] : null;
   let state; let why;
   if (!installed) { state = 'not-installed'; why = `no homestretch.exe in ${p.dir}`; }
-  else if (!copies.length) { state = 'stopped'; why = 'homestretch.exe is not running'; }
+  else if (!ours.length) { state = 'stopped'; why = copies.length ? `the installed homestretch.exe is not running; ${copies.length} other program(s) use its name (pid ${copies.map((c) => c.pid).join(', ')})` : 'homestretch.exe is not running'; }
   else if (one && copies.length === 1) { state = 'ready'; why = `answers on port ${one.port} (${one.answer})`; }
   else if (serving.length > 1) { state = 'conflict'; why = `${serving.length} copies serve (${serving.map((c) => c.port).join(', ')}): which one is current cannot be told`; }
   else if (one) { state = 'ready'; why = `answers on port ${one.port}; ${copies.length - 1} other copy(ies) do not serve`; }

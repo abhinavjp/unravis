@@ -92,7 +92,11 @@ func earlierJobs(staging *os.Root, current os.FileInfo, origin string) []earlier
 		}
 		jobs = append(jobs, earlierJob{name: entry.Name(), info: info, record: record})
 		slices.SortStableFunc(jobs, func(a, b earlierJob) int {
-			return b.record.Finished.Compare(a.record.Finished)
+			if c := b.record.Finished.Compare(a.record.Finished); c != 0 {
+				return c
+			}
+			// The Windows clock can give two quick jobs the same time; the later job name wins.
+			return strings.Compare(b.name, a.name)
 		})
 		if len(jobs) > earlierJobLimit {
 			jobs[earlierJobLimit] = earlierJob{}

@@ -596,3 +596,28 @@ func TestStoreManifestRetryDoesNotStallReaders(t *testing.T) {
 		t.Fatal("writable should be true again")
 	}
 }
+
+// Opening the store removes its own interrupted writes and no other file that only looks like one.
+func TestStoreOpenLeavesOtherProgramsTempFilesAlone(t *testing.T) {
+	dir := t.TempDir()
+	c := &clock{t: t0}
+	files := map[string]bool{ // name -> must survive
+		ManifestName + ".tmp-123":          false,
+		SummaryNameFor(t0) + ".tmp-123":    false,
+		"backup.tmp-2026.sql":              true,
+		"payroll.xlsx.tmp-1":               true,
+		"notes-" + ManifestName + ".tmp-1": true,
+	}
+	for n := range files {
+		if err := os.WriteFile(filepath.Join(dir, n), []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := openT(t, dir, "r1", c)
+	defer func() { _ = s.Close("stopped") }()
+	for n, stays := range files {
+		if _, err := os.Stat(filepath.Join(dir, n)); (err == nil) != stays {
+			t.Errorf("%s: still there = %v, want %v", n, err == nil, stays)
+		}
+	}
+}

@@ -13,10 +13,13 @@ import (
 	"time"
 	"unicode"
 
+	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
+	"api-audit-explorer/internal/blackbox/figures"
 	"api-audit-explorer/internal/blackboxwords"
 	"api-audit-explorer/internal/casestore"
+	"api-audit-explorer/internal/clioffline"
 )
 
 // The charts view reads what a Blackbox recorded and answers it as downsampled
@@ -40,7 +43,7 @@ const (
 )
 
 // bbSeriesGroups are the groups a sample can carry, in the order they are shown.
-var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
+var bbSeriesGroups = []string{"http", "iis", "iisLog", "httpErr", "iisSites", "netCore", "redisLog", "mongoLog", "saltLog", "diskCpu", "sqlHost", "clr", "proc10", "procIO", "events", "tcp", "aspnet", "memPressure", "vm", "services", "dumps", "volumes", "extraCounters", "redis", "mongo", "mongoOps"}
 
 // BlackboxSeriesGroups lists the groups the chart series route can draw, a copy of bbSeriesGroups. Exported for
 // internal/blackbox/matrix, which checks every collection against this door's own list.
@@ -84,7 +87,8 @@ type bbSeriesBody struct {
 	Rows bool `json:"rows,omitempty"`
 	// SQLGroups asks for the lines of the SQL extras (memory, pressure, pools, availability queues, performance counters) by their
 	// sub-selector: sqlDmv.memory, sqlDmv.pressure and so on (blackbox.SQLExtraSelectors). The screen never sets it, so its answer is the
-	// same as before; the command line, the AI tools and Code mode do (GAP-10).
+	// same as before; the command line, the AI tools and Code mode do (GAP-10). With Rank it may also name sqlDmv, sqlDmv.health and
+	// sqlDmv.qhash, whose lines are always drawn: the figures of the SQL groups named here join the ranked lists (BL-1012).
 	SQLGroups []string `json:"sqlGroups,omitempty"`
 	// SQLChecks asks for the five SQL Server cards in sql.checks (blackbox.SQLCheckCards): the latest reading of each check and what it
 	// means, or why there is none. It adds no line to the answer.
@@ -95,6 +99,18 @@ type bbSeriesBody struct {
 	// ViewLines keeps only the lines the What happened and Latest compared views read, and no programs, so the JSON answer of a busy
 	// server stays inside the reply limit (BL-1067). The screen never sets it.
 	ViewLines bool `json:"viewLines,omitempty"`
+	// Resolution is read by blackbox.ParseResolution (BL-1009, decision D-2 C): "" or "raw" (every reading: the answer as
+	// before), "auto" (the per-minute summaries for a window over 2 hours, every reading otherwise), or a whole number of
+	// minutes 1 to 60 ("minute" is 1): the lines come from the recorder's per-minute summaries (blackbox_series_minute.go).
+	// The screen never sets it.
+	Resolution string `json:"resolution,omitempty"`
+	// Rank asks for the ranked part of the answer (BL-1012, blackbox_series_rank.go). CompareFrom and CompareTo name the time that counts
+	// as normal for it; without them it is the same length of time just before the window. The screen never sets them.
+	Rank        bool      `json:"rank,omitempty"`
+	CompareFrom time.Time `json:"compareFrom,omitzero"`
+	CompareTo   time.Time `json:"compareTo,omitzero"`
+	// StoredOnly goes with a summary answer (BL-1009 P-18, blackbox_series_minute.go): the quick first answer of the charts.
+	StoredOnly bool `json:"storedOnly,omitempty"`
 }
 
 // bbSeriesPoint is [bucket start in ms, average, lowest, highest].
@@ -219,10 +235,45 @@ type bbSeriesEventID struct {
 	// not read); ProviderName and Meaning are looked up from the fixed table in internal/blackbox, never text from the host.
 	Provider     uint8  `json:"provider,omitempty"`
 	ProviderName string `json:"providerName,omitempty"`
-	Meaning      string `json:"meaning,omitempty"`
-	EventID      uint32 `json:"eventId"`
-	Level        uint8  `json:"level"`
-	Count        uint32 `json:"count"`
+	// ProviderPlain is the everyday word for the source ("Storage driver"), for the sources the fixed table has one for;
+	// ProviderLabel says "unlisted source" or "source not read" for the two codes without a name (BL-1141).
+	ProviderPlain string `json:"providerPlain,omitempty"`
+	ProviderLabel string `json:"providerLabel,omitempty"`
+	Meaning       string `json:"meaning,omitempty"`
+	EventID       uint32 `json:"eventId"`
+	Level         uint8  `json:"level"`
+	Count         uint32 `json:"count"`
+	// FirstAt and LastAt are the earliest and the latest time the recorder gave for this row in the window. The recorder writes
+	// one count a round with the time of the newest record it counted, so FirstAt is exact to one round, not to the second.
+	// Absent when the recording holds no time for the row.
+	FirstAt *time.Time `json:"firstAt,omitempty"`
+	LastAt  *time.Time `json:"lastAt,omitempty"`
+}
+
+// bbEventTally is the count of one event row and the first and last time it was seen, kept in the pass that counts it.
+type bbEventTally struct {
+	n           uint32
+	first, last time.Time
+}
+
+func (a *bbEventTally) add(n uint32, first, last time.Time) {
+	a.n += n
+	if !first.IsZero() && (a.first.IsZero() || first.Before(a.first)) {
+		a.first = first
+	}
+	if last.After(a.last) {
+		a.last = last
+	}
+}
+
+// row fills the count and the times of an answer row.
+func (a *bbEventTally) row(r bbSeriesEventID) bbSeriesEventID {
+	r.Count = a.n
+	if !a.first.IsZero() {
+		first, last := a.first.UTC(), a.last.UTC()
+		r.FirstAt, r.LastAt = &first, &last
+	}
+	return r
 }
 
 type bbSeriesDump struct {
@@ -294,6 +345,13 @@ type bbSeriesAnswer struct {
 	ServiceChanges          []bbServiceChange `json:"serviceChanges,omitempty"`
 	ServiceChangesTruncated bool              `json:"serviceChangesTruncated,omitempty"`
 	ServiceNotes            *bbServiceNotes   `json:"serviceNotes,omitempty"`
+	// Resolution, ResolutionMinutes and Summary are set only by a minute-resolution answer (BL-1009, blackbox_series_minute.go).
+	// ResolutionMinutes is the step that was used: the asked number, or more when the asked points did not fit the window.
+	Resolution        string           `json:"resolution,omitempty"`
+	ResolutionMinutes int              `json:"resolutionMinutes,omitempty"`
+	Summary           *bbSeriesSummary `json:"summary,omitempty"`
+	// Ranked says which figures changed first and which changed most: only when asked for (BL-1012).
+	Ranked *bbrank.Ranked `json:"ranked,omitempty"`
 }
 
 // bbAcc is the sum, lowest, highest and count of one bucket of one measurement.
@@ -751,7 +809,7 @@ func bbHTTPPoolNames(keys []string) map[string]string {
 }
 
 // bbHTTPPoolLabel is the label of a per-pool http line: "<plain name> (<Perfmon name>), pool <pool>. <detail>" for a queue
-// counter, and the pool manager's own labels (bbSeriesFieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
+// counter, and the pool manager's own labels (figures.FieldLabels) for its counters; pool is the shown name (bbHTTPPoolNames).
 // When the recorder knows the sites of a pool, its size line keeps BL-1045's label exactly, "Requests waiting in queue (pool P,
 // used by site S)": the charts screen shows that label (an http label holding "(pool ") cut at 120 characters and reads the
 // sites back from its end, so a longer start would cut the site off. It is the one exception to BL-1003 REQ-005 (notes.md).
@@ -768,9 +826,9 @@ func bbHTTPPoolLabel(field, pool string, sites *blackbox.HTTPQueue) (string, boo
 		}
 		return label, true
 	}
-	g := bbSeriesFieldLabels["http"]
-	if l, ok := g.fields[field]; ok {
-		return l[0] + " (" + g.who + " " + pool + "): " + l[1], true
+	g := figures.FieldLabels["http"]
+	if l, ok := g.Fields[field]; ok {
+		return l[0] + " (" + g.Who + " " + pool + "): " + l[1], true
 	}
 	return "", false
 }
@@ -793,53 +851,8 @@ func bbVolumeLabel(key string) (string, bool) {
 	return "", false
 }
 
-func bbSeriesUnit(key string) string {
-	last := key[strings.LastIndex(key, ".")+1:]
-	if strings.HasPrefix(key, bbVolumesGroup+".") {
-		switch last {
-		case "p":
-			return "pct"
-		case "f":
-			return "bytes"
-		}
-	}
-	l := strings.ToLower(last)
-	// Fields whose name does not say their unit (BL-146).
-	switch last {
-	case "arrivalRate": // a PDH per-second rate whose name does not say so
-		return "perSec"
-	case "pctTimeInGC":
-		return "pct"
-	case "maxQueueItemAge":
-		return "ms"
-	case "qCpuUs", "qElapsedUs", "qCpuUsCum", "qElapsedUsCum", "qMaxElapsedUs", "qMaxCpuUs", "offsetUs", "roundtripUs":
-		return "us"
-	case "pageLifeExpectancy", "elapsedSec", "lagSec", "uptimeSec", "coverSec", "oldestSec", "idleInTransactionSec", "longestTransactionSec",
-		"rdb_last_save_age_sec", "rdb_last_bgsave_time_sec", "aof_last_rewrite_time_sec":
-		return "sec"
-	case "total_system_memory", "used_memory_lua", "used_memory_dataset", "mem_not_counted_for_evict", "rdb_last_cow_size", "aof_current_size", "aof_base_size":
-		return "bytes"
-	}
-	// qPlanCreated is a unix-seconds timestamp, not a duration, and qNewRecord is a flag: both fall through to "count" below.
-	switch {
-	case strings.HasSuffix(l, "bytespersec"):
-		return "bytesPerSec"
-	case strings.HasSuffix(l, "persec"):
-		return "perSec"
-	case strings.HasSuffix(l, "pct") || l == "cpu" || l == "diskfreepct":
-		return "pct"
-	// A Windows counter such as "Available MBytes" counts megabytes: its number is not a number of bytes.
-	case strings.HasSuffix(l, " kbytes") || strings.HasSuffix(l, " mbytes"):
-		return "count"
-	case strings.HasSuffix(l, "bytes") || l == "memavail" || l == "memcommit" || l == "memcommitlimit" || l == "workingset":
-		return "bytes"
-	case strings.HasSuffix(last, "Ms"): // case-sensitive: "items" is a count, "diskMs" is time
-		return "ms"
-	case l == "netinbps" || l == "netoutbps":
-		return "bytesPerSec"
-	}
-	return "count"
-}
+// bbSeriesUnit is the unit of a line, from the table every door shares.
+func bbSeriesUnit(key string) string { return figures.Unit(key) }
 
 func bbSeriesGroupOf(key string) string {
 	i := strings.Index(key, ".")
@@ -854,6 +867,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	b := h.bb
+	w = lateAnswer{w}
 	var body bbSeriesBody
 	if !decodeJSON(w, r, &body) {
 		return
@@ -864,8 +878,29 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
 		return
 	}
-	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups) {
+	if body.Shape != "" && body.Shape != "m4" || body.Width < 0 || !bbValidSQLGroups(body.SQLGroups, body.Rank) {
 		writeError(w, http.StatusBadRequest, "Request validation failed.")
+		return
+	}
+	if words := bbRankRefusal(body); words != "" {
+		writeError(w, http.StatusBadRequest, words)
+		return
+	}
+	asked, err := blackbox.ParseResolution(body.Resolution)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "Request validation failed. "+blackbox.ResolutionRefusal+".")
+		return
+	}
+	res := asked.For(win.End.Sub(win.Start))
+	if asked.Mode == blackbox.ResolutionAuto && bbMinuteCannotHold(body) {
+		res = blackbox.Resolution{Mode: blackbox.ResolutionRaw} // auto never refuses: what a summary cannot hold is read raw
+	}
+	if body.StoredOnly && res.Mode != blackbox.ResolutionMinute {
+		writeError(w, http.StatusBadRequest, bbStoredOnlyRefusal)
+		return
+	}
+	if res.Mode == blackbox.ResolutionMinute {
+		h.bbSeriesMinute(w, r, id, body, win, res.Minutes) // BL-1009: its own read and answer; nothing below runs
 		return
 	}
 	points := bbSeriesPointCount(body.Points, body.Width)
@@ -907,7 +942,7 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	sqlRead := b.readSQLSamples(r.Context(), e, sqlWin, body.SQLGroups, body.SQLChecks)
 	m4, bound := body.Shape == "m4", body.Width > 0 || body.Shape == "m4"
 	stateOf := func(rp blackbox.ReadReport) blackbox.StateInfo {
-		return blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp})
+		return b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	}
 	var ans bbSeriesAnswer
 	if packed == nil {
@@ -948,6 +983,14 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if body.ViewLines {
 		bbKeepViewLines(&ans)
+	}
+	if body.Rank {
+		src, err := b.source(e)
+		if err != nil {
+			bbStoreFailure(w, err)
+			return
+		}
+		ans.Ranked = b.bbRank(r.Context(), src, rd.Manifest, id, body, win)
 	}
 	if body.Shape == "m4" && strings.Contains(r.Header.Get("Accept"), bbSeriesBinaryType) {
 		writeBBSeriesBinary(w, ans)
@@ -1023,14 +1066,15 @@ func bbKeepViewLines(ans *bbSeriesAnswer) {
 	ans.Lines, ans.Processes, ans.ProcessStarts = lines, []bbSeriesProc{}, nil
 }
 
-// bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once.
-func bbValidSQLGroups(groups []string) bool {
-	if len(groups) > len(blackbox.SQLExtraSelectors()) {
+// bbValidSQLGroups says whether every asked sub-selector of the SQL extras is a real one, each at most once. A call with rank may also name
+// the groups whose lines are always drawn (sqlDmv, sqlDmv.health, sqlDmv.qhash).
+func bbValidSQLGroups(groups []string, rank bool) bool {
+	if len(groups) > len(clioffline.SQLGroupNames()) {
 		return false
 	}
 	seen := map[string]bool{}
 	for _, g := range groups {
-		if !blackbox.IsSQLExtraSelector(g) || seen[g] {
+		if known := blackbox.IsSQLExtraSelector(g) || rank && clioffline.IsSQLGroup(g); !known || seen[g] {
 			return false
 		}
 		seen[g] = true
@@ -1121,7 +1165,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	for _, g := range bbSeriesGroups {
 		cover[g] = &bbSeriesGroupCover{Group: g}
 	}
-	ids := map[bbEventKey]uint32{}
+	ids := map[bbEventKey]*bbEventTally{}
 	dumps := map[string]bbSeriesDump{}
 	starts := map[string]*bbSeriesProcStart{}
 	targetStates := map[blackbox.TargetState]*bbSeriesTargetState{}
@@ -1241,7 +1285,11 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		}
 		if s.Events != nil {
 			for _, ev := range s.Events.Events {
-				ids[bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}] += ev.Count
+				key := bbEventKey{ch: ev.Channel, id: ev.EventID, lvl: ev.Level, prov: ev.Provider}
+				if ids[key] == nil {
+					ids[key] = &bbEventTally{}
+				}
+				ids[key].add(ev.Count, ev.T, ev.T)
 				bk.add("events.level"+strconv.Itoa(int(ev.Level)), ev.T, float64(ev.Count))
 			}
 			bk.add("events.lost", s.T, float64(s.Events.Lost))
@@ -1332,7 +1380,7 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 				label = v
 			} else if w := blackbox.SQLLineLabel(k); w != "" { // the SQL extras say in plain words what each number is
 				label = w
-			} else if l, ok := bbSeriesFieldLabel(k); ok {
+			} else if l, ok := figures.FieldLabel(k); ok {
 				label = l
 			}
 		}
@@ -1423,15 +1471,20 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	// (web/src/lib/blackboxHappened.ts) and two rows with one key break its keyed list: an older line without a provider and a newer one
 	// with it, or storvsc 129 beside Time-Service 129, would otherwise share a key. The web provider column is BL-1141.
 	byProvider := make([]bbSeriesEventID, 0, len(ids))
-	merged := map[bbEventKey]uint32{}
+	merged := map[bbEventKey]*bbEventTally{}
 	for k, c := range ids {
-		byProvider = append(byProvider, bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
-			EventID: k.id, Level: k.lvl, Count: c})
-		merged[bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}] += c
+		byProvider = append(byProvider, c.row(bbSeriesEventID{Channel: k.ch, Provider: k.prov, ProviderName: blackbox.EventProviderName(k.prov), ProviderPlain: blackbox.EventProviderPlain(k.prov),
+			ProviderLabel: bbEventProviderLabel(k.prov), Meaning: blackbox.EventMeaning(k.prov, k.id),
+			EventID: k.id, Level: k.lvl}))
+		key := bbEventKey{ch: k.ch, id: k.id, lvl: k.lvl}
+		if merged[key] == nil {
+			merged[key] = &bbEventTally{}
+		}
+		merged[key].add(c.n, c.first, c.last)
 	}
 	evs := make([]bbSeriesEventID, 0, len(merged))
 	for k, c := range merged {
-		evs = append(evs, bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl, Count: c})
+		evs = append(evs, c.row(bbSeriesEventID{Channel: k.ch, EventID: k.id, Level: k.lvl}))
 	}
 	sortBBSeriesEventIDs(byProvider)
 	sortBBSeriesEventIDs(evs)
@@ -1508,6 +1561,15 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 		ans.First, ans.Last = &f, &l
 	}
 	return ans
+}
+
+// bbEventProviderLabel is the word for a source the table cannot name (unlisted, or not read); "" for a named one, whose name
+// is already in the row.
+func bbEventProviderLabel(code uint8) string {
+	if code == blackbox.EventProviderUnlisted || code == blackbox.EventProviderUnread {
+		return blackbox.EventProviderLabel(code)
+	}
+	return ""
 }
 
 // sortBBSeriesEventIDs orders event counts most first, then by event id, provider, channel and level, so the order never depends on map order.

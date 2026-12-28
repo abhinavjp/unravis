@@ -234,6 +234,11 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_os_process_memory CROSS JOIN sys.dm_os_sys_memory": true,
 		"sys.dm_os_sys_info":                                       true,
 		"sys.dm_os_waiting_tasks":                                  true,
+		// BL-1590: counts, ages and flags only; the service name is a filter and no dump or data file is named.
+		factsSource:          true,
+		factsDBSource:        true,
+		factsDumpsSource:     true,
+		"sys.databases AS d": true,
 		"sys.dm_os_waiting_tasks AS w LEFT JOIN sys.dm_exec_requests AS r ON r.session_id = w.session_id LEFT JOIN sys.dm_exec_requests AS b ON b.session_id = w.blocking_session_id": true,
 		"sys.dm_os_workers": true,
 		"sys.dm_os_ring_buffers AS r CROSS JOIN sys.dm_os_sys_info AS i": true,
@@ -249,7 +254,13 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		"sys.dm_exec_query_stats AS qs CROSS APPLY sys.dm_exec_sql_text(qs.sql_handle) AS st": true,
 		// BL-1172 Query Store: the three numeric views, never sys.query_store_query_text.
 		"sys.query_store_runtime_stats AS rs JOIN sys.query_store_plan AS p ON p.plan_id = rs.plan_id JOIN sys.query_store_query AS q ON q.query_id = p.query_id": true,
-		"sys.database_query_store_options":         true,
+		"sys.database_query_store_options": true,
+		// The incident samplers (extras_incident.go).
+		"sys.databases AS d CROSS APPLY sys.dm_db_log_info(d.database_id) AS li": true,
+		"sys.dm_os_nodes": true, "sys.dm_tran_version_store_space_usage": true, "sys.dm_hadr_availability_replica_states": true,
+		"sys.dm_os_spinlock_stats": true,
+		"sys.dm_hadr_cluster AS c LEFT JOIN sys.dm_hadr_cluster_members AS m ON 1 = 1": true, "sys.dm_os_cluster_nodes": true,
+		"sys.dm_tran_persistent_version_store_stats": true, "sys.dm_os_memory_brokers": true, "sys.dm_os_memory_cache_clock_hands": true, "sys.dm_exec_cached_plans": true, "sys.database_mirroring": true, "sys.dm_os_ring_buffers": true,
 		"sys.fn_my_permissions(NULL, N'DATABASE')": true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,

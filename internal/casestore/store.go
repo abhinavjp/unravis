@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"regexp"
 	"strings"
 	"time"
@@ -442,6 +443,12 @@ var (
 	// (too many keys, a bad key, or a value that is too long or not plain text).
 	// It never carries the key or the value.
 	ErrBadSupplied = errors.New("invalid supplied settings")
+	// ErrRootMissing is returned by List and Create when the folder that holds
+	// every case is gone while the store runs (removed, renamed, its drive away).
+	// It is never an empty list: that would hide the loss. The folder is not made
+	// again here; the store works as before once it is back. The error holds no
+	// path and still satisfies errors.Is(err, fs.ErrNotExist).
+	ErrRootMissing = fmt.Errorf("the cases folder is missing: %w", fs.ErrNotExist)
 )
 
 // CleanSupplied checks the shape of a supplied-settings map and returns a copy:

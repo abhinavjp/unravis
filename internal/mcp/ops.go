@@ -9,11 +9,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"api-audit-explorer/internal/bbrank"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -268,6 +270,17 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 		Groups  []string `json:"groups"`
 		Events  bool     `json:"events"`
 		Summary bool     `json:"summary"`
+		// Resolution is a word or a number of minutes, as in blackbox_series.
+		Resolution string `json:"resolution"`
+		// Rank adds the two ranked lists (BL-1012); CompareFrom and CompareTo name the time that counts as normal.
+		Rank        bool   `json:"rank"`
+		CompareFrom string `json:"compareFrom"`
+		CompareTo   string `json:"compareTo"`
+		// IISRoutes adds the ranked routes of the IIS request logs (BL-800); the other three choose what it lists.
+		IISRoutes  bool    `json:"iisRoutes"`
+		RouteSort  *string `json:"routeSort"`
+		RouteSite  *string `json:"routeSite"`
+		RouteLimit *int    `json:"routeLimit"`
 	}
 	if err := b.opArgs(raw, &in); err != nil {
 		return nil, err
@@ -297,7 +310,78 @@ func (b *Bridge) opsBlackbox(ctx context.Context, raw json.RawMessage) (any, err
 	if in.Summary {
 		args = append(args, "--summary")
 	}
-	return b.opRun(ctx, args, false)
+	res, err := blackbox.ParseResolution(in.Resolution)
+	if err != nil {
+		return nil, opBadArg(blackbox.ResolutionRefusal + ".")
+	}
+	if res.Mode == blackbox.ResolutionMinute && !in.Summary {
+		return nil, opBadArg("resolution: minute or a number of minutes needs summary true; auto works for every read.")
+	}
+	if res.Mode != blackbox.ResolutionRaw {
+		args = append(args, "--resolution", res.String())
+	}
+	rank, err := opRankArgs(win, in.Rank, in.CompareFrom, in.CompareTo)
+	if err != nil {
+		return nil, err
+	}
+	routes, err := opRouteArgs(in.IISRoutes, in.RouteSort, in.RouteSite, in.RouteLimit)
+	if err != nil {
+		return nil, err
+	}
+	return b.opRun(ctx, slices.Concat(args, rank, routes), false)
+}
+
+// opRouteArgs are the reader's arguments for iisRoutes; only what was given is passed on, so the reader's own defaults hold.
+func opRouteArgs(on bool, by, site *string, limit *int) ([]string, error) {
+	if !on {
+		if by != nil || site != nil || limit != nil {
+			return nil, opBadArg("routeSort, routeSite and routeLimit are for iisRoutes true only.")
+		}
+		return nil, nil
+	}
+	args, sortBy, folder, n := []string{"--iis-routes"}, blackbox.IISRouteSorts()[0], "", blackbox.IISRoutesDefaultLimit
+	if by != nil && *by != "" {
+		sortBy = *by
+		args = append(args, "--route-sort", sortBy)
+	}
+	if site != nil && *site != "" {
+		folder = *site
+		args = append(args, "--route-site", folder)
+	}
+	if limit != nil {
+		n = *limit
+		args = append(args, "--route-limit", strconv.Itoa(n))
+	}
+	if words := blackbox.CheckIISRoutesAsk(sortBy, folder, n); words != "" {
+		return nil, opBadArg("iisRoutes: " + words + ".")
+	}
+	return args, nil
+}
+
+// opRankArgs are the reader's arguments for rank. win is what opWindow made: --from, its time, --to, its time.
+func opRankArgs(win []string, rank bool, from, to string) ([]string, error) {
+	switch {
+	case !rank && from == "" && to == "":
+		return nil, nil
+	case !rank:
+		return nil, opBadArg("compareFrom and compareTo are for rank true only.")
+	case from == "" && to == "":
+		return []string{"--rank"}, nil
+	}
+	cmp, err := opWindow(from, to)
+	if err != nil {
+		return nil, opBadArg("compareFrom and compareTo go together: two UTC times like 2026-12-06T10:00:00Z, the end after the start.")
+	}
+	var t [4]time.Time
+	for i, s := range []string{win[1], win[3], cmp[1], cmp[3]} {
+		if t[i], err = time.Parse(time.RFC3339, s); err != nil {
+			return nil, opBadArg("compareFrom and compareTo: use UTC times like 2026-12-06T10:00:00Z.")
+		}
+	}
+	if words := bbrank.CheckComparison(t[0], t[1], t[2], t[3]); words != "" {
+		return nil, opBadArg(words)
+	}
+	return []string{"--rank", "--compare-from", cmp[1], "--compare-to", cmp[3]}, nil
 }
 
 func (b *Bridge) opsCoverage(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -712,12 +796,20 @@ func opsTools() []map[string]any {
 		name, description string
 		schema            map[string]any
 	}{
-		{"ops_blackbox", "Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count, min, max and average of each figure; with events the counts of Windows event ids." + common,
+		{"ops_blackbox", "Live query. Reads the Blackbox recording of this PC for a window: one row per sample with values by group (cpu, memory, disk, network and more), the gaps in the recording, or with summary the count, min, max and average of each figure; with events the counts of Windows event ids. With rank also ranked: which figures changed first and which changed most. With iisRoutes also iisRoutes: the recorded per-route counts of the IIS request logs, added up and ranked." + common,
 			object(map[string]any{
 				"from": from, "to": to,
-				"groups":  map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}(\\.[A-Za-z][A-Za-z0-9]{0,31})?$"}, "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: " + blackbox.SQLExtraHelp + "). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."},
-				"events":  map[string]any{"type": "boolean", "description": "true lists the events recorded in the window (counts of Windows event ids and recorder notes; no message text). Default false."},
-				"summary": map[string]any{"type": "boolean", "description": "true gives count, min, max and average per figure over the window instead of rows; the window may then be up to 7 days. Default false."},
+				"groups":      map[string]any{"type": "array", "maxItems": 4, "items": map[string]any{"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{0,31}(\\.[A-Za-z][A-Za-z0-9]{0,31})?$"}, "description": "The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network, procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached, and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: " + blackbox.SQLExtraHelp + "). The SQL groups are numbers only, named like the chart lines of blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say so. Without a group: cpu, memory, disk and network. An unknown name is refused."},
+				"events":      map[string]any{"type": "boolean", "description": "true lists the events recorded in the window (counts of Windows event ids and recorder notes; no message text). Default false."},
+				"summary":     map[string]any{"type": "boolean", "description": "true gives count, min, max and average per figure over the window instead of rows; the window may then be up to 7 days. Default false."},
+				"resolution":  map[string]any{"type": "string", "maxLength": 8, "description": "With summary, for the host groups: raw (default) opens every reading; auto uses the recorder's per-minute summaries when the window is over 2 hours, which is much less to read for a long window; minute, or 1 to 60 minutes as text, always uses them and refuses the SQL Server groups. The answer then has minuteSummary with where the hours came from; gaps are whole minutes and a percentile has no avg."},
+				"rank":        map[string]any{"type": "boolean", "description": bbRankDoc + " It looks at every group of machine figures whatever groups says, but not at figures of one named app pool, program, service or instance. Use it with summary true, which leaves room in the answer: when rows pass the output cap they are left out and the lists stay. Default false."},
+				"compareFrom": map[string]any{"type": "string", "maxLength": 40, "description": bbCompareFromDoc},
+				"compareTo":   map[string]any{"type": "string", "maxLength": 40, "description": bbCompareToDoc},
+				"iisRoutes":   map[string]any{"type": "boolean", "description": "true adds iisRoutes: the per-route counts that the recorder kept from the IIS request logs, added up over the window and ranked, the same rows, order and words as blackbox_get_iis_routes, but read from this PC's recording files with no app and with sites named by their log folder only (W3SVC2). A route is a method and a path pattern, never an address. recorded false means no split was seen in what was read (the collector web.iisroutes is off until switched on), not that the server was quiet; partial true means a cap, the time or a damaged file cut the read, so the counts are lower than what was recorded. At most 24 hours, also with summary. Without groups and summary the answer has no rows, only the routes and the gaps. Default false."},
+				"routeSort":   map[string]any{"type": "string", "enum": blackbox.IISRouteSorts(), "description": "With iisRoutes: slow (default) ranks by the total time of the requests slower than one second, errors by the 5xx answers, requests by how many there were."},
+				"routeSite":   map[string]any{"type": "string", "pattern": "^W3SVC[0-9]{1,10}$", "description": "With iisRoutes: one IIS site, by its log folder name. Default: every site."},
+				"routeLimit":  map[string]any{"type": "integer", "minimum": 1, "maximum": blackbox.IISRoutesMaxLimit, "description": "With iisRoutes: routes to return, 1 to 100 (default 20). iisRoutes.totalRoutes says how many there were."},
 			}, "from", "to")},
 		{"ops_coverage", "Live query. What this PC's Blackbox recorded in a window, per data type: whether it is recorded and readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state, stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule (each type by its own rhythm: a hole is longer than twice the recorder interval for types written every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the process list; events take the host gaps), with three differences: here the count starts at the recording's first sample, so minutes before the recording began are not counted (the Coverage window counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before ops_blackbox to know what exists." + common,
 			object(map[string]any{"from": from, "to": to}, "from", "to")},

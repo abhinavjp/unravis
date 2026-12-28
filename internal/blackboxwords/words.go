@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 const (
@@ -494,6 +496,8 @@ func failureDetail(kind, detail string) string {
 			}
 			return out + " failed since the last note."
 		}
+	case "housekeeping":
+		return blackbox.MarkerWords(kind, detail)
 	case "recorder-crashed":
 		if m := crashesRe.FindStringSubmatch(detail); m != nil {
 			n, _ := strconv.Atoi(m[1])

@@ -44,7 +44,7 @@ Rows count samples and entries, not whether each figure inside is non-zero. `qte
 
 ## MongoDB 7
 
-`mongo` and `mongoOps` recorded with state ok. The slow-statement count inside `mongoOps` read `slow-cancelled` while the load ran, so `catalogue:mongo.slow` stays unverified (open).
+`mongo` and `mongoOps` recorded with state ok. The slow-statement count inside `mongoOps` read `slow-cancelled` while the load ran, so `catalogue:mongo.slow` stayed unverified. The cause was found and fixed later: `CONTAINER-CHECK-2026-12-25.md`.
 
 ## Redis 7.0.15
 

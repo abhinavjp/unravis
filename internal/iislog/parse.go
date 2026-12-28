@@ -98,6 +98,8 @@ func (s *Stats) percentile(p uint64) uint32 {
 type layout struct {
 	width                         int
 	date, clock, status, duration int
+	// method and path are read only when a RouteTable counts the rows. -1 is absent; path is -2 when it is declared twice.
+	method, path int
 }
 
 const fieldsDirective = "#Fields:"
@@ -109,7 +111,7 @@ func isFields(line []byte) bool {
 }
 
 func fieldLayout(line []byte) layout {
-	cols := layout{date: -1, clock: -1, status: -1, duration: -1}
+	cols := layout{date: -1, clock: -1, status: -1, duration: -1, method: -1, path: -1}
 	for fields := line[len(fieldsDirective):]; ; {
 		var name []byte
 		name, fields = nextField(fields)
@@ -126,6 +128,14 @@ func fieldLayout(line []byte) layout {
 			position = &cols.status
 		case bytes.EqualFold(name, []byte("time-taken")):
 			position = &cols.duration
+		case bytes.EqualFold(name, []byte("cs-method")):
+			cols.method = cols.width
+		case bytes.EqualFold(name, []byte("cs-uri-stem")):
+			if cols.path != -1 {
+				cols.path = -2
+			} else {
+				cols.path = cols.width
+			}
 		}
 		if position != nil {
 			if *position >= 0 {
@@ -143,19 +153,22 @@ func fieldLayout(line []byte) layout {
 
 func (l layout) noTimeTaken() bool { return l.width > 0 && l.duration < 0 }
 
-func (l layout) readRow(row []byte, s *Stats) bool { return l.readRowWith(row, s, true) }
+func (l layout) readRow(row []byte, s *Stats) bool { return l.readRowWith(row, s, true, nil) }
 
 // readRowWith is readRow that can leave the duration out of the aggregate
 // (record false): the row is still checked, including a duration that has to
 // be a number, and counted as a request with its status class, but it adds no
 // time-taken to the histogram. A cursor that could not prove its layout uses it,
-// because then the duration column may be some other number.
-func (l layout) readRowWith(row []byte, s *Stats, record bool) bool {
+// because then the duration column may be some other number. routes, when not
+// nil, counts the same row per route; the path column is not trusted either
+// while record is false.
+func (l layout) readRowWith(row []byte, s *Stats, record bool, routes *RouteTable) bool {
 	if l.width == 0 || bytes.IndexByte(row, 0) >= 0 {
 		return false
 	}
 	var status, ms uint32
 	var timed bool
+	var method, path []byte
 	for index := 0; index < l.width; index++ {
 		var field []byte
 		field, row = nextField(row)
@@ -185,12 +198,20 @@ func (l layout) readRowWith(row []byte, s *Stats, record bool) bool {
 			if !timed {
 				return false
 			}
+		case l.method:
+			method = field
+		case l.path:
+			path = field
 		}
 	}
 	if extra, _ := nextField(row); len(extra) != 0 {
 		return false
 	}
 	s.observe(status, ms, timed && record)
+	if routes != nil {
+		routes.noPath = routes.noPath || l.path < 0
+		routes.observe(method, path, record && l.path >= 0, status, ms, timed && record)
+	}
 	return true
 }
 

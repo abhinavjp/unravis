@@ -2,6 +2,378 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.113",
+      "date": "2026-12-28",
+      "headline": "Blackbox records more to explain incidents",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "More SQL Server evidence is recorded when you choose it: why a log cannot shrink, connection errors, error counts and more."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Salt minion log problems are now counted on the server, without keeping any message text."
+        }
+      ],
+      "changes": [
+        "Blackbox: ten new SQL Server incident collectors",
+        "Blackbox incident collectors: catalog, synthetic charts, container proof",
+        "Blackbox incident collectors: capability manifest, MCP digest, inventory crosswalk",
+        "factory: sync gates for incident-collectors",
+        "factory: record the incident collectors prepush result",
+        "PR 1578: attest the blackbox-status screen check (12174 of 12174 states passed)",
+        "Roll rc.113 scope forward: 141 unfinished item(s) to rc.114"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.112",
+      "date": "2026-12-27",
+      "headline": "Windows events name their source",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "You can now see which part of Windows wrote each event, when it was first and last seen and what it means in one plain line. Two events with the same number from different sources are listed apart, so a disk reset is no longer mixed up with a clock warning."
+        },
+        {
+          "label": "Charts",
+          "text": "You can now choose a slow time in Open charts and see what stands out in it. Find the cause checks 16 usual causes, such as a busy processor, slow disks, slow web requests and held-up database work. It says what stands out, what it ruled out and what it cannot tell, and why."
+        }
+      ],
+      "changes": [
+        "The Windows events table in What happened shows Level, Source, Event ID, Count, When and Meaning. A recording made before the source was kept says Not recorded and keeps the earlier meaning.",
+        "Open charts has a third tab, Find the cause, beside Counters and Busiest programs. Drag across the slow part of a chart, or set From and To, then press Check this time.",
+        "Each finding has one number, the time it was first seen and a next step. Chart marks its readings on its own chart, and Details lists them.",
+        "A finding about the website has Where are the logs?, which opens Server details with the files list open. Back to Charts returns to the finding.",
+        "A time longer than 24 hours is not checked. The page says so and offers the last 24 hours.",
+        "When the time range you choose starts before the recording does, the check starts at the first reading, and the page says which time it checked.",
+        "No SQL statement text is shown. A query is named by its query code only.",
+        "Fail a new screen gate that has no packets ledger, before the screen is built",
+        "factory: sync gates for project-thread-9tz08v",
+        "Servers: pick the earlier copy deterministically when two pulls finished at the same clock tick",
+        "factory: start local-op-wip",
+        "factory: sync gates for local-op-wip",
+        "Roll rc.112 scope forward: 141 unfinished item(s) to rc.113"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.111",
+      "date": "2026-12-27",
+      "headline": "Long Blackbox charts appear sooner",
+      "highlights": [
+        {
+          "text": "On a range over 2 hours the charts now draw the per-minute summary first and say so, then every reading takes its place. In the test the first lines of 7 days came after about 1.5 seconds, against about 4 for the newest day alone. The timings come from a test machine, not a real server."
+        },
+        {
+          "text": "Coverage of a recording copied from a server now says that it is a saved copy and when it was last pulled, instead of saying that the recorder stopped. Minutes after the pull are no longer counted as missing. This has not been tried on a copy from a real server yet."
+        },
+        {
+          "text": "When Blackbox cannot count MongoDB's slow operations, the recorded sample now says which of three things happened: the count was stopped at its time limit, the server answered with an error, or the account may not read it. Before, a server error was also recorded as a cancelled count. This has been tried on MongoDB 7 in a container only, not on a real server."
+        },
+        {
+          "text": "You can now ask a web server itself which of its API routes were slowest, failed most or were used most, with nothing else running there. It reads the counts the Blackbox already kept, and it needs the split by route to be switched on for that server. Routes are shown as patterns, never as addresses. If nothing was recorded per route, or part of the time could not be read, the answer says so. This has been tried on synthetic recordings only, not on a real web server."
+        },
+        {
+          "text": "Ask for a Blackbox window with the rank option and the answer starts with two short lists: which figures changed first, and which changed most, each with the minute, the normal level and one plain sentence. Normal is the time just before your window, or a quiet time you name. The lists show order and size, not the cause. This has been tried on synthetic recordings only, not on a real server."
+        },
+        {
+          "text": "When you ask which Blackbox figures changed first, you can now have SQL Server's own figures in the same two lists, such as sessions held up by others, waits, locks and memory. They join only when you ask for a SQL Server group. The lists never name a query, a session, a database or a job. If the SQL Server recordings cannot be opened, the rest is still ranked and the answer says so. This has been tried on synthetic recordings only, not on a real server."
+        },
+        {
+          "text": "What to record now has switches for IIS routes, TCP ports, automatic crash dumps, service restarts, low disk space and SQL blocking. They are off until you turn them on. This has been tested with made-up data only, not on a real server."
+        },
+        {
+          "text": "Once a day Blackbox now also notes how the SQL Server is set up: processors it does not use, how it takes memory, whether data files can grow at once, how many memory dumps it has written, how the files of tempdb are laid out, and any setting that was changed but is not in effect yet. A figure the server does not give is left out, never shown as 0. This has been tried on test servers only, not on a real one."
+        },
+        {
+          "text": "Blackbox now also notes how long everything in SQL Server waited, six waits that need a look when they grow (no free threads, no memory for a query, a disk that had to try again and more), the largest memory grant, sessions that sit idle with a transaction open, and how far a rollback has got. A figure the server does not give is left out, never shown as 0. This has been tried on a test server only, not on a real one."
+        },
+        {
+          "text": "When you ask the command line or an AI tool what a recording copied from a server holds, it now says Saved copy and when it was last pulled. Before, an old copy was reported as a recorder that had stopped. The Coverage screen does not show this sentence yet. This has been tried on synthetic recordings only, not on a real server."
+        },
+        {
+          "text": "When you undo a change to how many processes the Blackbox records, the earlier choice now comes back. Before, undo left the new choice in place."
+        },
+        {
+          "text": "Your recorder keeps recording when an update of it is cut short, for example by a virus scanner or a crash. An update used to stop the recorder first, so an update that was cut short left it stopped until the PC restarted. Now the recorder runs while its program is replaced, and Windows starts it again on the new program. The first update from an older recorder still stops it for a moment."
+        },
+        {
+          "text": "When you turn encryption on for Redis, the Blackbox now connects again with encryption at its next reading. Before, it could stay on its open connection without encryption until Redis or the Blackbox restarted."
+        },
+        {
+          "text": "You no longer lose SQL Server recordings because another program, such as a backup or a virus scan, has one old recording open. The Blackbox used to stop recording SQL Server until that file was let go. Now it goes on, and removes the old file later."
+        },
+        {
+          "text": "When you copy Redis logs from a server, passwords written in quotes or for a Redis user are now removed too. Copies you made earlier are not changed, so delete them if they may hold a password."
+        },
+        {
+          "text": "A recording on a slow connection now opens instead of failing part way, as long as data keeps coming. Long file lists from a server are no longer cut short either. If nothing arrives for a while, Unravis still stops and tells you."
+        },
+        {
+          "text": "If the Blackbox recorded into a folder inside the Unravis data folder, uninstalling and choosing to delete your cases also deleted the recordings. They now stay unless you choose to delete them too."
+        }
+      ],
+      "changes": [
+        "Charts: on a range over 2 hours the lines are drawn from the per-minute summary first and a line says so; every reading then takes its place.",
+        "A server gets it only after its recorder is updated.",
+        "For a saved copy the Coverage screen opens on the last 24 hours before the pull.",
+        "unravis blackbox coverage, the AI tools and Code mode judge a window of a saved copy up to its pull and say so with clampedToPull. A window after the pull says it cannot tell.",
+        "In a MongoDB sample, slow-cancelled now means only that the count was stopped at its half-second limit. Any other failure reads slow-failed, and a missing right is still listed under denied.",
+        "unravis ops blackbox --iis-routes, with --route-sort, --route-site and --route-limit, gives the ranking of unravis blackbox iis-routes from the recording files of the server. The MCP tool ops_blackbox, Code mode and the Salt module take the same choices.",
+        "Without --iis-routes the answer of unravis ops blackbox is the same as before.",
+        "unravis blackbox series --rank and unravis ops blackbox --rank, with --compare-from and --compare-to to name the time that counts as normal. The AI tools, Code mode and the Salt module take the same choices.",
+        "A window of 20 minutes to 24 hours can be ranked. When nothing is listed the answer says why, and a read that was stopped early is never ranked in part.",
+        "A percentage counts as changed when it moved by 10 percentage points or more, so memory going from 60% to 99% is listed. Other figures must reach twice or half their normal level.",
+        "Without --rank every answer is the same as before.",
+        "unravis blackbox series --group sqlDmv --rank and unravis ops blackbox --group sqlDmv --rank rank the figures of the SQL Server service beside those of the machine; its parts, such as sqlDmv.memory, work the same way. The AI tools, Code mode and the Salt module take the same choice.",
+        "A SQL Server figure that is read too rarely to be judged is listed as not judged, never as quiet.",
+        "Without a SQL Server group the ranked lists are the same as before.",
+        "IIS routes needs the IIS request log switched on.",
+        "Pick items one by one stays closed after you close it.",
+        "What happened now says when recordings were deleted to keep free disk space.",
+        "unravis blackbox series --group sqlDmv.cpu now also gives the server's own facts and its main settings, which were recorded before but could not be read; the one-shot reader, the AI tools, Code mode and the Salt module do the same.",
+        "The group sqlDmv.dbOptions also counts databases with background statistics, forced parameterization, delayed durability and accelerated recovery, and database snapshots. The main options of the four riskiest databases get lines of their own, where it was five.",
+        "The recorder's SQL Server login needs no new right.",
+        "Update Unravis before you update the recorder. An older Unravis cannot read the new lines of a newer recorder's daily settings and counts them as damaged.",
+        "unravis blackbox series --group sqlDmv.perfLocking now also gives the total wait time, six waits that need a look when they grow and whether the wait statistics were seen to be cleared. The one-shot reader, the AI tools, Code mode and the Salt module do the same.",
+        "The groups sqlDmv.memory, sqlDmv.pressure, sqlDmv.blocking, sqlDmv.perfMemory, sqlDmv.perfBuffer and sqlDmv.perfActivity have more lines.",
+        "Corrected: the longest SQL Server waits no longer list some waits that are idle by design, such as PWAIT_EXTENSIBILITY_CLEANUP_TASK and CLR_AUTO_EVENT. They grew all the time on a server with nothing to do and hid real waits.",
+        "SQL Server 2022 has hidden databases of its own (model_msdb and model_replicatedmaster). They no longer have lines among the databases, so a server with many databases shows more of the real ones.",
+        "The recorder's SQL Server login needs no new right, and nothing is read more often.",
+        "You can update the recorder and Unravis in any order. An older Unravis keeps every figure it had and says that a newer version wrote some samples it skipped.",
+        "unravis blackbox coverage judges a saved copy as of the time it was pulled, and still shows the true age of its newest record. The AI tools and Code mode give the same answer.",
+        "Charts and server facts of a saved copy say Pulled copy, as the list of Blackboxes does, not that the recorder is late.",
+        "A live recording is reported as before.",
+        "Remove what a killed CI run leaves behind after a day",
+        "Keep a run's folders while the process that made it is alive",
+        "Say why the owner file read is safe",
+        "Release slot: try a failed fetch again, and a merge refused because develop moved",
+        "Release slot: say the fetch failure's cause is unknown",
+        "Status screen: on/off switches for the new collectors, off until switched on",
+        "Status screen prototype: draw the new recorder switches, off until switched on",
+        "Status screen prototype: count the new switches as changes",
+        "What's New: recorder switches, picker stays closed, deleted recordings are reported",
+        "Release: close a replaced promotion's pull request, and fix two flaky Windows tests",
+        "Cover the real promote-close path in tests",
+        "factory: sync gates for project-thread-sioc6f",
+        "What's New: shorter headline for the recorder switches",
+        "Race suite: run the heavy synthetic-recording tests in parallel so internal/server fits its 8 minute limit",
+        "Blackbox status screen: full check run and attested with summary-first charts",
+        "BL-1009-07: wait for the narrow header before opening Blackbox in the 390 px spec",
+        "factory: sync gates for local-heavy-slot",
+        "Storage guard caps the test system's Docker build cache",
+        "Assert the Docker trim command in the guard test",
+        "Housekeeping removes merged worktrees that hold only caches",
+        "Keep worktrees that hold a fidelity cache: real work has been stored there",
+        "Race shards: refresh the weights from measured seconds (shard 2 overran the 12 minute job limit)",
+        "Release slot: -Install refuses a folder without the release tooling",
+        "Roll rc.111 scope forward: 134 unfinished item(s) to rc.112",
+        "Redis password test: give the second save its own file time, as its sibling test does",
+        "Storage guard asks whose Docker it is before trimming the cache",
+        "Docker owner check also runs when the script is reached through a junction"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.110",
+      "date": "2026-12-26",
+      "headline": "Long Blackbox windows can read faster",
+      "highlights": [
+        {
+          "text": "You can get a week of Blackbox figures in well under a second instead of several: ask for the series with resolution auto. The recorder now keeps a small per-minute summary beside each finished hour. It takes up to a quarter more disk, and when the folder is full the summaries go first, so you lose no history. You can switch it off in blackbox.json. A server gets it only after its recorder is updated. The charts do not use it yet, and the timings come from a test machine, not a real server."
+        },
+        {
+          "label": "Server details",
+          "text": "You can now see where the logs and settings files of a server are, without searching for them. The list says which were found, which could not be read and which are not there, and Unravis never opens the files."
+        },
+        {
+          "label": "Suspects",
+          "text": "You can now see when web requests piled up, were turned away or were answered slowly. The answer names the application pool or the site, from what the web server itself counted."
+        },
+        {
+          "label": "Suspects",
+          "text": "You are no longer told the disks were fine when Windows logged that a disk stalled or was reset in the same minutes. The disks are then named, with the event, how often it was logged and when first."
+        },
+        {
+          "label": "Suspects",
+          "text": "You get the same answer about a costly query whether you look at one hour or a whole day. A short burst is no longer hidden by a longer window."
+        },
+        {
+          "label": "Setup",
+          "text": "Setup now accepts an updated key keeper only when it can answer. Before, one that could not start its work was reported as a good update."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox and the key keeper always stop when asked. Before, one piece of work that never ended could keep them stopping forever and block an update."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now updates even when another program has taken its status port. Before, each new version was put back and never offered again on that server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Automatic recorder updates now succeed on servers with many recordings. Before, a recorder that needed over a minute to open them was put back to the old version, and the new one was never offered again."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Updates no longer fail because SQL recording will not stop. Before, one database read that never came back could keep it stopping forever."
+        },
+        {
+          "text": "If you name more than 8 audit sources in one comparison, Unravis now answers which of them are connected, in groups of at most 8 ready to run, and which are not. Before, it only said the list was too long. Unravis connects at most 8 sources at a time, so you still connect the others yourself first. Nothing is read from your databases until you run a group. Each group is its own comparison, so do not add its rates to those of another. This has not been tried on a real server yet."
+        },
+        {
+          "text": "The server command that sums up a long Blackbox window can now use the small per-minute summaries instead of opening every reading: add resolution auto to a summary. Lowest, highest, count and average stay the same as from every reading. An hour with no summary is read in full and named with the reason. A percentile has no average there. Every reading stays the default. This was tried on synthetic recordings only, not on a real server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If the recording drive disconnects for a moment, recording goes on as soon as it is back. Before, the rest of that hour could be lost."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If a Blackbox update is cut off halfway, SQL recording can start again when the PC restarts. Before, it could stay off until it was set up again."
+        }
+      ],
+      "changes": [
+        "Per-minute summaries in the recorder, on unless blackbox.json says \"summaries\": {\"minute\": false}. None is kept for an hour where it would pass a quarter of the recording, or on a server read every 30 seconds or slower.",
+        "unravis blackbox series --resolution raw|auto|1-60, and the same choice in the MCP series tool and in Code mode. Raw stays the default; auto uses the summaries on a window over 2 hours.",
+        "An hour with no summary is named with the reason and worked out from the full recording. The answer also lists the busiest programs of the hours read.",
+        "Server details has a folded section, Logs and settings files, under Current setup. A path added in the settings is counted but its text is not shown.",
+        "The event counts on the command line also show when each event was first and last seen.",
+        "A suspect that cannot be told now carries a fixed reason code beside its sentence: not recorded, switched off, not allowed, server not available, recording stopped, partly read, inconclusive or no comparison.",
+        "A suspect with many readings lists the first one and the highest ones, and says how many there were in all.",
+        "The event counts of a window now say when each event was first and last seen.",
+        "factory: sync gates for local-heavy-slot",
+        "factory: sync gates for project-thread-g27ohe",
+        "Do not call a cleanup ineffective when the drive gained space during it",
+        "Roll rc.110 scope forward: 127 unfinished item(s) to rc.111",
+        "unravis audit compare and the other audit commands that take --source print the groups for 9 to 40 sources; the AI tools and Code mode answer the same groups. You can name a source by its id or its label there.",
+        "A name that matches no connected source, or matches two, is listed with the reason instead of failing the whole list.",
+        "With 8 sources or fewer nothing changes.",
+        "unravis ops blackbox --summary --resolution raw|auto|minute|1-60, with the same choice in the AI tools, Code mode and the Salt module. Auto uses the summaries when the window is over 2 hours.",
+        "The answer says where the hours came from and from when it is complete. Gaps are then given in whole minutes.",
+        "The Salt module's pattern for the blackbox line changed: update an allow-list that uses it.",
+        "Regenerate the generated files after merging develop"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.109",
+      "date": "2026-12-26",
+      "headline": "See closed connections waiting on Windows ports",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "You can now see how many closed connections still hold a port in the range Windows uses for outgoing calls, next to the size of that range. It is off until you switch it on, it does not prove that ports ran out, and it has not run on a real server yet.",
+          "alt": "A Blackbox reading of the port range and the waiting connections"
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can have the recorder keep a small copy of the last hour when something goes wrong: a crash, a service restart, a drive low on space or long SQL Server blocking. Every trigger is off until you switch it on, and at most five copies are kept. This was tested with made-up data and has not run on a real server yet."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A support bundle now shows what the SQL Server, Redis and MongoDB logs said near the end, as times, kinds of event and numbers. No log text is copied, so names, addresses and queries stay on the server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now find out which program is using the network, and what the built-in antivirus costs each program. An administrator starts a short capture on the server; it stops by itself and saves a small result. It keeps program names and totals only, never addresses or file names. It has not run on a real server yet."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now find which part of a web server is slow or failing, not only which site. The recorder can split its IIS request counts by route. It shows only a short list of technical words and hides everything else, so names, numbers and searches in an address are never kept; you can name your own routes in blackbox.json to see them. It is off until you switch it on, it uses more disk so the history gets shorter, there is no chart yet, and it has not been tried on a real server."
+        },
+        {
+          "label": "Blackbox",
+          "text": "You can now tell whether something was quiet, turned off, not allowed or simply not running when a Blackbox reading is missing. The answer names the setting or the right that is needed."
+        },
+        {
+          "label": "Suspects",
+          "text": "You are no longer told that a cause was ruled out when the Blackbox had not recorded what is needed to check it."
+        }
+      ],
+      "changes": [
+        "Blackbox: new optional collector host.tcpports (IPv4 port range once an hour, waiting connections for IPv4 and IPv6)",
+        "vm-probe also shows the raw value and type of each VMware counter",
+        "unravis-blackbox capture network --seconds 30 (administrator): bytes sent and received per program, TCP and UDP, IPv4 and IPv6. Says how many events Windows lost, so a total is marked as a lower bound.",
+        "unravis-blackbox capture defender --seconds 30 (administrator): Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is not installed, is off or runs in passive mode.",
+        "Read saved results: unravis-blackbox capture list / show, unravis blackbox captures, the AI tool blackbox_get_captures and Code mode. Nothing in the app, the AI tools or Code mode can start a capture.",
+        "Not yet verified on a real Windows server.",
+        "Worker installer: a re-run never follows links the worker left, and gives it rights last",
+        "Status page: only the Windows account it runs as gets data, the token or a button",
+        "Worker isolation: Windows tools by full path, and a swapped outbox folder is refused too",
+        "Worker setup removes files only after a restart, closes open system-drive folders, and the page trusts only the installed Home Stretch",
+        "factory: a new worker starts from nothing, and the real check runs",
+        "factory: ask no local hub by default, close ProgramData to the worker, check who listens on the page's port",
+        "factory: the board and decision page answer only their own account, Docker's owner is checked, the installer ships peer.mjs",
+        "isolation: every tool that uses Docker first checks whose Docker it is",
+        "isolation: record the independent review of 48ec7054d",
+        "isolation: name the reviewer by role in the review record",
+        "factory: start project-thread-i6i24r",
+        "Roll rc.109 scope forward: 112 unfinished item(s) to rc.110",
+        "The coverage answers of the command line and of AI tools give a state, a reason and a row count for every kind of data, also when a service is down.",
+        "A Blackbox that cannot be read, or an id that is not saved, now comes with the next step to take.",
+        "factory: start project-thread-9tz08v",
+        "Lint: the error is the last result; bound a conversion in the synthetic recording",
+        "factory: sync gates for project-thread-9tz08v",
+        "Coverage answer lists all twelve data types; regenerate the Code Mode typings",
+        "Fix the red checks: Windows line ends in the evidence compare, impact map entry for the journey's files, three lint findings"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.108",
+      "date": "2026-12-26",
+      "headline": "Safer Redis password, clearer recording clean-up",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "A Redis password given without an address is now refused while the recorder reads a Redis on another server. Nothing is sent or replaced, and a message says what to do."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When old recording files are deleted to keep room on the drive, command line and AI tool answers now say so in plain words."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A fault while reading one figure in the background no longer stops the whole recorder."
+        },
+        {
+          "label": "Blackbox",
+          "text": "A recorder on a drive with no room left now starts anyway. It says the disk is low, waits, and records again by itself when space comes back. Before, it stopped and started over and over, and its status could not be read."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a server's clock is set back, the recording now notes it once. Before, it noted it for every sample, which pushed crashes and pauses out of the list of what happened and hid missing stretches."
+        },
+        {
+          "label": "Blackbox",
+          "text": "After a power cut, the recording keeps its list of what happened and its missing stretches. If that list is damaged anyway, the restart is now shown as a crash, not as a normal stop."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The recorder now keeps which SQL Server trace flags are switched on."
+        },
+        {
+          "label": "Cases",
+          "text": "If the folder that holds your cases is moved or deleted while Unravis runs, it now says so. The list works again once the folder is back."
+        },
+        {
+          "label": "Blackbox",
+          "text": "SQL recording no longer switches itself off when SQL Server is restarted or updated. It waits and carries on once SQL Server accepts logins again."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for local-heavy-slot",
+        "factory: sync gates for project-thread-sioc6f",
+        "test: the import lock test no longer depends on how fast the PC is",
+        "factory: sync gates for project-thread-g27ohe",
+        "fix(maint): hourly cleanup removes leftover board-rev-test fixtures",
+        "Roll rc.108 scope forward: 111 unfinished item(s) to rc.109",
+        "Release slot: nothing to release is a skip again, not a failure",
+        "factory: look elsewhere on a push too, and for any server address; handler prompt names branch and commit",
+        "factory: name the repository for gh, start handler branches from develop, exempt every external prefix",
+        "Release: missing notes alone no longer mean nothing visible changed",
+        "Release: the What's new failure names the pull requests first",
+        "What's new: the Redis password refusal, deleted-recording message and background fault from #1506"
+      ]
+    },
+    {
       "version": "0.1.0-rc.107",
       "date": "2026-12-26",
       "headline": "MongoDB slow operations are counted",

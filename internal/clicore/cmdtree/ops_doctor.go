@@ -38,6 +38,8 @@ type opsDoctorData struct {
 	Elevated    bool                        `json:"elevated"`
 	Checks      []opsDoctorCheck            `json:"checks"`
 	Collections []blackbox.DoctorCollection `json:"collections"`
+	// AutoSnapshots says whether the automatic snapshots that are switched on can and do work (BL-697); believed for its reason only.
+	AutoSnapshots *blackbox.DoctorAutoSnapshots `json:"autoSnapshots,omitempty"`
 }
 
 // opsDoctorClean rebuilds the report from closed words only. A check with an unknown id or state is left out.
@@ -71,6 +73,7 @@ func opsDoctorClean(rep blackbox.DoctorReport) opsDoctorData {
 		}
 		d.Checks = append(d.Checks, out)
 	}
+	d.AutoSnapshots = blackbox.RebuildAutoDoctor(rep.AutoSnapshots)
 	for _, c := range rep.Collections[:min(len(rep.Collections), blackbox.MaxDoctorCollections)] {
 		if col, ok := blackbox.RebuildCollection(c.Group, c.Reason); ok {
 			d.Collections = append(d.Collections, col)
@@ -114,7 +117,7 @@ func (st *state) opsDoctorCmd() *cobra.Command {
 	}
 	c, _ := st.opsVerb(spec, "doctor",
 		"Check what this server's Blackbox recorder needs: each check, why it is not ok and how to fix it (one JSON answer, read only)",
-		`Runs the Blackbox doctor inside this program (it does not start unravis-blackbox.exe) and prints one JSON answer: a verdict (healthy, degraded, failing or unknown), the checks (id, state, and for a state other than ok a fixed reason word, a sentence and the fix steps) and, per recorded collection, its state and recovery lines. It starts, stops and changes nothing, and opens no SQL connection; the only network use is one connect to the SQL port on 127.0.0.1. The fix lines are text for a person: this reader runs none of them.
+		`Runs the Blackbox doctor inside this program (it does not start unravis-blackbox.exe) and prints one JSON answer: a verdict (healthy, degraded, failing or unknown), the checks (id, state, and for a state other than ok a fixed reason word, a sentence and the fix steps) and, per recorded collection, its state and recovery lines; when an automatic snapshot trigger is on, also whether those work. It starts, stops and changes nothing, and opens no SQL connection; the only network use is one connect to the SQL port on 127.0.0.1. The fix lines are text for a person: this reader runs none of them.
 
 Every text comes from fixed lists, so the answer holds no account name, path, port, login or other fact about the server. For those, run unravis-blackbox doctor on the server. A run that is not elevated skips some checks (needs-admin); Salt runs as SYSTEM and skips none. A failing verdict is data, not an error: the exit code is 0. Caps can only be lowered.`,
 		"  # First read: run in an elevated PowerShell or as SYSTEM\n  unravis ops doctor --json")

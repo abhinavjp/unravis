@@ -48,7 +48,7 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Compare how slow each API was in one period against an earlier reference period. Returns groups ranked by extra waiting (sort impact, the screen's order) and a resultId, plus the screen's first-view fields: overview, per-API rollups, load windows, request volume, timings and warnings.",
 		Needs:   []string{"app", "sources"},
 		Example: `{"query":{"sourceIds":["<source-id>"],"start":"2026-12-01T09:00:00Z","end":"2026-12-01T12:00:00Z","baselineStart":"2026-11-30T09:00:00Z","baselineEnd":"2026-11-30T12:00:00Z","kind":"all","outcome":"all","metric":"total","bucketSeconds":0},"limit":20,"sort":"impact"}`,
-		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
+		Limits:  []string{"one comparison at a time: a second one is refused, not queued", "can take up to five minutes; give the client a timeout of at least 310 seconds", "at most 8 sources a call; 9 to 40 are only planned into groups of 8 to run one call at a time, and nothing is read", "each source is queried once per period", "only the latest result is kept, for ten minutes", "the first-view lists are capped (100 rollups, 120 load windows, 200 volume buckets, 20 warnings, 48 KiB together); answerCounts says how many rows each held"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit_get_groups": {
@@ -173,11 +173,18 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"a host with a limited source grant", "SQL statement text (the qtext collector is restricted)", "paths, addresses and read keys"},
 	},
 	"blackbox_get_suspects": {
-		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell. A named suspect is a place to look, never a proven cause.",
+		Summary: "Line up one Blackbox recording by time and key for an incident window and say for each suspect whether the recording names it (with the process, pool, query fingerprint, error number or command), rules it out or cannot tell (then with a reason code). The 16 suspects cover the machine, web requests, application pools, crashes, server changes, SQL Server, Redis and MongoDB. A named suspect is a place to look, never a proven cause.",
 		Needs:   []string{"app", "blackbox"},
 		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}`,
-		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect", "at most 6 Blackbox calls a minute, one at a time"},
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 8 readings for each suspect: the first and the highest (evidenceCut and evidenceTotal say when there were more)", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a host with a limited source grant", "query text, command arguments, message text, paths, addresses and read keys"},
+	},
+	"blackbox_get_iis_routes": {
+		Summary: "Rank the API routes of a web server over a window by slow time, errors or requests, from the per-route counts one Blackbox recorded from the IIS request logs. A route is a method and a path pattern such as /api/payslips/{id}, never an address. Recorded only while the collector web.iisroutes is on.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","sort":"slow"}`,
+		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 100 routes (default 20)", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "addresses, query strings, names, numbers and tokens of a path: they are never recorded"},
 	},
 	"blackbox_get_happened": {
 		Summary: "Give the sentences of the screen's What happened and Latest compared views for one Blackbox and window: the recorder's state, what it noted (gaps, crash dumps, notes), Windows events, and how processor, free memory, disk time and disk queue stand against their own range.",
@@ -255,6 +262,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"kind":"sql","why":"grant"}`,
 		Limits:  []string{"text only: nothing is run and no server is read", "why is for SQL Server only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
+	},
+	"blackbox_get_captures": {
+		Summary: "Read the saved results of the on-demand captures on the machine the app runs on: network bytes per program, and Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is absent, off or passive, and how a person starts a capture.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{}`,
+		Limits:  []string{"read-only: it cannot start a capture, and no tool can", "this PC only", "the newest result of each kind in full, the others by id and state", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"starting a capture: a person starts it from an administrator console on the server", "a host with a limited source grant"},
 	},
 	"blackbox_doctor": {
 		Summary: "Check every dependency of the Blackbox recorder on the machine the app runs on (service, settings, recording folder, disk, SQL, MongoDB, Redis), name the reason and the fix steps for each problem, optionally re-check a subset with only, list a read-only plan of fixes the Unravis app (Check this PC) could run after you approve the Windows prompt, and include read-only sqlPort candidates when a plan item has needsPort. Read-only: it fixes nothing.",
@@ -410,7 +424,7 @@ var toolDocs = map[string]toolDoc{
 		Refuses: []string{"document values, request payloads and any change to a source"},
 	},
 	"ops_blackbox": {
-		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health, sqlDmv.qhash and the memory, pressure, pools, availability queue and performance counter groups (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perf*), read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
+		Summary: "Read this PC's Blackbox recording for a UTC window through the one-shot read-only reader (unravis ops blackbox): samples by group (cpu, memory, disk, network and more, or the SQL Server service's sqlDmv, sqlDmv.health, sqlDmv.qhash and the memory, pressure, pools, availability queue and performance counter groups (sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perf*), read from its files when the reader runs as an administrator or SYSTEM), gaps, a summary, or the event counts; iisRoutes adds the ranked API routes of the IIS request logs. Window at most 24 hours (7 with summary); coverage partial says a cap cut it; 12 calls a minute. No text of the recording.",
 		Needs:   []string{"app", "ops"},
 		Example: `{"from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z","groups":["cpu","sqlDmv"]}`,
 	},
@@ -648,7 +662,7 @@ var cmdDocs = map[string]cmdDoc{
 	"audit compare": {
 		Needs:   []string{"sources"},
 		Example: "unravis audit compare --source <source-id> --start 2026-12-01T09:00:00Z --end 2026-12-01T12:00:00Z --baseline-start 2026-11-30T09:00:00Z --baseline-end 2026-11-30T12:00:00Z -o json",
-		Limits:  []string{"one comparison at a time", "can take up to five minutes; its own timeout is 5m30s"},
+		Limits:  []string{"one comparison at a time", "at most 8 --source; 9 to 40 are only planned into groups of 8 to run one at a time, and nothing is read", "can take up to five minutes; its own timeout is 5m30s"},
 		Refuses: []string{identifierRefusal},
 	},
 	"audit groups": {
@@ -725,6 +739,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "incident and comparison windows of at most 24 hours each, not overlapping", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"query text, command arguments, message text, paths, addresses and read keys"},
 	},
+	"blackbox iis-routes": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox iis-routes --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --sort errors -o json",
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "1 to 100 routes (default 20)", "at most 6 Blackbox calls a minute, one at a time", "recorded only while the collector web.iisroutes is on"},
+		Refuses: []string{"addresses, query strings, names, numbers and tokens of a path: they are never recorded"},
+	},
 	"blackbox happened": {
 		Needs:   []string{"app", "blackbox"},
 		Example: "unravis blackbox happened --host UK-WEB-01 --from 2026-12-01T09:00:00Z --to 2026-12-01T10:00:00Z -o json",
@@ -766,6 +786,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
+	},
+	"blackbox captures": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox captures -o json",
+		Limits:  []string{"read-only: it cannot start a capture", "this PC only", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"starting a capture: a person starts it from an administrator console on the server"},
 	},
 	"blackbox disks get": {
 		Needs:   []string{"blackbox"},

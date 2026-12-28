@@ -84,7 +84,7 @@ func TestRequestsMaintenanceStatementShape(t *testing.T) {
 		}
 	}
 	// The command column is only ever compared, never a bare output column.
-	if strings.Count(text, "r.command IN (") != 2 || strings.Count(text, "r.command") != 2 {
-		t.Error("r.command must appear only inside the two closed-list CASE tests")
+	if strings.Count(text, "r.command IN (") != 4 || strings.Count(text, "r.command") != 4 {
+		t.Error("r.command must appear only inside the four closed-list CASE tests")
 	}
 }
