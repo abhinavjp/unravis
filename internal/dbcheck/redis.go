@@ -29,7 +29,7 @@ type RedisTarget struct {
 
 // CheckRedis connects, signs in when a password was given, sends PING and INFO server, and says what happened. It sends
 // no other command: bbredis refuses every command off its short allowlist before it is written, and AUTH goes through
-// the client's own sign-in call. Nothing from the server except a version number reaches the answer.
+// the client's own sign-in call. A password is sent to a Redis on this PC only after mayReceivePassword. Nothing from the server except a version number reaches the answer.
 func CheckRedis(ctx context.Context, t RedisTarget, dial Dialer) Result {
 	start := time.Now()
 	res := checkRedis(ctx, t, dial)
@@ -43,6 +43,7 @@ func checkRedis(ctx context.Context, t RedisTarget, dial Dialer) Result {
 	}
 	ctx, cancel := context.WithTimeout(ctx, budget)
 	defer cancel()
+	dialStart := time.Now() // the owner of the port must have started before this
 	conn, err := dial(ctx, net.JoinHostPort(t.Host, strconv.Itoa(t.Port)))
 	if err != nil {
 		return Build(KindRedis, reasonOfNetError(ctx, err), "")
@@ -67,6 +68,11 @@ func checkRedis(ctx context.Context, t RedisTarget, dial Dialer) Result {
 	c.SetOverall(deadline)
 
 	if t.Password != "" {
+		if !mayReceivePassword(conn, t.Port, dialStart) {
+			res := Build(KindRedis, ReasonFailed, "")
+			res.Plain, res.NextStep = ownerNotProvedPlain, NextStep{"Try again", ActionRetry}
+			return res
+		}
 		var authErr error
 		if t.Username != "" {
 			authErr = c.AuthUser(t.Username, t.Password)
