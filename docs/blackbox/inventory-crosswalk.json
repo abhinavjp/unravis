@@ -634,6 +634,12 @@
       "matrix": [
         "sqlkind:blocking"
       ]
+    },
+    "110": {
+      "name": "Salt minion log counts `salt.log`",
+      "matrix": [
+        "group:saltLog"
+      ]
     }
   },
   "matrixOnly": {

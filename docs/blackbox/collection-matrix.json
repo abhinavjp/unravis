@@ -1119,7 +1119,9 @@
       "enabledBy": "salt.log",
       "defaultOn": true,
       "persisted": "host-sample",
-      "legacyIds": [],
+      "legacyIds": [
+        "salt.log"
+      ],
       "doors": {
         "chart": {
           "state": "yes"
