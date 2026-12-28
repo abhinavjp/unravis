@@ -32,6 +32,8 @@ var shortNames = map[string]string{
 	"mongoOps.longestMs":        "Longest running MongoDB operation", "mongoOps.slowCount": "Slow MongoDB operations",
 	"mongoOps.slowMaxMs": "Slowest MongoDB operation", "mongoOps.ops": "MongoDB operations running", "mongo.status.queueReaders": "MongoDB readers waiting",
 	"mongo.status.queueWriters": "MongoDB writers waiting", "mongo.status.connCurrent": "MongoDB connections open",
+	"mongo.status.readLatencyMs": "Average MongoDB read time", "mongo.status.writeLatencyMs": "Average MongoDB write time",
+	"mongo.status.commandLatencyMs": "Average MongoDB command time",
 }
 
 // poolQueueNames are the short names of the queue counters of an app pool (http.<pool>.<field>).

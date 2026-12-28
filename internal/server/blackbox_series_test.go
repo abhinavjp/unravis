@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
 )
 
@@ -671,5 +672,26 @@ func TestBL1173SeriesNamesAServerThatCouldNotBeRead(t *testing.T) {
 	}
 	if got := build(bad, good); len(got) != 0 {
 		t.Fatalf("notRead = %v after a good read, want none", got)
+	}
+}
+
+// BL-1647: the MongoDB time per operation is served as lines, in milliseconds, and only for the kinds that ran.
+func TestSeriesCarriesMongoOperationTime(t *testing.T) {
+	start := time.Date(2026, 11, 18, 6, 0, 0, 0, time.UTC)
+	var samples []blackbox.Sample
+	for i := 0; i < 4; i++ {
+		s := fullSample(start.Add(time.Duration(i)*30*time.Second), i)
+		s.Mongo = &blackbox.MongoGroup{Status: &bbmongo.Status{ReadLatencyMs: f64(2 + float64(i)), CommandLatencyMs: f64(0.2)}}
+		samples = append(samples, s)
+	}
+	ans := buildBBSeries(blackbox.Manifest{IntervalSeconds: 30}, samples, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: start, End: start.Add(2 * time.Minute)}, 60)
+	have := map[string]bool{}
+	for _, l := range ans.Lines {
+		have[l.Key] = true
+	}
+	for key, want := range map[string]bool{"mongo.status.readLatencyMs": true, "mongo.status.commandLatencyMs": true, "mongo.status.writeLatencyMs": false} {
+		if have[key] != want {
+			t.Errorf("line %s present = %v, want %v", key, have[key], want)
+		}
 	}
 }
