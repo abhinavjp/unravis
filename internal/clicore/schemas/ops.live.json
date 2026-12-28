@@ -17,12 +17,6 @@
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
         "description": "The saved MongoDB link an administrator marked AI-readable: its id. Required."
       },
-      "database": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 120,
-        "description": "Which of the marked databases to read, by its exact name. Required when the mark lists several; may be left out when it has one."
-      },
       "op": {
         "enum": [
           "analyze",
