@@ -266,7 +266,7 @@ else
   elif [ "$rc" = 1 ]; then
     while IFS= read -r line; do [ -z "$line" ] || fail "button allow list: $line"; done <"$tmp/c.out"
   else fail "button allow list check could not run (exit $rc)"; head -10 "$tmp/c.out"; fi
-  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD >"$tmp/c.out" 2>&1; rc=$?
+  node tools/ci/check-fidelity-attest.mjs --base "$base" --head HEAD ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
   if [ "$rc" = 0 ]; then cat "$tmp/c.out"; else while IFS= read -r line; do [ -z "$line" ] || fail "fidelity: $line"; done <"$tmp/c.out"; fi
   # What the pull request text must answer for this change (docs/ci/PR-TEXT.md). CI checks the text itself; here it is a reminder.
   node tools/ci/pr-text.mjs --base "$base" --outline ${PREPUSH_PR_BODY_FILE:+--pr-body-file "$PREPUSH_PR_BODY_FILE"} >"$tmp/c.out" 2>&1; rc=$?
