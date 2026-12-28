@@ -20,7 +20,9 @@
       "rowCounts",
       "rowsTruncated",
       "errorLog",
-      "markersTruncated"
+      "markersTruncated",
+      "serviceChanges",
+      "serviceChangesTruncated"
     ]
   },
   "if": {
@@ -121,6 +123,12 @@
       "const": 1,
       "description": "Version of this envelope and schema. Changes only for a change that is not additive.",
       "type": "integer"
+    },
+    "serviceChanges": {
+      "type": "array"
+    },
+    "serviceChangesTruncated": {
+      "type": "boolean"
     },
     "slowCommands": {
       "type": "array"
