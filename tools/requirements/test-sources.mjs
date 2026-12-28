@@ -29,6 +29,6 @@ for (const id of ['BL-1642', 'BL-1643', 'BL-1645', 'BL-1646', 'BL-1593', 'BL-159
 for (const id of ['BL-1641', 'BL-1647', 'BL-1596']) assert.equal(built(id), 0, `${id} is outside the run`);
 assert.equal(built('BL-1173'), 0, 'a run that is only listed later in a title builds nothing');
 assert.equal(expandIdRanges('BL-1205 BL-1500..1502: x'), 'BL-1205 BL-1500 BL-1501 BL-1502: x', 'other ids may come first');
-for (const t of ['BL-1009-07: a slice', 'BL-1100 to BL-1200: a sweep', 'BL-9 to BL-5: backwards', 'BL-7 to 3.5 s', 'BL-7 to 20ms', 'No id'])
+for (const t of ['BL-1009-07: a slice', 'BL-1100 to BL-1200: a sweep', 'BL-9 to BL-5: backwards', 'BL-7 to 3.5 s', 'BL-7 to 20ms', 'BL-045..048: padded', 'No id'])
   assert.equal(expandIdRanges(t), t, `not a run: ${t}`);
 console.log('sources: ok');

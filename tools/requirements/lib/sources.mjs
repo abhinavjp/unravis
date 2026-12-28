@@ -27,7 +27,7 @@ export function commitToRc(tags = rcTags()) {
 // Only at the start of the title, where it says what the commit does: "add backlog items BL-1170 to BL-1176" builds none of them.
 // A hyphen is not a run: BL-1009-07 is a slice of BL-1009. A run of more than 25 stays as it is: that is a sweep, not one piece of work.
 export function expandIdRanges(subject) {
-  return subject.replace(/^((?:BL-(?:[A-Z]+-)?\d+[a-z]?,? )*)BL-(\d+)(?: to |\.\.)(?:BL-)?(\d+)(?=[:,\s]|$)/, (all, before, a, b) => {
+  return subject.replace(/^((?:BL-(?:[A-Z]+-)?\d+[a-z]?,? )*)BL-([1-9]\d*)(?: to |\.\.)(?:BL-)?(\d+)(?=[:,\s]|$)/, (all, before, a, b) => {
     const from = Number(a); const to = Number(b);
     if (to <= from || to - from >= 25) return all;
     return before + Array.from({ length: to - from + 1 }, (_, i) => `BL-${from + i}`).join(' ');
