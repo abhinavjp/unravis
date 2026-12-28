@@ -48,9 +48,9 @@ test('BL-1178 the SQL checks and the reason codes are the engine\'s own lists', 
   const state = read('../internal/blackbox/state/state.go');
   const word = (name) => new RegExp(name + '\\s+(?:State\\s+)?= "([a-z_]+)"').exec(state)[1];
   const codes = [word('StateNoData'), word('StateDisabled'), word('StateInsufficientPermissions'), word('StateServiceUnavailable'), word('ReasonStale'), word('ReasonPartial'),
-    /ReasonInconclusive = "([a-z_]+)"/.exec(engine)[1], /ReasonNoComparison = "([a-z_]+)"/.exec(engine)[1]];
+    /ReasonInconclusive = "([a-z_]+)"/.exec(engine)[1], /ReasonNoComparison = "([a-z_]+)"/.exec(engine)[1], /ReasonNoNewLines = "([a-z_]+)"/.exec(engine)[1], /ReasonLogMissing = "([a-z_]+)"/.exec(engine)[1]];
   assert.deepEqual(Object.keys(copy.CAUSE_REASON).sort(), [...codes].sort());
-  // The engine still lists exactly these eight.
+  // The engine lists exactly these, no more.
   assert.equal(/return \[\]string\{([^}]*)\}/.exec(engine.slice(engine.indexOf('func Reasons()')))[1].split(',').length, codes.length);
   for (const v of ['Named      = "named"', 'RuledOut   = "ruled_out"', 'CannotTell = "cannot_tell"']) assert.ok(engine.includes(v), v);
   assert.deepEqual([c.NAMED, c.RULED_OUT, c.CANNOT_TELL], ['named', 'ruled_out', 'cannot_tell']);
