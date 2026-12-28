@@ -225,3 +225,93 @@ func TestOpsPolicyNeverWritesAFileItCannotRead(t *testing.T) {
 		t.Fatalf("the policy must stay readable: %d %v", len(marks), err)
 	}
 }
+
+// The store trims a database name when it opens it, so a name with a Unicode space would open another database than the one marked.
+func TestOpsMarkRefusesSpacesAndInvisibleCharacters(t *testing.T) {
+	h, id := opsDBHarness(t)
+	for _, r := range []rune{0x00a0, 0x2003, 0x3000, 0x3164, 0x115f, 0xffa0, 0xfe0f, 0x034f, 0x2800, 0x200b, 0xe0001} {
+		for _, name := range []string{"pay" + string(r), string(r) + "pay", "pa" + string(r) + "y"} {
+			a := OpsMarkArgs{ID: id, Databases: []string{"ok", name}, Collection: "events", Ops: []string{"analyze"}}
+			if code := wireCode(opsCall(h, opsAdmin, OpOpsMark, a, nil)); code != CodeInvalid {
+				t.Errorf("database %+q: want invalid, got %q", name, code)
+			}
+			a.Databases, a.Collection = []string{"ok"}, name
+			if strings.TrimSpace(name) != name || r == 0x3164 || r == 0xfe0f {
+				if code := wireCode(opsCall(h, opsAdmin, OpOpsMark, a, nil)); code != CodeInvalid {
+					t.Errorf("collection %+q: want invalid, got %q", name, code)
+				}
+			}
+		}
+	}
+	// A mark an older keeper stored is not served if opening it would trim its name.
+	if _, ok := opsMarkedDatabase(OpsMark{Database: "pay\u00a0"}, ""); ok {
+		t.Error("a name that trims on open was served")
+	}
+}
+
+func TestOpsSystemDatabasesAreNotMarkable(t *testing.T) {
+	h, id := opsDBHarness(t)
+	for _, name := range []string{"admin", "Local", "CONFIG"} {
+		for _, a := range []OpsMarkArgs{
+			{ID: id, Database: name, Collection: "events", Ops: []string{"analyze"}},
+			{ID: id, Databases: []string{"ok", name}, Collection: "events", Ops: []string{"analyze"}},
+		} {
+			if code := wireCode(opsCall(h, opsAdmin, OpOpsMark, a, nil)); code != CodeInvalid {
+				t.Errorf("%s: want invalid, got %q", name, code)
+			}
+		}
+		if _, ok := opsMarkedDatabase(OpsMark{Database: name}, ""); ok {
+			t.Errorf("%s: a stored mark was served", name)
+		}
+		if _, ok := opsMarkedDatabase(OpsMark{Databases: []string{name, "ok"}}, name); ok {
+			t.Errorf("%s: a stored list was served", name)
+		}
+	}
+	// An existing policy that lists one stays available.
+	if _, err := h.backend.Policy.Mark(OpsMark{LinkID: id, Fingerprint: "f", Database: "admin", Collection: "c", Ops: []string{"analyze"}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestOpsSeveralDatabasesAreAllInTheLog(t *testing.T) {
+	h, id := opsDBHarness(t)
+	names := make([]string, maxOpsDatabases)
+	for i := range names {
+		names[i] = fmt.Sprintf("tenant_database_%03d", i)
+	}
+	names[99] = "z" + strings.Repeat("é", 119) // longer than one line holds
+	a := OpsMarkArgs{ID: id, Databases: names, Collection: "events", Ops: []string{"analyze"}}
+	if err := opsCall(h, opsAdmin, OpOpsMark, a, nil); err != nil {
+		t.Fatal(err)
+	}
+	var listed strings.Builder
+	for _, line := range strings.Split(strings.TrimSpace(h.log.String()), "\n") {
+		var e AuditEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Op == OpOpsMark && e.Outcome == "start" {
+			_, part, _ := strings.Cut(e.Reason, ": ")
+			listed.WriteString(part)
+		}
+	}
+	if got := listed.String(); got != strings.Join(names, "|")+"|" {
+		t.Fatalf("the log does not hold every name: %d bytes: %s", len(got), got)
+	}
+}
+
+type brokenLog struct{}
+
+func (brokenLog) Write([]byte) (int, error) { return 0, os.ErrPermission }
+
+func TestOpsSeveralDatabasesNotMarkedWithoutALog(t *testing.T) {
+	h, id := opsDBHarness(t)
+	h.server.log = NewAuditWriter(brokenLog{})
+	a := OpsMarkArgs{ID: id, Databases: []string{"a", "b"}, Collection: "events", Ops: []string{"analyze"}}
+	if code := wireCode(opsCall(h, opsAdmin, OpOpsMark, a, nil)); code != CodeUnavailable {
+		t.Fatalf("want unavailable, got %q", code)
+	}
+	if marks, _, err := h.backend.Policy.Marks(); err != nil || len(marks) != 0 {
+		t.Fatalf("marked without a log line: %+v %v", marks, err)
+	}
+}

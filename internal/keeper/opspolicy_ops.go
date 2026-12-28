@@ -98,6 +98,15 @@ func (b *Backend) opsMark(_ context.Context, c *Call) (any, error) {
 		return nil, classify(err)
 	}
 	mark := canonicalDatabases(OpsMark{LinkID: rec.ID, Fingerprint: LinkFingerprint(rec), Database: a.Database, Databases: a.Databases, Collection: a.Collection, Ops: a.Ops, MarkedBy: c.Caller.SID})
+	// A list is too long for the one line written after the mark: every name is on disk before the mark is saved, or there is no mark.
+	if names := mark.DatabaseNames(); len(names) > 1 {
+		for _, line := range opsMarkListLines(names) {
+			if c.begin == nil || c.begin(line) != nil {
+				c.Reason = "the keeper log cannot be written"
+				return nil, errOpsMarkUnlogged
+			}
+		}
+	}
 	gen, err := b.Policy.Mark(mark)
 	if err != nil {
 		return nil, opsPolicyWireError(err)
@@ -114,6 +123,36 @@ func opsMarkReason(m OpsMark, gen uint64) string {
 	return fmt.Sprintf("policy generation %d, %d database(s), list sha256 %x: %s", gen, len(names), sum[:8], strings.Join(names, ", "))
 }
 
+var errOpsMarkUnlogged = &WireError{Code: CodeUnavailable, Message: "The key keeper cannot write its log, so it did not change what AI may read."}
+
+// opsMarkListLines spreads every name, each followed by "|" (which no name holds), over as many log reasons as they need, none long
+// enough to be cut. A name too long for one line continues on the next.
+func opsMarkListLines(names []string) []string {
+	const room = maxAuditReason - 100 // what the heading of a line leaves, with a margin
+	var parts []string
+	cur := ""
+	for _, name := range names {
+		item := name + "|"
+		if cur != "" && len(cur)+len(item) > room {
+			parts, cur = append(parts, cur), ""
+		}
+		for len(item) > room {
+			n := room
+			for !utf8.RuneStart(item[n]) {
+				n--
+			}
+			parts, item = append(parts, item[:n]), item[n:]
+		}
+		cur += item
+	}
+	parts = append(parts, cur)
+	sum := sha256.Sum256([]byte(strings.Join(names, "\x00")))
+	for i, p := range parts {
+		parts[i] = fmt.Sprintf("marking %d databases, list sha256 %x, part %d/%d: %s", len(names), sum[:8], i+1, len(parts), p)
+	}
+	return parts
+}
+
 // okMarkNames checks every name of a new mark, whatever the client checked: exactly one of database and databases, and no name that is an
 // address or a pattern, holds a path or operator character, or could hide or reorder text in a list or a log.
 func okMarkNames(a OpsMarkArgs) bool {
@@ -124,12 +163,26 @@ func okMarkNames(a OpsMarkArgs) bool {
 		return false
 	}
 	for _, d := range names {
-		if !okOpsName(d) || strings.ContainsAny(d, "/\\.\"$*<>:|?@ ") {
+		if !okOpsName(d) || hidesInName(d) || strings.IndexFunc(d, unicode.IsSpace) >= 0 || systemDatabase(d) || strings.ContainsAny(d, "/\\.\"$*<>:|?@") {
 			return false
 		}
 	}
 	c := a.Collection
-	return okOpsName(c) && !strings.ContainsAny(c, `/\$`) && c == strings.TrimSpace(c) && !strings.HasPrefix(strings.ToLower(c), "system.")
+	otherSpace := func(r rune) bool { return r != ' ' && unicode.IsSpace(r) }
+	return okOpsName(c) && !hidesInName(c) && strings.IndexFunc(c, otherSpace) < 0 && !strings.ContainsAny(c, `/\$`) && c == strings.TrimSpace(c) && !strings.HasPrefix(strings.ToLower(c), "system.")
+}
+
+// hidesInName reports a character that shows as nothing or as a blank and is not a space or a format character (okOpsName refuses
+// those): fillers such as U+3164, variation selectors, and the empty braille pattern.
+func hidesInName(s string) bool {
+	return strings.IndexFunc(s, func(r rune) bool {
+		return r == 0x2800 || unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
+	}) >= 0
+}
+
+// systemDatabase is one of MongoDB's own databases, which hold its users and its settings: never marked and never read for AI.
+func systemDatabase(name string) bool {
+	return strings.EqualFold(name, "admin") || strings.EqualFold(name, "local") || strings.EqualFold(name, "config")
 }
 
 func okOpsName(s string) bool {

@@ -195,16 +195,19 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 }
 
 // opsMarkedDatabase is the database a read runs on: the named one when it is exactly (same letters, same case) in the mark's list, or the
-// only one when none is named. Everything else is no.
+// only one when none is named. Everything else is no, and so are MongoDB's own databases and a name that opening would trim.
 func opsMarkedDatabase(m OpsMark, asked string) (string, bool) {
 	names := m.DatabaseNames()
 	if asked == "" {
 		if len(names) != 1 {
 			return "", false
 		}
-		return names[0], true
+		asked = names[0]
 	}
-	return asked, slices.Contains(names, asked)
+	if systemDatabase(asked) || asked != strings.TrimSpace(asked) || !slices.Contains(names, asked) {
+		return "", false
+	}
+	return asked, true
 }
 
 // opsScrubbed is scrubbed, and a connection error loses the collection names the server listed (they may belong to collections that are

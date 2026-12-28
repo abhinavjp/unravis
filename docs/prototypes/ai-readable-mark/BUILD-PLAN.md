@@ -35,7 +35,7 @@ Approved for building 28 Dec 2026 (round `2026-12-28-unravis-bl1007-ai-switch-v2
 | The prompt does not name the databases; a tampered unprivileged app passes a longer list to the elevated helper | List shown on screen; names in the log | Review: should the helper show the list before writing? |
 | Agent guesses other databases | Exact list only; bare refusal | - |
 | Database dropped and another made with the same name | None: a mark binds names and the saved link | Review: accept |
-| Administrator marks `admin`, `local` or `config` | Allowed, as today | Review: refuse these? |
+| Administrator marks `admin`, `local` or `config` | Refused by the key keeper, any letter case, when marking and when reading | - |
 | Damaged or hand-made policy | Whole policy unavailable | - |
 | Old copy of the policy restored by an administrator | Not detected (spec 6a) | Unchanged |
 | Saved login can read unlisted databases | The list is enforced by the keeper, not by MongoDB | Advise a login limited to the listed databases |
@@ -62,6 +62,6 @@ The prototype shows a change number per allowance. The key keeper keeps one poli
 1. Key keeper several databases, tests, this plan and the prototype. Security review before merge.
 2. CLI, `ops live`, MCP, Code mode, help texts and spec `docs/ops/OPS-READER-SPEC.md`.
 3. Read routes.
-4. Administrator helper and switch routes. Security review.
+4. Administrator helper and switch routes. Security review. Before writing, the helper shows the saved link and the full database list, and sends the expected link fingerprint and policy generation, so that a delete or re-import during the prompt is refused.
 5. Screen, journey spec, fidelity fixtures (BUILD-FIDELITY GATE).
 6. Live proof on a real PC: the Windows prompt, a real MongoDB read per database.
