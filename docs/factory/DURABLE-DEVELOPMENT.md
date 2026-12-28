@@ -133,6 +133,8 @@ Register right after the review, then end the turn. The packet has two steps, ru
    and escalates (after one more look 5 minutes later).
 2. `merge` (`mutates`): reads everything again, then `gh pr merge --merge --match-head-commit <sha>`. A lost answer is settled by reading the
    pull request, so a merge that landed is not sent twice. It never uses `--admin` or `--auto`.
+   While the storage guard says a drive is nearly full, AI steps and commands wait. Steps that only poll, such as `green`, do not, and this
+   one does not either: it asks GitHub to merge and writes only its log here. The exception is for this exact command, pull request and commit; `requires: ["storage-capacity"]` still holds it.
 
 What it does not do: it does not decide what may merge, and it does not use or change the Level 3 merge engine (`tools/factory/merge/`,
 `autonomy.json`). Whoever registers has reviewed that commit and has the authority to merge it. A new commit needs a new review and a new
