@@ -78,6 +78,9 @@ func fakeGHMain(args []string, dir string) int {
 	saveFakeGH(dir, s)
 	fmt.Printf("HTTP/2.0 %d X\r\nDate: %s\r\nContent-Type: application/json\r\n\r\n%s", code, time.Now().UTC().Format(time.RFC1123), out)
 	if code >= 300 {
+		if strings.Contains(endpoint, "/contents/") { // as real gh says it, for GHHost.FileAt
+			fmt.Fprintf(os.Stderr, "gh: nope (HTTP %d)\n", code)
+		}
 		return 1
 	}
 	return 0
@@ -88,6 +91,8 @@ func fakeGHHandle(s *fakeGHState, method, endpoint string, body []byte) (int, st
 	path, _, _ := strings.Cut(ep, "?")
 	msg := func(m string) string { b, _ := json.Marshal(map[string]string{"message": m}); return string(b) }
 	switch {
+	case strings.Contains(endpoint, "/contents/flaky"):
+		return 502, msg("Bad Gateway")
 	case method == "POST" && path == "commits":
 		var v map[string]any
 		_ = json.Unmarshal(body, &v)
