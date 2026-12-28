@@ -208,6 +208,7 @@ DELETE /api/redis-connections/{id}	ui-only	connection credential, forgetting is 
 POST /api/ui/presence	ui-only	ui presence
 POST /api/update-check	cli	update.check
 POST /api/update/download	planned	OPS-07
+POST /api/update/import	planned	OPS-07
 POST /api/update/install	planned	OPS-07
 POST /api/update/result/dismiss	planned	OPS-07
 PUT /api/update/settings	planned	OPS-15

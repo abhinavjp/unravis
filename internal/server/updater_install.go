@@ -239,23 +239,33 @@ func (u *Updater) install(byPerson bool) error {
 	if changed {
 		return errNotReady // a check during the last look replaced or withdrew the offer
 	}
-	launch := u.launch
-	if u.silent != nil {
-		launch = u.silent // no window: the setup program quits this app, updates and starts it again
-		if byPerson && u.silentOpen != nil {
-			launch = u.silentOpen // and opens the new page, so the page the person pressed the button on is not left behind
-		}
-	}
-	if err := launch(got.Path, got.SHA256, m.Version); err != nil {
+	if err := u.launcher(byPerson)(got.Path, got.SHA256, m.Version); err != nil {
 		u.setInstall(gen, InstallInfo{State: "failed", Version: m.Version, Error: failText(err)})
 		return err
 	}
-	u.setInstall(gen, InstallInfo{State: "launched", Version: m.Version, Done: got.Size, Total: got.Size})
+	u.noteLaunched(gen, m.Version, got.Size)
+	return nil
+}
+
+// launcher picks how the setup program is started.
+func (u *Updater) launcher(byPerson bool) Launcher {
+	if u.silent == nil {
+		return u.launch
+	}
+	// No window: the setup program quits this app, updates and starts it again.
+	if byPerson && u.silentOpen != nil {
+		return u.silentOpen // and opens the new page, so the page the person pressed the button on is not left behind
+	}
+	return u.silent
+}
+
+// noteLaunched records that the setup program was started for version.
+func (u *Updater) noteLaunched(gen int, version string, size int64) {
+	u.setInstall(gen, InstallInfo{State: "launched", Version: version, Done: size, Total: size})
 	u.inst.mu.Lock()
 	u.inst.launchedAt = u.now()
 	u.inst.note = nil
 	u.inst.mu.Unlock()
-	return nil
 }
 
 func (u *Updater) setInstall(gen int, info InstallInfo) {
