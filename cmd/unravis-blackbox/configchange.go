@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -22,6 +23,7 @@ const configUsage = `usage:
   unravis-blackbox config set <collector-id> on|off [--every <seconds|5m>] [--json]
   unravis-blackbox config set <collector-id> --every <seconds|5m> [--json]
   unravis-blackbox config set counters.extra add|remove "<\Object(Instance)\Counter>" [--json]
+  unravis-blackbox config set services.watch add|remove "<service name>" [--json]   (the short name sc query shows; at most 8 added)
   unravis-blackbox config set probe.port <1-65535>|clear [--json]
   unravis-blackbox config set probe.instance <name>|clear [--json]
   unravis-blackbox config set probe.serverCertificate fetched|off [--json]
@@ -98,6 +100,9 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	if len(words) >= 1 && strings.HasPrefix(words[0], "autoSnapshot.") {
 		return parseAutoSnapshotArgs(words, every)
 	}
+	if len(words) >= 1 && words[0] == "services.watch" {
+		return parseServicesWatchArgs(words, every)
+	}
 	if len(words) >= 1 && words[0] == "counters.extra" {
 		if len(words) != 3 || every != "" {
 			return op, fmt.Errorf("usage: config set counters.extra add|remove \"<counter path>\"")
@@ -131,6 +136,63 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 		op.EverySec = &n
 	}
 	return op, nil
+}
+
+// servicesWatchUsage is the answer to every shape of `config set services.watch` that is not add or remove with one name.
+const servicesWatchUsage = `usage: config set services.watch add|remove "<service name>"`
+
+// parseServicesWatchArgs turns "config set services.watch add|remove <name>" into one ChangeOp (BL-1008 REQ-018). The
+// name is checked here with the rule of REQ-003 and again by Validate; nothing in it can name a command or a path.
+func parseServicesWatchArgs(words []string, every string) (blackbox.ChangeOp, error) {
+	if len(words) != 3 || every != "" || (words[1] != "add" && words[1] != "remove") {
+		return blackbox.ChangeOp{}, errors.New(servicesWatchUsage)
+	}
+	if !blackbox.SafeServiceName(words[2]) {
+		return blackbox.ChangeOp{}, errors.New(blackbox.ServiceNameSentence) //nolint:staticcheck // shown to the person as a sentence
+	}
+	verb := blackbox.OpServicesAdd
+	if words[1] == "remove" {
+		verb = blackbox.OpServicesRemove
+	}
+	return blackbox.ChangeOp{Verb: verb, Name: words[2]}, nil
+}
+
+// servicesWatchReport is the host's current services lists for config show; a variable so tests give a fake report.
+var servicesWatchReport = blackbox.ServicesWatchReport
+
+// servicesShowText is the services lines of `config show` (BL-1008 REQ-018, REQ-022, REQ-023): each added name with
+// "found" or "added, not found on this host", and the names the 16-row cap leaves out. Names only, never a path.
+func servicesShowText(cfg blackbox.Config, report func(blackbox.Config) (watched, notFound, leftOut []string, ok bool)) string {
+	var added []string
+	if cfg.Services != nil {
+		added = cfg.Services.Watch
+	}
+	_, notFound, leftOut, ok := report(cfg)
+	if len(added) == 0 {
+		if !ok {
+			return "  services.watch none added (only the default list is watched; cannot be checked on this system)\n"
+		}
+		return "  services.watch none added (only the default list is watched)\n" + servicesLeftOutLine(leftOut)
+	}
+	if !ok {
+		return "  services.watch " + strings.Join(added, ", ") + " (cannot be checked on this system)\n"
+	}
+	marks := make([]string, 0, len(added))
+	for _, name := range added {
+		word := "found"
+		if slices.ContainsFunc(notFound, func(n string) bool { return strings.EqualFold(n, name) }) {
+			word = "added, not found on this host"
+		}
+		marks = append(marks, name+" "+word)
+	}
+	return "  services.watch " + strings.Join(marks, "; ") + "\n" + servicesLeftOutLine(leftOut)
+}
+
+func servicesLeftOutLine(leftOut []string) string {
+	if len(leftOut) == 0 {
+		return ""
+	}
+	return "  Left out because more than 16 matched: " + strings.Join(leftOut, ", ") + "\n"
 }
 
 // parseKeepArgs turns "config set keep.days <1-365>" or "config set keep.maxGB <0.1-10000>" into one ChangeOp (decision D8).

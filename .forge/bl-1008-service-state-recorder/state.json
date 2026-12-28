@@ -157,10 +157,10 @@
           "name": "prepush",
           "result": "fail",
           "evidence": [
-            "prepush:4364007"
+            "prepush:910373b"
           ],
-          "rev": "4364007c6862c70e1794f9f31f924908af3f3f3b",
-          "at": "2026-12-28T14:05:08.670Z",
+          "rev": "910373b9d7cc422109ff7e02be6e68fdccd2a61c",
+          "at": "2026-12-28T15:14:08.201Z",
           "note": "recorded by tools/ci/prepush.sh",
           "manual": false
         },
@@ -168,10 +168,10 @@
           "name": "packets-verified",
           "result": "pass",
           "evidence": [
-            "completeness:4364007"
+            "completeness:910373b"
           ],
-          "rev": "4364007c6862c70e1794f9f31f924908af3f3f3b",
-          "at": "2026-12-28T14:05:11.284Z",
+          "rev": "910373b9d7cc422109ff7e02be6e68fdccd2a61c",
+          "at": "2026-12-28T15:14:10.815Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
         },
@@ -179,10 +179,10 @@
           "name": "prepush",
           "result": "fail",
           "evidence": [
-            "prepush:a34dbcf"
+            "prepush:ce98fd9"
           ],
-          "rev": "a34dbcf7b9bc2cb5428d595633cb53920abeff73",
-          "at": "2026-12-28T14:21:44.758Z",
+          "rev": "ce98fd9ea97927f5f38a4594b676b721accf294f",
+          "at": "2026-12-28T15:51:16.896Z",
           "note": "recorded by tools/ci/prepush.sh",
           "manual": false
         },
@@ -190,37 +190,37 @@
           "name": "packets-verified",
           "result": "pass",
           "evidence": [
-            "completeness:a34dbcf"
+            "completeness:ce98fd9"
           ],
-          "rev": "a34dbcf7b9bc2cb5428d595633cb53920abeff73",
-          "at": "2026-12-28T14:21:47.233Z",
+          "rev": "ce98fd9ea97927f5f38a4594b676b721accf294f",
+          "at": "2026-12-28T15:51:20.035Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
         },
         {
           "name": "prepush",
-          "result": "fail",
+          "result": "uncertain",
           "evidence": [
-            "prepush:d4dd910"
+            "gate-result:sha256:872bf44e8b0751474325ea5c0827e2d37ba89091de9384d996923c2bbb4f4c4f"
           ],
-          "rev": "d4dd910caf757808dbe43a0fb2f7fe67b42c171a",
-          "at": "2026-12-28T16:21:05.641Z",
-          "note": "recorded by tools/ci/prepush.sh",
+          "rev": "a10df973c7402d404f7483c0dcaf6b0b15e3eed1",
+          "at": "2026-12-28T15:51:41.702Z",
+          "note": "gate result head does not match the item branch and current HEAD",
           "manual": false
         },
         {
           "name": "packets-verified",
           "result": "pass",
           "evidence": [
-            "completeness:d4dd910"
+            "completeness:a10df97"
           ],
-          "rev": "d4dd910caf757808dbe43a0fb2f7fe67b42c171a",
-          "at": "2026-12-28T16:21:08.496Z",
+          "rev": "a10df973c7402d404f7483c0dcaf6b0b15e3eed1",
+          "at": "2026-12-28T15:51:44.507Z",
           "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
           "manual": false
         }
       ],
-      "updatedAt": "2026-12-28T16:21:08.496Z"
+      "updatedAt": "2026-12-28T15:51:44.507Z"
     },
     "review": {
       "status": "pending",
@@ -370,43 +370,43 @@
       "detail": "packets-verified: pass"
     },
     {
-      "at": "2026-12-28T13:35:03.059Z",
+      "at": "2026-12-28T14:49:37.514Z",
       "event": "linked",
       "stage": "implement",
-      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p05\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p08\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
     },
     {
-      "at": "2026-12-28T14:05:08.670Z",
+      "at": "2026-12-28T15:14:08.201Z",
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: fail"
     },
     {
-      "at": "2026-12-28T14:05:11.284Z",
+      "at": "2026-12-28T15:14:10.815Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
     },
     {
-      "at": "2026-12-28T14:21:44.758Z",
+      "at": "2026-12-28T15:51:16.896Z",
       "event": "gate",
       "stage": "implement",
       "detail": "prepush: fail"
     },
     {
-      "at": "2026-12-28T14:21:47.233Z",
+      "at": "2026-12-28T15:51:20.035Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
     },
     {
-      "at": "2026-12-28T16:21:05.641Z",
+      "at": "2026-12-28T15:51:41.702Z",
       "event": "gate",
       "stage": "implement",
-      "detail": "prepush: fail"
+      "detail": "prepush: uncertain"
     },
     {
-      "at": "2026-12-28T16:21:08.496Z",
+      "at": "2026-12-28T15:51:44.507Z",
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
@@ -414,7 +414,7 @@
   ],
   "links": {
     "pr": null,
-    "branch": "external3/bl-1008-p05",
+    "branch": "external3/bl-1008-p08",
     "thread": null,
     "backlog": [
       "BL-1008"
