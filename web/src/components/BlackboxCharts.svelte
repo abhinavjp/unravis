@@ -380,7 +380,7 @@
     const move = (ev: PointerEvent) => {
       if (!drag || ev.pointerId !== id) return;
       // The button was let go where the page could not see it (outside the window): the drag is over, and nothing is checked.
-      if (ev.pointerType === 'mouse' && ev.buttons === 0) { end(); return; }
+      if (ev.pointerType === 'mouse' && !(ev.buttons & 1)) { end(); return; }
       const now = dragAt(ev);
       if (!now) return;
       // The start is where its time is drawn now (the range may have been zoomed meanwhile).
