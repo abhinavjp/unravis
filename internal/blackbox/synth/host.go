@@ -180,6 +180,7 @@ func (b *builder) sample(t time.Time, run string, seq uint64, first bool) blackb
 		s.HTTPErr = &blackbox.HTTPErrGroup{Lines: Rejected503 + 5, Status: Rejected503, Reasons: map[string]int{"QueueFull": Rejected503}, Pools: map[string]int{Pool: Rejected503}}
 	}
 	s.RedisLog = &blackbox.DBLogGroup{Lines: 4, Warnings: int(pick(stall, 0, 2)), SlowDisk: int(pick(stall, 0, 1))}
+	s.SaltLog = &blackbox.SaltLogGroup{Lines: 6, Warnings: int(pick(stall, 0, 2)), MasterUnreachable: int(pick(stall, 0, 1))}
 	s.MongoLog = &blackbox.DBLogGroup{Lines: 20, SlowOps: int(pick(slow, 0, MongoSlowCount))}
 	s.NetCore = &blackbox.NetCoreGroup{Rows: []blackbox.NetCoreRow{{
 		Name: NetProgram, PID: 5210, CPUPct: f(pick(queue, 4, 11)), WorkingSet: f(420 << 20), GCHeapBytes: f(180 << 20), Gen0Bytes: f(16 << 20), Gen1Bytes: f(6 << 20),

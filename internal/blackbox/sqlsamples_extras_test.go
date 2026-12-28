@@ -49,12 +49,23 @@ func extraPayloads() map[string]any {
 			{DatabaseID: 1, Model: 3},
 			{DatabaseID: 5, Model: 1, FullMin: i64(3000), DiffMin: i64(600), LogMin: i64(15)},
 			{DatabaseID: 6, Model: 1}},
-		"checkdb":     []bbsql.CheckDB{{DatabaseID: 5, AgeHours: i64(48)}, {DatabaseID: 6, Never: 1}},
-		"suspect":     []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
-		"jobfails":    []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
-		"traceflags":  []bbsql.TraceFlag{{Flag: 1222, Status: 1, Global: 1}},
-		"jobsrunning": []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
-		"querystore":  queryStorePayload(),
+		"checkdb":      []bbsql.CheckDB{{DatabaseID: 5, AgeHours: i64(48)}, {DatabaseID: 6, Never: 1}},
+		"suspect":      []bbsql.SuspectPages{{DatabaseID: 5, Type: 2, Pages: 3, AgeMin: 12}, {DatabaseID: 5, Type: 4, Pages: 1, AgeMin: 900}},
+		"jobfails":     []bbsql.JobFailure{{Job: "7d2904ad", Status: 0, StartAgo: 100, Duration: 5}, {Job: "7d2904ad", Status: 3, StartAgo: 4000, Duration: 60}},
+		"traceflags":   []bbsql.TraceFlag{{Flag: 1222, Status: 1, Global: 1}},
+		"jobsrunning":  []bbsql.JobRunning{{Job: "cb6f0406", Seconds: 900}},
+		"querystore":   queryStorePayload(),
+		"logreuse":     []bbsql.LogReuse{{DatabaseID: 5, Wait: 4}},
+		"connerrors":   []bbsql.ConnError{{Type: "Error", Error: 17830, Count: 14}, {Type: "ConnectionClose", Count: 3}},
+		"exceptions":   []bbsql.ExceptionCount{{Error: 1205, Count: 6}},
+		"vlf":          []bbsql.VLF{{DatabaseID: 6, Count: 1840, Active: 12}},
+		"memnodes":     []bbsql.MemNode{{Node: 0, State: "ONLINE", Schedulers: 8}, {Node: 1, State: "OFFLINE"}, {Node: 64, State: "ONLINE DAC", Schedulers: 1, MemoryNode: 64}},
+		"versionstore": []bbsql.VersionStore{{DatabaseID: 5, ReservedKb: 81920}, {DatabaseID: 6}},
+		"replica": []bbsql.Replica{{Local: 1, Role: u8(1), Operational: u8(2), Connected: u8(1), Health: u8(2), LastError: i64(0)},
+			{Role: u8(2), Connected: u8(0), Health: u8(0), LastError: i64(10060)}},
+		"spinlocks": []bbsql.Spinlock{{Name: "LOCK_HASH", Collisions: 900, Spins: 240000, Backoffs: 30}},
+		"plancache": []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}},
+		"mirroring": []bbsql.Mirroring{{DatabaseID: 6, State: u8(4), Role: u8(1), Safety: u8(2)}, {DatabaseID: 7, State: u8(0)}},
 	}
 }
 
@@ -81,7 +92,9 @@ func TestDecodeSQLLineExtrasRoundTripTheWriter(t *testing.T) {
 	field := map[string]string{"pendingio": "PendingIO", "grants": "Grants", "workers": "Workers", "trans": "Trans", "conns": "Conns", "mem": "Mem",
 		"memclerks": "MemClerks", "latches": "Latches", "rg": "RG", "agdetail": "AGDetail", "perfctr": "Perf", "facts": "Facts",
 		"factsdb": "FactsDB", "factscfg": "FactsCfg", "cpusplit": "CPU", "backups": "Backups", "checkdb": "CheckDB", "suspect": "Suspect",
-		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore", "traceflags": "TraceFlags"}
+		"jobfails": "JobFails", "jobsrunning": "JobsRunning", "querystore": "QueryStore", "traceflags": "TraceFlags",
+		"logreuse": "LogReuse", "connerrors": "ConnErrors", "exceptions": "Exceptions", "vlf": "VLF", "memnodes": "MemNodes",
+		"versionstore": "VersionStore", "replica": "Replicas", "spinlocks": "Spinlocks", "plancache": "PlanCache", "mirroring": "Mirroring"}
 	for kind, payload := range extraPayloads() {
 		s, res := decodeSQLLine([]byte(writerLine(t, kind, payload, false)))
 		if res != sqlLineOK || s.Kind != kind {

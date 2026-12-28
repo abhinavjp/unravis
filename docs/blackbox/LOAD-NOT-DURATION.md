@@ -76,6 +76,7 @@ The recorder must cost the server almost nothing, and each group has to stay tha
 | `httpErr` | optional | every sample | 600,000 | 4,000 | 213,088 and 523 (500 new rows a round) |
 | `redisLog` | optional | every sample | 320,000 | 1,100 | 153,448 and 507 (500 new lines a round) |
 | `mongoLog` | optional | every sample | 130,000 | 1,100 | 58,723 and 507 (500 new lines a round) |
+| `saltLog` | optional | every sample | 130,000 | 1,100 | 88,701 and 1,008 (500 new lines a round) |
 | `iisSites` | optional | every sample | 20,000 | 90 | 5,192 and 22 (2 sites, fake counter source; a real IIS has not been measured) |
 | `netCore` | optional, off by default | every sample | not budgeted | not budgeted | one open session per watched program, 8 at most; on Linux an idle .NET 8 program used 3 CPU ticks a minute with a session and 2 without |
 | `services` | optional | every sample | 2,000 | 10 | 928 and 4 (12 watched services of 200 installed, one state change a round; a normal round reads each watched service once and lists nothing; the Windows reads are not in this figure, see BL-1008 P-03) |

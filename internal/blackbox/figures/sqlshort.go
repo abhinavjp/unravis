@@ -110,12 +110,27 @@ var sqlNames = map[string]string{ //nolint:gosec // G101: plain names of figures
 	"suspect.damagedPages": "Damaged SQL Server pages", "jobs.newFailures": "SQL Server jobs that just failed",
 	"jobs.failedLastDay": "SQL Server job failures in a day", "jobs.running": "SQL Server jobs running",
 	"jobs.longestRunningSec": "Longest running SQL Server job",
+	"logReuse.waiting":       "Databases whose log cannot be reused", "logReuse.reason": "Why a database log cannot be reused",
+	"connErrors.records": "SQL Server connection records", "connErrors.withError": "SQL Server connection records with an error",
+	"connErrors.count": "SQL Server connection errors", "exceptions.raised": "SQL Server errors raised, from its own log of them",
+	"exceptions.count": "SQL Server errors of one number", "vlf.maxCount": "Most virtual log files in one database",
+	"vlf.count": "Virtual log files of a database", "memNodes.online": "SQL Server processor nodes online",
+	"memNodes.notOnline": "SQL Server processor nodes not online", "memNodes.schedulers": "Schedulers on a processor node",
+	"versionStore.bytes": "Row version space in tempdb", "replica.replicas": "Availability replicas seen",
+	"replica.disconnected": "Availability replicas not connected", "replica.notHealthy": "Availability replicas not healthy",
+	"replica.withConnectError": "Availability replicas with a connection error", "replica.localRole": "Availability role of this server",
+	"spinlocks.spins": "SQL Server spinlock spins", "spinlocks.backoffs": "SQL Server spinlock backoffs",
+	"planCache.plans": "SQL Server cached plans", "planCache.bytes": "SQL Server plan cache memory",
+	"planCache.singleUsePlans": "SQL Server plans used once", "planCache.singleUseBytes": "Memory of SQL Server plans used once",
+	"mirroring.databases": "Mirrored databases", "mirroring.notSynchronized": "Mirrored databases not synchronized",
+	"mirroring.state": "Mirroring state of a database",
 }
 
 // sqlItems says what the item of a family is. The items are SQL Server's own fixed names, or the number of a resource pool.
 var sqlItems = map[string]string{
 	"requestsByWait": "wait type", "waits": "wait type", "waitingByType": "wait type", "locksByType": "lock type", "blockingByClass": "resource",
-	"memClerks": "memory clerk", "latches": "latch class", "semaphores": "memory queue", "rg": "resource",
+	"memClerks": "memory clerk", "latches": "latch class", "spinlocks": "spinlock", "connErrors": "error number",
+	"exceptions": "error number", "planCache": "plan type", "semaphores": "memory queue", "rg": "resource",
 }
 
 // sqlShort is the plain name of a figure of the SQL Server service (its key without "sqlDmv."). An item that has no fixed name of SQL

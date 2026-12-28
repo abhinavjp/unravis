@@ -914,11 +914,14 @@ const SQLCK = [
     { key: 'blocking', t: 'Full blocking chain', cost: 'Light', d: 'Who blocks whom and how deep the chain runs, one row per blocked task. No session detail beyond numbers and query fingerprints. Every 15 s.', f: ['Blocked session and its blocker', 'Resource class and wait type', 'Query fingerprints of both sessions'] },
     { key: 'latches', t: 'Latch waits', cost: 'Light', d: 'Short internal locks that made work wait. Every minute.', f: ['Waits per latch class', 'Wait time per latch class'] },
     { key: 'trans', t: 'Open transactions', cost: 'Light', d: 'Writing transactions that are still open. Every minute.', f: ['Open transactions', 'Age of the oldest one', 'Transactions rolling back'] },
-    { key: 'grants', t: 'Memory grants in detail', cost: 'Light', d: 'Sizes and waits behind the always-on grant queue. Every 15 s.', f: ['Queries waiting for a grant', 'Memory requested, granted and used', 'Longest wait for a grant'] }
+    { key: 'grants', t: 'Memory grants in detail', cost: 'Light', d: 'Sizes and waits behind the always-on grant queue. Every 15 s.', f: ['Queries waiting for a grant', 'Memory requested, granted and used', 'Longest wait for a grant'] },
+    { key: 'spinlocks', t: 'Spinlocks', cost: 'Light', d: 'Spins and backoffs on SQL Server\'s internal locks since the reading before.', f: ['Spins', 'Backoffs'] }
   ] },
   { theme: 'Memory', rows: [
     { key: 'mem', t: 'SQL Server and Windows memory', cost: 'Light', d: 'How much memory SQL Server uses and how much Windows has left. Every minute.', f: ['Memory used by SQL Server', 'Memory use percentage', 'Locked and large pages', 'Page file total and available', 'System memory total and available', 'Cache, paged and non-paged memory', 'Low memory signals', 'Page faults'] },
-    { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] }
+    { key: 'memclerks', t: 'Biggest memory users inside SQL Server', cost: 'Light', d: 'The 10 biggest memory clerks, by name. Every minute.', f: ['Pages and committed memory per clerk'] },
+    { key: 'memnodes', t: 'Processor nodes', cost: 'Light', d: 'The state and scheduler count of each processor node.', f: ['Nodes online', 'Schedulers per node'] },
+    { key: 'plancache', t: 'Plan cache', cost: 'Light', d: 'Size of the plan cache by object type, and how much is used only once. No query text.', f: ['Plans and memory', 'Used only once'] }
   ] },
   { theme: 'Sessions and work', rows: [
     { key: 'conns', t: 'Sessions', cost: 'Light', d: 'How many sessions are connected, running or in a transaction. No names. Every minute.', f: ['Sessions in total and by user', 'Running and sleeping sessions', 'Sessions in a transaction', 'Longest idle transaction'] },
@@ -928,6 +931,8 @@ const SQLCK = [
     { key: 'cpusplit', t: 'Processor split', cost: 'Light', d: 'How much processor time SQL Server used, how much other programs used and how much was idle. Once a minute.', f: ['SQL Server’s share', 'Other programs’ share', 'Idle share'] },
     { key: 'jobsrunning', t: 'Running Agent jobs', cost: 'Light', d: 'Which SQL Server Agent jobs are running and for how long. A job shows as the first eight characters of its id, never its name. Needs the Agent jobs grant.', f: ['Jobs running', 'How long each has run'] },
     { key: 'jobfails', t: 'Failed Agent jobs', cost: 'Light', d: 'Job runs that failed or were cancelled in the last day. A job shows as the first eight characters of its id, never its name or message. Needs the Agent jobs grant.', f: ['Failed and cancelled runs', 'When and for how long'] },
+    { key: 'connerrors', t: 'Connection errors', cost: 'Light', d: 'Counts of refused, timed out, dropped and closed connections SQL Server noted, by error number. No logins or addresses.', f: ['Connection records', 'Error numbers'] },
+    { key: 'exceptions', t: 'Errors raised', cost: 'Light', d: 'Counts of the errors SQL Server raised, by error number. No messages or statements.', f: ['Errors by number'] },
     { key: 'deadlocks', t: 'Deadlock event times', cost: 'Heavier', d: 'Reads the SQL Server system_health event files once an hour and keeps only the time of each deadlock, never the queries or names in them. Needs SQL Server 2017 or later; on an older version it records nothing. The event files can be large, and the server reads all of them each time, so measure the cost on your server before you turn this on.', f: ['UTC time of each deadlock'] }
   ] },
   { theme: 'Disk and availability', rows: [
@@ -936,7 +941,12 @@ const SQLCK = [
     { key: 'backups', t: 'Backup age', cost: 'Light', d: 'How long ago each database was last backed up (full, differential and log). Databases show as numbers, never names.', f: ['Last full, differential and log backup', 'Databases with no backup in 35 days'] },
     { key: 'checkdb', t: 'Last consistency check', cost: 'Light', d: 'How long ago each database last passed DBCC CHECKDB. Databases show as numbers.', f: ['Hours since the last clean check', 'Databases never checked'] },
     { key: 'suspect', t: 'Damaged pages', cost: 'Light', d: 'Pages SQL Server has flagged as damaged. Databases show as numbers.', f: ['Damaged and repaired pages', 'When the newest was flagged'] },
-    { key: 'traceflags', t: 'Trace flags', cost: 'Light', d: 'Which SQL Server trace flags are switched on for every session. Numbers only. Every hour.', f: ['Flags switched on'] }
+    { key: 'traceflags', t: 'Trace flags', cost: 'Light', d: 'Which SQL Server trace flags are switched on for every session. Numbers only. Every hour.', f: ['Flags switched on'] },
+    { key: 'logreuse', t: 'Why the log is not reused', cost: 'Light', d: 'The reason SQL Server gives when a transaction log cannot be reused, per database. Databases show as numbers.', f: ['Reason per database'] },
+    { key: 'vlf', t: 'Virtual log files', cost: 'Light', d: 'How many virtual log files each database\'s log has. Needs SQL Server 2016 SP2 or later.', f: ['Log files per database'] },
+    { key: 'versionstore', t: 'Row versions by database', cost: 'Light', d: 'Space in tempdb that each database\'s row versions reserve. Needs SQL Server 2016 SP2 or later.', f: ['Space per database'] },
+    { key: 'replica', t: 'Availability replicas', cost: 'Light', d: 'Whether each availability replica is connected and healthy, and this server\'s role. No replica names.', f: ['Connected and health', 'This server\'s role'] },
+    { key: 'mirroring', t: 'Database mirroring', cost: 'Light', d: 'The mirroring state of each mirrored database. Databases show as numbers.', f: ['State per database'] }
   ] },
   { theme: 'Server facts', rows: [
     { key: 'facts', t: 'Server facts', cost: 'Light', d: 'Version, edition, size of the server, database options and settings. Once a day.', f: ['Version, edition and uptime', 'Processors, schedulers and memory size', 'Database options such as recovery and Query Store', 'Server settings'], note: 'These come from three queries read together once a day, so they are ticked together.' }
@@ -963,7 +973,7 @@ const PNL = {
   mongo: { keys: ['ops', 'slow'], def: 'standard', pre: { standard: { ops: 0, slow: 0 }, everything: { ops: 1, slow: 1 } },
     opts: [['standard', 'Standard', 'Server figures only.'], ['everything', 'Everything', 'Adds running operations and slow counts.'], ['custom', 'Custom', 'Tick the groups you want.']] },
   sql: { keys: [...SQLH.map((h) => h.key), ...SQLXK], def: 'standard', pre: { standard: sqlTicks([]), everything: sqlTicks(SQLEV), deep: sqlTicks([...SQLEV, 'qhash', 'deadlocks']) },
-    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 22 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
+    opts: [['standard', 'Standard', 'The 13 Windows counters and the 7 always-on checks.'], ['everything', 'Everything', 'Adds 32 extra checks, all read only.'], ['deep', 'Deep', 'Everything, plus the heaviest queries.'], ['custom', 'Custom', 'Tick the counters and checks you want.']] }
 };
 const ALLR = { recorder: RROWS, sql: SQLROWS, redis: XROWS.redis, mongo: XROWS.mongo };
 const rowTitle = (id, k) => ((ALLR[id] || []).find((r) => r.key === k) || {}).t || k;

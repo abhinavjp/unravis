@@ -150,6 +150,7 @@ func fullSample(t time.Time, i int) blackbox.Sample {
 		HTTPErr:       &blackbox.HTTPErrGroup{Lines: 2, Status: 1, Reasons: map[string]int{"AppOffline": 1}},
 		RedisLog:      &blackbox.DBLogGroup{Lines: 1},
 		MongoLog:      &blackbox.DBLogGroup{Errors: 1},
+		SaltLog:       &blackbox.SaltLogGroup{Lines: 1},
 		Services:      &blackbox.ServicesGroup{Items: []blackbox.ServiceRow{{Name: "W3SVC", State: 4, Restarts: 1}}},
 		ExtraCounters: &blackbox.ExtraCountersGroup{Values: map[string]float64{"c1": 1}},
 		Redis:         &blackbox.RedisGroup{State: "ok", Numbers: map[string]float64{"connected_clients": 3}},

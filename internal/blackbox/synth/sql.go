@@ -197,6 +197,36 @@ func (b *builder) minuteKinds(put func(string, any), blocking, spike bool) {
 	sqlPct := uint8(pick(spike, SQLSharePctQuiet, SQLSharePctSpike))
 	other := uint8(6)
 	put("cpusplit", bbsql.CPUSplit{SQLPct: sqlPct, OtherPct: &other, IdlePct: u8(100 - sqlPct - other)})
+	incidentKinds(put, blocking, spike)
+}
+
+// incidentKinds are the incident samplers: an open transaction holds one log while the block runs, and the spike brings refused
+// connections and deadlock errors.
+func incidentKinds(put func(string, any), blocking, spike bool) {
+	u8v := func(v uint8) *uint8 { return &v }
+	noErr := int64(0)
+	lastErr := int64(0)
+	if blocking {
+		put("logreuse", []bbsql.LogReuse{{DatabaseID: 5, Wait: 4}, {DatabaseID: 6, Wait: 2}})
+	} else {
+		put("logreuse", []bbsql.LogReuse{{DatabaseID: 6, Wait: 2}})
+	}
+	connErrs, excs := []bbsql.ConnError{{Type: "ConnectionClose", Count: 3}}, []bbsql.ExceptionCount{{Error: 8134, Count: 1}}
+	if spike {
+		connErrs = append(connErrs, bbsql.ConnError{Type: "Error", Error: 17830, Count: 14})
+		excs = append(excs, bbsql.ExceptionCount{Error: 1205, Count: 6})
+	}
+	put("connerrors", connErrs)
+	put("exceptions", excs)
+	put("memnodes", []bbsql.MemNode{{Node: 0, State: "ONLINE", Schedulers: 8, MemoryNode: 0}, {Node: 64, State: "ONLINE DAC", Schedulers: 1, MemoryNode: 64}})
+	put("versionstore", []bbsql.VersionStore{{DatabaseID: 5, ReservedKb: 81920}, {DatabaseID: 6}})
+	put("replica", []bbsql.Replica{
+		{Local: 1, Role: u8v(1), Operational: u8v(2), Connected: u8v(1), Health: u8v(2), LastError: &noErr},
+		{Role: u8v(2), Connected: u8v(1), Health: u8v(1), LastError: &lastErr}})
+	put("spinlocks", []bbsql.Spinlock{{Name: "LOCK_HASH", Collisions: 900, Spins: 240000, Backoffs: 30}, {Name: "SOS_CACHESTORE", Collisions: 120, Spins: 18000, Backoffs: 2}})
+	put("plancache", []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}, {Type: "Proc", Plans: 260, Bytes: 140 << 20, Single: 20, SingleBytes: 6 << 20}})
+	put("vlf", []bbsql.VLF{{DatabaseID: 6, Count: 1840, Active: 12}, {DatabaseID: 5, Count: 96, Active: 3}})
+	put("mirroring", []bbsql.Mirroring{{DatabaseID: 6, State: u8v(4), Role: u8v(1), Safety: u8v(2)}})
 }
 
 // hourKinds are the hourly reads: backups, consistency checks, the deadlock times of the last hour and one database's Query Store.

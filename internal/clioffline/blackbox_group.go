@@ -68,6 +68,7 @@ var groupCopiers = map[string]func(src, dst *blackbox.Sample){
 	"mongoOps":            func(s, d *blackbox.Sample) { d.MongoOps = s.MongoOps },
 	blackbox.RedisLogName: func(s, d *blackbox.Sample) { d.RedisLog = s.RedisLog },
 	blackbox.MongoLogName: func(s, d *blackbox.Sample) { d.MongoLog = s.MongoLog },
+	blackbox.SaltLogName:  func(s, d *blackbox.Sample) { d.SaltLog = s.SaltLog },
 }
 
 // GroupNames lists the valid values of --group, sorted.

@@ -11,6 +11,7 @@
           "group:memPressure",
           "group:tcp",
           "catalogue:host.tcpports",
+          "group:saltLog",
           "group:vm",
           "group:services",
           "group:extraCounters"

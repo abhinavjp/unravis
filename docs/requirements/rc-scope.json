@@ -10200,6 +10200,17 @@
  },
  "rc.113": {
   "items": [
+   {"id": "BL-1630", "title": "SQL Server collector logreuse", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:logreuse "]},
+   {"id": "BL-1631", "title": "SQL Server collector connerrors", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:connerrors "]},
+   {"id": "BL-1632", "title": "SQL Server collector exceptions", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:exceptions "]},
+   {"id": "BL-1633", "title": "SQL Server collector vlf", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:vlf "]},
+   {"id": "BL-1634", "title": "SQL Server collector memnodes", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:memnodes "]},
+   {"id": "BL-1635", "title": "SQL Server collector versionstore", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:versionstore "]},
+   {"id": "BL-1636", "title": "SQL Server collector replica", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:replica "]},
+   {"id": "BL-1637", "title": "SQL Server collector spinlocks", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:spinlocks "]},
+   {"id": "BL-1638", "title": "SQL Server collector plancache", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:plancache "]},
+   {"id": "BL-1639", "title": "SQL Server collector mirroring", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:mirroring "]},
+   {"id": "BL-1640", "title": "Salt minion log collector", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun", "approvedWords": "genuine additional collectors", "markers": ["Salt minion log: lines counted by severity and kind"]},
    {
     "id": "BL-1382",
     "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
