@@ -64,6 +64,7 @@ func TestAIReadableMarkRefusesTheNamesTheKeeperRefuses(t *testing.T) {
 }
 
 func TestOpsLiveDatabaseIsSentOnlyWhenGivenAndBadNamesNeverReachTheKeeper(t *testing.T) {
+	newOpsEnv(t).seed() // its own data and audit folders: without them the test depends on what the machine has
 	f := &fakeLiveKeeper{}
 	useFakeLiveKeeper(t, f)
 	for _, bad := range []string{"", "admin", "Local", "config", "a.b", "my db", "$x", "a/b", "pay\u3164", strings.Repeat("d", 121)} {
