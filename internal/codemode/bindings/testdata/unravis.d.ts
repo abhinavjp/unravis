@@ -1,4 +1,4 @@
-// schema_sha256: fa1e829b0ad1d680cfaac7720aaee266eb8480e3e94d480f4b22929361f9b0ce
+// schema_sha256: e6b26cf897a647f77ae22b453d610a712b885115c9162f1fa4626f2143293d6d
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -9483,10 +9483,10 @@ declare namespace unravis {
    * readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state,
    * stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule
    * (each type by its own rhythm: a hole is longer than twice the recorder interval for types written
-   * every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the
-   * process list; events take the host gaps), with three differences: here the count starts at the
-   * recording's first sample, so minutes before the recording began are not counted (the Coverage window
-   * counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before
+   * every round, at least 5 minutes for iis_log, queue, services, redis and mongo; processes are judged
+   * by the process list; events take the host gaps), with three differences: here the count starts at
+   * the recording's first sample, so minutes before the recording began are not counted (the Coverage
+   * window counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before
    * ops_blackbox to know what exists. Read-only: it reads the recording and case files of this PC and
    * changes nothing. It starts the signed command line `unravis ops` and returns its answer, so the
    * reader's caps, its audit line and its marking of text all apply. The answer holds numbers and fixed
