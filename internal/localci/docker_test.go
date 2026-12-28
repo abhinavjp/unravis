@@ -88,13 +88,23 @@ func TestLinuxImageGoVersionMatchesGoMod(t *testing.T) {
 	if !strings.Contains(string(docker), "ARG GO_VERSION="+want) {
 		t.Errorf("tools/ci/linux-leg/Dockerfile must pin ARG GO_VERSION=%s (the go.mod version)", want)
 	}
+	ps := regexp.MustCompile(`(?m)^ARG PWSH_VERSION=(\S+)$`).FindStringSubmatch(string(docker))
+	if ps == nil {
+		t.Fatal("tools/ci/linux-leg/Dockerfile must pin ARG PWSH_VERSION")
+	}
+	// Both versions, so that a change of either builds a new image.
+	want += "-pwsh" + ps[1]
 	cfg, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml")) //nolint:gosec // the repository's own file
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, tag := range regexp.MustCompile(`localci-linux:go(\S+)`).FindAllStringSubmatch(string(cfg), -1) {
+	tags := regexp.MustCompile(`localci-linux:go(\S+)`).FindAllStringSubmatch(string(cfg), -1)
+	if len(tags) == 0 {
+		t.Error(".github/local-ci.yml names no localci-linux image")
+	}
+	for _, tag := range tags {
 		if tag[1] != want {
-			t.Errorf(".github/local-ci.yml names image tag go%s but go.mod says %s", tag[1], want)
+			t.Errorf(".github/local-ci.yml names image tag go%s but go.mod and the Dockerfile say go%s", tag[1], want)
 		}
 	}
 }
