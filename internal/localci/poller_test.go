@@ -43,6 +43,8 @@ type watchHost struct {
 	notMod  int
 	tipErr  error
 	listErr error
+	fileErr error
+	read    []string // every FileAt call
 }
 
 func newWatchHost() *watchHost {
@@ -129,13 +131,17 @@ func (h *watchHost) BranchTip(_ context.Context, _, branch, etag string) (Branch
 func (h *watchHost) FileAt(_ context.Context, _, ref, path string) ([]byte, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.read = append(h.read, ref+":"+path)
+	if h.fileErr != nil {
+		return nil, h.fileErr
+	}
 	if v, ok := h.files[ref+":"+path]; ok {
 		return []byte(v), nil
 	}
 	if v, ok := h.files["*:"+path]; ok {
 		return []byte(v), nil
 	}
-	return nil, fmt.Errorf("no file %s at %s", path, ref)
+	return nil, fmt.Errorf("%w: %s at %s", ErrNoFile, path, ref)
 }
 
 func (h *watchHost) ListDir(context.Context, string, string, string) ([]string, error) {
