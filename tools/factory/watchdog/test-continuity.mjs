@@ -283,6 +283,9 @@ test('storage pressure does not hold the GitHub merge of merge-when-green, and h
     ['more-arguments', { mergeWhenGreen }, { command: [...command, '--also', 'x'] }],
     ['other-verb', { mergeWhenGreen }, { command: command.map((c) => (c === 'merge' ? 'register' : c)) }],
     ['asks-for-room', { mergeWhenGreen }, { requires: ['storage-capacity'] }],
+    ['text-pr', { mergeWhenGreen: { ...mergeWhenGreen, pr: '7' } }, {}],
+    ['short-head', { mergeWhenGreen: { ...mergeWhenGreen, head: 'abc' } }, { command: [...command.slice(0, -1), 'abc'] }],
+    ['with-poll', { mergeWhenGreen }, { poll: { command: ['node', 'merge-when-green.mjs'] } }],
     ['ai-step', { mergeWhenGreen }, { needs: 'ai', prompt: 'x', mutates: false }],
   ]) {
     const { started, held } = await run(id, fields, change);

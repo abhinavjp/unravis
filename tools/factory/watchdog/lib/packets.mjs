@@ -45,7 +45,8 @@ import {
 import { probeDependencies } from './deps.mjs';
 
 // The merge step merge-when-green.mjs registers asks GitHub to merge and writes nothing here but its log, so a full drive does not hold it.
-// Only that exact command, for the pull request and commit the packet was registered with: no packet can declare itself light.
+// Only that exact command, for the pull request and commit in the packet's marker. This prevents mistakes, not misuse: whoever can write a
+// packet can already run any command of theirs through a poll.
 function isGithubMerge(packet, step) {
   const { pr, head } = packet?.mergeWhenGreen ?? {};
   if (!Number.isSafeInteger(pr) || !/^[0-9a-f]{40}$/u.test(head ?? '') || step.needs !== 'machine' || step.poll) return false;
