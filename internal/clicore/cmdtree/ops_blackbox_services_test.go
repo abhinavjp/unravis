@@ -9,8 +9,8 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
-// BL-1008 P-07 (D-5 option A): `unravis ops blackbox --group services` prints the service names, the states and the notFound and leftOut
-// lists without --include-text, each name masked and marked untrusted, and nothing else about a service, with or without it.
+// BL-1008 P-07 (D-5 option A): `unravis ops blackbox --group services` prints the service names, the states and the notFound, leftOut
+// and unreadable lists without --include-text, each name masked and marked untrusted, and nothing else about a service, with or without it.
 
 // The six markers stand for what a Windows service carries besides its short name. None may ever be printed.
 var opsServicesPlanted = []string{"PLANTED_BINARY_PATH", "PLANTED_CMDLINE", "PLANTED_ACCOUNT", "PLANTED_SID", "PLANTED_DISPLAY", "PLANTED_DESCRIPTION"}
@@ -117,7 +117,7 @@ func TestOpsBlackboxServicesPrivacy(t *testing.T) {
 		},
 		NotFound:   []string{`D:\PLANTED_BINARY_PATH`, "PLANTED_DISPLAY name"}, // winok: planted text only, never opened as a path
 		LeftOut:    []string{"PLANTED_ACCOUNT@corp", "PLANTED_CMDLINE -k"},
-		Unreadable: []string{"PLANTED_SID", "PLANTED_DESCRIPTION"},
+		Unreadable: []string{"PLANTED_SID S-1-5", `PLANTED_DESCRIPTION\x`},
 	})
 	for _, extra := range [][]string{{"--group", "services"}, {"--group", "services", "--include-text"}, {"--group", "services", "--summary"}} {
 		e := newOpsEnv(t)
@@ -199,7 +199,7 @@ func TestOpsBlackboxServicesNotesPass(t *testing.T) {
 		Items:      []blackbox.ServiceRow{{Name: "W3SVC", State: blackbox.ServiceRunning}},
 		NotFound:   []string{"MyAgent", "Agent$Two"},
 		LeftOut:    []string{"Redis7", "Memurai#3"},
-		Unreadable: []string{"WAS"},
+		Unreadable: []string{"WAS", "MSSQL$X", `PLANTED_BINARY_PATH\svc`, "PLANTED_CMDLINE -k"}, // winok: planted text only, never opened as a path
 		Truncated:  true,
 	})
 	for _, extra := range [][]string{{"--group", "services"}, {"--group", "services", "--include-text"}} {
@@ -210,7 +210,7 @@ func TestOpsBlackboxServicesNotesPass(t *testing.T) {
 			t.Fatalf("%v: %+v", extra, r)
 		}
 		g := opsServicesBlock(t, bbData(t, r))
-		for k, want := range map[string][]string{"notFound": {"MyAgent", "Agent$Two"}, "leftOut": {"Redis7", "Memurai#3"}} {
+		for k, want := range map[string][]string{"notFound": {"MyAgent", "Agent$Two"}, "leftOut": {"Redis7", "Memurai#3"}, "unreadable": {"WAS", "MSSQL$X"}} {
 			list, ok := g[k].([]any)
 			if !ok || len(list) != len(want) {
 				t.Fatalf("%v: %s is %v", extra, k, g[k])
@@ -224,8 +224,11 @@ func TestOpsBlackboxServicesNotesPass(t *testing.T) {
 		if g["truncated"] != true {
 			t.Errorf("%v: truncated %v", extra, g["truncated"])
 		}
-		if _, ok := g["unreadable"]; ok {
-			t.Errorf("%v: unreadable printed: %v", extra, g["unreadable"])
+		// The planted unsafe names in unreadable fail the safe-name rule: dropped, the safe ones next to them kept.
+		for _, m := range opsServicesPlanted {
+			if strings.Contains(r.out, m) {
+				t.Errorf("%v: the answer holds %s: %.600s", extra, m, r.out)
+			}
 		}
 	}
 }

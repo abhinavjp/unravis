@@ -39,7 +39,10 @@ func TestServicesGroupCopiedAndPresent(t *testing.T) {
 		t.Error("another group carried the services block")
 	}
 	v := GroupValues(&s, "services")
-	raw, _ := json.Marshal(v)
+	raw, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []string{`"name":"W3SVC"`, `"name":"MSSQL$SQLEXPRESS"`, `"notFound":["MyAgent"]`, `"leftOut":["Redis2"]`, `"exitCode":1067`} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("services values lack %s: %s", want, raw)
@@ -79,7 +82,10 @@ func TestServicesGroupPrivacy(t *testing.T) {
 		}
 	}
 	// The summary has no figure of a service text: only numbers are figures, and the rows are a list.
-	figs, _ := summarize(CutGroups([]blackbox.Sample{s}, []string{"services"}))
+	figs, capped := summarize(CutGroups([]blackbox.Sample{s}, []string{"services"}))
+	if capped {
+		t.Fatal("one sample reached the figure cap")
+	}
 	for _, f := range figs {
 		for _, m := range servicesPlanted {
 			if strings.Contains(f.Name, m) {
