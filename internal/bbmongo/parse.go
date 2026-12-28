@@ -293,6 +293,18 @@ func parseCache(raw bson.Raw) Cache {
 		TicketsWriteOut:   numPtr(raw, wt, "concurrentTransactions", "write", "out"),
 		TicketsWriteAvail: numPtr(raw, wt, "concurrentTransactions", "write", "available"),
 	}
+	// MongoDB 8 dropped wiredTiger.concurrentTransactions; the same figures are under queues.execution (seen on 8.0.40).
+	for _, t := range []struct {
+		out, avail **float64
+		kind       string
+	}{{&c.TicketsReadOut, &c.TicketsReadAvail, "read"}, {&c.TicketsWriteOut, &c.TicketsWriteAvail, "write"}} {
+		if *t.out == nil {
+			*t.out = numPtr(raw, "queues", "execution", t.kind, "out")
+		}
+		if *t.avail == nil {
+			*t.avail = numPtr(raw, "queues", "execution", t.kind, "available")
+		}
+	}
 	c.CacheUsedPct = pct(c.CacheBytes, c.CacheMaxBytes)
 	c.CacheDirtyPct = pct(c.CacheDirtyBytes, c.CacheMaxBytes)
 	return c
