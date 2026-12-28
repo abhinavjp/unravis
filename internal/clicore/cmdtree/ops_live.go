@@ -126,9 +126,9 @@ type opsLiveData struct {
 }
 
 type opsLiveFlags struct {
-	source, op, kind, outcome, controller, action, metric, dim, zone string
-	bucket, limit, top                                               int
-	slowMs                                                           float64
+	source, database, op, kind, outcome, controller, action, metric, dim, zone string
+	bucket, limit, top                                                         int
+	slowMs                                                                     float64
 }
 
 func (st *state) opsLiveCmd() *cobra.Command {
@@ -141,6 +141,7 @@ func (st *state) opsLiveCmd() *cobra.Command {
 		`Asks the key keeper of this PC for one typed read of one saved MongoDB link, for the UTC window --from to --to, and prints the keeper's answer. You never give a query, a password, a file or a path: --op names one of eight fixed reads and the other options are filters of that read. The keeper answers only for a link an administrator marked AI-readable, only for the operations that mark allows, and only to the signed reader run as SYSTEM; anything else is refused with the same sentence, whatever the reason. The saved login must be read only. The answer has no user, address, browser, payload or record text.
 
 --source ID   the saved MongoDB link (its id, letters, digits, dot, underscore, dash, at most 64). Required.
+--database NAME   which of the marked databases to read, by its exact name (same letter case). Required when the mark lists several databases; may be left out when it has one. A name that is not marked is refused like any other refusal.
 --op OP       analyze (groups of slow and failing calls, against the window of the same length right before --from), requests (the individual calls), slowest (the slowest calls), activity (calls per day), breakdown (counts by --dim), coverage (what the source holds in the window), stats (the size of the source), rollup (a per-hour picture, with --zone and --slow-ms). Required.
 --kind K, --outcome O, --controller C, --action A, --metric M, --bucket-seconds N   filters and bucket of analyze, requests, slowest and breakdown (activity takes --controller and --action only). kind: all, synchronous, asynchronous, hangfire, http, http_unknown (default all). outcome: all, success, failure, client_error, server_error (default all). metric: total or api (default total). bucket-seconds: 10 to 86400, default fits the window in at most 120 buckets.
 --limit N     most rows of requests, slowest and activity: 1 to 100, and 1 to 50 for slowest (default: the most).
@@ -156,6 +157,7 @@ The window is required, at most 24 hours and must end no later than now. Control
 			"  unravis ops live --source 0a1b2c3d --op slowest --controller Employee --limit 20 --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json")
 	fl := c.Flags()
 	fl.StringVar(&f.source, "source", "", "the saved MongoDB link marked AI-readable: its id (letters, digits, dot, underscore, dash; at most 64), required")
+	fl.StringVar(&f.database, "database", "", "one of the marked databases, by its exact name (at most 120 characters); required when the mark lists several")
 	fl.StringVar(&f.op, "op", "", "the read to run: analyze, requests, activity, breakdown, coverage, stats, slowest or rollup, required")
 	fl.StringVar(&f.kind, "kind", "", "kind of call: all, synchronous, asynchronous, hangfire, http or http_unknown (default all)")
 	fl.StringVar(&f.outcome, "outcome", "", "outcome: all, success, failure, client_error or server_error (default all)")
@@ -168,7 +170,7 @@ The window is required, at most 24 hours and must end no later than now. Control
 	fl.IntVar(&f.top, "top", 0, "most groups of a breakdown, 1 to 50 (default 10)")
 	fl.StringVar(&f.zone, "zone", "", "IANA time zone name for hourOfDay and rollup, such as Europe/Paris (default UTC)")
 	fl.Float64Var(&f.slowMs, "slow-ms", 0, "milliseconds from which a call counts as slow in rollup, 1 to 3600000 (default 1000)")
-	for _, name := range []string{"source", "op", "kind", "outcome", "controller", "action", "metric", "dim", "zone"} {
+	for _, name := range []string{"source", "database", "op", "kind", "outcome", "controller", "action", "metric", "dim", "zone"} {
 		_ = fl.SetAnnotation(name, opsFreeTextFlag, []string{"1"})
 	}
 	return c
@@ -188,6 +190,9 @@ func opsLiveArgs(c *cobra.Command, f *opsLiveFlags) (map[string]string, *clicore
 	if !opsLiveContains(opsLiveOps, f.op) {
 		return nil, opsLiveBad("--op must be one of analyze, requests, activity, breakdown, coverage, stats, slowest or rollup.")
 	}
+	if given("database") && !keeper.OpsDatabaseNameOK(f.database) {
+		return nil, opsLiveBad("--database is the exact name of a marked database: at most 120 characters, not admin, local or config, no space, hidden character or / \\ . \" $ * < > : | ? @.")
+	}
 	uses := opsLiveUses[f.op]
 	for _, name := range []string{"kind", "outcome", "controller", "action", "metric", "bucket-seconds", "limit", "dim", "top", "zone", "slow-ms"} {
 		if given(name) && !opsLiveContains(uses, name) {
@@ -199,6 +204,9 @@ func opsLiveArgs(c *cobra.Command, f *opsLiveFlags) (map[string]string, *clicore
 		return nil, clicore.NewError(clicore.CodeInternal, "The request id could not be made, so nothing was read.", "")
 	}
 	args := map[string]string{"source": f.source, "op": f.op, "reqId": reqID}
+	if given("database") {
+		args["database"] = f.database
+	}
 	enum := func(name, v string, list []string) *clicore.Error {
 		if !given(name) {
 			return nil
@@ -392,7 +400,7 @@ func opsLiveRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error) {
 		req.Budget.Expired()
 		return opsResult{Data: opsLiveData{Op: op}, UntrustedText: true}, nil
 	}
-	rc, err := opsLiveOpen(ctx, keeper.OpsReadArgs{ID: a["source"], Op: op, Input: in, ReqID: reqID})
+	rc, err := opsLiveOpen(ctx, keeper.OpsReadArgs{ID: a["source"], Op: op, Input: in, ReqID: reqID, Database: a["database"]})
 	if err != nil {
 		if ctx.Err() != nil {
 			return cut()

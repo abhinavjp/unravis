@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<!--
+  Visual style: one summary number, one card and switch per MongoDB connection, state as shape plus words, two short choice steps, detail collapsed. ADHD-friendly low density.
+  Prototype only (BL-1007). Invented connection names; nothing is read, stored or sent. The Windows prompt is pretend.
+  Design follows the owner's choice D-1 B: a real switch; Windows asks for administrator approval; a helper asks the key keeper.
+  Several databases per connection is a PROPOSAL: it needs a key keeper change and a security review (today: one database and collection per mark).
+  Backend facts it rests on: internal/clicore/cmdtree/sources_aireadable.go, internal/keeper/opspolicy.go and opspolicy_ops.go, internal/keeper/opsread.go.
+  Query string (for screenshots): ?theme=light|dark &state=<id> &flow=pick|ask|take|waiting|cancelled|failed|unknown|done &dbs=loading|error &more=1 &sources=1
+-->
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Let the AI agent read this - prototype</title>
+<style>
+:root{color-scheme:dark;--bg:#050807;--surface:#0a0f0d;--surface2:#101714;--line:#1a2621;--control:#6b8478;--text:#eef3f1;--text2:#93a39b;
+  --accent:#3fd6b0;--accent-ink:#03130e;--warn:#e3b341;--bad:#ff7b72;--focus:#7ff0d0;--scrim:rgb(2 5 9/72%);--tint:rgb(63 214 176/9%);--lift:0 12px 32px rgb(0 0 0/40%)}
+:root[data-theme="light"]{color-scheme:light;--bg:#f5f5f3;--surface:#fff;--surface2:#eeeeeb;--line:#d9d9d4;--control:#74808f;--text:#16191d;--text2:#4a525c;
+  --accent:#0b6b57;--accent-ink:#fff;--warn:#8a5609;--bad:#b02a3d;--focus:#0b6b57;--scrim:rgb(20 28 40/45%);--tint:rgb(11 107 87/7%);--lift:0 12px 32px rgb(20 28 40/10%)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 "IBM Plex Sans","Segoe UI",system-ui,sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+bdi{overflow-wrap:anywhere}
+.proto{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 16px;border-bottom:1px dashed var(--control);font-size:12px;color:var(--text2)}
+.proto select,.proto button{background:var(--surface);border:1px solid var(--control);border-radius:2px;padding:3px 8px;min-height:26px;max-width:100%}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line);position:relative}
+header b{font-size:16px}
+main{max-width:800px;margin:0 auto;padding:28px 16px 56px}
+h1{font-size:13px;margin:0 0 10px;color:var(--text2);font-weight:600;letter-spacing:.08em;text-transform:uppercase}
+h2{font-size:18px;margin:0;line-height:1.3}
+.btn,.primary,.link{min-height:36px;padding:6px 14px;border-radius:4px;background:transparent;border:1px solid var(--control)}
+.btn:hover:not(:disabled){background:var(--surface2)}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600;display:inline-flex;gap:8px;align-items:center;justify-content:center}
+.link{border-color:transparent;color:var(--accent);padding:6px 2px;text-decoration:underline;text-underline-offset:3px}
+.btn:disabled,.link:disabled{opacity:.55}
+.q{width:24px;height:24px;border-radius:50%;border:1px solid var(--control);background:transparent;font-size:12px;padding:0;vertical-align:middle;text-transform:none}
+.help{background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:10px 14px;margin:8px 0;font-weight:400;font-size:13px;text-transform:none;letter-spacing:0;color:var(--text)}
+.help ul{margin:6px 0 0;padding-left:18px}
+.hero{background:linear-gradient(135deg,var(--tint),transparent 60%),var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--lift);padding:22px 24px;margin-bottom:14px}
+.count{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.count strong{font-size:44px;line-height:1;font-weight:600;color:var(--accent);font-variant-numeric:tabular-nums}
+.count span{font-size:17px}
+.bar{display:flex;gap:3px;margin:16px 0 0;height:6px}
+.bar i{flex:1;border-radius:3px;background:var(--line)}
+.bar i.on{background:var(--accent)}
+.bar i.stale{background:repeating-linear-gradient(90deg,var(--warn) 0 6px,transparent 6px 9px)}
+.next{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-top:14px;color:var(--text2)}
+.next.need{color:var(--warn)}
+.banner{display:flex;gap:12px;border:1px solid var(--control);border-left-width:4px;border-radius:4px;background:var(--surface);padding:12px 14px;margin:0 0 14px}
+.banner.bad{border-color:var(--bad)}.banner.warn{border-color:var(--warn)}
+.banner p{margin:0 0 6px}.banner p:last-child{margin:0}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 4px}
+.tools input{flex:1 1 220px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{min-height:36px;padding:4px 12px;border:1px solid var(--line);background:var(--surface);border-radius:18px}
+.seg button[aria-pressed="true"]{border-color:var(--accent);background:var(--tint);font-weight:600}
+ul.rows{list-style:none;margin:10px 0 18px;padding:0;display:grid;gap:10px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;align-items:center;transition:border-color .15s}
+.row:hover{border-color:var(--control)}
+.row.on{box-shadow:inset 3px 0 0 var(--accent)}
+.row.stale,.row.orphan{box-shadow:inset 3px 0 0 var(--warn)}
+.name{font-weight:600;font-size:16px;overflow-wrap:anywhere}
+.sub{color:var(--text2);font-size:12px;overflow-wrap:anywhere}
+.meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--control);border-radius:12px;padding:1px 10px;font-size:12px;font-weight:600}
+.chip.on{color:var(--accent);border-color:var(--accent)}
+.chip.stale{color:var(--warn);border-color:var(--warn);border-style:dashed}
+.chip.off,.chip.unk{color:var(--text2)}
+.chip.unk{border-style:dotted}
+svg.ic{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.sw{display:flex;align-items:center;gap:12px;background:none;border:0;padding:6px 0;min-height:44px;text-align:right;font-size:13px}
+.track{width:52px;height:30px;border-radius:15px;border:2px solid var(--control);position:relative;flex:none}
+.track::after{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:var(--control);top:4px;left:4px;transition:left .15s}
+.sw[aria-checked="true"] .track{background:var(--accent);border-color:var(--accent)}
+.sw[aria-checked="true"] .track::after{left:26px;background:var(--accent-ink)}
+.sw:disabled{opacity:.55}
+.full{grid-column:1/-1}
+.foot{border-top:1px solid var(--line);padding-top:8px;margin-top:6px;font-size:12px;color:var(--text2);display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.foot .grow{flex:1}
+.why{font-size:12px;color:var(--warn)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0;padding:0;list-style:none;max-height:120px;overflow:auto}
+.tags li{border:1px solid var(--line);border-radius:3px;padding:0 6px;font-size:12px}
+.help ul.tags{padding:0}
+.pop{position:absolute;right:12px;top:100%;z-index:5;width:min(340px,calc(100vw - 24px));max-height:60vh;overflow:auto;background:var(--surface);border:1px solid var(--control);border-radius:4px;box-shadow:var(--lift);padding:8px 12px}
+.pop div{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);align-items:center}
+.pop div:last-child{border:0}
+dialog{width:min(600px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;background:var(--surface);color:var(--text);border:1px solid var(--control);border-radius:8px;box-shadow:var(--lift);padding:22px}
+dialog::backdrop{background:var(--scrim)}
+dialog h2{margin-bottom:12px}dialog h2:focus{outline:none}
+.steps{display:flex;gap:8px;margin:0 0 14px;padding:0;list-style:none;font-size:12px;color:var(--text2)}
+.steps li{flex:1;border-top:3px solid var(--line);padding-top:6px}
+.steps li[aria-current]{border-color:var(--accent);color:var(--text);font-weight:600}
+.steps li.was{border-color:var(--accent)}
+input[type=text],input[type=search],textarea{width:100%;background:var(--bg);border:1px solid var(--control);border-radius:4px;padding:7px 10px;min-height:36px}
+input[type=checkbox],input[type=radio]{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+[aria-invalid="true"]{border-color:var(--bad)!important}
+.err{color:var(--bad);font-size:13px;display:block;margin:4px 0}
+.err:empty,.ok:empty{display:none}
+fieldset{border:0;margin:0 0 12px;padding:0}
+legend{font-weight:600;padding:0;margin-bottom:6px}
+.pills{display:flex;flex-wrap:wrap;gap:6px}
+.pill{display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:4px;padding:6px 10px;min-height:36px;cursor:pointer}
+.pill:has(:checked){border-color:var(--accent);background:var(--tint)}
+.bulk{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:center;margin:4px 0}
+.bulk b{margin-right:auto;font-variant-numeric:tabular-nums}
+.list{border:1px solid var(--line);border-radius:4px;max-height:min(280px,34dvh);overflow:auto;margin:0;padding:0;list-style:none}
+.list label{display:flex;gap:10px;align-items:center;min-height:36px;padding:4px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none}
+.list li:last-child label{border:0}
+.list label:has(:checked){background:var(--tint)}
+.list label:has(:disabled){color:var(--text2);cursor:not-allowed}
+.list small{margin-left:auto;color:var(--text2);white-space:nowrap}
+.list .none{padding:14px;color:var(--text2)}
+.skel{height:36px;border-bottom:1px solid var(--line);background:var(--surface2)}
+.group{font-size:12px;color:var(--text2);margin:10px 0 4px}
+.read{display:flex;gap:10px;align-items:center;min-height:36px;padding:4px 10px;border:1px solid var(--line);border-radius:4px;margin-bottom:4px;cursor:pointer}
+.read:has(:checked){border-color:var(--accent);background:var(--tint)}
+.note{font-size:12px;color:var(--text2);margin:8px 0}
+.dock{position:sticky;bottom:-22px;background:var(--surface);border-top:1px solid var(--line);margin:12px -22px -22px;padding:10px 22px 16px}
+.sum{font-weight:600}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.acts .end{margin-left:auto}
+.big{display:flex;gap:14px;align-items:flex-start}
+.big>svg.ic{width:32px;height:32px}
+.big p{margin:0 0 6px}
+.pretend{margin-top:18px;border:1px dashed var(--control);padding:8px 10px;font-size:12px;color:var(--text2)}
+.pretend .btn{font-size:12px;min-height:28px;margin:4px 4px 0 0}
+@media(max-width:560px){main{padding-top:18px}.hero{padding:16px}.count strong{font-size:36px}.row{grid-template-columns:1fr;padding:14px}.sw{justify-content:flex-start;flex-direction:row-reverse;justify-content:flex-end;text-align:left}dialog{padding:16px}.dock{margin:12px -16px -16px;padding:10px 16px 12px;bottom:-16px}.acts>button{flex:1 1 auto}.acts .end{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="proto">
+  <label for="state">Prototype only:</label>
+  <select id="state"></select>
+  <button type="button" id="theme">Light / dark</button>
+</div>
+<header>
+  <b>Unravis</b>
+  <button type="button" class="btn" id="srcbtn" aria-expanded="false" aria-controls="pop">Open sources</button>
+  <div class="pop" id="pop" hidden></div>
+</header>
+<main>
+  <h1>Saved connections <button type="button" class="q" data-help="who" aria-expanded="false" aria-label="Who can change this?">?</button></h1>
+  <div class="help" id="help-who" hidden>Only an administrator of this PC can change it. Windows asks each time, on and off. A background service, the key keeper, keeps the choice and passwords. The AI agent cannot switch itself on.</div>
+  <div id="banner"></div>
+  <section class="hero" id="hero" aria-label="Summary"></section>
+  <div class="tools" id="tools" hidden>
+    <input type="search" id="find" placeholder="Find a connection" aria-label="Find a connection" autocomplete="off">
+    <div class="seg" id="seg" role="group" aria-label="Show"></div>
+  </div>
+  <ul class="rows" id="rows" aria-label="Saved connections"></ul>
+  <button type="button" class="link" data-help="what" aria-expanded="false">What can the agent read?</button>
+  <div class="help" id="help-what" hidden>
+    <b>Only the questions you tick, about the databases you tick.</b>
+    <ul>
+      <li>It cannot write its own queries or change data.</li>
+      <li>It never gets passwords, addresses, user names, message contents or raw records.</li>
+      <li>It does see controller and action names, results, times and sizes.</li>
+      <li>New databases are never added by themselves.</li>
+      <li>At most 12 questions a minute, one at a time.</li>
+      <li>The saved sign-in must be read only.</li>
+      <li>MongoDB only for now.</li>
+    </ul>
+  </div>
+</main>
+<dialog id="dlg" aria-labelledby="dlg-title"></dialog>
+<script>
+"use strict";
+const svg=(d)=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const I={on:svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+ off:svg('<circle cx="12" cy="12" r="9"/><path d="M6 6l12 12"/>'),
+ stale:svg('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/>'),
+ unk:svg('<path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 18v.5"/><circle cx="12" cy="12" r="10"/>'),
+ shield:svg('<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>'),
+ ok:svg('<path d="M4 13l5 5L20 6"/>')};
+/* Every name from outside goes through txt(): escaped, control and direction-override characters shown as U+FFFD. */
+const txt=(s)=>String(s).replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,"\ufffd").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const nm=(s)=>`<bdi>${txt(s)}</bdi>`;
+const plural=(n,w)=>`${n} ${w}${n===1?"":"s"}`;
+const READS=[["analyze","Totals and speed, compared with before",0],["breakdown","Counts by result, type, hour or size",0],["coverage","Which hours have data",0],["stats","How much data is stored",0],["rollup","Counts and timings per time block",0],
+ ["requests","Single requests: name, result, time, size",1],["slowest","The slowest requests",1],["activity","What ran, in time order",1]];
+const STATES=[["mixed","Mixed: on, off, blocked"],["off","All off (first time)"],["on","All on"],["partly","Some databases only"],["many","40 connections"],["stale","Saved login changed"],["orphan","Allowed, login removed"],
+ ["denied","This account may not change it"],["down","Key keeper stopped"],["unreadable","Stored choices unreadable"],["old","Older key keeper version"],["nokeeper","Install has no key keeper"],
+ ["full","64 allowed (limit)"],["busy","Refreshed too fast"],["none","No MongoDB connections"],["demo","Demo build"]];
+/* invented data */
+const DBS=["uae","ksa","uk","in","sg","de"].flatMap(r=>["01","02","03","04","05","06"].map(n=>`audit_${r}_${n}`));
+const catalog=(id)=>id==="pay"?DBS.map((d,i)=>({n:d,cols:i===34?["events"]:i===35?[]:i<8?["api_audit","events"]:["api_audit"]}))
+  :id==="ord"?[{n:"orders",cols:["audit"]}]:id==="bil"?[{n:"billing",cols:["api_audit"]},{n:"billing_archive",cols:["api_audit"]}]:[{n:"audit",cols:["api_audit"]}];
+const params=new URLSearchParams(location.search);
+let state=params.get("state")||"mixed", rows=[], change=5, justOff=null, filter="all", query="";
+const drafts=new Map();
+const el=(id)=>document.getElementById(id), dlg=el("dlg");
+function seed(){
+  change=5; justOff=null; filter="all"; query=""; el("find").value=""; drafts.clear();
+  rows=[{id:"pay",name:"Audit cluster (live)",user:"audit_reader",st:"on",dbs:DBS.slice(0,34),col:"api_audit",reads:["analyze","slowest","coverage","stats"],age:"41 days ago",at:"17 Nov 2026, 14:02 UTC",gen:3},
+    {id:"ord",name:"Orders audit (live)",user:"orders_read",st:"off"},
+    {id:"bil",name:"Billing audit (UK)",user:"billing_read",st:"stale",dbs:["billing"],col:"api_audit",reads:["analyze","slowest"],age:"26 days ago",at:"2 Dec 2026, 08:40 UTC",gen:4}];
+  if(state==="off") rows.forEach(r=>Object.assign(r,{st:"off",dbs:null,col:"",reads:null}));
+  if(state==="on") rows.forEach(r=>Object.assign(r,{st:"on",dbs:r.dbs||["orders"],col:r.col||"audit",reads:r.reads||["analyze","coverage"],age:r.age||"today",gen:r.gen||5}));
+  if(state==="partly") Object.assign(rows[0],{dbs:["audit_uae_01","audit_uae_02","audit_ksa_01"]});
+  if(state==="stale") rows=[rows[2]];
+  if(state==="orphan") rows.push({id:"gone",name:"A connection that was removed",st:"orphan",dbs:["hr"],col:"audit",reads:["coverage"],age:"88 days ago",at:"1 Oct 2026, 10:05 UTC",gen:2});
+  if(state==="many") for(let i=1;i<=37;i++) rows.push(Object.assign({id:"m"+i,name:i===1?'Test <img src=x onerror=alert(1)> \u202Egnp.exe':`Tenant ${String(i).padStart(2,"0")} audit`,user:"audit_reader",st:"off"},
+    i%5===0?{st:"on",dbs:["audit"],col:"api_audit",reads:["analyze"],age:`${i} days ago`,at:"1 Dec 2026, 10:00 UTC",gen:2}:{}));
+  if(["down","unreadable","old","nokeeper","demo"].includes(state)) rows.forEach(r=>r.st="unk");
+  if(state==="none") rows=[];
+}
+const BANNERS={
+ down:["bad","The key keeper is not running","Nobody can see or change these. The AI agent is refused meanwhile.","Check again"],
+ unreadable:["bad","The stored choices cannot be read","The AI agent is refused for everything.","Check again"],
+ old:["warn","Update Unravis to use this","The key keeper here is older than this window. Nothing changed.","Check again"],
+ nokeeper:["warn","Needs the install for everyone","This install has no key keeper, so the AI agent reads nothing.",""],
+ denied:["warn","Your account cannot change this","Ask an administrator of this PC. You can still look.",""],
+ full:["warn","64 connections are allowed, the most possible","Turn one off before allowing another.",""],
+ busy:["warn","Wait a few seconds","The choices were read a moment ago.","Refresh"],
+ demo:["warn","Demo data","Allowing is off in the demo.",""],
+ none:["warn","No MongoDB connections saved","Add one first. It will appear here.","+ MongoDB"]};
+const CHIP={on:["on","AI can read"],off:["off","AI cannot read"],stale:["stale","AI blocked: allow again"],orphan:["stale","Login removed: take it away"],unk:["unk","Not known"]};
+const chip=(st)=>`<span class="chip ${CHIP[st][0]}">${I[CHIP[st][0]]}${CHIP[st][1]}</span>`;
+const lock=()=>["down","unreadable","old","nokeeper","demo","denied","busy"].includes(state);
+const needs=(r)=>r.st==="stale"||r.st==="orphan";
+const allowed=(r)=>r.st==="on"||needs(r);
+const scope=(r)=>`${catalog(r.id).length===1?nm(r.dbs[0]):`${r.dbs.length} of ${plural(catalog(r.id).length,"database")}`} · ${r.reads.length} of 8 questions`;
+function rowHtml(r){
+  const dis = lock()||(state==="full"&&r.st!=="on");
+  const why = state==="denied"?"Administrators only":state==="full"&&r.st==="off"?"Limit reached":"";
+  let ctl="";
+  if(r.st==="orphan") ctl=`<button type="button" class="btn" data-take="${r.id}">Take it away</button>`;
+  else if(r.st!=="unk") ctl=`<button type="button" role="switch" class="sw" data-sw="${r.id}" aria-checked="${r.st==="on"}" ${dis?"disabled":""} aria-label="Let the AI agent read this: ${txt(r.name)}"><span>Let the AI agent read this</span><span class="track" aria-hidden="true"></span></button>`;
+  let foot="";
+  if(allowed(r)){
+    foot=`<div class="full foot"><span>Change ${r.gen} · ${r.age}</span><span class="grow"></span>`
+      +(r.st==="stale"?`<span class="why">The saved sign-in changed.</span><button type="button" class="btn" data-again="${r.id}" ${dis?"disabled":""}>Allow again</button><button type="button" class="link" data-take="${r.id}" ${dis?"disabled":""}>Take it away</button>`:"")
+      +(r.st==="on"?`<button type="button" class="link" data-again="${r.id}" ${dis?"disabled":""} aria-label="Change what the AI agent reads in ${txt(r.name)}">Change</button>`:"")
+      +`<button type="button" class="link" data-detail="${r.id}" aria-expanded="false" aria-controls="d-${r.id}">Details</button></div>
+      <div class="full help" id="d-${r.id}" hidden><b>${plural(r.dbs.length,"database")}</b>, collection ${nm(r.col)}<ul class="tags" tabindex="0" aria-label="Allowed databases">${r.dbs.map(d=>`<li>${nm(d)}</li>`).join("")}</ul>Questions it may ask:<ul>${r.reads.map(x=>`<li>${READS.find(y=>y[0]===x)[1]}</li>`).join("")}</ul>Allowed ${r.at||"28 Dec 2026, 09:14 UTC"}.</div>`;
+  } else if(justOff===r.id) foot=`<div class="full foot" role="status"><span>Turned off just now · change ${change}</span></div>`;
+  return `<li class="row ${r.st}"><div><div class="name">${nm(r.name)}</div><div class="sub">MongoDB${r.user?" · user "+nm(r.user):""}</div><div class="meta">${chip(r.st)}${allowed(r)?`<span class="sub">${scope(r)}</span>`:""}</div></div>`
+    +`<div>${ctl}${why?`<div class="why">${why}</div>`:""}</div>${foot}</li>`;
+}
+function hero(){
+  const h=el("hero"), known=rows.length&&rows[0].st!=="unk";
+  h.hidden=!rows.length;
+  if(!rows.length) return;
+  const on=rows.filter(r=>r.st==="on").length, need=rows.filter(needs);
+  if(!known){h.innerHTML=`<div class="count"><strong>?</strong><span>What the AI agent can read is not known.</span></div>`;return;}
+  let next;
+  if(need.length===1&&!lock()){const r=need[0];next=`<div class="next need">${I.stale}<span>${nm(r.name)} needs you.</span><button type="button" class="primary" data-${r.st==="orphan"?"take":"again"}="${r.id}">${r.st==="orphan"?"Take it away":"Allow again"}</button></div>`;}
+  else if(need.length) next=`<div class="next need">${I.stale}<span>${need.length} ${need.length===1?"needs":"need"} you.</span></div>`;
+  else next=`<div class="next">${on?I.ok:I.off}<span>${on?"Nothing needs you.":lock()?"Nothing is shared.":"Nothing is shared. Flip a switch to start."}</span></div>`;
+  h.innerHTML=`<div class="count"><strong>${on}</strong><span>of ${plural(rows.length,"connection")}: AI can read</span></div><div class="bar" aria-hidden="true">${rows.map(r=>`<i class="${r.st}"></i>`).join("")}</div>${next}`;
+}
+function list(){
+  const q=query.toLowerCase();
+  const shown=rows.filter(r=>(filter==="all"||(filter==="on"&&r.st==="on")||(filter==="need"&&needs(r))||(filter==="off"&&r.st==="off"))&&r.name.toLowerCase().includes(q));
+  const sql=!["none","stale","many"].includes(state)&&filter==="all"&&!q?`<li class="row"><div><div class="name">Reports SQL</div><div class="sub">SQL Server · not for AI yet</div></div></li>`:"";
+  el("rows").innerHTML=shown.map(rowHtml).join("")+(!shown.length&&rows.length?`<li class="row"><div>Nothing matches. <button type="button" class="link" data-reset>Show all</button></div></li>`:"")+sql;
+}
+function render(){
+  const b=BANNERS[state];
+  el("banner").innerHTML=b?`<div class="banner ${b[0]}" role="${b[0]==="bad"?"alert":"status"}">${b[0]==="bad"?I.off:I.stale}<div><p><b>${b[1]}</b></p><p>${b[2]}</p>${b[3]?`<button type="button" class="btn" data-recheck>${b[3]}</button>`:""}</div></div>`:"";
+  hero();
+  el("tools").hidden=rows.length<7;
+  el("seg").innerHTML=[["all","All",rows.length],["on","AI can read",rows.filter(r=>r.st==="on").length],["need","Needs you",rows.filter(needs).length],["off","Off",rows.filter(r=>r.st==="off").length]]
+    .map(([k,t,n])=>`<button type="button" data-filter="${k}" aria-pressed="${filter===k}">${t} ${n}</button>`).join("");
+  list();
+  el("pop").innerHTML=rows.filter(r=>r.st!=="orphan").map(r=>`<div><span>${nm(r.name)}</span>${chip(r.st)}</div>`).join("")||"<div>No sources</div>";
+}
+/* ---- dialog flow: 1 databases, 2 questions and check, Windows ---- */
+let cur=null, mode="allow", form=null, opener="", step="", dbState="ready", last=-1, onlyTicked=false;
+const row=()=>rows.find(r=>r.id===cur);
+const cols=()=>{const c=new Map();catalog(cur).forEach(d=>d.cols.forEach(n=>c.set(n,(c.get(n)||0)+1)));return [...c].sort((a,b)=>b[1]-a[1]);};
+const has=(d)=>{const x=catalog(cur).find(y=>y.n===d);return !!x&&x.cols.includes(form.col);};
+const picked=()=>[...form.dbs].filter(has);
+function open(id,m,from){cur=id;mode=m;opener=from;const r=row();
+  form=drafts.get(id)||{dbs:new Set(r.dbs||[]),col:r.col||"",reads:new Set(r.reads||[])};
+  if(!form.col) form.col=cols()[0][0];
+  drafts.set(id,form); onlyTicked=false; last=-1; dbState=params.get("dbs")||"ready";
+  show(m==="allow"?"pick":"take"); if(!dlg.open) dlg.showModal(); focusFirst();}
+const stepper=(n)=>`<ol class="steps" aria-label="Steps">${["1. Databases","2. Questions","3. Windows asks"].map((t,i)=>`<li ${i===n?'aria-current="step"':i<n?'class="was"':""}>${t}</li>`).join("")}</ol>`;
+const pretend=()=>`<div class="pretend">Prototype only, pretend to be Windows:<br><button type="button" class="btn" data-win="done">Yes</button><button type="button" class="btn" data-win="cancelled">No</button><button type="button" class="btn" data-win="cancelled">No answer (2 min)</button><button type="button" class="btn" data-win="failed">Save fails</button><button type="button" class="btn" data-win="unknown">Helper stops</button></div>`;
+const visible=()=>{const q=(el("dbq")?.value||"").toLowerCase();return catalog(cur).filter(d=>d.n.toLowerCase().includes(q)&&(!onlyTicked||form.dbs.has(d.n)));};
+function drawList(focusAt){
+  const v=visible(), ul=el("dblist"); if(!ul) return;
+  const first=v.findIndex(d=>has(d.n));
+  ul.innerHTML=v.map((d,i)=>{const ok=has(d.n);return `<li><label><input type="checkbox" data-db="${txt(d.n)}" data-i="${i}" ${ok&&form.dbs.has(d.n)?"checked":""} ${ok?"":"disabled"} tabindex="${i===(focusAt??first)?0:-1}">${nm(d.n)}${ok?"":`<small>no ${nm(form.col)}</small>`}</label></li>`;}).join("")
+    ||`<li class="none">No database matches.</li>`;
+  if(focusAt!=null) ul.querySelector(`[data-i="${focusAt}"]`)?.focus();
+  tally();
+}
+function tally(){
+  const n=picked().length, v=visible().filter(d=>has(d.n));
+  if(el("tally")){el("tally").textContent=`${n} of ${catalog(cur).length} ticked`;
+    el("all").textContent=`Tick all ${v.length}${el("dbq").value||onlyTicked?" shown":""}`;el("all").disabled=!v.length;
+    el("only").textContent=onlyTicked?"Show all":"Show ticked";}
+  if(el("sum")) el("sum").textContent=`${plural(n,"database")} · ${form.reads.size} of 8 questions`;
+}
+function diff(){
+  const r=row(); if(!allowed(r)) return "";
+  const now=new Set(picked()), add=[...now].filter(d=>!r.dbs.includes(d)).length, rem=r.dbs.filter(d=>!now.has(d)).length;
+  const t=[add&&`Adds ${add}`,rem&&`removes ${rem}`].filter(Boolean).join(", ");
+  return t?t[0].toUpperCase()+t.slice(1)+". ":"";
+}
+function show(s){
+  step=s; const r=row(), was=r.st==="on"?"unchanged":r.st==="stale"?"still blocked":"still off";
+  const title=`<h2 id="dlg-title">Let the AI agent read ${nm(r.name)}</h2>`;
+  let h="";
+  if(s==="pick"){
+    h=title+stepper(0);
+    if(dbState==="loading") h+=`<div role="status"><p>Asking the server for its databases…</p><div class="list" aria-hidden="true"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div></div><div class="acts"><button type="button" class="btn end" data-close>Cancel</button></div>`;
+    else if(dbState==="error") h+=`<div class="big" role="alert">${I.stale}<div><p><b>Could not list the databases.</b></p><p>Nothing changed. Check the server is reachable.</p><p class="note">This could also be the wrong address or port.</p></div></div><div class="acts"><button type="button" class="primary" data-reload>Try again</button><button type="button" class="btn" data-whole>Change the whole connection</button><button type="button" class="btn end" data-close>Cancel</button></div><p class="note" id="whole" role="status"></p>`;
+    else h+=`<fieldset><legend>Collection to read <button type="button" class="q" data-help="col" aria-expanded="false" aria-label="What is a collection?">?</button></legend><div class="help" id="help-col" hidden>Like one table inside each database. Audit records live in it.</div>
+      <div class="pills">${cols().map(([c,n])=>`<label class="pill"><input type="radio" name="col" value="${txt(c)}" ${c===form.col?"checked":""}>${nm(c)} <span class="sub">in ${n}</span></label>`).join("")}</div></fieldset>
+      <fieldset aria-describedby="edbs"><legend>Databases it may read</legend>
+      <input type="search" id="dbq" placeholder="Find a database" aria-label="Find a database" autocomplete="off">
+      <div class="bulk"><b id="tally" aria-live="polite"></b><button type="button" class="link" id="all"></button><button type="button" class="link" id="none">Clear</button><button type="button" class="link" id="only"></button><button type="button" class="link" id="paste" aria-expanded="false">Paste names</button></div>
+      <div id="pastebox" hidden><textarea id="names" rows="3" aria-label="Database names, one per line or comma" placeholder="One per line, or commas"></textarea><button type="button" class="btn" id="apply">Tick these</button><span class="ok note" id="pasted" role="status"></span></div>
+      <ul class="list" id="dblist" aria-label="Databases. Arrow keys move, Space ticks."></ul>
+      <span class="err" id="edbs" role="alert"></span></fieldset>
+      <div class="dock"><div class="acts"><button type="button" class="primary" data-next>Next: questions</button><button type="button" class="btn end" data-close>Cancel</button></div></div>`;
+  }
+  if(s==="ask"){
+    const group=(g,t)=>`<div class="group">${t}</div>`+READS.filter(x=>x[2]===g).map(([k,l])=>`<label class="read"><input type="checkbox" value="${k}" ${form.reads.has(k)?"checked":""}>${l}</label>`).join("");
+    h=title+stepper(1)+`<fieldset aria-describedby="ereads"><legend>Questions it may ask</legend>
+      <div class="bulk"><button type="button" class="link" data-all>Tick all eight</button><button type="button" class="link" data-clear>Clear</button></div>
+      ${group(0,"Summaries")}${group(1,"Shows single requests")}<span class="err" id="ereads" role="alert"></span></fieldset>
+      <div class="dock"><div class="sum" id="sum"></div><div class="note">${diff()}From ${nm(form.col)} only. <button type="button" class="link" data-help="names" aria-expanded="false">Check the names</button></div>
+      <div class="help" id="help-names" hidden><ul class="tags" tabindex="0" aria-label="Databases you ticked">${picked().map(d=>`<li>${nm(d)}</li>`).join("")}</ul></div>
+      <div class="acts"><button type="button" class="primary" data-allow>${I.shield} Allow (Windows will ask)</button><button type="button" class="btn" data-back>Back</button><button type="button" class="btn end" data-close>Cancel</button></div></div>`;
+  }
+  if(s==="take") h=`<h2 id="dlg-title">Stop the AI agent reading ${nm(r.name)}?</h2><p>${plural(r.dbs.length,"database")} closed from its next question. Your saved connection stays.</p>
+    <div class="acts"><button type="button" class="primary" data-ask>${I.shield} Turn off (Windows will ask)</button><button type="button" class="btn end" data-close>Keep it</button></div>`;
+  if(s==="waiting") h=`<h2 id="dlg-title">Waiting for Windows</h2>${mode==="allow"?stepper(2):""}<div class="big" role="status">${I.shield}<div><p>Say <b>Yes</b> in the Windows box.</p><p class="note">No box? Look for a flashing icon on the taskbar.</p></div></div><div class="acts"><button type="button" class="btn" data-close>Stop waiting</button></div>${pretend()}`;
+  if(s==="cancelled") h=`<h2 id="dlg-title">Nothing changed</h2><div class="big" role="alert">${I.off}<div><p>Windows did not get a yes. Access is ${was}.</p><p class="note">It needs an administrator's approval or password.</p></div></div><div class="acts"><button type="button" class="primary" data-ask>Ask Windows again</button>${mode==="allow"?'<button type="button" class="btn" data-back>Back to the choices</button>':""}<button type="button" class="btn end" data-close>Close</button></div>`;
+  if(s==="failed") h=`<h2 id="dlg-title">Not saved</h2><div class="big" role="alert">${I.stale}<div><p>The key keeper could not save. Access is ${was}.</p><p class="note">Your ticks are kept.</p></div></div><div class="acts"><button type="button" class="primary" data-ask>Try again</button>${mode==="allow"?'<button type="button" class="btn" data-back>Back to the choices</button>':""}<button type="button" class="btn end" data-close>Close</button></div>`;
+  if(s==="unknown") h=`<h2 id="dlg-title">Not sure it was saved</h2><div class="big" role="alert">${I.unk}<div><p>The helper stopped before answering. Check what was stored.</p></div></div><div class="acts"><button type="button" class="primary" data-check>Check again</button><button type="button" class="btn end" data-close>Close</button></div>`;
+  if(s==="done") h=`<h2 id="dlg-title">${mode==="allow"?"The AI agent can read it":"The AI agent cannot read it"}</h2><div class="big" role="status">${I.ok}<div><p>${mode==="allow"?scope(r):"Turned off"}</p><p class="note">Change ${change} · just now. Read back from the key keeper.</p></div></div><div class="acts"><button type="button" class="primary" data-close>Done</button></div>`;
+  dlg.innerHTML=h;
+  if(s==="pick"&&dbState==="ready") drawList();
+  if(s==="ask") tally();
+  if(dlg.open) focusFirst();
+}
+function focusFirst(){const f=dlg.querySelector("h2");f.tabIndex=-1;f.focus();dlg.scrollTop=0;}
+function commit(){
+  const r=row(); change++;
+  if(mode==="allow") Object.assign(r,{st:"on",dbs:picked(),col:form.col,reads:READS.map(x=>x[0]).filter(k=>form.reads.has(k)),age:"just now",at:"",gen:change});
+  else if(r.st!=="orphan"){ Object.assign(r,{st:"off",dbs:null,col:"",reads:null}); justOff=r.id; }
+  drafts.delete(r.id); render(); show("done");
+  if(mode!=="allow"&&r.st==="orphan"){rows=rows.filter(x=>x!==r);render();}
+}
+dlg.addEventListener("input",(e)=>{if(e.target.id==="dbq"){last=-1;drawList();}});
+dlg.addEventListener("change",(e)=>{const t=e.target;
+  if(t.name==="col"){form.col=t.value;drawList();}
+  else if(!t.dataset.db&&t.type==="checkbox"){t.checked?form.reads.add(t.value):form.reads.delete(t.value);el("ereads").textContent="";tally();}
+});
+dlg.addEventListener("click",(e)=>{
+  const c=e.target.closest("input[data-db]");
+  if(c){const v=visible(), i=+c.dataset.i;
+    const span=e.shiftKey&&last>=0?v.slice(Math.min(last,i),Math.max(last,i)+1):[v[i]];
+    const on=c.checked; span.filter(d=>has(d.n)).forEach(d=>on?form.dbs.add(d.n):form.dbs.delete(d.n));
+    last=i; el("edbs").textContent=""; drawList(i); return;}
+  const t=e.target.closest("button"); if(!t) return;
+  if(t.hasAttribute("data-close")) dlg.close();
+  else if(t.id==="all"){visible().filter(d=>has(d.n)).forEach(d=>form.dbs.add(d.n));el("edbs").textContent="";drawList();}
+  else if(t.id==="none"){form.dbs.clear();drawList();}
+  else if(t.id==="only"){onlyTicked=!onlyTicked;drawList();}
+  else if(t.id==="paste"){const b=el("pastebox");b.hidden=!b.hidden;t.setAttribute("aria-expanded",String(!b.hidden));if(!b.hidden)el("names").focus();}
+  else if(t.id==="apply"){const names=[...new Set(el("names").value.split(/[\s,;]+/).filter(Boolean))];const good=names.filter(has);good.forEach(d=>form.dbs.add(d));
+    const bad=names.filter(n=>!has(n));el("pasted").textContent=names.length?` Ticked ${good.length}.`+(bad.length?` Not found: ${bad.slice(0,5).join(", ")}${bad.length>5?` and ${bad.length-5} more`:""}.`:""):" Paste some names first.";drawList();}
+  else if(t.hasAttribute("data-next")){ if(picked().length) show("ask"); else {el("edbs").textContent="Tick at least one database";(dlg.querySelector('#dblist input:not(:disabled)')||el("dbq")).focus();} }
+  else if(t.hasAttribute("data-all")||t.hasAttribute("data-clear")){const on=t.hasAttribute("data-all");dlg.querySelectorAll(".read input").forEach(x=>{x.checked=on;on?form.reads.add(x.value):form.reads.delete(x.value);});el("ereads").textContent="";tally();}
+  else if(t.hasAttribute("data-allow")){ if(form.reads.size) show("waiting"); else {el("ereads").textContent="Tick at least one question";dlg.querySelector(".read input").focus();} }
+  else if(t.hasAttribute("data-ask")) show("waiting");
+  else if(t.hasAttribute("data-back")) show(step==="ask"?"pick":"ask");
+  else if(t.hasAttribute("data-check")) show("failed");
+  else if(t.hasAttribute("data-reload")){dbState="loading";show("pick");setTimeout(()=>{if(dlg.open&&step==="pick"){dbState="ready";show("pick");}},700);}
+  else if(t.hasAttribute("data-whole")) el("whole").textContent="Prototype only: the full connection form opens here.";
+  else if(t.dataset.help){const h=el("help-"+t.dataset.help);h.hidden=!h.hidden;t.setAttribute("aria-expanded",String(!h.hidden));}
+  else if(t.dataset.win) t.dataset.win==="done"?commit():show(t.dataset.win);
+});
+dlg.addEventListener("keydown",(e)=>{const c=e.target.closest?.("input[data-db]");
+  if(e.key==="Enter"&&(e.target.id==="dbq")){e.preventDefault();return;}
+  if(!c||!["ArrowDown","ArrowUp","Home","End"].includes(e.key)) return;
+  e.preventDefault();
+  const all=[...el("dblist").querySelectorAll("input:not(:disabled)")], i=all.indexOf(c);
+  const n=all[e.key==="Home"?0:e.key==="End"?all.length-1:Math.max(0,Math.min(all.length-1,i+(e.key==="ArrowDown"?1:-1)))];
+  c.tabIndex=-1;n.tabIndex=0;n.focus();});
+dlg.addEventListener("close",()=>{const b=document.querySelector(`#rows [data-${opener}="${cur}"]`)||document.querySelector(`[data-sw="${cur}"]`)||document.querySelector("#rows button")||el("srcbtn");b.focus();});
+function setPop(open){el("pop").hidden=!open;el("srcbtn").setAttribute("aria-expanded",String(open));}
+document.addEventListener("click",(e)=>{const t=e.target.closest("button");
+  if(!el("pop").hidden&&!el("pop").contains(e.target)&&t!==el("srcbtn")) setPop(false);
+  if(!t||dlg.contains(t)) return;
+  if(t.dataset.sw){const r=rows.find(x=>x.id===t.dataset.sw);open(r.id,r.st==="on"?"take":"allow","sw");}
+  else if(t.dataset.again) open(t.dataset.again,"allow","again");
+  else if(t.dataset.take) open(t.dataset.take,"take","take");
+  else if(t.dataset.help){const h=el("help-"+t.dataset.help);h.hidden=!h.hidden;t.setAttribute("aria-expanded",String(!h.hidden));}
+  else if(t.dataset.detail){const h=el("d-"+t.dataset.detail);h.hidden=!h.hidden;t.setAttribute("aria-expanded",String(!h.hidden));}
+  else if(t.dataset.filter){filter=t.dataset.filter;render();document.querySelector(`[data-filter="${filter}"]`).focus();}
+  else if(t.hasAttribute("data-reset")){filter="all";query="";el("find").value="";render();el("find").focus();}
+  else if(t.hasAttribute("data-recheck")){state=state==="none"?"off":"mixed";el("state").value=state;seed();render();}
+  else if(t.id==="srcbtn") setPop(el("pop").hidden);
+  else if(t.id==="theme"){const d=document.documentElement;d.dataset.theme=d.dataset.theme==="dark"?"light":"dark";}
+});
+el("find").addEventListener("input",(e)=>{query=e.target.value;list();});
+document.addEventListener("keydown",(e)=>{if(e.key==="Escape"&&!el("pop").hidden){setPop(false);el("srcbtn").focus();}});
+el("state").innerHTML=STATES.map(([v,t])=>`<option value="${v}">${t}</option>`).join("");
+el("state").value=state;
+el("state").addEventListener("change",(e)=>{state=e.target.value;seed();render();});
+document.documentElement.dataset.theme=params.get("theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");
+seed();render();
+if(params.get("more")) el("help-what").hidden=false;
+if(params.get("sources")) setPop(true);
+const flow=params.get("flow");
+if(flow){if(flow!=="take"){Object.assign(rows[0],{st:"off",dbs:null,col:"",reads:null});render();}
+  open("pay",flow==="take"?"take":"allow","sw");
+  if(!["pick","take"].includes(flow)){form.dbs=new Set(DBS.slice(0,34));form.reads=new Set(["analyze","slowest","coverage"]);flow==="done"?commit():show(flow);}}
+</script>
+</body>
+</html>
