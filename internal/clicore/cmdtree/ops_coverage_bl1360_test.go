@@ -9,7 +9,7 @@ import (
 
 // BL-1360, at the command line: a PC without IIS records the HTTP.sys error log and says iisLog does not apply. Coverage must not say
 // IIS logs were recorded.
-func TestOpsCoverageHTTPErrOnAPCWithoutIISIsNoIISLog(t *testing.T) {
+func TestBL1360CoverageHTTPErrOnAPCWithoutIISIsNoIISLog(t *testing.T) {
 	dir := t.TempDir()
 	now := opsFixT0
 	st, err := blackbox.OpenStore(dir, blackbox.StoreOptions{Name: "box", Version: "test", Host: "HOST1", IntervalSeconds: 20, RunID: "r1", Now: func() time.Time { return now }})
