@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 func TestPairRecordsMaskTheValue(t *testing.T) {
@@ -132,9 +133,8 @@ func TestPairRecordsHostile(t *testing.T) {
 		"mixed runs": "{value: a" + strings.Repeat(", ;\t", 1<<18),
 		"strings":    strings.Repeat("{note: 'a)' value: ", 100000),
 	} {
-		start := time.Now()
-		out := Mask(in, m)
-		if d := time.Since(start); d > hostileInputLimit {
+		var out string
+		if d := testcpu.Of(t, func() { out = Mask(in, m) }); d > hostileInputLimit {
 			t.Errorf("%s: %s for %d bytes", name, d, len(in))
 		}
 		if len(out) > 4*len(in)+64 {
