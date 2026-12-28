@@ -436,8 +436,10 @@ func (q *Queue) rewriting(id string) bool {
 }
 
 // Enqueue adds a request. The second result is false when an identical request (same key and head commit) is
-// already queued or running: that one is returned and nothing is added. For a pull request or a push, queued
-// requests of the same key with another head commit are superseded by the new one. Running requests finish normally.
+// already queued or running: that one is returned and nothing is added. Queued requests of the same key with
+// another head commit are superseded by the new one. Running requests finish normally. A scheduled run keeps the
+// waiting time of the one it replaces, and its place when a person moved it to the top: a run that is
+// replaced every hour must still become overdue and start.
 func (q *Queue) Enqueue(r Request) (Request, bool, error) {
 	switch r.Kind {
 	case KindPR:
@@ -484,24 +486,30 @@ func (q *Queue) Enqueue(r Request) (Request, bool, error) {
 	// Reserve the older queued requests before publishing their replacement, so a request taken by
 	// a concurrent claimer cannot also be recorded as covered.
 	var reserved []Request
-	if r.Kind != KindSchedule {
-		for _, o := range stale {
-			held, err := q.takeMarker(o.ID, "supersede")
-			if err != nil {
-				return Request{}, false, err
+	for _, o := range stale {
+		held, err := q.takeMarker(o.ID, "supersede")
+		if err != nil {
+			return Request{}, false, err
+		}
+		if !held {
+			continue
+		}
+		defer q.dropMarker(o.ID)
+		current, err := q.read(q.path("queued", o.ID))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return Request{}, false, err
+		}
+		reserved = append(reserved, current)
+	}
+	if r.Kind == KindSchedule {
+		for _, o := range reserved {
+			if o.EnqueuedAt.Before(r.EnqueuedAt) {
+				r.EnqueuedAt = o.EnqueuedAt
 			}
-			if !held {
-				continue
-			}
-			defer q.dropMarker(o.ID)
-			current, err := q.read(q.path("queued", o.ID))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return Request{}, false, err
-			}
-			reserved = append(reserved, current)
+			r.Priority = min(r.Priority, o.Priority)
 		}
 	}
 	if r.Kind == KindPush {
