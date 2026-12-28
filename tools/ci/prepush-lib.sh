@@ -95,20 +95,24 @@ pp_end() {
   PP_CUR=0
 }
 # pp_web_deps: install web/node_modules when a new worktree has none, so the web checks run instead of being skipped.
-# npm ci empties the folder first, and a folder can be a link to one that other worktrees share. So it runs only when there is no
-# folder, or when the mark in this worktree's git folder says that an install started here never finished.
+# npm ci empties the folder it installs into, and other worktrees can link to this one. So it installs in a folder of its own and
+# moves the finished result into place: an existing folder is never changed, and a stopped install is never taken for a finished one.
 pp_web_deps() {
-  local dir=web/node_modules mark
-  mark="$(git rev-parse --git-path prepush-web-install)" && [ -n "$mark" ] || return 1
-  if [ -L "$dir" ]; then
-    [ -d "$dir" ] || { echo "$dir links to a folder that is gone. Remove the link, then run this again"; return 1; }
-    return 0
-  fi
-  if [ -d "$dir" ] && [ ! -e "$mark" ]; then return 0; fi
-  echo "$dir is missing or half installed: running npm ci"
-  : >"$mark" || return 1
-  (cd web && npm ci --prefer-offline --no-audit --no-fund) || { echo "npm ci failed (see above)"; return 1; }
-  rm -f "$mark"
+  local dir=web/node_modules git_dir stage ok=0
+  [ ! -d "$dir" ] || return 0
+  if [ -L "$dir" ]; then echo "$dir links to a folder that is gone. Remove the link, then run this again"; return 1; fi
+  git_dir="$(git rev-parse --absolute-git-dir)" && [ -d "$git_dir" ] || return 1
+  # What a killed run left behind. A day is far longer than any install.
+  find "$git_dir" -maxdepth 1 -type d -name 'prepush-web.*' -mmin +1440 -exec rm -rf {} +
+  stage="$(mktemp -d "$git_dir/prepush-web.XXXXXX")" && [ -d "$stage" ] || return 1
+  echo "$dir is missing: installing it with npm ci"
+  if cp web/package.json web/package-lock.json "$stage/" && { [ ! -f web/.npmrc ] || cp web/.npmrc "$stage/"; } &&
+    (cd "$stage" && npm ci --prefer-offline --no-audit --no-fund); then
+    # Another run in this worktree may have finished first: then its folder is used.
+    if [ -d "$dir" ] || mv -T "$stage/node_modules" "$dir" || [ -d "$dir" ]; then ok=1; fi
+  else echo "npm ci failed (see above)"; fi
+  rm -rf "$stage"
+  [ "$ok" = 1 ]
 }
 # pp_skip N REASON: this step does not apply to this run; say so.
 pp_skip() {

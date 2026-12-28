@@ -179,30 +179,36 @@ for (const direct of ['CI=true', 'PP_SCOPE=scoped', 'PREPUSH_HEAVY_SLOT_HELD=1',
 r = runHeavy('rm "$tmp/homestretch.exe"', plain);
 assert.match(r.out, /^WARN could not build the CI lock helper[^\n]*\nran\n$/);
 
-// BL-1370: a new worktree has no web packages. The run installs them, never touches a folder it did not make, and repairs its own stopped install.
+// BL-1370: a new worktree has no web packages. The run installs them beside the project and moves them in, so it never changes a folder that is there.
 {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-web-'));
   const shared = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-shared-'));
   const modules = path.join(repo, 'web', 'node_modules');
+  const left = () => fs.readdirSync(path.join(repo, '.git')).filter((name) => name.startsWith('prepush-web.'));
   try {
     spawnSync('git', ['init', '-q', repo]);
     fs.mkdirSync(path.join(repo, 'web'));
-    fs.writeFileSync(path.join(shared, 'keep'), '');
+    for (const file of ['package.json', 'package-lock.json', '.npmrc']) fs.writeFileSync(path.join(repo, 'web', file), '');
     const deps = (npm) => bash(`npm() { echo "npm $*"; ${npm}; }\ncd "$REPO" && pp_web_deps; echo "code $?"`, { REPO: repo });
-    const install = 'mkdir -p node_modules && touch node_modules/done';
+    const install = 'test -f package-lock.json && test -f .npmrc && mkdir node_modules && touch node_modules/done';
     assert.match(deps('mkdir node_modules; return 1').out, /npm ci [^\n]*\nnpm ci failed[^\n]*\ncode 1\n$/, 'a failed install must fail the step');
-    assert.match(deps(install).out, /npm ci [^\n]*\ncode 0\n$/, 'its own stopped install is done again');
-    assert.ok(fs.existsSync(path.join(modules, 'done')));
-    assert.equal(deps(install).out, 'code 0\n', 'a finished install is left alone');
+    assert.ok(!fs.existsSync(modules), 'a failed install leaves no half filled folder');
+    assert.match(deps(`${install}; mkdir "$REPO/web/node_modules"; touch "$REPO/web/node_modules/other"`).out, /code 0\n$/, 'another run finished first');
+    assert.deepEqual(fs.readdirSync(modules), ['other']);
     fs.rmSync(modules, { recursive: true });
+    assert.match(deps(install).out, /npm ci [^\n]*\ncode 0\n$/);
+    assert.deepEqual(fs.readdirSync(modules), ['done']);
+    assert.equal(deps(install).out, 'code 0\n', 'a folder that is there is left alone');
+    fs.rmSync(modules, { recursive: true });
+    fs.writeFileSync(path.join(shared, 'keep'), '');
     fs.symlinkSync(shared, modules, 'junction');
-    fs.writeFileSync(path.join(repo, '.git', 'prepush-web-install'), '');
     assert.equal(deps(install).out, 'code 0\n', 'a link to shared packages is used as it is');
     fs.renameSync(shared, `${shared}-gone`);
     assert.match(deps(install).out, /^web\/node_modules links to a folder that is gone[^\n]*\ncode 1\n$/);
     fs.renameSync(`${shared}-gone`, shared);
     fs.unlinkSync(modules);
     assert.deepEqual(fs.readdirSync(shared), ['keep'], 'the shared folder must not be touched');
+    assert.deepEqual(left(), [], 'no install folder may stay behind');
   } finally { for (const dir of [repo, shared]) fs.rmSync(dir, { recursive: true, force: true }); }
 }
 // Without a temporary folder nothing can be judged: the run stops at once instead of writing to the root of the drive.

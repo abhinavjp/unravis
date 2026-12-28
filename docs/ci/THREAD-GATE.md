@@ -90,6 +90,15 @@ Check these first; they are where the 277 failures came from. Read the pull requ
 
 Findings are labelled MUST (red on CI or breaks Windows) or SHOULD. A reviewer does not re-run the whole gate; one `windows-risk.mjs` run and the evidence lines are enough.
 
+### Hand the merge to the Factory
+
+When the review of the pushed commit is clean and written on the pull request, register it and end the turn. Do not keep a session open to wait for GitHub:
+
+`node tools/factory/watchdog/merge-when-green.mjs register --pr <n> --head <full sha> --reviewed-by "<who>" --review "<verdict and where it is>"`
+
+It waits for the required check on that exact commit, then merges it; a new commit needs a new review and a new registration.
+Rules and limits: `docs/factory/DURABLE-DEVELOPMENT.md`, "Merging a reviewed pull request with no session open".
+
 ## 4a. Completeness: does a person reach this?
 A ticked backlog item needs an entry point, a click path, a named test and a verified tag; a new route, MCP tool, CLI command or collector needs a caller or entry; backend-only work is never "done". `bash tools/ci/prepush.sh` step 13 and the `ci-tools` job run `tools/completeness/check.mjs`; only new gaps block, and the baseline may grow only with the PR label `gate-change`. Details: docs/ci/COMPLETENESS-GATES.md.
 A web UI change also needs its parity answer (CLI, MCP, Code mode): `tools/ci/check-parity-answer.mjs`, "Parity" in docs/ci/COMPLETENESS-GATES.md.

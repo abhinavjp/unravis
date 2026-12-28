@@ -87,6 +87,7 @@ finish() {
     printf 'prepush: BLOCKED, do not push (%d problem(s)).\n' "${#fails[@]}"; exit 1
   fi
   [ -z "${1:-}" ] || printf '%s\n' "$1"
+  [ "${2:-}" != sync ] || printf 'After the review, let the Factory merge it (no session has to wait): docs/ci/THREAD-GATE.md, "Hand the merge to the Factory".\n'
   exit 0
 }
 
