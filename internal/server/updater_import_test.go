@@ -140,6 +140,12 @@ func TestBL149ImportRefusesBadFolders(t *testing.T) {
 			rg.publish("0.1.0-rc.48", 4801, rg.payload)
 			return rg.folder(nil)
 		}},
+		{"damaged update memory", "memory-unreadable", func(rg *installRig) string {
+			if err := os.WriteFile(rg.u.fetcher.StatePath, []byte("{"), 0o600); err != nil {
+				rg.t.Fatal(err)
+			}
+			return rg.folder(nil)
+		}},
 		{"network path", "folder-network", func(*installRig) string { return `\\server\share\release` }},
 		{"slash network path", "folder-network", func(*installRig) string { return `//server/share/release` }},
 		{"relative path", "folder-path", func(*installRig) string { return `release` }},
