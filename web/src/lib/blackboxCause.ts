@@ -23,6 +23,7 @@ export const CANNOT_TELL = 'cannot_tell';
  * The plain words for every code are in the copy file.
  */
 const NOT_RECORDED = 'no_data';
+const NO_NEW_LINES = 'no_new_lines';
 const SWITCHED_OFF = 'disabled';
 const NOT_ALLOWED = 'insufficient_permissions';
 const STOPS_BEFORE = 'stale';
@@ -241,7 +242,7 @@ export function causeWhy(s: CauseSuspect, sqlOff = false, partRead = false): str
   // With SQL Server not recorded at all, its checks say so (the line above the findings says the same).
   // Not when a part could not be read: its readings may be in that part, and the line above says "Part was unreadable." instead.
   if (sqlOff && !partRead && SQL_CHECKS.includes(s.id) && s.reason === NOT_RECORDED) return T.sqlWasNotRecorded;
-  if (Object.hasOwn(CAUSE_QUIET, s.id) && (s.reason === NOT_RECORDED || s.reason === NOT_CLEAR) && (s.id !== 'redis' || s.reason === NOT_CLEAR)) return CAUSE_QUIET[s.id];
+  if (Object.hasOwn(CAUSE_QUIET, s.id) && (s.reason === NOT_RECORDED || s.reason === NO_NEW_LINES || s.reason === NOT_CLEAR) && (s.id !== 'redis' || s.reason === NOT_CLEAR)) return CAUSE_QUIET[s.id];
   return Object.hasOwn(CAUSE_REASON, s.reason) ? CAUSE_REASON[s.reason] : s.why;
 }
 
