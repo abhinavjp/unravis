@@ -66,6 +66,12 @@ func (h *handler) bbSuspects(w http.ResponseWriter, r *http.Request, id string) 
 	}
 	in := correlate.Input{Incident: incident, Reference: reference, Samples: samples, Partial: rep.CoverageIncomplete(), Rows: correlate.RowEvents(samples, incident)}
 	in.Host = correlate.HostInput(rd.Manifest, samples)
+	// The settings say what is switched off; only this PC's own recorder settings are known here.
+	if e.ThisPC {
+		if found, err := b.scan(); err == nil && found != nil {
+			in.Config = found.Settings
+		}
+	}
 	// The SQL samples after the incident are read for the deadlock reports only, which the collector reads once an hour.
 	tail := correlate.Tail(incident)
 	for _, part := range []struct {
