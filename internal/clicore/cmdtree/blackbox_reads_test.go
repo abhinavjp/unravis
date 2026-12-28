@@ -295,6 +295,13 @@ func TestBlackboxEventsNothingRecorded(t *testing.T) {
 	if r.code != 0 || !strings.Contains(r.out, "Nothing was recorded") || !strings.Contains(r.out, "service changes") {
 		t.Fatalf("%+v", r)
 	}
+	// A cut list is never "nothing recorded": the line that says it was cut still prints.
+	d.serie["serviceChanges"] = []any{}
+	d.serie["serviceChangesTruncated"] = true
+	r = o.run("blackbox", "events", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd)
+	if r.code != 0 || strings.Contains(r.out, "Nothing was recorded") || !strings.Contains(r.out, "The service changes were cut at 100") {
+		t.Errorf("a cut service list:\n%s", r.out)
+	}
 }
 
 // BL-1008 P-13: events prints the changes of the watched Windows services as a table, in words, and a window that holds only a
@@ -363,7 +370,7 @@ func TestBlackboxServiceChangesPrint(t *testing.T) {
 // BL-1008 P-13 (REQ-026): series prints the services group's notes under the lines, each only when it has a name.
 func TestBlackboxServiceNotesPrint(t *testing.T) {
 	d := newBBDash()
-	d.serie["lines"] = []any{map[string]any{"key": "services.W3SVC.state", "group": "services", "label": "IIS web sites (W3SVC)", "unit": "state", "points": [][]float64{{1.7e12, 4, 4, 4}}}}
+	d.serie["lines"] = []any{map[string]any{"key": "services.W3SVC.state", "group": "services", "label": "IIS web sites (W3SVC)", "unit": "state", "points": [][]float64{{1.7e12, 2.5, 1, 4}, {1.7e12 + 60000, 4, 4, 4}}}}
 	d.serie["serviceNotes"] = map[string]any{"notFound": []string{"MyAddedSvc", `NT AUTHORITY\PLANTED_SID`}, "leftOut": []string{"ZzLeftOutSvc", "YyLeftOutSvc"}} // winok: a hostile name string
 	o := newBBOwner(t, d)
 	r := o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "services")
@@ -380,6 +387,20 @@ func TestBlackboxServiceNotesPrint(t *testing.T) {
 	}
 	if strings.Index(r.out, "Added, not found") < strings.Index(r.out, "services.W3SVC.state") {
 		t.Errorf("the notes are not under the lines:\n%s", r.out)
+	}
+	// A state line gives every number its word (MIN, MAX, LAST) and no average, since an average of states is no state.
+	var stateRow []string
+	for _, l := range strings.Split(r.out, "\n") {
+		if strings.HasPrefix(l, "services.W3SVC.state") && stateRow == nil { // the first is the line's row, later ones its missing stretches
+			stateRow = strings.Fields(l)
+		}
+	}
+	if got := strings.Join(stateRow, " "); !strings.Contains(got, "state 2 1 stopped - 4 running 4 running") || strings.Contains(got, "3.25") {
+		t.Errorf("state line row: %q", got)
+	}
+	j := data(t, o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "services", "-o", "json"))
+	if ls, _ := j["lines"].([]any); len(ls) != 1 || jsonText(ls[0].(map[string]any)["points"]) != "[[1700000000000,2.5,1,4],[1700000060000,4,4,4]]" {
+		t.Errorf("json lines changed: %v", j["lines"])
 	}
 	// An empty list prints no line; without the services group there are no notes at all.
 	d.serie["serviceNotes"] = map[string]any{"leftOut": []string{"ZzLeftOutSvc"}}
@@ -545,4 +566,10 @@ func TestBlackboxEventsTableStatesTheStorageResetLimit(t *testing.T) {
 			t.Fatalf("no storage-reset limit:\n%s", b.String())
 		}
 	}
+}
+
+// jsonText is v as compact JSON, for comparing what the JSON output holds.
+func jsonText(v any) string {
+	b, _ := json.Marshal(v)
+	return string(b)
 }

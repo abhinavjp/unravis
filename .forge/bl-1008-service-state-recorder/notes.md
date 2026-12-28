@@ -185,3 +185,7 @@ Files outside the write scope, all needed by the packet's own changes (Eval 6 li
   `internal/clicore/cmdtree/testdata/followups.golden` (`UPDATE_GOLDEN=1 ... -run ParityCompareAndFollowUps`: the guide embeds llms.txt),
   this file and `state.json` (factory link, without the BL-1008 claim, which external3/bl-1008-p02 holds).
 Not proven: nothing ran on a Windows server; the CLI words (P-13) and `TestServicesDoorsAgree` are not built yet.
+2026-12-28 (P-13 review): P-11's What's new fragment must list the CLI `blackbox series --group services` notes ("Added, not found
+on this host", "Left out (more than 16 matched)", state lines printed with their words) and the `blackbox events` "Service changes"
+table, and the MCP/Code Mode fields from P-05 too (`serviceChanges`, `serviceChangesTruncated`, `serviceNotes`). P-13's PR defers
+its What's new note to that fragment.

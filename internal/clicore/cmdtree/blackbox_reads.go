@@ -557,7 +557,10 @@ func blackboxSeriesTable(w io.Writer, data json.RawMessage) error {
 		for i, l := range d.Lines {
 			n, lo, hi, avg, last := pointStats(l.Points)
 			row := []string{l.Key, l.Group, l.Label, l.Unit, itoa(len(l.Points)), "", "", "", "", "", l.RecordID}
-			if n > 0 {
+			if n > 0 && l.Unit == "state" {
+				// A services state line (BL-1008): an average of states is no state, so AVG is a dash, and each other number has its word.
+				row[5], row[6], row[7], row[8] = bbStateCell(lo), "-", bbStateCell(hi), bbStateCell(last)
+			} else if n > 0 {
 				row[5], row[6], row[7], row[8] = num2(lo), num2(avg), num2(hi), num2(last)
 			}
 			if len(l.Gaps) > 0 {
@@ -876,7 +879,7 @@ func blackboxEventsTable(w io.Writer, data json.RawMessage) error {
 	if err := writeLine(w, head+"."); err != nil {
 		return err
 	}
-	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations)+len(d.ErrorLog)+len(d.ServiceChanges) == 0 {
+	if len(d.EventIDs)+len(d.Dumps)+len(d.Gaps)+len(d.Markers)+len(d.HostBreaks)+len(d.SlowCommands)+len(d.LatencySpikes)+len(d.MongoOperations)+len(d.ErrorLog)+len(d.ServiceChanges) == 0 && !d.ServiceChangesTruncated {
 		return writeLine(w, "Nothing was recorded in this window: no event ids, dumps, gaps, markers, service changes or host breaks.\n"+blackbox.EventsStorageResetNote())
 	}
 	section := func(title string, header []string, rows [][]string) error {
@@ -1014,6 +1017,15 @@ func bbServiceChangedTo(state uint8, from *uint8, exitCode *uint32) string {
 		}
 	}
 	return out
+}
+
+// bbStateCell is a services state number with its word ("4 running"), or a dash for a value that is no single state (a bucket that
+// held more than one state reads as a fraction).
+func bbStateCell(f float64) string {
+	if f != math.Trunc(f) || f < 0 || f > math.MaxUint8 {
+		return "-"
+	}
+	return num2(f) + " " + bbServiceStateWord(uint8(f)) // #nosec G115 -- a whole number in 0..255, checked just above
 }
 
 // bbServiceStateWord is the word of a services state number, or "state N" for a number the recorder does not write.
