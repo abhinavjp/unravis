@@ -185,6 +185,3 @@ Files outside the write scope, all needed by the packet's own changes (Eval 6 li
   `internal/clicore/cmdtree/testdata/followups.golden` (`UPDATE_GOLDEN=1 ... -run ParityCompareAndFollowUps`: the guide embeds llms.txt),
   this file and `state.json` (factory link, without the BL-1008 claim, which external3/bl-1008-p02 holds).
 Not proven: nothing ran on a Windows server; the CLI words (P-13) and `TestServicesDoorsAgree` are not built yet.
-- Unrelated: `golangci-lint run --new-from-rev=origin/develop` (2.14.0 here and 2.15.0, the version prepush names) reports
-  G703 at `internal/blackbox/publicconfig.go:120` (`os.Remove` of a leftover the Glob of the copy's own name found) on any branch,
-  also a bare develop checkout with a one-line change. Marked `//nolint:gosec` with the reason so the lint step passes; no code change.

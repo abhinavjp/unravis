@@ -117,7 +117,7 @@ func removePublicCopyLeftovers(path string) {
 		return
 	}
 	for _, m := range matches {
-		_ = os.Remove(m) //nolint:gosec // G703: a leftover temporary file the Glob of the copy's own name found in its own folder
+		_ = os.Remove(m)
 	}
 }
 
