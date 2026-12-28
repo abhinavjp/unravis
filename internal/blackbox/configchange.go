@@ -433,7 +433,7 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 // with no name twice ignoring case and at most maxServiceWatch names; an empty list drops the block. A default name may
 // be added: the round still has one row for it. Validate checks the result again.
 func (c *Config) changeServiceWatch(op ChangeOp) error {
-	if strings.ContainsAny(op.Name, "*?[]") || !safeServiceName(op.Name) {
+	if !safeServiceName(op.Name) {
 		return refused(ServiceNameSentence)
 	}
 	var watch []string

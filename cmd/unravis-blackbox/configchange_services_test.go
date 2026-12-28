@@ -85,8 +85,18 @@ func TestConfigSetServicesShowMarksMissing(t *testing.T) {
 	if got := servicesShowText(cfg, notWindows); !strings.Contains(got, "MyApp, Spooler (cannot be checked on this system)") {
 		t.Errorf("not Windows: %q", got)
 	}
-	if got := servicesShowText(blackbox.Default(), notWindows); !strings.Contains(got, "none added") {
-		t.Errorf("none added: %q", got)
+	if got := servicesShowText(blackbox.Default(), notWindows); !strings.Contains(got, "none added") ||
+		!strings.Contains(got, "cannot be checked on this system") {
+		t.Errorf("none added, not Windows: %q", got)
+	}
+	noneAddedSomeLeftOut := func(blackbox.Config) (watched, notFound, leftOut []string, ok bool) {
+		return []string{"W3SVC"}, nil, []string{"MSSQL$Z1"}, true
+	}
+	got = servicesShowText(blackbox.Default(), noneAddedSomeLeftOut)
+	if !strings.Contains(got, "none added (only the default list is watched)\n") ||
+		!strings.Contains(got, "Left out because more than 16 matched: MSSQL$Z1\n") ||
+		strings.Contains(got, "cannot be checked") {
+		t.Errorf("none added, some left out: %q", got)
 	}
 	// config show itself prints the lines from the report.
 	old := servicesWatchReport

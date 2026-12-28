@@ -169,11 +169,10 @@ func servicesShowText(cfg blackbox.Config, report func(blackbox.Config) (watched
 	}
 	_, notFound, leftOut, ok := report(cfg)
 	if len(added) == 0 {
-		line := "  services.watch none added (only the default list is watched)\n"
 		if !ok {
-			return line
+			return "  services.watch none added (only the default list is watched; cannot be checked on this system)\n"
 		}
-		return line + servicesLeftOutLine(leftOut)
+		return "  services.watch none added (only the default list is watched)\n" + servicesLeftOutLine(leftOut)
 	}
 	if !ok {
 		return "  services.watch " + strings.Join(added, ", ") + " (cannot be checked on this system)\n"
