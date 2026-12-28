@@ -1,0 +1,72 @@
+PROTOTYPE
+State: Stopped and back
+Light
+?
+
+Example data only.
+
+Unravis
+Blackbox
+Times in
+London
+Dublin
+UTC
+India
+Australia (Sydney)
+Dubai
+New York
+Charts: BG-SRV-UK-01
+×
+Last hour
+6 hours
+24 hours
+Only changed services
+Windows services
+?
+
+9 watched
+1 changed
+0 stopped now
+
+IIS web sites was stopped for 39 minutes.
+
+13:02:15 to 13:41:00, running again now. Stop code 1067: a crash.?
+
+Windows events near 13:02
+London time
+08:30
+10:00
+11:30
+13:00
+14:30
+IIS web sites
+running
+stopped
+running
+2
+IIS process activation (app pools)
+running
+Memurai (Redis for Windows)
+running
+SQL Server (default instance)
+running
+SQL Server Agent (default instance)
+running
+SQL Server Agent for instance REPORTING
+running
+SQL Server instance REPORTING
+running
+Unravis Blackbox recorder
+running
+Unravis Keeper
+running
+running
+stopped
+starting
+change
+restart
+2
+grouped
+All changes (3)
+Use it from the command line
+Close charts
