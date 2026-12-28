@@ -160,3 +160,28 @@ Changes for existing callers (since #1401 the generic walk charted `services`):
 - the services lines come after the iisLog lines and have their own 32-line cap outside the shared line budget, so the CLI
   and MCP size limits, which cut from the end, cut them first;
 - the state line's unit is `state` (was `count`); web/src/lib/blackboxSeries.ts seriesUnit maps an unknown unit to count.
+
+## P-05 MCP doors and Code mode typings (workstream 3, branch external3/bl-1008-p05, 2026-12-28)
+Depends on: BL-1005 P-03's outcome (the ops coverage reader judged by the coverage package, with `status`, `statusSay`,
+`behindHostSeconds`) is on develop through #1165 (`bl1005-coverage-doors`, merged 2026-12-17); no commit names "P-03" itself.
+What was there: `services` was already in `bbSeriesGroupNames` (P-02), so the group passed schema validation and
+`TestBBGroupsAreTheRealSeriesGroups` already listed it; only the words, the events field and the notes were missing.
+Choices:
+- The events answer names the cut flag `serviceChangesTruncated` (as `markersTruncated` and `rowsTruncated`), not `truncated`; both
+  fields are always present on events (empty list, false). The tool remakes each record id with `bbRecID` (kind `servicechange`), as
+  it does for every other record, and keeps the newest 100 if the app ever sent more.
+- `serviceNotes` comes back only when `services` is one of the asked groups and a list is not empty. The tool drops any name that
+  fails `blackbox.SafeServiceName` in both lists and in the changes (the app drops them already; this is a second guard).
+- The group's words live in `bbServicesDoc` in the groups description; the events description lists the change fields with the
+  state words. No "SCM", "PID" or bare number (each state number has its word); `TestBBServicesPrivacy` checks the two phrases and
+  the two jargon words.
+Files outside the write scope, all needed by the packet's own changes (Eval 6 lists them):
+- `internal/mcp/bindings.go` (two entries): without them the Code mode typing said `serviceNotes?: Record<string, never>` (an
+  object with no keys) and `serviceChanges?: unknown[]`; now `BlackboxServiceNotes` and `BlackboxServiceChange[]`.
+- `internal/capabilities/docs.go` (the blackbox_get_events summary and refuses line): Eval 4 wants `serviceChanges` twice in
+  capabilities.json, and the manifest only held the groups text.
+- Regenerated goldens, by their own update commands: `internal/mcp/testdata/catalog.sha256`,
+  `internal/mcp/testdata/outputschema/blackbox_get_{events,series}.json` (`-run 'TestOutputSchemasGolden|TestCatalogDigest' -update`),
+  `internal/clicore/cmdtree/testdata/followups.golden` (`UPDATE_GOLDEN=1 ... -run ParityCompareAndFollowUps`: the guide embeds llms.txt),
+  this file and `state.json` (factory link, without the BL-1008 claim, which external3/bl-1008-p02 holds).
+Not proven: nothing ran on a Windows server; the CLI words (P-13) and `TestServicesDoorsAgree` are not built yet.

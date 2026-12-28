@@ -121,6 +121,8 @@ var stableTypes = map[string]map[string]any{
 		"checks": jsonType("array"),  // BL-1330: only with the groups that have a SQL Server card
 		// BL-1009: only with resolution minute, so typed here for Code mode but not required.
 		"resolution": map[string]any{"type": "string", "enum": []any{"minute"}}, "summary": jsonType("object"),
+		// BL-1008: only with the services group when its newest reading names a service not found or left out.
+		"serviceNotes": jsonType("object"),
 	},
 	"blackbox_get_coverage": {
 		"now": jsonType("string"), "staleAfterSeconds": jsonType("integer"), "timeZone": jsonType("string"), "items": jsonType("array"), "note": jsonType("string"),
@@ -131,6 +133,8 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "timeZone": jsonType("string"),
 		"errorLog": jsonType("array"), "slowCommands": jsonType("array"), "latencySpikes": jsonType("array"), "mongoOperations": jsonType("array"), "rowCounts": jsonType("object"), "rowsTruncated": jsonType("boolean"),
 		"markersTruncated": jsonType("boolean"),
+		// BL-1008: the changes of the watched Windows services (empty when none was recorded in the window).
+		"serviceChanges": jsonType("array"), "serviceChangesTruncated": jsonType("boolean"),
 	},
 	"blackbox_get_diagnostics": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
