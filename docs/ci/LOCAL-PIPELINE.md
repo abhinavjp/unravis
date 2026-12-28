@@ -148,6 +148,7 @@ schedule:
 - A new entry starts counting when the agent first sees it; nothing from the past is made up. A removed entry stops firing.
 - While the setting cannot be read (a failed read or a broken file), no schedule fires, `--schedule` ones included, and nothing is forgotten. It is logged once per commit. A 404 for the file is looked at again on the next poll before it counts as "no file".
 - An entry whose name the agent cannot claim is a broken setting; one naming no workflow on the branch is logged.
+- A scheduled run that still waits when the next one falls due is replaced by it (BL-1655): the newest commit is checked, and the new run keeps the waiting time of the old one.
 - The agent keeps polling and queueing pull requests and pushes, but a run whose own checkout holds a broken `local-ci.yml` still fails with that error.
 - Redeploy the agent before adding the map to the real file: an older agent refuses the unknown `schedule` key.
 
