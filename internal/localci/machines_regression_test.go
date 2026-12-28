@@ -38,6 +38,7 @@ func TestRegressionAfterName(t *testing.T) {
 	if err := writeAtomic(heartbeatPath(rig.dir, "hook"), Heartbeat{Name: "hook", PID: os.Getpid() + 1, LastSeen: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
+	rig.agent.BeatEvery = time.Hour // the other agent's heartbeat stays fresh however slow the machine is; stale, it would let the first Run go on for ever (BL-1653)
 	calls := 0
 	rig.agent.AfterName = func() { calls++ }
 	rig.agent.PIDAlive = func(int) bool { return true }

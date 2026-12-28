@@ -21,6 +21,14 @@
         {
           "label": "Blackbox",
           "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
+        },
+        {
+          "label": "AI reader",
+          "text": "An administrator can now let the AI reader use several named databases of one saved connection, instead of only one."
         }
       ],
       "changes": [
@@ -36,7 +44,8 @@
         "factory: sync gates for project-thread-b69ldd",
         "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
         "factory: start bl149-import",
-        "factory: sync gates for bl149-import"
+        "factory: sync gates for bl149-import",
+        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests"
       ]
     },
     {
