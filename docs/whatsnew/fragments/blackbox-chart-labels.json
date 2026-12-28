@@ -1,7 +1,0 @@
-{
-  "schema": 1,
-  "headline": "Chart names are easier to read",
-  "highlights": [
-    { "label": "Charts", "text": "Words on the charts no longer print over lines or titles, and services, app pools, queues and disks have plain names." }
-  ]
-}

@@ -677,3 +677,14 @@ func TestBL1008SafeServiceNameExported(t *testing.T) {
 		t.Fatal("SafeServiceName answers the wrong way round")
 	}
 }
+
+// BL-1008 review: the safe-name rule alone refuses every wildcard character, so changeServiceWatch needs no check of its own.
+func TestBL1008SafeServiceNameRefusesWildcards(t *testing.T) {
+	for _, c := range "*?[]" {
+		for _, name := range []string{string(c), "MSSQL" + string(c), string(c) + "W3SVC", "SQL" + string(c) + "Agent"} {
+			if safeServiceName(name) {
+				t.Errorf("safeServiceName(%q) = true; a wildcard character must be refused", name)
+			}
+		}
+	}
+}

@@ -2,6 +2,45 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.114",
+      "date": "2026-12-28",
+      "headline": "Chart names are easier to read",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "Words on the charts no longer print over lines or titles, and services, app pools, queues and disks have plain names."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When you choose it, Blackbox now records SQL Server cluster health and which parts of the cluster are down."
+        },
+        {
+          "label": "Blackbox",
+          "text": "It also records signs of memory pressure inside SQL Server and space taken by old row versions."
+        },
+        {
+          "label": "Charts",
+          "text": "Blackbox charts can now list the slow Redis commands, latency spikes and long MongoDB operations of a time range, and mark when they happened. Keys and queries are never shown."
+        },
+        {
+          "label": "Security",
+          "text": "Checking a Redis on this computer now sends the password only when the port belongs to an installed Windows service. Otherwise it says so and sends no password."
+        }
+      ],
+      "changes": [
+        "secretscrub tests: hostile-input time bounds use the race-aware limit",
+        "Guard: no new tight time bounds in Go tests",
+        "Checkpoint: charts thread state for after the reset",
+        "Factory work item for the cluster and memory collectors; approved blackbox-status prototype shows the five new rows",
+        "factory: sync gates for project-thread-9tz08v",
+        "Local CI: a late lease refresh no longer reopens a finished claim",
+        "factory: start project-thread-b69ldd",
+        "factory: sync gates for project-thread-b69ldd",
+        "PR 1586: attest the blackbox-status screen check (12261 of 12261 states passed)",
+        "Roll rc.114 scope forward: 141 unfinished item(s) to rc.115"
+      ]
+    },
+    {
       "version": "0.1.0-rc.113",
       "date": "2026-12-28",
       "headline": "Blackbox records more to explain incidents",
