@@ -179,16 +179,6 @@ func RunRef(ctx context.Context, o RefOptions) (res *PRResult, err error) {
 		}
 		return finish(nil, "", fmt.Errorf("unsupported: %s has items this runner does not support; nothing was run: %s", file, strings.Join(msgs, "; ")))
 	}
-	// A push run is for a workflow the push map names (Poller.PushWorkflows / --push-workflow): that map, not the
-	// workflow's own on:, decides, so a gate that GitHub no longer starts on a push (on: workflow_dispatch only)
-	// still runs for the branch tip (BL-586d, Blocker R in docs/ci/CUTOVER.md). The github context stays that of a
-	// push (event_name push, see refGitHubContext). A schedule run keeps the check: the schedule trigger is what
-	// says when it fires, and the poller only queues one for a workflow that has it.
-	if o.Event == "schedule" && len(wf.On) > 0 {
-		if _, ok := wf.On[o.Event]; !ok {
-			return finish(nil, "", fmt.Errorf("%s does not run on %s", file, o.Event))
-		}
-	}
 	var cfgData []byte
 	if p := filepath.Join(wt.Path, ".github", "local-ci.yml"); fileIsRegular(p) {
 		if cfgData, err = os.ReadFile(p); err != nil { //nolint:gosec // path inside the worktree
@@ -198,6 +188,17 @@ func RunRef(ctx context.Context, o RefOptions) (res *PRResult, err error) {
 	cfg, err := ParseLocalConfig(cfgData)
 	if err != nil {
 		return finish(nil, "", fmt.Errorf("local-ci.yml: %w", err))
+	}
+	// A push run is for a workflow the push map names (Poller.PushWorkflows / --push-workflow): that map, not the
+	// workflow's own on:, decides, so a gate that GitHub no longer starts on a push (on: workflow_dispatch only)
+	// still runs for the branch tip (BL-586d, Blocker R in docs/ci/CUTOVER.md). The github context stays that of a
+	// push (event_name push, see refGitHubContext). A schedule run keeps a check: something must say when it
+	// fires, either the workflow's schedule trigger or the schedule setting of local-ci.yml at this commit (the
+	// poller queues a schedule run only for one of the two).
+	if o.Event == "schedule" && len(wf.On) > 0 && len(cfg.Schedule[file]) == 0 {
+		if _, ok := wf.On[o.Event]; !ok {
+			return finish(nil, "", fmt.Errorf("%s does not run on %s", file, o.Event))
+		}
 	}
 	env, err := o.Store.CacheEnv(o.Env)
 	if err != nil {

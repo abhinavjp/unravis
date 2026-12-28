@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -13,8 +14,9 @@ import (
 // LocalConfig is the content of .github/local-ci.yml: how this PC runs GitHub runner labels and
 // per-job overrides.
 type LocalConfig struct {
-	RunsOn map[string]string
-	Jobs   map[string]map[string]JobOverride // workflow file base name -> job id -> override
+	RunsOn   map[string]string
+	Jobs     map[string]map[string]JobOverride // workflow file base name -> job id -> override
+	Schedule map[string][]*Cron                // workflow file base name -> when it runs here
 }
 
 // JobOverride is a per-job local override.
@@ -44,6 +46,8 @@ type JobOverride struct {
 type rawLocalConfig struct {
 	RunsOn map[string]string                `yaml:"runs-on"`
 	Jobs   map[string]map[string]rawJobOver `yaml:"jobs"`
+	// values stay nodes until each is decoded on its own, so that a wrong one is reported with its key
+	Schedule map[string]yaml.Node `yaml:"schedule"`
 }
 
 type rawJobOver struct {
@@ -59,6 +63,33 @@ type rawJobOver struct {
 	StepDocker    map[string]DockerStep        `yaml:"step-docker"`
 }
 
+func parseSchedule(raw map[string]yaml.Node) (map[string][]*Cron, error) {
+	out := map[string][]*Cron{}
+	files := make([]string, 0, len(raw))
+	for f := range raw {
+		files = append(files, f)
+	}
+	slices.Sort(files)
+	for _, file := range files {
+		if !validWorkflowName(file) || (!strings.HasSuffix(file, ".yml") && !strings.HasSuffix(file, ".yaml")) {
+			return nil, fmt.Errorf("schedule %q: want a workflow file name (.yml or .yaml) with no path: letters, digits and . _ - only", file)
+		}
+		node := raw[file]
+		var specs []string
+		if err := node.Decode(&specs); err != nil || len(specs) == 0 {
+			return nil, fmt.Errorf("schedule %q: want a list of at least one cron entry", file)
+		}
+		for _, spec := range specs {
+			c, err := ParseCron(spec)
+			if err != nil {
+				return nil, fmt.Errorf("schedule %q: %w", file, err)
+			}
+			out[file] = append(out[file], c)
+		}
+	}
+	return out, nil
+}
+
 // ParseLocalConfig parses the overrides file strictly: unknown keys are an error, and runs-on
 // values must be host, host-bash or skip. Empty data returns the defaults.
 func ParseLocalConfig(data []byte) (*LocalConfig, error) {
@@ -72,6 +103,11 @@ func ParseLocalConfig(data []byte) (*LocalConfig, error) {
 	if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("local-ci.yml: %w", err)
 	}
+	schedule, err := parseSchedule(raw.Schedule)
+	if err != nil {
+		return nil, fmt.Errorf("local-ci.yml: %w", err)
+	}
+	c.Schedule = schedule
 	for label, mode := range raw.RunsOn {
 		switch mode {
 		case "host", "host-bash", "skip":

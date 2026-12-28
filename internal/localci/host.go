@@ -78,3 +78,6 @@ type BranchInfo struct {
 
 // ErrNoBranch is returned by Host.BranchTip for a branch that does not exist.
 var ErrNoBranch = errors.New("no such branch")
+
+// ErrNoFile is returned by Host.FileAt for a file that is not in the repository at that ref.
+var ErrNoFile = errors.New("no such file")

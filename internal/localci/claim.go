@@ -135,13 +135,18 @@ func ValidRefName(name string) bool {
 // ValidRefNS says whether ns is one of the two namespaces of the fleet.
 func ValidRefNS(ns string) bool { return ns == RefNSClaim || ns == RefNSAgent }
 
+// validWorkflowName says whether a request for this workflow file can be claimed.
+func validWorkflowName(name string) bool {
+	return workflowRe.MatchString(name) && !strings.Contains(name, "..") && !strings.HasSuffix(name, ".") && !strings.HasSuffix(name, ".lock")
+}
+
 // ClaimName is the base name of the claim of a request: <commit>-<workflow>. A scheduled run carries its time
 // slot too, because the same commit can be asked for again the next day.
 func ClaimName(r Request) (string, error) {
 	if !shaRe.MatchString(r.SHA) {
 		return "", fmt.Errorf("claim: %q is not a commit id", r.SHA)
 	}
-	if !workflowRe.MatchString(r.Workflow) || strings.Contains(r.Workflow, "..") || strings.HasSuffix(r.Workflow, ".") || strings.HasSuffix(r.Workflow, ".lock") {
+	if !validWorkflowName(r.Workflow) {
 		return "", fmt.Errorf("claim: %q is not a workflow file name", r.Workflow)
 	}
 	n := r.SHA + "-" + r.Workflow
