@@ -67,7 +67,7 @@ func tree(t *testing.T, root string) string {
 }
 
 // BL-391: the offline reader on a whole recording folder.
-func TestInspectRealRecording(t *testing.T) {
+func TestBL391InspectRealRecording(t *testing.T) {
 	dir := record(t, 6)
 	res, e := Inspect(context.Background(), dir, Options{Samples: 2})
 	if e != nil {
