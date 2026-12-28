@@ -227,6 +227,25 @@ func incidentKinds(put func(string, any), blocking, spike bool) {
 	put("plancache", []bbsql.PlanCache{{Type: "Adhoc", Plans: 4200, Bytes: 310 << 20, Single: 3600, SingleBytes: 250 << 20}, {Type: "Proc", Plans: 260, Bytes: 140 << 20, Single: 20, SingleBytes: 6 << 20}})
 	put("vlf", []bbsql.VLF{{DatabaseID: 6, Count: 1840, Active: 12}, {DatabaseID: 5, Count: 96, Active: 3}})
 	put("mirroring", []bbsql.Mirroring{{DatabaseID: 6, State: u8v(4), Role: u8v(1), Safety: u8v(2)}})
+	// Cluster, version store and memory evidence: in the spike a node goes down and memory runs short.
+	state, note, down := u8v(1), "GROW", int8(0)
+	offline := u8v(1)
+	if spike {
+		offline, note, down = u8v(0), "SHRINK", 1
+	}
+	vote := uint32(1)
+	put("quorum", []bbsql.Quorum{
+		{Type: 2, State: 1, MemberType: u8v(0), MemberState: state, Votes: &vote},
+		{Type: 2, State: 1, MemberType: u8v(0), MemberState: offline, Votes: &vote},
+		{Type: 2, State: 1, MemberType: u8v(2), MemberState: state, Votes: &vote}})
+	put("clusternodes", []bbsql.ClusterNode{{Status: 0, Owner: 1}, {Status: down}})
+	put("pvs", []bbsql.PVS{{DatabaseID: 5, Kb: 614400, Aborted: 3}, {DatabaseID: 6}})
+	put("membrokers", []bbsql.MemBroker{
+		{Pool: 1, Type: "MEMORYBROKER_FOR_CACHE", Kb: 900000, TargetKb: 950000, Note: note},
+		{Pool: 1, Type: "MEMORYBROKER_FOR_STEAL", Kb: 250000, TargetKb: 950000, Note: "STABLE"}})
+	put("clockhands", []bbsql.ClockHand{
+		{Type: "CACHESTORE_SQLCP", Hand: "HAND_EXTERNAL", Rounds: 2, Removed: 640},
+		{Type: "CACHESTORE_OBJCP", Hand: "HAND_INTERNAL", Rounds: 1, Removed: 12}})
 }
 
 // hourKinds are the hourly reads: backups, consistency checks, the deadlock times of the last hour and one database's Query Store.

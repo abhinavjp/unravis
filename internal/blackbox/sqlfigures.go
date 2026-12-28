@@ -79,7 +79,8 @@ func SQLDimCap(dim string) int {
 		return SQLMaxJobLines
 	case "traceflag":
 		return SQLMaxTraceFlagLines
-	case "logreusedb", "connerr", "excerr", "vlfdb", "memnode", "vsdb", "spinlock", "plantype", "mirrordb":
+	case "logreusedb", "connerr", "excerr", "vlfdb", "memnode", "vsdb", "spinlock", "plantype", "mirrordb",
+		"pvsdb", "broker", "clockhand":
 		return SQLMaxIncidentLines
 	case "storeplan":
 		return SQLMaxStorePlans
@@ -121,11 +122,11 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.memory", []string{"mem", "memClerks", "grants"}},
 	{"sqlDmv.pressure", []string{"workers", "conns", "trans", "pendingIo", "latches"}},
 	{"sqlDmv.pools", []string{"rg"}},
-	{"sqlDmv.agDetail", []string{"agDetail"}},
+	{"sqlDmv.agDetail", []string{"agDetail", "quorum", "clusterNodes"}},
 	{"sqlDmv.perfBuffer", []string{"perfBuffer"}},
-	{"sqlDmv.perfMemory", []string{"perfMemory"}},
+	{"sqlDmv.perfMemory", []string{"perfMemory", "clockHands"}},
 	{"sqlDmv.perfActivity", []string{"perfActivity"}},
-	{"sqlDmv.perfLocking", []string{"perfLocking", "waitTotals"}},
+	{"sqlDmv.perfLocking", []string{"perfLocking", "waitTotals", "pvs"}},
 	{"sqlDmv.perfDatabases", []string{"perfDatabases"}},
 	{"sqlDmv.blocking", []string{"headBlocker", "maint"}},
 	{"sqlDmv.dbOptions", []string{"factsDb"}},
@@ -133,7 +134,7 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect", "traceFlags"}},
 	{"sqlDmv.jobs", []string{"jobs"}},
 	{"sqlDmv.errors", []string{"connErrors", "exceptions", "logReuse", "vlf", "mirroring", "replica"}},
-	{"sqlDmv.internals", []string{"spinlocks", "memNodes", "planCache", "versionStore"}},
+	{"sqlDmv.internals", []string{"spinlocks", "memNodes", "planCache", "versionStore", "memBrokers"}},
 	{"sqlDmv.queryStore", []string{"queryStore"}},
 }
 
@@ -212,9 +213,9 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "traceflags")
 		case "jobs":
 			out = append(out, "jobfails", "jobsrunning")
-		case "connErrors", "logReuse", "memNodes", "planCache", "versionStore":
+		case "connErrors", "logReuse", "memNodes", "planCache", "versionStore", "clusterNodes", "memBrokers", "clockHands":
 			out = append(out, strings.ToLower(fam))
-		case "exceptions", "vlf", "mirroring", "replica", "spinlocks":
+		case "exceptions", "vlf", "mirroring", "replica", "spinlocks", "quorum", "pvs":
 			out = append(out, fam)
 		case "queryStore":
 			out = append(out, "querystore")
@@ -231,7 +232,7 @@ func SQLExtraKind(kind string) bool {
 	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "querystore":
 		return true
 	}
-	return slices.Contains(sqlUpkeepKinds, kind) || slices.Contains(sqlIncidentKinds, kind)
+	return slices.Contains(sqlUpkeepKinds, kind) || slices.Contains(sqlIncidentKinds, kind) || slices.Contains(sqlClusterKinds, kind)
 }
 
 // SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the

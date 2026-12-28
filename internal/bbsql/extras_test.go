@@ -258,7 +258,9 @@ func TestExtraSourcesArePinned(t *testing.T) {
 		// The incident samplers (extras_incident.go).
 		"sys.databases AS d CROSS APPLY sys.dm_db_log_info(d.database_id) AS li": true,
 		"sys.dm_os_nodes": true, "sys.dm_tran_version_store_space_usage": true, "sys.dm_hadr_availability_replica_states": true,
-		"sys.dm_os_spinlock_stats": true, "sys.dm_exec_cached_plans": true, "sys.database_mirroring": true, "sys.dm_os_ring_buffers": true,
+		"sys.dm_os_spinlock_stats": true,
+		"sys.dm_hadr_cluster AS c LEFT JOIN sys.dm_hadr_cluster_members AS m ON 1 = 1": true, "sys.dm_os_cluster_nodes": true,
+		"sys.dm_tran_persistent_version_store_stats": true, "sys.dm_os_memory_brokers": true, "sys.dm_os_memory_cache_clock_hands": true, "sys.dm_exec_cached_plans": true, "sys.database_mirroring": true, "sys.dm_os_ring_buffers": true,
 		"sys.fn_my_permissions(NULL, N'DATABASE')": true,
 	}
 	// BL-790: the system_health ring buffer source (the one reviewed derived table,

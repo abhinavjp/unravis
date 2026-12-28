@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "item": "blackbox-cluster-memory",
+  "title": "Five SQL Server cluster, version store and memory collectors",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "/tmp/probe/completeness.log"
+          ],
+          "rev": null,
+          "at": "2026-12-28T06:11:49.968Z",
+          "note": null,
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-28T06:11:49.968Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T06:10:48.155Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Five SQL Server cluster, version store and memory collectors"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T06:10:48.155Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-d06aa5\",\"thread\":null,\"backlog\":[\"BL-1642\"]}"
+    },
+    {
+      "at": "2026-12-28T06:11:49.968Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-d06aa5",
+    "thread": null,
+    "backlog": [
+      "BL-1642"
+    ]
+  }
+}

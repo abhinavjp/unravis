@@ -11162,6 +11162,11 @@
  },
  "rc.114": {
   "items": [
+   {"id": "BL-1642", "title": "SQL Server collector quorum", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:quorum "]},
+   {"id": "BL-1643", "title": "SQL Server collector clusternodes", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:clusternodes "]},
+   {"id": "BL-1644", "title": "SQL Server collector pvs", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:pvs "]},
+   {"id": "BL-1645", "title": "SQL Server collector membrokers", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:membrokers "]},
+   {"id": "BL-1646", "title": "SQL Server collector clockhands", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:clockhands "]},
    {
     "id": "BL-1382",
     "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
