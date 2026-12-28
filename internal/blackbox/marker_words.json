@@ -36,6 +36,8 @@
   "redis": "Redis",
   "mongo": "MongoDB",
   "mongoOps": "MongoDB: slow work",
+  "iisLog": "IIS request logs",
+  "dumps": "Crash dump files",
   "sqlHost": "SQL Server",
   "sqlDmv": "SQL Server: deeper checks",
   "facts": "Server details",

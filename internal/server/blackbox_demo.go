@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"api-audit-explorer/internal/bbmongo"
+	"api-audit-explorer/internal/bbredis"
 	"api-audit-explorer/internal/bbsaved"
 	"api-audit-explorer/internal/blackbox"
 )
@@ -149,6 +151,8 @@ type simRec struct {
 	Facts func(time.Time) *blackbox.FactsGroup
 	// Paths, when set, gives the watched-paths block of a sample, like Facts (hourly on the real recorder).
 	Paths func(time.Time) *blackbox.PathsGroup
+	// Stores adds made-up Redis and MongoDB readings, with a few slow rows near the end of the recording (BL-1120).
+	Stores bool
 }
 
 func f64(v float64) *float64 { return &v }
@@ -198,6 +202,9 @@ func (r simRec) build() *simBB {
 		if r.IIS {
 			s.IISLog = simIISRows(r, t, step, seq == 1)
 			s.HTTP = simHTTPRows(r.Start.UTC().Truncate(time.Second), t, step)
+		}
+		if r.Stores {
+			s.Redis, s.MongoOps = simStoreGroups(r.End, t, step)
 		}
 		if r.Facts != nil {
 			s.Facts = r.Facts(t)
@@ -963,6 +970,21 @@ func (b bytesProgram) Open() (io.ReadCloser, error) {
 // demoBlackboxes builds the demo world around the demo clock now: one Blackbox in
 // each state the page can show.
 // demoOnTheHour is true for the first sample of an hour (at the default interval), when the demo writes its hourly blocks.
+// simStoreGroups is the Redis and MongoDB part of one demo reading. Command and event words only, never a key or a query.
+func simStoreGroups(end, t time.Time, step time.Duration) (*blackbox.RedisGroup, *blackbox.MongoOpsGroup) {
+	red := &blackbox.RedisGroup{State: "ok", Numbers: map[string]float64{"connected_clients": 12}}
+	mon := &blackbox.MongoOpsGroup{State: "ok"}
+	at := func(back time.Duration) bool { x := end.Add(-back); return !t.Before(x) && t.Before(x.Add(step)) }
+	switch {
+	case at(30 * time.Minute):
+		red.Slow = []bbredis.SlowEntry{{ID: 1, Unix: t.Unix(), Usec: 1_840_000, Cmd: "keys"}, {ID: 2, Unix: t.Unix(), Usec: 42_500, Cmd: "hgetall"}}
+		red.Latency = []bbredis.LatencyEntry{{Event: "command", Unix: t.Unix(), Last: 1840, Max: 2100}}
+	case at(20 * time.Minute):
+		mon.List = []bbmongo.Op{{OpID: 71, Op: "query", Plan: "COLLSCAN", Secs: 14, Waiting: true, Yields: 220}}
+	}
+	return red, mon
+}
+
 func demoOnTheHour(t time.Time) bool {
 	return t.Sub(t.Truncate(time.Hour)) < time.Duration(blackbox.DefaultIntervalSecond)*time.Second
 }
@@ -1082,7 +1104,7 @@ func demoBlackboxes(now time.Time) (*memBBStore, *simWorld, *simPC) {
 			Name: "web-d", Start: four, End: now.Add(-5 * time.Second), Now: now, ClockSkew: 3400 * time.Millisecond,
 			Key: "ubk-demo-d-NOT-A-REAL-KEY",
 			// Server facts with no watched paths: the paths collector is off, or the recorder is older (BL-1178).
-			Facts: demoFacts,
+			Facts: demoFacts, Stores: true,
 		}},
 		{name: "web-e", loc: "http://web-e:7788", rec: simRec{
 			Name: "web-e", Start: four, End: now.Add(-5 * time.Second), Now: now, Key: "ubk-demo-e-NOT-A-REAL-KEY",

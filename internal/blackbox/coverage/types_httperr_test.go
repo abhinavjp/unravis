@@ -2,7 +2,7 @@ package coverage
 
 import "testing"
 
-// A PC without IIS still has the HTTP.sys error log. Seen on a real recording (25 Dec): its rows made "IIS logs" read as recording.
+// BL-1360: a PC without IIS still has the HTTP.sys error log. Seen on a real recording (25 Dec): its rows made "IIS logs" read as recording.
 func TestHTTPErrIsNotAnIISLog(t *testing.T) {
 	if got := TypeOfGroup("httpErr"); got != TypeHost {
 		t.Fatalf("httpErr is judged as %s", got)

@@ -780,6 +780,13 @@ test('BL-1178: a drag checks nothing once Find the cause was left by keyboard, o
   await page.mouse.up();
   await expect(cause.getByRole('heading', { name: 'When was it slow?' })).toBeVisible();
   expect(asked).toHaveLength(0);
+  // BL-1620: the left button let go while the right one is held ends the drag too, and checks nothing.
+  await drag();
+  await page.mouse.down({ button: 'right' });
+  await page.mouse.up();
+  await expect(charts.locator('.bbc-band')).toHaveCount(0);
+  await page.mouse.up({ button: 'right' });
+  expect(asked).toHaveLength(0);
   // The next drag works as usual.
   await drag();
   await page.mouse.up();
