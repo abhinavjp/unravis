@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Clearer words about keeping recordings",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The Blackbox now says that the newest 24 hours of recordings are always kept, even when the disk is low."
+    },
+    {
+      "label": "Blackbox",
+      "text": "Switching IIS request logs off on an old recorder now asks you to update it first."
+    }
+  ]
+}

@@ -46,6 +46,9 @@ const bbrScopeWords = "Every process records every program on the server (up to 
 // bbrScopeOld is the sentence the dashboard sends for a recorder that cannot record every process (a 409 with the reason recorder-too-old).
 const bbrScopeOld = "Update the Blackbox on this PC first. Older recorders cannot record every process."
 
+// bbrIISLogOld is the sentence the dashboard sends for a recorder older than the IIS request log setting (same reason).
+const bbrIISLogOld = "Update the Blackbox on this PC first. Older recorders cannot switch IIS request logs off."
+
 // bbrTextSizes are the sizes of kept query text the dashboard accepts (internal/blackbox/items QueryTextSizes).
 var bbrTextSizes = []int{500, 1000, 2000, 4000}
 
@@ -189,6 +192,9 @@ func bbrFailure(_ int, body []byte) error {
 	}
 	if f.Reason == "recorder-too-old" && f.What == bbrTextOld {
 		return coded(CodeBackendUnavailable, bbrTextOld)
+	}
+	if f.Reason == "recorder-too-old" && f.What == bbrIISLogOld {
+		return coded(CodeBackendUnavailable, bbrIISLogOld)
 	}
 	if f.Reason == "recorder-too-old" && f.What == bbrScopeOld {
 		return coded(CodeBackendUnavailable, bbrScopeOld)

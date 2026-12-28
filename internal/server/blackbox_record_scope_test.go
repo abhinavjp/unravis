@@ -138,3 +138,23 @@ func TestApplyingWholeSettingsKeepsASavedAllScope(t *testing.T) {
 		}
 	}
 }
+
+// BL-1219: a recorder older than rc.81 refuses a file that names "web.iislog" and stops, so it is never given one.
+func TestIISLogOffNeedsARecorderThatKnowsIt(t *testing.T) {
+	const body = `{"area":"recorder","untick":["iisLog"]}`
+	b := recordEnv(t, false, nil)
+	status := b.world.get(b.pc.loopback()).status
+	status.Version = "0.1.0-rc.80"
+	for _, path := range []string{planPath, recordPath} {
+		if f := bbFail(t, b.post(path, body), http.StatusConflict, bbReasonTooOld); f.Error != recordIISLogOld {
+			t.Fatalf("%s: words = %q", path, f.Error)
+		}
+	}
+	if _, named := b.pc.cfg.Collectors[iisLogCollector]; named {
+		t.Fatal("an older recorder was given the key")
+	}
+	status.Version = "0.1.0-rc.81"
+	if code, out := recordCall(t, b, recordPath, body); code != http.StatusOK {
+		t.Fatalf("rc.81 = %d %v", code, out)
+	}
+}

@@ -267,7 +267,7 @@ export const BB_TEXT = {
   sizeLimit: 'Size limit (GB)',
   sizeLimitHelp: 'The oldest files go first.',
   keepFree: 'Keep free disk (percent)',
-  keepFreeHelp: 'Recording pauses if free space falls below this.',
+  keepFreeHelp: 'Below this, older recordings are deleted first, keeping the newest 24 hours. Recording pauses if that is not enough.',
   folder: 'Folder',
   folderHelp: 'A folder of its own. Recordings are a manifest plus text files.',
   port: 'Status port',
