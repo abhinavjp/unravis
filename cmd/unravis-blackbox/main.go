@@ -674,7 +674,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			// Installed from Unravis: it updates this recorder together with itself (blackbox.ManagedMarkerName).
 			_ = blackbox.MarkManaged(filepath.Dir(res.ExePath))
 		}
-		return ans.ok(fmt.Sprintf("Installed. The %s service is running.\nFolder: %s\nProgram and settings: %s\nStatus port: %d\n\nRead key (shown once, copy it now):\n  %s\n\nOnly a fingerprint of the key is kept on this server.",
+		return ans.ok(fmt.Sprintf("Installed. The %s service is running, and Windows is set to restart it if it fails.\nFolder: %s\nProgram and settings: %s\nStatus port: %d\n\nRead key (shown once, copy it now):\n  %s\n\nOnly a fingerprint of the key is kept on this server.",
 			res.Service, res.Folder, filepath.Dir(res.ExePath), res.Port, res.ReadKey)+bindWarningText(cfg.Bind),
 			withBindWarning(cfg.Bind, map[string]any{"readKey": res.ReadKey, "service": res.Service, "folder": res.Folder, "port": res.Port, "name": cfg.Name,
 				"exePath": res.ExePath, "configPath": res.ConfigPath, "warnings": res.Warnings}))
@@ -964,7 +964,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
 		}
-		return ans.ok("The "+blackbox.SQLServiceName+" service is installed and stopped.\n\n1. Run this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\n2. Then activate the service:\n  unravis-blackbox enable-sql",
+		return ans.ok("The "+blackbox.SQLServiceName+" service is installed and stopped. Windows is set to restart it if it fails.\n\n1. Run this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\n2. Then activate the service:\n  unravis-blackbox enable-sql",
 			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false, "warnings": warnings})
 	case "enable-sql":
 		// Administrator-only owner activation (W8-03): confirms the installed

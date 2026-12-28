@@ -251,6 +251,9 @@ async function checkConnection(body: CheckConnectionRequest, signal?: AbortSigna
   }
 }
 
+/** The answer to "Import update": code is one of IMPORT_TEXT.refused, or "started". */
+export interface UpdateImportReply { started: boolean; code: string; version?: string; current?: string }
+
 export const api = {
   info: () => request<Info>('/info'),
   version: () => request<VersionInfo>('/version'),
@@ -263,6 +266,8 @@ export const api = {
   updateDownload: (preview = '') => request<UpdateCheckReply>('/update/download' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
   /** Opens the installer for the downloaded, re-checked file. preview: demo only. */
   updateInstall: (preview = '') => request<UpdateCheckReply>('/update/install' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST' }),
+  /** Checks a release folder on this PC, offline, and starts its setup only if everything is right. preview: demo only. */
+  updateImport: (folder: string, preview = '') => request<UpdateImportReply>('/update/import' + (preview ? '?preview=' + encodeURIComponent(preview) : ''), { method: 'POST', body: JSON.stringify({ folder }) }),
   /** Says a person is using the page, so an update is not applied under them. Sent only while the page is visible and was touched. */
   uiPresence: () => request<{ ok: boolean }>('/ui/presence', { method: 'POST' }),
   /** The person has read what the last unattended update did. */

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 )
 
@@ -19,6 +20,11 @@ const (
 	urgencyTopTier  = 1
 	urgencyLastTier = 3
 	urgencyMaxBytes = 1 << 20
+	// scheduleMaxWait: with pull requests arriving all day a scheduled run would never start. After this wait it goes
+	// before the next pull request, one at a time, so that a pile of scheduled work never holds every slot.
+	scheduleMaxWait = 30 * time.Minute
+	// scheduleGap: pull requests get at least this long between two overdue runs.
+	scheduleGap = 10 * time.Minute
 )
 
 type urgency struct {
@@ -78,4 +84,45 @@ func (q *Queue) setTurns(rs []Request) {
 	for i := range rs {
 		rs[i].Turn = u.turn(rs[i], now)
 	}
+	q.setOverdue(rs, now, func(Request) bool { return true })
+}
+
+// overdueTurn is when the last overdue run started, kept beside the queue folders.
+type overdueTurn struct {
+	At time.Time `json:"at"`
+}
+
+func (q *Queue) overdueFile() string { return filepath.Join(q.Dir, "overdue.json") }
+
+// setOverdue marks the scheduled run that waited longest, when it waited too long, no scheduled run is going and the
+// last overdue one did not start just now. Only one is marked, so two alike claimers never start two
+// (two with different labels that claim at the same instant can). When the running ones or
+// the last turn cannot be read the mark stays: a late pull request is a smaller harm than a run that never starts.
+// can says which requests count: a claimer passes the ones it may take, so a run no agent here can take does not hold
+// back the others. It replaces any earlier mark.
+func (q *Queue) setOverdue(rs []Request, now time.Time, can func(Request) bool) {
+	late := -1
+	for i, r := range rs {
+		if r.Overdue {
+			rs[i].Overdue, rs[i].Turn = false, 0
+		}
+		if r.Kind == KindSchedule && can(r) && now.Sub(r.EnqueuedAt) >= scheduleMaxWait && !r.DeferUntil.After(now) &&
+			(late < 0 || r.EnqueuedAt.Before(rs[late].EnqueuedAt)) {
+			late = i
+		}
+	}
+	if late < 0 {
+		return
+	}
+	var last overdueTurn
+	if b, err := os.ReadFile(q.overdueFile()); err == nil && json.Unmarshal(b, &last) == nil {
+		if d := now.Sub(last.At); d >= 0 && d < scheduleGap {
+			return
+		}
+	}
+	running, _ := q.folderOf("running")
+	if slices.ContainsFunc(running, func(r Request) bool { return r.Kind == KindSchedule }) {
+		return
+	}
+	rs[late].Overdue, rs[late].Turn = true, -1
 }

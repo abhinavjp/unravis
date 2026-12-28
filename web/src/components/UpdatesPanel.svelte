@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { api } from '../lib/api';
+  import UpdateImport from './UpdateImport.svelte';
   import { INSTALL_STEPS, UPD_TEXT as T } from '../lib/copy/updatesCopy';
   import { UPDATE_INTERVALS, intervalLabel, isOwnReleaseUrl, updatePreviewNow } from '../lib/updateCheck';
   import { loadNotes, shortVersion, versionsSince, type ReleaseNotes } from '../lib/updateNotes';
@@ -176,6 +177,8 @@
         </div>
         {#if settingsError}<p class="err" role="alert">{settingsError}</p>{/if}
       </section>
+
+      <UpdateImport />
     </div>
   {:else}
     <div class="upd-body hist-body" id="upd-pane-history" role="tabpanel" aria-labelledby="upd-tab-history" data-testid="updates-history">
