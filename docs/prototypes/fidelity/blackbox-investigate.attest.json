@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-investigate",
   "prototypeSha256": "13e32f573f7229430c5c7b6137d03ba3ae96433eab87ffc72fc7694a91949760",
-  "builtTreeHash": "6881d325d84ffc8290719d7ead65ca0969b9786fad5f707682267671d2882ba5",
-  "generatedAt": "2026-12-27T07:36:14.958Z",
+  "builtTreeHash": "41e487b7a0cb3ba0d7fef1a9d8666cfe9d846703fde7b96bd02c95ee2b4982d0",
+  "generatedAt": "2026-12-28T16:18:02.704Z",
   "gate": {
     "states": 734,
     "pass": 734,
@@ -29,7 +29,7 @@
       "states": 0
     }
   ],
-  "reportDir": "/tmp/gate-investigate-12",
+  "reportDir": "D:/Scratch/bl1381/inv14",
   "packets": {
     "count": 4,
     "withHubJob": 0,
