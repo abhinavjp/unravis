@@ -264,4 +264,8 @@ watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never dele
   what is left is protected or unknown. It stays one problem until a cleanup succeeds or no drive is under pressure.
 - Time the PC slept or was off does not count, and it closes nothing. No file yet means not installed, which is not a problem.
 
+- Class `cleanup-outdated` (BL-1650): an installed cleanup file differs from the runtime (develop) in two passes in a row. The watchdog runs
+  `Housekeeping.ps1 -Install` from the runtime, with the same three starts. It does not when one of the two tasks is switched off, because the
+  installer would switch it on. A failed install leaves the old copy working. Output: `logs/cleanup-install.log`.
+
 Memory: `storage-watch.json` in the state folder. A dry run does not write it.

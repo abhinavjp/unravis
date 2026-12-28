@@ -165,6 +165,9 @@ function Remove-ScratchpadShots {
     }
 }
 
+# Every run that stays says why (BL-1650), so a full disk can be explained from the log.
+function Write-Keep { param([string]$Run, [string]$Why) Write-Host "keep  ${Run}: $Why" }
+
 function Remove-OldShots {
     param([hashtable]$Tally, [DateTime]$Deadline)
     if (-not (Test-Path -LiteralPath $ScratchRoot)) { return }
@@ -184,23 +187,25 @@ function Remove-OldShots {
     }
     foreach ($r in $runs) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
-        if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
         $newest = $null
         foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
-        if (-not $newest) { continue }
+        if (-not $newest) { Write-Keep $r.run 'it has no files'; continue }
         # Only finished-with pictures: every state reviewed, and all of them covered again by a newer finished run.
         # The gate writes verdicts.json itself with empty verdicts, so the file alone proves nothing.
-        if (($Now - $newest).TotalHours -lt 72) { continue }
+        if (($Now - $newest).TotalHours -lt 72) { Write-Keep $r.run 'it changed within the last 72 hours'; continue }
         $mine = Get-Verdicts $r.run
-        if (-not $mine -or -not $mine.Count -or @($mine.Values | Where-Object { -not $_.verdict }).Count) { continue }
+        if (-not $mine -or -not $mine.Count) { Write-Keep $r.run 'it has no readable verdicts'; continue }
+        $open = @($mine.Values | Where-Object { -not $_.verdict }).Count
+        if ($open) { Write-Keep $r.run "$open of $($mine.Count) screens have no verdict"; continue }
         $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
             $theirs = Get-Verdicts $_.run
             $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
             [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [IO.Directory]::GetFiles($r.shots, '*.png').Count
         }
-        if (-not $covered) { continue }
-        if (-not (Test-Disposable $r.shots $root)) { continue }
+        if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens'; continue }
+        if (-not (Test-Disposable $r.shots $root)) { Write-Keep $r.run 'git tracks it or it is not plain scratch'; continue }
         foreach ($f in Get-Files $r.shots $Deadline) {
             if ($f.Extension -ne '.png') { continue }
             if ([DateTime]::UtcNow -gt $Deadline) { return }
