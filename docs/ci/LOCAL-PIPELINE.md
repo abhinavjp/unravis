@@ -146,7 +146,9 @@ schedule:
 - The agent reads this from the tip of the schedule branch only (`serve --schedule-branch`, default `develop`). A pull request's own copy never causes a scheduled run.
 - No command line flag is needed. `--schedule file.yml` still works for a workflow the map does not name (it reads the workflow's `on.schedule`). If a workflow is in both, the map wins.
 - A new entry starts counting when the agent first sees it; nothing from the past is made up. A removed entry stops firing.
-- A broken setting is reported in the agent's log and schedules nothing from the map. The agent keeps polling and queueing everything else, but a run whose own checkout holds a broken `local-ci.yml` still fails with that error.
+- While the setting cannot be read (a failed read or a broken file), no schedule fires, `--schedule` ones included, and nothing is forgotten. It is logged once per commit. A 404 for the file is looked at again on the next poll before it counts as "no file".
+- An entry whose name the agent cannot claim is a broken setting; one naming no workflow on the branch is logged.
+- The agent keeps polling and queueing pull requests and pushes, but a run whose own checkout holds a broken `local-ci.yml` still fails with that error.
 - Redeploy the agent before adding the map to the real file: an older agent refuses the unknown `schedule` key.
 
 ## Modules, config and extraction (owner direction 2026-11-25: modular, reusable for other projects)

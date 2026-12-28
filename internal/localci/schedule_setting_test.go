@@ -1,6 +1,7 @@
 package localci
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"path/filepath"
@@ -107,6 +108,7 @@ func TestPollerScheduleSettingRemovedEntryStopsAndDoesNotCatchUp(t *testing.T) {
 			}
 			clk.Advance(2 * time.Hour)
 			poll(t, p)
+			poll(t, p) // a missing file counts from the second look
 			if n := len(queuedOf(t, q)); n != 0 {
 				t.Fatalf("a removed entry fired: %d", n)
 			}
@@ -145,7 +147,7 @@ func TestPollerBrokenScheduleSettingStopsNothingElse(t *testing.T) {
 	for _, r := range queuedOf(t, q) {
 		kinds[r.Kind]++
 	}
-	if kinds[KindPR] != 1 || kinds[KindPush] != 1 || kinds[KindSchedule] != 1 {
+	if kinds[KindPR] != 1 || kinds[KindPush] != 1 || kinds[KindSchedule] != 0 {
 		t.Fatalf("%v", kinds)
 	}
 	got, serr := p.Schedules(context.Background())
@@ -229,6 +231,10 @@ func TestLocalConfigSchedule(t *testing.T) {
 		"not a list":    {"a.yml", `"7 * * * *"`},
 		"bad cron":      {"a.yml", `["7 * * * *", "@daily"]`},
 		"map value":     {"a.yml", `{cron: x}`},
+		"space":         {"a b.yml", `["7 * * * *"]`},
+		"first letter":  {"_a.yml", `["7 * * * *"]`},
+		"double dot":    {"a..yml", `["7 * * * *"]`},
+		"too long":      {strings.Repeat("a", 90) + ".yml", `["7 * * * *"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := ParseLocalConfig([]byte("schedule:\n  '" + tc.key + "': " + tc.value + "\n"))
@@ -246,6 +252,114 @@ func TestGHHostFileAtTellsAMissingFileFromAFailure(t *testing.T) {
 	}
 	if _, err := ch.H.FileAt(context.Background(), "o/r", sha1, "flaky.yml"); err == nil || errors.Is(err, ErrNoFile) {
 		t.Fatalf("502: %v", err)
+	}
+}
+
+func TestPollerSchedulePassing404ForgetsNothing(t *testing.T) {
+	p, h, q, clk := settingPoller(t)
+	var log bytes.Buffer
+	p.Log = &log
+	h.files[sha1+":"+cfgPath] = hourly
+	poll(t, p)
+	h.setTip("main", sha2)
+	h.fileErr = ErrNoFile
+	clk.Advance(10 * time.Minute)
+	poll(t, p)
+	h.fileErr = nil
+	h.files[sha2+":"+cfgPath] = hourly
+	poll(t, p)
+	if n := len(queuedOf(t, q)); n != 1 {
+		t.Fatalf("%d queued, want the one that fell due during the 404", n)
+	}
+	if n := strings.Count(log.String(), "no local-ci.yml"); n != 1 {
+		t.Fatalf("%d log lines:\n%s", n, log.String())
+	}
+}
+
+func TestPollerScheduleWithoutASettingFileKeepsTheFlag(t *testing.T) {
+	p, h, q, clk := settingPoller(t)
+	var log bytes.Buffer
+	p.Log = &log
+	p.ScheduleWorkflows = []string{"nightly.yml"}
+	h.files["*:.github/workflows/nightly.yml"] = cronWF
+	for range 3 {
+		poll(t, p)
+	}
+	clk.Advance(30 * time.Minute)
+	poll(t, p)
+	if n := len(queuedOf(t, q)); n != 1 {
+		t.Fatalf("%d queued, want 1", n)
+	}
+	if n := strings.Count(log.String(), "no local-ci.yml"); n != 1 {
+		t.Fatalf("%d log lines:\n%s", n, log.String())
+	}
+}
+
+func TestPollerScheduleUnknownSettingHoldsTheFlagToo(t *testing.T) {
+	for name, set := range map[string]func(h *watchHost){
+		"broken":      func(h *watchHost) { h.files[sha2+":"+cfgPath] = "schedule: 3\n" },
+		"failed read": func(h *watchHost) { h.fileErr = errors.New("HTTP 502") },
+		"first 404":   func(*watchHost) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, h, q, clk := settingPoller(t)
+			p.ScheduleWorkflows = []string{"nightly.yml"}
+			h.files["*:.github/workflows/nightly.yml"] = cronWF
+			// the map gives nightly.yml another time than its on.schedule
+			setting := "schedule:\n  nightly.yml: [\"0 5 * * *\"]\n"
+			h.files[sha1+":"+cfgPath] = setting
+			poll(t, p)
+			h.setTip("main", sha2)
+			set(h)
+			clk.Advance(time.Hour)
+			_ = p.Poll(context.Background())
+			if name != "first 404" { // a second 404 would mean that there is no file
+				clk.Advance(time.Hour)
+				_ = p.Poll(context.Background())
+			}
+			if n := len(queuedOf(t, q)); n != 0 {
+				t.Fatalf("on.schedule fired while the setting was unknown: %d", n)
+			}
+			h.fileErr = nil
+			h.setTip("main", sha3)
+			h.files[sha3+":"+cfgPath] = setting
+			clk.Advance(4 * time.Hour) // past 05:00: the map's last firing was not forgotten
+			poll(t, p)
+			if got := queuedOf(t, q); len(got) != 1 || got[0].Cron != "0 5 * * *" {
+				t.Fatalf("%+v", got)
+			}
+		})
+	}
+}
+
+func TestPollerBrokenScheduleSettingIsLoggedOncePerCommit(t *testing.T) {
+	p, h, _, _ := settingPoller(t)
+	said := 0
+	for _, sha := range []string{sha1, sha2} {
+		h.setTip("main", sha)
+		h.files[sha+":"+cfgPath] = "schedule: 3\n"
+		for range 3 {
+			if p.Poll(context.Background()) != nil {
+				said++
+			}
+		}
+	}
+	if said != 2 {
+		t.Fatalf("reported %d times for two commits", said)
+	}
+}
+
+func TestPollerScheduleSettingNamingNoWorkflowIsLoggedOnce(t *testing.T) {
+	p, h, _, _ := settingPoller(t)
+	var log bytes.Buffer
+	p.Log = &log
+	h.files[sha1+":"+cfgPath] = "schedule:\n  gone.yml: [\"7 * * * *\"]\n  here.yml: [\"7 * * * *\"]\n"
+	h.files[sha1+":.github/workflows/here.yml"] = prOnlyWF
+	for range 3 {
+		poll(t, p)
+	}
+	if strings.Count(log.String(), "no workflow gone.yml") != 1 || strings.Contains(log.String(), "no workflow here.yml") || h.listed != 1 {
+		t.Fatalf("listed %d times:\n%s", h.listed, log.String())
 	}
 }
 

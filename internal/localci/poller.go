@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -77,6 +79,7 @@ type Poller struct {
 	schedETag string
 	schedTip  string
 	setting   settingCache
+	noSetting string // the commit at which a poll got 404 for local-ci.yml once
 }
 
 // settingCache is the schedule map of local-ci.yml at one commit.
@@ -460,42 +463,69 @@ type ScheduleEntry struct {
 	Next     time.Time
 }
 
-// loadSetting reads the schedule map of local-ci.yml at a commit. What the commit holds (the map, no file, or a
-// broken file) is cached for it; a failed read is not, so the next look tries again.
-func (p *Poller) loadSetting(ctx context.Context, sha string) (map[string][]*Cron, error) {
+// loadSetting reads the schedule map of local-ci.yml at a commit. known is false when what the commit holds could
+// not be learned: a failed read, a broken file, or a first 404. What is learned is cached for the commit, so it is
+// read and reported once; a failed read and a first 404 are not, so the next look tries again.
+func (p *Poller) loadSetting(ctx context.Context, sha string, polling bool) (crons map[string][]*Cron, known bool, err error) {
 	if p.setting.sha == sha {
-		return p.setting.crons, p.setting.err
+		return p.setting.crons, p.setting.err == nil, p.setting.err
 	}
 	c := settingCache{sha: sha}
-	data, err := p.Host.FileAt(ctx, p.Repo, sha, ".github/local-ci.yml")
+	data, ferr := p.Host.FileAt(ctx, p.Repo, sha, ".github/local-ci.yml")
 	switch {
-	case errors.Is(err, ErrNoFile):
-	case err != nil:
-		return nil, fmt.Errorf("%w: %w", ErrScheduleSetting, err)
+	// GitHub can answer 404 for a commit just pushed: only a later poll's second 404 means there is no file.
+	case errors.Is(ferr, ErrNoFile) && p.noSetting != sha:
+		if polling {
+			p.noSetting = sha
+			p.logf("no local-ci.yml found at %s; looking again before scheduling", shortSHA(sha))
+		}
+		return nil, false, nil
+	case errors.Is(ferr, ErrNoFile):
+	case ferr != nil:
+		return nil, false, fmt.Errorf("%w at %s: %w", ErrScheduleSetting, shortSHA(sha), ferr)
 	default:
 		cfg, perr := ParseLocalConfig(data)
 		if perr != nil {
-			c.err = fmt.Errorf("%w: %w", ErrScheduleSetting, perr)
+			c.err = fmt.Errorf("%w at %s: %w", ErrScheduleSetting, shortSHA(sha), perr)
 		} else {
 			c.crons = cfg.Schedule
+			p.reportNoWorkflow(ctx, sha, c.crons)
 		}
 	}
 	p.setting = c
-	return c.crons, c.err
+	return c.crons, c.err == nil, c.err
+}
+
+// reportNoWorkflow logs the entries of the setting that name no workflow of the commit.
+func (p *Poller) reportNoWorkflow(ctx context.Context, sha string, crons map[string][]*Cron) {
+	if len(crons) == 0 {
+		return
+	}
+	files, err := p.Host.ListDir(ctx, p.Repo, sha, ".github/workflows")
+	if err != nil {
+		p.logf("schedule setting at %s: cannot list the workflows: %v", shortSHA(sha), err)
+		return
+	}
+	for _, wf := range slices.Sorted(maps.Keys(crons)) {
+		if !slices.Contains(files, wf) {
+			p.logf("schedule setting at %s: there is no workflow %s", shortSHA(sha), wf)
+		}
+	}
 }
 
 // scheduled is what the schedule branch says at one commit: files are in a fixed order, each once.
 type scheduled struct {
 	tip     string
+	unknown bool // the setting could not be learned: nothing fires and nothing is forgotten
 	files   []string
 	entries map[string][]*Cron
 }
 
 // loadSchedules reads the cron entries at the schedule branch tip: those of the schedule setting, and the
 // on.schedule entries of every other schedule workflow. The results are cached for a tip commit. An entry that
-// cannot be understood is an error (it is never skipped quietly), and leaves the other entries in force. Only a
-// failure to read the branch leaves tip empty.
-func (p *Poller) loadSchedules(ctx context.Context) (scheduled, error) {
+// cannot be understood is an error (it is never skipped quietly); a bad on.schedule leaves the other entries in
+// force. Only a failure to read the branch leaves tip empty.
+func (p *Poller) loadSchedules(ctx context.Context, polling bool) (scheduled, error) {
 	info, terr := p.Host.BranchTip(ctx, p.Repo, p.ScheduleBranch, p.schedETag)
 	if terr != nil {
 		return scheduled{}, terr
@@ -506,7 +536,8 @@ func (p *Poller) loadSchedules(ctx context.Context) (scheduled, error) {
 		p.schedETag, p.schedTip = info.ETag, info.SHA
 	}
 	out := scheduled{tip: info.SHA, entries: map[string][]*Cron{}}
-	setting, serr := p.loadSetting(ctx, info.SHA)
+	setting, known, serr := p.loadSetting(ctx, info.SHA, polling)
+	out.unknown = !known
 	errs := []error{serr}
 	named := make([]string, 0, len(setting))
 	for wf := range setting {
@@ -574,7 +605,7 @@ func (p *Poller) Schedules(ctx context.Context) ([]ScheduleEntry, error) {
 	if p.wfCache == nil {
 		p.wfCache = map[string]scheduleCache{}
 	}
-	sc, err := p.loadSchedules(ctx)
+	sc, err := p.loadSchedules(ctx, false)
 	var out []ScheduleEntry
 	for _, wf := range sc.files {
 		for _, c := range sc.entries[wf] {
@@ -588,8 +619,8 @@ func (p *Poller) pollSchedule(ctx context.Context) error {
 	if p.ScheduleBranch == "" {
 		return nil
 	}
-	sc, err := p.loadSchedules(ctx)
-	if sc.tip == "" {
+	sc, err := p.loadSchedules(ctx, true)
+	if sc.tip == "" || sc.unknown {
 		return err
 	}
 	p.loadFired()

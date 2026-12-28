@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -64,8 +63,6 @@ type rawJobOver struct {
 	StepDocker    map[string]DockerStep        `yaml:"step-docker"`
 }
 
-var workflowFileName = regexp.MustCompile(`^[^/\\]+\.ya?ml$`)
-
 func parseSchedule(raw map[string]yaml.Node) (map[string][]*Cron, error) {
 	out := map[string][]*Cron{}
 	files := make([]string, 0, len(raw))
@@ -74,8 +71,8 @@ func parseSchedule(raw map[string]yaml.Node) (map[string][]*Cron, error) {
 	}
 	slices.Sort(files)
 	for _, file := range files {
-		if !workflowFileName.MatchString(file) {
-			return nil, fmt.Errorf("schedule %q: want a workflow file name (.yml or .yaml) with no path", file)
+		if !validWorkflowName(file) || !(strings.HasSuffix(file, ".yml") || strings.HasSuffix(file, ".yaml")) {
+			return nil, fmt.Errorf("schedule %q: want a workflow file name (.yml or .yaml) with no path: letters, digits and . _ - only", file)
 		}
 		node := raw[file]
 		var specs []string

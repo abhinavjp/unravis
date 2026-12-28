@@ -44,6 +44,7 @@ type watchHost struct {
 	tipErr  error
 	listErr error
 	fileErr error
+	listed  int      // every ListDir call
 	read    []string // every FileAt call
 }
 
@@ -132,7 +133,7 @@ func (h *watchHost) FileAt(_ context.Context, _, ref, path string) ([]byte, erro
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.read = append(h.read, ref+":"+path)
-	if h.fileErr != nil {
+	if h.fileErr != nil && path == ".github/local-ci.yml" {
 		return nil, h.fileErr
 	}
 	if v, ok := h.files[ref+":"+path]; ok {
@@ -144,8 +145,18 @@ func (h *watchHost) FileAt(_ context.Context, _, ref, path string) ([]byte, erro
 	return nil, fmt.Errorf("%w: %s at %s", ErrNoFile, path, ref)
 }
 
-func (h *watchHost) ListDir(context.Context, string, string, string) ([]string, error) {
-	return nil, nil
+func (h *watchHost) ListDir(_ context.Context, _, ref, dir string) ([]string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.listed++
+	var out []string
+	for k := range h.files {
+		r, path, _ := strings.Cut(k, ":")
+		if name, ok := strings.CutPrefix(path, dir+"/"); ok && (r == ref || r == "*") {
+			out = append(out, name)
+		}
+	}
+	return out, nil
 }
 
 const sha1 = "1111111111111111111111111111111111111111"
