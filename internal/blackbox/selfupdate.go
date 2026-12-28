@@ -192,9 +192,11 @@ type SelfUpdater struct {
 	Stage func(ctx context.Context, m *update.Manifest) (path, sha string, err error)
 	// Apply starts the verified program's update command.
 	Apply func(path, sha string) error
-	Log   func(format string, a ...any)
-	Now   func() time.Time
-	Rand  *rand.Rand
+	// Lite (optional) brings an unravis-lite.exe beside the recorder to this version; it says whether it replaced the file.
+	Lite func(ctx context.Context, m *update.Manifest) (bool, error)
+	Log  func(format string, a ...any)
+	Now  func() time.Time
+	Rand *rand.Rand
 	// Managed (optional) says Unravis updates this Blackbox. It is asked before every check, because the marker can appear after the
 	// service started (Unravis installs, then marks). A managed Blackbox checks nothing and installs nothing.
 	Managed func() bool
@@ -364,7 +366,7 @@ func (u *SelfUpdater) cleanStage() {
 		switch {
 		case e.IsDir() && strings.HasPrefix(n, "stage-"):
 			_ = os.RemoveAll(filepath.Join(u.Dir, n))
-		case e.Type().IsRegular() && (strings.HasPrefix(n, ".part-") || (strings.HasPrefix(n, "unravis-blackbox-v") && strings.HasSuffix(n, ".zip"))):
+		case e.Type().IsRegular() && (strings.HasPrefix(n, ".part-") || (strings.HasPrefix(n, liteZipPrefix) && strings.HasSuffix(n, ".zip")) || (strings.HasPrefix(n, "unravis-blackbox-v") && strings.HasSuffix(n, ".zip"))):
 			_ = os.Remove(filepath.Join(u.Dir, n))
 		}
 	}
@@ -386,6 +388,14 @@ func (u *SelfUpdater) CheckOnce(ctx context.Context) update.Result {
 	if res.Held && res.Manifest != nil {
 		u.set("held", res.Manifest.Version, "A newer version is on hold: "+res.Detail+".")
 		return res
+	}
+	// BL-617: only for the release this recorder is, so Lite never runs ahead of a recorder that did not (or could not) update.
+	if u.Lite != nil && u.Mode == UpdateInstall && res.Status == update.StatusLatest && res.Manifest != nil && res.Manifest.Version == u.Version {
+		if done, err := u.Lite(ctx, res.Manifest); err != nil {
+			u.logf("Unravis Lite beside the recorder was not updated: %v", err)
+		} else if done {
+			u.logf("Unravis Lite beside the recorder updated to %s", u.Version)
+		}
 	}
 	if res.Status != update.StatusAvailable || res.Manifest == nil {
 		u.set("idle", "", resultSentence(res))
@@ -549,6 +559,7 @@ func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any
 		Apply:   applyUpdateHelper(dir, update.StartVerified),
 		Confirm: selfUpdateConfirm,
 	}
+	u.Lite = newLiteRefresher(filepath.Dir(exe), dl).run
 	// Managed by Unravis: updated with it, unless the settings ask for self-update by name.
 	if src != "" && logf != nil {
 		if _, merr := os.Stat(filepath.Join(filepath.Dir(exe), ManagedMarkerName)); merr == nil {
@@ -579,17 +590,9 @@ func stageFromZip(zipPath, stageDir, want string) (string, string, error) {
 		return "", "", errors.New("the Blackbox package cannot be opened")
 	}
 	defer zr.Close()
-	var found *zip.File
-	for _, f := range zr.File {
-		if strings.EqualFold(f.Name, programName) {
-			if found != nil {
-				return "", "", errors.New("the Blackbox package has more than one program")
-			}
-			found = f
-		}
-	}
-	if found == nil || found.UncompressedSize64 == 0 || found.UncompressedSize64 > maxProgramSize {
-		return "", "", errors.New("the Blackbox package does not hold the program")
+	found, ok := oneInZip(&zr.Reader, programName)
+	if !ok {
+		return "", "", errors.New("the Blackbox package does not hold exactly one program")
 	}
 	if err := os.RemoveAll(stageDir); err != nil {
 		return "", "", errors.New("could not clear the staging folder")
