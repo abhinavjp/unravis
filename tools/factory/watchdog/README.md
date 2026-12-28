@@ -229,6 +229,13 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 
+## When GitHub loses a job in its checkout (BL-1652)
+
+A GitHub runner sometimes hangs in "Check out the code" until the time limit, so nothing of ours ran and the pull request looks red.
+`lost-jobs.mjs` looks at stopped merge-when-green entries on each acting pass. When every failure is such a job (only `fast-build` and
+`go-cover` may have failed with it, because they wait for the others), it restarts the failed jobs once and puts the entry back to waiting.
+A real failure, a run a person cancelled, a second loss, a moved or closed pull request, or an owner stop is left alone.
+
 ## Hourly report
 
 The task's last step runs `conduct/hourly-report.mjs --write` from the runtime worktree. It writes one report per UAE hour (UTC+4)

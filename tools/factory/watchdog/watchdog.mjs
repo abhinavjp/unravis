@@ -23,6 +23,15 @@ import {
   sessionActivity, taskBuckets, TASK_NAMES,
 } from './lib/signals.mjs';
 
+/** GitHub jobs that hung in the checkout, started again once (lost-jobs.mjs). It runs from the factory's copy of develop with its own time limit. */
+export function startLostJobs(stateDir, runtimeDir, timeout = 60_000) {
+  const script = path.join(runtimeDir, 'tools', 'factory', 'watchdog', 'lost-jobs.mjs');
+  if (!fs.existsSync(script)) return [];
+  const out = spawnSync(process.execPath, [script, '--state', stateDir], { encoding: 'utf8', timeout, windowsHide: true });
+  if (out.status !== 0) throw new Error('lost jobs check failed');
+  return JSON.parse(out.stdout);
+}
+
 async function observe(paths, now, probes, known = {}) {
   const { sessions, invalid } = readRegistry(paths.claudeHome);
   const desktop = readDesktop(paths.desktopRoot, now);
@@ -95,6 +104,10 @@ async function observe(paths, now, probes, known = {}) {
   for (const row of deps.rows) rows.set(row.id, row);
   // Work packets: one step at a time, only the --act run starts or stops anything (a dry run reports what it would do).
   const startMs = starts === null ? null : new Map([...starts].filter(([, value]) => filetime(value)).map(([pid, value]) => [pid, fileTimeToMs(value)]));
+  let lostJobs = [];
+  if (paths.act && probes.runtimeDir) {
+    try { lostJobs = (probes.startLostJobs ?? startLostJobs)(paths.stateDir, probes.runtimeDir); } catch { unknown.push('unknown: lost GitHub jobs check failed'); }
+  }
   let packets = { rows: [], actions: [] };
   try {
     let ai = null;
@@ -140,7 +153,7 @@ async function observe(paths, now, probes, known = {}) {
   }
   return {
     rows: [...rows.values()].sort((a, b) => a.id < b.id ? -1 : Number(a.id > b.id)),
-    packetActions: packets.actions, dependencies: deps.results, rcTask,
+    packetActions: [...lostJobs, ...packets.actions], dependencies: deps.results, rcTask,
     hub: { status: hub.status, total: hub.total ?? null }, unknown, unknownKinds, invalid, deadRecords: deadPids.size,
   };
 }
@@ -248,7 +261,7 @@ export async function runWatchdog(paths, options = {}) {
     const { state: old, quarantined } = readState(stateFile);
     // Read before this pass can start the slot again: the new run overwrites the failure the owner has to hear about.
     const slotStatus = paths.rcslotDir ? readSlot(paths.rcslotDir).status : null;
-    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, probes, old.subjects);
+    const { rows, unknown, unknownKinds, deadRecords, invalid, hub, packetActions, dependencies, rcTask } = await observe(paths, now, { ...probes, runtimeDir }, old.subjects);
     // Hash drift is a repair episode like a dependency that is down: opened at once (it is reported from the first run, as before), started
     // through Unravis-WatchdogRefresh with the usual backoff and three-start limit, then left for a person; the next run re-hashes.
     const checked = installCheck(manifestFile, runtimeDir);

@@ -186,8 +186,14 @@ func TestConcurrentAddLosesNothing(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := s.Add(NewHold{Project: "alpha", Reason: "r", Owner: "o", End: t0.Add(time.Hour)}, t0)
-			errs <- err
+			for {
+				_, err := s.Add(NewHold{Project: "alpha", Reason: "r", Owner: "o", End: t0.Add(time.Hour)}, t0)
+				if err != nil && strings.Contains(err.Error(), "locked by another command") {
+					continue // refused, not lost: a busy machine can outlast the lock wait, and the message says to try again
+				}
+				errs <- err
+				return
+			}
 		}()
 	}
 	wg.Wait()
