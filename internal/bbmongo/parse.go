@@ -46,6 +46,12 @@ const (
 	cNetIn
 	cNetOut
 	cFaults
+	cReadMicros
+	cReadOps
+	cWriteMicros
+	cWriteOps
+	cCommandMicros
+	cCommandOps
 	nCounters
 )
 
@@ -71,6 +77,11 @@ type Status struct {
 	ActiveReaders     *float64 `json:"activeReaders,omitempty"`
 	ActiveWriters     *float64 `json:"activeWriters,omitempty"`
 	Asserts           *float64 `json:"asserts,omitempty"`
+	// BL-1647: the average time of one operation of each kind that finished since the previous round, from
+	// serverStatus.opLatencies (running totals of microseconds and operations). Absent when none finished.
+	ReadLatencyMs    *float64 `json:"readLatencyMs,omitempty"`
+	WriteLatencyMs   *float64 `json:"writeLatencyMs,omitempty"`
+	CommandLatencyMs *float64 `json:"commandLatencyMs,omitempty"`
 }
 
 // Cache is the mongo.cache group: the WiredTiger cache and the read/write tickets.
@@ -195,6 +206,9 @@ func ParseStatus(raw bson.Raw, prev *Counters, dt float64) (Status, Cache, Count
 		cQuery: {"opcounters", "query"}, cInsert: {"opcounters", "insert"}, cUpdate: {"opcounters", "update"},
 		cDelete: {"opcounters", "delete"}, cGetmore: {"opcounters", "getmore"}, cCommand: {"opcounters", "command"},
 		cNetIn: {"network", "bytesIn"}, cNetOut: {"network", "bytesOut"}, cFaults: {"extra_info", "page_faults"},
+		cReadMicros: {"opLatencies", "reads", "latency"}, cReadOps: {"opLatencies", "reads", "ops"},
+		cWriteMicros: {"opLatencies", "writes", "latency"}, cWriteOps: {"opLatencies", "writes", "ops"},
+		cCommandMicros: {"opLatencies", "commands", "latency"}, cCommandOps: {"opLatencies", "commands", "ops"},
 	}
 	for i, p := range paths {
 		cur.v[i], cur.has[i] = num(raw, p...)
@@ -221,6 +235,9 @@ func ParseStatus(raw bson.Raw, prev *Counters, dt float64) (Status, Cache, Count
 		ActiveReaders:     numPtr(raw, "globalLock", "activeClients", "readers"),
 		ActiveWriters:     numPtr(raw, "globalLock", "activeClients", "writers"),
 		Asserts:           asserts(raw),
+		ReadLatencyMs:     cur.latencyMs(prev, dt, cReadMicros, cReadOps),
+		WriteLatencyMs:    cur.latencyMs(prev, dt, cWriteMicros, cWriteOps),
+		CommandLatencyMs:  cur.latencyMs(prev, dt, cCommandMicros, cCommandOps),
 	}
 	return st, parseCache(raw), cur
 }
@@ -238,6 +255,16 @@ func (c *Counters) rate(prev *Counters, dt float64, i int) *float64 {
 		return nil
 	}
 	return ptr((c.v[i] - prev.v[i]) / dt)
+}
+
+// latencyMs is the average milliseconds per operation between two rounds, or nil when rate has nothing sound to say for
+// either total, or when no operation of the kind finished (never 0 for "nothing ran").
+func (c *Counters) latencyMs(prev *Counters, dt float64, micros, ops int) *float64 {
+	us, n := c.rate(prev, dt, micros), c.rate(prev, dt, ops)
+	if us == nil || n == nil || *n <= 0 {
+		return nil
+	}
+	return ptr(*us / *n / 1000)
 }
 
 func asserts(raw bson.Raw) *float64 {

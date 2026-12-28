@@ -11167,6 +11167,7 @@
    {"id": "BL-1644", "title": "SQL Server collector pvs", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:pvs "]},
    {"id": "BL-1645", "title": "SQL Server collector membrokers", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:membrokers "]},
    {"id": "BL-1646", "title": "SQL Server collector clockhands", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcRv7PMrosy694xjiYi1VNNd", "approvedWords": "genuine additional collectors", "markers": ["unravis:bb:clockhands "]},
+   {"id": "BL-1647", "title": "MongoDB time per operation", "owner": "Blackbox collectors", "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAc7mC8E3QconrBCyy2T48Gq6", "approvedWords": "genuine additional collectors", "markers": ["readLatencyMs", "commandLatencyMs"]},
    {
     "id": "BL-1382",
     "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
