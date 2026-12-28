@@ -44,8 +44,18 @@ import {
 } from './jobs.mjs';
 import { probeDependencies } from './deps.mjs';
 
-// Every step that starts a command or an AI worker also waits for storage capacity, without using an attempt.
-const requiredBy = (step) => [...(step.requires ?? []), ...(step.needs === 'owner' || (step.poll && !step.command) ? [] : ['storage-capacity'])];
+// The merge step merge-when-green.mjs registers asks GitHub to merge and writes nothing here but its log, so a full drive does not hold it.
+// Only that exact command, for the pull request and commit the packet was registered with: no packet can declare itself light.
+function isGithubMerge(packet, step) {
+  const { pr, head } = packet?.mergeWhenGreen ?? {};
+  if (!Number.isSafeInteger(pr) || !/^[0-9a-f]{40}$/u.test(head ?? '') || step.needs !== 'machine' || step.poll) return false;
+  const only = ['node', 'merge-when-green.mjs', 'merge', '--pr', String(pr), '--head', head];
+  return Array.isArray(step.command) && step.command.length === only.length && only.every((part, i) => step.command[i] === part);
+}
+
+// Every other step that starts a command or an AI worker also waits for storage capacity, without using an attempt.
+const requiredBy = (packet, step) => [...(step.requires ?? []),
+  ...(step.needs === 'owner' || (step.poll && !step.command) || isGithubMerge(packet, step) ? [] : ['storage-capacity'])];
 import { isReleasePromote, openPromoteRecovery, recoverPromote } from './promote-recovery.mjs';
 
 export const PACKET_ID = /^[a-z0-9][a-z0-9-]{0,60}$/u;
@@ -857,7 +867,7 @@ async function advanceOne({ packet, dir, progress, jobsDir, now, act, starts, de
       return { rows, actions };
     }
     const startsNothing = step.needs === 'ai' && !ai?.command?.length;
-    const down = (startsNothing ? step.requires ?? [] : requiredBy(step)).filter((name) => deps[name] && deps[name].ok === false);
+    const down = (startsNothing ? step.requires ?? [] : requiredBy(packet, step)).filter((name) => deps[name] && deps[name].ok === false);
     const unknownDeps = (step.requires ?? []).filter((name) => !deps[name]);
     if (down.length || unknownDeps.length) {
       const reason = down.length ? `waiting for ${down.map((name) => `${name} (${deps[name].reason})`).join(', ')}` : `dependency not probed: ${unknownDeps.join(', ')}`;
@@ -1050,7 +1060,7 @@ export async function advanceNow({ stateDir, only = null, act = true, now = Date
   for (const id of ids) {
     const packet = readJson(path.join(packetsDir, id, 'packet.json'));
     const progress = readJson(path.join(packetsDir, id, 'progress.json'));
-    for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of requiredBy(step)) required.add(name);
+    for (const step of packet?.steps ?? []) if (progress?.steps?.[step.name]?.status !== 'done') for (const name of requiredBy(packet, step)) required.add(name);
   }
   const deps = required.size ? (await probeDependencies([...required], { env, now, stateDir: path.dirname(packetsDir) })).results : {};
   const pids = packetJobPids(packetsDir, jobsDir);

@@ -263,6 +263,34 @@ test('storage pressure holds a step that names no dependency, and it runs when a
   assert.deepEqual(r.actions.map((x) => x.result), ['started no-room.ci.1']);
 });
 
+test('storage pressure does not hold the GitHub merge of merge-when-green, and holds everything that only looks like it', { timeout: 60_000 }, async (t) => {
+  const head = 'a'.repeat(40);
+  const mergeWhenGreen = { pr: 7, head, reviewedBy: 'x', review: 'y' };
+  const command = ['node', 'merge-when-green.mjs', 'merge', '--pr', '7', '--head', head];
+  // One sandbox per case: two packets for one pull request replace each other.
+  const run = async (id, fields, change) => {
+    const s = sandbox(t);
+    fs.writeFileSync(path.join(s.work, 'merge-when-green.mjs'), 'process.exit(0);\n');
+    addPacket(s.packetsDir, { schema: 1, id, cwd: s.work, ...fields, steps: [{ name: 'merge', needs: 'machine', mutates: true, maxAttempts: 1, command, ...change }] });
+    const r = await pass(s, { deps: { 'storage-capacity': { ok: false, reason: 'storage is under pressure' } }, ai: { command: ['claude', '-p'], allowedRoots: [s.dir] } });
+    return { started: r.actions.map((a) => a.result), held: r.rows.map((x) => x.reason) };
+  };
+  assert.deepEqual(await run('merge-ok', { mergeWhenGreen }, {}), { started: ['started merge-ok.merge.1'], held: [] });
+  for (const [id, fields, change] of [
+    ['no-marker', {}, {}],
+    ['other-pr', { mergeWhenGreen: { ...mergeWhenGreen, pr: 8 } }, {}],
+    ['other-head', { mergeWhenGreen: { ...mergeWhenGreen, head: 'b'.repeat(40) } }, {}],
+    ['more-arguments', { mergeWhenGreen }, { command: [...command, '--also', 'x'] }],
+    ['other-verb', { mergeWhenGreen }, { command: command.map((c) => (c === 'merge' ? 'register' : c)) }],
+    ['asks-for-room', { mergeWhenGreen }, { requires: ['storage-capacity'] }],
+    ['ai-step', { mergeWhenGreen }, { needs: 'ai', prompt: 'x', mutates: false }],
+  ]) {
+    const { started, held } = await run(id, fields, change);
+    assert.deepEqual(started, [], `${id} must not start`);
+    assert.match(held.join(' '), /waiting for storage-capacity/u, `${id} is held for storage`);
+  }
+});
+
 test('watchdog: Docker and the agent down -> one start of Homestretch-AutoRedeploy per run, verified by the same probe, closed when back', { timeout: 60_000 }, async (t) => {
   const s = sandbox(t);
   const empty = path.join(s.dir, 'empty');
