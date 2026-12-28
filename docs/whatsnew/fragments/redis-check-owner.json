@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Redis check protects your password",
+  "highlights": [
+    {
+      "label": "Security",
+      "text": "Checking a Redis on this computer now sends the password only when the port belongs to an installed Windows service. Otherwise it says so and sends no password."
+    }
+  ]
+}
