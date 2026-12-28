@@ -533,6 +533,8 @@ export interface RecordView {
   textSize?: number;
   /** Recorder area only: how many programs are listed (top5, top10, top20, top50, top100, all). Absent means top10. */
   processScope?: string;
+  /** SQL Server only: the server's sentence when the saved Heaviest queries check is on outside the Deep level (BL-1195). Shown as it is. */
+  loadWarning?: string;
 }
 /** What to change, as the record route reads it: reset to a starting point, then tick and untick. Settings only: no password is ever in it. */
 export interface RecordRequest {

@@ -40,6 +40,8 @@
   let catalog = $state<Catalog | null>(null);
   let saved = $state<Selection | null>(null);
   let draft = $state<Selection | null>(null);
+  /** What the server said about the load of what is saved now (BL-1195, BL-1203). Empty when it said nothing. */
+  let loadWarning = $state('');
   let loadError = $state('');
   let tries = $state(0);
   let busy = $state(false);
@@ -107,6 +109,7 @@
       if (!items.ok) { loadError = items.error; return; }
       catalog = items.catalog;
       saved = selectionFromRecord(items.catalog, area, view);
+      loadWarning = view.loadWarning ?? '';
       draft = saved;
     }, (e: unknown) => { if (!abort.signal.aborted) loadError = refusalText(e, BB_REFUSAL); });
     return () => abort.abort();
@@ -156,6 +159,7 @@
       // What the route says is saved now is what the screen shows; if that read fails the ticks just sent are the best answer there is.
       const view = await blackboxApi.recordGet(area).catch(() => null);
       saved = view ? selectionFromRecord(catalog, area, view) : draft;
+      loadWarning = view?.loadWarning ?? '';
       draft = saved;
       fresh += 1;
       // What the recorder now says it can do decides the words about text that was already kept; a failed read just gives the older words.
@@ -194,7 +198,7 @@
 
 {#snippet body()}
   {#if catalog && draft}
-    {#key fresh}<RecordPicker {catalog} {area} selection={draft} onChange={edited} held={isRecorder ? [] : heldIds(area)}
+    {#key fresh}<RecordPicker {catalog} {area} {loadWarning} selection={draft} onChange={edited} held={isRecorder ? [] : heldIds(area)}
       extra={isRecorder ? extra : undefined} {extras} counters={counters?.filter((id) => catalog?.areas.sql.items.some((i) => i.kind === 'counter' && i.id === id))}
       counterLines={captureLines(fields.counters).length > 0} savedScope={saved?.processScope} {scopeOld} {updateNote} onUpdateRecorder={() => void updateRecorder()}
       onReset={() => { if (isRecorder) { previousFields = { ...fields }; fields = { ...fields, every: 15, folders: DEFAULT_LOG_FOLDER }; } }}
