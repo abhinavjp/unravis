@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 32 extra checks, all read only.",
+          "plain": "Adds 37 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -67,6 +67,11 @@
             "spinlocks",
             "plancache",
             "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -119,6 +124,11 @@
             "spinlocks",
             "plancache",
             "mirroring",
+            "quorum",
+            "clusternodes",
+            "pvs",
+            "membrokers",
+            "clockhands",
             "rg",
             "perfctr",
             "pendingio",
@@ -1019,6 +1029,92 @@
           "needs": [],
           "needsRight": "View any database",
           "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "quorum",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster quorum",
+          "plain": "The quorum state of the Windows failover cluster and how many of its members and votes are online. No member names. Records nothing without availability groups turned on.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Quorum state",
+            "Members online and offline",
+            "Votes online"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clusternodes",
+          "kind": "check",
+          "group": "disk",
+          "label": "Failover cluster instance nodes",
+          "plain": "How many nodes of a failover cluster instance are up. No node names. Records nothing on a server that is not one.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes",
+            "Nodes not up"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "pvs",
+          "kind": "check",
+          "group": "disk",
+          "label": "Persistent version store",
+          "plain": "The space old row versions take inside each database that uses accelerated database recovery. Needs SQL Server 2019 or later. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Size per database",
+            "Rolled back transactions not yet cleaned up"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "membrokers",
+          "kind": "check",
+          "group": "memory",
+          "label": "Memory brokers",
+          "plain": "How much memory each of the engine's memory brokers holds, and whether it was told to give memory back.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Memory per broker",
+            "Brokers told to shrink"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "clockhands",
+          "kind": "check",
+          "group": "memory",
+          "label": "Cache clock hands",
+          "plain": "How many entries memory pressure threw out of each cache.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Entries thrown out per cache",
+            "Sweeps per cache"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
           "tag": ""
         },
         {

@@ -154,6 +154,12 @@ type SQLSample struct {
 	Spinlocks    []bbsql.Spinlock
 	PlanCache    []bbsql.PlanCache
 	Mirroring    []bbsql.Mirroring
+	// Cluster, version store and memory evidence (bbsql/extras_cluster.go).
+	Quorum       []bbsql.Quorum
+	ClusterNodes []bbsql.ClusterNode
+	PVS          []bbsql.PVS
+	MemBrokers   []bbsql.MemBroker
+	ClockHands   []bbsql.ClockHand
 	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
 	QueryStore *bbsql.QueryStore
 	FactsDB    []bbsql.FactsDB
@@ -601,6 +607,21 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"traceflags": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.TraceFlags, bbsql.ValidTraceFlag)
+	},
+	"quorum": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Quorum, bbsql.ValidQuorum)
+	},
+	"clusternodes": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ClusterNodes, bbsql.ValidClusterNode)
+	},
+	"pvs": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.PVS, bbsql.ValidPVS)
+	},
+	"membrokers": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.MemBrokers, bbsql.ValidMemBroker)
+	},
+	"clockhands": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ClockHands, bbsql.ValidClockHand)
 	},
 	"logreuse": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.LogReuse, bbsql.ValidLogReuse)

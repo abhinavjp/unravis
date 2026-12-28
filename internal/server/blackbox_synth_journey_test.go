@@ -235,6 +235,8 @@ var synthKindLines = map[string]string{
 	"logreuse": "sqlDmv.logReuse.", "connerrors": "sqlDmv.connErrors.", "exceptions": "sqlDmv.exceptions.", "vlf": "sqlDmv.vlf.",
 	"memnodes": "sqlDmv.memNodes.", "versionstore": "sqlDmv.versionStore.", "replica": "sqlDmv.replica.", "spinlocks": "sqlDmv.spinlocks.",
 	"plancache": "sqlDmv.planCache.", "mirroring": "sqlDmv.mirroring.",
+	"quorum": "sqlDmv.quorum.", "clusternodes": "sqlDmv.clusterNodes.", "pvs": "sqlDmv.pvs.", "membrokers": "sqlDmv.memBrokers.",
+	"clockhands": "sqlDmv.clockHands.",
 }
 
 // synthKindCards names the SQL Server card that reads a kind (blackbox.SQLCardKinds).

@@ -110,7 +110,14 @@ var sqlNames = map[string]string{ //nolint:gosec // G101: plain names of figures
 	"suspect.damagedPages": "Damaged SQL Server pages", "jobs.newFailures": "SQL Server jobs that just failed",
 	"jobs.failedLastDay": "SQL Server job failures in a day", "jobs.running": "SQL Server jobs running",
 	"jobs.longestRunningSec": "Longest running SQL Server job",
-	"logReuse.waiting":       "Databases whose log cannot be reused", "logReuse.reason": "Why a database log cannot be reused",
+	"quorum.state":           "Failover cluster quorum state", "quorum.members": "Failover cluster members",
+	"quorum.membersOffline": "Failover cluster members offline", "quorum.votes": "Cluster quorum votes",
+	"quorum.votesOnline": "Cluster quorum votes online", "clusterNodes.nodes": "Failover cluster instance nodes",
+	"clusterNodes.notUp": "Cluster instance nodes not up", "pvs.bytes": "Persistent version store size",
+	"pvs.abortedTransactions": "Rolled back transactions not yet cleaned up", "memBrokers.shrinking": "Memory brokers told to shrink",
+	"memBrokers.bytes": "Memory a memory broker allocated", "clockHands.removed": "Cache entries thrown out",
+	"clockHands.rounds": "Cache clock hand sweeps",
+	"logReuse.waiting":  "Databases whose log cannot be reused", "logReuse.reason": "Why a database log cannot be reused",
 	"connErrors.records": "SQL Server connection records", "connErrors.withError": "SQL Server connection records with an error",
 	"connErrors.count": "SQL Server connection errors", "exceptions.raised": "SQL Server errors raised, from its own log of them",
 	"exceptions.count": "SQL Server errors of one number", "vlf.maxCount": "Most virtual log files in one database",
@@ -129,7 +136,7 @@ var sqlNames = map[string]string{ //nolint:gosec // G101: plain names of figures
 // sqlItems says what the item of a family is. The items are SQL Server's own fixed names, or the number of a resource pool.
 var sqlItems = map[string]string{
 	"requestsByWait": "wait type", "waits": "wait type", "waitingByType": "wait type", "locksByType": "lock type", "blockingByClass": "resource",
-	"memClerks": "memory clerk", "latches": "latch class", "spinlocks": "spinlock", "connErrors": "error number",
+	"memClerks": "memory clerk", "latches": "latch class", "spinlocks": "spinlock", "memBrokers": "memory broker", "clockHands": "cache", "connErrors": "error number",
 	"exceptions": "error number", "planCache": "plan type", "semaphores": "memory queue", "rg": "resource",
 }
 
