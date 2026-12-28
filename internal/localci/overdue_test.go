@@ -205,3 +205,77 @@ func TestBL1651ABlockedRunDoesNotHoldBackTheOthers(t *testing.T) {
 		t.Fatalf("an agent that can take it claimed %+v %v; want %s", r, err, blocked.ID)
 	}
 }
+
+// Scheduled runs that could not start yet do not pile up: only the newest commit is checked, and it keeps the waiting
+// time of the ones it replaced. An older commit checked later fails against the release tags made since.
+func TestBL1655NewerScheduledRunReplacesTheWaitingOne(t *testing.T) {
+	now := time.Date(2026, 12, 28, 19, 7, 0, 0, time.UTC)
+	q, err := OpenQueue(QueueDir(t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q.Now = func() time.Time { return now }
+	start := now
+	add := func(wf, cron, sha string) Request {
+		t.Helper()
+		r, added, err := q.Enqueue(Request{Kind: KindSchedule, Repo: "o/r", Ref: "develop", SHA: strings.Repeat(sha, 40), Workflow: wf, Cron: cron, Slot: now.Format("20060102T1504")})
+		if err != nil || !added {
+			t.Fatalf("enqueue: added %v, %v", added, err)
+		}
+		return r
+	}
+	const wf, cron = "release-scope.yml", "7 * * * *"
+	running := add(wf, cron, "a")
+	if r, err := q.Claim("a", nil); err != nil || r == nil || r.ID != running.ID {
+		t.Fatalf("claim: %v %v", r, err)
+	}
+	now = now.Add(time.Hour)
+	waiting := now
+	old := add(wf, cron, "b")
+	if _, err := q.MoveToTop(old.ID); err != nil {
+		t.Fatal(err)
+	}
+	otherTime := add(wf, "30 1 * * *", "b")
+	otherWorkflow := add("other.yml", cron, "b")
+	for _, sha := range []string{"c", "d"} {
+		now = now.Add(time.Hour)
+		add(wf, cron, sha)
+	}
+	if got, err := q.Get(old.ID); err != nil || got.State != StateSuperseded {
+		t.Fatalf("the older waiting run is %q (%v), want superseded", got.State, err)
+	}
+	if got, err := q.Get(running.ID); err != nil || got.State != StateRunning {
+		t.Fatalf("the running one is %q (%v), want it left alone", got.State, err)
+	}
+	if _, err := q.Complete(running.ID, "run", "success", ""); err != nil {
+		t.Fatal(err)
+	}
+	queued, err := q.folderOf("queued")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(queued) != 3 {
+		t.Fatalf("%d runs wait, want 3 (one for each workflow and time)", len(queued))
+	}
+	for _, r := range queued {
+		if r.ID == otherTime.ID || r.ID == otherWorkflow.ID {
+			continue
+		}
+		if r.SHA != strings.Repeat("d", 40) || r.Slot != now.Format("20060102T1504") {
+			t.Fatalf("the waiting run checks %s of %s, want the newest", r.SHA[:1], r.Slot)
+		}
+		if !r.EnqueuedAt.Equal(waiting) {
+			t.Fatalf("it waits since %s, want %s (first run asked at %s)", r.EnqueuedAt, waiting, start)
+		}
+		if r.Priority >= PrioritySchedule {
+			t.Fatalf("priority %d: the place at the top that a person gave it was lost", r.Priority)
+		}
+	}
+	// It is overdue at once, though it was asked for only now: a pull request does not go first.
+	if _, _, err := q.Enqueue(Request{Kind: KindPR, Repo: "o/r", Number: 1, SHA: strings.Repeat("e", 40), Workflow: "fast-gate.yml"}); err != nil {
+		t.Fatal(err)
+	}
+	if r, err := q.Claim("a", nil); err != nil || r == nil || r.Kind != KindSchedule {
+		t.Fatalf("claimed %v (%v), want the overdue scheduled run", r, err)
+	}
+}
