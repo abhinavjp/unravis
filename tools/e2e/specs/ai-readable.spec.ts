@@ -94,7 +94,7 @@ test('UIT-AIR-03: on, off, blocked and removed connections; details; names are p
   await shot(page, 'mixed');
 });
 
-test('UIT-AIR-04: allow: nothing ticked, choose, ask Windows, read back', async ({ page }) => {
+test('UIT-AIR-04: BL-1007 allow: nothing ticked, choose, ask Windows, read back', async ({ page }) => {
   const box: { list: List; after?: List; sent?: unknown } = { list: list([off]) };
   box.after = list([{ ...off, status: 'on', databases: [DBS[0], DBS[1]], collection: 'api_audit', reads: ['analyze'], markedAt: new Date().toISOString(), change: 6 }]);
   await mock(page, box);
