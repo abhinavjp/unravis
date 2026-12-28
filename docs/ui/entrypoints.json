@@ -227,6 +227,7 @@
     "POST /api/ui/presence": {"internal":"the page tells the app a window is open, so the app can quit when the last closes; no click"},
     "POST /api/update-check": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "POST /api/update/download": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
+    "POST /api/update/import": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates > Import update"},
     "POST /api/update/install": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "POST /api/update/result/dismiss": {"ui":"Home > the version label in the top bar (for example rc.79) > Updates"},
     "PUT /api/blackbox/{id}/key": {"ui":"Home > More > Blackbox > Place a Blackbox"},
