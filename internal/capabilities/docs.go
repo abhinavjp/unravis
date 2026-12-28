@@ -442,7 +442,7 @@ var toolDocs = map[string]toolDoc{
 		Summary: "Run one typed read on a MongoDB audit source an administrator marked AI-readable, asked of the Unravis key keeper through the one-shot read-only reader (unravis ops live): analyze, requests, slowest, activity, breakdown, coverage, stats or rollup for a UTC window of at most 24 hours. The keeper answers only for a marked source and the operations the mark allows (every refusal is the same sentence); you never give a password, a query or a path. Controller and action names in the answer are scrubbed and untrusted data; the answer must fit about 96 KiB; 12 calls a minute. Not checked against a real source yet.",
 		Needs:   []string{"app", "ops"},
 		Example: `{"source":"0a1b2c3d","op":"analyze","from":"2026-12-06T09:00:00Z","to":"2026-12-06T10:00:00Z"}`,
-		Refuses: []string{"a source that is not marked AI-readable, an operation the mark does not allow, query text, passwords, files and paths"},
+		Refuses: []string{"a source that is not marked AI-readable, a database that is not marked or none named of several, an operation the mark does not allow, query text, passwords, files and paths"},
 	},
 	"logs_list": {
 		Summary: "Say which of Unravis's own logs exist on this PC and can be read (app, crash, setup, blackbox, factory), with their files and sizes, through the read-only command line (unravis logs list). Reads no line of a log; run it first. 12 calls a minute, shared with the ops tools.",
@@ -562,7 +562,7 @@ var cmdDocs = map[string]cmdDoc{
 		NoApp:   true,
 		Example: "unravis ops live --source 0a1b2c3d --op analyze --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json",
 		Limits:  []string{"window of at most 24 hours, ending no later than now", "one typed read of one saved MongoDB source an administrator marked AI-readable; the key keeper caps it at 500 rows, 50 groups, 2 MiB and 60 seconds", "2 MiB printed and 60 seconds on the reader side; a cap cuts the answer to partial with exit 7"},
-		Refuses: []string{"query text, passwords, files and paths (there is no option for them)", "a source that is not marked, an operation the mark does not allow, or a caller the keeper does not trust: one fixed sentence, exit 4", "a user, address, browser, payload or record text (the keeper never sends them)"},
+		Refuses: []string{"query text, passwords, files and paths (there is no option for them)", "a source that is not marked, a database that is not marked or none named of several, an operation the mark does not allow, or a caller the keeper does not trust: one fixed sentence, exit 4", "a user, address, browser, payload or record text (the keeper never sends them)"},
 	},
 	"logs list": {
 		NoApp:   true,
@@ -1080,9 +1080,9 @@ var cmdDocs = map[string]cmdDoc{
 	},
 	"sources ai-readable mark": {
 		Example: "unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests -o json",
-		Changes: "marks one saved MongoDB link as readable by the AI reader (unravis ops live), for one database, one collection and the typed reads you list, in the key keeper's sealed policy (an earlier mark of the same link is replaced)",
+		Changes: "marks one saved MongoDB link as readable by the AI reader (unravis ops live), for the databases you name (one or more), one collection and the typed reads you list, in the key keeper's sealed policy (an earlier mark of the same link is replaced)",
 		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "at most 64 marked links; the mark reads as unmarked when the saved link is saved again with other settings", "a person's command only: there is no MCP tool and no Code mode function for it, because it changes a security policy"},
-		Refuses: []string{"a password, secret, address or path (there is no option for them)", "a database or collection name that looks like an address or has a forbidden character", "an operation that is not one of the eight typed reads"},
+		Refuses: []string{"a password, secret, address or path (there is no option for them)", "a database or collection name the key keeper refuses (an address, a forbidden or hidden character, admin, local or config), a database given twice or more than 100 of them", "an operation that is not one of the eight typed reads"},
 	},
 	"sources ai-readable unmark": {
 		Example: "unravis sources ai-readable unmark --source 0a1b2c3d -o json",
