@@ -58,7 +58,7 @@ export interface SeriesAnswer {
   /** What the SQL service's part of the answer rests on. Absent from an older server. */
   sql?: SeriesSql;
 }
-export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean; /** The per-minute summaries on a window over 2 hours, and only the stored ones (blackboxSummaryFirst.ts). */ resolution?: 'auto'; storedOnly?: boolean }
+export interface SeriesRequest { start: string; end: string; points?: number; width?: number; shape?: 'm4'; /** Also the five SQL Server cards (sql.checks). */ sqlChecks?: boolean; /** The per-minute summaries on a window over 2 hours, and only the stored ones (blackboxSummaryFirst.ts). */ resolution?: 'auto'; storedOnly?: boolean; /** Also the slow Redis command, latency spike and MongoDB operation lists (blackboxRows.ts). */ rows?: boolean }
 
 /** An own property of a plain lookup table, never one inherited from Object (recorded text can say "constructor"). */
 export const own = <T>(rec: Record<string, T>, key: unknown): T | undefined => (typeof key === 'string' && Object.prototype.hasOwnProperty.call(rec, key) ? rec[key] : undefined);
@@ -193,7 +193,7 @@ export const GROUP_TITLES: Record<string, string> = {
   host: 'Machine', diskCpu: 'Disks and processor detail', memPressure: 'Memory pressure', vm: 'Virtual machine', tcp: 'Network (TCP)',
   http: 'HTTP.sys request queues', iis: 'IIS worker processes', aspnet: 'ASP.NET', clr: '.NET runtime', proc10: 'Watched programs',
   procIO: 'Watched programs: disk and memory', sqlHost: 'SQL Server', sqlDmv: 'SQL Server: deeper checks', events: 'Windows events',
-  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', saltLog: 'Salt minion log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)'
+  redis: 'Redis', mongo: 'MongoDB', mongoOps: 'MongoDB: slow work', services: 'Windows services', httpErr: 'HTTP.sys error log', redisLog: 'Redis log', mongoLog: 'MongoDB log', saltLog: 'Salt minion log', iisSites: 'IIS sites', netCore: '.NET Core runtime', volumes: 'Drive free space', facts: 'Server details (counts)', iisLog: 'IIS request logs', extraCounters: 'Extra Windows readings', dumps: 'Crash dump files'
 };
 export const GROUP_ORDER = Object.keys(GROUP_TITLES);
 
@@ -313,9 +313,22 @@ function split(key: string): { group: string; where: string; field: string } {
   return { group, where, field };
 }
 
+/** Whose a line is, in plain words: a watched target ("svc:x", "pool:x"), an HTTP.sys queue Windows gave no name ("---1"), a disk ("0 C: D:"). */
+function plainWhere(group: string, where: string): string {
+  const target = /^(svc|pool):(.+)$/.exec(where);
+  if (target) return (target[1] === 'svc' ? 'service ' : 'app pool ') + target[2];
+  const unnamed = group === 'http' ? /^---(\d+)$/.exec(where) : null;
+  if (unnamed) return 'unnamed queue ' + unnamed[1];
+  const disk = group === 'diskCpu' ? /^(\d+)((?: [A-Za-z]:)*)$/.exec(where) : null;
+  if (disk) return 'disk ' + disk[1] + (disk[2] ? ' (' + disk[2].trim() + ')' : '');
+  return where;
+}
+
 /** The plain name of a measurement and, for a named thing (pool, instance, disk, program), whose it is. */
 export function seriesName(key: string): { name: string; where: string; group: string } {
-  const { group, where, field } = split(key);
+  const parts = split(key);
+  const { group, field } = parts;
+  const where = plainWhere(group, parts.where);
   if (group === SQL_DMV_GROUP) {
     const l = sqlDmvLine(key);
     if (l) return { name: l.name, where: l.where, group };
@@ -354,6 +367,22 @@ export function spreadLabels(places: number[], minGap: number): boolean[] {
   }
   return show;
 }
+
+/**
+ * Which labels on a chart to print, for the shaded stretches (start, end) and then the marks. A stretch is named only when its name
+ * fits inside it (LABEL_PX), so the words never sit on a line beside it; names that would run into each other are thinned.
+ */
+export function chartLabels(areas: Array<[number, number]>, marks: number[], visibleMs: number, plotPx: number): boolean[] {
+  const perPx = visibleMs / Math.max(1, plotPx);
+  const fits = areas.map(([from, to]) => to - from >= LABEL_PX * perPx);
+  const places = [...areas.map(([from, to]) => (from + to) / 2), ...marks];
+  const wanted = places.map((_, i) => i).filter((i) => i >= areas.length || fits[i]);
+  const spread = spreadLabels(wanted.map((i) => places[i]), Math.max(visibleMs * 0.1, 90 * perPx));
+  const show = places.map(() => false);
+  wanted.forEach((i, n) => { show[i] = spread[n]; });
+  return show;
+}
+const LABEL_PX = 80;
 
 export const seriesTitle = (key: string): string => {
   const n = seriesName(key);

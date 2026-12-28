@@ -1179,6 +1179,7 @@
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
     "bl1178-find-the-cause.spec.ts": ["blackbox", "blackbox-charts"],
+    "blackbox-slow-rows.spec.ts": ["blackbox", "blackbox-charts"],
     "bl1141-events.spec.ts": ["blackbox", "blackbox-charts"],
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
