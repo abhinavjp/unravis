@@ -1,8 +1,8 @@
 # Blackbox collections: status of every item
 
 - **What it is:** The Blackbox is a small recorder that runs on a Windows server and writes numbers about the server's health to disk.
-- **How many:** 109 collections are listed below, one row each. That covers what it records today and what the backlog plans.
-- **By status:** DONE 69, IN PROGRESS 36, PENDING 4.
+- **How many:** 110 collections are listed below, one row each. That covers what it records today and what the backlog plans.
+- **By status:** DONE 69, IN PROGRESS 37, PENDING 4.
 - **As of:** 13 Dec 2026, release `v0.1.0-rc.90`. The release rc.91 is being prepared; rows that name #1036 count its merged work as IN PROGRESS until it ships.
 
 ## Status legend
@@ -86,6 +86,7 @@ Source values: Recorder, Machine, Disk, Windows events, Processes, Network, Serv
 | 65 | MongoDB cache | MongoDB | Records how full the MongoDB cache is and how much it evicts. It comes from the same read as MongoDB status. Numbers only. | DONE |  | rc.76 | internal/blackbox/catalogue.go (comment on mongo.status: status, cache, replica set); MONGO-COLLECTOR.md |
 | 66 | MongoDB replica set | MongoDB | Records replica set state, member health and how far each replica lags. It applies only when MongoDB runs in a replica set. | DONE |  | rc.76 | internal/blackbox/catalogue.go (comment on mongo.status); MONGO-COLLECTOR.md; unverified: replica part never run on a real replica set |
 | 67 | MongoDB log events `mongo.log` | MongoDB | Counts MongoDB log lines by severity and kind (errors, slow operations, elections, starts). No line text. | IN PROGRESS | Built, not merged and never read from a real server log. | planned: BL-797 | BL-797; docs/blackbox/COVERAGE-MATRIX.md section 3 |
+| 110 | Salt minion log counts `salt.log` | Salt | Counts Salt minion log lines by severity and kind. No message text. | IN PROGRESS | Built in PR 1578, not merged and never read from a real minion log. | planned: BL-1640 | BL-1640; docs/BACKLOG.md |
 | 68 | MongoDB on another machine | MongoDB | Records a MongoDB that runs on a different server, after you accept a security warning for its exact address. | IN PROGRESS | Built. Not checked against a real remote MongoDB (BL-1040). | merged, #913 | BL-1040; internal/bbmongo/remote_bl1040_test.go; checked against MongoDB 7 with TLS in a container |
 | 69 | IIS bindings and app pool settings | IIS | Records a count and a fingerprint of the IIS site bindings and of the app pool settings, once an hour. No names, addresses or accounts. | IN PROGRESS | Built, not merged and never run on Windows. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
 | 70 | HTTPERR log counts `web.httperr` | IIS | Would count lines in the Windows HTTPERR log. Today only the path and size are recorded. | IN PROGRESS | Built in PR 1401, not merged and never read from a real HTTP.sys log. | planned: BL-798 | BL-798; docs/blackbox/COVERAGE-MATRIX.md |
