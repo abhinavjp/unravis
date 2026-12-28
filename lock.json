@@ -1,24 +1,24 @@
 {
   "v": 1,
-  "state": "held",
+  "state": "free",
   "id": "a3ba0836b55348eda1ddfcfa80b3f2e3",
   "host": "9f484c6ac779",
   "pid": 73368,
   "requester": "rc-cadence",
   "started": "2026-12-28T20:01:42.0263555Z",
-  "heartbeat": "2026-12-28T20:21:26.4741051Z",
+  "heartbeat": "2026-12-28T20:23:29.2632828Z",
   "channel": "rc",
   "version": "0.1.0-rc.114",
-  "stage": "Verify",
+  "stage": "idle",
   "commit": "2f12caa5291d9eb05c1d21eabd7eb16f949fe865",
   "holdMerges": false,
   "lease_minutes": 180,
   "reason": "",
   "last": {
-    "at": "2026-12-28T06:53:21.1609349Z",
     "outcome": "done",
     "requester": "rc-cadence",
     "reason": "",
-    "version": "0.1.0-rc.113"
+    "at": "2026-12-28T20:23:28.8117362Z",
+    "version": "0.1.0-rc.114"
   }
 }
