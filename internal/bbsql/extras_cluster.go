@@ -174,7 +174,7 @@ func (s *handSampler) Decode(rows []Row) (any, bool, error) {
 }
 
 func init() {
-	// The list samplers below are read back through blackbox series --group sqlDmv.cluster (BL-1642 to 1644) and sqlDmv.caches (BL-1645).
+	// The list samplers below are read back through blackbox series --group sqlDmv.agDetail, sqlDmv.perfLocking and sqlDmv.internals (BL-1642 to 1645).
 	registerExtraColumns(map[string]string{
 		"q_type": "qType", "q_state": "qState", "q_member_type": "qMemberType", "q_member_state": "qMemberState", "q_votes": "qVotes",
 		"cn_status": "cnStatus", "cn_owner": "cnOwner",
@@ -194,6 +194,6 @@ func init() {
 
 	registerExtraStatement("bb:clockhands", stmtClockHands, CapHandRead, "sys.dm_os_memory_cache_clock_hands")
 	registerExtraRowSpec(reflect.TypeOf(handRaw{}), specAll("handType", "handName", "handRoundsCum", "handRemovedCum"))
-	// completeness: api-only read back through blackbox series --group sqlDmv.caches (CLI, MCP, Code mode)
+	// completeness: api-only read back through blackbox series --group sqlDmv.perfMemory (CLI, MCP, Code mode)
 	RegisterExtraFactory(TierEverything, func() Sampler { return &handSampler{} })
 }

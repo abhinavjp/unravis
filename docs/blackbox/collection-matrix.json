@@ -1726,7 +1726,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.perfMemory"
         },
         "codemode": {
           "state": "yes",
@@ -1734,11 +1734,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.perfMemory"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.perfMemory"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1746,7 +1746,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.perfMemory"
         }
       },
       "stateWords": {
@@ -1773,7 +1773,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "codemode": {
           "state": "yes",
@@ -1781,11 +1781,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "coverage": {
           "state": "not_applicable",
@@ -1793,7 +1793,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         }
       },
       "stateWords": {
@@ -2641,7 +2641,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.internals"
         },
         "codemode": {
           "state": "yes",
@@ -2649,11 +2649,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.internals"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.internals"
         },
         "coverage": {
           "state": "not_applicable",
@@ -2661,7 +2661,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv.caches"
+          "reason": "via group sqlDmv.internals"
         }
       },
       "stateWords": {
@@ -2976,7 +2976,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.perfLocking"
         },
         "codemode": {
           "state": "yes",
@@ -2984,11 +2984,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.perfLocking"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.perfLocking"
         },
         "coverage": {
           "state": "not_applicable",
@@ -2996,7 +2996,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.perfLocking"
         }
       },
       "stateWords": {
@@ -3168,7 +3168,7 @@
         },
         "mcp": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "codemode": {
           "state": "yes",
@@ -3176,11 +3176,11 @@
         },
         "cli": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "opsReader": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         },
         "coverage": {
           "state": "not_applicable",
@@ -3188,7 +3188,7 @@
         },
         "salt": {
           "state": "yes",
-          "reason": "via group sqlDmv.cluster"
+          "reason": "via group sqlDmv.agDetail"
         }
       },
       "stateWords": {
@@ -3968,94 +3968,6 @@
       "collection": "sqlselector:sqlDmv.blocking",
       "group": "sqlDmv.blocking",
       "id": "sqlselector:sqlDmv.blocking",
-      "kind": "sqlselector",
-      "title": "",
-      "implemented": true,
-      "registry": "blackbox.SQLExtraSelectors",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": "sql-sample",
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "yes",
-          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
-        },
-        "mcp": {
-          "state": "yes"
-        },
-        "codemode": {
-          "state": "yes",
-          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
-        },
-        "cli": {
-          "state": "yes"
-        },
-        "opsReader": {
-          "state": "yes"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "coverage reports by host sample group, not by this kind of collection"
-        },
-        "salt": {
-          "state": "yes"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "sqlselector:sqlDmv.caches",
-      "group": "sqlDmv.caches",
-      "id": "sqlselector:sqlDmv.caches",
-      "kind": "sqlselector",
-      "title": "",
-      "implemented": true,
-      "registry": "blackbox.SQLExtraSelectors",
-      "enabledBy": null,
-      "defaultOn": null,
-      "persisted": "sql-sample",
-      "legacyIds": [],
-      "doors": {
-        "chart": {
-          "state": "yes",
-          "reason": "via sqlGroups: the series route accepts this sub-selector (blackbox.IsSQLExtraSelector)"
-        },
-        "mcp": {
-          "state": "yes"
-        },
-        "codemode": {
-          "state": "yes",
-          "reason": "via mcp: code mode's generated bindings reuse blackbox_get_series's tool schema"
-        },
-        "cli": {
-          "state": "yes"
-        },
-        "opsReader": {
-          "state": "yes"
-        },
-        "coverage": {
-          "state": "not_applicable",
-          "reason": "coverage reports by host sample group, not by this kind of collection"
-        },
-        "salt": {
-          "state": "yes"
-        }
-      },
-      "stateWords": {
-        "words": [],
-        "reason": "state vocabulary not wired yet"
-      },
-      "gaps": []
-    },
-    {
-      "collection": "sqlselector:sqlDmv.cluster",
-      "group": "sqlDmv.cluster",
-      "id": "sqlselector:sqlDmv.cluster",
       "kind": "sqlselector",
       "title": "",
       "implemented": true,

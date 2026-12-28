@@ -330,14 +330,6 @@
       "id": "sqlselector:sqlDmv.blocking"
     },
     {
-      "how": "lines asked for with sqlGroups sqlDmv.caches",
-      "id": "sqlselector:sqlDmv.caches"
-    },
-    {
-      "how": "lines asked for with sqlGroups sqlDmv.cluster",
-      "id": "sqlselector:sqlDmv.cluster"
-    },
-    {
       "how": "lines asked for with sqlGroups sqlDmv.cpu",
       "id": "sqlselector:sqlDmv.cpu"
     },
