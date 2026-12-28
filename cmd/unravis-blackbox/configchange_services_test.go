@@ -28,7 +28,7 @@ func TestConfigSetServicesUsage(t *testing.T) {
 		{[]string{"services.watch", "add", "Spooler", "W3SVC"}, "", blackbox.ChangeOp{}, "usage:"},
 		{[]string{"services.watch", "add", "Spooler"}, "60", blackbox.ChangeOp{}, "usage:"},
 		{[]string{"services.watch", "add", "My Service"}, "", blackbox.ChangeOp{}, blackbox.ServiceNameSentence},
-		{[]string{"services.watch", "add", `C:\Windows\svc.exe`}, "", blackbox.ChangeOp{}, blackbox.ServiceNameSentence},
+		{[]string{"services.watch", "add", `C:\Windows\svc.exe`}, "", blackbox.ChangeOp{}, blackbox.ServiceNameSentence}, // winok: a refused service name, never opened as a path
 		{[]string{"services.watch", "add", "MSSQL*"}, "", blackbox.ChangeOp{}, blackbox.ServiceNameSentence},
 		{[]string{"services.watch", "add", strings.Repeat("x", 65)}, "", blackbox.ChangeOp{}, blackbox.ServiceNameSentence},
 	} {

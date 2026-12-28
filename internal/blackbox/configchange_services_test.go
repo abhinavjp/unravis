@@ -55,7 +55,7 @@ func TestConfigChangeServicesAddRemove(t *testing.T) {
 
 func TestConfigChangeServicesRefusesBadNames(t *testing.T) {
 	cfg := testConfig(t)
-	for _, name := range []string{"", "My Service", `C:\svc`, "a/b", `"W3SVC"`, "it's", "MSSQL*", "SQL?", "[ab]", strings.Repeat("a", 65), "Ünicode"} {
+	for _, name := range []string{"", "My Service", `C:\svc`, "a/b", `"W3SVC"`, "it's", "MSSQL*", "SQL?", "[ab]", strings.Repeat("a", 65), "Ünicode"} { // winok: refused service names, never opened as paths
 		for _, verb := range []string{OpServicesAdd, OpServicesRemove} {
 			_, err := ChangeOp{Verb: verb, Name: name}.Apply(cfg)
 			if !reasonIs(err, ReasonChangeRefused) || err.Error() != ServiceNameSentence {
