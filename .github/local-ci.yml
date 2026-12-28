@@ -6,6 +6,12 @@ jobs:
     ci-tools:
       fail-fast: quick CI and PR-body checks must pass before spending the rest of the run
       first: true
+      # These tests start many small processes, which is slow on Windows (12 to 27 minutes, against under 4 on GitHub). The tests
+      # run from a copy on the container disk (tools/ci/linux-copy.mjs). Cases it cannot run: docs/ci/LOCAL-PIPELINE.md, "The Linux leg".
+      step-docker:
+        "Checks that always run (tests of the CI tools, action pins)":
+          image: localci-linux:go1.27.5
+          build: tools/ci/linux-leg
     go-cover:
       # A report only (BL-451): the fast-build gate does not wait for it, so a failure here must not fail the local fast-build either.
       advisory: the fast-build gate job does not wait for go-cover (fast-gate.yml)
