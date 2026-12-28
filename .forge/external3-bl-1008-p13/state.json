@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "item": "external3-bl-1008-p13",
+  "title": "BL-1008 P-13: services group, change list and notes in the command line",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T16:54:23.464Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1008 P-13: services group, change list and notes in the command line"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T16:54:23.464Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p13\",\"thread\":null,\"backlog\":[]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external3/bl-1008-p13",
+    "thread": null,
+    "backlog": []
+  }
+}
