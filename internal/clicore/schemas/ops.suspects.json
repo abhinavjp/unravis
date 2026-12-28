@@ -144,8 +144,8 @@
               "type": "string"
             },
             "reason": {
-              "enum": ["no_data", "disabled", "insufficient_permissions", "service_unavailable", "stale", "partial", "inconclusive", "no_comparison"],
-              "description": "Only when verdict is cannot_tell, the closed reason code: no_data (nothing of it was recorded in the window), disabled (the read is switched off), insufficient_permissions (the reader or the recorder is not allowed to read it), service_unavailable (the server behind it is not installed or did not answer), stale (the recording stops before the window ends), partial (recorded, but with holes or a part cut or unreadable), inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison window was not read). why says the same in words"
+              "enum": ["no_data", "disabled", "insufficient_permissions", "service_unavailable", "stale", "partial", "inconclusive", "no_comparison", "no_new_lines", "log_missing"],
+              "description": "Only when verdict is cannot_tell, the closed reason code: no_data (nothing of it was recorded in the window), disabled (the read is switched off), insufficient_permissions (the reader or the recorder is not allowed to read it), service_unavailable (the server behind it is not installed or did not answer), stale (the recording stops before the window ends), partial (recorded, but with holes or a part cut or unreadable), inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison window was not read), no_new_lines (the recorder was reading a log or the Windows events and nothing new was written; not proof), log_missing (the recorder was running and the log was not found or could not be opened). why says the same in words"
             },
             "key": {
               "type": "string"
