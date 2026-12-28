@@ -148,7 +148,7 @@ func parseServicesWatchArgs(words []string, every string) (blackbox.ChangeOp, er
 		return blackbox.ChangeOp{}, errors.New(servicesWatchUsage)
 	}
 	if !blackbox.SafeServiceName(words[2]) {
-		return blackbox.ChangeOp{}, errors.New(blackbox.ServiceNameSentence)
+		return blackbox.ChangeOp{}, errors.New(blackbox.ServiceNameSentence) //nolint:staticcheck // shown to the person as a sentence
 	}
 	verb := blackbox.OpServicesAdd
 	if words[1] == "remove" {
