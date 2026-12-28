@@ -36,14 +36,14 @@ Last 7 days
 14:00 to 15:00 your time, 10:00 to 11:00 UTC
 Top statements ↓
 
-About 7 deadlocks and 1 new plan
-Show deadlocks
+3 exact and about 4 counted deadlocks
+1 new plan
+List deadlocks
 SQL Server
 Deadlocks per minute
-3 exact
-about 4 counted only
+Exact time
+Counted only
 ?
-Which statements?
 0
 1
 2
@@ -53,6 +53,7 @@ Which statements?
 14:30
 14:45
 15:00
+Recorder restart
 Processor used by SQL Server
 %
 0
@@ -60,17 +61,17 @@ Processor used by SQL Server
 Lock waits per second
 0
 100/s
-Recorder restart
 Deadlocks in this hour
+Pick a bar to list only its time.
 Time	Deadlocks	Chart
-Between 14:31:30 and 14:31:45	About 3 deadlocks
-1 at 14:31:40 (exact), about 2 counted only
+Between 14:31:30 and 14:31:45	1 exact and about 2 counted
+Exact: 14:31:40
 	Show on chart
 14:14:03	Deadlock, exact time	Show on chart
 Between 14:09:00 and 14:09:15	About 2, counted only	Show on chart
 14:01:12	Deadlock, exact time	Show on chart
 The recording keeps only when a deadlock happened, not which statements were in it.
-Where to find them
+Which statements? Where to find them
 What happened
 SQL Server processor share
 Normal: averaged 36 %, peak 69 %

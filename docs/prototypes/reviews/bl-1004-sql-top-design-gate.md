@@ -240,3 +240,22 @@ Precheck (same command): exit 0, FAIL 0, WARN 6. Words on first screen: 120 (run
 - WARN empty-gap 97 px and 120 px at 390 (chart plot areas, the axis now under the lane), Loading (skeleton), 276/102 px after a 7-day bar in the cumulative Over 50 state, 107 px after "Show on chart": the drawing, accepted as in run 6.
 
 Impeccable (3.2) and AI Slop Detector (3.3): PC-only, pending for this run.
+
+## Run 8: round 4 review fixes to the deadlock lane (28 Dec 2026, cloud container, author)
+
+Why: the second fresh review (`bl-1004-sql-top-r4.md`: 0 blockers, 3 majors, 7 minors). By the stop rule there is no further review round; triage is at the bottom of that file: 10 fixed, 0 rejected.
+
+What changed (deadlock lane, banner, deadlock list, What happened; Top statements, the five cards, the "Top statements ↓" link and `?order=first` untouched):
+- Counts: an exact number is firm, only a counted number says "about" (D-2), and the two are never added into one firm total. Banner "3 exact and about 4 counted deadlocks" with the plan count as a chip. The lane "?" says why a counted number is rough (a per-second counter read every 15 seconds: it can be 1 off, and low after SQL Server restarts).
+- The key names the fills only ("Exact time", "Counted only"; Over 50: "Exact, newest 50", "Counted, older") and stays while a bar is selected.
+- One fixed 40 px line under the deadlock axis: the restart and not-recorded key, or the selected bar with "Top statements then" and "Show the whole hour". Selecting a bar no longer moves the charts.
+- Phone width (under 500 px): bars per 5 minutes, 2 hours or day; bars 13 to 14 px, tap areas 24 to 25 px at 390, Over 50 included. Counted part: lighter fill, 1.5 px outline.
+- Over 50: the example holds the 14:31 incident; "Pick a bar to list only its time." beside the list title; "A row is one exact time or one 15-second reading." beside "Show all 61 rows".
+- "Which statements?" left the lane head (one button, under the list). Gap bracket "about 2 in the gap, 17:09 to 17:50". 24-hour axis ends carry the day. Banner button "List deadlocks". Not recorded: one button and one link.
+
+Precheck (same command, Chromium /tmp/chromium, playwright-core and axe-core from /home/claude/pwtools/node_modules): exit 0, FAIL 0, WARN 6. Words on first screen: 119 (run 7: 120). First pass had FAIL 1: a bar's name was 10 words ("14:31 to 14:32, 1 exact and about 2 counted deadlocks"); the name is now the bar's start and its counts ("14:31, 1 exact + about 2 counted"), the full sentence stays the tooltip and `aria-describedby`. Output in `bl-1004-sql-top-precheck/precheck-output-run8.txt`, first screens and visible text refreshed.
+- WARN empty-gap 120 px at 390 (chart plot areas and the axis line), Loading (skeleton), 276/102 px after a 7-day bar in the cumulative Over 50 state, 97 px after Last 24 hours, 107 px after "Show on chart": the drawing, accepted as in runs 6 and 7.
+
+Own Playwright checks: select, Esc from the selection buttons (focus back on the bar), arrow keys, Enter, "Top statements then" (From 14:10 to 14:15) and Back (focus on the bar), Over 50 bar 14:31 lists its 5 deadlocks, the range chip announces the heading and the chip. No page error.
+
+Impeccable (3.2) and AI Slop Detector (3.3): PC-only, pending for this run.
