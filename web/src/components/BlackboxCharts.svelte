@@ -33,6 +33,7 @@
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import BlackboxCause from './BlackboxCause.svelte';
+  import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
   import { WEB_FIELD, causeBox, causeChartKeys, causeMarkKey, causeMarkLost, causeMarks, dragTimes, type CauseSuspect } from '../lib/blackboxCause';
   import { causeRunFor } from '../lib/blackboxCauseRun.svelte';
@@ -278,6 +279,8 @@
   let causeMark = $state.raw<{ id: string; key: string; times: number[]; text: string } | null>(null);
   // Server details opened from a finding ("Where are the logs?"); `from` gets the focus back.
   let causeDoor = $state.raw<{ filesOpen: boolean; from: HTMLElement } | null>(null);
+  // The times of one slow-command or operation list, drawn as dashed lines on every chart (BL-1120).
+  let rowMarks = $state.raw<number[]>([]);
   let causeBand = $state.raw<{ left: number; width: number } | null>(null);
   const causeOn = $derived(tab === 'cause' && view === 'charts');
   // On a phone the list of counters is folded away; Find the cause is never folded, it comes before the charts.
@@ -683,6 +686,7 @@
     };
     const z = untrack(() => zoom);
     const { areas, lines } = labelled(z ? z.endMs - z.startMs : w.endMs - w.startMs);
+    const rowLines = rowMarks.map((t) => ({ xAxis: t, name: '', label: { show: false }, lineStyle: { color: p.accent, type: 'dashed', width: 1.5 } }));
     let hiddenNow = 0;
     const markedAt = markAt;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: stripTop(i, markedAt), height: STRIP_H }));
@@ -713,7 +717,7 @@
           type: 'line', name: d.title, id: k, xAxisIndex: i, yAxisIndex: i, data: cd.data, connectNulls: false, showSymbol: cd.data.length < 40, symbolSize: 4,
           sampling: 'lttb', lineStyle: { width: focus === k ? 3 : 1.6, opacity: focus && focus !== k ? 0.35 : 1, color: c?.color, type: c?.dash ?? 'solid' }, itemStyle: { color: c?.color },
           markArea: j === 0 && (gapAreas.length || causeArea.length) ? { silent: true, itemStyle: { color: p.empty, opacity: 0.5 }, label: { show: i === 0 && gapAreas.length <= 6, position: 'insideBottom', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? areas : gapAreas), ...causeArea] } : undefined,
-          markLine: j === 0 && (markerLines.length || (cm && s.keys.includes(cm.key))) ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? lines : markerLines), ...(cm && s.keys.includes(cm.key) ? causeLines : [])] } : undefined
+          markLine: j === 0 && (markerLines.length || rowLines.length || (cm && s.keys.includes(cm.key))) ? { silent: true, symbol: 'none', lineStyle: { color: p.warn, type: 'dotted' }, label: { show: i === 0 && markerLines.length <= 6, formatter: '{b}', color: p.text2, fontSize: 11 }, data: [...(i === 0 ? lines : markerLines), ...rowLines, ...(cm && s.keys.includes(cm.key) ? causeLines : [])] } : undefined
         });
       });
     });
@@ -756,7 +760,7 @@
     const first = strips[0].keys[0];
     relabel = (visibleMs) => {
       const next = labelled(visibleMs);
-      chart?.setOption({ series: [{ id: first, ...(gapAreas.length || causeArea.length ? { markArea: { data: [...next.areas, ...causeArea] } } : {}), ...(markerLines.length ? { markLine: { data: [...next.lines, ...(cm && strips[0].keys.includes(cm.key) ? causeLines : [])] } } : {}) }] });
+      chart?.setOption({ series: [{ id: first, ...(gapAreas.length || causeArea.length ? { markArea: { data: [...next.areas, ...causeArea] } } : {}), ...(markerLines.length || rowLines.length ? { markLine: { data: [...next.lines, ...rowLines, ...(cm && strips[0].keys.includes(cm.key) ? causeLines : [])] } } : {}) }] });
     };
     const sample = untrack(() => paintSample);
     if (sample?.answer === a) {
@@ -1030,6 +1034,9 @@
           {/if}
           {#if answer && !problem && answer.sql?.checks?.length}
             <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
+          {/if}
+          {#if answer && !problem && win}
+            <SlowRows item={item.id} {win} zone={timeZone.zone} onMark={(t) => { rowMarks = t; }} />
           {/if}
 
         {:else if view === 'happened'}
