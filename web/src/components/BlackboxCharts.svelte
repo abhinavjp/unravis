@@ -19,7 +19,7 @@
   import { sqlNote } from '../lib/blackboxSqlNames';
   import {
     PRESET_LABELS, PRESET_MS, UNIT_TITLES, axisValue, chartData, gapsForLine, coverNote, targetNote, defaultSelection, firstPreset, formatValue, lineFigures, pickerGroups,
-    presetWindow, readSeriesAnswer, spreadLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
+    presetWindow, readSeriesAnswer, chartLabels, lineTitle, siteLabel, seriesUnit, unitStrips, GROUP_TITLES, own, niceBinaryMax, biggestPlotted, settleWidth,
     type SeriesAnswer, type SeriesLine, type SeriesPoint, type SeriesRequest, type SeriesUnit, type WindowPreset
   } from '../lib/blackboxSeries';
   import { MAX_DRAWN, NO_HAPPENED, andList, eventDots, eventRows, type EventRow, happenedItems, healthRows, lengthWords, nearbyEventTimes, recorderVerdict, statusChips } from '../lib/blackboxHappened';
@@ -253,6 +253,8 @@
     win = prev.win;
     dialog?.querySelector<HTMLElement>('.bbc-seg button')?.focus();
   }
+  // Set by the drawing effect: prints the chart names that fit the time now on screen.
+  let relabel: ((visibleMs: number) => void) | null = null;
   function onZoom() {
     if (!chart || !win) return;
     const dz = (chart.getOption() as { dataZoom?: Array<{ startValue?: number; endValue?: number; start?: number; end?: number }> }).dataZoom?.[0];
@@ -261,6 +263,7 @@
     const s = typeof dz.startValue === 'number' ? dz.startValue : win.startMs + span * (dz.start ?? 0) / 100;
     const e = typeof dz.endValue === 'number' ? dz.endValue : win.startMs + span * (dz.end ?? 100) / 100;
     zoom = e - s < span * 0.98 ? { startMs: Math.round(s), endMs: Math.round(e) } : null;
+    relabel?.(e - s);
   }
 
   function toggle(key: string) { keys = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]; }
@@ -648,7 +651,7 @@
     const p = palette();
     const a = lineAnswer;
     const w = win;
-    if (!a || !w || !strips.length) { chart.clear(); hidden = 0; return; }
+    if (!a || !w || !strips.length) { chart.clear(); hidden = 0; relabel = null; return; }
     const byKey = new Map(drawn.map((d) => [d.key, d]));
     const lookup = new Map(drawn.map((d) => [d.key, new Map(d.points.map((pt) => [pt[0], pt]))]));
     const axis = { axisLine: { lineStyle: { color: p.axisLine } }, axisLabel: { color: p.text2 }, nameTextStyle: { color: p.text2 }, splitLine: { lineStyle: { color: p.grid } } };
@@ -668,11 +671,18 @@
     const cw = causeWin, cm = causeMark;
     const causeArea = cw ? [[{ xAxis: cw.startMs, name: CT.windowLabel, label: { show: false }, itemStyle: { color: p.accent, opacity: 0.14, borderColor: p.accent, borderWidth: 1 } }, { xAxis: cw.endMs }]] : [];
     const causeLines = cm ? cm.times.map((t) => ({ xAxis: t, name: CT.markLabel, label: { show: false }, lineStyle: { color: p.warn, type: 'dashed', width: 1.5 } })) : [];
-    // "No recording" and "Restart" share one row of room: a label is printed only when it does not run into the one before it.
+    // "No recording" and "Restart" share one row of room: chartLabels prints a name only where it fits. Zooming changes what fits.
     const at = (v: unknown) => (typeof v === 'number' ? v : Date.parse(String(v)));
-    const shownLabels = spreadLabels([...gapAreas.map((g) => (at(g[0].xAxis) + at(g[1].xAxis)) / 2), ...markerLines.map((m) => at(m.xAxis))], (w.endMs - w.startMs) * Math.max(0.1, 90 / Math.max(1, untrack(() => pixelWidth) - 110)));
-    const areas = gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]);
-    const lines = markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6 } }));
+    const labelled = (visibleMs: number) => {
+      const shownLabels = chartLabels(gapAreas.map((g) => [at(g[0].xAxis), at(g[1].xAxis)]), markerLines.map((m) => at(m.xAxis)), visibleMs, chart!.getWidth() - LEFT - 24);
+      return {
+        areas: gapAreas.map((g, n) => [{ ...g[0], label: { show: shownLabels[n] && gapAreas.length <= 6 } }, g[1]]),
+        // A mark's name is written inside the chart, along its line, so it never sits on the chart's title above it.
+        lines: markerLines.map((m, n) => ({ ...m, label: { show: shownLabels[gapAreas.length + n] && markerLines.length <= 6, position: 'insideEndTop' } }))
+      };
+    };
+    const z = untrack(() => zoom);
+    const { areas, lines } = labelled(z ? z.endMs - z.startMs : w.endMs - w.startMs);
     let hiddenNow = 0;
     const markedAt = markAt;
     const grids = strips.map((_, i) => ({ left: LEFT, right: 24, containLabel: false, top: stripTop(i, markedAt), height: STRIP_H }));
@@ -709,7 +719,6 @@
     });
     hidden = hiddenNow;
     const all = strips.map((_, i) => i);
-    const z = untrack(() => zoom);
     const keep = z ? { startValue: z.startMs, endValue: z.endMs } : {};
     chart.setOption({
       animation: false, textStyle: { color: p.text2 }, grid: grids, xAxis: xAxes, yAxis: yAxes, series,
@@ -743,6 +752,12 @@
         }
       }
     }, true);
+    // The marks of the first chart carry the names; after a zoom they are worked out again for the time now on screen.
+    const first = strips[0].keys[0];
+    relabel = (visibleMs) => {
+      const next = labelled(visibleMs);
+      chart?.setOption({ series: [{ id: first, ...(gapAreas.length || causeArea.length ? { markArea: { data: [...next.areas, ...causeArea] } } : {}), ...(markerLines.length ? { markLine: { data: [...next.lines, ...(cm && strips[0].keys.includes(cm.key) ? causeLines : [])] } } : {}) }] });
+    };
     const sample = untrack(() => paintSample);
     if (sample?.answer === a) {
       paintSample = null;
