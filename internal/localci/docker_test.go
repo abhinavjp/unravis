@@ -85,15 +85,20 @@ func TestLinuxImageGoVersionMatchesGoMod(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(docker), "ARG GO_VERSION="+want) {
-		t.Errorf("tools/ci/linux-leg/Dockerfile must pin ARG GO_VERSION=%s (the go.mod version)", want)
+	pins := regexp.MustCompile(`(?m)^ARG GO_VERSION=(\S*)\s*$`).FindAllStringSubmatch(string(docker), -1)
+	if len(pins) == 0 {
+		t.Error("tools/ci/linux-leg/Dockerfile pins no ARG GO_VERSION")
 	}
-	ps := regexp.MustCompile(`(?m)^ARG PWSH_VERSION=(\S+)$`).FindStringSubmatch(string(docker))
-	if ps == nil {
-		t.Fatal("tools/ci/linux-leg/Dockerfile must pin ARG PWSH_VERSION")
+	for _, pin := range pins {
+		if pin[1] != want {
+			t.Errorf("tools/ci/linux-leg/Dockerfile pins ARG GO_VERSION=%s but go.mod says %s", pin[1], want)
+		}
 	}
-	// Both versions, so that a change of either builds a new image.
-	want += "-pwsh" + ps[1]
+	// Both versions are in the tag, so that a change of either builds a new image. A pull request run takes the Dockerfile and local-ci.yml
+	// from the base branch, which may be older than PowerShell in the image: then the tag must not name it either.
+	if ps := regexp.MustCompile(`(?m)^ARG PWSH_VERSION=(\S+)\s*$`).FindStringSubmatch(string(docker)); ps != nil {
+		want += "-pwsh" + ps[1]
+	}
 	cfg, err := os.ReadFile(filepath.Join(root, ".github", "local-ci.yml")) //nolint:gosec // the repository's own file
 	if err != nil {
 		t.Fatal(err)
