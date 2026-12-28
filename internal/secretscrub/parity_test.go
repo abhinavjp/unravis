@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 // parityCases is the table that the PowerShell twin of this package (tools/release/ReleaseLib.ps1) reads too, from
@@ -73,7 +75,7 @@ func TestCarryParityCases(t *testing.T) {
 func TestCarryStrayTagCostIsBounded(t *testing.T) {
 	var c Carry
 	most := 0
-	start := time.Now()
+	start := testcpu.Process(t)
 	for i := 0; i < 100000; i++ {
 		line := "o"
 		if i%2000 == 0 {
@@ -87,7 +89,7 @@ func TestCarryStrayTagCostIsBounded(t *testing.T) {
 	if limit := (maxTagLines + 1) * 8; most > limit {
 		t.Errorf("Carry held %d bytes of tag text, want at most %d", most, limit)
 	}
-	if d := time.Since(start); d > 5*time.Second {
+	if d := testcpu.Process(t) - start; d > 5*time.Second {
 		t.Errorf("100000 lines took %v", d)
 	}
 	// And the tag is let go: the line after the limit is read as new text.

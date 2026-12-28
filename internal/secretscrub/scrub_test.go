@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"api-audit-explorer/internal/racedetect"
+	"api-audit-explorer/internal/testcpu"
 )
 
 // Every secret in these tests is an obvious fake (FAKEPW...). A failing case prints its name and the output with the fake blanked, so
@@ -270,16 +271,13 @@ func TestMaskLongNamesAreLinear(t *testing.T) {
 				in := tc.gen(n)
 				b := time.Hour
 				for i := 0; i < 3; i++ {
-					start := time.Now()
-					_ = Mask(in, m)
-					if d := time.Since(start); d < b {
+					if d := testcpu.Of(t, func() { _ = Mask(in, m) }); d < b {
 						b = d
 					}
 				}
 				return b
 			}
-			// A shared runner can stall for a few hundred milliseconds in the middle of a run (the full CI hit 300 ms and 620 ms against 16 ms), so
-			// a ratio that is off is measured again before it counts: a real quadratic is off every time, a stall is not.
+			// A ratio that is off is measured again before it counts: a real quadratic is off every time, a garbage collection is not.
 			var small, big time.Duration
 			for attempt := 0; attempt < 3; attempt++ {
 				small, big = best(256<<10), best(1<<20)
@@ -313,10 +311,9 @@ func TestMaskWorkBudgetFailsClosed(t *testing.T) {
 	for name, in := range shapes {
 		t.Run(name, func(t *testing.T) {
 			text := in + " password=" + fake + " <Password>" + fake + "</Password> ftp://u:" + fake + "@h/x"
-			start := time.Now()
-			got := Mask(MaskURLUserinfo(text, m), m)
-			if time.Since(start) > time.Second {
-				t.Errorf("took %v", time.Since(start))
+			var got string
+			if d := testcpu.Of(t, func() { got = Mask(MaskURLUserinfo(text, m), m) }); d > time.Second {
+				t.Errorf("took %v", d)
 			}
 			if strings.Contains(got, fake) {
 				t.Errorf("a fake secret after the budget ran out was left in the output")
@@ -352,14 +349,15 @@ var grammar = []string{"<", "<a ", "<Password ", ">", "=", `"`, "'", "://", "u:"
 func TestMaskGrammarShapesAreFast(t *testing.T) {
 	check := func(unit string, size int) {
 		in := strings.Repeat(unit, size/len(unit)+1)[:size]
-		start := time.Now()
-		_ = Mask(in, m)
-		_ = MaskURLUserinfo(in, m)
-		var c Carry
-		for _, l := range strings.Split(in[:size/8], "\n") {
-			_ = c.Line(l, m)
-		}
-		if d := time.Since(start); d > time.Second {
+		d := testcpu.Of(t, func() {
+			_ = Mask(in, m)
+			_ = MaskURLUserinfo(in, m)
+			var c Carry
+			for _, l := range strings.Split(in[:size/8], "\n") {
+				_ = c.Line(l, m)
+			}
+		})
+		if d > time.Second {
 			t.Errorf("%q repeated to %d bytes took %v", unit, size, d)
 		}
 		tail := in + "\npassword=" + fake
@@ -604,10 +602,11 @@ func TestMaskHostileInputIsFast(t *testing.T) {
 	}
 	for name, in := range inputs {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			_ = Mask(in, m)
-			_ = MaskURLUserinfo(in, m)
-			if d := time.Since(start); d > time.Second {
+			d := testcpu.Of(t, func() {
+				_ = Mask(in, m)
+				_ = MaskURLUserinfo(in, m)
+			})
+			if d > time.Second {
 				t.Errorf("took %v for %d bytes", d, len(in))
 			}
 		})
