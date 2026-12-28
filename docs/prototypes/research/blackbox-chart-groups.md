@@ -32,3 +32,12 @@ Show, per website, how many requests there were, how they ended (2xx to 5xx, exa
 
 ## 5. Visual style
 The approved Open charts family: same tokens, IBM Plex, square corners, outlined buttons, chips with a shape and words. One focal point (the site card), three strips, direct values in the legend (no tooltip needed), state shown with shape plus words, detail behind "?" or in collapsed sections, one marker lane for flags. No gradients, glow or decorative icons.
+
+## Addendum 2026-12-25: state lanes (BL-1008 Windows services)
+Reused this note (17 days old). Only the new part was looked up: a lane whose value is a state word, not a number. One standard web pass, 25 Dec 2026.
+- [Grafana state timeline](https://grafana.com/docs/grafana/latest/panels-visualizations/visualizations/state-timeline/): one row of "state regions" per series, value text inside the region ("Show values"), value mappings give each state a word and a colour, nulls are gaps, equal neighbours merge. Copy: the row of regions with the word in it (owner's lane look A), gaps as gaps, merge equal neighbours.
+- [Grafana community: colored bars for windows_service_state](https://community.grafana.com/t/panel-should-display-colored-bars-for-window-service-state-states/151353): windows_exporter gives one series per state, so people get several bars per service. Avoid: one row per service, never one per state.
+- [New Relic Windows services](https://docs.newrelic.com/docs/infrastructure/host-integrations/host-integrations-list/windows-services-integration.md): the same seven Windows states plus "unknown", shown as tables and an alert when not running. Copy: our nine words; "could not be read" stays apart from every state.
+- [Splunk: Windows service state history](https://www.splunk.com/en_us/blog/tips-and-tricks/monitoring-windows-service-state-history.html) (search result only, page not read): state history built from logged changes. Our recorder reads every 15 s, so a change time is "between two readings", said in the details.
+- Not found: any product that draws "could not be read" apart from "stopped", or explains a restart that hid between two readings.
+Visual style for the lane: the family above; each state has fill, pattern and word (colour is never alone); a change is a thin mark, a restart a teal mark with a turn arrow; marks closer than 12 px merge with a count.
