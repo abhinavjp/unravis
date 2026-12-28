@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"api-audit-explorer/internal/bbsql"
 )
 
 // Fixed words for a recorder note's detail, for the command line and the AI tools (BL-1060). They are the words the charts view
@@ -92,6 +94,14 @@ func MarkerWords(kind, detail string) string {
 	case "diag-log-resumed":
 		if detail == "diag-log-ok" {
 			return markerText.Text["diagResumed"]
+		}
+	case EventSQLWaiting:
+		if detail == bbsql.ReasonConnect || detail == bbsql.ReasonTimeout {
+			return markerText.Text["sqlWaiting"]
+		}
+	case EventSQLRecovered:
+		if detail == sqlRecoveredDetail {
+			return markerText.Text["sqlRecovered"]
 		}
 	case "collect-still-failing", "write-still-failing", "host-still-slow":
 		m := markerFailingRe.FindStringSubmatch(detail)
