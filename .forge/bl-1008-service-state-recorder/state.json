@@ -450,11 +450,17 @@
       "event": "gate",
       "stage": "implement",
       "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-28T18:04:53.732Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external3/bl-1008-p07\",\"thread\":null,\"backlog\":[\"BL-1008\"]}"
     }
   ],
   "links": {
     "pr": null,
-    "branch": "external3/bl-1008-p13",
+    "branch": "external3/bl-1008-p07",
     "thread": null,
     "backlog": [
       "BL-1008"
