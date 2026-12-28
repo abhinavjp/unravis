@@ -221,3 +221,22 @@ Self-check (step 4, the UX-CHECKLIST boxes not marked auto):
 - [ ] Goldfish rounds 3 and 4: NOT RUN. Spawning a fresh reviewer from this session was blocked by the environment's permission check, and no other route was tried. `bl-1004-sql-top-r3.md` and `-r4.md` do not exist yet; the prototype must not reach the owner before they run.
 
 Impeccable (3.2) and AI Slop Detector (3.3): PC-only, pending for this run.
+
+## Run 7: round 3 review fixes to the deadlock lane (28 Dec 2026, cloud container, author)
+
+Why: the first-time-user review of run 6 (`bl-1004-sql-top-r3.md`: 0 blockers, 6 majors, 8 minors). Triage is at the bottom of that file: 11 fixed, 3 rejected.
+
+What changed (deadlock lane, banner button, deadlock list, What happened; Top statements and the five cards untouched):
+- The time axis sits right under the deadlock bars instead of under the lock-waits chart. The lane labels 0 to 3.
+- Banner button "Show deadlocks" (to the list) when the range has deadlocks; "Top statements ↓" in the time row still goes to the card.
+- Selection bar names each exact second and counted 15-second window of the selected bar.
+- Counted only and Not recorded offer "Open What to record" (and "Open status" for Not recorded), each with a "?".
+- "Which statements?" in the lane head and "Where to find them" under the list: SQL Server's system_health session holds the deadlock reports; nothing new is recorded.
+- An exact time inside a counted reading shares that reading's row; the list button reads "Show all N rows"; Over 50's cap is in the legend ("50 exact (newest only)") and behind the "?".
+- A reading across a gap is a dashed bracket "about N, time unknown", with a legend item.
+- Bar tap areas at least 24 px where neighbours allow; the selected bar shows no tooltip; the restart mark has a hover title with its not-recorded seconds.
+
+Precheck (same command): exit 0, FAIL 0, WARN 6. Words on first screen: 120 (run 6: 118; +2 for the y labels and "Which statements?", see the triage). Output in `bl-1004-sql-top-precheck/precheck-output-run7.txt`.
+- WARN empty-gap 97 px and 120 px at 390 (chart plot areas, the axis now under the lane), Loading (skeleton), 276/102 px after a 7-day bar in the cumulative Over 50 state, 107 px after "Show on chart": the drawing, accepted as in run 6.
+
+Impeccable (3.2) and AI Slop Detector (3.3): PC-only, pending for this run.

@@ -1,0 +1,17 @@
+PASS first-screen-words - 120 words at 1440x900 (budget 120); densest block: "14:00 to 15:00 your time, 10:00 to 11:00 UTC"
+PASS label-length - all labels within 8 words
+PASS sentence-length - no sentence over 20 words
+PASS overflow-390 - scrollWidth 390 vs innerWidth 390
+WARN empty-gap - [first screen 390] 97px band with nothing in it inside <section class="card">
+WARN empty-gap - [first screen 390] 120px band with nothing in it inside <section class="card">
+PASS overflow-1440 - scrollWidth 1440 vs innerWidth 1440
+PASS contrast - no color-contrast violations
+WARN empty-gap - [button "Loading"] 335px band with nothing in it inside <div class="card">
+WARN empty-gap - [button "25 Dec 13:00 to 15:00, about 73 deadlocks"] 276px band with nothing in it inside <div class="dll">
+WARN empty-gap - [button "25 Dec 13:00 to 15:00, about 73 deadlocks"] 102px band with nothing in it inside <section class="card">
+WARN empty-gap - [button "Show on chart"] 107px band with nothing in it inside <section class="card">
+PASS click-dead - 47 clicked, 47 changed, 0 inert (data-proto-inert)
+PASS layout-collisions - no text collisions or far icons
+PASS state-shots - 40 screenshots of changed states in /tmp/pc5/states
+PASS console-errors - none during load and clicks
+SUMMARY first-screen words: 120 (budget 120) | clicked 47 | FAIL 0 | WARN 6 | out: /tmp/pc5

@@ -13,7 +13,7 @@ Deep off
 Reader stopped
 SQL too old
 Deadlocks
-Exact and counted
+Exact + counted
 Counted only
 None
 Not recorded
@@ -37,14 +37,22 @@ Last 7 days
 Top statements ↓
 
 About 7 deadlocks and 1 new plan
-See top statements
+Show deadlocks
 SQL Server
 Deadlocks per minute
 3 exact
 about 4 counted only
 ?
+Which statements?
 0
+1
+2
 3
+14:00
+14:15
+14:30
+14:45
+15:00
 Processor used by SQL Server
 %
 0
@@ -52,22 +60,17 @@ Processor used by SQL Server
 Lock waits per second
 0
 100/s
-14:00
-14:15
-14:30
-14:45
-15:00
 Recorder restart
 Deadlocks in this hour
 Time	Deadlocks	Chart
-Between 14:31:30 and 14:31:45	About 2, counted only	Show on chart
-14:31:40	Deadlock, exact time	Show on chart
+Between 14:31:30 and 14:31:45	About 3 deadlocks
+1 at 14:31:40 (exact), about 2 counted only
+	Show on chart
 14:14:03	Deadlock, exact time	Show on chart
 Between 14:09:00 and 14:09:15	About 2, counted only	Show on chart
 14:01:12	Deadlock, exact time	Show on chart
-
-The recording keeps only the time, not which sessions or statements were in a deadlock.
-
+The recording keeps only when a deadlock happened, not which statements were in it.
+Where to find them
 What happened
 SQL Server processor share
 Normal: averaged 36 %, peak 69 %
