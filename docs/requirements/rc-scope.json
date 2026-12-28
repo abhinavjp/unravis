@@ -10201,6 +10201,968 @@
  "rc.113": {
   "items": [
    {
+    "id": "BL-1630",
+    "title": "SQL Server collector logreuse",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:logreuse "
+    ]
+   },
+   {
+    "id": "BL-1631",
+    "title": "SQL Server collector connerrors",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:connerrors "
+    ]
+   },
+   {
+    "id": "BL-1632",
+    "title": "SQL Server collector exceptions",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:exceptions "
+    ]
+   },
+   {
+    "id": "BL-1633",
+    "title": "SQL Server collector vlf",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:vlf "
+    ]
+   },
+   {
+    "id": "BL-1634",
+    "title": "SQL Server collector memnodes",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:memnodes "
+    ]
+   },
+   {
+    "id": "BL-1635",
+    "title": "SQL Server collector versionstore",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:versionstore "
+    ]
+   },
+   {
+    "id": "BL-1636",
+    "title": "SQL Server collector replica",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:replica "
+    ]
+   },
+   {
+    "id": "BL-1637",
+    "title": "SQL Server collector spinlocks",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:spinlocks "
+    ]
+   },
+   {
+    "id": "BL-1638",
+    "title": "SQL Server collector plancache",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:plancache "
+    ]
+   },
+   {
+    "id": "BL-1639",
+    "title": "SQL Server collector mirroring",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "unravis:bb:mirroring "
+    ]
+   },
+   {
+    "id": "BL-1640",
+    "title": "Salt minion log collector",
+    "owner": "Blackbox collectors",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcSJ9kiVzHDNFKx7DWVqznun",
+    "approvedWords": "genuine additional collectors",
+    "markers": [
+     "Salt minion log: lines counted by severity and kind"
+    ]
+   }
+  ],
+  "deferrals": [
+   {
+    "id": "BL-1382",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1590",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1591",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1141",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1174",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1177",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1324",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1178",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1207",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1520",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1175",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1176",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1211",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1306",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1052",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1053",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1054",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1057",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1058",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1059",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1060",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1061",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1062",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1063",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1064",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1065",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1067",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1068",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1069",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1070",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1071",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1072",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1073",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-717",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1084",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1085",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1086",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1087",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-001",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-002",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-003",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-004",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-005",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-006",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-008",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-009",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-010",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-011",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-012",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-013",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-014",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-015",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-016",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-017",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-018",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-019",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-020",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-021",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-022",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-023",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-024",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-026",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-027",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-028",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-029",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-030",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-031",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-032",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-033",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-034",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-035",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-037",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-043",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-046",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-047",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-049",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-050",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-051",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-052",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-053",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-054",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-055",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-056",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-057",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-058",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-059",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-060",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-061",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-062",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-064",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-065",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-068",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-069",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-074",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-075",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-076",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-077",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-078",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-079",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-080",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-081",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-082",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-083",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-084",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-085",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-AUD-086",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1376",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1378",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1379",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1380",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1383",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1384",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1387",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1388",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1500",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1501",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1502",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1503",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1504",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1505",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1506",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1541",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1542",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1551",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1550",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1552",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1560",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1561",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1562",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1563",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1564",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1570",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1565",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1571",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1566",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, merged but not ticked: proof outstanding"
+   },
+   {
+    "id": "BL-1592",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1593",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1594",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1595",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1596",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   },
+   {
+    "id": "BL-1597",
+    "ref": "cmsg_01VVUHoHEyyvssnDwyqE3iAcXGq5JjWTvBHaZh9UN3JqNT",
+    "to": "rc.114",
+    "reason": "from rc.113: rolled at the rc.113 freeze on 2026-12-28, not merged then"
+   }
+  ]
+ },
+ "rc.114": {
+  "items": [
+   {
     "id": "BL-1382",
     "title": "Finish the Blackbox: every unfinished item has an owner and a next step",
     "owner": "Blackbox collectors",

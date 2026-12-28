@@ -143,6 +143,17 @@ type SQLSample struct {
 	JobsRunning []bbsql.JobRunning
 	// TraceFlags are the global flags that are on (BL-795). An empty list is a reading.
 	TraceFlags []bbsql.TraceFlag
+	// The incident samplers (bbsql/extras_incident.go). An empty list is a reading.
+	LogReuse     []bbsql.LogReuse
+	ConnErrors   []bbsql.ConnError
+	Exceptions   []bbsql.ExceptionCount
+	VLF          []bbsql.VLF
+	MemNodes     []bbsql.MemNode
+	VersionStore []bbsql.VersionStore
+	Replicas     []bbsql.Replica
+	Spinlocks    []bbsql.Spinlock
+	PlanCache    []bbsql.PlanCache
+	Mirroring    []bbsql.Mirroring
 	// QueryStore is one visit to one database's Query Store (BL-1172): why it could not be read, or its state and heaviest plans.
 	QueryStore *bbsql.QueryStore
 	FactsDB    []bbsql.FactsDB
@@ -590,6 +601,36 @@ var sqlKindDecoders = map[string]sqlKindDecoder{
 	},
 	"traceflags": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.TraceFlags, bbsql.ValidTraceFlag)
+	},
+	"logreuse": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.LogReuse, bbsql.ValidLogReuse)
+	},
+	"connerrors": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.ConnErrors, bbsql.ValidConnError)
+	},
+	"exceptions": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Exceptions, bbsql.ValidException)
+	},
+	"vlf": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.VLF, bbsql.ValidVLF)
+	},
+	"memnodes": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.MemNodes, bbsql.ValidMemNode)
+	},
+	"versionstore": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.VersionStore, bbsql.ValidVersionStore)
+	},
+	"replica": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Replicas, bbsql.ValidReplica)
+	},
+	"spinlocks": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Spinlocks, bbsql.ValidSpinlock)
+	},
+	"plancache": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.PlanCache, bbsql.ValidPlanCache)
+	},
+	"mirroring": func(rows []byte, limit int, s *SQLSample) bool {
+		return decodeArrayKind(rows, limit, &s.Mirroring, bbsql.ValidMirroring)
 	},
 	"jobsrunning": func(rows []byte, limit int, s *SQLSample) bool {
 		return decodeArrayKind(rows, limit, &s.JobsRunning, bbsql.ValidJobRunning)

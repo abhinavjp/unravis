@@ -207,6 +207,15 @@ func TestContainerSQLRecording(t *testing.T) {
 			t.Fatalf("setup: %v", err)
 		}
 	}
+	// Engine errors and a refused sign-in every few seconds, so bb:exceptions and bb:connerrors have records to count.
+	go func() {
+		bad := containerDB(t, port, login.User, "wrong-"+login.Password, "master")
+		for ctx.Err() == nil {
+			_, _ = admin.ExecContext(ctx, `SELECT 1/0`)
+			_ = bad.PingContext(ctx)
+			time.Sleep(5 * time.Second)
+		}
+	}()
 	wait := containerLoad(ctx, t, admin, containerDB(t, port, "sa", adminPw, "verifydb"), rep)
 
 	folder := t.TempDir()

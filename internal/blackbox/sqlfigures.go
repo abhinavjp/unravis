@@ -47,6 +47,7 @@ const (
 	SQLMaxCheckDBLines   = 5 // databases checked longest ago: 1 line each
 	SQLMaxJobLines       = 8 // SQL Server Agent jobs: 2 lines each
 	SQLMaxTraceFlagLines = 8 // global trace flags that are on: 1 line each
+	SQLMaxIncidentLines  = 5 // databases, error numbers, nodes, spinlocks and plan types of the incident samplers
 	SQLMaxStorePlans     = 4 // Query Store plans with the longest run: 8 lines each
 	SQLMaxStoreDBs       = 4 // databases whose Query Store was visited: 1 or 2 lines each
 )
@@ -78,6 +79,8 @@ func SQLDimCap(dim string) int {
 		return SQLMaxJobLines
 	case "traceflag":
 		return SQLMaxTraceFlagLines
+	case "logreusedb", "connerr", "excerr", "vlfdb", "memnode", "vsdb", "spinlock", "plantype", "mirrordb":
+		return SQLMaxIncidentLines
 	case "storeplan":
 		return SQLMaxStorePlans
 	case "storedb":
@@ -129,6 +132,8 @@ var sqlExtraSelectors = []struct {
 	{"sqlDmv.cpu", []string{"cpuSplit", "server", "settings"}},
 	{"sqlDmv.upkeep", []string{"backups", "checkdb", "suspect", "traceFlags"}},
 	{"sqlDmv.jobs", []string{"jobs"}},
+	{"sqlDmv.errors", []string{"connErrors", "exceptions", "logReuse", "vlf", "mirroring", "replica"}},
+	{"sqlDmv.internals", []string{"spinlocks", "memNodes", "planCache", "versionStore"}},
 	{"sqlDmv.queryStore", []string{"queryStore"}},
 }
 
@@ -207,6 +212,10 @@ func SQLExtraKindsOf(selector string) []string {
 			out = append(out, "traceflags")
 		case "jobs":
 			out = append(out, "jobfails", "jobsrunning")
+		case "connErrors", "logReuse", "memNodes", "planCache", "versionStore":
+			out = append(out, strings.ToLower(fam))
+		case "exceptions", "vlf", "mirroring", "replica", "spinlocks":
+			out = append(out, fam)
 		case "queryStore":
 			out = append(out, "querystore")
 		default: // the perf families all come from the one counter kind
@@ -222,7 +231,7 @@ func SQLExtraKind(kind string) bool {
 	case "mem", "memclerks", "grants", "workers", "conns", "trans", "pendingio", "latches", "rg", "agdetail", "perfctr", "querystore":
 		return true
 	}
-	return slices.Contains(sqlUpkeepKinds, kind)
+	return slices.Contains(sqlUpkeepKinds, kind) || slices.Contains(sqlIncidentKinds, kind)
 }
 
 // SQLExtraFigureKind says whether SQLExtraFigures can give figures for a sample kind: the extras above, the head blockers and the

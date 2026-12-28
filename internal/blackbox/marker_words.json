@@ -28,6 +28,7 @@
   "httpErr": "HTTP.sys error log",
   "redisLog": "Redis log",
   "mongoLog": "MongoDB log",
+  "saltLog": "Salt minion log",
     "iisSites": "IIS sites",
     "netCore": ".NET Core runtime",
   "tcp": "Network (TCP)",

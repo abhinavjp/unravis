@@ -38,6 +38,8 @@ func upkeepFigures(s *SQLSample, add func(string, float64), addItem sqlAddItem) 
 		jobRunningFigures(s, add, addItem)
 	case "traceflags":
 		traceFlagFigures(s, add, addItem)
+	default:
+		incidentFigures(s, add, addItem)
 	}
 }
 

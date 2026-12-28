@@ -113,6 +113,8 @@ type Sample struct {
 	// RedisLog and MongoLog count the server log lines by kind since the reading before (BL-796, BL-797, dblog.go).
 	RedisLog *DBLogGroup `json:"redisLog,omitempty"`
 	MongoLog *DBLogGroup `json:"mongoLog,omitempty"`
+	// SaltLog counts the Salt minion log lines by severity and kind (BL-1640, saltlog.go).
+	SaltLog *SaltLogGroup `json:"saltLog,omitempty"`
 	// NetCore is the runtime counters of each watched .NET program (BL-799, netcore.go).
 	NetCore *NetCoreGroup `json:"netCore,omitempty"`
 	// IISSites is the Web Service counters of each IIS site (row 71, iissites.go).

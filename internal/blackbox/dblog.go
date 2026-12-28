@@ -48,6 +48,8 @@ type DBLogGroup struct {
 	Elections  int `json:"elections"`
 	// Behind says more was written than one round reads.
 	Behind bool `json:"behind,omitempty"`
+
+	salt saltKinds // the Salt minion log only (saltlog.go), never written from here
 }
 
 // redisLogPaths and mongoLogPaths find the log files. Variables so tests can use temporary ones.

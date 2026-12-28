@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "1363a6ca7f4e20507e2e588d1fef45fc6200385e955f5a30e8a2e87859f79b25",
-  "builtTreeHash": "087c177c7d0a289d8ef1ddf9f6d923dcc6cbbacbeb292df5a02c5c06ef9ecf6f",
-  "generatedAt": "2026-12-27T08:32:59.294Z",
+  "prototypeSha256": "3b47af6cab48cccf4b9e01ab20e63ae874a9800c6bb6451934c77e97f14db2b1",
+  "builtTreeHash": "bb187184bce6b648ef7fc2fa4e1e452ff4bd18ef0096b7e411940e2c8731ce00",
+  "generatedAt": "2026-12-28T01:11:44.049Z",
   "gate": {
-    "states": 12027,
-    "pass": 12027,
+    "states": 12174,
+    "pass": 12174,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 7,
-    "verdictsStructural": 12020,
-    "verdictsTotal": 12027,
+    "verdictsMatches": 0,
+    "verdictsStructural": 12174,
+    "verdictsTotal": 12174,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -150,7 +150,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/Scratch/bl1381/out10",
+  "reportDir": "C:/Users/Abhinav/AppData/Local/Temp/claude/s/444190837013/scratchpad/sc1578b",
   "packets": {
     "count": 16,
     "withHubJob": 5,

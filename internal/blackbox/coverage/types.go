@@ -59,7 +59,7 @@ var groups = map[string]groupType{
 	"redis": {typ: TypeRedis, record: true}, "mongo": {typ: TypeMongo, record: true}, "mongoOps": {typ: TypeMongo},
 	"proc10": {typ: TypeProcesses}, "procIO": {typ: TypeProcesses}, "processes": {typ: TypeProcesses}, "events": {typ: TypeEvents, record: true}, "dumps": {typ: TypeEvents}, "sqlHost": {typ: TypeSQL}, "sqlDmv": {typ: TypeSQL},
 	// sqlLog is SQL data, although the old mapping defaulted it to host.
-	"sqlLog": {typ: TypeSQL}, "iisLog": {typ: TypeIISLog, record: true}, "httpErr": {typ: TypeHost}, "iisSites": {typ: TypeQueue}, "netCore": {typ: TypeProcesses}, "redisLog": {typ: TypeRedis}, "mongoLog": {typ: TypeMongo}, "http": {typ: TypeQueue, record: true}, "services": {typ: TypeServices, record: true},
+	"sqlLog": {typ: TypeSQL}, "iisLog": {typ: TypeIISLog, record: true}, "httpErr": {typ: TypeHost}, "iisSites": {typ: TypeQueue}, "netCore": {typ: TypeProcesses}, "redisLog": {typ: TypeRedis}, "mongoLog": {typ: TypeMongo}, "saltLog": {typ: TypeHost}, "http": {typ: TypeQueue, record: true}, "services": {typ: TypeServices, record: true},
 }
 
 // groupType is a group's coverage data type. record marks the group that writes the record of a data type that can be switched off;

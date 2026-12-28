@@ -25,7 +25,7 @@
         {
           "id": "everything",
           "label": "Everything",
-          "plain": "Adds 22 extra checks, all read only.",
+          "plain": "Adds 32 extra checks, all read only.",
           "itemIds": [
             "batchRequestsPerSec",
             "userConnections",
@@ -57,6 +57,16 @@
             "checkdb",
             "suspect",
             "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
             "rg",
             "perfctr",
             "pendingio",
@@ -99,6 +109,16 @@
             "checkdb",
             "suspect",
             "traceflags",
+            "logreuse",
+            "connerrors",
+            "exceptions",
+            "vlf",
+            "memnodes",
+            "versionstore",
+            "replica",
+            "spinlocks",
+            "plancache",
+            "mirroring",
             "rg",
             "perfctr",
             "pendingio",
@@ -833,6 +853,171 @@
           ],
           "needs": [],
           "needsRight": "",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "logreuse",
+          "kind": "check",
+          "group": "disk",
+          "label": "Why the log is not reused",
+          "plain": "The reason SQL Server gives when a transaction log cannot be reused, per database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Reason per database"
+          ],
+          "needs": [],
+          "needsRight": "View any database",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "connerrors",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Connection errors",
+          "plain": "Counts of refused, timed out, dropped and closed connections SQL Server noted, by error number. No logins or addresses.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connection records",
+            "Error numbers"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "exceptions",
+          "kind": "check",
+          "group": "sessions",
+          "label": "Errors raised",
+          "plain": "Counts of the errors SQL Server raised, by error number. No messages or statements.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Errors by number"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "vlf",
+          "kind": "check",
+          "group": "disk",
+          "label": "Virtual log files",
+          "plain": "How many virtual log files each database's log has. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every hour",
+          "figures": [
+            "Log files per database"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "memnodes",
+          "kind": "check",
+          "group": "memory",
+          "label": "Processor nodes",
+          "plain": "The state and scheduler count of each processor node.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Nodes online",
+            "Schedulers per node"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "versionstore",
+          "kind": "check",
+          "group": "disk",
+          "label": "Row versions by database",
+          "plain": "Space in tempdb that each database's row versions reserve. Needs SQL Server 2016 SP2 or later.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Space per database"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "",
+          "tag": ""
+        },
+        {
+          "id": "replica",
+          "kind": "check",
+          "group": "disk",
+          "label": "Availability replicas",
+          "plain": "Whether each availability replica is connected and healthy, and this server's role. No replica names.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Connected and health",
+            "This server's role"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "spinlocks",
+          "kind": "check",
+          "group": "waiting",
+          "label": "Spinlocks",
+          "plain": "Spins and backoffs on SQL Server's internal locks since the reading before.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "Spins",
+            "Backoffs"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "plancache",
+          "kind": "check",
+          "group": "memory",
+          "label": "Plan cache",
+          "plain": "Size of the plan cache by object type, and how much is used only once. No query text.",
+          "cost": "Light",
+          "cadence": "Every 5 minutes",
+          "figures": [
+            "Plans and memory",
+            "Used only once"
+          ],
+          "needs": [],
+          "needsRight": "View server state",
+          "mergedNote": "These come from one query, so they are ticked together.",
+          "tag": ""
+        },
+        {
+          "id": "mirroring",
+          "kind": "check",
+          "group": "disk",
+          "label": "Database mirroring",
+          "plain": "The mirroring state of each mirrored database. Databases show as numbers.",
+          "cost": "Light",
+          "cadence": "Every minute",
+          "figures": [
+            "State per database"
+          ],
+          "needs": [],
+          "needsRight": "View any database",
           "mergedNote": "",
           "tag": ""
         },
