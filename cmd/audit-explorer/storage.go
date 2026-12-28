@@ -168,6 +168,7 @@ func wireSaved(getenv func(string) string, s storage) savedWiring {
 			server.WithSQLConnections(keeper.NewSQLStore(c)),
 			server.WithRedisConnections(keeper.NewRedisStore(c)),
 			server.WithHistory(mongo),
+			aiReadableOption(c),
 			server.WithKeeper(&server.KeeperHub{Client: c, Migration: &keeper.Migration{Legacy: legacy, Client: c}, OldCases: oldCaseCounter(getenv)}),
 		},
 		bb: keeper.NewBBStore(c),

@@ -45,6 +45,7 @@ var (
 	ErrPolicyUnavailable = errors.New("the AI-readable policy cannot be read")
 	ErrPolicyFull        = errors.New("too many AI-readable sources")
 	ErrPolicyInvalid     = errors.New("the AI-readable mark is not valid")
+	ErrPolicyMoved       = errors.New("the AI-readable policy changed since it was read")
 )
 
 // OpsMark is one AI-readable source.
@@ -226,7 +227,11 @@ func (p *OpsPolicy) Marks() ([]OpsMark, uint64, error) {
 }
 
 // Mark adds or replaces the mark of m.LinkID and returns the new generation. MarkedAt is set here.
-func (p *OpsPolicy) Mark(m OpsMark) (uint64, error) {
+func (p *OpsPolicy) Mark(m OpsMark) (uint64, error) { return p.MarkExpecting(m, nil) }
+
+// MarkExpecting is Mark that writes nothing (ErrPolicyMoved) when expect is given and is not the generation of the policy now. The check and
+// the write are under one lock.
+func (p *OpsPolicy) MarkExpecting(m OpsMark, expect *uint64) (uint64, error) {
 	m = canonicalDatabases(m)
 	if err := validateMark(m); err != nil {
 		return 0, err
@@ -237,6 +242,9 @@ func (p *OpsPolicy) Mark(m OpsMark) (uint64, error) {
 	d, err := p.readLocked()
 	if err != nil {
 		return 0, err
+	}
+	if expect != nil && d.Generation != *expect {
+		return 0, ErrPolicyMoved
 	}
 	m.MarkedAt = p.now().UTC()
 	replaced := false
@@ -255,7 +263,58 @@ func (p *OpsPolicy) Mark(m OpsMark) (uint64, error) {
 	if err := p.writeLocked(d); err != nil {
 		return 0, err
 	}
+	p.noteChangeLocked(d, m)
 	return d.Generation, nil
+}
+
+// opsChange is the number shown for one allowance: the policy generation its mark was written at. It is for the screen only and lives in its
+// own file beside the policy, so the policy keeps its form (an older keeper still reads it). Nothing is decided from it.
+type opsChange struct {
+	Change   uint64    `json:"change"`
+	MarkedAt time.Time `json:"markedAt"`
+}
+
+func (p *OpsPolicy) changesPath() string { return p.path + ".changes" }
+
+func (p *OpsPolicy) readChangesLocked() map[string]opsChange {
+	out := map[string]opsChange{}
+	f, err := os.Open(p.changesPath())
+	if err != nil {
+		return out
+	}
+	defer func() { _ = f.Close() }()
+	if json.NewDecoder(io.LimitReader(f, maxOpsPolicy)).Decode(&out) != nil || out == nil {
+		return map[string]opsChange{}
+	}
+	return out
+}
+
+// noteChangeLocked records the change number of a mark just written and drops the numbers of links that have no mark. A failure is not an
+// error: the screen then shows no number for it.
+func (p *OpsPolicy) noteChangeLocked(d opsPolicyDoc, m OpsMark) {
+	old, kept := p.readChangesLocked(), map[string]opsChange{}
+	for _, x := range d.Marks {
+		if c, ok := old[x.LinkID]; ok {
+			kept[x.LinkID] = c
+		}
+	}
+	kept[m.LinkID] = opsChange{Change: d.Generation, MarkedAt: m.MarkedAt}
+	if raw, err := json.Marshal(kept); err == nil {
+		_ = sealedfile.WriteAtomic(p.changesPath(), ".opschanges-*.tmp", raw)
+	}
+}
+
+// Changes is the change number of each mark that has one, by link id. A number written for an earlier mark of a link is not returned.
+func (p *OpsPolicy) Changes(marks []OpsMark) map[string]uint64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	stored, out := p.readChangesLocked(), map[string]uint64{}
+	for _, m := range marks {
+		if c, ok := stored[m.LinkID]; ok && c.MarkedAt.Equal(m.MarkedAt) {
+			out[m.LinkID] = c.Change
+		}
+	}
+	return out
 }
 
 // Unmark removes the mark of linkID (no mark is not an error) and returns the generation.

@@ -51,6 +51,8 @@ type handler struct {
 	mongoSaved bbMongoSavedStore
 	sqlConns   savedSQL
 	redisConns savedRedis
+	// aiReadable is the "Let the AI agent read this" screen (nil without a key keeper, see WithAIReadable).
+	aiReadable *aiReadableHub
 	ledger     ledger.Store
 	tests      connectionTestLimiter
 	adds       connectionTestLimiter

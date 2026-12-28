@@ -114,6 +114,7 @@ func (b *Backend) Register(s *Server) {
 	s.Handle(OpMongoImport, classWrite, storeTimeout, b.mongoImport)
 	s.Handle(OpMongoSetAside, classWrite, storeTimeout, b.mongoSetAside)
 	s.Handle(OpMongoTest, classReach, reachTimeout, b.mongoTest)
+	s.Handle(OpMongoCatalog, classReach, runTimeout, b.mongoCatalog)
 	s.Handle(OpMongoHealth, classReach, runTimeout, b.mongoHealth)
 	s.Handle(OpMongoLane, classReach, runTimeout, b.mongoLane)
 

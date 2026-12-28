@@ -95,6 +95,79 @@ func (s *Store) TestConnection(ctx context.Context, input audit.ConnectionInput)
 	return audit.ConnectionResult{Databases: unique, Mongo: facts}, nil
 }
 
+// Bounds of Catalog.
+const (
+	maxCatalogDatabases   = 300
+	maxCatalogCollections = 200
+)
+
+// DatabaseCollections is one database of a catalog and the names of its collections.
+type DatabaseCollections struct {
+	Database    string   `json:"database"`
+	Collections []string `json:"collections"`
+}
+
+type collectionLister interface {
+	ListCollections(ctx context.Context, database string) ([]string, error)
+}
+
+// Catalog lists the databases the login may see and the collection names in each: names only, never a document. keep says which databases
+// are wanted (nil keeps all). A database whose collections cannot be listed is returned with none. Bounded to 300 databases of 200 names.
+func (s *Store) Catalog(ctx context.Context, input audit.ConnectionInput) ([]DatabaseCollections, error) {
+	if err := s.ValidateConnectionSettings(input); err != nil {
+		return nil, err
+	}
+	uri, err := composeMongoURI(input)
+	if err != nil {
+		return nil, sanitizedValidationError(err)
+	}
+	if err := acquire(ctx, s.global); err != nil {
+		return nil, err
+	}
+	defer func() { <-s.global }()
+	tlsConfig, err := buildTLSConfig(input.TLSMode, input.CACertificate)
+	if err != nil {
+		return nil, err
+	}
+	client, err := s.newClient(ctx, uri, tlsConfig)
+	if err != nil {
+		return nil, connectionTestFailure(ctx, "connection", err)
+	}
+	defer closeClientWithTimeout(client)
+	tester, ok := client.(connectionTestClient)
+	lister, listable := client.(collectionLister)
+	if !ok || !listable {
+		return nil, &audit.ConnectionError{Stage: "connection", Code: "network_failure", Message: "The MongoDB server could not be listed."}
+	}
+	if err := tester.Ping(ctx); err != nil {
+		return nil, connectionTestFailure(ctx, "connection", err)
+	}
+	databases, err := tester.ListDatabases(ctx)
+	if err != nil {
+		return nil, connectionTestFailure(ctx, "discovery", err)
+	}
+	sort.Strings(databases)
+	out := make([]DatabaseCollections, 0, min(len(databases), maxCatalogDatabases))
+	for _, database := range databases {
+		if database == "admin" || database == "local" || database == "config" {
+			continue
+		}
+		if len(out) == maxCatalogDatabases || ctx.Err() != nil {
+			break
+		}
+		names, err := lister.ListCollections(ctx, database)
+		if err != nil {
+			names = nil
+		}
+		sort.Strings(names)
+		if len(names) > maxCatalogCollections {
+			names = names[:maxCatalogCollections]
+		}
+		out = append(out, DatabaseCollections{Database: database, Collections: names})
+	}
+	return out, nil
+}
+
 // serverFactsReader is a client that can say which MongoDB generation its server runs (the adaptive handle).
 type serverFactsReader interface {
 	ServerFacts(context.Context) (mongoversion.Facts, bool)

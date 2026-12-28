@@ -173,6 +173,11 @@ func (m *mongoHandle) ListDatabases(ctx context.Context) ([]string, error) {
 	return m.client.ListDatabaseNames(ctx, bson.D{}, options.ListDatabases().SetAuthorizedDatabases(true).SetNameOnly(true))
 }
 
+// ListCollections is the names of the collections of a database the login may see.
+func (m *mongoHandle) ListCollections(ctx context.Context, database string) ([]string, error) {
+	return m.client.Database(database).ListCollectionNames(ctx, bson.D{}, options.ListCollections().SetAuthorizedCollections(true))
+}
+
 func (m *mongoHandle) Aggregate(ctx context.Context, database, collection string, pipeline mongo.Pipeline) (mongoCursor, error) {
 	// The driver derives maxTimeMS from the context deadline. Including it in
 	// the raw command as well causes a duplicate-field server error.

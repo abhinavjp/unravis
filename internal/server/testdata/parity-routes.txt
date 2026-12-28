@@ -2,6 +2,10 @@ GET /	ui-only	window or tray only
 HEAD /	ui-only	window or tray only
 POST /api/activity	cli	audit.activity
 POST /api/analyze	cli	audit.compare
+GET /api/ai-readable	cli	sources.aireadable.list
+PUT /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+DELETE /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+GET /api/ai-readable/{id}/databases	ui-only	names for the picker; the command line takes the names you give and an AI must not learn them
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret

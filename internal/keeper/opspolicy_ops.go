@@ -23,6 +23,10 @@ type OpsMarkArgs struct {
 	Databases  []string `json:"databases,omitempty"`
 	Collection string   `json:"collection"`
 	Ops        []string `json:"ops"`
+	// ExpectFingerprint and ExpectGeneration, when given, are what the person saw before approving: the content of the saved link and the
+	// policy generation. A link saved again, deleted or imported anew, or a policy changed by someone else meanwhile, is refused.
+	ExpectFingerprint string  `json:"expectFingerprint,omitempty"`
+	ExpectGeneration  *uint64 `json:"expectGeneration,omitempty"`
 }
 
 // OpsMarkReply is the answer of ops.mark and ops.unmark.
@@ -41,6 +45,7 @@ type OpsMarkInfo struct {
 	Ops        []string  `json:"ops"`
 	MarkedAt   time.Time `json:"markedAt"`
 	Current    bool      `json:"current"`
+	Change     uint64    `json:"change,omitempty"` // the policy generation this mark was written at; 0 when not recorded
 }
 
 // OpsMarksReply is the answer of ops.marks.
@@ -65,6 +70,8 @@ func opsPolicyWireError(err error) error {
 		return nil
 	case errors.Is(err, ErrPolicyFull):
 		return &WireError{Code: CodeFull, Message: "Too many sources or databases are marked AI-readable."}
+	case errors.Is(err, ErrPolicyMoved):
+		return errOpsMoved
 	case errors.Is(err, ErrPolicyInvalid):
 		return &WireError{Code: CodeInvalid, Message: "The AI-readable mark was not understood."}
 	default:
@@ -97,6 +104,10 @@ func (b *Backend) opsMark(_ context.Context, c *Call) (any, error) {
 	if err != nil {
 		return nil, classify(err)
 	}
+	if a.ExpectFingerprint != "" && a.ExpectFingerprint != LinkFingerprint(rec) {
+		c.Reason = "the saved link changed since it was shown"
+		return nil, errOpsMoved
+	}
 	mark := canonicalDatabases(OpsMark{LinkID: rec.ID, Fingerprint: LinkFingerprint(rec), Database: a.Database, Databases: a.Databases, Collection: a.Collection, Ops: a.Ops, MarkedBy: c.Caller.SID})
 	// A list is too long for the one line written after the mark: every name is on disk before the mark is saved, or there is no mark.
 	if names := mark.DatabaseNames(); len(names) > 1 {
@@ -107,13 +118,15 @@ func (b *Backend) opsMark(_ context.Context, c *Call) (any, error) {
 			}
 		}
 	}
-	gen, err := b.Policy.Mark(mark)
+	gen, err := b.Policy.MarkExpecting(mark, a.ExpectGeneration)
 	if err != nil {
 		return nil, opsPolicyWireError(err)
 	}
 	c.Reason = opsMarkReason(mark, gen)
 	return OpsMarkReply{Generation: gen}, nil
 }
+
+var errOpsMoved = &WireError{Code: CodeMismatch, Message: "The saved connection or the AI-readable marks changed meanwhile, so nothing was changed."}
 
 // opsMarkReason is the line of the keeper's log for a mark: how many databases, a digest of the whole list and then the names. The log cuts a
 // long line, so the count and the digest come first.
@@ -238,9 +251,10 @@ func (b *Backend) opsMarks(_ context.Context, c *Call) (any, error) {
 			byID[it.ID] = i
 		}
 	}
+	changes := b.Policy.Changes(marks)
 	out := make([]OpsMarkInfo, 0, len(marks))
 	for _, m := range marks {
-		info := OpsMarkInfo{ID: m.LinkID, Database: m.Database, Databases: m.Databases, Collection: m.Collection, Ops: m.Ops, MarkedAt: m.MarkedAt}
+		info := OpsMarkInfo{ID: m.LinkID, Database: m.Database, Databases: m.Databases, Collection: m.Collection, Ops: m.Ops, MarkedAt: m.MarkedAt, Change: changes[m.LinkID]}
 		if i, ok := byID[m.LinkID]; ok {
 			info.Label = items[i].Label
 			info.Current = LinkFingerprint(items[i]) == m.Fingerprint

@@ -1,0 +1,79 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"api-audit-explorer/internal/aireadable"
+	"api-audit-explorer/internal/audit"
+	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/history"
+	"api-audit-explorer/internal/keeper"
+)
+
+func aiReadableServer(t *testing.T, elevate func(aireadable.Request) ([]byte, error)) func(method, path, body string) (int, string) {
+	t.Helper()
+	link := history.Recent{ID: "c1", Label: "Orders", URI: "mongodb://db.example:27017", Username: "reader"}
+	deps := AIReadableDeps{
+		Call: func(_ context.Context, op string, _, out any) error {
+			switch op {
+			case keeper.OpOpsMarks:
+				*out.(*keeper.OpsMarksReply) = keeper.OpsMarksReply{Generation: 7, Marks: []keeper.OpsMarkInfo{{ID: "gone", Database: "hr", Collection: "audit", Ops: []string{"stats"}}}}
+			case keeper.OpMongoList:
+				*out.(*[]history.Recent) = []history.Recent{link}
+			case keeper.OpMongoCatalog:
+				return &keeper.WireError{Code: keeper.CodeUnknownOp}
+			}
+			return nil
+		},
+		Elevate: func(_ context.Context, args []string) ([]byte, error) {
+			r, err := aireadable.Decode(args[1])
+			if args[0] != aireadable.Flag || err != nil {
+				t.Errorf("helper arguments %q: %v", args, err)
+			}
+			return elevate(r)
+		},
+	}
+	h := New(audit.NewDemo(time.Now()), nil, testToken, false, WithAIReadable(deps))
+	return func(method, path, body string) (int, string) {
+		req := httptest.NewRequest(method, "http://127.0.0.1"+path, strings.NewReader(body))
+		req.Header.Set("X-Audit-Token", testToken)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+}
+
+func TestAIReadableRoutes(t *testing.T) {
+	declined := false
+	call := aiReadableServer(t, func(r aireadable.Request) ([]byte, error) {
+		if declined {
+			return nil, blackbox.ErrDeclined
+		}
+		return json.Marshal(aireadable.Answer{Result: aireadable.Done, Generation: 8})
+	})
+	code, body := call(http.MethodGet, "/api/ai-readable", "")
+	if code != 200 || !strings.Contains(body, `"state":"ok"`) || !strings.Contains(body, `"status":"off"`) || !strings.Contains(body, `"status":"orphan"`) || strings.Contains(body, "db.example") {
+		t.Fatal(code, body)
+	}
+	mark := `{"databases":["orders"],"collection":"audit","reads":["stats"],"fingerprint":"` + strings.Repeat("a", 64) + `","generation":7}`
+	if code, body = call(http.MethodPut, "/api/ai-readable/c1", mark); code != 200 || !strings.Contains(body, `"done"`) {
+		t.Fatal(code, body)
+	}
+	declined = true
+	if code, body = call(http.MethodDelete, "/api/ai-readable/c1", ""); code != 200 || !strings.Contains(body, `"cancelled"`) {
+		t.Fatal(code, body)
+	}
+	if code, _ = call(http.MethodPut, "/api/ai-readable/c1", strings.Replace(mark, "orders", "admin", 1)); code != 400 {
+		t.Fatal("a database the keeper refuses reached the prompt", code)
+	}
+	if code, body = call(http.MethodGet, "/api/ai-readable/c1/databases", ""); code != 409 || !strings.Contains(body, `"old"`) {
+		t.Fatal(code, body)
+	}
+}

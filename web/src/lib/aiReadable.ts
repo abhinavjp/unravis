@@ -1,0 +1,57 @@
+// The "Let the AI agent read this" screen (BL-1007): what the key keeper holds, and the words built from it. Pure; the calls are in api.ts.
+
+export type AiStatus = 'on' | 'off' | 'stale' | 'orphan' | 'unk';
+export type AiState = 'ok' | 'demo' | 'nokeeper' | 'down' | 'unreadable' | 'old' | 'busy';
+export type AiConnection = {
+  id: string; label: string; user?: string; fingerprint?: string; status: AiStatus;
+  databases?: string[]; collection?: string; reads?: string[]; markedAt?: string; change?: number;
+};
+export type AiList = { state: AiState; generation: number; limit: number; connections: AiConnection[]; notForAi?: string[] };
+export type AiCatalog = { databases: { database: string; collections: string[] }[] };
+export type AiResult = 'done' | 'cancelled' | 'changed' | 'refused' | 'full' | 'old' | 'failed' | 'unknown';
+export type AiChange = { databases: string[]; collection: string; reads: string[]; fingerprint: string; generation: number };
+
+/** The typed reads, in the prototype's order. The last three show single requests. */
+export const AI_READS: [string, string, boolean][] = [
+  ['analyze', 'Totals and speed, compared with before', false], ['breakdown', 'Counts by result, type, hour or size', false],
+  ['coverage', 'Which hours have data', false], ['stats', 'How much data is stored', false], ['rollup', 'Counts and timings per time block', false],
+  ['requests', 'Single requests: name, result, time, size', true], ['slowest', 'The slowest requests', true], ['activity', 'What ran, in time order', true]
+];
+export const readLabel = (key: string) => AI_READS.find((r) => r[0] === key)?.[1] ?? key;
+
+export const AI_STATUS_WORDS: Record<AiStatus, string> = {
+  on: 'AI can read', off: 'AI cannot read', stale: 'AI blocked: allow again', orphan: 'Login removed: take it away', unk: 'Not known'
+};
+
+/** A name from outside, as text that cannot hide or reorder what is beside it. */
+export const plainName = (s: string) => s.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+export const needsYou = (r: AiConnection) => r.status === 'stale' || r.status === 'orphan';
+export const isAllowed = (r: AiConnection) => r.status === 'on' || needsYou(r);
+
+export function scopeWords(r: AiConnection): string {
+  return `${plural(r.databases?.length ?? 0, 'database')} · ${r.reads?.length ?? 0} of ${AI_READS.length} questions`;
+}
+
+export function ageWords(markedAt: string | undefined, now = Date.now()): string {
+  if (!markedAt) return '';
+  const ms = now - Date.parse(markedAt);
+  if (ms < 2 * 60_000) return 'just now';
+  const days = Math.floor(ms / 86_400_000);
+  return days < 1 ? 'today' : `${plural(days, 'day')} ago`;
+}
+
+export function atWords(markedAt: string | undefined): string {
+  if (!markedAt) return '';
+  const d = new Date(markedAt);
+  const month = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()];
+  const two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${two(d.getUTCHours())}:${two(d.getUTCMinutes())} UTC`;
+}
+
+/** The collection names of a catalog, the most common first, each with the number of databases that have it. */
+export function collectionsOf(catalog: AiCatalog): [string, number][] {
+  const counts = new Map<string, number>();
+  for (const d of catalog.databases) for (const c of d.collections) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+}

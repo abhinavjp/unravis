@@ -5,6 +5,7 @@
   import { WAIT_TEXT } from './lib/copy/waitCopy';
   import { app, backToPreviousWindow, closeCoverage, dropRecord, evidence, initialize, investigateWindow, navigation, openComparison, openWhere, closeGlossary, closeImportPopup, closeSidePanel, onWindowKey, openSidePanel, openCaseHome, openCaseImport, openTracing, panels, resetInvestigation, restore, results, runAnalysis, scope, startApp } from './lib/appState.svelte';
   import { codeUi } from './lib/codeModeUi.svelte';
+  import { aiReadableView } from './lib/aiReadableView.svelte';
   import AppHeader from './components/AppHeader.svelte';
   import UpdateBanner from './components/UpdateBanner.svelte';
   import LivenessBanner from './components/LivenessBanner.svelte';
@@ -38,6 +39,7 @@
   const ImportPopup = lazyComponent(() => import('./lib/components/importPopup/ImportPopup.svelte'));
   const BlackboxPanel = lazyComponent(() => import('./components/BlackboxPanel.svelte'));
   const ServersPanel = lazyComponent(() => import('./components/ServersPanel.svelte'));
+  const AiReadablePage = lazyComponent(() => import('./components/AiReadablePage.svelte'));
   const McpAccessPanel = lazyComponent(() => import('./components/McpAccessPanel.svelte'));
   const UpdatesPanel = lazyComponent(() => import('./components/UpdatesPanel.svelte'));
   const WhatsNewDialog = lazyComponent(() => import('./components/WhatsNewDialog.svelte'));
@@ -107,6 +109,9 @@
     if (before === '' || before === here || before === 'loading' || app.screen === 'loading') return;
     return settleFocus();
   });
+  // Going to another screen (Home, a case, lock) leaves the AI reading page.
+  let aiReadableScreen = '';
+  $effect(() => { const at = app.screen; if (aiReadableScreen && aiReadableScreen !== at) aiReadableView.close(); aiReadableScreen = at; });
   // Once a run starts (or an analysis is on screen) the analysis views are fetched, so they are ready by the time the figures arrive.
   $effect(() => { if (loading || analysis) for (const importView of analysisViews) void importView().catch(() => {}); });
   const zone = $derived(scope.zone);
@@ -128,7 +133,7 @@
   const windowBackLabel = $derived(results.windowBack ? backLabel(results.windowBack) : null);
   // Holds the scope bar's space while the first load runs, so the page does not jump when the bar appears.
   const subbarHint = readSubbarHint(window.innerWidth);
-  const subbarShown = $derived(!!info && !app.firstRun && app.screen === 'running');
+  const subbarShown = $derived(!aiReadableView.open && !!info && !app.firstRun && app.screen === 'running');
   $effect(() => {
     if (!subbarShown) return;
     const measure = () => writeSubbarHint(window.innerWidth, document.querySelector('section.scope')?.getBoundingClientRect().height ?? 0);
@@ -184,6 +189,8 @@
       <div class="stage-inner">
         {#if !app.initError && (!info || app.screen === 'loading')}
           <Landing mode="loading" />
+        {:else if aiReadableView.open && app.screen !== 'unlock'}
+          <AiReadablePage />
         {:else if app.screen === 'unlock'}
           <Landing mode="unlock" />
         {:else if app.screen === 'setup'}
