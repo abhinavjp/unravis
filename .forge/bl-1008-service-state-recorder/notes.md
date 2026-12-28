@@ -189,3 +189,4 @@ Not proven: nothing ran on a Windows server; the CLI words (P-13) and `TestServi
 on this host", "Left out (more than 16 matched)", state lines printed with their words) and the `blackbox events` "Service changes"
 table, and the MCP/Code Mode fields from P-05 too (`serviceChanges`, `serviceChangesTruncated`, `serviceNotes`). P-13's PR defers
 its What's new note to that fragment.
+2026-12-28 (P-07): P-11's What's new fragment must also name `unravis ops blackbox --group services` (and MCP `ops_blackbox` with group `services`): the file reader now prints the service names, states and the `notFound` and `leftOut` lists without `--include-text`; P-07's PR defers its What's new note to that fragment.
