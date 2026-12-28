@@ -27,7 +27,7 @@ func runAIReadableHelper(args []string, call aireadable.Call, confirm aireadable
 	if err != nil {
 		return 1
 	}
-	defer out.Close()
+	defer func() { _ = out.Close() }()
 	answer := aireadable.Answer{Result: aireadable.Failed}
 	if r, err := aireadable.Decode(args[0]); err == nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
