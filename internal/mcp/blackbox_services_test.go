@@ -41,7 +41,7 @@ const (
 func svcRecording(t *testing.T) iisSource {
 	t.Helper()
 	planted := map[string]any{
-		"binaryPath": `C:\PLANTED_BINARY_PATH\w3svc.exe`, "commandLine": "PLANTED_CMDLINE -k iissvcs", "account": "PLANTED_ACCOUNT",
+		"binaryPath": `C:\PLANTED_BINARY_PATH\w3svc.exe`, "commandLine": "PLANTED_CMDLINE -k iissvcs", "account": "PLANTED_ACCOUNT", // winok: a planted marker string, never opened as a path
 		"sid": "PLANTED_SID", "displayName": "PLANTED_DISPLAY", "description": "PLANTED_DESCRIPTION",
 	}
 	row := func(r blackbox.ServiceRow) map[string]any {
@@ -73,7 +73,7 @@ func svcRecording(t *testing.T) iisSource {
 		}
 		items := []any{row(w3), row(blackbox.ServiceRow{Name: "MSSQLSERVER", State: blackbox.ServiceRunning}),
 			// A row a hand-edited recording could hold: its name is a path and an account. It must be dropped, never shown.
-			row(blackbox.ServiceRow{Name: `C:\PLANTED_BINARY_PATH\PLANTED_ACCOUNT`, State: blackbox.ServiceStopped})}
+			row(blackbox.ServiceRow{Name: `C:\PLANTED_BINARY_PATH\PLANTED_ACCOUNT`, State: blackbox.ServiceStopped})} // winok: a hostile name string, never opened
 		block := map[string]any{
 			"items": items, "notFound": []string{svcAdded, `NT AUTHORITY\PLANTED_SID`},
 			"unreadable": []string{"PLANTED_CMDLINE /run"}, "displayNames": []string{"PLANTED_DISPLAY"}, "description": "PLANTED_DESCRIPTION",
@@ -125,7 +125,7 @@ func newSvcEnv(t *testing.T) *svcEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	loc, err := blackbox.ParseLocation(`D:\ServicesParityFixture`)
+	loc, err := blackbox.ParseLocation(`D:\ServicesParityFixture`) // winok: a saved location the fake source ignores, never opened
 	if err != nil {
 		t.Fatal(err)
 	}

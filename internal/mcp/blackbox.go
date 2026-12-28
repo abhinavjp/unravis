@@ -112,6 +112,9 @@ const (
 // bbAppDoc is what the tool says about the five groups added in contract 8 (the command line help says the same).
 const bbAppDoc = "redis, mongo, mongoOps, sqlLog and extraCounters are the Redis, MongoDB, MongoDB operation, SQL error log and extra counter readings of the recorder, as numbers only (counts, bytes, rates and 0/1 flags that are numbers); text such as names, addresses and messages is never returned. sqlLog has one line per error or message number, sqlLog.<instance>.error.<number>.count and sqlLog.<instance>.message.<number>.count (for example message 18264, a database backup), plus startup, shutdown, slowio and health.<kind> counts; these counts are summed per bucket, not averaged. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations only). A group the recorder did not read in the window has no lines."
 
+// bbServicesGroup is the Windows services group (BL-1008), named once.
+const bbServicesGroup = "services"
+
 // bbServicesDoc is what the tool says about the Windows services group (BL-1008; the command line help says the same).
 const bbServicesDoc = "services is the Windows services you watch: state as a number with its words, when it changed and how often it restarted; names, states and times only; never a path, command line or account. " +
 	"Each watched service has two lines: services.<name>.state (unit state: 0 not installed, 1 stopped, 2 starting, 3 stopping, 4 running, 5 resuming, 6 pausing, 7 paused; each point is the last state read in it, never an average) and services.<name>.restarts (unit count: times the service came up again since the recorder last started; a pause and resume is not one, and the count starts again at every recorder start). " +
@@ -1505,7 +1508,7 @@ func (b *Bridge) blackboxSeries(ctx context.Context, raw json.RawMessage) (any, 
 	if in.SQL != nil && len(in.SQL.Checks) > 0 {
 		out["checks"] = bbSQLChecks(in.SQL.Checks, bbSQLExtraAsked(set))
 	}
-	if notes := bbServiceNotesOut(in.ServiceNotes); notes != nil && set["services"] {
+	if notes := bbServiceNotesOut(in.ServiceNotes); notes != nil && set[bbServicesGroup] {
 		out["serviceNotes"] = notes
 	}
 	if name := b.bbNameOf(target); name != "" {
