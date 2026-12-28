@@ -126,6 +126,43 @@ export const UPD_TEXT = {
   imageMissing: 'The picture is not available.'
 };
 
+/** "Import update": installing a release folder that was carried to this PC. */
+export const IMPORT_TEXT = {
+  title: 'Import update',
+  help: 'No internet on this PC? Copy the release folder here, for example from a USB stick, then point Unravis at it. Unravis checks it on this PC before anything runs.',
+  field: 'Release folder',
+  fieldHelp: 'Open the folder in File Explorer, click the address bar, copy, and paste it here.',
+  placeholder: 'E:\\unravis-release',
+  button: 'Import update',
+  busy: 'Checking the folder…',
+  noAnswer: { title: 'Unravis did not answer', next: 'Nothing was started. Reload this page and try again.' },
+  started: (version: string) => ({ title: version + ' passed every check and setup has started', next: 'Unravis closes while setup runs. If Windows asks a question, answer it to continue.' }),
+  refused: {
+    'folder-path': { title: 'That is not a full folder path', next: 'Paste the whole path, starting with the drive letter, for example E:\\unravis-release.' },
+    'folder-missing': { title: 'That folder was not found', next: 'Check that the drive is plugged in, then copy the path again from File Explorer.' },
+    'folder-network': { title: 'Network folders are not used', next: 'Copy the release folder to this PC or a USB stick, then import it from there.' },
+    'folder-link': { title: 'That path goes through a shortcut link', next: 'Copy the release folder to an ordinary folder, such as your Downloads, and import that one.' },
+    'manifest-missing': { title: 'This folder has no release list', next: 'Pick the release folder itself. If you downloaded a zip file, extract it first.' },
+    'signature-missing': { title: 'The release signature file is missing', next: 'Copy the whole release folder again, with every file in it.' },
+    'memory-unreadable': { title: 'The update record on this PC cannot be read', next: 'Close other programs that may be holding the file, then try again. If it keeps happening, use Check for updates first.' },
+    'setup-missing': { title: 'The setup program is missing from this folder', next: 'Copy the whole release folder again. The unravis-setup file must be in it.' },
+    'not-genuine': { title: 'This release could not be proven to come from Unravis', next: 'Do not run anything from this folder. Get a fresh copy from the official releases page.' },
+    'bad-hash': { title: 'A file was changed or damaged', next: 'Do not run anything from this folder. Copy or download the release again.' },
+    expired: { title: 'This release folder is too old to trust', next: 'Its check date has passed. Download a fresh copy of the release, or check the clock on this PC.' },
+    'same-version': { title: 'You already have this version', next: 'Nothing to do. To move forward, bring the folder of a newer release.' },
+    'older-version': { title: 'This is an older version than yours', next: 'Unravis does not go back to older versions. Bring the folder of a newer release.' },
+    'older-release': { title: 'This PC has already seen a newer release', next: 'Download the newest release folder and import that one.' },
+    'too-old-to-jump': { title: 'Your version is too old to jump to this one', next: 'Run the setup program of an in-between release first, then import this folder again.' },
+    'on-hold': { title: 'This version was put on hold by its publisher', next: 'Wait for the next release, then import that one.' },
+    'failed-here': { title: 'This version already failed to start on this PC', next: 'Wait for the next release, then import that one.' },
+    'copy-failed': { title: 'Unravis could not copy the setup program', next: 'Check free disk space, keep the drive plugged in, then try again.' },
+    'launch-failed': { title: 'Setup did not start', next: 'Nothing changed. Try again, and allow setup if Windows or your antivirus asks.' },
+    busy: { title: 'An update is already being worked on', next: 'Wait a moment, then try again.' },
+    starting: { title: 'Setup has just been started', next: 'Wait for it to finish before trying again.' },
+    'not-available': { title: 'This copy of Unravis cannot install updates', next: 'Development builds and copies that were not set up cannot update themselves. Run the setup program from the folder yourself.' }
+  } as Record<string, { title: string; next: string }>
+};
+
 /** Every fixed sentence, for the copy lint. */
 export function updatesSentences(): string[] {
   const t = UPD_TEXT;
@@ -138,7 +175,9 @@ export function updatesSentences(): string[] {
     t.pendingNotes('rc.63'), t.pendingFailed('rc.62', 'rc.63'), t.available('rc.63'), t.availableSub('rc.62'), t.ready('rc.63'),
     t.uptodateSub('rc.63'), t.heldSub('rc.62', 'updates are paused'), t.confirmTitle('rc.63'), ...t.confirmPoints('rc.62', 'rc.63'),
     t.installingTitle('rc.63'), t.failedTitle('rc.63'), t.failedSub('rc.62'), t.tourTitleUpdated('rc.63'), t.tourTitleOpen('rc.63'),
-    t.tourSubSince('rc.60', 3), t.tourListTitle(3), t.tourOlder(5), t.tourScrollMore, ...INSTALL_STEPS
+    t.tourSubSince('rc.60', 3), t.tourListTitle(3), t.tourOlder(5), t.tourScrollMore, ...INSTALL_STEPS,
+    IMPORT_TEXT.help, IMPORT_TEXT.fieldHelp, IMPORT_TEXT.noAnswer.title, IMPORT_TEXT.noAnswer.next,
+    ...Object.values(IMPORT_TEXT.started('rc.63')), ...Object.values(IMPORT_TEXT.refused).flatMap((r) => [r.title, r.next])
   ];
   return list;
 }

@@ -16,6 +16,14 @@ const (
 	OfflineSignatureName = "update-manifest.json.sig"
 )
 
+// Reasons a folder is refused, for callers that need to tell them apart (VerifyFolder wraps them; their text is what it prints).
+var (
+	ErrManifestMissing  = errors.New(OfflineManifestName + ": not found")
+	ErrSignatureMissing = errors.New(OfflineSignatureName + ": not found")
+	ErrFileMismatch     = errors.New("does not match the signed release (size or SHA-256 differs); do not use it")
+	errFileNotFound     = errors.New("not found")
+)
+
 // FolderFile is one file listed by a verified manifest, as found in the folder.
 type FolderFile struct {
 	Kind   string // setup, app, blackbox or lite
@@ -41,10 +49,16 @@ type FolderResult struct {
 func VerifyFolder(dir string, t Trust, current string, now time.Time) (FolderResult, error) {
 	var r FolderResult
 	manifest, err := readSmallFile(filepath.Join(dir, OfflineManifestName))
+	if errors.Is(err, errFileNotFound) {
+		return r, ErrManifestMissing
+	}
 	if err != nil {
 		return r, fmt.Errorf("%s: %w", OfflineManifestName, err)
 	}
 	sig, err := readSmallFile(filepath.Join(dir, OfflineSignatureName))
+	if errors.Is(err, errFileNotFound) {
+		return r, ErrSignatureMissing
+	}
 	if err != nil {
 		return r, fmt.Errorf("%s: %w", OfflineSignatureName, err)
 	}
@@ -75,7 +89,7 @@ func VerifyFolder(dir string, t Trust, current string, now time.Time) (FolderRes
 		}
 		got, ok := verifyFile(p, a)
 		if !ok {
-			return r, fmt.Errorf("%s does not match the signed release (size or SHA-256 differs); do not use it", a.Name)
+			return r, fmt.Errorf("%s %w", a.Name, ErrFileMismatch)
 		}
 		ff.Found, ff.Path, ff.SHA256, ff.Size = true, got.Path, got.SHA256, got.Size
 		r.Files = append(r.Files, ff)
@@ -87,7 +101,7 @@ func VerifyFolder(dir string, t Trust, current string, now time.Time) (FolderRes
 func readSmallFile(path string) ([]byte, error) {
 	fi, err := os.Lstat(path)
 	if err != nil {
-		return nil, errors.New("not found")
+		return nil, errFileNotFound
 	}
 	if !fi.Mode().IsRegular() || fi.Size() > MaxManifestSize {
 		return nil, errors.New("is not a plain file of an allowed size")

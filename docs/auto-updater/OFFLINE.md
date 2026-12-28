@@ -28,6 +28,10 @@ It checks, offline, the same things an online update checks:
 
 It prints `OK` for each file that matches and `not here` for a listed file that is not in the folder. It installs nothing and writes nothing. Exit code 0 means good. Any other result means **do not use the folder**. There is no option to skip a check.
 
+## Or import it from inside Unravis
+
+On a PC that already has Unravis installed: open Updates, find "Import update", paste the folder's full path (for example `E:\unravis-release`) and press the button. Unravis runs the same checks, without any network, and starts setup only if all of them pass. Network folders and shortcut links are not accepted.
+
 ## 3. Install
 
 Run the checked `unravis-setup-vX.Y.Z-windows-x64.exe` from the same folder. For a silent upgrade add the values `--verify` printed:
