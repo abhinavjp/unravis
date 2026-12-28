@@ -28,6 +28,11 @@ import (
 
 const bbCheckPath = "/api/blackbox/check-connection"
 
+// The fake Redis is this test process, which the real Windows owner check refuses (BL-1520).
+func init() {
+	dbcheck.ListenerCheck = func(net.Conn, int, time.Time) error { return nil }
+}
+
 func bbCheckCall(t *testing.T, h http.Handler, body string) (int, dbcheck.Result, string) {
 	t.Helper()
 	res := request(h, http.MethodPost, bbCheckPath, body, true)

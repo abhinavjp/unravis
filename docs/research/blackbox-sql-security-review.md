@@ -45,7 +45,7 @@ Scope: BL-101, BL-102, BL-118, BL-119. Design review only; no code was changed. 
 
 - `service.go:274` with `service_windows.go:25-27`: the recordings folder is readable by BUILTIN\Users, and a folder or share needs no read key (`docs/user/blackbox.md:46`), so the read key does not protect sample data. SQL data goes in `<folder>\sql` with a DACL of SYSTEM, Administrators and the SQL service SID only, or stays harmless by construction (C9).
 - `recorder.go:149-156`: Collect runs inline in the single tick loop, so a hung SQL call would stall host sampling and housekeeping; it also writes `err.Error()` into events.
-- `server.go:90-101`: plain HTTP; with bind 0.0.0.0 the read key and samples travel in the clear. Add TLS or keep SQL data off the endpoint.
+- `server.go:90-101`: plain HTTP; with bind 0.0.0.0 the read key and samples travel in the clear. Add TLS or keep SQL data off the endpoint. **Accepted by the owner on 28 Dec 2026 (BL-123, cmsg_01VVUHoHEyyvssnDwyqE3iAc56PqsZ5qsfmyfGRN1jVYky): SQL figures stay on the endpoint.**
 - `service_windows.go:119-123`: no ServiceStartName, so LocalSystem; option B needs its own service.
 - `config.go:206-208` and `server.go:251`: `probe.enabled` is refused. Keep that gate until C1-C14 pass.
 - `config.go:317`, `pack.go:122`: `blackbox.json` is 0o644 and shipped in the pack. Never put credentials there.
