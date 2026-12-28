@@ -33,6 +33,8 @@ assert.equal(src.split('\n').filter((line) => !/^\s*#/.test(line) && /ready to p
 // The completeness step (13) is cheap and has no skip line: --skip-tests and --skip-web must not drop it.
 const after = src.slice(src.indexOf('pp_begin 13'));
 assert.ok(!/pp_skip 13/.test(src) && !/\$tests|\$web/.test(after.slice(0, after.indexOf('pp_end'))), 'step 13 must never be skipped');
+// The pull request text answers some screen findings (specs-unchanged:), so the local check must read the same body file CI reads.
+assert.match(after, /check-fidelity-attest\.mjs --base "\$base" --head HEAD \$\{PREPUSH_PR_BODY_FILE:\+--pr-body-file "\$PREPUSH_PR_BODY_FILE"\}/);
 assert.match(after, /check\.mjs --mode pr --base "\$base" --head HEAD/);
 assert.match(after, /check\.mjs --check-baseline --base "\$base"/);
 assert.match(after, /fail "completeness: /);
