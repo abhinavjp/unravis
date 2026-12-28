@@ -53,7 +53,7 @@ var exportKinds = map[string]map[string]bool{
 	"sql-pdh":         set("counter"),
 	"blackbox-source": set("counter", "recorder-start", "recording-gap", "metric", "redis-start", "slow-command", "latency-spike",
 		"win-event", "dump-file", "error", "start", "stop", "io-stall", "non-yielding", "deadlock", "wait", "login-failed",
-		"inflight-op", "mongod-start", "service-state",
+		"inflight-op", "mongod-start", "service-state", "iis-log-site",
 		// WAS entries of a recording with provider codes take the Windows event importer's application pool kinds.
 		"apppool-recycle", "apppool-idle-shutdown", "worker-process-failure", "apppool-disabled"),
 	"win-events": set("win-event", "apppool-recycle", "apppool-idle-shutdown", "task-start", "task-complete",
@@ -339,7 +339,7 @@ var (
 		"SQLServer:Exec Statistics", "SQLServer:Cursor Manager by Type", "SQLServer:Workload Group Stats",
 		"SQLServer:Resource Pool Stats", "SQLServer:Availability Replica", "SQLServer:Database Replica",
 		// Figures the Blackbox derives itself, so they are never filed under a Windows counter that means something else.
-		"Blackbox TCP", "Blackbox IIS", "Blackbox Memory", "Blackbox VM", "Blackbox ASP.NET",
+		"Blackbox TCP", "Blackbox IIS", "Blackbox IIS Log", "Blackbox Memory", "Blackbox VM", "Blackbox ASP.NET",
 		// The figures of the programs the Blackbox watches, which it joins to a program itself (BL-700).
 		"Blackbox Programs", "Blackbox Programs .NET")
 	counterNames = fold("% Processor Time", "% User Time", "% Privileged Time", "% Idle Time", "% Interrupt Time", "% DPC Time",
@@ -400,7 +400,9 @@ var (
 		// More host figures the Blackbox reads (memory lists, CPU utility) and two it sums or converts itself.
 		"Modified Page List Bytes", "% Processor Utility", "% Processor Performance", "Standby Bytes", "Memory Ballooned",
 		// A Process counter of the watched programs (BL-700) that no other list above holds.
-		"Page File Bytes")
+		"Page File Bytes",
+		// The IIS request log figures of a Blackbox recording (bbsource/iislog.go).
+		"IIS Log Requests", "IIS Log 5xx", "IIS Log p95 (ms)", "IIS Log Over 5 s")
 )
 
 var counterObjectCanon = canonicalValues(counterObjects)
