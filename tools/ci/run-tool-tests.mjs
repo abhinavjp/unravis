@@ -160,7 +160,7 @@ function runInCopy(args) {
   const { head, copied } = copyTree(root, copy)
   console.log(`tool tests run on the container's disk: ${head} and ${copied} changed files, copied in ${((performance.now() - started) / 1000).toFixed(1)} s`)
   const env = { ...process.env, GITHUB_WORKSPACE: copy, RUNNER_TEMP: temp }
-  const done = spawnSync(process.execPath, [path.join(copy, 'tools/ci/run-tool-tests.mjs'), ...args], { cwd: copy, env, stdio: 'inherit' })
+  const done = spawnSync(process.execPath, [path.join(copy, 'tools/ci/run-tool-tests.mjs'), ...args], { windowsHide: true, cwd: copy, env, stdio: 'inherit' })
   if (done.error) throw done.error
   return done.status ?? 1
 }
