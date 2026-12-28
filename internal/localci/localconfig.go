@@ -71,7 +71,7 @@ func parseSchedule(raw map[string]yaml.Node) (map[string][]*Cron, error) {
 	}
 	slices.Sort(files)
 	for _, file := range files {
-		if !validWorkflowName(file) || !(strings.HasSuffix(file, ".yml") || strings.HasSuffix(file, ".yaml")) {
+		if !validWorkflowName(file) || (!strings.HasSuffix(file, ".yml") && !strings.HasSuffix(file, ".yaml")) {
 			return nil, fmt.Errorf("schedule %q: want a workflow file name (.yml or .yaml) with no path: letters, digits and . _ - only", file)
 		}
 		node := raw[file]
