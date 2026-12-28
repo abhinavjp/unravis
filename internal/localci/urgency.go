@@ -95,7 +95,8 @@ type overdueTurn struct {
 func (q *Queue) overdueFile() string { return filepath.Join(q.Dir, "overdue.json") }
 
 // setOverdue marks the scheduled run that waited longest, when it waited too long, no scheduled run is going and the
-// last overdue one did not start just now. Only one is marked, so two claimers never start two. When the running ones or
+// last overdue one did not start just now. Only one is marked, so two alike claimers never start two
+// (two with different labels that claim at the same instant can). When the running ones or
 // the last turn cannot be read the mark stays: a late pull request is a smaller harm than a run that never starts.
 // can says which requests count: a claimer passes the ones it may take, so a run no agent here can take does not hold
 // back the others. It replaces any earlier mark.
