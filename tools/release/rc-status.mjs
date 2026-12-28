@@ -5,8 +5,10 @@ import { pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
 import { scopeItems, parseTarget, checkReleaseScope, DELEGATION_IDS } from './check-release-scope.mjs';
 import { groupItems, checkFeatureGroups } from './check-feature-groups.mjs';
-import { blCommits, git } from '../requirements/lib/sources.mjs';
+import { blCommits, expandIdRanges, git } from '../requirements/lib/sources.mjs';
 import { loadHaystack } from '../requirements/proto-coverage.mjs';
+
+const titleNames = (subject, id) => (expandIdRanges(subject).match(/\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g) ?? []).includes(id);
 
 const clean = s => String(s ?? '').replace(/\s+/g, ' ').trim();
 const cell = s => clean(s).replace(/\|/g, '\\|');
@@ -47,7 +49,7 @@ export function rcStatus({ backlogText, scope, target, ref = 'origin/develop', r
     const cls = it.must || it.ownerAsk || prior?.must || prior?.ownerAsk || relevant.length ? 'Blocker' : 'Target';
     const moved = it.rc !== null && it.rc > target && it.moved && new RegExp(`Moved:\\s*rc\\.\\d+\\s*->\\s*rc\\.${it.rc}(?!\\d)`, 'i').test(body);
     const state = it.merged ? 'merged' : it.dropped ? 'dropped' : moved ? 'moved' : 'open';
-    const commit = (commits(it.id) ?? []).find(c => c.code > 0 && (c.subject.match(/\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g) ?? []).includes(it.id));
+    const commit = (commits(it.id) ?? []).find(c => c.code > 0 && titleNames(c.subject, it.id));
     const test = /(?:^|[\s;(])Test:\s*([^;]+)/i.exec(body)?.[1]?.trim();
     const evidence = [...(record?.markers ?? []), ...(test ? [test] : [])];
     const check = record?.check;
@@ -173,7 +175,7 @@ function collectChecks({ base, head = 'HEAD', exe, gitReader = git, commitReader
   const results = [];
   for (const [id, item] of [...items].sort(([a], [b]) => order(a, b))) {
     const changed = JSON.stringify(item.check) !== JSON.stringify(oldItems.get(id)?.check);
-    const delivered = (commits.get(id) ?? []).some(c => c.code > 0 && (c.subject.match(/\bBL-(?:[A-Z]+-)?\d+[a-z]?(?:\.\d+)?\b/g) ?? []).includes(id));
+    const delivered = (commits.get(id) ?? []).some(c => c.code > 0 && titleNames(c.subject, id));
     const itemChangedWithoutCheck = !item.check && JSON.stringify(item) !== JSON.stringify(oldItems.get(id));
     if (!changed && !delivered && !itemChangedWithoutCheck) continue;
     const check = item.check;
