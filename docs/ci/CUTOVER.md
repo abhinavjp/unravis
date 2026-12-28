@@ -82,6 +82,7 @@ Every row must be "go" before the phase it guards. Measure it with the command, 
 | G7 | Fallback tried once on a real pull request | after step 1 is on develop: `unravis-ci fallback <N>`, then `gh run list --repo abhinavjp/unravis --workflow fast-gate.yml --event workflow_dispatch --limit 3` and `gh pr checks <N>` | the run is green and the PR shows `fast-build` pass on its head | not possible before step 1 (refused) |
 | G8 | Real name posts, on a throwaway draft pull request into develop | agent started with `--post-required --context ci.yml=local/build`; `gh api repos/abhinavjp/unravis/commits/<sha>/statuses --jq '.[]\|{context,state}'` | `fast-build` from the agent goes pending then success, `build` is not posted, and the pull request can be merged | never run |
 | G9 | No release running | the release app shows none; the agent log shows no release pause | no release, no hold | not checked |
+| G10 | The local gate runs every tool test case GitHub runs | the skipped cases of the `ci-tools` step here and on GitHub, on one commit | none is skipped only here | 10 are: the Linux image has no `pwsh` (28 December 2026) |
 
 G1 to G3 are only valid in phase 0. After step 2 GitHub no longer posts `fast-build`, so `compare` would compare the agent with itself.
 
