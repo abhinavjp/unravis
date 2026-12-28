@@ -68,7 +68,7 @@ func (l *liteRefresher) run(ctx context.Context, m *update.Manifest) (bool, erro
 	}
 	statePath := filepath.Join(l.stateDir, liteStateName)
 	var st liteState
-	if b, err := os.ReadFile(statePath); err == nil && len(b) <= 1024 && json.Unmarshal(b, &st) == nil &&
+	if b, err := os.ReadFile(statePath); err == nil && len(b) <= 1024 && json.Unmarshal(b, &st) == nil && //nolint:gosec // the state file sits in our own update folder
 		st == (liteState{Version: m.Version, Package: a.SHA256, Program: old}) {
 		return false, nil
 	}
@@ -82,7 +82,7 @@ func (l *liteRefresher) run(ctx context.Context, m *update.Manifest) (bool, erro
 		_ = os.Remove(zipPath)
 		return false, err
 	}
-	defer os.Remove(tmp) // after a successful move there is nothing left to remove
+	defer func() { _ = os.Remove(tmp) }()
 	replaced := false
 	if got != old {
 		if !regularFile(target) {
@@ -109,7 +109,7 @@ func (l *liteRefresher) cleanTemps() {
 }
 
 func regularFile(path string) bool {
-	fi, err := os.Lstat(path)
+	fi, err := os.Lstat(path) //nolint:gosec // a fixed name beside our own program
 	return err == nil && fi.Mode().IsRegular()
 }
 
@@ -119,7 +119,7 @@ func extractLite(zipPath, dir string) (string, string, error) {
 	if err != nil {
 		return "", "", errors.New("the Lite package cannot be opened")
 	}
-	defer zr.Close()
+	defer func() { _ = zr.Close() }()
 	found, ok := oneInZip(&zr.Reader, liteProgramName)
 	if !ok {
 		return "", "", errors.New("the Lite package does not hold exactly one program")
@@ -128,7 +128,7 @@ func extractLite(zipPath, dir string) (string, string, error) {
 	if err != nil {
 		return "", "", errors.New("the program in the Lite package cannot be read")
 	}
-	defer rc.Close()
+	defer func() { _ = rc.Close() }()
 	out, err := os.CreateTemp(dir, liteTempPattern)
 	if err != nil {
 		return "", "", errors.New("could not write the new Lite program")
@@ -139,7 +139,7 @@ func extractLite(zipPath, dir string) (string, string, error) {
 	}
 	var sum string
 	if cerr == nil && n <= maxProgramSize {
-		cerr = os.Chmod(out.Name(), 0o755)
+		cerr = os.Chmod(out.Name(), 0o755) //nolint:gosec // a program file must be runnable
 		if cerr == nil {
 			sum, cerr = fileSHA256Hex(out.Name())
 		}

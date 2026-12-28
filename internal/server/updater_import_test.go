@@ -83,7 +83,7 @@ func TestBL149ImportGoodFolderStartsTheCheckedCopy(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, rg.setupName), []byte("swapped"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // a path inside the test temp folder
 	if err != nil || !bytes.Equal(b, rg.payload) || sha != importSum(rg.payload) {
 		t.Fatalf("copy or pin wrong: %v %s", err, sha)
 	}
@@ -164,7 +164,7 @@ func importLink(t *testing.T, target string) string {
 	t.Helper()
 	link := filepath.Join(t.TempDir(), "link")
 	if runtime.GOOS == "windows" {
-		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, target).CombinedOutput(); err != nil { //nolint:gosec // fixed command making a junction in a temp folder
 			t.Fatalf("mklink: %v %s", err, out)
 		}
 		t.Cleanup(func() { _ = os.Remove(link) })

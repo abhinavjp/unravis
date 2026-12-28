@@ -86,7 +86,7 @@ func (r *liteRig) publish(files map[string][]byte, served []byte) {
 
 func (r *liteRig) install(content string) {
 	r.t.Helper()
-	if err := os.WriteFile(filepath.Join(r.prog, liteProgramName), []byte(content), 0o755); err != nil {
+	if err := os.WriteFile(filepath.Join(r.prog, liteProgramName), []byte(content), 0o755); err != nil { //nolint:gosec // a stand-in program file in a temp folder
 		r.t.Fatal(err)
 	}
 }
@@ -214,7 +214,7 @@ func TestBL617ALockedLiteIsRetriedWhenTheHTTPSFeedSaysUnchanged(t *testing.T) {
 			return
 		}
 		w.Header().Set("ETag", `"v1"`)
-		_, _ = w.Write(b)
+		_, _ = w.Write(b) //nolint:gosec // test feed serving its own bytes
 	}))
 	defer srv.Close()
 	allow := func(string) bool { return true }
