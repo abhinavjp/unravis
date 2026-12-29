@@ -47,7 +47,7 @@ func openHeld(path string) (*os.File, error) {
 // from the moment it is hashed until the process has started, so nothing can swap it in between. What starts is a copy that is alone
 // in a new folder (freshSetupDir), so nothing planted beside the download is loaded with it.
 func LaunchSetup(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, nil, false)
+	return launchSetup(path, sha256hex, version, nil, false, true)
 }
 
 // LaunchRollback starts the old setup kept by the last upgrade, to go back to version. It is the same hand-off as LaunchSetup, with
@@ -60,7 +60,7 @@ func LaunchRollback(path, sha256hex, version string) error {
 	if FileHasAll(path, closeAppMarker) {
 		extra = append(extra, "--silent", "--close-app")
 	}
-	return launchSetup(path, sha256hex, version, extra, false)
+	return launchSetup(path, sha256hex, version, extra, false, false)
 }
 
 // closeAppMarker is text that only a setup program that knows --close-app contains (the flag's help line). "close-app" alone is also a
@@ -71,28 +71,32 @@ const closeAppMarker = "what an automatic update does"
 // app to quit, replaces the program files, starts the app again (the old version again if the update had to be undone) and leaves a
 // plain note of the result for the app to show. The same hash and version checks as LaunchSetup apply.
 func LaunchSilent(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, []string{"--silent", "--close-app"}, true)
+	return launchSetup(path, sha256hex, version, []string{"--silent", "--close-app"}, true, true)
 }
 
 // LaunchSilentReopen is LaunchSilent for an update the person started with Apply now: the setup program also opens the new
 // version's page in the browser, because the page that was open belongs to the old run and cannot reach the new one. An older
 // setup program does not know --reopen and refuses it, so this is only used where the file carries the flag's help line.
 func LaunchSilentReopen(path, sha256hex, version string) error {
-	return launchSetup(path, sha256hex, version, silentReopenArgs(path), true)
+	return launchSetup(path, sha256hex, version, silentReopenArgs(path), true, true)
 }
 
 // launchSetup checks and starts the setup program. silentApply says it is the silent apply the updater's "launched" state waits on
 // (LaunchSilent, LaunchSilentReopen), which SetupRunning reports on while it runs.
-func launchSetup(path, sha256hex, version string, extra []string, silentApply bool) error {
+func launchSetup(path, sha256hex, version string, extra []string, silentApply, fresh bool) error {
 	if !filepath.IsAbs(path) || !sha256RE.MatchString(sha256hex) {
 		return errors.New("the setup file or its hash is not valid")
 	}
 	if v, err := ParseVersion(version); err != nil || v.String() != version {
 		return errors.New("the version is not valid")
 	}
-	path, err := freshSetupDir(path)
-	if err != nil {
-		return errors.New("could not prepare the setup file")
+	// The kept old setup runs where it is: its folder is in the program folder, which the person's programs cannot write on an
+	// install for everyone, so no fresh folder can be made there. A download sits in a folder they can write.
+	if fresh {
+		var err error
+		if path, err = freshSetupDir(path); err != nil {
+			return errors.New("could not prepare the setup file")
+		}
 	}
 	f, err := openHeld(path)
 	if err != nil {
@@ -106,8 +110,10 @@ func launchSetup(path, sha256hex, version string, extra []string, silentApply bo
 	if hex.EncodeToString(h.Sum(nil)) != sha256hex {
 		return errors.New("the setup file changed after it was checked; it was not started")
 	}
-	if err := aloneInFolder(path); err != nil {
-		return err
+	if fresh {
+		if err := aloneInFolder(path); err != nil {
+			return err
+		}
 	}
 	cmd := exec.Command(path, append([]string{"--upgrade", "--expect-sha256", sha256hex, "--expect-version", version}, extra...)...)
 	cmd.Dir = filepath.Dir(path)
