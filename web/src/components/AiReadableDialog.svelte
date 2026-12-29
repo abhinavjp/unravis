@@ -3,13 +3,13 @@
   // stored until the administrator says yes in Windows, and "done" is shown only after the key keeper's list says so.
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../lib/api';
-  import { AI_READS, collectionsOf, isAllowed, plainName, plural, scopeWords, type AiCatalog, type AiConnection, type AiList } from '../lib/aiReadable';
+  import { AI_READS, collectionsOf, isAllowed, plainName, plural, scopeWords, type AiCatalog, type AiConnection, type AiDraft, type AiList } from '../lib/aiReadable';
   import { aiReadableView } from '../lib/aiReadableView.svelte';
   import { startNewConnection } from '../lib/appState.svelte';
   import AiReadableIcon from './AiReadableIcon.svelte';
 
-  let { row, mode, generation, reload, onClose, onDenied, onOff }: {
-    row: AiConnection; mode: 'allow' | 'take'; generation: number; reload: () => Promise<AiList | null>;
+  let { row, mode, generation, drafts, reload, onClose, onDenied, onOff }: {
+    row: AiConnection; mode: 'allow' | 'take'; generation: number; drafts: Map<string, AiDraft>; reload: () => Promise<AiList | null>;
     onClose: () => void; onDenied: () => void; onOff: (id: string) => void;
   } = $props();
 
@@ -19,9 +19,11 @@
   let step = $state<Step>(untrack(() => (mode === 'allow' ? 'pick' : 'take')));
   let dbState = $state<'loading' | 'ready' | 'error'>('loading');
   let catalog = $state<AiCatalog>({ databases: [] });
-  let col = $state(at.collection ?? '');
-  let dbs = $state<string[]>([...(at.databases ?? [])]);
-  let reads = $state<string[]>([...(at.reads ?? [])]);
+  // Ticks not yet allowed stay while the page is open: closing the panel and opening it again shows them.
+  const kept = untrack(() => drafts.get(row.id));
+  let col = $state(kept?.collection ?? at.collection ?? '');
+  let dbs = $state<string[]>([...(kept?.databases ?? at.databases ?? [])]);
+  let reads = $state<string[]>([...(kept?.reads ?? at.reads ?? [])]);
   let dbQuery = $state('');
   let onlyTicked = $state(false);
   let pasting = $state(false);
@@ -38,7 +40,8 @@
   let gone = false;
 
   const has = (name: string) => !!catalog.databases.find((d) => d.database === name)?.collections.includes(col);
-  const picked = $derived(dbs.filter(has).sort());
+  const picked = $derived(dbs.filter(has)); // in the order ticked, as the names are shown
+  const sorted = $derived([...picked].sort()); // as stored and compared
   const visible = $derived(catalog.databases.filter((d) => d.database.toLowerCase().includes(dbQuery.toLowerCase()) && (!onlyTicked || dbs.includes(d.database))));
   const tickable = $derived(visible.filter((d) => has(d.database)));
   const cursorName = $derived(tickable.some((d) => d.database === cursor) ? cursor : tickable[0]?.database ?? '');
@@ -52,6 +55,8 @@
     const words = [add && `Adds ${add}`, removed && `removes ${removed}`].filter(Boolean).join(', ');
     return words ? words[0].toUpperCase() + words.slice(1) + '. ' : '';
   });
+
+  $effect(() => { if (mode === 'allow' && step !== 'done') drafts.set(at.id, { collection: col, databases: [...dbs], reads: [...reads] }); });
 
   async function focusHeading() {
     await tick();
@@ -114,7 +119,7 @@
 
   const matches = (now: AiConnection | undefined) => mode === 'take'
     ? !now || now.status === 'off'
-    : now?.status === 'on' && now.collection === col && JSON.stringify(now.databases) === JSON.stringify(picked) && now.reads?.length === reads.length;
+    : now?.status === 'on' && now.collection === col && JSON.stringify([...(now.databases ?? [])].sort()) === JSON.stringify(sorted) && now.reads?.length === reads.length;
 
   /** Reads what is stored, and says done only when it is what was asked for. */
   async function check(otherwise: Step) {
@@ -122,6 +127,7 @@
     if (fresh?.state === 'ok' && matches(fresh.connections.find((c) => c.id === at.id))) {
       if (mode === 'take') onOff(at.id);
       go('done');
+      drafts.delete(at.id);
     } else go(otherwise);
   }
 
@@ -131,7 +137,7 @@
     try {
       result = mode === 'take'
         ? (await api.aiReadableOff(at.id)).result
-        : (await api.aiReadableAllow(at.id, { databases: picked, collection: col, reads: AI_READS.map((r) => r[0]).filter((k) => reads.includes(k)), fingerprint: at.fingerprint ?? '', generation: at.generation })).result;
+        : (await api.aiReadableAllow(at.id, { databases: sorted, collection: col, reads: AI_READS.map((r) => r[0]).filter((k) => reads.includes(k)), fingerprint: at.fingerprint ?? '', generation: at.generation })).result;
     } catch (error) {
       failText = error instanceof Error ? error.message : '';
       result = 'failed';
@@ -244,9 +250,9 @@
 </dialog>
 
 <style>
-  dialog { width: min(600px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--control-line); border-radius: 8px; padding: 22px; font-size: 14px; line-height: 1.45; }
-  dialog::backdrop { background: var(--scrim); }
-  h2 { font-size: 18px; margin: 0 0 12px; line-height: 1.3; }
+  dialog { width: min(600px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--control-line); border-radius: 8px; box-shadow: var(--ai-lift); padding: 22px; font-size: 14px; line-height: 1.45; }
+  dialog::backdrop { background: var(--ai-scrim); }
+  h2 { font-size: 18px; margin: 0 0 12px; line-height: 1.3; letter-spacing: normal; }
   h2:focus { outline: none; }
   bdi { overflow-wrap: anywhere; }
   .btn, .primary, .link { min-height: 36px; padding: 6px 14px; border-radius: 4px; background: transparent; border: 1px solid var(--control-line); }
@@ -255,7 +261,9 @@
   .link { border-color: transparent; color: var(--accent); padding: 6px 2px; text-decoration: underline; text-underline-offset: 3px; }
   .q { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; padding: 0; vertical-align: middle; }
   .help { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; margin: 8px 0; font-weight: 400; font-size: 13px; }
-  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; padding: 0; list-style: none; max-height: 120px; overflow: auto; }
+  .help ul { margin: 6px 0 0; padding-left: 18px; }
+  .help ul.tags { padding: 0; }
+  .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; list-style: none; max-height: 120px; overflow: auto; }
   .tags li { border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; font-size: 12px; }
   .steps { display: flex; gap: 8px; margin: 0 0 14px; padding: 0; list-style: none; font-size: 12px; color: var(--text-2); }
   .steps li { flex: 1; border-top: 3px solid var(--line); padding-top: 6px; }
@@ -263,13 +271,14 @@
   .steps li.was { border-color: var(--accent); }
   input[type="search"], textarea { width: 100%; background: var(--bg); color: var(--text); font: inherit; border: 1px solid var(--control-line); border-radius: 4px; padding: 7px 10px; min-height: 36px; }
   input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); flex: none; }
+  input[type="checkbox"]:disabled { opacity: 1; }
   .err { color: var(--bad); font-size: 13px; display: block; margin: 4px 0; }
   .err:empty { display: none; }
   fieldset { border: 0; margin: 0 0 12px; padding: 0; min-width: 0; }
   legend { font-weight: 600; padding: 0; margin-bottom: 6px; }
   .pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .pill { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; min-height: 36px; cursor: pointer; }
-  .pill:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .pill:has(:checked) { border-color: var(--accent); background: var(--ai-tint); }
   .sub, .note { color: var(--text-2); font-size: 12px; }
   .note { margin: 8px 0; }
   .bulk { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; margin: 4px 0; }
@@ -277,13 +286,14 @@
   .list { border: 1px solid var(--line); border-radius: 4px; max-height: min(280px, 34dvh); overflow: auto; margin: 0; padding: 0; list-style: none; }
   .list label { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 10px; border-bottom: 1px solid var(--line); cursor: pointer; user-select: none; }
   .list li:last-child label { border: 0; }
+  .list label:has(:checked) { background: var(--ai-tint); }
   .list label:has(:disabled) { color: var(--text-2); cursor: not-allowed; }
   .list small { margin-left: auto; color: var(--text-2); white-space: nowrap; }
   .list .none { padding: 14px; color: var(--text-2); }
   .skel { height: 36px; border-bottom: 1px solid var(--line); background: var(--surface-2); }
   .group { font-size: 12px; color: var(--text-2); margin: 10px 0 4px; }
   .read { display: flex; gap: 10px; align-items: center; min-height: 36px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; margin-bottom: 4px; cursor: pointer; }
-  .read:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .read:has(:checked) { border-color: var(--accent); background: var(--ai-tint); }
   .dock { position: sticky; bottom: -22px; background: var(--surface); border-top: 1px solid var(--line); margin: 12px -22px -22px; padding: 10px 22px 16px; }
   .sum { font-weight: 600; }
   .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

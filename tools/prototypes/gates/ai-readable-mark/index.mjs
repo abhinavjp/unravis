@@ -1,6 +1,7 @@
 // Fidelity gate of "Let the AI agent read this" (BL-1007): prototype docs/prototypes/ai-readable-mark against the built page and its
 // steps. See README.md.
 import { waitQuiet } from '../../gate/driver.mjs';
+import { plexFaces } from '../blackbox-investigate/built-fixtures.mjs';
 import { configureBuilt } from './built-fixtures.mjs';
 import { deviations } from './deviations.mjs';
 
@@ -46,7 +47,7 @@ const containers = {
   ],
   built: [
     { key: 'dialog', title: 'Change', selector: 'dialog[data-step][open]', screenTitle: 'h2', regions: { title: 'h2', acts: '.acts' } },
-    { key: 'page', title: 'Saved connections', selector: '.ai-page', screenTitle: 'h2', regions: { banner: '.banner', hero: '.hero', rows: 'ul.rows' } }
+    { key: 'page', title: 'Saved connections', selector: '.ai-page', screenTitle: 'h1', regions: { banner: '.banner', hero: '.hero', rows: 'ul.rows' } }
   ]
 };
 
@@ -83,6 +84,11 @@ export const hooks = {
   leaf: (snapshot, pending) => snapshot.screen === 'dialog' && pending.path.some((step) => /Tenant \d|Test </.test(step.name)),
   async preparePrototype(page) {
     await page.route(/^https?:/, (route) => route.abort('blockedbyclient'));
+    // The prototype names IBM Plex Sans but carries no font file; give it the app's own faces so both sides draw the same letters.
+    await page.addInitScript((css) => {
+      const add = () => { const style = document.createElement('style'); style.textContent = css; document.head.append(style); };
+      if (document.head) add(); else document.addEventListener('DOMContentLoaded', add);
+    }, plexFaces());
   },
   async setupPrototype(page, fixture) {
     const query = new URLSearchParams({ state: fixture.state, theme: fixture.theme ?? 'dark', ...(fixture.flow ? { flow: fixture.flow } : {}), ...(fixture.dbs ? { dbs: fixture.dbs } : {}), ...(fixture.more ? { more: '1' } : {}) });
@@ -100,6 +106,7 @@ export const hooks = {
       if (state === 'on') rows.filter((r) => r.id === 'ord').forEach((r) => { r.at = '28 Dec 2026, 15:00 UTC'; });
       if (state === 'many' || state === 'on') render();
     }, fixture.state);
+    await page.evaluate(() => document.fonts.ready);
     await mask(page);
     await rest(page);
   },
@@ -126,6 +133,8 @@ export const hooks = {
   },
   async settle(page, side) {
     if (side === 'built') await waitQuiet(page, 120, 1500);
+    // A closed dialog hands focus back in a later task (its close event). Wait it out, so the blur below comes after it on both sides.
+    else await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 0))));
     await rest(page);
   },
   skipControls: {

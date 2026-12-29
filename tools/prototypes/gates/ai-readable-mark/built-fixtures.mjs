@@ -49,6 +49,9 @@ export async function configureBuilt(page, fixture) {
   await page.clock.setFixedTime(new Date(NOW));
   let list = seed(fixture.state);
   if (fixture.flow && fixture.flow !== 'take') list.connections[0] = { ...list.connections[0], ...off };
+  // The prototype's "pretend to be Windows" box is hidden, so there Windows never answers a path's own change. Here too: only the one
+  // change that leads to the fixture's step is answered; every later one stays at "Waiting for Windows".
+  let answers = fixture.state === 'denied' || ['cancelled', 'failed', 'unknown', 'done'].includes(fixture.flow) ? 1 : 0;
   await page.route('**/api/ai-readable**', async (route) => {
     const request = route.request(), url = new URL(request.url());
     const id = url.pathname.split('/api/ai-readable/')[1]?.split('/')[0];
@@ -58,7 +61,7 @@ export async function configureBuilt(page, fixture) {
       return route.fulfill(json(catalog(id)));
     }
     if (request.method() === 'GET') return route.fulfill(json(list));
-    if (fixture.flow === 'waiting') return;
+    if (answers-- <= 0) return;
     const result = fixture.state === 'denied' ? 'refused' : fixture.flow ?? 'done';
     if (result === 'done') {
       const change = request.method() === 'PUT' ? { status: 'on', ...request.postDataJSON(), markedAt: NOW, change: 6 } : off;

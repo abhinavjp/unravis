@@ -67,3 +67,6 @@ export function collectionsOf(catalog: AiCatalog): [string, number][] {
   for (const d of catalog.databases) for (const c of d.collections) counts.set(c, (counts.get(c) ?? 0) + 1);
   return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
 }
+
+/** What the person has ticked for one connection and not yet allowed. */
+export type AiDraft = { collection: string; databases: string[]; reads: string[] };

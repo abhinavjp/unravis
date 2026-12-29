@@ -4,7 +4,7 @@
   // Every name from outside is drawn as plain text.
   import { onMount, tick } from 'svelte';
   import { api } from '../lib/api';
-  import { AI_STATUS_WORDS, ageWords, atWords, isAllowed, needsYou, plainName, plural, readLabel, scopeWords, type AiList } from '../lib/aiReadable';
+  import { AI_STATUS_WORDS, ageWords, atWords, isAllowed, needsYou, plainName, plural, readLabel, scopeWords, type AiDraft, type AiList } from '../lib/aiReadable';
   import { aiReadableView } from '../lib/aiReadableView.svelte';
   import { startNewConnection } from '../lib/appState.svelte';
   import AiReadableDialog from './AiReadableDialog.svelte';
@@ -22,6 +22,7 @@
   let dialog = $state<{ id: string; mode: 'allow' | 'take' } | null>(null);
   let turningOn = $state(false);
   let opener: HTMLElement | null = null;
+  const drafts = new Map<string, AiDraft>();
   let root = $state<HTMLElement>();
 
   async function load() {
@@ -33,7 +34,7 @@
     }
     return list;
   }
-  onMount(() => { void load().then(() => tick()).then(() => root?.querySelector<HTMLElement>('h2')?.focus()); });
+  onMount(() => { void load().then(() => tick()).then(() => root?.querySelector<HTMLElement>('h1')?.focus()); });
 
   const rows = $derived(list?.connections ?? []);
   const known = $derived(list?.state === 'ok');
@@ -75,7 +76,7 @@
     const id = dialog?.id;
     dialog = null;
     await tick();
-    const back = opener?.isConnected ? opener : root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id ?? '')}"] button`) ?? root?.querySelector<HTMLElement>('h2');
+    const back = opener?.isConnected ? opener : root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(id ?? '')}"] button`) ?? root?.querySelector<HTMLElement>('h1');
     back?.focus();
   }
   function bannerAction(action: string) {
@@ -87,7 +88,7 @@
 
 <div class="ai-page" bind:this={root} data-testid="ai-readable-page">
   <button type="button" class="link" data-ai-close onclick={() => aiReadableView.close()}>Close</button>
-  <h2 tabindex="-1">Saved connections <button type="button" class="q" aria-label="Who can change this?" aria-expanded={!!help.who} onclick={() => (help.who = !help.who)}>?</button></h2>
+  <h1 tabindex="-1">Saved connections <button type="button" class="q" aria-label="Who can change this?" aria-expanded={!!help.who} onclick={() => (help.who = !help.who)}>?</button></h1>
   {#if help.who}<div class="help">Only an administrator of this PC can change it. Windows asks each time, on and off. A background service, the key keeper, keeps the choice and passwords. The AI agent cannot switch itself on.</div>{/if}
 
   {#if loadError}<div class="banner bad" role="alert"><AiReadableIcon name="off" /><div><p><b>{loadError}</b></p><button type="button" class="btn" onclick={() => void load()}>Check again</button></div></div>{/if}
@@ -183,7 +184,7 @@
 {#if dialog && list}
   {@const target = rows.find((r) => r.id === dialog!.id)}
   {#if target}
-    <AiReadableDialog row={target} mode={dialog.mode} generation={list.generation} reload={load} onClose={() => void closed()}
+    <AiReadableDialog row={target} mode={dialog.mode} generation={list.generation} {drafts} reload={load} onClose={() => void closed()}
       onDenied={() => (denied = true)} onOff={(id) => (justOff = id)} />
   {/if}
 {/if}
@@ -194,10 +195,10 @@
 
 <style>
   .ai-page { width: 100%; max-width: 800px; box-sizing: border-box; margin: 0 auto; padding: 28px 16px 56px; font-size: 14px; line-height: 1.45; }
-  h2 { font-size: 13px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { font-size: 13px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .btn, .primary, .link { min-height: 36px; padding: 6px 14px; border-radius: 4px; background: transparent; border: 1px solid var(--control-line); }
   .btn:hover:not(:disabled) { background: var(--surface-2); }
-  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  .primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; display: inline-flex; gap: 8px; align-items: center; justify-content: center; }
   .link { border-color: transparent; color: var(--accent); padding: 6px 2px; text-decoration: underline; text-underline-offset: 3px; }
   .q { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font-size: 12px; padding: 0; vertical-align: middle; }
   .help { background: var(--surface-2); border: 1px solid var(--line); border-radius: 4px; padding: 10px 14px; margin: 8px 0; font-size: 13px; }
@@ -205,7 +206,7 @@
   .help ul.tags { padding: 0; }
   .tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; list-style: none; max-height: 120px; overflow: auto; }
   .tags li { border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; font-size: 12px; }
-  .hero { background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 9%, transparent), transparent 60%), var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 22px 24px; margin-bottom: 14px; }
+  .hero { background: linear-gradient(135deg, var(--ai-tint), transparent 60%), var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--ai-lift); padding: 22px 24px; margin-bottom: 14px; }
   .count { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
   .count strong { font-size: 44px; line-height: 1; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
   .count span { font-size: 17px; }
@@ -224,7 +225,7 @@
   .tools input { flex: 1 1 220px; background: var(--bg); border: 1px solid var(--control-line); border-radius: 4px; padding: 7px 10px; min-height: 36px; }
   .seg { display: flex; flex-wrap: wrap; gap: 4px; }
   .seg button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; }
-  .seg button[aria-pressed="true"] { border-color: var(--accent); font-weight: 600; }
+  .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--ai-tint); font-weight: 600; }
   .rows { list-style: none; margin: 10px 0 18px; padding: 0; display: grid; gap: 10px; }
   .row { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; }
   .row.on { box-shadow: inset 3px 0 0 var(--accent); }

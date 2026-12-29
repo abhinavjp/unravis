@@ -71,8 +71,8 @@
 
 <style>
   dialog { width: min(600px, calc(100vw - 16px)); max-height: calc(100dvh - 16px); overflow: auto; background: var(--surface); color: var(--text); border: 1px solid var(--control-line); border-radius: 8px; padding: 22px; font-size: 14px; line-height: 1.45; }
-  dialog::backdrop { background: var(--scrim); }
-  h2 { font-size: 18px; margin: 0 0 12px; line-height: 1.3; }
+  dialog::backdrop { background: var(--ai-scrim); }
+  h2 { font-size: 18px; margin: 0 0 12px; line-height: 1.3; letter-spacing: normal; }
   h2:focus { outline: none; }
   p { margin: 0 0 6px; }
   ul { margin: 0 0 12px; padding-left: 18px; }

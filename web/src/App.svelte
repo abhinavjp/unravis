@@ -156,7 +156,8 @@
 
 <div class="app-shell">
   <!-- The page heading comes first in the document (before the header and the filter panel), so the outline starts at h1 and a screen reader meets the page name first. It is hidden, so nothing moves. -->
-  <h1 class="visually-hidden">{pageHeading}</h1>
+  <!-- "Saved connections" (AI access) draws its own visible h1, so the hidden one steps aside while it is open. -->
+  {#if !(aiReadableView.open && app.screen !== 'unlock')}<h1 class="visually-hidden">{pageHeading}</h1>{/if}
   <AppHeader />
   <LivenessBanner />
   <UpdateBanner />
