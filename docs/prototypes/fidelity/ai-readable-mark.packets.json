@@ -1,0 +1,10 @@
+{
+  "slug": "ai-readable-mark",
+  "packets": [
+    {
+      "id": "P-1007-screen-and-gate",
+      "what": "BL-1007 screen, routes, administrator helper, their review fixes and this gate module: built by a delegated agent in a cloud thread session, not by hub jobs. hubReviewJob is missing: no hub job has reviewed this diff yet.",
+      "lapse": "D-2026-12-06-1"
+    }
+  ]
+}

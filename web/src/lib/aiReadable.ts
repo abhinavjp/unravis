@@ -24,7 +24,7 @@ export const AI_STATUS_WORDS: Record<AiStatus, string> = {
 };
 
 /** A name from outside, as text that cannot hide or reorder what is beside it. */
-export const plainName = (s: string) => s.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '\ufffd');
+export const plainName = (s: string) => s.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufffc]/g, '\ufffd');
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const needsYou = (r: AiConnection) => r.status === 'stale' || r.status === 'orphan';
 export const isAllowed = (r: AiConnection) => r.status === 'on' || needsYou(r);

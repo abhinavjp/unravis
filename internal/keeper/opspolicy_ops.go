@@ -199,10 +199,11 @@ func hidesInName(s string) bool { return strings.IndexFunc(s, Blank) >= 0 }
 
 // Blank reports a character that draws nothing or a blank although it is neither a space nor a control or format character: fillers such
 // as U+3164, variation selectors, the empty braille pattern, the musical null notehead, the blank Egyptian hieroglyphs, the Khitan filler,
-// and any code point with no picture at all (unassigned or private use).
+// any code point with no picture at all (unassigned or private use), and the object and replacement characters U+FFFC and U+FFFD,
+// which stand in for something that is not there.
 func Blank(r rune) bool {
 	switch r {
-	case 0x2800, 0x1D159, 0x13441, 0x13442, 0x16FE4:
+	case 0xFFFC, 0xFFFD, 0x2800, 0x1D159, 0x13441, 0x13442, 0x16FE4:
 		return true
 	}
 	if unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector) {

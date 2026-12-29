@@ -147,7 +147,9 @@
       if (result === 'old') failText = 'The key keeper here is older than this window.';
       if (result === 'refused') failText = 'This account may not change it.';
       if (result === 'full') failText = 'The most connections possible are already allowed.';
-      if (result === 'unsafe') failText = 'Windows was not asked: this copy of Unravis can be changed without an administrator. Install Unravis for all users.';
+      if (result === 'unsafe') failText = 'Windows was not asked: this copy of Unravis can be changed without an administrator. Install Unravis for all users.' + (mode === 'take'
+        ? ` To turn it off now, open a terminal with Run as administrator and run: unravis sources ai-readable unmark --source ${at.id}`
+        : '');
       await reload();
       go('failed');
     }
@@ -236,7 +238,7 @@
     <div class="acts"><button type="button" class="primary" onclick={() => void check('failed')}>Check again</button><button type="button" class="btn end" onclick={() => dialog?.close()}>Close</button></div>
   {:else}
     <h2 id="ai-dlg-title" tabindex="-1">{mode === 'allow' ? 'The AI agent can read it' : 'The AI agent cannot read it'}</h2>
-    <div class="big" role="status"><AiReadableIcon name="ok" /><div><p>{mode === 'allow' ? scopeWords(row) : 'Turned off'}</p><p class="note">{(mode === 'allow' ? row.change : generation) ? `Change ${mode === 'allow' ? row.change : generation} · ` : ''}just now. Read back from the key keeper.</p></div></div>
+    <div class="big" role="status"><AiReadableIcon name="ok" /><div><p data-ai-scope={mode === 'allow' ? '' : undefined}>{mode === 'allow' ? scopeWords(row) : 'Turned off'}</p><p class="note">{(mode === 'allow' ? row.change : generation) ? `Change ${mode === 'allow' ? row.change : generation} · ` : ''}just now. Read back from the key keeper.</p></div></div>
     <div class="acts"><button type="button" class="primary" onclick={() => dialog?.close()}>Done</button></div>
   {/if}
 </dialog>

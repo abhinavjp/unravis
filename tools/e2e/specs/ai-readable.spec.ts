@@ -193,3 +193,32 @@ test('UIT-AIR-08: forty connections can be searched and filtered', async ({ page
   await expect(page.locator('.row')).toHaveCount(1);
   await shot(page, 'many');
 });
+
+test('UIT-AIR-09: when this copy can be changed without an administrator, turning off names the command that does it', async ({ page }) => {
+  await mock(page, { list: list([on]), result: 'unsafe' });
+  await openPage(page);
+  await sw(page, on.label).click();
+  await dialog(page).getByRole('button', { name: /Turn off/ }).click();
+  await expect(dialog(page).getByRole('heading', { name: 'Not saved' })).toBeVisible();
+  await expect(dialog(page).getByText('Run as administrator and run: unravis sources ai-readable unmark --source pay')).toBeVisible();
+  await expect(dialog(page).getByText('Access is unchanged.')).toBeVisible();
+});
+
+test('UIT-AIR-10: BL-1007 the saved list of Connections marks what the AI agent can read or is blocked from', async ({ page }) => {
+  // The demo asks for no marks and keeps no saved connections, so it is told to be a real install with three of them.
+  await page.route('**/api/info', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, json: { ...(await answer.json()), demo: false } });
+  });
+  await page.route('**/api/connections/recent', (route) => route.fulfill(json([on, off, stale].map((c) => ({ id: c.id, label: c.label, uri: 'mongodb://example.test', username: c.user, hasCredentials: true, databases: [], lastUsedAt: '2026-10-01T10:00:00Z' })))));
+  await mock(page, { list: list([on, off, stale]) });
+  await page.reload();
+  await page.getByRole('button', { name: 'Go to the analysis' }).click();
+  await page.getByRole('button', { name: /^Audit sources: / }).click();
+  await page.getByRole('button', { name: /Manage connections/ }).click();
+  const card = (label: string) => page.locator('.recent-card', { hasText: label });
+  await expect(card(on.label).locator('[data-ai-mark="on"]')).toHaveText('AI can read');
+  await expect(card(stale.label).locator('[data-ai-mark="stale"]')).toHaveText('AI blocked: allow again');
+  await expect(card(off.label).locator('[data-ai-mark]')).toHaveCount(0);
+  await shot(page, 'saved-list');
+});

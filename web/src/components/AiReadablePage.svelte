@@ -80,7 +80,7 @@
 </script>
 
 <div class="ai-page" bind:this={root} data-testid="ai-readable-page">
-  <button type="button" class="link" onclick={() => aiReadableView.close()}>Close</button>
+  <button type="button" class="link" data-ai-close onclick={() => aiReadableView.close()}>Close</button>
   <h2 tabindex="-1">Saved connections <button type="button" class="q" aria-label="Who can change this?" aria-expanded={!!help.who} onclick={() => (help.who = !help.who)}>?</button></h2>
   {#if help.who}<div class="help">Only an administrator of this PC can change it. Windows asks each time, on and off. A background service, the key keeper, keeps the choice and passwords. The AI agent cannot switch itself on.</div>{/if}
 
@@ -123,7 +123,7 @@
         <div>
           <div class="name"><bdi>{name}</bdi></div>
           <div class="sub">MongoDB{#if r.user}{' · user '}<bdi>{plainName(r.user)}</bdi>{/if}</div>
-          <div class="meta"><span class="chip {r.status}"><AiReadableIcon name={r.status} />{AI_STATUS_WORDS[r.status]}</span>{#if isAllowed(r)}<span class="sub">{scopeWords(r)}</span>{/if}</div>
+          <div class="meta"><span class="chip {r.status}"><AiReadableIcon name={r.status} />{AI_STATUS_WORDS[r.status]}</span>{#if isAllowed(r)}<span class="sub" data-ai-scope>{scopeWords(r)}</span>{/if}</div>
         </div>
         <div>
           {#if r.status === 'orphan'}<button type="button" class="btn" disabled={locked} onclick={(e) => open(r.id, 'take', e)}>Take it away</button>
