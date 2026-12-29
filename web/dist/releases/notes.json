@@ -2,6 +2,48 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.115",
+      "date": "2026-12-29",
+      "headline": "Blackbox records how long MongoDB takes",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Where MongoDB is being recorded, Blackbox now also records the average time of its reads, writes and commands."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a check cannot tell, it now says whether nothing new was written, the log was not found, or that part is switched off."
+        },
+        {
+          "label": "Updates",
+          "text": "You can now update from a release folder you copied to this PC. Unravis checks it is genuine before anything starts."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for bl-1008-service-state-recorder",
+        "Screen check: attest Find the cause for the two new reason words (PR 1594)",
+        "factory: start external3-bl-1008-p13",
+        "factory: sync gates for external3-bl-1008-p13",
+        "factory: start external3-bl-1008-p07",
+        "Screen check: attest Blackbox status for PR 1594",
+        "Screen check: attest Blackbox status after PR 1590 for PR 1594",
+        "test: name the offline reader test for BL-391",
+        "factory: sync gates for project-thread-b69ldd",
+        "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
+        "factory: start bl149-import",
+        "factory: sync gates for bl149-import",
+        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests"
+      ]
+    },
+    {
       "version": "0.1.0-rc.114",
       "date": "2026-12-28",
       "headline": "Chart names are easier to read",
