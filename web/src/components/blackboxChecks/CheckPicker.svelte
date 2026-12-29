@@ -7,7 +7,7 @@
   // The list of checks of every What to record picker (BBCK-1, BBCK-2, BBCK-6): the always-on checks locked on, the 13 Windows counters as one
   // parent tick with a mixed state, and every other check as one tick with its cost word and what it needs. It draws what it is given and reports
   // what was pressed; RecordPicker decides what that means. Nothing here waits for a hover: every word and tag is on the screen.
-  let { catalog, area, selection, held = [], tie = null, onAction, onConsent, extra }: {
+  let { catalog, area, selection, held = [], tie = null, onAction, onConsent, extra, loadWarning = '' }: {
     catalog: Catalog;
     area: Area;
     selection: Selection;
@@ -20,6 +20,7 @@
     onConsent?: (given: boolean) => void;
     /** Extra content for a ticked row (the Recorder's folder and counter lists). */
     extra?: Snippet<[CatalogItem]>;
+    loadWarning?: string;
   } = $props();
   const uid = $props.id();
 
@@ -82,6 +83,7 @@
       </label>
     {/if}
     {#if isHeld}<p class="held" id="{uid}-held-{item.id}" data-held={item.id}>{T.heldNote[item.id]}</p>{/if}
+    {#if item.id === 'qhash' && on(item) && loadWarning}<p class="held" data-load-warning>{loadWarning}</p>{/if}
     {#if item.id === 'qtext' && on(item)}
       <div class="extra"><label for="{uid}-size">{T.textSize}</label>
         <select id="{uid}-size" data-text-size value={selection.textSize} disabled={isHeld} onchange={(e) => onAction({ type: 'textSize', size: Number(e.currentTarget.value) })}>
