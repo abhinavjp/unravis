@@ -81,6 +81,7 @@ export function refreshRuns(config, runs, { serial = config.serial ?? 1, desktop
     if (json && json !== logs.length) throw new Error('a run is either text logs or timing artifacts, not both')
     if (!json) checkWholeRun(logs)
     else if (!Number.isInteger(shards) || shards < 1 || logs.length !== shards) throw new Error(`timing artifacts need --shards N and all N files of the run; got ${logs.length} files and --shards ${shards || 'missing'}`)
+    else if (new Set(logs.map(l => l.trim())).size !== logs.length) throw new Error('the same timing file was given twice for one run, so another shard is missing')
     const total = new Map()
     for (const log of logs) for (const [pkg, seconds] of json ? artifact(log) : timed(log)) total.set(pkg, (total.get(pkg) ?? 0) + seconds)
     if (!total.size) throw new Error('no timed go test package results found in a run')

@@ -277,7 +277,11 @@ assert.doesNotMatch(winLocal, /^\s*(?:exclusive|step-exclusive|skip|advisory):/m
   assert.ok(cfg.serial > 1, 'race weights count packages in parts as running alone')
   const shards = Number(/--of (\d+) --weights tools\/ci\/go-race-shard-weights\.json/.exec(jobText('go-race'))?.[1])
   assert.ok(shards > 1, 'the race job says how many shards it has')
-  // The seconds a shard really takes: its parts add up, the rest runs side by side.
+  // The fault itself: old weights gave one shard three of the eight parts. No shard may get more than its even share.
+  const parts = weights => split(Object.keys(cfg.weights), weights, cfg.default, shards, cfg.parts).map(s => s.packages.filter(p => p.includes('@')).length)
+  const most = Math.ceil(Object.values(cfg.parts).reduce((a, b) => a + b, 0) / shards)
+  assert.ok(Math.max(...parts(cfg.weights)) <= most, `no race shard gets more than ${most} parts: ${parts(cfg.weights)}`)
+  // And the planned time must come out even: one big package that is not split would show here.
   const loads = weights => split(Object.keys(cfg.weights), weights, cfg.default, shards, cfg.parts).map(s => s.packages.reduce((sum, unit) => {
     const [p, part] = unit.split('@')
     return sum + cfg.weights[p] / cfg.serial / (part ? cfg.parts[p] : 1)

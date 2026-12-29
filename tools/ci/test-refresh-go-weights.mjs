@@ -41,6 +41,7 @@ assert.equal(refreshRuns({ ...split, serial: 2 }, [art], { shards: 2 }).weights[
 assert.equal(refreshRuns(split, [runA]).serial, undefined, 'no factor, no field')
 assert.throws(() => refreshRuns(split, [art]), /--shards missing/)
 assert.throws(() => refreshRuns(split, [[art[0]]], { shards: 2 }), /got 1 files/, 'a missing shard would make its parts look cheap')
+assert.throws(() => refreshRuns(split, [[art[0], art[0] + '\n']], { shards: 2 }), /given twice/, 'the right count with one shard twice is not a run')
 assert.throws(() => refreshRuns(split, [[art[0], runA[0]]], { shards: 2 }), /not both/)
 assert.throws(() => refreshRuns(split, [['{"m/a":-1}']], { shards: 1 }), /invalid seconds/)
 assert.throws(() => refresh({ ...split, serial: 2 }, art), /after --run/)
