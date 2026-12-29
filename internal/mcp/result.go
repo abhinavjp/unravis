@@ -348,6 +348,11 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
 	},
+	"servers_config_history": {
+		rows:      "changes",
+		untrusted: []string{"changes[].detail"},
+		stable:    []string{"changes", "verified", "pending", "problem", "note"},
+	},
 	"servers_check": {
 		rows:      "folders",
 		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind", "machine"},

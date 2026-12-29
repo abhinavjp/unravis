@@ -90,6 +90,7 @@ operation ops.version | Say which version of the ops reader this is, its fixed c
 operation schema | List the operations, or describe one: its input, output and errors.
 operation servers.audit.verify | Check the hash chain of the Servers audit log on this PC: every connect, list, browse, plan, pull and refus...
 operation servers.browse | The files of one folder of a server: name, size in bytes and write time.
+operation servers.config.history | Live query.
 operation servers.list | Every server saved in the Servers screen: name, host, how it is reached (route, transports, Salt machine id...
 operation servers.plan | Plans a pull of one saved folder without doing it: which files a pull would copy, which it would skip and w...
 operation servers.pull | Starts a pull: copies the files of one saved folder of a server onto this PC, as the Servers screen does, w...
@@ -287,6 +288,7 @@ schema ops.version | b0e926dca8be9e24516ad73e684be836c37cc83446c896983cfdd169e53
 schema schema | 293b9d1c1e880399a7b7d6be6038a271a26c5a8fe865312135405588c879aeb1
 schema servers.audit.verify | 0bf3bb215be40cb0d99f4d6188aac3547e9afcf96fd21b529f54035184b78955
 schema servers.browse | 8cce1796c095cc9b49753afa07b2d47e6674d5e0e1f8604126fc2b37200c964c
+schema servers.config.history | 92b4c71ec2c6c731740491db86bee2e601c887d02f7f7feb7a5de4669e1e40d7
 schema servers.list | 35600a91d5cd4fb045fec61400abbf1e901f42a5b393e4b328e37af7568fe68a
 schema servers.plan | 0ae6618e5fb74fc1ff93eb6e22f5c83c2f26f9698823763a61e415b6660245b3
 schema servers.pull | afe5502174710a8f7da597786c3c8c9ed6aa7a30e8e3e083ffe6e228835b91d1
@@ -424,6 +426,7 @@ matrix servers.list | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool
 matrix servers.browse | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.plan | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.test | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix servers.config.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.audit.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.pull | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix servers.pulls | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -548,6 +551,7 @@ command ops.version | unravis ops version
 command schema | unravis schema
 command servers.audit.verify | unravis servers audit-verify
 command servers.browse | unravis servers browse
+command servers.config.history | unravis servers config-history
 command servers.list | unravis servers list
 command servers.plan | unravis servers plan
 command servers.pull | unravis servers pull

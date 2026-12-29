@@ -203,6 +203,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"install": nullable(of(UpdateInstall{})), "result": nullable(of(UpdateResult{}))}
 	case "audit_get_mongo_versions":
 		return map[string]any{"servers": array(of(MongoVersionServer{}))}
+	case "servers_config_history":
+		return map[string]any{"changes": array(of(ServerConfigChange{}))}
 	case "servers_check":
 		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":

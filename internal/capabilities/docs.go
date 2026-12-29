@@ -333,6 +333,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"servers_config_history": {
+		Summary: "The recorder settings history of one saved server: each change with its number, time, verb, result and a rebuilt detail, whether the history verifies and whether a change had not finished.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"id":"srv-000000000000000000000000"}`,
+		Limits:  []string{"read-only: nothing is changed or rolled back", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"who made a change, settings hashes, names, paths and addresses; an AI host with a limited grant"},
+	},
 	"servers_check": {
 		Summary: "Two checks of the Servers screen. check connection: the Test button for one saved server (sign in, read the host details, list each saved folder, ask the recorder for its status), which says why a server does not answer. check audit: whether the hash chain of the Servers audit log is intact, with the first bad line when it is not; no server is asked. Nothing is copied or changed on the server.",
 		Needs:   []string{"app", "servers"},
@@ -1045,6 +1052,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers config-history": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers config-history --id <server-id> -o json",
+		Limits:  []string{"read-only; the read is written to the Servers audit log", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"rolling a change back, who made it, settings hashes, names, paths and addresses"},
 	},
 	"servers test": {
 		Needs:   []string{"servers"},

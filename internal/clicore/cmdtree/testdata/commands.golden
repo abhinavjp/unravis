@@ -112,6 +112,7 @@ unravis ops |
 unravis schema | 
 unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
+unravis servers config-history | --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --from string, --id string, --kind string, --machine string, --pattern string, --since-hours int, --to string
 unravis servers pull | --dir string, --fresh bool, --from string, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --to string, --wait bool, --yes bool

@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Read recorder settings history from commands",
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "The recorder settings changes of a saved server can now be read from the command line and AI tools."
+    }
+  ]
+}

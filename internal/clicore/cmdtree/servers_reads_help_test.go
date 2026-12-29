@@ -38,6 +38,7 @@ func TestServersReadsHelpNamesEveryColumn(t *testing.T) {
 		"servers.plan":         {srvFileHeader, srvSkippedHeader},
 		"servers.test":         {srvTestFolderHeader},
 		"servers.audit.verify": {srvAuditHeader},
+		"servers.config.history": {srvHistoryHeader},
 	}
 	for _, sp := range serversReadSpecs() {
 		long := sp.command(&state{}).Long
