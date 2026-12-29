@@ -455,6 +455,7 @@
   "sidecar": {
    "packages": [
     "internal/pipesec",
+    "internal/wintoken",
     "internal/pipesrv",
     "cmd/audit-explorer",
     "internal/locator",
@@ -824,7 +825,8 @@
      "web/src/lib/keeper.ts",
      "internal/server/keeper*",
      "internal/keeper/**",
-     "internal/keeperwire/**"
+     "internal/keeperwire/**",
+     "internal/wintoken/**"
     ],
     "why": "Key keeper card, keeper process protocol and keeper routes"
    },
@@ -2028,6 +2030,7 @@
    "internal/locator/**",
    "internal/ownerlease/**",
    "internal/pipesec/**",
+   "internal/wintoken/**",
    "internal/pipesrv/**",
    "internal/power/**",
    "internal/sealedfile/**",

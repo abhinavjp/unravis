@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"api-audit-explorer/internal/wintoken"
 )
 
 // TestCallerElevatedNeedsBothAndFailsClosed is the keeper's decision (BL-751): the elevation flag alone is not enough.
@@ -40,7 +42,7 @@ func TestCallerElevatedNeedsBothAndFailsClosed(t *testing.T) {
 // above, an ordinary one is below High.
 func TestTokenIntegrityRIDReadsTheRealToken(t *testing.T) {
 	tok := windows.GetCurrentProcessToken()
-	rid, err := tokenIntegrityRID(tok)
+	rid, err := wintoken.IntegrityRID(tok)
 	if err != nil {
 		t.Fatal(err)
 	}
