@@ -25,10 +25,6 @@
         {
           "label": "Blackbox",
           "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
-        },
-        {
-          "label": "AI reader",
-          "text": "An administrator can now let the AI reader use several named databases of one saved connection, instead of only one."
         }
       ],
       "changes": [
@@ -40,7 +36,6 @@
         "Screen check: attest Blackbox status for PR 1594",
         "Screen check: attest Blackbox status after PR 1590 for PR 1594",
         "test: name the offline reader test for BL-391",
-        "factory: sync gates for project-thread-9tz08v",
         "factory: sync gates for project-thread-b69ldd",
         "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
         "factory: start bl149-import",
