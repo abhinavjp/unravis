@@ -32,6 +32,8 @@
   import IisLogCards from './BlackboxIisLogCards.svelte';
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
+  import SqlTop from './BlackboxSqlTop.svelte';
+  import { SQL_TOP_TEXT } from '../lib/copy/blackboxSqlTopCopy';
   import BlackboxCause from './BlackboxCause.svelte';
   import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
@@ -493,7 +495,7 @@
   // What happened: the verdict, the held-back count (counted over every held-back note in the range, not only the rows listed) and the range caption. All derived from the answer already read.
   const verdict = $derived(view === 'happened' ? recorderVerdict(answer) : { ok: false, problem: '' });
   const held = $derived(happened.held);
-  const lanesUsed = $derived(happened.drawn.gaps.some((x) => x.end && x.end > x.t) || happened.drawn.dumps.length > 0 || happened.drawn.restarts.length > 0);
+  const lanesUsed = $derived(happened.drawn.gaps.some((x) => x.end && x.end > x.t) || happened.drawn.dumps.length > 0 || happened.drawn.restarts.length > 0 || happened.drawn.deadlocks.length > 0);
   const firstReading = $derived(facts?.firstSample ? Date.parse(facts.firstSample) : NaN);
   // One "?" help box open at a time; the Windows events section and the times marked near a gap. A new range or answer clears them.
   let helpOpen = $state('');
@@ -668,7 +670,9 @@
     }
     // Crash dumps and restarts are drawn as dotted lines (at most MAX_DRAWN, newest first). The label is plain text from safeText.
     const drawnNow = untrack(() => happened).drawn;
-    const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart }))];
+    // A deadlock known only from SQL Server's counter is drawn lighter than one with an exact time (BL-1004 REQ-040).
+    const markerLines = [...drawnNow.dumps.map((it) => ({ xAxis: it.t, name: T.markDump })), ...drawnNow.restarts.map((it) => ({ xAxis: it.t, name: T.markRestart })),
+      ...drawnNow.deadlocks.map((it) => ({ xAxis: it.t, name: it.title, lineStyle: { color: p.bad, type: 'solid', width: 1, opacity: it.approx ? 0.35 : 0.8 } }))];
     const focus = untrack(() => focusKey);
     // Find the cause: the checked time is shaded on every chart, and a finding's readings are dashed lines on its own chart only.
     const cw = causeWin, cm = causeMark;
@@ -752,7 +756,10 @@
             const range = pt[2] !== pt[3] ? ' (' + formatValue(d.unit, pt[2]) + ' to ' + formatValue(d.unit, pt[3]) + ')' : '';
             return mark + name + ': ' + formatValue(d.unit, pt[1]) + range;
           }).filter(Boolean);
-          return chartTime(t, timeZone.zone) + '\n' + rows.join('\n');
+          // The marks are silent, so the reading under the pointer says what happened in it.
+          const half = Math.max(1, a.bucketSeconds) * 500;
+          const locks = drawnNow.deadlocks.filter((x) => Math.abs(x.t - t) <= half).slice(0, 3).map((x) => x.detail + (x.approx ? '' : ' Exact time: ' + chartTime(x.t, timeZone.zone)));
+          return chartTime(t, timeZone.zone) + '\n' + [...rows, ...locks].join('\n');
         }
       }
     }, true);
@@ -1035,6 +1042,9 @@
           {#if answer && !problem && answer.sql?.checks?.length}
             <SqlCheckCards {answer} zone={timeZone.zone} {onOpenRecord} />
           {/if}
+          {#if answer && !problem && answer.sql?.topStatementsState && (answer.sql.topStatementsState !== 'not-recorded' || answer.sql.samples > 0)}
+            <SqlTop {answer} zone={timeZone.zone} />
+          {/if}
           {#if answer && !problem && win}
             <SlowRows item={item.id} {win} zone={timeZone.zone} onMark={(t) => { rowMarks = t; }} />
           {/if}
@@ -1124,6 +1134,12 @@
                     {#each happened.drawn.dumps as it (it.id)}
                       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
                       <span class="bbc-mark dump" style:left={pos(it.t) + '%'} title={whenText(it.t) + ': ' + it.title + ' ' + it.detail} tabindex="0" role="img" aria-label={whenText(it.t) + ': ' + it.title + ' ' + it.detail}></span>
+                    {/each}
+                  </div></div>
+                  <div class="bbc-lane"><span class="bbc-lane-name">{SQL_TOP_TEXT.lane}</span><div class="bbc-lane-track">
+                    {#each happened.drawn.deadlocks as it (it.id)}
+                      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+                      <span class="bbc-mark deadlock" class:approx={it.approx} style:left={pos(it.t) + '%'} title={whenText(it.t) + ': ' + it.detail} tabindex="0" role="img" aria-label={whenText(it.t) + ': ' + it.detail}></span>
                     {/each}
                   </div></div>
                   <div class="bbc-lane"><span class="bbc-lane-name">{T.laneRestarts}</span><div class="bbc-lane-track">
@@ -1383,6 +1399,8 @@
   .bbc-mark { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; }
   .bbc-mark.dump { background: var(--bad); transform: rotate(45deg); }
   .bbc-mark.restart { width: 4px; height: 16px; margin: -8px 0 0 -2px; background: var(--accent); border-radius: 1px; }
+  .bbc-mark.deadlock { width: 3px; height: 16px; margin: -8px 0 0 -1px; background: var(--bad); }
+  .bbc-mark.deadlock.approx { opacity: 0.45; }
   .bbc-mark.ev { border-radius: 50%; background: var(--warn); }
   .bbc-mark.ev.l1, .bbc-mark.ev.l2 { background: var(--bad); }
   .bbc-mark.ev.l4 { background: var(--pending); }
