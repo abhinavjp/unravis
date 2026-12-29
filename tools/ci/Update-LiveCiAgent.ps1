@@ -125,7 +125,6 @@ try {
       }
       if (Test-SwapWaits (Join-Path $agents 'local.json') (Get-Item $laterFile).LastWriteTimeUtc ([datetime]::UtcNow)) { exit 0 }
     }
-    Remove-Item $laterFile -ErrorAction SilentlyContinue
     Log "develop moved $deployed -> ${sha}: building"
     New-Item -ItemType Directory -Force "$dir\new" | Out-Null
     Push-Location $src
@@ -142,6 +141,7 @@ try {
     Copy-Item "$dir\unravis-ci.exe" "$dir\unravis-ci-prev.exe" -Force
     Copy-Item "$dir\new\unravis-ci.exe" "$dir\unravis-ci.exe" -Force
     Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue
+    Remove-Item $laterFile -ErrorAction SilentlyContinue # only now: a build or drain that failed must not start a new wait
     Set-Content $shaFile $sha
   }
   Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue

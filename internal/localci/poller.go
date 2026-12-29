@@ -264,10 +264,11 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 // A free slot takes a request within seconds, so a longer wait means that the machine is full.
 const yieldAfter = 2 * time.Minute
 
-// yieldAfterOther is the same for work no open pull request waits for (a push, a scheduled run). Stopping for those too
-// left almost no pull request with a result to compare with GitHub (docs/ci/COMPARE-DIFFERENCES.md, BL-1370). Most runs of
-// a pull request end well within this time, and one that does not must still make room.
-const yieldAfterOther = 45 * time.Minute
+// keepFor is how long a run may go on before it makes room for work no open pull request waits for (a push, a scheduled
+// run). Stopping at once for those left almost no pull request with a result to compare with GitHub
+// (docs/ci/COMPARE-DIFFERENCES.md, BL-1370). It counts from the start of the run and not from the request: a newer push
+// replaces the waiting one, so its wait may never get long.
+const keepFor = 45 * time.Minute
 
 // yieldFinished stops the run of a pull request that is no longer open when a request of something still wanted
 // has waited long enough (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
@@ -288,14 +289,10 @@ func (p *Poller) yieldFinished(context.Context) error {
 			busy[r.Key()] = true
 		}
 	}
-	var victim, waiting *Request
+	var victim, old, waiting, other *Request // old is the victim for other: it has had its keepFor
 	for i := range rs {
 		r := &rs[i]
 		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
-		patience := yieldAfterOther
-		if r.Kind == KindPR {
-			patience = yieldAfter
-		}
 		switch {
 		case r.State == StateRunning && finished && !r.Rerun:
 			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
@@ -304,12 +301,22 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
 				victim = r // the one that started last has the least to lose
 			}
-		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= patience:
+			if now.Sub(r.ClaimedAt) >= keepFor && (old == nil || r.ClaimedAt.After(old.ClaimedAt)) {
+				old = r
+			}
+		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
 			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
-			if waiting == nil {
+			if r.Kind != KindPR && !r.Rerun {
+				if other == nil {
+					other = r
+				}
+			} else if waiting == nil {
 				waiting = r
 			}
 		}
+	}
+	if waiting == nil {
+		victim, waiting = old, other
 	}
 	if victim == nil || waiting == nil {
 		return nil

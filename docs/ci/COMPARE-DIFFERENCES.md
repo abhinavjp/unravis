@@ -2,7 +2,7 @@
 
 Gate G2 of [CUTOVER.md](CUTOVER.md) wants a written reason for every `disagree` row. This page holds them (BL-1370).
 Source: `unravis-ci compare --repo abhinavjp/unravis --limit 40` on 29 December 2026, 13:42 UAE time: 21 agree,
-16 disagree, 3 local-only, 35 github-only. One agreeing pull request in a row, of the 20 that G1 needs.
+16 disagree, 3 local-only, 36 github-only. One agreeing pull request in a row, of the 20 that G1 needs.
 Each reason below was read from the log of the run named with it.
 
 A written reason does not repair the G1 count: a disagreement still starts it again.
@@ -57,8 +57,8 @@ Pull requests merged 4 to 19 minutes after they opened, on GitHub's result. Home
 queue, and stopped the ones it had started as soon as anything else had waited two minutes. Since 28 December 16:00 UAE
 time, 20 started runs were stopped that way, 14 of them for a push or a scheduled run.
 
-A started run now makes room after two minutes only for an open pull request. For a push or a scheduled run it gets 45
-minutes, longer than most of these runs take. This raises the number of compared pull requests; it does not bring
+A started run now makes room at once only for an open pull request, or for a run a person asked for again. For a push or a
+scheduled run it makes room only once it has run for 45 minutes, longer than most of these runs take. This raises the number of compared pull requests; it does not bring
 `github-only` to 0, because a pull request merged while it is still in the queue is dropped as before. After the cutover
 a merge waits for Home Stretch, so this gap exists only in phase 0.
 
@@ -66,4 +66,4 @@ A second cause was the update of Home Stretch itself. To install a new build it 
 end, often 20 to 70 minutes. It did that for every changed file under the packages it is built from. Of the last 25
 updates up to 29 December 14:00 UAE time, 4 changed only test files or nothing it is built from, and 3 changed only the app's own updater,
 which Home Stretch contains but does not use. The first kind no longer causes an update, and the second waits until no
-job runs, for at most six hours (`tools/ci/Update-LiveCiAgent.ps1`).
+job runs. After six hours it stops waiting (`tools/ci/Update-LiveCiAgent.ps1`).
