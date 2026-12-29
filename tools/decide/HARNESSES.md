@@ -9,7 +9,7 @@ Tested: somebody or something really did it there, end to end. Untested: it shou
 | claude.ai page: database and owner-only rules | stored, read back, taken on once, receipt written | tested 29 Dec 2026 through the page service's tools |
 | claude.ai page: pressing Send in the app | | untested: only against a stand-in for its page service |
 | Windows 11, Node 22: tests and install | `test/test-decide.mjs` 28 passed, 1 skipped (needs Linux root) after a line-ending fix; `install`, `doctor` all ok; rule files gained only the marked block | tested 29 Dec 2026 |
-| Claude Code 2.1.292 on Windows | installed skill listed in a running session; background `ask` opened the page; Send, `receive`, `approved` not done yet | untested: waiting for a person, 29 Dec 2026 |
+| Claude Code 2.1.292 on Windows | skill listed in a running session; background `ask`; a person answered on the page and pressed Send; answers printed in the session; `receive`, `approved` on one line; `receive` again as another session refused | tested 29 Dec 2026 |
 | Codex CLI 0.166.0 on Windows (`codex exec`, `workspace-write` sandbox) | found the skill and named its first step; `ask --no-wait` stopped with EPERM writing to `~/.decide/data`; `wait` not reached; interactive Codex not tried | skill found: tested; asking and answers: untested, blocked in that sandbox, 29 Dec 2026 |
 | Antigravity 2.23.0, IDE 2.5.5 on Windows | not run. Pointer is in `~/.gemini/GEMINI.md`. Its existing global skills are under `~/.gemini/config/skills` and `~/.gemini/antigravity-ide/skills`; not confirmed that it reads `~/.agents/skills` | untested 29 Dec 2026 |
 | Cursor 3.34.23 on Windows | not run (command-line agent broken here); skill is in `~/.agents/skills` | untested 29 Dec 2026 |
