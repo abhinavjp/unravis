@@ -2,6 +2,67 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.115",
+      "date": "2026-12-29",
+      "headline": "Blackbox records how long MongoDB takes",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "Where MongoDB is being recorded, Blackbox now also records the average time of its reads, writes and commands."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When a check cannot tell, it now says whether nothing new was written, the log was not found, or that part is switched off."
+        },
+        {
+          "label": "Updates",
+          "text": "You can now update from a release folder you copied to this PC. Unravis checks it is genuine before anything starts."
+        },
+        {
+          "label": "Blackbox",
+          "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox now says that the newest 24 hours of recordings are not deleted to free disk space."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Switching IIS request logs off on an old recorder now asks you to update it first."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If Windows or a security scanner briefly blocks the SQL data folder during install-sql, setup now tries again and, if it still fails, says why."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for bl-1008-service-state-recorder",
+        "Screen check: attest Find the cause for the two new reason words (PR 1594)",
+        "factory: start external3-bl-1008-p13",
+        "factory: sync gates for external3-bl-1008-p13",
+        "factory: start external3-bl-1008-p07",
+        "Screen check: attest Blackbox status for PR 1594",
+        "Screen check: attest Blackbox status after PR 1590 for PR 1594",
+        "test: name the offline reader test for BL-391",
+        "factory: sync gates for project-thread-b69ldd",
+        "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
+        "factory: start bl149-import",
+        "factory: sync gates for bl149-import",
+        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests",
+        "factory: sync gates for project-thread-9tz08v",
+        "Revert \"Merge pull request #1615 from abhinavjp/claude/project-thread-9tz08v\"",
+        "factory: start revert-1615-bl1007",
+        "factory: sync gates for revert-1615-bl1007",
+        "blackbox-status: attest screen check for PR 1622",
+        "e2e: click the Update the recorder button on the old-recorder IIS log refusal",
+        "factory: sync gates for project-thread-sioc6f"
+      ]
+    },
+    {
       "version": "0.1.0-rc.114",
       "date": "2026-12-28",
       "headline": "Chart names are easier to read",
