@@ -22,6 +22,16 @@
     try { localStorage.setItem(STORE, JSON.stringify(ids)); } catch { /* kept for this visit only */ }
   }
 
+  const SITE_STORE = 'unravis.bbLanes.site';
+  function loadSite(): string {
+    try { return localStorage.getItem(SITE_STORE) ?? ''; } catch { return ''; }
+  }
+  let wantedSite = $state(loadSite());
+  function setSite(s: string): void {
+    wantedSite = s;
+    try { localStorage.setItem(SITE_STORE, s); } catch { /* kept for this visit only */ }
+  }
+
   let present = $state<boolean | null>(null);
   let chosen = $state<string[]>(load());
   let data = $state.raw<BbData | null>(null);
@@ -35,7 +45,7 @@
   let retry = $state(0);
 
   const COLOUR: Record<string, string> = {
-    host: 'var(--series-6)', sql: 'var(--series-2)', iis: 'var(--series-3)', redis: 'var(--series-4)',
+    host: 'var(--series-6)', sql: 'var(--series-2)', iis: 'var(--series-3)', iislog: 'var(--series-1)', redis: 'var(--series-4)',
     mem: 'var(--series-5)', net: 'var(--series-7)', log: 'var(--series-8)'
   };
   const colour = (group: string): string => COLOUR[group] ?? 'var(--series-8)';
@@ -53,6 +63,7 @@
   // A new read when the window, the case or the lanes change. A short wait lets a few ticks in the picker become one read.
   $effect(() => {
     const ids = [...chosen];
+    const siteNow = wantedSite;
     const from = fromMs, to = toMs, id = caseId, w = Math.max(200, Math.round(width));
     void retry;
     // Nothing to read: a read that was running was cancelled by the clean-up below, so it must not leave the lanes saying "loading".
@@ -62,7 +73,7 @@
       controller = new AbortController();
       const mine = controller;
       status = 'loading';
-      fetchBbData(id, ids, from, to, w, mine.signal).then(
+      fetchBbData(id, ids, from, to, w, mine.signal, siteNow).then(
         (d) => { if (controller === mine) { data = d; status = 'ready'; } },
         () => { if (controller === mine && !mine.signal.aborted) status = 'error'; }
       );
@@ -110,6 +121,8 @@
   });
   const first = $derived(data ? firstToChange(views, data.fromMs, data.toMs).slice(0, 4) : []);
 
+  /** A lane's name; an IIS log lane says which site's folder it shows. */
+  const title = (v: LaneView): string => laneName(v.def.id) + (v.def.group === 'iislog' && data?.site ? ' (' + data.site + ')' : '');
   const fmtTime = (ms: number): string =>
     new Intl.DateTimeFormat('en-GB', toMs - fromMs > 24 * 3600 * 1000
       ? { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: zone || 'UTC' }
@@ -202,13 +215,13 @@
           {#each views as v (v.def.id)}
             <div class="lane">
               <div class="name">
-                <b title={laneName(v.def.id)}>{laneName(v.def.id)}</b>
+                <b title={title(v)}>{title(v)}</b>
                 <small><span class="dot" style:background={colour(v.def.group)}></span>{laneWhat(v.def.id)}</small>
                 <small>{scaleLine(v)}</small>
               </div>
               <div class="plot">
                 {#each gaps as g, i (i)}<div class="gap" style:left="{xOf(g.from) / 10}%" style:width="{(xOf(g.to) - xOf(g.from)) / 10}%" aria-hidden="true"></div>{/each}
-                <svg viewBox="0 0 1000 54" preserveAspectRatio="none" role="img" aria-label="{laneName(v.def.id)} over time">
+                <svg viewBox="0 0 1000 54" preserveAspectRatio="none" role="img" aria-label="{title(v)} over time">
                   {#if v.points.length > 0}<path d={path(v, 54)} fill="none" stroke={colour(v.def.group)} stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round" />{/if}
                   {#each marks as m, i (i)}<line x1={xOf(m.start)} x2={xOf(m.start)} y1="0" y2="54" class="mark" vector-effect="non-scaling-stroke" />{/each}
                 </svg>
@@ -244,7 +257,7 @@
       {/if}
     </div>
   </section>
-  <BlackboxLanePicker open={pickerOpen} {chosen} {colour} onToggle={toggle} onClose={() => { pickerOpen = false; }} />
+  <BlackboxLanePicker open={pickerOpen} {chosen} {colour} sites={data?.sites ?? []} site={data?.site ?? ''} onSite={setSite} onToggle={toggle} onClose={() => { pickerOpen = false; }} />
 {/if}
 
 <style>

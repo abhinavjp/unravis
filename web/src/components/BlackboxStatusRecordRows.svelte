@@ -8,7 +8,7 @@
   import { capList, listFold } from '../lib/blackboxListFolds.svelte';
   import { DEFAULT_LEVEL, LEVELS, LV, levelLabel, levelOf } from '../lib/blackboxLevels';
 
-  let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '' }: {
+  let { catalog, area, selection, held, tie, onAction, onConsent, extra, counters, counterLines, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '', loadWarning = '' }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[]; tie?: Tie | null;
     onAction: (action: PickAction) => void; onConsent?: (given: boolean) => void; extra?: Snippet<[CatalogItem]>; counters?: readonly string[];
     counterLines: boolean;
@@ -18,6 +18,7 @@
     scopeOld?: boolean;
     onUpdateRecorder?: () => void;
     updateNote?: string;
+    loadWarning?: string;
   } = $props();
   let foldOpen = $state(false);
   const lvBlocked = $derived(!selection.ticks.processes ? 'pl' : scopeOld ? 'old' : '');
@@ -130,6 +131,7 @@
     {/if}
     {#if isHeld}<p class="hint wz-extra" data-held={item.id}>{T.heldNote[item.id]}</p>{/if}
     {#if item.id === 'iisLog' && area === 'recorder'}<p class="hint wz-extra" data-iislog-state={on(item) ? 'on' : 'off'}>{iisRecordNote(on(item), item.cadence)}</p>{/if}
+    {#if item.id === 'qhash' && on(item) && loadWarning}<p class="hint wz-extra" data-load-warning>{loadWarning}</p>{/if}
     {#if item.id === 'qtext' && on(item)}
       <div class="wz-extra"><div class="fld">
         <label for="p-size">{T.textSize}</label>

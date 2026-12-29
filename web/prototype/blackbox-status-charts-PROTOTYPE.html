@@ -1038,6 +1038,8 @@ function pRow(id, r, d) {
   if (r.extra === 'folders' && on) h += '<div class="wz-extra"><label for="p-folders">Log folders</label><textarea id="p-folders" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-folders e-p-folders">' + esc(d.folders) + '</textarea><span class="hint" id="h-p-folders">One full path per line, up to 20 folders. The default is ' + esc(LOGF) + '.</span><span class="f-err" id="e-p-folders" hidden></span></div>';
   if (r.extra === 'counters' && on) h += '<div class="wz-extra"><label for="p-counters">Counters</label><textarea id="p-counters" rows="3" spellcheck="false" autocomplete="off" aria-describedby="h-p-counters e-p-counters">' + esc(d.counters) + '</textarea><span class="hint" id="h-p-counters">Use the English counter name, such as \\Process(w3wp)\\Page Faults/sec.</span><span class="f-err" id="e-p-counters" hidden></span></div>';
   if (r.extra === 'iisnote' && id === 'recorder') h += '<p class="hint wz-extra" data-iislog-state="' + (on ? 'on' : 'off') + '">' + (on ? 'On. The recorder reads the logs about every 15 seconds.' : 'Off. Earlier recordings are kept; no new IIS log numbers are recorded.') + '</p>';
+  /* BL-1195: the server's load warning, shown as it is, while the saved Heaviest queries check is on outside Deep. */
+  if (r.key === 'qhash' && on && pSaved(id).ticks.qhash && pSaved(id).basedOn !== 'deep') h += '<p class="hint wz-extra" data-load-warning>Load warning: Heaviest queries is on outside the Deep level. It is one of the heavier checks: every 5 minutes SQL Server goes through its cached query statistics, which costs processor time on a busy server. Turn it off if the server is under pressure.</p>';
   if (r.extra === 'qsize' && on) h += '<div class="wz-extra"><div class="fld"><label for="p-size">Longest text kept per query</label><select id="p-size">' + [500, 1000, 2000, 4000].map((n) => '<option value="' + n + '"' + (d.size === n ? ' selected' : '') + '>' + n + ' characters</option>').join('') + '</select></div></div>';
   if (r.extra === 'qsize' && on) h += d.textOk ? '<p class="hint wz-extra" data-text-kept role="status">Query text is now recorded.</p>' : '<div class="wz-extra" data-text-consent><p class="hint">Query text can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show.</p><div class="pk-bar"><button type="button" class="linkbtn" data-act="text-keep" data-id="' + id + '" data-key="text-keep">Keep query text</button><button type="button" class="linkbtn" data-act="text-cancel" data-id="' + id + '" data-key="text-cancel">Do not keep it</button></div></div>';
   if (r.id === 'processes' && id === 'recorder') h += lvPicker(id, d);
@@ -2462,13 +2464,13 @@ function commit(x, untested, noaccess) {
   ui.confirm = null; ui.next = { id, conf, first, bad: !!(untested || noaccess), noaccess: !!noaccess }; ui.capOpen[id] = true;
   ui.auditWarn = run.auditPending; run.auditPending = false;
   renderPop('[data-key="done"]', false);
-  announce(conf + ' Next: choose what to record.');
+  announce(conf + ' Next: check What to record, below.');
 }
 const nextBanner = (id) => {
   const n = ui.next, head = n.fixed ? 'Fixed.' : 'Saved.';
   const nxt = n.noaccess ? '<strong>Next: give the login access.</strong> Recording stays off until the login can read the numbers. Use the button below.'
     : n.bad ? '<strong>Next: press Check connection.</strong> Recording starts only after the check passes. You can look at what will be recorded below.'
-    : '<strong>Next: choose what to record.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
+    : '<strong>Next: check What to record, below.</strong> ' + (n.first ? 'The ' + PNAME[pPick(id, pDraft(id))] + ' set is ticked. Press Done to keep it, or change it below.' : 'This is what is recorded now. Press Done to keep it, or change it below.');
   return '<div class="result ' + (n.bad ? 'idle' : 'good') + '" id="next-step"><span class="r-ico">' + ICON[n.bad ? 'warn' : 'good'] + '</span><span><strong>' + head + '</strong> ' + esc(n.conf.replace(/^(Redis|MongoDB|SQL sign-in|Sign-in) saved. /, '').replace(/^(Redis|MongoDB) saved, not tested./, 'Not tested yet.')) + '</span></div><p class="next-line">' + nxt + '</p>';
 };
 /* ===== Keeper handover (BL-999): Start recording on Redis or MongoDB on this PC asks Windows once, then starts the Blackbox with the typed login. ===== */
@@ -2500,7 +2502,7 @@ function khFinish(noRestart) {
     ui.next = { id, conf, first: false, bad: false, noaccess: false, kh: true }; ui.capOpen[id] = true;
     ui.auditWarn = run.auditPending; run.auditPending = false;
     renderPop('[data-key="done"]', false);
-    announce(conf + ' Next: choose what to record.');
+    announce(conf + ' Next: check What to record, below.');
     return;
   }
   ui.hs = null; ui.busy = false; ui.done = { id, addr }; ui.confirm = null; ui.notice = '';
@@ -2864,6 +2866,7 @@ document.addEventListener('keydown', (e) => {
     else if (hb) { hb.hidden = true; const q = pop.querySelector('[aria-controls="' + hb.id + '"]'); if (q) { q.setAttribute('aria-expanded', 'false'); q.focus(); } }
     else if (ui.saveAsk) askKeep();
     else if (ui.stopAsk) { ui.stopAsk = false; renderPop('[data-key="stop"]'); }
+    else if (ui.warn) warnCancel();
     else if (ui.note) closeNote();
     else if (ui.nav.length) { if (!askSave({ k: 'back' }, document.activeElement)) goBack(); }
     else closePop();
