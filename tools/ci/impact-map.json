@@ -1189,6 +1189,10 @@
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
+   "bl1104-sql-waiting.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-open-charts.spec.ts": [
     "blackbox",
     "blackbox-charts"
