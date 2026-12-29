@@ -385,6 +385,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"id", "start", "end", "compareStart", "compareEnd", "timeZone", "onset", "suspects", "state", "read", "note"},
 		hint:      "ask for a shorter window",
 	},
+	"blackbox_get_host_reading": {
+		rows:      "gaps",
+		untrusted: []string{"hostName", "state.label", "step.name", "step.nutshell", "step.reasons[]", "step.findings[]", "topProcess", "hostNote"},
+		stable:    []string{"id", "incident", "reference", "timeZone", "step", "h1", "gaps", "onset", "covered", "state", "read", "note"},
+		hint:      "ask for shorter windows",
+	},
 	"blackbox_get_diagnostics": {
 		rows:      "findings",
 		untrusted: []string{"hostName", "state.label", "stateDetail", "headline", "findings[].code", "findings[].title", "findings[].detail", "newestLines[]"},

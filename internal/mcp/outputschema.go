@@ -140,6 +140,11 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
 		"causeFound": jsonType("boolean"), "findings": jsonType("array"), "logLines": jsonType("integer"), "newestLines": jsonType("array"), "note": jsonType("string"),
 	},
+	"blackbox_get_host_reading": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "incident": jsonType("object"), "reference": jsonType("object"), "timeZone": jsonType("string"),
+		"step": jsonType("object"), "h1": jsonType("string"), "gaps": jsonType("array"), "onset": jsonType("string", "null"), "topProcess": jsonType("string"),
+		"covered": jsonType("integer"), "hostNote": jsonType("string"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+	},
 	"blackbox_get_facts": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
 		"readings": jsonType("integer"), "latest": jsonType("object", "null"), "changes": jsonType("array"), "changesMore": jsonType("integer"),

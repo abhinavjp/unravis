@@ -79,3 +79,13 @@ func TestSourcesScanTablePrintsFindingsReasonsAndGaps(t *testing.T) {
 		t.Errorf("nothing found: %s", none)
 	}
 }
+
+func TestBlackboxHostReadingTablePrintsVerdictAndGaps(t *testing.T) {
+	out := tableOut(t, func(w *bytes.Buffer, d string) error { return blackboxHostReadingTable(w, []byte(d)) },
+		`{"hostName":"UK-WEB-01","step":{"name":"Host","readiness":"Ready","reasons":[],"findings":["Busy."]},"h1":"yes","onset":"2026-12-01T09:05:00Z","covered":58,"gaps":[{"window":"incident","start":"2026-12-01T09:10:00Z","end":"2026-12-01T09:12:00Z","minutes":2}]}`)
+	for _, want := range []string{"Host: Ready", "Host was the cause: yes", "Finding: Busy.", "WINDOW", "2026-12-01T09:12:00Z"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("table lacks %q:\n%s", want, out)
+		}
+	}
+}

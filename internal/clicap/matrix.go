@@ -192,6 +192,7 @@ var matrix = []Row{
 	{Op: "blackbox.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.series", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.events", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "blackbox.hostreading", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_host_reading (BL-610): the same
 	{Op: "blackbox.diagnostics", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny}, // blackbox_get_diagnostics (GAP-23): the same
 	{Op: "blackbox.facts", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},       // blackbox_get_facts: the same
 	{Op: "blackbox.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},     // blackbox_get_history (BL-1211): the same
