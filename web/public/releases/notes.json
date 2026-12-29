@@ -37,6 +37,18 @@
         {
           "label": "Blackbox",
           "text": "If Windows or a security scanner briefly blocks the SQL data folder during install-sql, setup now tries again and, if it still fails, says why."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Import a Blackbox recording and the Investigation timeline can show lanes from the IIS request logs of one website: requests, server errors, slowest 5% and requests over 5 seconds. Pick the site in Choose lanes. Import an older recording again to get these lanes."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Coverage screen now says why SQL Server is not recorded, what Refresh found, and when a case window has a gap."
+        },
+        {
+          "label": "Security",
+          "text": "The setup program and the Blackbox helper now carry their own manifest, and a downloaded update runs from a new folder, so another program cannot slip settings in beside them."
         }
       ],
       "changes": [
@@ -59,7 +71,14 @@
         "factory: sync gates for revert-1615-bl1007",
         "blackbox-status: attest screen check for PR 1622",
         "e2e: click the Update the recorder button on the old-recorder IIS log refusal",
-        "factory: sync gates for project-thread-sioc6f"
+        "factory: sync gates for project-thread-sioc6f",
+        "Attest the Blackbox status screen for PR 1625",
+        "MCP ledger: a fingerprint test no longer fails by chance",
+        "Pre-push gate: carry on when a finished run took the shared /tmp away",
+        "Pre-push gate: put a missing shared /tmp back",
+        "Race check in 7 shards, and a cache key that follows the split",
+        "Release check: count 7 race jobs, and read the counts from ci.yml in its test",
+        "Security: setup carries a manifest and runs from a fresh folder"
       ]
     },
     {
