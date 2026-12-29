@@ -33,7 +33,7 @@
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import ServiceStateLane from './ServiceStateLane.svelte';
-  import { servicesModel, SV_TEXT } from '../lib/blackboxServices';
+  import { servicesModel, SV_NARROW, SV_TEXT } from '../lib/blackboxServices';
   import BlackboxCause from './BlackboxCause.svelte';
   import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
@@ -571,6 +571,15 @@
   // The Windows services lane of What happened (BL-1008 P-11): "Only changed services" and the zoom live in the tools row, as the
   // approved prototype draws them; the lane itself is ServiceStateLane.svelte.
   let svcOnly = $state(false);
+  // On a phone the lane draws "Only changed services" in its own body (the prototype's 390 px tool row); the range stays here.
+  let svcNarrow = $state(false);
+  $effect(() => {
+    const q = window.matchMedia(SV_NARROW);
+    const set = () => { svcNarrow = q.matches; };
+    set();
+    q.addEventListener('change', set);
+    return () => q.removeEventListener('change', set);
+  });
   let svcTries = $state(0);
   $effect(() => { if (answer && !problem) untrack(() => { svcTries = 0; }); });
   const svcKind = $derived(answer && view === 'happened' ? servicesModel(answer, Date.parse(answer.start), Date.parse(answer.end)).kind : null);
@@ -873,7 +882,7 @@
       {/if}
       {#if back.length && view === 'happened' && svcZoomWords}<span class="bbc-zoomed">{svcZoomWords}</span>{/if}
       {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
-      {#if view === 'happened' && svcKind === 'ok'}<button type="button" class="secondary-button" data-testid="bb-services-only" aria-pressed={svcOnly} onclick={() => { svcOnly = !svcOnly; }}>{SV_TEXT.onlyChanged}</button>{/if}
+      {#if view === 'happened' && svcKind === 'ok' && !svcNarrow}<button type="button" class="secondary-button" data-testid="bb-services-only" aria-pressed={svcOnly} onclick={() => { svcOnly = !svcOnly; }}>{SV_TEXT.onlyChanged}</button>{/if}
     </div>
     <!-- What the log scale means is written out while it is chosen, not only in a tooltip that keyboard and touch users never see (SWEEP-F2-S7). -->
     {#if view === 'charts' && log}<p class="bbc-note">{T.scaleHint}</p>{/if}
@@ -983,7 +992,8 @@
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
           {#if (busy || summaryNote) && !(view === 'happened' && !answer && !problem)}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
-          {#if problem}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
+          <!-- In What happened the Windows services card says the error, with the server's reason and its own Try again: one error, one button. -->
+          {#if problem && view !== 'happened'}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
         {#if view === 'charts'}
@@ -1168,7 +1178,7 @@
             </div>
             {#if evDots.more}<p class="bbc-note">{T.drawnMore(evDots.more)}</p>{/if}
 
-            <ServiceStateLane {answer} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} onlyChanged={svcOnly} onShowAll={() => { svcOnly = false; void tick().then(() => dialog?.querySelector<HTMLElement>('[data-testid="bb-services-only"]')?.focus()); }}
+            <ServiceStateLane {answer} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} onlyChanged={svcOnly} onToggleOnly={() => { svcOnly = !svcOnly; }} onShowAll={() => { svcOnly = false; void tick().then(() => dialog?.querySelector<HTMLElement>('[data-testid="bb-services-only"]')?.focus()); }}
               onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
 
             <details class="bbc-extra" bind:open={eventsOpen}>
@@ -1212,7 +1222,7 @@
           {/if}
 
           {#if !answer || problem}
-            <ServiceStateLane answer={null} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} loading={busy && !problem} error={problem} tries={svcTries}
+            <ServiceStateLane answer={null} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} loading={busy && !problem} error={problem} reason={problemText} tries={svcTries}
               onShowAll={() => { svcOnly = false; }} onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
           {/if}
 

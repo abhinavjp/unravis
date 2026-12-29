@@ -2,31 +2,42 @@
 // "Deviations from the approved prototype"). None is approved yet: the owner decides each one. An entry with a scope covers only the
 // differences it names in the states it names; an entry with no scope is a difference no fixture shows.
 export const deviations = [
-  { id: 'DEV-1', approved: false, note: 'Timeline lanes and Choose lanes: the Investigation timeline group "Windows services" (the lane and "A Windows service stopped") is not built. That timeline draws the series a case imported from a recording, and the services group is not imported into cases yet (not buildable as drawn; backlog item). No fixture.' },
+  { id: 'DEV-1', approved: false, note: 'Unavoidable now: Timeline lanes and Choose lanes, the Investigation timeline group "Windows services" (the lane and "A Windows service stopped"), are not built. That timeline draws the series a case imported from a recording, and the services group is not imported into cases yet. Backlog: BL-1008e (case import of the services series and its two timeline lanes). No fixture.' },
   {
     id: 'DEV-2', approved: false,
-    note: 'At 390 px the range buttons and "Only changed services" stay in the pop-up\'s own tool row, above the lane, instead of moving into the body: the range control is the pop-up\'s own (contract: reuse allowed), and the tool row is the same in every view of the charts.',
-    scope: (state) => state.viewport === '390' && ['stopped-back', 'normal', 'stopped-now', 'paused', 'flapping', 'gaps', 'not-installed', 'many', 'long-names', 'changes', 'command-line', 'keyboard'].includes(state.fixture.state),
-    kinds: ['controls in order', 'visible text lines'],
-    pattern: /"name":"(Last hour|6 hours|24 hours|Only changed services|Show all services)"|^"(Last hour|6 hours|24 hours|Only changed services|Back to the wider range)"$|^"(Last hour6 hours24 hoursOnly changed services|Last hour 6 hours 24 hours Only changed services)"$|^"Zoomed to .*Back to the wider range"$|"name":"Back to the wider range"|^"Zoomed to [\d:]+ to [\d:]+"$/
+    note: 'Reuse of a shared part: at 390 px the range control (and the zoom words with "Back to the wider range") stay in the pop-up\'s own tool row, above the lane, instead of moving into the body; the range control is the pop-up\'s own (contract: reuse allowed), and the tool row is the same in every view of the charts. "Only changed services" is in the lane\'s body as drawn. Both tool rows are left out of the picture.',
+    scope: (state) => state.viewport === '390',
+    kinds: ['controls in order', 'visible text lines', 'element styles'],
+    pattern: /^"div\.tools\[0\] size: \d+x\d+"$|^\{"role":"button","name":"(Last hour|6 hours|24 hours|Back to the wider range)"[,}]|^"(Last hour|6 hours|24 hours|Back to the wider range)"$|^"Zoomed to [\d:]+ to [\d:]+"$|^"Zoomed to [\d:]+ to [\d:]+ ?Back to the wider range"$|^"Last hour ?6 hours ?24 hours ?Only changed services"$|^"Only changed services"$/
   },
   {
     id: 'DEV-2-KNOCK-ON', approved: false, after: ['DEV-2'],
-    note: 'With DEV-2 the prototype\'s 390 px body holds one more outlined button ("Only changed services") before the lane, so the lane\'s own buttons are counted one place later on that side.',
+    note: 'With DEV-2, where the prototype\'s 390 px tool row also holds "Back to the wider range" (a zoomed range), its body has one more outlined button before the lane, so the lane\'s own buttons are counted one place later on that side.',
     scope: (state) => state.viewport === '390',
     kinds: ['element styles'],
     pattern: /^"button\.btn\[\d+\] /
   },
-  { id: 'DEV-3', approved: false, note: 'The range buttons are the pop-up\'s own (Last 15 min, Last hour, Last 6 hours, Last 24 hours, Last 7 days, Custom) in place of the prototype\'s three chips; "Zoomed to ... to ..." and "Back to the wider range" use the pop-up\'s existing zoom and its own Back button. The contract allows this reuse; it is outside the compared lane at 1440 px.' },
-  { id: 'DEV-4', approved: false, note: '"None installed" is shown when the recorder wrote a services reading with no row (an added name was not found). A recorder that found none of the default services and has no added name writes no services reading at all (the group is "not applicable", said once in its own log), and the series route cannot tell that from an older recorder, so that lane reads "Not recorded on this server". Not buildable as drawn: the route would have to say why the group is quiet (backlog item).' },
-  { id: 'DEV-5', approved: false, note: 'Readings the prototype has no state for: a change whose earlier state is unknown (no earlier reading of the same recorder run in the range) reads "changed to <state>"; where the charts have no Blackbox status to open (Unravis Lite) there is no "Open Blackbox status" button.' },
+  { id: 'DEV-3', approved: false, note: 'Reuse of a shared part (a note, no difference is excused by it): the contract allows the pop-up\'s own range control to stand for the prototype\'s three chips, so the pop-up\'s buttons (Last 15 min, Last hour, Last 6 hours, Last 24 hours, Last 7 days, Custom), its zoom and its "Back to the wider range" are used, with "Zoomed to ... to ..." beside them. At 1440 px all of it is outside the compared lane; at 390 px DEV-2 lists what differs.' },
+  { id: 'DEV-4', approved: false, note: 'Unavoidable now: "None installed" is shown when the recorder wrote a services reading with no row (an added name was not found). A recorder that found none of the default services and has no added name writes no services reading at all (the group is "not applicable", said once in its own log), and the series route cannot tell that from an older recorder, so that lane reads "Not recorded on this server". The route has to say why the group is quiet first. Backlog: BL-1008f. No fixture.' },
+  { id: 'DEV-5', approved: false, note: 'Our decision: readings the prototype has no state for. A change whose earlier state is unknown (no earlier reading of the same recorder run in the range) reads "changed to <state>"; a change time that moved while the state stayed the same and no restart was counted (the route sends restart false and no "from") reads "left <state> and came back between two readings"; where the charts have no Blackbox status to open (Unravis Lite) there is no "Open Blackbox status" button. No fixture.' },
+  { id: 'DEV-7', approved: false, note: 'Our decision: the keyboard note ("Tab reaches each service and each mark ...") is shown once the keyboard reaches a service name or a mark; the prototype shows it in its Keyboard toolbar state. The keyboard fixture reaches it the same way on both sides.' },
+  { id: 'DEV-8', approved: false, note: 'Our decision (REQ-021): each piece of a bar has a tooltip with its word and Windows\' number beside it ("stopped (Windows\' state number 1)"); the prototype pieces have none. A title is not drawn, so no fixture shows it.' },
+  { id: 'DEV-9', approved: false, note: 'Reuse of a shared part (a note, no difference is excused by it): the lane is in the existing charts pop-up, a dialog like the prototype\'s panel (which the gate names a dialog), wider than the prototype\'s 1040 px panel (the lane keeps the prototype\'s card width), with the pop-up\'s own header, help strip and tool row and no "Close charts" footer (the pop-up closes with its x and Esc). None of it is inside the compared lane.' },
   {
-    id: 'DEV-6', approved: false,
-    note: 'Colours: the prototype\'s blue of starting and resuming (--c3) is the app token --series-1, and its orange of stopping and pausing (--c6) is --heat-4. Colour values may only be written in web/src/brand/tokens.css (web/tests/tokens.test.cjs), which is outside this packet; these are the nearest tokens there.',
-    kinds: ['element styles'],
-    pattern: /seg[\w.]*\[\d+\] borderTopColor: rgb\((108, 182, 255|110, 168, 255|31, 95, 191|36, 87, 197|255, 158, 107|208, 96, 79|180, 80, 31|184, 90, 66)\)"$/
+    id: 'DEV-10', approved: false,
+    note: 'Our decision: in an error the server\'s own reason is written in the lane\'s error card, under its heading. The pop-up\'s own error line, which carried the reason with a second "Try again", is not shown in What happened, so one error and one "Try again" remain; the prototype has no reason to show.',
+    scope: (state) => state.fixture.state === 'error',
+    kinds: ['visible text lines', 'element styles'],
+    // The reason the demo build gives for the fixture's HTTP 500, and the taller card and status box that hold it.
+    pattern: /^"Something went wrong and the Blackbox was left as it was\. [^"]*"$|^"(section\.card|div\.bad\.status)\[0\] size: \d+x\d+"$/
   },
-  { id: 'DEV-7', approved: false, note: 'The keyboard note ("Tab reaches each service and each mark ...") is shown once the keyboard reaches a service name or a mark; the prototype shows it in its Keyboard toolbar state.' },
-  { id: 'DEV-8', approved: false, note: 'Each piece of a bar has a tooltip with its word and Windows\' number beside it ("stopped (Windows\' state number 1)"), as REQ-021 asks; the prototype pieces have none.' },
-  { id: 'DEV-9', approved: false, kinds: ['container type'], pattern: /^\["page","dialog"\]$/, note: 'The lane is in the existing charts pop-up: wider than the prototype\'s 1040 px panel (the lane itself keeps the prototype\'s card width), with the pop-up\'s own header, help strip and tool row, and no "Close charts" footer (the pop-up closes with its x and Esc). In an error the pop-up\'s own error line, with the server\'s reason and its Retry, stays above the lane as in every view.' }
+  {
+    id: 'DEV-12', approved: false,
+    note: 'Unavoidable now: the prototype file embeds IBM Plex Sans at 400 and 600 only, so a line it styles 500 ("At most 8 added names." under "How to add a service") is drawn at 400 there; the app bundles the 500 face and draws it at its real weight. Both sides compute the same style (500); only the drawn letters differ, by a few pixels at the end of that line, so the picture of that open fold is not compared.',
+    scope: (state) => state.fixture.state === 'empty' && (state.path ?? []).some((step) => step.name === 'How to add a service'),
+    kinds: ['picture'],
+    pattern: /(?!)/,
+    everything: () => true
+  },
+  { id: 'DEV-11', approved: false, note: 'Our decision: the prototype has no state for a cut change list. When the series route kept only the newest 100 changes (serviceChangesTruncated), a note under the bars says "Showing the newest N changes. Older changes in this range are not listed: zoom in to a shorter range to see them.", "All changes (newest N)" names the cut, and the counts made from the changes say "at least". No fixture: the prototype\'s data never reaches 100 changes.' }
 ];

@@ -17,8 +17,15 @@ const BUILT_RANGE = { '1h': 'Last hour', '6h': 'Last 6 hours', '24h': 'Last 24 h
 // The contract's other range: many restarts are drawn apart at Last hour, and the stop is a thin piece over 24 hours.
 export const fixtures = () => [...states.map((state) => ({ state, range: '6h' })), { state: 'flapping', range: '1h' }, { state: 'stopped-back', range: '24h' }];
 
-const container = (selector) => [{ key: 'services', title: 'Windows services', selector, regions: { lane: selector } }];
+// At 390 px the prototype's body starts with its tool row (the range chips, the zoom and "Only changed services"); the build keeps the
+// range and the zoom in the pop-up's own row (DEV-2) and draws "Only changed services" in the lane's own row. Both rows are left out of
+// the picture, so what is compared is the card under them.
+// The picture is the card and the command line fold (and the keyboard note), on both sides: a region is looked for inside the container,
+// so the container itself cannot be one.
+const regions = { note: 'p.kbd', card: 'section.card', cmd: 'details.cmd' };
+const container = (selector, covers) => [{ key: 'services', title: 'Windows services', selector, covers, regions }];
 const scope = { proto: '#cpb', built: '[data-testid="bb-services"]' };
+const covers = { proto: '#cpb > .tools', built: '[data-testid="bb-services"] > .tools' };
 
 const OPENS_ELSEWHERE = 'It opens another part of the app (the Windows events of What happened, or the Blackbox status pop-up); the prototype only writes a note. tools/e2e/specs/bb-services-lane.spec.ts presses it (BL-1008-01, BL-1008-06).';
 const skipNames = {
@@ -38,11 +45,27 @@ async function front(page, side, keyboard) {
     const lane = document.querySelector(selector);
     if (!keyboard) document.activeElement?.blur();
     lane?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    // The pop-up's rows above the lane can leave it a fraction of a pixel off the pixel grid (496.98 px), so every edge in it is
+    // smoothed differently from the prototype's. The lane is moved by that fraction, never more, so both are drawn on whole pixels.
+    if (lane) {
+      const top = lane.getBoundingClientRect().top, off = top - Math.round(top);
+      if (Math.abs(off) > 0.001) lane.style.transform = 'translateY(' + -off + 'px)';
+    }
   }, { selector: scope[side], keyboard });
 }
 
+// The prototype's panel scrolls its body inside the window, between its own header, tool row and footer; the pop-up scrolls its own,
+// taller body. In a 900 px window the same card is then cut at different places on the two sides, and the picture compares the cut,
+// not the lane. Both sides are drawn in a window of the same width and TALL px high, so the whole card shows on both and is compared
+// whole. The width, and so every layout rule, is the viewport's own.
+const TALL = 1600;
+async function tall(page) {
+  const size = page.viewportSize();
+  if (size && size.height !== TALL) await page.setViewportSize({ width: size.width, height: TALL });
+}
+
 export const hooks = {
-  containers: { proto: container(scope.proto), built: container(scope.built) },
+  containers: { proto: container(scope.proto, covers.proto), built: container(scope.built, covers.built) },
   reusePrototypePage: true,
   formScripts: [],
   skipControls,
@@ -59,7 +82,15 @@ export const hooks = {
     await page.route(/^https?:/, (route) => route.abort('blockedbyclient'));
   },
   async setupPrototype(page, fixture) {
+    await tall(page);
     await page.reload({ waitUntil: 'load' });
+    // The prototype's charts panel stands in for the app's charts pop-up, a dialog: it is named one, so both sides read as a dialog. The
+    // panel is drawn again on every change, so the role is set again each time.
+    await page.evaluate(() => {
+      const name = () => document.querySelectorAll('section.cp:not([role])').forEach((node) => node.setAttribute('role', 'dialog'));
+      name();
+      new MutationObserver(name).observe(document.body, { childList: true, subtree: true });
+    });
     await page.locator('#stbtn').click();
     await page.locator(`[data-state="${fixture.state}"]`).click();
     if (fixture.range && fixture.range !== '6h') await page.locator('[data-act="range"]').filter({ hasText: PROTO_RANGE[fixture.range] }).click();
@@ -71,6 +102,7 @@ export const hooks = {
     await front(page, 'proto', fixture.state === 'keyboard');
   },
   async setupBuilt(page, fixture) {
+    await tall(page);
     await page.addInitScript((theme) => {
       localStorage.setItem('unravis.theme', theme);
       localStorage.setItem('unravis.timeZone', 'london');
@@ -132,6 +164,16 @@ export const hooks = {
       return !!hit;
     }, { sel: scope[side], name: step.name, mark });
     return found ? scopeLocator.locator('[' + mark + ']').first() : undefined;
+  },
+  // In the Keyboard fixture the focus ring is part of the picture, and a person there works the lane with the keyboard: each control is
+  // focused and pressed with Enter, on both sides. (Elsewhere the prototype side is pressed by script and the built side by the mouse.)
+  async click(page, side, fixture, step, item) {
+    if (fixture.state !== 'keyboard') return false;
+    const ok = await item.evaluateAll(([node]) => !!node?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && !node.matches(':disabled'));
+    if (!ok) return false;
+    await item.focus();
+    await page.keyboard.press('Enter');
+    return true;
   },
   async settle(page, side) {
     if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); }

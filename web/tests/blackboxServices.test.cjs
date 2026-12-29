@@ -119,3 +119,73 @@ test('BL-1008-15 none installed, not recorded, and a restart between two reading
   assert.equal(m.fullName('MSSQL$LONGINSTANCENAMEFORREPORTING2019'), 'SQL Server instance LONGINSTANCENAMEFORREPORTING2019 (MSSQL$LONGINSTANCENAMEFORREPORTING2019)');
   assert.equal(m.rowName('Contoso.Orders.Background-Worker#2-and-more', false), 'Contoso.Orders.…ker#2-and-more');
 });
+
+test('BL-1008-16 marks group on the real bar width: a narrow bar never draws two 24 px marks closer than 24 px', () => {
+  // Two changes 3 minutes apart in 6 hours: 7.5 px apart on a 900 px bar, 1.25 px on a 150 px one, 12.5 px on a 1500 px one.
+  const t1 = start + 3 * H, t2 = t1 + 10 * MIN;
+  const a = answer({ lines: [line('W3SVC', () => 4)], serviceChanges: [{ t: new Date(t1).toISOString(), service: 'W3SVC', state: 7, from: 4 }, { t: new Date(t2).toISOString(), service: 'W3SVC', state: 4, from: 7 }] });
+  const row = m.servicesModel(a, start, end).rows[0];
+  // 10 minutes in 6 hours is 25 px at 900 px: apart on the prototype's width.
+  assert.equal(m.marks({ ...ctx(a), barPx: 900, markPx: 900 }, row).length, 2);
+  // The prototype's estimate says 900 px, but the bar is only 300 px (8.3 px apart): one grouped mark, never two overlapping buttons.
+  const narrow = { ...ctx(a), barPx: 300, markPx: 900 };
+  assert.equal(m.spacingPx(narrow), 300);
+  const marks = m.marks(narrow, row);
+  assert.equal(marks.length, 1);
+  assert.equal(marks[0].count, 2);
+  // Every pair of marks left on a bar is at least 24 px apart there.
+  for (const barPx of [240, 320, 480, 640, 760, 900]) {
+    const xs = m.marks({ ...ctx(a), barPx, markPx: 900 }, row).map((x) => (x.left / 100) * barPx);
+    for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= 24, barPx + ' px: ' + xs.join(', '));
+  }
+});
+
+test('BL-1008-17 a change with no "from" and no restart reads as left and came back, never "running → running"', () => {
+  const t = start + 4 * H;
+  // internal/server/blackbox_series_services.go: a new change time, the state the same and no restart counted: restart false, no from.
+  const a = answer({ lines: [line('W3SVC', () => 4)], serviceChanges: [{ t: new Date(t).toISOString(), service: 'W3SVC', state: 4, restart: false }] });
+  const c = m.servicesModel(a, start, end).rows[0].changes[0];
+  assert.equal(m.changeWord(c), 'left running and came back between two readings');
+  assert.equal(m.changeCell(c), 'left running and came back between two readings');
+  assert.match(m.changeDetails(ctx(a), c).sub, /changed it back between two readings, with no restart counted/);
+  assert.ok(!/running → running/.test(m.changeWord(c) + m.changeCell(c)));
+});
+
+test('BL-1008-18 a hole shorter than a gap at the start or the end of the window is drawn with its state, never blank', () => {
+  // The first point starts 40 s after the window and the last one ends about 30 s before it: shorter than a gap (here 51 s: a point and a reading).
+  const pts = [];
+  for (let t = start + 40_000; t + bucket * 1000 <= end - 20_000; t += bucket * 1000) pts.push([t, 4, 4, 4, 4, 4]);
+  assert.ok(end - (pts[pts.length - 1][0] + bucket * 1000) < 51_000);
+  const a = answer({ lines: [{ key: 'services.W3SVC.state', group: 'services', label: 'W3SVC', unit: 'state', points: pts }] });
+  const segs = m.servicesModel(a, start, end).rows[0].segs;
+  assert.equal(segs.length, 1, JSON.stringify(segs));
+  assert.equal(segs[0].a, start);
+  assert.equal(segs[0].b, end);
+  assert.equal(segs[0].s, 4);
+  // A longer hole at the start is a gap, drawn as one.
+  const late = answer({ lines: [{ key: 'services.W3SVC.state', group: 'services', label: 'W3SVC', unit: 'state', points: pts.filter((p) => p[0] >= start + 10 * MIN) }] });
+  const lateSegs = m.servicesModel(late, start, end).rows[0].segs;
+  assert.equal(lateSegs[0].s, null);
+  assert.equal(lateSegs[0].a, start);
+  assert.equal(lateSegs[1].s, 4);
+});
+
+test('BL-1008-19 a cut change list (serviceChangesTruncated) is said, and the counts made from it say "at least"', () => {
+  const a = answer({ lines: [line('W3SVC', (t) => (t >= stop && t < back ? 1 : 4))], serviceChangesTruncated: true,
+    serviceChanges: [{ t: new Date(stop).toISOString(), service: 'W3SVC', state: 1, from: 4, restart: false, exitCode: 1067 }, { t: new Date(back).toISOString(), service: 'W3SVC', state: 4, from: 1, restart: true }] });
+  assert.equal(a.serviceChangesTruncated, true);
+  const model = m.servicesModel(a, start, end);
+  assert.equal(model.truncated, true);
+  const c = { ...ctx(a), cut: model.truncated };
+  const said = m.notes(c, model, false).map((n) => n.text);
+  assert.ok(said.includes('Showing the newest 2 changes. Older changes in this range are not listed: zoom in to a shorter range to see them.'), said.join(' | '));
+  assert.equal(m.SV_TEXT.changesSummary(2, true), 'All changes (newest 2)');
+  assert.equal(m.SV_TEXT.changed(1, true), 'at least 1 changed');
+  const d = m.rowDetails(c, model.rows[0]);
+  assert.equal(d.lines[0], 'At least 2 changes in the last 6 hours.');
+  assert.match(d.lines[1], /^Restarted at least once/);
+  // Not cut: the counts are plain.
+  const whole = m.servicesModel(answer({ ...a, serviceChangesTruncated: false, lines: a.lines }), start, end);
+  assert.equal(whole.truncated, false);
+  assert.equal(m.notes(ctx(a), whole, false).length, 0);
+});

@@ -31,10 +31,10 @@ export const STATE_MEANS: Readonly<Record<number, string>> = {
 export const STATE_LOOKS: Readonly<Record<string, { colour: string; pattern: string }>> = {
   4: { colour: '--tone-ok', pattern: 'solid' },
   1: { colour: '--bad', pattern: 'solid, stronger' },
-  2: { colour: '--series-1', pattern: 'slants up' },
-  5: { colour: '--series-1', pattern: 'slants up' },
-  3: { colour: '--heat-4', pattern: 'slants down' },
-  6: { colour: '--heat-4', pattern: 'slants down' },
+  2: { colour: '--state-rising', pattern: 'slants up' },
+  5: { colour: '--state-rising', pattern: 'slants up' },
+  3: { colour: '--state-falling', pattern: 'slants down' },
+  6: { colour: '--state-falling', pattern: 'slants down' },
   7: { colour: '--warn', pattern: 'upright bars' },
   0: { colour: '--pending', pattern: 'dotted outline, no fill' },
   gap: { colour: '--idle-line', pattern: 'thin hatch, no fill' },
@@ -89,9 +89,9 @@ export const SV_TEXT = {
   showAll: 'Show all services',
   showing: (n: number, m: number) => 'Showing ' + n + ' of ' + m + ' services: the ones that changed.',
   noneChanged: (range: string) => 'No service changed in ' + range + '.',
-  countsSay: (n: number, ch: number, st: number) => n + ' services watched, ' + ch + ' changed state in this range, ' + st + ' stopped now',
+  countsSay: (n: number, ch: number, st: number, cut = false) => n + ' services watched, ' + (cut ? 'at least ' : '') + ch + ' changed state in this range, ' + st + ' stopped now',
   watched: (n: number) => n + ' watched',
-  changed: (n: number) => n + ' changed',
+  changed: (n: number, cut = false) => (cut ? 'at least ' : '') + n + ' changed',
   stoppedNow: (n: number) => n + ' stopped now',
   laneLabel: 'One bar per service',
   barLabel: (name: string, range: string) => name + ' over ' + range,
@@ -108,7 +108,9 @@ export const SV_TEXT = {
   status: 'Open Blackbox status',
   zoom: (a: string, b: string) => 'Zoom to ' + a + ' to ' + b,
   zoomed: (a: string, b: string) => 'Zoomed to ' + a + ' to ' + b,
-  changesSummary: (n: number) => 'All changes (' + n + ')',
+  changesSummary: (n: number, cut = false) => 'All changes (' + (cut ? 'newest ' : '') + n + ')',
+  /** serviceChangesTruncated: the series route kept only the newest 100 changes of the range (bbServiceChangesMax). */
+  truncated: (n: number) => 'Showing the newest ' + n + ' changes. Older changes in this range are not listed: zoom in to a shorter range to see them.',
   colTime: (zone: string) => 'Time (' + zone + ')',
   colService: 'Service', colChange: 'Change', colRestart: 'Restart', colCode: 'Stop code',
   yes: 'yes', no: 'no', none: '—',
@@ -134,6 +136,8 @@ export const SV_TEXT = {
 } as const;
 
 /** The three doors that read the same lane (Parity). */
+/** Where the lane takes its phone layout (the prototype's 390 px window), and where the pop-up hands "Only changed services" to it. */
+export const SV_NARROW = '(max-width: 600px)';
 export const SV_DOORS: ReadonlyArray<[string, string]> = [['Command line', 'unravis blackbox series --group services'], ['AI tools (MCP)', 'blackbox_get_series'], ['Code mode', 'unravis.blackbox_get_series']];
 
 /* ------------------------------------------------------------------ names */
@@ -184,6 +188,8 @@ export interface ServicesModel {
   leftOut: string[];
   /** A run with no reading of any service inside the window (the recording's own gap), or null. */
   gap: [number, number] | null;
+  /** The series route listed only the newest 100 changes (serviceChangesTruncated): counts made from the changes are lower bounds. */
+  truncated: boolean;
   startMs: number;
   endMs: number;
 }
@@ -229,11 +235,13 @@ function segments(points: number[][], changes: SvcChange[], startMs: number, end
     const next = pts[i + 1];
     const own = t0 + bucketMs;
     // A point reaches the next one when the hole between them is shorter than a gap; else it ends at its own bucket's end.
-    const t1 = next && next[0] - own <= limit ? next[0] : Math.min(own, endMs);
-    if (t0 - cursor > limit || (i === 0 && t0 - startMs > limit)) push(cursor, t0, null);
+    // The last point reaches the window's end the same way, and the first one reaches back to its start: a hole shorter than a
+    // gap at either end is drawn with the state next to it, as the prototype draws a bar from edge to edge.
+    const t1 = next ? (next[0] - own <= limit ? next[0] : own) : endMs - own <= limit ? endMs : Math.min(own, endMs);
+    if (t0 - cursor > limit) push(cursor, t0, null);
     const first = p.length >= 6 ? p[4] : p[1], last = p.length >= 6 ? p[5] : p[1];
     const inside = changes.filter((c) => c.t >= t0 && c.t < t1);
-    let cur = inside.length ? inside[0].from ?? first : first, a = t0;
+    let cur = inside.length ? inside[0].from ?? first : first, a = i === 0 && t0 - cursor <= limit ? cursor : t0;
     for (const c of inside) { push(a, c.t, cur); cur = c.s; a = c.t; }
     if (!inside.length && first !== last) { const mid = (t0 + Math.min(own, t1)) / 2; push(a, mid, first); a = mid; cur = last; }
     push(a, t1, isState(cur) ? cur : last);
@@ -245,12 +253,12 @@ function segments(points: number[][], changes: SvcChange[], startMs: number, end
 }
 
 /** The lane from one series answer. `startMs` and `endMs` are the window on screen. */
-export function servicesModel(a: SeriesAnswer & { serviceChanges?: ServiceChangeEntry[]; serviceNotes?: ServiceNotesEntry }, startMs: number, endMs: number): ServicesModel {
+export function servicesModel(a: SeriesAnswer & { serviceChanges?: ServiceChangeEntry[]; serviceChangesTruncated?: boolean; serviceNotes?: ServiceNotesEntry }, startMs: number, endMs: number): ServicesModel {
   const cover = a.groups.find((g) => g.group === 'services');
   const stateLines = a.lines.filter((l) => l.group === 'services' && l.key.endsWith('.state'));
   const notes = a.serviceNotes ?? {};
   const notFound = notes.notFound ?? [], leftOut = notes.leftOut ?? [];
-  const base = { notFound, leftOut, startMs, endMs };
+  const base = { notFound, leftOut, startMs, endMs, truncated: a.serviceChangesTruncated === true };
   const recorded = (cover?.read ?? 0) > 0 || stateLines.length > 0 || notFound.length > 0 || leftOut.length > 0;
   if (!recorded) return { kind: 'not-recorded', rows: [], gap: null, ...base };
   const bucketMs = Math.max(1, a.bucketSeconds) * 1000, intervalMs = Math.max(1, a.intervalSeconds || 15) * 1000;
@@ -296,8 +304,11 @@ export interface SvcContext {
   range: string;
   /** The bar's width in pixels, for the 3 px pieces. */
   barPx: number;
-  /** The width the marks are spaced on (marks closer than 24 px are one): the prototype's rule, from the lane's width. Default barPx. */
+  /** The width the marks are spaced on (marks closer than 24 px are one): the prototype's rule, from the lane's width. Default barPx;
+   * never wider than barPx, so two marks drawn closer than 24 px on the real bar are always one. */
   markPx?: number;
+  /** The change list was cut to its newest entries (serviceChangesTruncated): a count made from it says "at least". */
+  cut?: boolean;
   narrow: boolean;
 }
 export const clock = (ms: number, zone: string, secs = false): string => chartTime(ms, zone, { seconds: secs, zone: false, date: false });
@@ -331,17 +342,22 @@ export function orderRows(ctx: SvcContext, rows: SvcRow[], onlyChanged: boolean)
   return r;
 }
 
+/** A change time that moved with the state the same and no restart counted: Windows changed the state and changed it back between
+ * two readings (paused and resumed, or started and stopped again). The series route then sends restart false and no "from". */
+const backAgain = (c: SvcChange) => !c.restart && c.from === c.s;
+const backWord = (c: SvcChange) => 'left ' + STATE_WORDS[c.s] + ' and came back between two readings';
 export function changeWord(c: SvcChange): string {
   if (c.restart && c.from === c.s) return 'restarted between two readings';
+  if (backAgain(c)) return backWord(c);
   const to = STATE_WORDS[c.s];
   const head = c.from === null ? 'changed to ' + to : STATE_WORDS[c.from] + ' → ' + to;
   return head + (c.restart ? (c.down !== undefined && c.down >= LONG_DOWN ? ', back after ' + duration(c.down) + ' down' : ', restart') : '');
 }
 /** The change column of the All changes table. */
-export const changeCell = (c: SvcChange): string => (c.restart && c.from === c.s ? 'restarted between two readings' : c.from === null ? 'changed to ' + STATE_WORDS[c.s] : STATE_WORDS[c.from] + ' → ' + STATE_WORDS[c.s]);
-export function restartWords(list: SvcChange[]): string {
+export const changeCell = (c: SvcChange): string => (c.restart && c.from === c.s ? 'restarted between two readings' : backAgain(c) ? backWord(c) : c.from === null ? 'changed to ' + STATE_WORDS[c.s] : STATE_WORDS[c.from] + ' → ' + STATE_WORDS[c.s]);
+export function restartWords(list: SvcChange[], cut = false): string {
   const r = list.filter((c) => c.restart), d = Math.max(0, ...r.map((c) => c.down ?? 0));
-  return r.length ? 'Restarted ' + times(r.length) + (d >= LONG_DOWN ? (r.length === 1 ? ' after ' : ', the longest after ') + duration(d) + ' down' : '') : '';
+  return r.length ? 'Restarted ' + (cut ? 'at least ' : '') + times(r.length) + (d >= LONG_DOWN ? (r.length === 1 ? ' after ' : ', the longest after ') + duration(d) + ' down' : '') : '';
 }
 
 /** Where a time sits on the bar, 0 to 100. */
@@ -363,8 +379,10 @@ export interface Cluster { x0: number; x1: number; items: SvcChange[] }
  * screen the content width less 76. `laneW` is the width of the lane inside the card (the prototype's card inner width): its content is 68 px wider on a phone and
  * 444 px wider at 1440. */
 export const markWidth = (laneW: number, narrow: boolean): number => (narrow ? Math.max(240, laneW + 68 - 76) : Math.max(240, Math.min(1000, laneW + 444) - 360));
+/** The width marks are spaced on: the prototype's (markPx), but never more than the bar really has, or 24 px buttons would overlap. */
+export const spacingPx = (ctx: SvcContext): number => Math.max(1, Math.min(ctx.markPx ?? ctx.barPx, ctx.barPx));
 export function clusters(ctx: SvcContext, r: SvcRow): Cluster[] {
-  const W = Math.max(1, ctx.markPx ?? ctx.barPx), out: Cluster[] = [];
+  const W = spacingPx(ctx), out: Cluster[] = [];
   for (const c of changesIn(ctx, r)) {
     const x = (pct(ctx, c.t) / 100) * W, p = out[out.length - 1];
     if (p && x - p.x1 < 24) { p.items.push(c); p.x1 = x; } else out.push({ x0: x, x1: x, items: [c] });
@@ -373,7 +391,7 @@ export function clusters(ctx: SvcContext, r: SvcRow): Cluster[] {
 }
 export interface Mark { id: string; kind: 'ch' | 'rs' | 'grp' | 'grp rs'; left: number; count: number; label: string; cluster: Cluster }
 export function marks(ctx: SvcContext, r: SvcRow): Mark[] {
-  const W = Math.max(1, ctx.markPx ?? ctx.barPx);
+  const W = spacingPx(ctx);
   return clusters(ctx, r).map((cl, i) => {
     const n = cl.items.length, rs = cl.items.some((c) => c.restart), c0 = cl.items[0];
     const label = n > 1 ? n + ' changes, ' + serviceLabel(r.name) + ', from ' + clock(c0.t, ctx.zone, true) : serviceLabel(r.name) + ': ' + changeWord(c0) + ' at ' + clock(c0.t, ctx.zone, true);
@@ -441,7 +459,8 @@ export function statusLine(ctx: SvcContext, m: ServicesModel): StatusLine {
     const v = stopped.slice().sort((a, b) => changesIn(ctx, b).filter((y) => y.s === 1).length - changesIn(ctx, a).filter((y) => y.s === 1).length)[0];
     const ch = changesIn(ctx, v), st = ch.filter((y) => y.s === 1), rs = ch.filter((y) => y.restart).length, last = st[st.length - 1];
     if (st.length > 1 || rs > 2) {
-      const head = rs ? L(v) + ' restarted ' + times(rs) + '.' : L(v) + ' stopped ' + times(st.length) + '.';
+      const least = ctx.cut ? 'at least ' : '';
+      const head = rs ? L(v) + ' restarted ' + least + times(rs) + '.' : L(v) + ' stopped ' + least + times(st.length) + '.';
       const text = c(ch[0].t) + ' to ' + c(ch[ch.length - 1].t) + ', ' + duration(ch[ch.length - 1].t - ch[0].t) + '.' + (last.exit !== undefined ? ' Last ' + codeShort(last.exit).replace('Stop', 'stop') : '');
       return box('warn', head, text, { ...(last.exit !== undefined ? { code: last.exit } : {}), act: { kind: 'events', t: st[0].t } });
     }
@@ -482,6 +501,7 @@ export function notes(ctx: SvcContext, m: ServicesModel, gapSaid: boolean): Arra
   if (m.gap && !gapSaid) out.push({ text: SV_TEXT.gapNote(clock(m.gap[0], ctx.zone), clock(m.gap[1], ctx.zone)), warn: false });
   if (m.notFound.length) out.push({ text: SV_TEXT.notFound(m.notFound), warn: true });
   if (m.leftOut.length) out.push({ text: SV_TEXT.leftOut(m.leftOut.map(serviceLabel)), warn: true });
+  if (m.truncated) out.push({ text: SV_TEXT.truncated(changeList(ctx, m.rows).length), warn: true });
   return out;
 }
 
@@ -497,12 +517,12 @@ export function rowDetails(ctx: SvcContext, v: SvcRow): { now: string; lines: st
   const ns = nowState(v), ch = changesIn(ctx, v);
   if (ns === 'unread') return { now: '', lines: ['Could not be read in ' + ctx.range + '. The state is not known. This is not stopped.'], sub: 'The recorder was refused, often because its account may not read this service. The answer covers the whole range, not each reading.', status: true };
   const lines: string[] = [];
-  const r = restartWords(ch);
+  const r = restartWords(ch, ctx.cut);
   if (r) lines.push(r + ', in ' + ctx.range + '.');
   if (ns === 1 && v.exitNow !== undefined) lines.push('Stop code ' + v.exitNow + '. ' + codeMeaning(v.exitNow));
   return {
     now: ns === null ? GAP_WORD : STATE_WORDS[ns],
-    lines: [(ch.length ? ch.length + (ch.length === 1 ? ' change' : ' changes') : 'No change') + ' in ' + ctx.range + '.', ...lines],
+    lines: [(ch.length ? (ctx.cut ? 'At least ' : '') + ch.length + (ch.length === 1 ? ' change' : ' changes') : ctx.cut ? 'No change listed' : 'No change') + ' in ' + ctx.range + '.', ...lines],
     sub: v.unread === 'part' ? 'Some readings were refused in this range, so some gaps may be refused readings. Often its account may not read this service, or the service was removed.' : '',
     status: v.unread === 'part'
   };
@@ -512,7 +532,7 @@ export function changeDetails(ctx: SvcContext, c: SvcChange): { word: string; se
   return {
     word: changeWord(c),
     seen: 'Seen at ' + clock(c.t, ctx.zone, true) + ' ' + ctx.zoneShort + utcPart(c.t, ctx.zone) + '.',
-    sub: c.restart && c.from === c.s ? 'It stopped and started again between two readings, so no stop was seen.' : '',
+    sub: c.restart && c.from === c.s ? 'It stopped and started again between two readings, so no stop was seen.' : backAgain(c) ? 'Windows changed its state and changed it back between two readings, with no restart counted.' : '',
     code: c.exit !== undefined ? (STOP_CODES[c.exit] ? 'Stop code ' + c.exit + '. ' + STOP_CODES[c.exit] : 'Stop code ' + c.exit + ': not 0, so it stopped on an error.') : ''
   };
 }

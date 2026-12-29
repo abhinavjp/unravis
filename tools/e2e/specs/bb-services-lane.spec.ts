@@ -13,7 +13,7 @@ test.use({ demoOptions: { cases: false } });
 const M = 60_000;
 type Ev = [number, number | null, { exit?: number; restart?: boolean }?];
 interface Svc { name: string; ev?: Ev[]; unread?: 'part' | 'all' }
-interface Scenario { svc: Svc[]; gap?: [number, number]; notFound?: string[]; leftOut?: string[]; empty?: boolean; none?: boolean }
+interface Scenario { svc: Svc[]; gap?: [number, number]; notFound?: string[]; leftOut?: string[]; empty?: boolean; none?: boolean; cut?: boolean }
 const BASE = ['W3SVC', 'WAS', 'MSSQLSERVER', 'SQLSERVERAGENT', 'MSSQL$REPORTING', 'SQLAgent$REPORTING', 'Memurai', 'UnravisBlackbox', 'UnravisKeeper'];
 /** Minutes before the end of the window: the prototype's 14:30 is the end. */
 const T = (h: number, m: number, s = 0) => -((14 * 60 + 30) - (h * 60 + m + s / 60));
@@ -27,6 +27,8 @@ const SCENARIOS: Record<string, Scenario> = {
   'not-installed': { svc: [...BASE.map((name) => ({ name })), { name: 'MongoDB', ev: [[T(12, 0, 15), 0]] }], notFound: ['OrdersWorker'] },
   'long-names': { svc: ['W3SVC', 'MSSQL$LONGINSTANCENAMEFORREPORTING2019', 'Contoso.Orders.Background-Worker#2'].map((name) => (name.startsWith('Contoso') ? { name, ev: [[T(12, 30), 1, { exit: 3 }], [T(12, 34), 2], [T(12, 34, 15), 4, { restart: true }]] } : { name })) },
   many: { svc: ['W3SVC', 'WAS', 'MSSQLSERVER', 'SQLSERVERAGENT', ...[1, 2, 3, 4, 5].flatMap((i) => ['MSSQL$TENANT0' + i, 'SQLAgent$TENANT0' + i]), 'Memurai', 'UnravisBlackbox'].map((name) => ({ name })), leftOut: ['MSSQL$TENANT06', 'SQLAgent$TENANT06', 'UnravisKeeper'] },
+  // The route kept only the newest changes (serviceChangesTruncated): the lane says so and its counts say "at least".
+  cut: { svc: only('W3SVC', [[T(13, 2, 15), 1, { exit: 1067 }], [T(13, 40, 45), 2], [T(13, 41, 0), 4, { restart: true }]]), cut: true },
   empty: { svc: [], empty: true },
   none: { svc: [], none: true }
 };
@@ -73,12 +75,13 @@ async function services(page: Page, key: keyof typeof SCENARIOS) {
     const startMs = Date.parse(body.start), endMs = Date.parse(body.end), bucketMs = Math.max(1, body.bucketSeconds) * 1000;
     body.lines = (body.lines ?? []).filter((l: { group: string }) => l.group !== 'services');
     body.groups = (body.groups ?? []).filter((g: { group: string }) => g.group !== 'services');
-    delete body.serviceChanges; delete body.serviceNotes;
+    delete body.serviceChanges; delete body.serviceNotes; delete body.serviceChangesTruncated;
     if (!sc.none) {
       const part = servicesPart(sc, startMs, endMs, bucketMs);
       body.lines.push(...part.lines);
       body.groups.push({ group: 'services', read: body.samples || 1, missing: 0, slow: 0, busy: 0, partial: 0, ...(part.unread.length ? { unread: part.unread } : {}) });
       if (part.changes.length) body.serviceChanges = part.changes;
+      if (sc.cut) body.serviceChangesTruncated = true;
       if (sc.notFound || sc.leftOut) body.serviceNotes = { ...(sc.notFound ? { notFound: sc.notFound } : {}), ...(sc.leftOut ? { leftOut: sc.leftOut } : {}) };
       body.gaps = [];
       if (sc.gap) body.gaps = [{ from: new Date(ANCHOR + sc.gap[0] * M).toISOString(), to: new Date(ANCHOR + sc.gap[1] * M).toISOString(), seconds: (sc.gap[1] - sc.gap[0]) * 60, cause: 'stopped' }];
@@ -142,6 +145,9 @@ for (const size of SIZES) {
     await services(page, 'stopped-back');
     await openLane(page);
     const toggle = charts(page).getByTestId('bb-services-only');
+    // On a phone the button is in the lane's body, as the prototype draws it; wider, it is in the pop-up's tool row.
+    await expect(lane(page).getByTestId('bb-services-only')).toHaveCount(size.width <= 600 ? 1 : 0);
+    await expect(toggle).toHaveCount(1);
     await toggle.click();
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await expect(lane(page).getByTestId('bb-services-answer')).toContainText('Showing 1 of 9 services: the ones that changed.');
@@ -255,5 +261,41 @@ for (const size of SIZES) {
     await expect(lane(page).locator('.tip')).toHaveCount(0);
     await expect(marksList.nth(1)).toBeFocused();
     await expect(charts(page)).toBeVisible();
+  });
+
+  test(`BL-1008-08: BL-1008 a failed read shows one error with the server's reason and one Try again at ${size.name}px`, async ({ page, allow }) => {
+    allow(/status of 500/, 'the series read fails once on purpose to show the lane\'s error card');
+    await page.setViewportSize(size);
+    // The failing route is added last, so it answers first; once it lets go, the services part answers.
+    await services(page, 'stopped-back');
+    let fail = true;
+    await page.route('**/api/blackbox/*/series', (route) => (fail
+      ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The recording could not be read (test).' }) })
+      : route.fallback()));
+    await openChartsFromRow(page, 'web-a');
+    await charts(page).getByRole('button', { name: 'What happened', exact: true }).click();
+    const tour = page.locator('section.tour-pop[role="dialog"]');
+    if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
+    await expect(lane(page).getByTestId('bb-services-error')).toBeVisible();
+    await expect(charts(page).getByRole('alert')).toHaveCount(1);
+    // The pop-up's own words for the failed read (what its error line said), now in the card.
+    await expect(lane(page).getByTestId('bb-services-error-reason')).toHaveText(/\S.{20,}/);
+    await expect(charts(page).getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
+    fail = false;
+    await lane(page).getByTestId('bb-services-retry').click();
+    await expect(lane(page).getByTestId('bb-services-status-line')).toContainText('IIS web sites was stopped for 39 minutes.');
+    await expect(charts(page).getByRole('alert')).toHaveCount(0);
+  });
+
+  test(`BL-1008-09: BL-1008 a cut change list says so, and its counts say "at least" at ${size.name}px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await services(page, 'cut');
+    await openLane(page);
+    await expect(lane(page).locator('.note')).toContainText(['Showing the newest 3 changes. Older changes in this range are not listed: zoom in to a shorter range to see them.']);
+    await expect(lane(page).getByTestId('bb-services-changes')).toHaveText('All changes (newest 3)');
+    await expect(lane(page).locator('.counts')).toHaveAttribute('aria-label', '9 services watched, at least 1 changed state in this range, 0 stopped now');
+    await lane(page).getByTestId('bb-services-row').first().click();
+    await expect(lane(page).locator('.tip')).toContainText('At least 3 changes in the last 6 hours.');
+    await expect(lane(page).locator('.tip')).toContainText('Restarted at least once');
   });
 }

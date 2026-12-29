@@ -4,7 +4,7 @@
   import {
     LEGEND_EXTRA, STATE_MEANS, STATE_WORDS, SV_DOORS, SV_TEXT as T, axisTicks, changeCell, changeDetails, changeList, clock, codeMeaning, counts, fullName,
     headParts, legendKeys, marks, nowState, notes, orderRows, pieces, restartWords, rowDetails, rowName, serviceLabel, servicesModel, stateAt, statusLine, duration,
-    zoomFor, markWidth, type Mark, type ServiceChangeEntry, type SvcContext, type SvcRow
+    zoomFor, markWidth, SV_NARROW, type Mark, type ServiceChangeEntry, type SvcContext, type SvcRow
   } from '../lib/blackboxServices';
 
   // The "Windows services" lane of the Blackbox charts (BL-1008 P-11), as the approved prototype draws it
@@ -13,10 +13,14 @@
   // and the list of changes, then the command line fold. It reads the same series answer as the rest of the charts (the services lines,
   // serviceChanges, serviceNotes); nothing is read or changed here.
   let {
-    answer, zone, zoneName, range, onlyChanged = false, onShowAll, loading = false, error = '', tries = 0, onRetry, onZoom, onEvents, onStatus = null
+    answer, zone, zoneName, range, onlyChanged = false, onShowAll, onToggleOnly = null, loading = false, error = '', reason = '', tries = 0, onRetry, onZoom, onEvents, onStatus = null
   }: {
     answer: SeriesAnswer | null; zone: string; zoneName: string; range: string; onlyChanged?: boolean; onShowAll: () => void;
-    loading?: boolean; error?: string; tries?: number; onRetry: () => void;
+    /** On a phone "Only changed services" sits in the lane's body, as the prototype draws it; wider, it is in the pop-up's tool row. */
+    onToggleOnly?: (() => void) | null;
+    /** `error` says the reading failed; `reason` is the server's own words for it, written in the error card (the pop-up's error line is
+     * not shown in What happened, so the card is the one error with the one Try again). */
+    loading?: boolean; error?: string; reason?: string; tries?: number; onRetry: () => void;
     onZoom: (w: { startMs: number; endMs: number }) => void; onEvents: (t: number) => void; onStatus?: (() => void) | null;
   } = $props();
   // The zone comes in named with its offset ("London time (GMT+0)"), the one way every caption names it;
@@ -26,7 +30,7 @@
   let laneW = $state(0);
   let narrow = $state(false);
   $effect(() => {
-    const q = window.matchMedia('(max-width: 600px)');
+    const q = window.matchMedia(SV_NARROW);
     const set = () => { narrow = q.matches; };
     set();
     q.addEventListener('change', set);
@@ -45,7 +49,7 @@
   });
   const model = $derived(merged ? servicesModel(merged, startMs, endMs) : null);
   const barPx = $derived(Math.max(240, narrow ? laneW : laneW - LAB_W - GAP));
-  const ctx = $derived<SvcContext>({ zone, zoneShort, startMs, endMs, range, barPx, markPx: markWidth(laneW, narrow), narrow });
+  const ctx = $derived<SvcContext>({ zone, zoneShort, startMs, endMs, range, barPx, markPx: markWidth(laneW, narrow), narrow, cut: model?.truncated === true });
   const all = $derived(model?.rows ?? []);
   const rows = $derived(model ? orderRows(ctx, all, onlyChanged) : []);
   const status = $derived(model?.kind === 'ok' ? statusLine(ctx, model) : null);
@@ -265,12 +269,13 @@
 {/snippet}
 
 <div class="svc" data-testid="bb-services" class:n={narrow} class:kb={kbd}>
+  {#if narrow && onToggleOnly && !loading && !error && model?.kind === 'ok'}<div class="tools"><button type="button" class="btn" data-testid="bb-services-only" aria-pressed={onlyChanged} onclick={onToggleOnly}>{T.onlyChanged}</button></div>{/if}
   {#if kbd && model?.kind === 'ok'}<p class="kbd" role="note">{T.keyboard}</p>{/if}
   {#if loading && !answer}
     <section class="card" aria-label="Loading" data-testid="bb-services-loading"><p class="cap">{T.loading}</p><div class="skels"><div class="skel" style:width="60%"></div><div class="skel" style:width="100%" style:height="30px"></div><div class="skel" style:width="100%" style:height="30px"></div><div class="skel" style:width="80%"></div></div></section>
   {:else if error}
     <section class="card" data-testid="bb-services-error">
-      <div class="status bad" role="alert">{@render icon('bad')}<div><h3 class="h4">{T.errorHead}</h3><p>{T.errorText(tries)}</p></div></div>
+      <div class="status bad" role="alert">{@render icon('bad')}<div><h3 class="h4">{T.errorHead}</h3>{#if reason}<p class="why" data-testid="bb-services-error-reason">{reason}</p>{/if}<p>{T.errorText(tries)}</p></div></div>
       <div class="row-btns"><button type="button" class="btn primary" data-fk="retry:" data-testid="bb-services-retry" onclick={onRetry}>{T.retry}</button>{#if tries}{@render statusBtn()}{/if}</div>
     </section>
   {:else if model?.kind === 'empty'}
@@ -297,7 +302,7 @@
           <button type="button" class="btn" data-fk="help:close" data-testid="bb-services-help-close" onclick={() => { help = false; void focusKey('help:toggle'); }}>{T.gotIt}</button>
         </div>
       {/if}
-      <p class="cap counts" aria-label={T.countsSay(count.watched, count.changed, count.stopped)}><span class="chip">{T.watched(count.watched)}</span><span class="chip" class:warn={count.changed}>{T.changed(count.changed)}</span><span class="chip" class:bad={count.stopped}>{T.stoppedNow(count.stopped)}</span></p>
+      <p class="cap counts" aria-label={T.countsSay(count.watched, count.changed, count.stopped, ctx.cut)}><span class="chip">{T.watched(count.watched)}</span><span class="chip" class:warn={count.changed}>{T.changed(count.changed, ctx.cut)}</span><span class="chip" class:bad={count.stopped}>{T.stoppedNow(count.stopped)}</span></p>
       <div class="status {status.tone}" data-testid="bb-services-status-line">{@render icon(status.tone)}<div><h4>{status.head}</h4>{#if status.text || status.code !== undefined}<p>{status.text}{#if status.code !== undefined}{@render codeQ(status.code)}{/if}</p>{/if}
         {#if status.act}<div class="acts">{#if status.act.kind === 'events'}{@render eventsBtn(status.act.t)}{:else}{@render statusBtn()}{/if}</div>{/if}</div></div>
       {#if selKind === 'c'}{@render tip()}{/if}
@@ -343,7 +348,7 @@
       </div>
       {#if selKind === 'l'}{@render tip()}{/if}
       {#if changes.length}
-        <details class="chg" bind:open={chgOpen}><summary data-testid="bb-services-changes">{T.changesSummary(changes.length)}</summary>
+        <details class="chg" bind:open={chgOpen}><summary data-testid="bb-services-changes">{T.changesSummary(changes.length, ctx.cut)}</summary>
           <table><thead><tr><th scope="col">{T.colTime(zoneShort.replace(/ time$/, ''))}</th><th scope="col">{T.colService}</th><th scope="col">{T.colChange}</th><th scope="col">{T.colRestart}</th><th scope="col">{T.colCode}</th></tr></thead>
             <tbody>{#each changes as x (x.v.name + ':' + x.c.t)}<tr><td class="t">{c(x.c.t)}</td><td>{serviceLabel(x.v.name)}</td><td>{changeCell(x.c)}</td><td data-h={T.colRestart}>{x.c.restart ? T.yes : T.no}</td><td data-h={T.colCode}>{x.c.exit === undefined ? T.none : x.c.exit}</td></tr>{/each}</tbody>
           </table>
@@ -370,6 +375,10 @@
   .btn { user-select: none; min-height: 40px; padding: 4px 14px; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: transparent; display: inline-flex; align-items: center; justify-content: center; gap: 6px; color: var(--text); font: inherit; }
   .btn:hover { border-color: var(--accent); }
   .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  .btn[aria-pressed='true'] { border-color: var(--accent); background: var(--surface-2); font-weight: 600; }
+  /* The prototype's tool row at 390 px, in the body: only "Only changed services" is the lane's; the range stays in the pop-up's row. */
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: var(--space-3); border-bottom: 1px solid var(--line); }
+  .status .why { color: var(--text); }
   .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 0; padding: 1px 10px; border: 0; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--text-2); white-space: nowrap; transition: none; }
   .chip.warn { color: var(--warn); }
   .chip.bad { color: var(--bad); }
@@ -378,12 +387,14 @@
   .x { min-width: 40px; min-height: 40px; border: 0; background: transparent; font-size: 24px; line-height: 1; color: var(--text-2); }
   .kbd { font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); border: 1px dashed var(--control-line); border-radius: var(--radius-sm); }
   .kb button:focus, .kb summary:focus { outline: 3px solid var(--focus); outline-offset: 2px; }
+  /* The app's own summary focus ring is rounded; the prototype's is square, as every other ring on this card. */
+  summary:focus-visible, .kb summary:focus { border-radius: 0; }
   .card { display: grid; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--bg); position: relative; min-width: 0; }
   .n .card { padding: var(--space-3); }
   .card-head { display: flex; align-items: center; gap: var(--space-2); }
   .card-head h3 { font-size: 18px; line-height: 1.25; letter-spacing: normal; }
   .help { width: 28px; height: 28px; min-width: 28px; border-radius: 50%; border: 1px solid var(--control-line); background: transparent; font: inherit; font-size: 13px; font-weight: 600; line-height: 1; padding: 0; }
-  .hp { position: absolute; z-index: 5; top: 48px; left: var(--space-4); right: var(--space-4); max-width: 560px; padding: var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); font-size: 13px; }
+  .hp { position: absolute; z-index: 5; top: 48px; left: var(--space-4); right: var(--space-4); max-width: 560px; padding: var(--space-4); display: grid; gap: var(--space-2); background: var(--surface); border: 1px solid var(--control-line); border-radius: var(--radius-sm); box-shadow: var(--shadow-tip); font-size: 13px; }
   .n .hp { left: var(--space-3); right: var(--space-3); }
   .hp h4 { font-size: 14px; letter-spacing: normal; }
   .hp code, .howto code { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; background: var(--surface-2); padding: 2px 6px; border-radius: var(--radius-sm); }
@@ -427,8 +438,8 @@
   .seg[data-s='4'] { background: color-mix(in srgb, var(--tone-ok) 30%, transparent); border-color: color-mix(in srgb, var(--tone-ok) 70%, transparent); }
   .seg[data-s='1'] { background: color-mix(in srgb, var(--bad) 42%, transparent); border-color: var(--bad); }
   .seg[data-s='7'] { background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--warn) 48%, transparent) 0 5px, color-mix(in srgb, var(--warn) 14%, transparent) 5px 9px); border-color: var(--warn); }
-  .seg[data-s='2'], .seg[data-s='5'] { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--series-1) 50%, transparent) 0 4px, color-mix(in srgb, var(--series-1) 12%, transparent) 4px 8px); border-color: var(--series-1); }
-  .seg[data-s='3'], .seg[data-s='6'] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--heat-4) 50%, transparent) 0 4px, color-mix(in srgb, var(--heat-4) 12%, transparent) 4px 8px); border-color: var(--heat-4); }
+  .seg[data-s='2'], .seg[data-s='5'] { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--state-rising) 50%, transparent) 0 4px, color-mix(in srgb, var(--state-rising) 12%, transparent) 4px 8px); border-color: var(--state-rising); }
+  .seg[data-s='3'], .seg[data-s='6'] { background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--state-falling) 50%, transparent) 0 4px, color-mix(in srgb, var(--state-falling) 12%, transparent) 4px 8px); border-color: var(--state-falling); }
   .seg[data-s='0'] { background: transparent; border: 1px dotted var(--pending); color: var(--text-2); font-weight: 400; }
   .seg[data-s='gap'] { background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--idle-line) 55%, transparent) 6px 7px); color: var(--text-2); font-weight: 400; }
   .seg[data-s='unread'] { left: 0; right: 0; background: repeating-linear-gradient(45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px), repeating-linear-gradient(-45deg, transparent 0 6px, color-mix(in srgb, var(--warn) 40%, transparent) 6px 7px); border: 1px dashed var(--warn); color: var(--text); font-weight: 400; }
@@ -464,7 +475,7 @@
   .axis .ticks span:last-child { transform: translateX(-100%); }
   .axis .utc { align-self: center; }
   .hover-read { min-height: 18px; font-size: 12px; color: var(--text-2); font-family: var(--mono); }
-  .tip { position: absolute; z-index: 6; width: min(440px, calc(100% - 2 * var(--space-4))); display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-pop); font-size: 13px; }
+  .tip { position: absolute; z-index: 6; width: min(440px, calc(100% - 2 * var(--space-4))); display: grid; gap: var(--space-1); padding: var(--space-3) var(--space-4); border: 1px solid var(--control-line); background: var(--surface-2); border-radius: var(--radius-sm); box-shadow: var(--shadow-tip); font-size: 13px; }
   .tip .row-btns { margin-top: var(--space-1); }
   .tip-h { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
   .tip-h b { font-size: 14px; }
