@@ -358,6 +358,7 @@ type bbUpdate struct {
 	Latest  string     `json:"latest,omitempty"`
 	Checked *time.Time `json:"checked,omitempty"`
 	Result  string     `json:"result,omitempty"`
+	Reason  string     `json:"reason,omitempty"`
 }
 
 var bbUpdateStates = map[string]bool{"idle": true, "managed": true, "available": true, "held": true, "skipped": true, "downloading": true, "installing": true, "failed": true, "off": true}
@@ -374,6 +375,10 @@ func bbUpdateFrom(u *blackbox.UpdateStatus) *bbUpdate {
 		return nil
 	}
 	out := &bbUpdate{Mode: capRunes(u.Mode, 20), State: u.State, Latest: capRunes(u.Latest, 40), Checked: u.Checked, Result: capRunes(u.Result, 300)}
+	// BL-763: only a known code passes, and the sentence is this program's own, not the recorder's.
+	if words := blackbox.OffReasonWords(u.Reason); u.State == "off" && words != "" {
+		out.Reason, out.Result = u.Reason, words
+	}
 	if u.State == "failed" {
 		out.Result = "" // the recorder's failure text can carry a path or a network error; the page says it in its own words
 	}

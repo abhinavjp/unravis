@@ -2,6 +2,31 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.116",
+      "date": "2026-12-29",
+      "headline": "Recorders say why self-update is off",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "When a recorder does not update itself, its status now says why, so you know what to fix."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What happened now shows when SQL recording is waiting for SQL Server and when it works again. A recording switched off by connection trouble in an older version tries again by itself."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What the host card says for an incident and a normal window can now be read from the command line and AI tools."
+        }
+      ],
+      "changes": [
+        "Tests: slow-read and stuck-worker tests no longer depend on how busy the machine is",
+        "Read the Windows integrity level without leaving Go's pointer rules",
+        "Tests: the stalled-source test also waits for the disk and CPU reading",
+        "Roll rc.116 scope forward: 154 unfinished item(s) to rc.117"
+      ]
+    },
+    {
       "version": "0.1.0-rc.115",
       "date": "2026-12-29",
       "headline": "Blackbox records how long MongoDB takes",

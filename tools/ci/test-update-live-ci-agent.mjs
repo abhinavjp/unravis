@@ -43,6 +43,43 @@ test('BL-1271: only a change the agent is built from asks for a swap', { skip },
   } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
+test('BL-1370: a test file asks for no swap, and the app\'s updater waits for a quiet moment', { skip }, () => {
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'live-later-'));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd: repo, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const put = (file, text) => { fs.mkdirSync(path.dirname(path.join(repo, file)), { recursive: true }); fs.writeFileSync(path.join(repo, file), text); };
+  const commit = () => { git('add', '-A'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD'); };
+  const run = (...args) => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, ...args], { encoding: 'utf8', windowsHide: true }).trim();
+  const plan = (from, to) => { git('checkout', '-q', '--detach', to); return run('-PlanSrc', repo, '-PlanFrom', from, '-PlanTo', to); };
+  try {
+    git('init', '-q');
+    put('go.mod', 'module example.test/m\n\ngo 1.21\n');
+    put('cmd/unravis-ci/main.go', 'package main\n\nimport (\n\t"example.test/m/internal/localci"\n\t"example.test/m/internal/update"\n)\n\nfunc main() { localci.Run(); update.Run() }\n');
+    for (const p of ['localci', 'update']) put(`internal/${p}/a.go`, `package ${p}\n\nfunc Run() {}\n`);
+    const base = commit();
+    put('internal/localci/a_test.go', 'package localci\n');
+    const test1 = commit();
+    put('internal/update/a.go', 'package update\n\nfunc Run() { println("x") }\n');
+    const updater = commit();
+    put('internal/localci/a.go', 'package localci\n\nfunc Run() { println("x") }\n');
+    const agent = commit();
+    git('mv', 'internal/localci/a_test.go', 'internal/localci/b.go');
+    const moved = commit();
+    assert.equal(plan(base, test1), 'same', 'a test is not built into the agent');
+    assert.equal(plan(test1, updater), 'later');
+    assert.equal(plan(updater, agent), 'swap');
+    assert.equal(plan(base, agent), 'swap', 'both changed: the agent\'s own source decides');
+    assert.equal(plan(agent, moved), 'swap', 'a test file that became source');
+
+    const beat = path.join(repo, 'local.json');
+    const waits = (jobs, hours) => { if (jobs === null) fs.rmSync(beat, { force: true }); else fs.writeFileSync(beat, jobs);
+      return run('-WaitFile', beat, '-WaitSince', new Date(Date.now() - hours * 3600_000).toISOString()); };
+    const one = JSON.stringify({ jobs: [{ id: 'q-1' }] });
+    assert.equal(waits(one, 1), 'waits');
+    assert.equal(waits(one, 7), 'swaps', 'six hours is the limit');
+    for (const idle of ['{"jobs":[]}', '{"jobs":null}', '{}', '{half', null]) assert.equal(waits(idle, 1), 'swaps', String(idle));
+  } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
+});
+
 test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothing else is', { skip }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-beat-'));
   const file = path.join(dir, 'local.json');

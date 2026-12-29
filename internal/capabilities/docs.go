@@ -193,6 +193,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
 		Refuses: []string{"a host with a limited source grant", "dump contents, read keys, folders and network addresses"},
 	},
+	"blackbox_get_host_reading": {
+		Summary: "What the screen's host card says about one Blackbox for an incident window compared with a reference window: step 9 of the guided analysis, whether the host was the cause (unknown is never no), when host CPU first stayed busy, the busiest process and the stretches with no sample.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","compareStart":"2026-11-30T09:00:00Z","compareEnd":"2026-11-30T10:00:00Z"}`,
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "each window at most 7 days", "read-only: nothing new is collected", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "statement text, paths, the names of damaged files and read keys"},
+	},
 	"blackbox_get_diagnostics": {
 		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
 		Needs:   []string{"app", "blackbox"},
@@ -720,6 +727,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox events --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z -o json",
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
+	},
+	"blackbox host-reading": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox host-reading --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --compare-start 2026-11-30T09:00:00Z --compare-end 2026-11-30T10:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "each window at most 7 days", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"statement text, paths and read keys"},
 	},
 	"blackbox diagnostics": {
 		Needs:   []string{"app", "blackbox"},
