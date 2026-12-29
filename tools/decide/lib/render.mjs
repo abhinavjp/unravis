@@ -1,0 +1,51 @@
+// Turns round data into the page. The only place that does: other generators emit round JSON and call renderRound.
+import fs from 'node:fs';
+import { requireRound, questionIds, restsOn } from './round.mjs';
+import { themeCss } from './theme.mjs';
+import { digest } from './util.mjs';
+
+const TEMPLATE = new URL('../page/page.html', import.meta.url);
+const FONT = new URL('../page/fonts/atkinson-hyperlegible-next-latin-wght-normal.woff2', import.meta.url);
+
+// "<" becomes \u003c so "</script" and "<!--" cannot end the script block; U+2028/2029 break old JS parsers.
+export function jsonForScript(value) {
+  return JSON.stringify(value)
+    .replace(/</gu, '\\u003c')
+    .replace(/\u2028/gu, '\\u2028')
+    .replace(/\u2029/gu, '\\u2029');
+}
+
+// What an answer to a question rests on: the question as asked and every option as offered. A better explanation or a new
+// picture caption keeps the answer; a changed option, price, risk or approval text does not.
+export function fingerprint(q) {
+  return digest({ kind: q.kind, title: q.title, context: q.context, ids: questionIds(q), rests: restsOn(q), when: q.showIf?.choices,
+    choices: q.choices.map(({ id, label, means, out, outById, cost, risk, bulk, exclusive }) => ({ id, label, means, out, outById, cost, risk, bulk, exclusive })),
+    items: q.items?.map(({ id, label, text }) => ({ id, label, text })) }).slice(0, 16);
+}
+export const fingerprints = (round) => Object.fromEntries(round.questions.map((q) => [q.id, fingerprint(q)]));
+
+function fontCss(theme) {
+  if ((theme?.font ?? 'legible') !== 'legible') return '';
+  return `@font-face{font-family:"Atkinson Hyperlegible Next";font-weight:200 800;font-display:swap;src:url(data:font/woff2;base64,${fs.readFileSync(FONT).toString('base64')}) format("woff2")}\n`;
+}
+
+// host: null for a page on its own (copy, or save to the server that shows it), else what lib/server.mjs or lib/page.mjs hands the page.
+export function renderRound(round, { host = null, theme = round?.theme, nonce } = {}) {
+  requireRound(round);
+  let html = fs.readFileSync(TEMPLATE, 'utf8');
+  const put = (slot, text) => {
+    if (!html.includes(slot)) throw new Error(`page.html has no ${slot}`);
+    html = html.replace(slot, () => text);
+  };
+  put('/*THEME*/', fontCss(theme) + themeCss(theme));
+  put('window.WIZARD = __WIZARD_DATA__;', `window.WIZARD = ${jsonForScript(round)};`);
+  put('window.DECIDE_HOST = null;', `window.DECIDE_HOST = ${jsonForScript(host && { ...host, prints: fingerprints(round) })};`);
+  return nonce ? html.replaceAll('<script>', `<script nonce="${nonce}">`) : html;
+}
+
+// Reads the round back out of a rendered page (used by tests and tooling).
+export function extractRound(html) {
+  const start = html.indexOf('window.WIZARD = ') + 'window.WIZARD = '.length;
+  const end = html.indexOf(';\n/*DATA-END*/', start);
+  return JSON.parse(html.slice(start, end));
+}

@@ -343,7 +343,7 @@ function pageLogic(round, ans) {
   const page = renderRound(round);
   const cut = (from, to) => page.slice(page.indexOf(from), page.indexOf(to));
   const source = cut('function one(s)', '/* ---------- state') + cut('function A(q){', '/* ---------- progress');
-  const context = { W: structuredClone(round), S: { ans }, console };
+  const context = { W: structuredClone(round), H: null, P: null, S: { ans }, console };
   vm.runInNewContext(`${source}\nthis.page = { block: blockText, touch: (id) => touch(qById[id]), status: (id) => status(qById[id]), S };`, context);
   return context.page;
 }
@@ -673,7 +673,7 @@ test('rendered Claude round displays labels and treats injected markup as text',
   function element(tag) {
     const el = { tag, nodeType: 1, attrs: {}, children: [], listeners: {}, style: {},
       get firstChild() { return this.children[0]; },
-      classList: { add() {}, remove() {} },
+      classList: { add() {}, remove() {}, toggle() {} },
       append(...children) { this.children.push(...children); },
       appendChild(child) { this.append(child); },
       replaceChildren(...children) { this.children = children; },
@@ -684,10 +684,10 @@ test('rendered Claude round displays labels and treats injected markup as text',
     nodes.push(el);
     return el;
   }
-  const byId = Object.fromEntries(['main', 'foot', 'footrow', 'ttl', 'fill', 'ptxt', 'bar', 'lb', 'lbimg', 'lbx'].map((id) => [id, element('div')]));
+  const byId = Object.fromEntries(['main', 'foot', 'footrow', 'ttl', 'kept', 'pause', 'ptxt', 'bar', 'lb', 'lbx'].map((id) => [id, element('div')]));
   const document = { createElement: element, querySelectorAll: () => [], createTextNode: (text) => ({ nodeType: 3, textContent: text }),
     getElementById: (id) => byId[id], addEventListener() {} };
-  const context = vm.createContext({ document, window: { scrollTo() {} }, localStorage: { getItem: () => null, setItem() {} } });
+  const context = vm.createContext({ document, window: { scrollTo() {}, addEventListener() {} }, localStorage: { getItem: () => null, setItem() {} } });
   vm.runInContext(scripts[0], context);
   vm.runInContext(scripts[1], context);
   const find = (id) => nodes.filter((node) => node.attrs['data-testid'] === id).at(-1);
@@ -704,7 +704,7 @@ test('rendered Claude round displays labels and treats injected markup as text',
   // exercise the template's independent text-only defense against injected markup.
   const injection = '<script>alert(1)</script>';
   assert.throws(() => renderRound({ ...claudeRound(), because: injection }), FactoryError);
-  const tampered = vm.createContext({ document, window: { scrollTo() {} }, localStorage: { getItem: () => null, setItem() {} } });
+  const tampered = vm.createContext({ document, window: { scrollTo() {}, addEventListener() {} }, localStorage: { getItem: () => null, setItem() {} } });
   vm.runInContext(scripts[0], tampered);
   tampered.window.WIZARD.because = injection;
   tampered.window.WIZARD.questions[0].because = injection;
@@ -738,9 +738,9 @@ test('rendered Claude round displays labels and treats injected markup as text',
   assert.ok(serverAns.block.includes(longCustom), 'server block must contain full custom answer');
   assert.ok(!serverAns.block.includes('…'), 'server block must not contain ellipsis');
 
-  // Page-side block (template.html via renderRound) - verify template code has no trunc
+  // Page-side block (tools/decide/page/page.html via renderRound) - verify template code has no trunc
   const page = renderRound(round);
-  const template = fs.readFileSync(path.join(here, 'template.html'), 'utf8');
+  const template = fs.readFileSync(path.join(here, '../decide/page/page.html'), 'utf8');
 
   // Extract the lines() function
   const linesMatch = template.match(/function lines\(q\)\{[\s\S]*?return res;\s*\}/);
@@ -756,6 +756,6 @@ test('rendered Claude round displays labels and treats injected markup as text',
   assert.ok(!summaryFunc.includes('trunc(a.ctext'), 'summary() must not truncate custom text');
 
   // Verify review step shows full note
-  assert.ok(template.includes('a.note.trim()?h(\'p\',{class:\'note\',text:a.note.trim()})'),
+  assert.ok(template.includes('text:\'Note: \'+a.note.trim()'),
     'review step must show full note text');
 }

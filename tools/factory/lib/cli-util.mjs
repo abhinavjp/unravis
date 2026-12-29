@@ -1,12 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { DecideError as FactoryError } from '../../decide/lib/util.mjs';
 
-export class FactoryError extends Error {
-  constructor(message, code = 2) {
-    super(message);
-    this.code = code;
-  }
-}
+// One error class with the decision kit, whose validators are used here: code 1 refused by a rule, 2 invalid.
+export { FactoryError };
 
 export function requireValid(condition, message) {
   if (!condition) throw new FactoryError(message);
