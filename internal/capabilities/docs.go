@@ -416,6 +416,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
 	},
+	"ledger_list": {
+		Summary: "The shared findings ledger: the theories the person saved for reuse across cases, with state, notes, what would settle them and how many records back each.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"read-only: nothing is added, changed, copied or reused", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "the records behind an entry"},
+	},
 	"cases_health": {
 		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
 		Needs:   []string{"app", "cases"},
@@ -950,6 +957,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis hosts list -o json",
 		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (raw host names), and any change to the map"},
+	},
+	"ledger list": {
+		Needs:   []string{"app", "cases"},
+		Example: "unravis ledger list -o json",
+		Limits:  []string{"read-only", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"adding or changing an entry", "the records behind an entry"},
 	},
 	"cases health": {
 		Needs:   []string{"cases"},

@@ -163,7 +163,7 @@ GET /api/info	cli	version
 POST /api/keeper/migrate	ui-only	holds a secret
 POST /api/keeper/remove-old	ui-only	holds a secret
 GET /api/keeper/status	ui-only	holds a secret
-GET /api/ledger	planned	BL-1071
+GET /api/ledger	cli	ledger.list
 POST /api/ledger	planned	BL-1071
 DELETE /api/ledger/{id}	planned	BL-1071
 PUT /api/ledger/{id}	planned	BL-1071

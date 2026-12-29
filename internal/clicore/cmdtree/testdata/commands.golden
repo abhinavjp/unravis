@@ -82,6 +82,8 @@ unravis hosts |
 unravis import check | --computer string, --type string, --year int
 unravis import run | --computer string, --type string, --year int, --yes bool
 unravis import | 
+unravis ledger list | 
+unravis ledger | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string

@@ -137,6 +137,7 @@ type csChecklistIn struct {
 }
 
 type csTheoryIn struct {
+	ID                  string    `json:"id"`
 	Text                string    `json:"text"`
 	State               string    `json:"state"`
 	Notes               string    `json:"notes"`

@@ -132,6 +132,8 @@ var matrix = []Row{
 	{Op: "sources.scan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-33 (BL-1063): the saved health runs of a case and the state of its file check run the MCP tool cases_health on the owner's bridge (the dashboard's own GET
 	// /api/cases/{id}/health and /verify). Read only, the person's own command line only, like cases.lanes.
+	// GAP-58 (BL-1071, read part): the shared findings ledger runs the MCP tool ledger_list on the owner's bridge. Read only, the person's own command line only.
+	{Op: "ledger.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.health", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-56 (BL-610 OPS-04): the last known update answer and a fresh look at the signed release feed run the tool update_status. Read only: no download, no install.
