@@ -32,7 +32,7 @@ async function openPoolCards(page: Page) {
   return { charts, cards };
 }
 
-test('BL-AUD-077 BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, help and the machine-wide card', async ({ page, context }) => {
+test('BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, help and the machine-wide card', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { cards } = await openPoolCards(page);
 
@@ -152,7 +152,9 @@ test('BL-AUD-077 Waiting requests per pool: an unread group says so, no IIS says
 });
 
 // BL-AUD-077 (D-4 A): the queued-requests lane shows the busiest app pool and names it by the case's label, never by its name.
-// The data is synthetic but the path is real: a recording is test.describe('BL-AUD-077 the queued lane on the Investigation timeline', () => {
+// The data is synthetic but the path is real: a recording is imported into the demo case through the real import route.
+// Path: Home > Open case "Orders API stall, 19 October" > Open the Investigation timeline.
+test.describe('BL-AUD-077 the queued lane on the Investigation timeline', () => {
   test.use({ demoOptions: { cases: true } });
 
   const CASE_TITLE = 'Orders API stall, 19 October';
@@ -180,7 +182,7 @@ test('BL-AUD-077 Waiting requests per pool: an unread group says so, no IIS says
     if (res.status >= 300) throw new Error('The recording was refused: ' + res.status + ' ' + res.text.slice(0, 300));
   }
 
-  test('BL-AUD-077 BL-1003: the queued lane names the busiest pool by its label only', async ({ page, api }) => {
+  test('BL-AUD-077: the queued lane names the busiest pool by its label only', async ({ page, api }) => {
     await seed(api);
     await page.reload();
     await goHome(page);
