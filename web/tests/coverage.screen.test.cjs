@@ -64,3 +64,27 @@ test('BL1005 retention and copy', () => {
   for (const word of words) assert.doesNotMatch(word, /\b(stale|lag|heartbeat|bucket|verdict)\b/i, word);
   assert.ok(lintCopy);
 });
+
+test('BL-AUD-079 a case window with a hole or nothing to compare with is said in the headline; a worse problem keeps its words', () => {
+  const windows = (extra) => ({ maxWindowDays: 7, investigation: { kinds: [{ type: 'queue', state: 'recorded' }] }, ...extra });
+  assert.equal(c.caseHeadline(item({ windows: windows() }), NOW).text, 'Recording. Newest reading 12 seconds ago.');
+  const gap = c.caseHeadline(item({ windows: windows({ investigation: { kinds: [{ type: 'queue', state: 'partly' }] } }) }), NOW);
+  assert.equal(gap.text, 'Recording now, but the investigation window has a gap.');
+  assert.equal(gap.tone, 'warn');
+  assert.match(gap.hint, /open Partly recorded/);
+  assert.equal(c.caseHeadline(item({ windows: windows({ comparisonMissing: 'x' }) }), NOW).text, 'Recording now. There is no recording to compare with for your comparison period.');
+  assert.equal(c.caseHeadline(item({ sql: { verdict: 'needs-grant' }, windows: windows({ comparisonMissing: 'x' }) }), NOW).text, 'SQL login needs permission.');
+});
+
+test('BL-AUD-079 the note after Refresh and the note under the SQL row', () => {
+  assert.equal(c.checkedNote(item()), 'Checked again just now. Newest reading 12 seconds ago.');
+  assert.equal(c.checkedNote(item({ stale: true, lagSeconds: 840 })), 'Checked again just now. Still stopped. Last reading 14 minutes ago.');
+  assert.equal(c.checkedNote(item({ copy: { pulledThrough: NOW, say: 's' } })), 'Checked again just now. This computer holds nothing newer.');
+  assert.equal(c.checkedNote(item({ newest: null })), 'Checked again just now.');
+  assert.equal(c.sqlRowNote(item()), null);
+  assert.equal(c.sqlRowNote(item({ stale: true, sql: { verdict: 'denied' } })), null);
+  assert.equal(c.sqlRowNote(item({ sql: { verdict: 'x', code: 'login-failed' } })).cause, 'The SQL login password was refused.');
+  assert.match(c.sqlRowNote(item({ sql: { verdict: 'not-reported' } })).details, /older recorder/);
+  assert.equal(c.sqlRowNote(item({ sql: { verdict: 'not-installed' } })).details, undefined);
+  assert.equal(c.quickRanges(Date.parse(NOW), 7).find((q) => q.id === '30d').why, 'Longer than the 7 days allowed here');
+});

@@ -60,6 +60,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 
+pp_temp_dir
 tmp="$(mktemp -d)" && [ -d "$tmp" ] || { tmp=""; echo "prepush: cannot make a temporary folder (TMPDIR is '${TMPDIR:-}'), so nothing was checked" >&2; exit 2; }
 fails=(); warns=()
 fail() { fails+=("$1"); printf 'FAIL: %s\n' "$1"; }

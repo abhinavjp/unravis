@@ -1177,6 +1177,8 @@
    ],
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
+   "bl-aud-076-iislog-lanes.spec.ts": ["blackbox-charts", "timeline"],
+   "bl-aud-079-blackbox-coverage.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
     "bl1178-find-the-cause.spec.ts": ["blackbox", "blackbox-charts"],

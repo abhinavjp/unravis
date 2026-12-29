@@ -7,13 +7,14 @@
   import Rows from './BlackboxStatusRecordRows.svelte';
   import { capList, listFold } from '../lib/blackboxListFolds.svelte';
 
-  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '', tail }: {
+  let { catalog, area, selection, held, onChange, extra, extras, counters, counterLines, onReset, onUndo, savedScope, scopeOld = false, onUpdateRecorder, updateNote = '', tail, loadWarning = '' }: {
     catalog: Catalog; area: Area; selection: Selection; held: readonly string[];
     onChange: (value: Selection) => void; extra?: Snippet<[CatalogItem]>; extras: number;
     counters?: readonly string[]; counterLines: boolean; onReset: () => void; onUndo: () => void;
     savedScope?: string; scopeOld?: boolean; onUpdateRecorder?: () => void; updateNote?: string;
     /** Drawn at the end of the list, inside the disclosure (the Recorder's How often). */
     tail?: Snippet;
+    loadWarning?: string;
   } = $props();
   let tie = $state<Tie | null>(null);
   let message = $state('');
@@ -82,7 +83,7 @@
   <details id="cap-list" class="cap-list" data-cl={area} use:listFold={{ key: area, initial: capList[area] ?? custom }}>
     <summary>{T.pickOneByOne}</summary>
     <div class="cap-in">
-      <Rows {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
+      <Rows {loadWarning} {catalog} {area} {selection} {held} {extra} {counters} {counterLines} {savedScope} {scopeOld} {onUpdateRecorder} {updateNote} tie={tie?.key === PRESET_TIE ? null : tie} onAction={act} onConsent={(given) => onChange(withTextConsent(selection, given))} />
       {@render tail?.()}
     </div>
   </details>

@@ -238,7 +238,7 @@ test('evidence is resolved at the gate revision and external references remain u
   git(root, ['add', '.']);
   git(root, ['-c', 'user.name=t', '-c', 'user.email=t@example.test', '-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'evidence']);
   const head = git(root, ['rev-parse', 'HEAD']);
-  git(root, ['remote', 'add', 'origin', 'https://dummy:secret@example.test/owner/project.git']);
+  git(root, ['remote', 'add', 'origin', 'https://dummy:secret@example.test/owner/project.git']); // made-up login, trufflehog:ignore
   fs.rmSync(path.join(root, ...tracked.split('/')));
   fs.writeFileSync(path.join(root, 'untracked.txt'), 'not in the commit');
   const state = { item: 'demo', stage: 'implement', stages: {}, links: { pr: 1 }, blockers: [] };

@@ -4,10 +4,13 @@
   import { BBL_TEXT } from '../lib/copy/bbLanesCopy';
   import { GROUPS, LANES, MAX_LANES, laneMatches, laneName, laneWhat } from '../lib/tracing/bbLanes';
 
-  let { open, chosen, colour, onToggle, onClose }: {
+  let { open, chosen, colour, sites, site, onSite, onToggle, onClose }: {
     open: boolean;
     chosen: readonly string[];
     colour: (group: string) => string;
+    sites: readonly string[];
+    site: string;
+    onSite: (site: string) => void;
     onToggle: (id: string, on: boolean) => void;
     onClose: () => void;
   } = $props();
@@ -39,6 +42,18 @@
       {@const on = g.lanes.filter((l) => chosen.includes(l.id)).length}
       <details open={g.open || query !== '' || on > 0}>
         <summary><span class="dot" style:background={colour(g.id)}></span><b>{g.name}</b><span class="count">{BBL_TEXT.groupCount(on, g.lanes.length)}</span></summary>
+        {#if g.id === 'iislog'}
+          {#if sites.length}
+            <label class="site">{BBL_TEXT.siteLabel}
+              <select value={site} onchange={(e) => onSite(e.currentTarget.value)} data-bbl-site>
+                {#each sites as s (s)}<option value={s}>{s}</option>{/each}
+              </select>
+            </label>
+            <p class="hint">{BBL_TEXT.siteNote}</p>
+          {:else}
+            <p class="hint">{BBL_TEXT.siteNone}</p>
+          {/if}
+        {/if}
         {#each g.lanes as l (l.id)}
           {@const isOn = chosen.includes(l.id)}
           {@const blocked = full && !isOn}
@@ -73,6 +88,8 @@
   h3 { margin: 0; }
   input[type='search'] { min-height: 44px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; }
   .hint { margin: 0; color: var(--text-2); font-size: var(--fs-3); }
+  .site { display: flex; align-items: center; gap: var(--space-2); }
+  .site select { min-height: 44px; padding: 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); font: inherit; }
   .body { overflow: auto; padding: var(--space-2) var(--space-4); }
   details { border-bottom: 1px solid var(--line); padding: var(--space-2) 0; }
   summary { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; min-height: 36px; }

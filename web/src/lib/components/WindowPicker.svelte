@@ -309,7 +309,7 @@
           <div class="pkc" role="group" aria-labelledby={`${uid}-quick`}>
             <p class="pk-title" id={`${uid}-quick`}>{PICKER_TEXT.quickHeading}</p>
             {#each quicks as quick (quick.id)}
-              <button type="button" class="quiet-button qr" disabled={!quick.range} onclick={() => applyQuick(quick)}>{quick.label}</button>
+              <button type="button" class="quiet-button qr" disabled={!quick.range} title={quick.why} onclick={() => applyQuick(quick)}>{quick.label}</button>
             {/each}
           </div>
         {/if}
