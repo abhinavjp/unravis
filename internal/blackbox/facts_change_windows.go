@@ -170,7 +170,7 @@ func readDriverEntries() ([]string, bool) {
 		}
 		entry := n + "=" + image
 		if p != "" && !remotePath(p) {
-			if st, err := os.Stat(expandWinPath(p)); err == nil {
+			if st, err := os.Stat(expandWinPath(p)); err == nil { //nolint:gosec // paths come from the service manager and IIS config, read-only
 				entry += "|" + strconv.FormatInt(st.Size(), 10) + "|" + strconv.FormatInt(st.ModTime().Unix(), 10)
 			}
 		}

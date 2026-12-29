@@ -12,7 +12,7 @@ func readHypervisor() (present bool, signature string, root, ok bool) {
 	maxLeaf, b, c, d := cpuid(0x40000000)
 	var sig []byte
 	for _, r := range []uint32{b, c, d} {
-		sig = append(sig, byte(r), byte(r>>8), byte(r>>16), byte(r>>24))
+		sig = append(sig, byte(r), byte(r>>8), byte(r>>16), byte(r>>24)) //nolint:gosec // the four bytes of a register, one at a time
 	}
 	if string(sig) == "Microsoft Hv" && maxLeaf >= 0x40000003 {
 		_, privileges, _, _ := cpuid(0x40000003)

@@ -47,16 +47,16 @@ type Scrubber struct {
 // LoadScrubber reads the installation's key from dir, making a random one the first time.
 func LoadScrubber(dir string, show bool) (*Scrubber, error) {
 	path := filepath.Join(dir, scrubKeyFile)
-	key, err := os.ReadFile(path)
+	key, err := os.ReadFile(path) //nolint:gosec // the key file in the recorder's own folder
 	if errors.Is(err, fs.ErrNotExist) {
 		key = make([]byte, 32)
 		if _, err = rand.Read(key); err != nil {
 			return nil, err
 		}
 		var f *os.File
-		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		f, err = os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600) //nolint:gosec // the key file in the recorder's own folder
 		if errors.Is(err, fs.ErrExist) {
-			key, err = os.ReadFile(path)
+			key, err = os.ReadFile(path) //nolint:gosec // the key file in the recorder's own folder
 		} else if err == nil {
 			_, err = f.Write(key)
 			err = errors.Join(err, f.Close())

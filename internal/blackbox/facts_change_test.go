@@ -97,7 +97,7 @@ func TestParseVersionResource(t *testing.T) {
 		block = binary.LittleEndian.AppendUint32(block, v)
 	}
 	block = append(pad(append(block, utf16Bytes("ProductVersion\x00")...)), utf16Bytes("2.3.0+0123456789abcdef0123456789abcdef01234567\x00")...)
-	binary.LittleEndian.PutUint16(block, uint16(len(block)))
+	binary.LittleEndian.PutUint16(block, uint16(len(block))) //nolint:gosec // test data
 	v, c := parseVersionResource(append([]byte("junk"), block...))
 	if v != "2.3.4.5" || c != "0123456789ab" {
 		t.Fatalf("%q %q", v, c)

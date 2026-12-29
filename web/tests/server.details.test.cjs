@@ -40,3 +40,29 @@ test('BL1325 a reading older than two hours is called out of date', () => {
   assert.equal(s.isStale('2026-12-24T10:30:00Z', now), false);
   assert.equal(s.isStale('2026-12-24T09:00:00Z', now), true);
 });
+
+test('BL1055 the newer changes get sentences and kinds', () => {
+  const whats = ['deploy', 'web-config', 'installed-software', 'drivers', 'service-delayed-start', 'service-recovery', 'restart-requested', 'restart-unexpected', 'clock-step',
+    'software-installed', 'software-removed', 'software-updated', 'service-installed', 'cpu-model', 'cpu-count', 'memory', 'bios', 'licence', 'time-source', 'power-plan',
+    'date-format', 'decimal-separator', 'system-proxy', 'hosts-file', 'hosts-match-added', 'hosts-match-removed', 'listener-added', 'listener-removed', 'listener-program',
+    'chain-end', 'tls-binding-added', 'tls-binding-removed', 'tls-binding-certificate', 'platform', 'hypervisor-vendor', 'container', 'process-limits', 'platform-event',
+    'av-realtime', 'av-tamper', 'av-signatures', 'av-exclusions', 'security-service-state', 'security-service-start', 'filter-added', 'filter-removed', 'filter-loaded', 'code-integrity-block'];
+  for (const what of whats) assert.notEqual(say({ what, name: 'x', from: '1', to: '2' }), what, what);
+  assert.equal(say({ what: 'deploy', app: 'D:\\apps\\orders', name: 'Orders.dll', from: '1.0', to: '1.1' }), 'D:\\apps\\orders: Orders.dll changed from 1.0 to 1.1.');
+  assert.equal(s.changeKind('deploy'), 'software');
+  assert.equal(s.changeKind('tls-binding-added'), 'certificate');
+});
+
+test('BL1055 the newer blocks become groups; an older recorder has none; a missing block has no rows', () => {
+  const day = (iso) => iso.slice(0, 10);
+  const base = { t: '2026-12-29T10:00:00Z', pendingReboot: false, sql: [], services: [], certificates: [], unread: [] };
+  assert.deepEqual(s.factGroups(base, when, day), []);
+  const groups = s.factGroups({ ...base, security: { filters: [{ id: 'filter-1a2b3c4d', class: 'anti-virus', loaded: true }] } }, when, day);
+  assert.deepEqual(groups.map((g) => g.key), ['host', 'expiry', 'platform', 'security', 'apps']);
+  assert.equal(groups[0].rows.length, 0);
+  assert.deepEqual(groups[3].rows.at(-1), ['Antivirus driver filter-1a2b3c4d', 'Loaded', '']);
+  assert.match(groups[3].note, /unravis-blackbox security-names/);
+  const ends = s.factGroups({ ...base, expiry: { chains: [], bindings: [{ id: 'aa11bb22', port: 443, daysLeft: 0, state: 'missing' }] } }, when, day);
+  assert.equal(ends[1].rows[0][2], 'bad');
+  assert.equal(s.unreadWords(['hosts: no key', 'scheduled tasks', 'certs: 2 unreadable']), 'hosts file, scheduled tasks, certificates');
+});

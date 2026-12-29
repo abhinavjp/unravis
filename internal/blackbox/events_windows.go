@@ -408,7 +408,7 @@ func renderedString(buf []uint64, ptr uint64) string {
 var shutdownContext = sync.OnceValue(func() uintptr {
 	path, _ := windows.UTF16PtrFromString("Event/EventData/Data[@Name='param4']")
 	paths := [...]*uint16{path}
-	ctx, _, _ := procEvtCreateContext.Call(1, uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
+	ctx, _, _ := procEvtCreateContext.Call(1, uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues) //nolint:gosec // the event log fills a caller buffer
 	return ctx
 })
 

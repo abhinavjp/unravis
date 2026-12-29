@@ -123,7 +123,7 @@ func (w *deployWatcher) pass(files []deployFile, cut bool, scrub *Scrubber) *dep
 					continue
 				}
 				budget -= e.size
-				var h hash.Hash = sha256.New()
+				h := sha256.New()
 				if f.role == roleWebConfig {
 					// A settings file can hold a password, so its hash is keyed: it cannot be tried against guesses.
 					if scrub == nil {
@@ -341,7 +341,7 @@ func appFiles(dir string) (files []deployFile, cut bool) {
 		}
 	}
 	bin := joinPath(dir, "bin")
-	d, err := os.Open(bin)
+	d, err := os.Open(bin) //nolint:gosec // the binary path of a watched program, opened read-only
 	if err != nil {
 		return files, false
 	}

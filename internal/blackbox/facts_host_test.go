@@ -66,8 +66,8 @@ func TestParseListenersAndProcessorsAndLicence(t *testing.T) {
 	}
 	rec := func(rel, size int) []byte {
 		b := make([]byte, size)
-		binary.LittleEndian.PutUint32(b, uint32(rel))
-		binary.LittleEndian.PutUint32(b[4:], uint32(size))
+		binary.LittleEndian.PutUint32(b, uint32(rel))      //nolint:gosec // test data
+		binary.LittleEndian.PutUint32(b[4:], uint32(size)) //nolint:gosec // test data
 		return b
 	}
 	group := rec(4, 32+48)

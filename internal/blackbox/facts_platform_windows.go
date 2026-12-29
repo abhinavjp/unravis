@@ -85,7 +85,7 @@ func tallyEvents(kind, channel, query string) (EventTally, error) {
 	if q == 0 {
 		return out, callErr
 	}
-	defer procEvtClose.Call(q)
+	defer procEvtClose.Call(q) //nolint:errcheck // closing a handle; nothing to do if it fails
 	var hs [32]uintptr
 	for out.Count < maxEventTally {
 		var got uint32
@@ -100,7 +100,7 @@ func tallyEvents(kind, channel, query string) (EventTally, error) {
 			if out.Count == 0 && i == 0 {
 				out.Last = eventTime(hs[0])
 			}
-			procEvtClose.Call(hs[i])
+			procEvtClose.Call(hs[i]) //nolint:errcheck,gosec // closing a handle; nothing to do if it fails
 		}
 		out.Count += int(got)
 	}
@@ -114,7 +114,7 @@ func eventTime(h uintptr) string {
 	if ctx == 0 {
 		return ""
 	}
-	defer procEvtClose.Call(ctx)
+	defer procEvtClose.Call(ctx) //nolint:errcheck // closing a handle; nothing to do if it fails
 	var buf [1]evtVariant
 	var used, count uint32
 	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, unsafe.Sizeof(buf),
@@ -165,6 +165,6 @@ func filetimeRFC3339(ft uint64) string {
 	if ft == 0 {
 		return ""
 	}
-	v := windows.Filetime{LowDateTime: uint32(ft), HighDateTime: uint32(ft >> 32)}
+	v := windows.Filetime{LowDateTime: uint32(ft), HighDateTime: uint32(ft >> 32)} //nolint:gosec // a small registry value
 	return time.Unix(0, v.Nanoseconds()).UTC().Format(time.RFC3339)
 }

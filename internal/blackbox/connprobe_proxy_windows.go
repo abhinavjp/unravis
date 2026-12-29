@@ -45,7 +45,7 @@ func takeString(p *uint16) string {
 		return ""
 	}
 	s := windows.UTF16PtrToString(p)
-	_, _, _ = procGlobalFree.Call(uintptr(unsafe.Pointer(p)))
+	_, _, _ = procGlobalFree.Call(uintptr(unsafe.Pointer(p))) //nolint:gosec // WinHTTP takes caller buffers
 	return s
 }
 
@@ -71,7 +71,7 @@ var systemProxy = func(ctx context.Context, u *url.URL, timeout time.Duration) (
 
 func winhttpProxy(u *url.URL, timeout time.Duration) (string, string, error) {
 	var user winhttpUserProxy
-	if r, _, _ := procWinHTTPUserProxy.Call(uintptr(unsafe.Pointer(&user))); r != 0 {
+	if r, _, _ := procWinHTTPUserProxy.Call(uintptr(unsafe.Pointer(&user))); r != 0 { //nolint:gosec // WinHTTP takes caller buffers
 		pac, proxy, bypass := takeString(user.autoConfigURL), takeString(user.proxy), takeString(user.bypass)
 		if pac != "" || user.autoDetect != 0 {
 			p, source, err := pacProxy(u, pac, timeout)
@@ -88,7 +88,7 @@ func winhttpProxy(u *url.URL, timeout time.Duration) (string, string, error) {
 		}
 	}
 	var def winhttpProxyInfo
-	if r, _, _ := procWinHTTPDefault.Call(uintptr(unsafe.Pointer(&def))); r == 0 {
+	if r, _, _ := procWinHTTPDefault.Call(uintptr(unsafe.Pointer(&def))); r == 0 { //nolint:gosec // WinHTTP takes caller buffers
 		return "", "winhttp", errors.New("the WinHTTP proxy setting could not be read")
 	}
 	proxy, bypass := takeString(def.proxy), takeString(def.bypass)
@@ -116,19 +116,19 @@ func pacProxy(u *url.URL, pac string, timeout time.Duration) (string, string, er
 		opt = winhttpAutoOptions{flags: configURL, autoConfigURL: p}
 	}
 	agent, _ := windows.UTF16PtrFromString("unravis-probe")
-	h, _, err := procWinHTTPOpen.Call(uintptr(unsafe.Pointer(agent)), noProxy, 0, 0, 0)
+	h, _, err := procWinHTTPOpen.Call(uintptr(unsafe.Pointer(agent)), noProxy, 0, 0, 0) //nolint:gosec // WinHTTP takes caller buffers
 	if h == 0 {
 		return "", source, err
 	}
 	defer func() { _, _, _ = procWinHTTPClose.Call(h) }()
-	ms := uintptr(timeout.Milliseconds())
+	ms := uintptr(timeout.Milliseconds()) //nolint:gosec // a millisecond timeout the caller bounded
 	_, _, _ = procWinHTTPTimeouts.Call(h, ms, ms, ms, ms)
 	target, uerr := windows.UTF16PtrFromString(u.String())
 	if uerr != nil {
 		return "", source, uerr
 	}
 	var info winhttpProxyInfo
-	r, _, err := procWinHTTPForURL.Call(h, uintptr(unsafe.Pointer(target)), uintptr(unsafe.Pointer(&opt)), uintptr(unsafe.Pointer(&info)))
+	r, _, err := procWinHTTPForURL.Call(h, uintptr(unsafe.Pointer(target)), uintptr(unsafe.Pointer(&opt)), uintptr(unsafe.Pointer(&info))) //nolint:gosec // WinHTTP takes caller buffers
 	if r == 0 {
 		return "", source, err
 	}

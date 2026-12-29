@@ -131,7 +131,7 @@ func readLicence(h *HostFacts) bool {
 	}
 	h.Licence, h.GraceDays = state, int(grace/(24*60))
 	if ends > 0 {
-		ft := windows.Filetime{LowDateTime: uint32(ends), HighDateTime: uint32(ends >> 32)}
+		ft := windows.Filetime{LowDateTime: uint32(ends), HighDateTime: uint32(ends >> 32)} //nolint:gosec // a small registry value
 		h.LicenceEnds = time.Unix(0, ft.Nanoseconds()).UTC().Format(time.RFC3339)
 	}
 	return true
