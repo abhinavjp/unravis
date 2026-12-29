@@ -107,6 +107,10 @@ Listed so the prototype brief is complete; the backend does not depend on them.
 7. Where "add a service" lives (the collector picker of the Open status pop-up or the chart lane picker), and the help words for a first-time investigator.
 8. Order of rows: changed first, then automatic-start, then the rest (a suggestion, not checked).
 
+Lane look: answered (2026-12-25, owner message cmsg_01DwkXosespyiK2P96Piv7XHJ5tRLr5enQohmrZZdF2XET), verbatim: "APPROVE A: the Windows services chart draws one coloured bar per service with the state written in it".
+Prototype: approved (2026-12-27, owner message cmsg_01DwkXosespyiK2P96Piv7XHEtX6h8byKgMfGriH57seVx, decision page ws3 round 6, ws3-decisions R6 rev1), verbatim: "BL-1008.prototype: APPROVE: build the Windows services chart (BL-1008) as the prototype draws it, at a50ca50de".
+The approved prototype is `web/prototype/blackbox-charts-services-PROTOTYPE.html` as at commit a50ca50de (sha256 `127fd3d2dc30b32aae8c4019b0373f0951e865d52e070e0f7ccbfc17ae730e3a`). Questions 2 to 8 above are answered as that prototype draws them (its "?" note). Contract: `docs/prototypes/contracts/blackbox-charts-services.md`; spec: `docs/prototypes/blackbox-charts-services/SPEC.md`.
+
 ## Not decisions (written down so nobody asks)
 
 - The Windows services recorder is optional and on by default, and you can switch it off with `config set host.services on|off`: the backlog text already asks for that and for a "throttled" marker when the recorder is under load. The core recorder part cannot be switched off.

@@ -96,7 +96,7 @@ operation servers.pull.status | Reads one pull of a saved server from the app: i
 operation servers.pulls | Lists the pulls of one saved server that the app has run since it was started, newest first (at most 30).
 operation servers.test | The Test of one saved server, as the Servers screen does it: sign in with the saved sign-in, read what the ...
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
-operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one or more named databases, o...
+operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one database, one collection a...
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
 operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
@@ -165,7 +165,7 @@ native ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9
 native ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
 native ops.doctor | 8750346f0250122a4e0e17a0baead13188af9461a418909af780cce22b1ca708
 native ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
-native ops.live | 23c8139e0be18f6adbfd6840e79723171612750dad3763c2934173da6e2be5c9
+native ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 native ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 native ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 native ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
@@ -181,8 +181,8 @@ native servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca
 native servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
 native servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
 native servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
-native sources.aireadable.list | 23323a94e40cdbb56755c689fb0bf2ed3504cbe456031667fa7eb151bb09e049
-native sources.aireadable.mark | 6bf2479be728563373e218d375a2f00ef863911a79e2c087727ebf554d516fc3
+native sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
+native sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
 native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
@@ -273,7 +273,7 @@ schema ops.diag.bundle | e37edc25e87501b4577fd36fae85f77aaa2913878bb91029b553cd9
 schema ops.diag.status | 8ebc63b3e2dd8bf58f0fcd28de4d2259acbf73f8fac37f8182230a20c395cada
 schema ops.doctor | 8750346f0250122a4e0e17a0baead13188af9461a418909af780cce22b1ca708
 schema ops.history | 53539d7f0f834d9776e3cd7142586aea93cdeefc5cd82e2168a0c6659044a9af
-schema ops.live | 23c8139e0be18f6adbfd6840e79723171612750dad3763c2934173da6e2be5c9
+schema ops.live | 81b7595f211a2955c4aecb6487c1183c5a9b08379268e1c7c5344310b93ab6a6
 schema ops.logs.list | 2589206dc98736c95899f95943e5e08c1387a1bd92a79a99f8d84e1c0ac13226
 schema ops.logs.search | 12e4d3e2fd80e74cb4f5adfd5454ad8880e1525c02bfb4e145e511e2792e32b7
 schema ops.logs.tail | 0be5d71033f3ec833758a18ef7f6ffa968a27c188ce536d514bdf786e3d1f9f3
@@ -289,8 +289,8 @@ schema servers.pull.discard | dc19714c73c3da9af348d7fb217a05ed50b96785e19c2d49ca
 schema servers.pull.status | 69a9379587681ca19165f3bfde51d4c91da0defaf784b0cf0393b20ce170a45e
 schema servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6f7d2c93
 schema servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
-schema sources.aireadable.list | 23323a94e40cdbb56755c689fb0bf2ed3504cbe456031667fa7eb151bb09e049
-schema sources.aireadable.mark | 6bf2479be728563373e218d375a2f00ef863911a79e2c087727ebf554d516fc3
+schema sources.aireadable.list | a45c5a21c733208e90603ef3c4737d735eb78e2670ccc272e23447bc174be736
+schema sources.aireadable.mark | 049f9f8a1be46579bb1ac32cafbf98f1f0df546ea5e420b9bad075447bbf10c1
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
 schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60

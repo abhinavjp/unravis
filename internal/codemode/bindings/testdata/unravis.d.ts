@@ -1,4 +1,4 @@
-// schema_sha256: 32f1a0927252f79b621088aa2529b08004a31dafe9e96c9d1725f3546fdd959e
+// schema_sha256: 102e61ba13734eeb762f590c5d2e8d93320b77a3193902e15bd4f78cc1de4af3
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -6981,14 +6981,6 @@ declare namespace unravis {
      */
     controller?: string;
     /**
-     * Which of the marked databases to read, by its exact name (same letter case). Required when the
-     * administrator marked several databases for this source; may be left out when there is one. A name
-     * that is not marked is refused with the same sentence as every refusal. There is no list of the
-     * allowed names: ask the person who marked the source.
-     * [minLength 1, maxLength 120]
-     */
-    database?: string;
-    /**
      * What a breakdown counts: statusCode, pollingType, hourOfDay or requestSizeBucket. Required for op
      * breakdown and allowed only there.
      */
@@ -9493,16 +9485,18 @@ declare namespace unravis {
    * readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state,
    * stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule
    * (each type by its own rhythm: a hole is longer than twice the recorder interval for types written
-   * every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the
-   * process list; events take the host gaps), with three differences: here the count starts at the
-   * recording's first sample, so minutes before the recording began are not counted (the Coverage window
-   * counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before
-   * ops_blackbox to know what exists. Read-only: it reads the recording and case files of this PC and
-   * changes nothing. It starts the signed command line `unravis ops` and returns its answer, so the
-   * reader's caps, its audit line and its marking of text all apply. The answer holds numbers and fixed
-   * words only: no text of a case or a recording, no path, no address, no key. coverage partial means a
-   * cap cut the answer (narrow the window); busy means another read is running. At most one call at a
-   * time and twelve a minute.
+   * every round, at least 5 minutes for iis_log, queue, redis and mongo, which are not written every
+   * round, and for services, which is written at every reading by default but can be set to read less
+   * often (host.services --every), the same 5 minutes after which the status column says Behind;
+   * processes are judged by the process list; events take the host gaps), with three differences: here
+   * the count starts at the recording's first sample, so minutes before the recording began are not
+   * counted (the Coverage window counts them); a slow host sample is not skipped here; and sql has its
+   * own rule. Use it before ops_blackbox to know what exists. Read-only: it reads the recording and case
+   * files of this PC and changes nothing. It starts the signed command line `unravis ops` and returns
+   * its answer, so the reader's caps, its audit line and its marking of text all apply. The answer holds
+   * numbers and fixed words only: no text of a case or a recording, no path, no address, no key.
+   * coverage partial means a cap cut the answer (narrow the window); busy means another read is running.
+   * At most one call at a time and twelve a minute.
    */
   function ops_coverage(input: OpsCoverageInput): Promise<OpsCoverageOutput>;
   /**

@@ -1156,6 +1156,10 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	}()
 	dir := SQLDataDir(cfg.Folder)
 	folderErr := func(cause error) error {
+		if stage, ok := sqlFolderTransientStage(cause); ok {
+			words, _ := SQLStageWords(stage)
+			return &InstallError{Reason: ReasonFolder, Stage: stage, Message: words, Cause: cause}
+		}
 		return &InstallError{Reason: ReasonFolder, Stage: "data-folder", Message: "The SQL data folder could not be made and locked for the SQL service only.", Cause: cause}
 	}
 	created := false
@@ -1173,7 +1177,9 @@ func (m *SQLManager) InstallSQL(cfg Config, configPath string, warnings ...*[]Se
 	// service, the grant and the install record exist, so an install that cannot
 	// assign the owner never leaves a folder the service would refuse forever
 	// (R1-s1). Any failure below runs the undo list above.
-	if serr := secureSQLDataFolder(sec, dir, sid, created, warnings...); serr != nil {
+	// BL-1106: a passing refusal (scanner, account lookup) is tried again a few times before the install gives up.
+	lock := func() error { return secureSQLDataFolder(sec, dir, sid, created, warnings...) }
+	if serr := retrySQLFolder(m.Env.Sleep, lock); serr != nil {
 		return folderErr(serr)
 	}
 	// Least-privilege launch access for the service SID (W7-01). The grant is

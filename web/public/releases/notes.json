@@ -21,6 +21,10 @@
         {
           "label": "Blackbox",
           "text": "When Blackbox updates itself, it now also updates Unravis Lite next to it."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
         }
       ],
       "changes": [
@@ -32,11 +36,11 @@
         "Screen check: attest Blackbox status for PR 1594",
         "Screen check: attest Blackbox status after PR 1590 for PR 1594",
         "test: name the offline reader test for BL-391",
-        "factory: sync gates for project-thread-9tz08v",
         "factory: sync gates for project-thread-b69ldd",
         "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
         "factory: start bl149-import",
-        "factory: sync gates for bl149-import"
+        "factory: sync gates for bl149-import",
+        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests"
       ]
     },
     {
