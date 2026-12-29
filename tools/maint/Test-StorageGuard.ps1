@@ -9,6 +9,7 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
     New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
     [IO.File]::WriteAllBytes($Path, [byte[]]::new($Size))
     (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
+    (Get-Item -LiteralPath $Path).CreationTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
 }
 # total 500 GB on both drives; free in GB
 function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
@@ -37,15 +38,23 @@ try {
     foreach ($n in 'old\run', 'live\run', 'kept\run', 'used\run') { foreach ($f in 'a.png', 'a.log', 'report.json', 'unravis-demo.exe', 'node.exe', 'clip.mp4') { New-File "$o\$n\$f" 200 } }
     New-File "$o\live\run\new.json" 1
     New-File "$o\repo\run\tracked.png" 200
+    New-File "$o\resumed\shots\a.png" 200
+    New-File "$o\resumed\journal.jsonl" 1
+    New-File "$o\base\shots\a.png" 200
+    New-File "$o\copied\run\a.png" 200
+    (Get-Item "$o\copied\run\a.png").CreationTimeUtc = [DateTime]::UtcNow
     git -C "$o\repo" init -q; git -C "$o\repo" add -A; git -C "$o\repo" -c user.name=t -c user.email=t@t commit -qm t
     New-Item -ItemType Directory -Force "$root\out\state" | Out-Null
     Set-Content "$root\out\state\storage-keep.txt" "$o\kept"
-    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run"
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run --cache `"$o\base`" --out x"
     Check 'old pictures, logs and own builds removed' (-not (Test-Path "$o\old\run\a.png") -and -not (Test-Path "$o\old\run\a.log") -and -not (Test-Path "$o\old\run\unravis-demo.exe"))
     Check 'reports, tools and recordings stay' ((Test-Path "$o\old\run\report.json") -and (Test-Path "$o\old\run\node.exe") -and (Test-Path "$o\old\run\clip.mp4"))
     Check 'a folder with one new file keeps everything' (Test-Path "$o\live\run\a.png")
     Check 'keep-listed old output stays' (Test-Path "$o\kept\run\a.png")
     Check 'a folder a process names stays' (Test-Path "$o\used\run\a.png")
+    Check 'a resumed run keeps its older pictures' (Test-Path "$o\resumed\shots\a.png")
+    Check 'a folder inside one a process names stays' (Test-Path "$o\base\shots\a.png")
+    Check 'a fresh copy of an old picture stays' (Test-Path "$o\copied\run\a.png")
     Check 'tracked old output stays' (Test-Path "$o\repo\run\tracked.png")
 
     $s = "$root\clean\scratch"

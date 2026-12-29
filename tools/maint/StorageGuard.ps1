@@ -233,10 +233,16 @@ function Remove-OldOutput {
     $cut = $Now.AddDays(-$OutputAgeDays)
     $link = [IO.FileAttributes]::ReparsePoint
     $flat = [IO.EnumerationOptions]@{ IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
-    $units = foreach ($top in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
+    # A folder that is itself a run (it holds its report or journal) is judged whole, so a resumed run keeps its older pictures.
+    $units = @(foreach ($top in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
+        if ('report.json', 'journal.jsonl', 'verdicts.json' | Where-Object { [IO.File]::Exists([IO.Path]::Combine($top.FullName, $_)) }) {
+            [pscustomobject]@{ dir = $top; deep = $true }
+            continue
+        }
         [pscustomobject]@{ dir = $top; deep = $false }
         foreach ($sub in $top.EnumerateDirectories('*', $flat)) { [pscustomobject]@{ dir = $sub; deep = $true } }
-    }
+    })
+    if ($units.Count -gt 1) { $units = $units | Get-Random -Count $units.Count }   # a cut run must not always stop at the same folder
     $disposable = @{}
     foreach ($u in $units) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
@@ -245,11 +251,17 @@ function Remove-OldOutput {
         if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
         $fwd = $path.Replace('\', '/')
         if ($running | Where-Object { $_.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
+        # A process given a parent folder (--baseline D:\Scratch\x) may read anything inside it.
+        if ($u.dir.Parent.FullName.TrimEnd('\') -ine $root) {
+            $named = [regex]::Escape($u.dir.Parent.FullName).Replace('\\', '[\\/]') + '[\\/]?(?=["''\s]|$)'
+            if ($running | Where-Object { $_ -match $named }) { continue }
+        }
         $files = [Collections.Generic.List[IO.FileInfo]]::new()
         $recent = $false
         $all = if ($u.deep) { Get-Files $path $Deadline } else { $u.dir.EnumerateFiles('*', $flat) }
         foreach ($f in $all) {
-            if ($f.LastWriteTimeUtc -ge $cut) { $recent = $true; break }
+            # A copy keeps the old write time, so a file is as new as the later of the two.
+            if ($f.LastWriteTimeUtc -ge $cut -or $f.CreationTimeUtc -ge $cut) { $recent = $true; break }
             if ($f.Name -match '\.(png|log)$|^(unravis|homestretch|hs)[^\\]*\.exe$|\.test\.exe$') { $files.Add($f) }
         }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the folder is idle
@@ -259,7 +271,11 @@ function Remove-OldOutput {
             $dir = $f.DirectoryName
             if ($keep | Where-Object { "$($f.FullName)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
             if (-not $disposable.ContainsKey($dir)) { $disposable[$dir] = Test-Disposable $dir $root }
-            if ($disposable[$dir]) { Remove-One $f $Tally }
+            if (-not $disposable[$dir]) { continue }
+            # A locked old file is skipped, not a failed cleanup: a failure would rerun the whole cleanup every 5 minutes.
+            $errors = $Tally.errors; $last = $Tally.lastError
+            Remove-One $f $Tally
+            $Tally.errors = $errors; $Tally.lastError = $last
         }
     }
 }
@@ -422,11 +438,12 @@ try {
         }
         if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
         # Its own slice after the others: it can neither be starved by them nor starve them. Deleted files stay deleted, so a cut scan resumes.
-        $outputSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(60, $BudgetSeconds / 3))
+        # Each root has its own slice, so a large first root cannot starve the second.
         foreach ($base in $ScratchRoot, $ClaudeScratch) {
+            $outputSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(30, $BudgetSeconds / 6))
             try { Remove-OldOutput $base $tally $outputSlice } catch { $failure = $_.Exception.Message }
+            if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
         }
-        if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
         $dockerFreed = $null
         $dockerError = $null
         # Reported on its own: a Docker fault must not make the drive cleanup look failed and rescan every run.
