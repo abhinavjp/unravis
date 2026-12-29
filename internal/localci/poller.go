@@ -264,8 +264,13 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 // A free slot takes a request within seconds, so a longer wait means that the machine is full.
 const yieldAfter = 2 * time.Minute
 
+// yieldAfterOther is the same for work no open pull request waits for (a push, a scheduled run). Stopping for those too
+// left almost no pull request with a result to compare with GitHub (docs/ci/COMPARE-DIFFERENCES.md, BL-1370). Most runs of
+// a pull request end well within this time, and one that does not must still make room.
+const yieldAfterOther = 45 * time.Minute
+
 // yieldFinished stops the run of a pull request that is no longer open when a request of something still wanted
-// is waiting (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
+// has waited long enough (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
 // waits may arrive long after the pull request was merged. It stops one run at a time and looks again only when
 // that one is gone. A run a person asked for again is never stopped.
 func (p *Poller) yieldFinished(context.Context) error {
@@ -287,6 +292,10 @@ func (p *Poller) yieldFinished(context.Context) error {
 	for i := range rs {
 		r := &rs[i]
 		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
+		patience := yieldAfterOther
+		if r.Kind == KindPR {
+			patience = yieldAfter
+		}
 		switch {
 		case r.State == StateRunning && finished && !r.Rerun:
 			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
@@ -295,7 +304,7 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
 				victim = r // the one that started last has the least to lose
 			}
-		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
+		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= patience:
 			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
 			if waiting == nil {
 				waiting = r

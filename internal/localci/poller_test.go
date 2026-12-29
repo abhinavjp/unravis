@@ -623,6 +623,29 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 			t.Fatal("the finished pull request kept the machine while another waited")
 		}
 	})
+	t.Run("BL-1370: a push or a scheduled run lets the result come first, but not for ever", func(t *testing.T) {
+		for _, w := range []Request{
+			{Kind: KindPush, Repo: "o/r", Ref: "develop", SHA: sha2, Workflow: "ci.yml"},
+			{Kind: KindSchedule, Repo: "o/r", Ref: "develop", SHA: sha2, Workflow: "release-scope.yml", Cron: "7 * * * *"},
+		} {
+			p, h, q, clk, id := start(t)
+			w.Repo = p.Repo
+			h.closePR(5)
+			if _, _, err := q.Enqueue(w); err != nil {
+				t.Fatalf("%s: %v", w.Kind, err)
+			}
+			clk.Advance(yieldAfterOther - time.Second)
+			poll(t, p)
+			if asked(q, id) {
+				t.Fatalf("%s: the run was stopped before it could give its result", w.Kind)
+			}
+			clk.Advance(time.Second)
+			poll(t, p)
+			if !asked(q, id) {
+				t.Fatalf("%s: the finished pull request kept the machine for ever", w.Kind)
+			}
+		}
+	})
 	t.Run("work that could not take the free slot stops nothing", func(t *testing.T) {
 		p, h, q, clk, id := start(t)
 		other(h)

@@ -65,7 +65,7 @@ Test-Path "$env:LOCALAPPDATA\Unravis\ci\store\PAUSE"        # expect False (True
 go test -count=1 ./internal/localci ./internal/cicli -run "TestTrustedTable|TestTrustedBase|TestRunPRStrangerAndForkNeverRun|TestRunPRNonOwner|TestFallback"
 ```
 
-Checked 2026-11-25 on the real repository and this PC: the two protection reads match the table above; rulesets are `[]`; `status` says "agents: none" and the store folder `%LOCALAPPDATA%\Unravis\ci\store` does not exist yet, so `compare` has nothing to read (streak 0 of 20); `fallback 284 --dry-run` is refused with "fast-gate.yml ... has no workflow_dispatch trigger" (this is the reason for step 1); the trust tests pass.
+Checked 29 December 2026 on this PC: the agent runs in shadow and `compare --limit 40` says 21 agree, 16 disagree, 3 local-only, 36 github-only, 1 in a row of 20 needed. The protection reads, the rulesets and the trust tests were last checked on 25 November 2026. `fallback <N> --dry-run` was refused then with "fast-gate.yml ... has no workflow_dispatch trigger" (this is the reason for step 1).
 
 ## Go / no-go
 
@@ -73,12 +73,12 @@ Every row must be "go" before the phase it guards. Measure it with the command, 
 
 | # | Gate | How to measure | Go when | Today |
 |---|---|---|---|---|
-| G1 | 20 agreeing pull requests in a row | `compare --limit 40 --save`, last line | `20 of 20 needed` or more (it prints "enough") | 0, no data |
-| G2 | No "disagree" unexplained | same output: `N disagree`, and the `disagree` rows | 0 disagree in the window, or each one has a written reason in `docs/ci/` | no data |
-| G3 | Agent saw every pull request | same output: `github-only` count for the last 20 pull requests | 0 (a `github-only` row does not break the streak, so check it yourself) | no data |
-| G4 | Agent alive | `status` | an agent is listed and was seen under 30 s ago (it beats every 10 s) | none running |
+| G1 | 20 agreeing pull requests in a row | `compare --limit 40 --save`, last line | `20 of 20 needed` or more (it prints "enough") | 1 of 20 (29 December 2026) |
+| G2 | No "disagree" unexplained | same output: `N disagree`, and the `disagree` rows | 0 disagree in the window, or each one has a written reason in `docs/ci/` | 16 disagree, each with a reason in [COMPARE-DIFFERENCES.md](COMPARE-DIFFERENCES.md); for one of them the cause is only likely |
+| G3 | Agent saw every pull request | same output: `github-only` count for the last 20 pull requests | 0 (a `github-only` row does not break the streak, so check it yourself) | not met: 36 of the last 76 rows, pull requests merged before Home Stretch was done ([why](COMPARE-DIFFERENCES.md#why-most-pull-requests-have-only-a-github-result-g3)) |
+| G4 | Agent alive | `status` | an agent is listed and was seen under 30 s ago (it beats every 10 s) | go: seen 1 s ago (29 December 2026) |
 | G5 | Trust refusals tested | the `go test` line above, on the commit the agent is built from | all pass (fork and stranger never run; a non-owner only into a trusted base) | pass |
-| G6 | Runner accepts a gate workflow without `pull_request`/`push` | `.\unravis-ci.exe run <step-2 fast-gate.yml> --event pull_request --dry-run` | exit code 0 | exit 2, "does not run on pull_request" (blocker R below; resolved by BL-586d, needs a binary built from that branch) |
+| G6 | Runner accepts a gate workflow without `pull_request`/`push` | `.\unravis-ci.exe run <step-2 fast-gate.yml> --event pull_request --dry-run` | exit code 0 | go: exit 0 with the installed binary on 29 December 2026 |
 | G7 | Fallback tried once on a real pull request | after step 1 is on develop: `unravis-ci fallback <N>`, then `gh run list --repo abhinavjp/unravis --workflow fast-gate.yml --event workflow_dispatch --limit 3` and `gh pr checks <N>` | the run is green and the PR shows `fast-build` pass on its head | not possible before step 1 (refused) |
 | G8 | Real name posts, on a throwaway draft pull request into develop | agent started with `--post-required --context ci.yml=local/build`; `gh api repos/abhinavjp/unravis/commits/<sha>/statuses --jq '.[]\|{context,state}'` | `fast-build` from the agent goes pending then success, `build` is not posted, and the pull request can be merged | never run |
 | G9 | No release running | the release app shows none; the agent log shows no release pause | no release, no hold | not checked |
