@@ -519,6 +519,3 @@ func BuildPathsView(samples []Sample) ([]PathView, *time.Time) {
 
 // FactsReadGroups names the sample groups the server facts read serves (BuildFactsView and BuildPathsView).
 func FactsReadGroups() []string { return []string{"facts", "paths", restartsGroup} }
-
-// restartsGroup holds the restart and install events the what-changed list merges in.
-const restartsGroup = "events"
