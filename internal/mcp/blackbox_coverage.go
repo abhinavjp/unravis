@@ -877,6 +877,12 @@ type BlackboxRetention struct {
 // full later than it is.
 const bbGB = 1e9
 
+// BlackboxRetentionOf is the retention block of the coverage answer, for a reader that has the recording and the settings itself
+// (`unravis ops coverage`), so both doors name the same limit by the same rule.
+func BlackboxRetentionOf(now time.Time, f *BlackboxFacts) *BlackboxRetention {
+	return bbCoverageRetention(now, f)
+}
+
 // bbCoverageRetention builds the retention object from the recorder facts of the list. nil when there are no facts at all.
 func bbCoverageRetention(now time.Time, f *BlackboxFacts) *BlackboxRetention {
 	if f == nil {
