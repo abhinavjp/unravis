@@ -2,6 +2,45 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.118",
+      "date": "2026-12-30",
+      "headline": "More of a Blackbox recording in a case",
+      "highlights": [
+        {
+          "label": "Cases",
+          "text": "An imported recording now brings in your extra counters and a few server facts as numbers, and Use in timeline shows each pulled set with its machine and pull time."
+        },
+        {
+          "label": "Blackbox",
+          "text": "On the Investigation timeline, the lanes for queued and turned-away web requests now show the busiest app pool, named by a label such as pool-1a2b3c4d and never by its name. Import an older recording again to get the label."
+        },
+        {
+          "label": "Servers",
+          "text": "Server facts now show what changed, what expires soon and what the server runs on."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools can test name lookups and secure connections when you ask."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Coverage and health checks now say when a collection does not apply to a server."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-9tz08v",
+        "Blackbox matrix rules: one constant for the events group and the state package's word",
+        "Blackbox matrix rules: keep the events group name out of the facts view's list",
+        "factory: start project-thread-wsdnrv",
+        "Security review fixes: no auto sign-in for proxy scripts, secret-keyed placeholders, facts blocks in the MCP answer",
+        "What's new note: coverage gap rules are not in this change",
+        "Lint: explain the unsafe Windows buffer calls",
+        "factory: sync gates for project-thread-wsdnrv",
+        "Test: wait for the last share read to release its guard before the next round",
+        "Roll rc.118 scope forward: 154 unfinished item(s) to rc.119"
+      ]
+    },
+    {
       "version": "0.1.0-rc.117",
       "date": "2026-12-29",
       "headline": "Support bundles now include SQL Server readings",
