@@ -8,6 +8,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/windows"
+
+	"api-audit-explorer/internal/wintoken"
 )
 
 // On the CI runner (an administrator with UAC off, spec 08 D4) the token type is
@@ -55,7 +57,7 @@ func TestElevationDecision(t *testing.T) {
 }
 
 func TestIntegrityLevelReadable(t *testing.T) {
-	level, err := integrityLevel(windows.GetCurrentProcessToken())
+	level, err := wintoken.IntegrityRID(windows.GetCurrentProcessToken())
 	if err != nil {
 		t.Fatal(err)
 	}
