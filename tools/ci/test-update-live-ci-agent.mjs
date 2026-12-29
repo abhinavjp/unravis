@@ -157,3 +157,30 @@ test('BL-1370: a Go installation that lost its tools is repaired from the verifi
     assert.match(repair(), /^damaged: cannot be checked/, 'it reports, it never stops the pass');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+test('BL-1370: a merged change to the updater installs itself, a broken one does not', { skip: process.platform === 'win32' ? skip : 'the agent runs on Windows' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-self-'));
+  const from = path.join(dir, 'merged.ps1'), to = path.join(dir, 'installed.ps1');
+  const update = () => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-SelfFrom', from, '-SelfTo', to], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).trim();
+  const installed = () => fs.readFileSync(to, 'utf8');
+  try {
+    assert.match(update(), /^refused: /, 'nothing to install');
+    fs.writeFileSync(from, "'one'\r\n"); fs.writeFileSync(to, "'one'\n");
+    assert.equal(update(), 'same', 'line endings are no change');
+    const two = "function Update-Self { 'two' }\n", three = two.replace('two', 'three');
+    fs.writeFileSync(from, "'two'\n");
+    assert.match(update(), /^refused: that version cannot update itself/, 'an older one would end the self-update for good');
+    fs.writeFileSync(from, two);
+    assert.equal(update(), 'updated');
+    assert.equal(installed(), two);
+    assert.equal(fs.readFileSync(`${to}.previous`, 'utf8'), "'one'\n", 'the one it replaced is kept');
+    for (const broken of ['if ($x) {\n', '\n']) {
+      fs.writeFileSync(from, broken);
+      assert.match(update(), /^refused: the new version does not parse/);
+      assert.equal(installed(), two);
+    }
+    fs.rmSync(to); fs.writeFileSync(from, three);
+    assert.equal(update(), 'updated');
+    assert.equal(installed(), three);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

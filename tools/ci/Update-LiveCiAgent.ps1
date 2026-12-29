@@ -1,8 +1,9 @@
 # Rebuilds unravis-ci from origin/develop when develop moved, drains the running agent, swaps the binary, restarts it.
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
-# Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
+# Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. A merged change installs itself;
+# -Install is only for the first time, or when an installed version cannot run.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [string]$GoRoot, [string]$GoCopy, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [string]$GoRoot, [string]$GoCopy, [string]$SelfFrom, [string]$SelfTo, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits (a test file is not built into it), 'later' when only
@@ -94,6 +95,24 @@ function Repair-GoTree($root, $copy, $seconds = 60) {
     return "restored $done"
   } catch { return "damaged: restored $done files, then: $($_.Exception.Message)" }
 }
+# Installs the merged version of this script for the next pass, so that nobody has to run -Install after a merge. It comes from the
+# same develop checkout the agent is built from. A version that does not parse,
+# or that could not update itself again, is refused, and the one it replaces is kept.
+# Never throws: 'same', 'updated', or 'refused: <why>'.
+function Update-Self($from, $to) {
+  try {
+    if (-not [IO.File]::Exists($from)) { return "refused: $from is not there" }
+    $new = [IO.File]::ReadAllText($from)
+    if ([IO.File]::Exists($to) -and $new.Replace("`r`n", "`n") -ceq [IO.File]::ReadAllText($to).Replace("`r`n", "`n")) { return 'same' }
+    $errors = $null; $null = [Management.Automation.Language.Parser]::ParseFile([IO.Path]::GetFullPath($from), [ref]$null, [ref]$errors)
+    if ($errors.Count -or -not $new.Trim()) { return "refused: the new version does not parse: $($errors | Select-Object -First 1)" }
+    if (-not $new.Contains('function Update-Self')) { return 'refused: that version cannot update itself' }
+    $out = [IO.File]::Create("$to.new"); try { $bytes = [IO.File]::ReadAllBytes($from); $out.Write($bytes, 0, $bytes.Length); $out.Flush($true) } finally { $out.Dispose() }
+    if ([IO.File]::Exists($to)) { [IO.File]::Replace("$to.new", $to, "$to.previous") } else { [IO.File]::Move("$to.new", $to) }
+    return 'updated'
+  } catch { return "refused: $($_.Exception.Message)" }
+}
+if ($SelfFrom) { Update-Self $SelfFrom $SelfTo; exit 0 }
 if ($GoRoot) { Repair-GoTree $GoRoot $GoCopy; exit 0 }
 if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
 if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
@@ -115,6 +134,9 @@ $lock = "$dir\redeploy.lock"
 if (Test-LockHeld $lock) { exit 0 }
 Set-Content $lock "$PID"
 try {
+  # First and on every pass, so that a refusal (a file held by a virus scanner) is tried again.
+  $self = Update-Self "$src\tools\ci\Update-LiveCiAgent.ps1" "$dir\auto-redeploy.ps1"
+  if ($self -ne 'same') { Log "this updater: $self" }
   $goState = Repair-GoTree (Split-Path $goBin) (Join-Path $env:USERPROFILE 'go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.5.windows-amd64')
   if ($goState -ne 'whole') { Log "Go installation: $goState" }
   if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
