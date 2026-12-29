@@ -341,8 +341,12 @@ var (
 		// Figures the Blackbox derives itself, so they are never filed under a Windows counter that means something else.
 		"Blackbox TCP", "Blackbox IIS", "Blackbox IIS Log", "Blackbox Memory", "Blackbox VM", "Blackbox ASP.NET",
 		// The figures of the programs the Blackbox watches, which it joins to a program itself (BL-700).
-		"Blackbox Programs", "Blackbox Programs .NET")
-	counterNames = fold("% Processor Time", "% User Time", "% Privileged Time", "% Idle Time", "% Interrupt Time", "% DPC Time",
+		"Blackbox Programs", "Blackbox Programs .NET",
+		// The numbers of the hourly server facts (BL-700).
+		"Blackbox Server Facts")
+	counterNames = fold("Pending Restart", "Services Running", "Services Stopped", "Certificates Expired", "Days To Next Certificate End",
+		"Installed Updates", "Scheduled Tasks", "Firewall Rules", "DNS Servers", "IIS Site Bindings", "IIS Application Pools",
+		"% Processor Time", "% User Time", "% Privileged Time", "% Idle Time", "% Interrupt Time", "% DPC Time",
 		"% C1 Time", "% C2 Time", "% C3 Time", "Processor Frequency", "% of Maximum Frequency", "Interrupts/sec", "DPCs Queued/sec",
 		"Processor Queue Length", "Context Switches/sec", "System Calls/sec", "Threads", "Processes",
 		"Available MBytes", "Available KBytes", "Available Bytes", "Committed Bytes", "% Committed Bytes In Use",
@@ -607,3 +611,30 @@ var (
 		"cpu-usr", "cpu-guest", "cpu-wait", "cpu", "minflt-per-sec", "majflt-per-sec", "vsz", "rss",
 		"mem-percent")
 )
+
+// ExtraObjectPrefix starts the object of a counter the owner added to a Blackbox recording by path (BL-700), so it is
+// never read as the built-in figure of the same name.
+const ExtraObjectPrefix = "Blackbox Extra "
+
+func init() {
+	var extra []string
+	for _, o := range counterObjects {
+		if !strings.HasPrefix(o, "Blackbox ") {
+			extra = append(extra, ExtraObjectPrefix+o)
+		}
+	}
+	for k, v := range fold(extra...) {
+		counterObjects[k] = v
+	}
+}
+
+// ListedCounter gives the listed spelling of a Windows counter object and counter, and false when either is not on the
+// fixed list (a custom counter can carry a client name).
+func ListedCounter(object, counter string) (string, string, bool) {
+	o, okO := counterObjects[strings.ToLower(object)]
+	c, okC := counterNames[strings.ToLower(counter)]
+	if !okO || !okC || strings.HasPrefix(o, "Blackbox ") {
+		return "", "", false
+	}
+	return o, c, true
+}

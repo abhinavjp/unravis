@@ -90,6 +90,7 @@ type notes struct {
 	procsSeen             bool            // a sample listed processes
 	programsSeen          bool            // a sample gave a figure of a watched program (programs.go)
 	programsUnlabelled    bool            // a watched program was left out: the case gave it no label (programs.go)
+	extraUnlisted         bool            // an extra counter was left out: not on the fixed list, or no label (extras.go)
 	recorderLoss          bool            // the recorder marked a group cut, unreadable or lost
 	firstT                time.Time       // the time of the first sample of the file
 	iisSites              map[string]bool // website folders already marked (iislog.go)

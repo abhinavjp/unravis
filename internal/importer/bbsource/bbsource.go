@@ -56,7 +56,7 @@ const (
 
 // Fixed known-gap sentences. Each passes evidence.LintCausal.
 const (
-	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the IIS request log numbers per website folder, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
+	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the IIS request log numbers per website folder, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the extra counters, numbers of the server facts, the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
 		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its other groups are not in the timeline yet."
 	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 32 watched programs of one group, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
 	GapGroupDamaged = "A group of a sample that could not be read is left out; the host figures of that sample are kept."
@@ -178,6 +178,9 @@ type line struct {
 	Proc10 json.RawMessage `json:"proc10"`
 	ProcIO json.RawMessage `json:"procIO"`
 	CLR    json.RawMessage `json:"clr"`
+	// The owner's extra counters and the hourly server facts, read for numbers only (extras.go).
+	ExtraCounters json.RawMessage `json:"extraCounters"`
+	Facts         json.RawMessage `json:"facts"`
 }
 
 // figure is one number of a sample and how the timeline names it. The names are the Windows counter names, so a recording
@@ -402,6 +405,9 @@ func (m *imp) Parse(ctx context.Context, r io.Reader, opts importer.Options, emi
 	if nt.programsUnlabelled {
 		acc.Gap(GapProgramsUnlabelled)
 	}
+	if nt.extraUnlisted {
+		acc.Gap(GapExtraUnlisted)
+	}
 	if nt.noProvider {
 		acc.Gap(GapNoProvider)
 	}
@@ -492,6 +498,16 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		if pbad {
 			bad = importer.ReasonBadNumber
 		}
+	}
+	if len(l.ExtraCounters) > 0 {
+		xe, xbad := extraEvents(l.ExtraCounters, t, no, opts, host, notes)
+		evs = append(evs, xe...)
+		if xbad {
+			bad = importer.ReasonBadNumber
+		}
+	}
+	if len(l.Facts) > 0 {
+		evs = append(evs, factEvents(l.Facts, t, no, opts, host, notes)...)
 	}
 	if len(l.Redis) > 0 {
 		evs = append(evs, redisEvents(l.Redis, t, no, opts, host, notes)...)
