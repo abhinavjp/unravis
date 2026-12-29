@@ -916,11 +916,17 @@ func TestCompositionStalledSourceBounded(t *testing.T) {
 	r.rec.roundDeadline = time.Now().Add(100 * time.Millisecond)
 	compTickBounded(t, r)
 	r.rec.roundDeadline = time.Time{}
+	limit := time.Now().Add(30 * time.Second)
+	for r.store.CurrentFile() == "" { // no healthy read made the first round, so it wrote no sample
+		if time.Now().After(limit) {
+			t.Fatal("no sample was written while a source was stalled")
+		}
+		compTickBounded(t, r)
+	}
 	s := r.readLastSample()
 	if !missingHas(s, "compStall: busy") {
 		t.Fatalf("Missing = %v, want compStall: busy", s.Missing)
 	}
-	limit := time.Now().Add(30 * time.Second)
 	for s.HTTP == nil || s.MemPressure == nil {
 		if time.Now().After(limit) {
 			t.Fatalf("healthy groups stopped while another stalled: missing=%v", s.Missing)
