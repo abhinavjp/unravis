@@ -24,7 +24,7 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 |---|---|---|---|---|---|---|---|
 | **Sources and data** | | | | | | | |
 | 1 | List sources | `GET /api/sources` | `unravis sources list` (built) | `audit_list_sources` (built) | `unravis.audit_list_sources` (built) | none | read only |
-| 2 | See a source's fields, schema, stats, coverage (Coverage drawer) | `GET /api/sources/{id}/fields`, `/schema`, `/stats`, `/coverage` | none | none | none | M | read only; ledger: undecided |
+| 2 | See a source's fields, schema, stats, coverage (Coverage drawer) | `GET /api/sources/{id}/fields`, `/schema`, `/stats`, `/coverage` | `unravis sources show`, `sources coverage` (built, BL-951) | `audit_get_source_coverage` (built) | `unravis.audit_get_source_coverage` (built) | none | read only; not live-verified |
 | 3 | Add a source (file or connection) to a case | `POST /api/sources`, `POST /api/cases/{id}/sources` | none | none | none | L | the connection form holds a secret; a file-only path could go first |
 | 4 | Edit a source | `PUT /api/cases/{id}/sources/{sourceId}` | none | none | none | M | write, needs `--yes` |
 | 5 | Remove a source | `DELETE /api/sources/{id}`, `DELETE /api/cases/{id}/sources/{sourceId}` | none | none | none | M | destroys data; `--yes`; never MCP or Mod |
@@ -48,14 +48,14 @@ Owner rule: whatever a person can do in the web UI must also be possible through
 | 21 | Case health panel and run | `GET /api/cases/{id}/health`, `POST .../health/run` | `unravis doctor` is about the app, not a case | none | none | S | read only |
 | 22 | Workspace and saved views | `/api/cases/{id}/workspace`, `/views*` | none | none | none | S | per-case UI state; low value for AI |
 | 23 | Checklist items | `/api/cases/{id}/checklist*` | none | none | none | S | small write |
-| 24 | Ledger (findings) per case and shared; copy, reuse | `/api/cases/{id}/ledger*`, `/api/ledger*` | none | none | none | M | write; an AI could draft but a person approves |
+| 24 | Ledger (findings) per case and shared; copy, reuse | `/api/cases/{id}/ledger*`, `/api/ledger*` | `cases show --section theories` (one case), `unravis ledger list` (shared) (built, BL-1071 read part) | `cases_show`, `ledger_list` (built) | `unravis.cases_show`, `unravis.ledger_list` (built) | M | writes stay in the app; a person approves; not live-verified |
 | 25 | Export (preview, confirm, file) and case report | `/api/export*`, `/api/cases/{id}/export`, `/report` | none | none | none | L | writes a file with case data; scrub step must run; `--yes` |
 | **Analysis (read)** | | | | | | | |
 | 26 | Compare sources, groups, one API's timeline, compare timelines, guide | `POST /api/analyze` | `audit compare, groups, timeline, timelines compare, guide` (built) | `audit_compare`, `audit_get_groups`, `audit_get_timeline`, `audit_compare_timelines`, `audit_get_guide` (built) | same names in `unravis.*` (built) | none | read only. The route ledger still says `/api/analyze` is "ui-only, undecided": fix the ledger |
 | 27 | Requests list, slowest calls, breakdown, activity | `POST /api/requests`, `/slowest`, `/breakdown`, `/activity` | `audit requests, slowest, breakdown, activity` (built) | `audit_get_requests`, `_slowest`, `_breakdown`, `_activity` (built) | same (built) | none | read only, scoped by grant |
 | 28 | Record detail and payload | `POST /api/record`, `/api/payload` | none | none | none | **By design** | payloads are private; tools refuse them on purpose |
-| 29 | Patterns panel | `POST /api/patterns` | none | none | none | S | read only |
-| 30 | Daily, hour heat map, endpoint daily, roll-up views | `GET /api/daily`, `/hourgrid`, `/endpoint-daily` | none (`audit activity` gives a part) | none | none | M | read only |
+| 29 | Patterns panel | `POST /api/patterns` | `unravis audit patterns` (built) | `audit_get_patterns` (built) | `unravis.audit_get_patterns` (built) | none | read only; not live-verified |
+| 30 | Daily, hour heat map, endpoint daily, roll-up views | `GET /api/daily`, `/hourgrid`, `/endpoint-daily` | `unravis audit daily, hourgrid, endpoint-daily` (built) | `audit_get_daily`, `_hourgrid`, `_endpoint_daily` (built) | same (built) | none | read only; not live-verified |
 | 31 | Slow call screen and call trace | `POST /api/call-trace`, `/api/cases/{id}/call-trace` | none | none | none | M | read only; planned OPS-13 |
 | 32 | Investigation, tracing paper, timeline, lanes, suspects (Guided analysis) | `/api/cases/{id}/investigation`, `/tracing`, `/timeline`, `/lanes`, `/lanes/sql`, `/lanes/mongo` | none | none | none | L | lane runs open saved connections; planned OPS-13 |
 | **Blackbox** | | | | | | | |

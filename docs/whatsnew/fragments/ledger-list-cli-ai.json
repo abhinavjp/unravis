@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Read the ledger from commands and AI",
+  "highlights": [
+    {
+      "label": "Cases",
+      "text": "The theories saved for reuse across cases can now be read from the command line and AI tools."
+    }
+  ]
+}

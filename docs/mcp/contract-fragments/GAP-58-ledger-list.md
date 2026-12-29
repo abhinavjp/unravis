@@ -1,0 +1,1 @@
+GAP-58 (BL-1071, read part): adds the read-only tool `ledger_list`. It lists the shared findings ledger (theories saved for reuse across cases) with state, notes, the settling observation, why strong is blocked and how many records back each, never the records; secrets masked, at most 100 entries.

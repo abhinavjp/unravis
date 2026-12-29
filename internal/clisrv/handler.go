@@ -121,6 +121,8 @@ var caseReadTools = map[string]string{
 	// GAP-24 and GAP-13 (BL-610): the Resource panel of a case and the host map. Both read the dashboard's own GET routes (/api/cases/{id}/resource, /api/hosts).
 	"cases.resource": "cases_resource", "hosts.list": "hosts_list", "sources.scan": "discover_scan",
 	"cases.health": "cases_health", "cases.verify": "cases_health",
+	// GAP-58 (BL-1071, read part): the shared findings ledger (the dashboard's own GET /api/ledger).
+	"ledger.list": "ledger_list",
 }
 
 // callTools maps the call trace operation (GAP-08, BL-610) to the MCP tool it runs on the owner's bridge. The tool asks the dashboard's own
