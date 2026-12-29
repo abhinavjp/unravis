@@ -4,7 +4,7 @@
   import {
     LEGEND_EXTRA, STATE_MEANS, STATE_WORDS, SV_DOORS, SV_TEXT as T, axisTicks, changeCell, changeDetails, changeList, clock, codeMeaning, counts, fullName,
     headParts, legendKeys, marks, nowState, notes, orderRows, pieces, restartWords, rowDetails, rowName, serviceLabel, servicesModel, stateAt, statusLine, duration,
-    zoomFor, type Mark, type ServiceChangeEntry, type SvcContext, type SvcRow
+    zoomFor, markWidth, type Mark, type ServiceChangeEntry, type SvcContext, type SvcRow
   } from '../lib/blackboxServices';
 
   // The "Windows services" lane of the Blackbox charts (BL-1008 P-11), as the approved prototype draws it
@@ -42,7 +42,7 @@
   });
   const model = $derived(merged ? servicesModel(merged, startMs, endMs) : null);
   const barPx = $derived(Math.max(240, narrow ? laneW : laneW - LAB_W - GAP));
-  const ctx = $derived<SvcContext>({ zone, zoneShort, startMs, endMs, range, barPx, narrow });
+  const ctx = $derived<SvcContext>({ zone, zoneShort, startMs, endMs, range, barPx, markPx: markWidth(laneW, narrow), narrow });
   const all = $derived(model?.rows ?? []);
   const rows = $derived(model ? orderRows(ctx, all, onlyChanged) : []);
   const status = $derived(model?.kind === 'ok' ? statusLine(ctx, model) : null);
@@ -358,7 +358,8 @@
 <style>
   /* The prototype's card is 998 px wide (its 1040 px charts panel less its padding); the lane keeps that width in the wider pop-up. */
   .svc { --lab-w: 232px; max-width: 998px; display: grid; gap: var(--space-5); align-content: start; min-width: 0; color: var(--text); font-size: 14px; line-height: 1.5; }
-  .svc.n { --lab-w: 1fr; gap: var(--space-4); }
+  /* On a phone the prototype's card stands 22 px in from the screen's edges; the pop-up's own body is 6 px wider on each side. */
+  .svc.n { --lab-w: 1fr; gap: var(--space-4); padding-inline: 6px; }
   .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   h3, h4, p, ul { margin: 0; }
   ul { padding: 0; list-style: none; }
@@ -407,7 +408,7 @@
   .howto { display: grid; gap: var(--space-2); font-size: 13px; }
   .pill { font-size: 12px; font-weight: 500; color: var(--text-2); }
   .answer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 13px; color: var(--text); padding: var(--space-2) var(--space-3); background: var(--surface-2); border-left: 3px solid var(--accent); border-radius: var(--radius-sm); }
-  .n .btn { min-height: 44px; }
+  .n .btn, .n .status .acts .btn { min-height: 44px; }
 
   .lane { display: grid; gap: 6px; min-width: 0; }
   ul.lane { gap: 2px; }

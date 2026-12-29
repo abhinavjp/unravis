@@ -8,7 +8,14 @@ export const deviations = [
     note: 'At 390 px the range buttons and "Only changed services" stay in the pop-up\'s own tool row, above the lane, instead of moving into the body: the range control is the pop-up\'s own (contract: reuse allowed), and the tool row is the same in every view of the charts.',
     scope: (state) => state.viewport === '390' && ['stopped-back', 'normal', 'stopped-now', 'paused', 'flapping', 'gaps', 'not-installed', 'many', 'long-names', 'changes', 'command-line', 'keyboard'].includes(state.fixture.state),
     kinds: ['controls in order', 'visible text lines'],
-    pattern: /"name":"(Last hour|6 hours|24 hours|Only changed services|Show all services)"|^"(Last hour6 hours24 hoursOnly changed services|Last hour 6 hours 24 hours Only changed services)"$|^"Zoomed to .*Back to the wider range"$|"name":"Back to the wider range"|^"Zoomed to [\d:]+ to [\d:]+"$/
+    pattern: /"name":"(Last hour|6 hours|24 hours|Only changed services|Show all services)"|^"(Last hour|6 hours|24 hours|Only changed services)"$|^"(Last hour6 hours24 hoursOnly changed services|Last hour 6 hours 24 hours Only changed services)"$|^"Zoomed to .*Back to the wider range"$|"name":"Back to the wider range"|^"Zoomed to [\d:]+ to [\d:]+"$/
+  },
+  {
+    id: 'DEV-2-KNOCK-ON', approved: false, after: ['DEV-2'],
+    note: 'With DEV-2 the prototype\'s 390 px body holds one more outlined button ("Only changed services") before the lane, so the lane\'s own buttons are counted one place later on that side.',
+    scope: (state) => state.viewport === '390',
+    kinds: ['element styles'],
+    pattern: /^"button\.btn\[\d+\] /
   },
   { id: 'DEV-3', approved: false, note: 'The range buttons are the pop-up\'s own (Last 15 min, Last hour, Last 6 hours, Last 24 hours, Last 7 days, Custom) in place of the prototype\'s three chips; "Zoomed to ... to ..." and "Back to the wider range" use the pop-up\'s existing zoom and its own Back button. The contract allows this reuse; it is outside the compared lane at 1440 px.' },
   { id: 'DEV-4', approved: false, note: '"None installed" is shown when the recorder wrote a services reading with no row (an added name was not found). A recorder that found none of the default services and has no added name writes no services reading at all (the group is "not applicable", said once in its own log), and the series route cannot tell that from an older recorder, so that lane reads "Not recorded on this server". Not buildable as drawn: the route would have to say why the group is quiet (backlog item).' },

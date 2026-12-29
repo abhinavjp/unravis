@@ -105,8 +105,34 @@ export const hooks = {
     }
     await front(page, 'built', fixture.state === 'keyboard');
   },
-  async click() { return false; },
-  // The charts start a read 150 ms after a new range or a retry, so the built side waits for it to begin and end.
+  // A mark is named by its first change, and marks closer than 24 px join, which depends on the bar's width; the zoom of a grouped mark is
+  // narrower on a phone, and a long name is cut to fit. Where the path's control is not there at this width, the one that holds the same
+  // change is pressed (the latest mark of that service starting at or before it), "Zoom to ..." is the one in the open details, and a cut
+  // name is the row whose whole name has the same start and end. The same rule runs on both sides.
+  async resolveStep(page, side, fixture, step, scopeLocator) {
+    if (step.role !== 'button' || await scopeLocator.getByRole('button', { name: step.name, exact: true }).count()) return undefined;
+    const mark = 'data-gate-resolved';
+    const found = await page.evaluate(({ sel, name, mark }) => {
+      document.querySelectorAll('[' + mark + ']').forEach((n) => n.removeAttribute(mark));
+      const root = document.querySelector(sel);
+      if (!root) return false;
+      const shown = (node) => node.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
+      let hit = null;
+      if (/^Zoom to /.test(name)) hit = [...root.querySelectorAll('.tip button')].find((b) => shown(b) && /^Zoom to /.test(b.textContent.trim()));
+      else if (name.includes('…') && !/ at \d\d:\d\d:\d\d$|, from \d\d:\d\d:\d\d$/.test(name)) {
+        const [head, tail] = name.split('…');
+        hit = [...root.querySelectorAll('.sv-lab')].find((b) => shown(b) && (b.getAttribute('title') ?? '').startsWith(head) && (b.getAttribute('title') ?? '').endsWith(tail));
+      } else {
+        const read = (label) => { const g = /^\d+ changes, (.+), from (\d\d:\d\d:\d\d)$/.exec(label); if (g) return [g[1], g[2]]; const o = /^(.+?): .+ at (\d\d:\d\d:\d\d)$/.exec(label); return o ? [o[1], o[2]] : null; };
+        const want = read(name);
+        if (want) hit = [...root.querySelectorAll('.bar .mk')].filter(shown).map((b) => ({ b, at: read(b.getAttribute('aria-label') ?? '') }))
+          .filter((x) => x.at && x.at[0] === want[0] && x.at[1] <= want[1]).sort((a, b) => (a.at[1] < b.at[1] ? 1 : -1))[0]?.b ?? null;
+      }
+      if (hit) hit.setAttribute(mark, '');
+      return !!hit;
+    }, { sel: scope[side], name: step.name, mark });
+    return found ? scopeLocator.locator('[' + mark + ']').first() : undefined;
+  },
   async settle(page, side) { if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); } await page.waitForTimeout(50); },
   screenId: (screen) => screen.title
 };

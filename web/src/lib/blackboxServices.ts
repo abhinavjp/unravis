@@ -294,8 +294,10 @@ export interface SvcContext {
   endMs: number;
   /** "the last hour", "the last 6 hours", "this zoomed part". */
   range: string;
-  /** The bar's width in pixels, for the 3 px pieces and the marks closer than 24 px. */
+  /** The bar's width in pixels, for the 3 px pieces. */
   barPx: number;
+  /** The width the marks are spaced on (marks closer than 24 px are one): the prototype's rule, from the lane's width. Default barPx. */
+  markPx?: number;
   narrow: boolean;
 }
 export const clock = (ms: number, zone: string, secs = false): string => chartTime(ms, zone, { seconds: secs, zone: false, date: false });
@@ -357,8 +359,11 @@ export function pieces(ctx: SvcContext, r: SvcRow): Piece[] {
 
 export interface Cluster { x0: number; x1: number; items: SvcChange[] }
 /** The marks of one bar: changes closer than 24 px are one grouped mark. */
+/** The prototype's spacing width (its barWidth): the window's content width less the name column, at most 1000 less 360; on a narrow
+ * screen the content width less 76. `laneW` is the width of the lane inside the card (the prototype's card inner width). */
+export const markWidth = (laneW: number, narrow: boolean): number => (narrow ? Math.max(240, laneW + 52 - 76) : Math.max(240, Math.min(1000, laneW + 444) - 360));
 export function clusters(ctx: SvcContext, r: SvcRow): Cluster[] {
-  const W = Math.max(1, ctx.barPx), out: Cluster[] = [];
+  const W = Math.max(1, ctx.markPx ?? ctx.barPx), out: Cluster[] = [];
   for (const c of changesIn(ctx, r)) {
     const x = (pct(ctx, c.t) / 100) * W, p = out[out.length - 1];
     if (p && x - p.x1 < 24) { p.items.push(c); p.x1 = x; } else out.push({ x0: x, x1: x, items: [c] });
@@ -367,7 +372,7 @@ export function clusters(ctx: SvcContext, r: SvcRow): Cluster[] {
 }
 export interface Mark { id: string; kind: 'ch' | 'rs' | 'grp' | 'grp rs'; left: number; count: number; label: string; cluster: Cluster }
 export function marks(ctx: SvcContext, r: SvcRow): Mark[] {
-  const W = Math.max(1, ctx.barPx);
+  const W = Math.max(1, ctx.markPx ?? ctx.barPx);
   return clusters(ctx, r).map((cl, i) => {
     const n = cl.items.length, rs = cl.items.some((c) => c.restart), c0 = cl.items[0];
     const label = n > 1 ? n + ' changes, ' + serviceLabel(r.name) + ', from ' + clock(c0.t, ctx.zone, true) : serviceLabel(r.name) + ': ' + changeWord(c0) + ' at ' + clock(c0.t, ctx.zone, true);
