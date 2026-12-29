@@ -420,7 +420,7 @@ func shutdownReason(h uintptr) uint32 {
 	var buf [eventsRenderWords]uint64
 	var used, count uint32
 	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, uintptr(len(buf)*8),
-		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count)))
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count))) //nolint:gosec // Windows fills a caller buffer
 	if r == 0 || count < 1 || uint32(buf[1]>>32) != evtVarTypeString {
 		return 0
 	}

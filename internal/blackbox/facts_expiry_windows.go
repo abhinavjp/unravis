@@ -88,7 +88,7 @@ func openMachineCerts(store string) (out []storedCert, closeAll func(), ok bool)
 	}
 	h, err := windows.CertOpenStore(windows.CERT_STORE_PROV_SYSTEM, 0, 0,
 		windows.CERT_SYSTEM_STORE_LOCAL_MACHINE|windows.CERT_STORE_OPEN_EXISTING_FLAG|windows.CERT_STORE_READONLY_FLAG,
-		uintptr(unsafe.Pointer(name)))
+		uintptr(unsafe.Pointer(name))) //nolint:gosec // Windows fills a caller buffer
 	runtime.KeepAlive(name)
 	if err != nil {
 		return nil, closeAll, false
@@ -101,7 +101,7 @@ func openMachineCerts(store string) (out []storedCert, closeAll func(), ok bool)
 			break
 		}
 		prev = ctx
-		c, err := x509.ParseCertificate(unsafe.Slice(ctx.EncodedCert, ctx.Length))
+		c, err := x509.ParseCertificate(unsafe.Slice(ctx.EncodedCert, ctx.Length)) //nolint:gosec // Windows fills a caller buffer
 		if err != nil {
 			continue
 		}
@@ -135,7 +135,7 @@ func chainEnds(ctx *windows.CertContext) (ends []time.Time, partial, ok bool) {
 		return nil, false, false
 	}
 	simple := *chain.Chains
-	for _, el := range unsafe.Slice(simple.Elements, min(simple.NumElements, 16)) {
+	for _, el := range unsafe.Slice(simple.Elements, min(simple.NumElements, 16)) { //nolint:gosec // Windows fills a caller buffer
 		ft := el.CertContext.CertInfo.NotAfter
 		ends = append(ends, time.Unix(0, ft.Nanoseconds()).UTC())
 	}

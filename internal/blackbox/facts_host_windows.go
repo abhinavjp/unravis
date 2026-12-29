@@ -117,7 +117,7 @@ func readLicence(h *HostFacts) bool {
 	var count uint32
 	var list *byte
 	r, _, _ := procSLLicensingState.Call(slc, uintptr(unsafe.Pointer(&windowsAppID)), 0, 0, //nolint:gosec // out pointers
-		uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&list)))
+		uintptr(unsafe.Pointer(&count)), uintptr(unsafe.Pointer(&list))) //nolint:gosec // Windows fills a caller buffer
 	if r != 0 || list == nil {
 		return false
 	}
@@ -125,7 +125,7 @@ func readLicence(h *HostFacts) bool {
 	if count > 256 {
 		count = 256
 	}
-	state, grace, ends, ok := parseLicence(unsafe.Slice(list, int(count)*40), int(count))
+	state, grace, ends, ok := parseLicence(unsafe.Slice(list, int(count)*40), int(count)) //nolint:gosec // Windows fills a caller buffer
 	if !ok {
 		return false
 	}

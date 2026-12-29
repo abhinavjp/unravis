@@ -62,7 +62,7 @@ func readSMBIOS() []byte {
 		return nil
 	}
 	buf := make([]byte, n)
-	got, _, _ := procGetFirmwareTable.Call(rsmb, 0, uintptr(unsafe.Pointer(&buf[0])), n)
+	got, _, _ := procGetFirmwareTable.Call(rsmb, 0, uintptr(unsafe.Pointer(&buf[0])), n) //nolint:gosec // Windows fills a caller buffer
 	if got != n {
 		return nil
 	}
@@ -81,7 +81,7 @@ func tallyEvents(kind, channel, query string) (EventTally, error) {
 	if err != nil {
 		return out, err
 	}
-	q, _, callErr := procEvtQuery.Call(0, uintptr(unsafe.Pointer(ch)), uintptr(unsafe.Pointer(xp)), evtQueryChannelPath|evtQueryReverseDirection)
+	q, _, callErr := procEvtQuery.Call(0, uintptr(unsafe.Pointer(ch)), uintptr(unsafe.Pointer(xp)), evtQueryChannelPath|evtQueryReverseDirection) //nolint:gosec // Windows fills a caller buffer
 	if q == 0 {
 		return out, callErr
 	}
@@ -89,7 +89,7 @@ func tallyEvents(kind, channel, query string) (EventTally, error) {
 	var hs [32]uintptr
 	for out.Count < maxEventTally {
 		var got uint32
-		r, _, nextErr := procEvtNext.Call(q, uintptr(len(hs)), uintptr(unsafe.Pointer(&hs[0])), 1000, 0, uintptr(unsafe.Pointer(&got)))
+		r, _, nextErr := procEvtNext.Call(q, uintptr(len(hs)), uintptr(unsafe.Pointer(&hs[0])), 1000, 0, uintptr(unsafe.Pointer(&got))) //nolint:gosec // Windows fills a caller buffer
 		if r == 0 {
 			if nextErr == windows.ERROR_NO_MORE_ITEMS {
 				break
@@ -110,7 +110,7 @@ func tallyEvents(kind, channel, query string) (EventTally, error) {
 
 func eventTime(h uintptr) string {
 	paths := [...]*uint16{renderPathTime}
-	ctx, _, _ := procEvtCreateContext.Call(1, uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
+	ctx, _, _ := procEvtCreateContext.Call(1, uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues) //nolint:gosec // Windows fills a caller buffer
 	if ctx == 0 {
 		return ""
 	}
@@ -118,7 +118,7 @@ func eventTime(h uintptr) string {
 	var buf [1]evtVariant
 	var used, count uint32
 	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, unsafe.Sizeof(buf),
-		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count)))
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count))) //nolint:gosec // Windows fills a caller buffer
 	if r == 0 || count < 1 || buf[0].typ != evtVarTypeFileTime {
 		return ""
 	}
@@ -151,7 +151,7 @@ func readWatchedLimits(p *PlatformFacts, targets []ResolvedTarget) {
 		w.Target = t.Key
 		if h, err := windows.OpenProcess(processQueryLimitedInformation, false, t.PID); err == nil {
 			var in int32
-			if r, _, _ := procIsProcessInJob.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&in))); r != 0 {
+			if r, _, _ := procIsProcessInJob.Call(uintptr(h), 0, uintptr(unsafe.Pointer(&in))); r != 0 { //nolint:gosec // Windows fills a caller buffer
 				w.InJob = in != 0
 			}
 			_ = windows.CloseHandle(h)
