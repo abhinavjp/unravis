@@ -244,3 +244,59 @@ func TestDoctorCollectionGuidanceIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// BL-1173: a group the recorder lists as absent answers service_unavailable, as coverage does, until a newer reading holds it.
+func TestDoctorCollectionsNotApplicableOnThisServer(t *testing.T) {
+	now := time.Date(2026, 12, 29, 4, 0, 0, 0, time.UTC)
+	gone := Sample{T: now.Add(-20 * time.Second), Absent: []string{"iisLog"}}
+	for _, tc := range []struct {
+		samples []Sample
+		want    string
+	}{
+		{[]Sample{gone}, CollectionNotHere},
+		{[]Sample{sampleOfGroup(t, now.Add(-time.Hour), "iisLog", `{}`), gone}, CollectionNotHere},
+		{[]Sample{gone, sampleOfGroup(t, now.Add(-10*time.Second), "iisLog", `{}`)}, CollectionRecording},
+	} {
+		env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now), samples: tc.samples}
+		on := true
+		env.settings.Config.Collectors = map[string]CollectorSetting{"web.iislog": {On: &on}}
+		c := collectionsByGroup(RunDoctor(env, now))["iisLog"]
+		if c.Reason != tc.want || (tc.want == CollectionNotHere && (c.State != state.StateServiceUnavailable || len(c.Fix) != 0)) {
+			t.Errorf("%+v, want %s", c, tc.want)
+		}
+	}
+}
+
+// BL-1174: a class whose recovery stage says yes has lines to copy for every one of its collections that stopped arriving.
+func TestExpectationsRecoveryYesHasDoctorLines(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/blackbox/collection-expectations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Classes []struct {
+			ID     string `json:"id"`
+			Stages map[string]struct {
+				State string `json:"state"`
+			} `json:"stages"`
+		} `json:"classes"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, col := range Catalogue() {
+		if c, ok := RebuildCollection(col.Group, CollectionStale); ok && len(c.Fix) > 0 {
+			has[c.Class] = true
+		}
+	}
+	// The SQL service's own kinds are not catalogue groups; its stopped or refused states carry fix lines on the sql-* checks.
+	if c, ok := RebuildCollection(sqlExtraPrefix+offeredSQLExtras()[0], CollectionOff); ok && len(c.Fix) > 0 {
+		has[c.Class] = true
+	}
+	for _, c := range doc.Classes {
+		if c.Stages["recovery"].State == "yes" && !has[c.ID] {
+			t.Errorf("class %s says recovery yes, but the doctor gives no line for it", c.ID)
+		}
+	}
+}

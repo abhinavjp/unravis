@@ -335,6 +335,8 @@ type bbSeriesAnswer struct {
 	Dropped []bbSeriesDropped `json:"droppedLines,omitempty"`
 	// NotRead lists the data types (redis, mongo) whose only samples in the window say the server could not be read (BL-1173).
 	NotRead []string `json:"notRead,omitempty"`
+	// NotHere lists the data types the newest sample says do not apply on this server, for example no IIS (BL-1173).
+	NotHere []string `json:"notHere,omitempty"`
 	// SQL says what the SQL service's part of the answer rests on (absent when it was not asked for).
 	SQL *bbSeriesSQL `json:"sql,omitempty"`
 	// Rows are the Redis slow commands, Redis latency spikes and MongoDB operations of the window (blackbox_rows.go): only when asked for.
@@ -1177,8 +1179,10 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	var deadlockCounter bbDeadlockCounter                 // BL-1004: the host's deadlock counter readings, for the deadlock-seen markers
 	hostRun := false                                      // samples whose host read was slow follow lastHost
 	read1, unread := map[string]bool{}, map[string]bool{} // BL-1173: kinds with a good block, and with a failure block
+	var absent []string                                   // the newest sample's list of groups with nothing on this server
 	for sp := range each {
 		s := *sp
+		absent = s.Absent
 		times = append(times, s.T)
 		for _, k := range coverage.FailedKinds(&s) {
 			unread[k] = true
@@ -1549,6 +1553,11 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 	for _, k := range []string{coverage.TypeRedis, coverage.TypeMongo} {
 		if unread[k] && !read1[k] {
 			ans.NotRead = append(ans.NotRead, k)
+		}
+	}
+	for _, k := range coverage.DetailTypes() {
+		if !read1[k] && coverage.NotHere(k, absent) {
+			ans.NotHere = append(ans.NotHere, k)
 		}
 	}
 	svcCover := &bbSeriesGroupCover{Group: bbServicesGroup} // a stand-in, should the group ever leave bbSeriesGroups
