@@ -44,7 +44,8 @@ func openHeld(path string) (*os.File, error) {
 // LaunchSetup starts the downloaded setup program as an upgrade, in its own window, apart from this program. It passes the
 // hash and version the signed manifest promised, and the setup refuses to run if its own file or contents differ.
 // path must be an absolute path to the file this program downloaded. The file is held open with no write, rename or delete sharing
-// from the moment it is hashed until the process has started, so nothing can swap it in between.
+// from the moment it is hashed until the process has started, so nothing can swap it in between. What starts is a copy that is alone
+// in a new folder (freshSetupDir), so nothing planted beside the download is loaded with it.
 func LaunchSetup(path, sha256hex, version string) error {
 	return launchSetup(path, sha256hex, version, nil, false)
 }
@@ -89,6 +90,10 @@ func launchSetup(path, sha256hex, version string, extra []string, silentApply bo
 	if v, err := ParseVersion(version); err != nil || v.String() != version {
 		return errors.New("the version is not valid")
 	}
+	path, err := freshSetupDir(path)
+	if err != nil {
+		return errors.New("could not prepare the setup file")
+	}
 	f, err := openHeld(path)
 	if err != nil {
 		return errors.New("could not open the setup file")
@@ -100,6 +105,9 @@ func launchSetup(path, sha256hex, version string, extra []string, silentApply bo
 	}
 	if hex.EncodeToString(h.Sum(nil)) != sha256hex {
 		return errors.New("the setup file changed after it was checked; it was not started")
+	}
+	if err := aloneInFolder(path); err != nil {
+		return err
 	}
 	cmd := exec.Command(path, append([]string{"--upgrade", "--expect-sha256", sha256hex, "--expect-version", version}, extra...)...)
 	cmd.Dir = filepath.Dir(path)
