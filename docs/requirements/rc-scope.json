@@ -14817,6 +14817,68 @@
      "is there, but the recorder has no working sign-in for it.",
      "No reading of the recorder exists in this window."
     ]
+   },
+   {
+    "id": "BL-1670",
+    "title": "Batch A: server facts for processor, memory, BIOS, licence, time source, listening ports, proxy, hosts and power plan",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "listeners",
+     "hostsEntries"
+    ]
+   },
+   {
+    "id": "BL-1671",
+    "title": "Batch B: what-changed list with deploy detection, installs, drivers, service starts and restarts",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "serviceStarts"
+    ]
+   },
+   {
+    "id": "BL-1672",
+    "title": "Batch C: certificate chain and TLS binding expiry in the server facts",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "bindings"
+    ]
+   },
+   {
+    "id": "BL-1673",
+    "title": "Batch D: virtual machine, cloud platform, container limit and maintenance facts",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "hypervisorVendor"
+    ]
+   },
+   {
+    "id": "BL-1674",
+    "title": "Batch E: security software and filter driver facts, names masked outside the server",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "builtInAv"
+    ]
+   },
+   {
+    "id": "BL-1675",
+    "title": "Opt-in connection checks (DNS, TLS, proxy, cloud metadata) chosen by the caller, dependency names hidden unless asked",
+    "owner": "Build the five Blackbox diagnostic batches",
+    "approvedRef": "cmsg_01VVUHoHEyyvssnDwyqE3iAcLRnf1kPh7xUZTBCUsbLcMg",
+    "approvedWords": "Building the picked batches, with a measurement of recorder load",
+    "markers": [
+     "blackbox_probe_connections",
+     "privacy.showNames"
+    ]
    }
   ],
   "deferrals": []
