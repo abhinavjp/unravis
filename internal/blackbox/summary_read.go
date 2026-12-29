@@ -37,6 +37,8 @@ type MinuteReport struct {
 	// BusyByMemory by memory). It speaks for whole hours: an hour the window only touches counts in full. Empty when the
 	// recording holds no process rows in those hours.
 	Busy []BusyProcess
+	// StepMinutes is the bucket width of the answer's bins when it is wider than one minute (MinuteReadOptions.StepMinutes).
+	StepMinutes int
 }
 
 // ReadMinuteRollup answers [from, to) at one-minute resolution: per figure, the count, sum, lowest, highest, first and last
@@ -55,6 +57,10 @@ type MinuteReadOptions struct {
 	// and says so (Limited, CoveredFrom); 0 means MaxMinuteRawHours. A caller that wants a quick first answer from what is
 	// stored asks for a small number: on a recorder that keeps no summaries the read then costs those few hours, not a day.
 	RawHours int
+	// StepMinutes is the bucket width the caller merges the answer to. When one-minute bins of the window do not fit the read's
+	// memory bound, they are held at this width instead of leaving the oldest hours out (MinuteReport.StepMinutes says so).
+	// 0 keeps one-minute bins.
+	StepMinutes int
 }
 
 // ReadMinuteRollupWith is ReadMinuteRollup with options.
@@ -70,6 +76,7 @@ func ReadMinuteRollupWith(ctx context.Context, src Source, m Manifest, from, to,
 		to = t
 	}
 	rep := MinuteReport{From: from, To: to, CoveredFrom: from}
+	coarse := 0 // the bucket width in minutes the bins are held at, once one-minute bins no longer fit (opt.StepMinutes)
 	all := make([]FileEntry, 0, len(m.Files))
 	listed := make(map[string]bool, len(m.Files))
 	for _, f := range m.Files {
@@ -138,21 +145,30 @@ func ReadMinuteRollupWith(ctx context.Context, src Source, m Manifest, from, to,
 	var held int64
 	var counts [][]MinuteBin // per hour, newest hour first
 	merge := func(r Rollup, samples []MinuteBin) {
+		// Only the minutes of the window are kept, and only then widened: a wide bucket must not hold a reading outside it.
+		in1 := make(Rollup, len(r))
 		for key, fig := range r {
-			var dst *RollupFigure
+			cut := &RollupFigure{Percentile: fig.Percentile, Entity: fig.Entity, Bins: make([]MinuteBin, 0, len(fig.Bins))}
 			for _, b := range fig.Bins {
-				if b.T.Before(from) || !b.T.Before(to) {
-					continue
+				if !b.T.Before(from) && b.T.Before(to) {
+					cut.Bins = append(cut.Bins, b)
 				}
-				if dst == nil {
-					if dst = out[key]; dst == nil {
-						dst = &RollupFigure{Percentile: fig.Percentile, Entity: fig.Entity}
-						out[key] = dst
-					}
-				}
-				dst.Bins = append(dst.Bins, b)
-				held += minuteBinBytes
 			}
+			if len(cut.Bins) > 0 {
+				in1[key] = cut
+			}
+		}
+		if coarse > 0 {
+			in1 = MergeRollup(in1, coarse)
+		}
+		for key, fig := range in1 {
+			dst := out[key]
+			if dst == nil {
+				dst = &RollupFigure{Percentile: fig.Percentile, Entity: fig.Entity}
+				out[key] = dst
+			}
+			dst.Bins = append(dst.Bins, fig.Bins...)
+			held += int64(len(fig.Bins)) * minuteBinBytes
 		}
 		var in []MinuteBin
 		for _, b := range samples {
@@ -165,6 +181,15 @@ func ReadMinuteRollupWith(ctx context.Context, src Source, m Manifest, from, to,
 	for k := len(names) - 1; k >= 0; k-- {
 		i := names[k]
 		f := all[i]
+		if held >= minuteRollupBudget && coarse == 0 && opt.StepMinutes > 1 {
+			// Before an hour is left out, hold what is read at the width the caller draws anyway (BL-1540): a 7-day window
+			// of a busy recorder then fits whole.
+			coarse = opt.StepMinutes
+			out, held = widen(out, coarse), 0
+			for _, fig := range out {
+				held += int64(len(fig.Bins)) * minuteBinBytes
+			}
+		}
 		if held >= minuteRollupBudget {
 			leftOut(f)
 			rep.Raw.OmittedFiles += k + 1
@@ -247,16 +272,30 @@ func ReadMinuteRollupWith(ctx context.Context, src Source, m Manifest, from, to,
 	slices.Reverse(rep.Raw.Missing)
 	slices.Reverse(rep.Raw.Corrupt)
 	rep.Raw.CoveredFrom = rep.CoveredFrom
-	// The hours came newest first, each with its minutes oldest first: one stable sort per figure puts them in time order.
-	// Every hour that was merged lies after CoveredFrom (the walk stops at the first hour it leaves out).
-	for _, fig := range out {
-		slices.SortStableFunc(fig.Bins, func(a, b MinuteBin) int { return a.T.Compare(b.T) })
+	// The hours came newest first, each with its minutes oldest first. Every hour that was merged lies after CoveredFrom
+	// (the walk stops at the first hour it leaves out).
+	if coarse > 0 {
+		out, rep.StepMinutes = widen(out, coarse), coarse
+	} else {
+		for _, fig := range out {
+			slices.SortStableFunc(fig.Bins, func(a, b MinuteBin) int { return a.T.Compare(b.T) })
+		}
 	}
 	unifyPoolSpelling(out)
 	for p := len(counts) - 1; p >= 0; p-- {
 		rep.Samples = append(rep.Samples, counts[p]...)
 	}
 	return out, rep, nil
+}
+
+// widen puts each figure's bins, appended newest hour first, in time order and merges them to step minutes. A bucket two
+// hours share is joined oldest first, so its First and Last are those of the readings.
+func widen(r Rollup, step int) Rollup {
+	for _, fig := range r {
+		slices.Reverse(fig.Bins) // equal times: the older hour's part, appended later, comes first
+		slices.SortStableFunc(fig.Bins, func(a, b MinuteBin) int { return a.T.Compare(b.T) })
+	}
+	return MergeRollup(r, step)
 }
 
 // minuteBinBytes is what one minute of one figure holds in memory.
