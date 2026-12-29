@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Setup ignores files planted beside it",
+  "highlights": [
+    {
+      "label": "Security",
+      "text": "The setup program and the Blackbox helper no longer load files that another program places next to them before you approve administrator rights."
+    }
+  ]
+}

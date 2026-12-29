@@ -18,7 +18,8 @@ func TestSetupRunsFromAFreshFolderWithNothingElseInIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(first); string(b) != filepath.Base(download) || filepath.Dir(first) == updates {
+	b, _ := os.ReadFile(first) //nolint:gosec // G304: a test folder
+	if string(b) != filepath.Base(download) || filepath.Dir(first) == updates {
 		t.Fatalf("not a copy in its own folder: %s %q", first, b)
 	}
 	if err := aloneInFolder(first); err != nil {
