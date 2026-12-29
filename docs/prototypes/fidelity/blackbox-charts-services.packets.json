@@ -1,0 +1,10 @@
+{
+ "slug": "blackbox-charts-services",
+ "packets": [
+  {
+   "id": "P-11-service-state-lane",
+   "what": "BL-1008 P-11 Windows services lane in the Blackbox charts (ServiceStateLane.svelte, blackboxServices.ts): built in a cloud thread session, not by a hub job. Its independent hub review job is still to be run on the owner's PC and its id written here as hubReviewJob",
+   "lapse": "D-2026-12-06-1"
+  }
+ ]
+}

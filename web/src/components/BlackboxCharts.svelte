@@ -32,6 +32,8 @@
   import IisLogCards from './BlackboxIisLogCards.svelte';
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
+  import ServiceStateLane from './ServiceStateLane.svelte';
+  import { servicesModel, SV_TEXT } from '../lib/blackboxServices';
   import BlackboxCause from './BlackboxCause.svelte';
   import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
@@ -566,6 +568,26 @@
     heading?.scrollIntoView({ block: 'start' });
     heading?.focus({ preventScroll: true });
   }
+  // The Windows services lane of What happened (BL-1008 P-11): "Only changed services" and the zoom live in the tools row, as the
+  // approved prototype draws them; the lane itself is ServiceStateLane.svelte.
+  let svcOnly = $state(false);
+  let svcTries = $state(0);
+  $effect(() => { if (answer && !problem) untrack(() => { svcTries = 0; }); });
+  const svcKind = $derived(answer && view === 'happened' ? servicesModel(answer, Date.parse(answer.start), Date.parse(answer.end)).kind : null);
+  const RANGE_WORDS: Record<string, string> = { '15m': 'the last 15 minutes', '1h': 'the last hour', '6h': 'the last 6 hours', '24h': 'the last 24 hours', '7d': 'the last 7 days', detail: 'this zoomed part', custom: 'this range' };
+  const svcRange = $derived(own(RANGE_WORDS, preset) ?? 'this range');
+  const svcClock = (ms: number, secs: boolean) => chartTime(ms, timeZone.zone, { seconds: secs, zone: false, date: false });
+  const svcZoomWords = $derived(preset === 'detail' && win ? SV_TEXT.zoomed(svcClock(win.startMs, win.endMs - win.startMs <= 30 * 60_000), svcClock(win.endMs, win.endMs - win.startMs <= 30 * 60_000)) : '');
+  async function svcZoom(w: Win) {
+    if (!win) return;
+    back = [...back, { win, preset }];
+    preset = 'detail';
+    win = { ...w };
+    await tick();
+    dialog?.querySelector<HTMLElement>('[data-bbc-zoom-back]')?.focus();
+  }
+  // "Windows events near 13:02": the Windows events part of What happened, with the times near that one marked.
+  function svcEvents(t: number) { void showNearbyEvents(evDots.dots.map((d) => d.t).filter((x) => Math.abs(x - t) <= slackMs)); }
   const evRows = $derived(answer && view === 'happened' ? eventRows(answer.eventIds, answer.eventProviders) : { rows: [], more: 0, noSource: false });
   // The events table lists four rows until "Show N more" is pressed (BL-1141); a new answer folds it again.
   const EV_FIRST = 4;
@@ -783,7 +805,7 @@
 </script>
 
 <!-- Esc closes only this pop-up, wherever focus is: it is caught first here so the Blackbox drawer behind it and the app's own Esc stay put. -->
-<svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape' && drag) { e.preventDefault(); e.stopPropagation(); drag.end(); return; } const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !causeDoor && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
+<svelte:window onkeydowncapture={(e) => { if (e.key === 'Escape' && drag) { e.preventDefault(); e.stopPropagation(); drag.end(); return; } const f = e.target as HTMLElement | null; if (f?.closest?.('[data-bbc-range-form]') || f instanceof HTMLSelectElement || (f instanceof HTMLInputElement && f.type === 'search' && f.value)) return; if (e.key === 'Escape' && dialog?.querySelector('[data-svc-layer]')) return; if (e.key === 'Escape' && !f?.closest?.('dialog.cov') && !causeDoor && !inline && dialog?.open && !tourIsOpen()) { e.preventDefault(); e.stopPropagation(); dialog.close(); } }} />
 <dialog bind:this={dialog} class="bbc" class:inline aria-labelledby="bbc-title" onclose={onClose}>
   <header class="bbc-head">
     <div>
@@ -849,7 +871,9 @@
         {#if zoom}<button type="button" class="secondary-button" data-bbc-zoom-read title={T.zoomReadHint} onclick={readZoom}>{T.zoomRead}</button>{/if}
         {#if narrow}<button type="button" class="secondary-button" data-bbc-side-toggle aria-expanded={sideOpen && tab !== 'cause'} title={T.sideToggleHint} onclick={() => { if (tab === 'cause') tab = 'counters'; else sideOpen = !sideOpen; }}>{T.sideToggle(tab === 'processes' ? drawn.length : keys.length)}</button>{/if}
       {/if}
+      {#if back.length && view === 'happened' && svcZoomWords}<span class="bbc-zoomed">{svcZoomWords}</span>{/if}
       {#if back.length}<button type="button" class="quiet-button" data-bbc-zoom-back title={T.zoomBackHint} onclick={goBack}>{T.zoomBack}</button>{/if}
+      {#if view === 'happened' && svcKind === 'ok'}<button type="button" class="secondary-button" data-testid="bb-services-only" aria-pressed={svcOnly} onclick={() => { svcOnly = !svcOnly; }}>{SV_TEXT.onlyChanged}</button>{/if}
     </div>
     <!-- What the log scale means is written out while it is chosen, not only in a tooltip that keyboard and touch users never see (SWEEP-F2-S7). -->
     {#if view === 'charts' && log}<p class="bbc-note">{T.scaleHint}</p>{/if}
@@ -958,7 +982,7 @@
 
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
-          {#if busy || summaryNote}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
+          {#if (busy || summaryNote) && !(view === 'happened' && !answer && !problem)}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
           {#if problem}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
 
@@ -1144,6 +1168,9 @@
             </div>
             {#if evDots.more}<p class="bbc-note">{T.drawnMore(evDots.more)}</p>{/if}
 
+            <ServiceStateLane {answer} zone={timeZone.zone} zoneShort={timeZone.short} range={svcRange} onlyChanged={svcOnly} onShowAll={() => { svcOnly = false; void tick().then(() => dialog?.querySelector<HTMLElement>('[data-testid="bb-services-only"]')?.focus()); }}
+              onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
+
             <details class="bbc-extra" bind:open={eventsOpen}>
               <summary id="bbc-win-title" class="bbc-win-title"><h3 class="bbc-h bbc-h-in">{T.happenedEvents}</h3></summary>
               <p class="bbc-note">{T.happenedEventsHint}</p>
@@ -1182,6 +1209,11 @@
             <table class="bbc-list-table bbc-stack">
               <tbody>{#each health as h (h.label)}<tr><th scope="row">{h.label}</th><td><span class="bbc-dot {h.tone}" aria-hidden="true"></span>{h.value}</td></tr>{/each}</tbody>
             </table>
+          {/if}
+
+          {#if !answer || problem}
+            <ServiceStateLane answer={null} zone={timeZone.zone} zoneShort={timeZone.short} range={svcRange} loading={busy && !problem} error={problem} tries={svcTries}
+              onShowAll={() => { svcOnly = false; }} onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
           {/if}
 
         {:else if view === 'latest'}
@@ -1367,6 +1399,7 @@
   .bbc-h { margin: var(--space-4) 0 0; font-size: var(--fs-5, 15px); font-weight: 600; }
   .bbc-cap { caption-side: top; text-align: left; padding: 0 8px 4px; color: var(--text-2); font-size: 12px; }
   .bbc-rowbtn { box-sizing: border-box; min-height: 24px; padding: 3.5px 0; margin-block: -3.5px; font: inherit; color: inherit; text-align: left; background: transparent; border: 0; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .bbc-zoomed { display: inline-flex; align-items: center; font-size: 13px; color: var(--text); }
   .bbc-rowbtn[aria-pressed='true'] { font-weight: 700; text-decoration: underline; }
   tr.focus { background: var(--surface-2); }
   .bbc-when { color: var(--text-2); }
