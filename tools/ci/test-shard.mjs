@@ -172,20 +172,30 @@ const jobsOf = (text) => {
   }
   return jobs
 }
+// The reader takes the plain layout of local-ci.yml only. A line it cannot place is an error, so it never skips a name that the Go loader would use.
 const localNames = (text) => {
   const names = []
   let inJobs = false
-  let file, job, group
+  let file, job, inSteps
   for (const line of text.split(/\r?\n/)) {
     if (/^\s*(#|$)/.test(line)) continue
-    if (/^\S/.test(line)) { inJobs = /^jobs:/.test(line); continue }
+    if (/^\S/.test(line)) {
+      inJobs = /^["']?jobs\b/.test(line)
+      assert.ok(!inJobs || /^jobs:\s*(#.*)?$/.test(line), `local-ci.yml: cannot read "${line}"`)
+      continue
+    }
     if (!inJobs) continue
-    const indent = /^ */.exec(line)[0].length
-    const key = /^\s*("(?:[^"\\]|\\.)*"|[^\s:]+):/.exec(line)?.[1]
-    if (indent === 2) file = key
-    else if (indent === 4) names.push({ file, job: job = key })
-    else if (indent === 6) group = key
-    else if (indent === 8 && /^step-/.test(group)) names.push({ file, job, step: unquote(key) })
+    const [, pad, key, value] = /^( *)("[^"\\]*"|[\w.-]+):(?:\s+(.*))?$/.exec(line) ?? []
+    const open = !value || value.startsWith('#')
+    const known = key !== undefined && (
+      (pad.length === 2 && open) || (pad.length === 4 && open && file) ||
+      (pad.length === 6 && job && open === key.startsWith('step-')) ||
+      (pad.length === 8 && inSteps && key.startsWith('"')) || (pad.length === 10 && inSteps && !open))
+    assert.ok(known, `local-ci.yml: cannot read "${line.trim()}"; keep the layout of the other entries (step names in double quotes)`)
+    if (pad.length === 2) { file = key; job = undefined; inSteps = false }
+    if (pad.length === 4) { names.push({ file, job: job = key }); inSteps = false }
+    if (pad.length === 6) inSteps = open
+    if (pad.length === 8) names.push({ file, job, step: unquote(key) })
   }
   return names
 }
@@ -198,6 +208,11 @@ assert.deepEqual(strayNames(local), [], 'local-ci.yml names a job or step that i
 const raceN = /--of (\d+)/.exec(jobText('go-race'))[1]
 const oldRace = local.replace(`race detector (shard \${{ matrix.shard }} of ${raceN},`, 'race detector (shard ${{ matrix.shard }} of 99,')
 assert.deepEqual(strayNames(oldRace), ['ci.yml > go-race > Go - race detector (shard ${{ matrix.shard }} of 99, compared with the baselines)'], 'a renamed step is reported')
+for (const bad of [
+  '\n  ci.yml: {nope: {skip: x}}', '\n  ci.yml:\n    nope: {skip: x}', '\n  ci.yml:\n    go-race:\n      step-watch: {"Nope": cmd}',
+  '\n  ci.yml:\n    go-race:\n      step-env:\n          "Nope":\n            A: b', '\n  ci.yml:\n    go-race:\n      step-watch:\n        Nope step: cmd',
+]) assert.throws(() => localNames(`jobs:${bad}\n`), /cannot read/, `a layout the reader does not know is refused: ${bad}`)
+assert.throws(() => localNames('jobs: {ci.yml: {nope: {skip: x}}}\n'), /cannot read/)
 assert.deepEqual(strayNames(local.replace('\n    go-race:', '\n    go-raced:')).map((n) => n.split(' > ')[1]), ['go-raced', 'go-raced'], 'a renamed job is reported')
 console.log('ci shard matrices: ok')
 
