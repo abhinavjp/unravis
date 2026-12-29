@@ -2,7 +2,7 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [string]$GoRoot, [string]$GoCopy, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits (a test file is not built into it), 'later' when only
@@ -62,6 +62,24 @@ function Test-Answers($exe, $arguments, [int]$seconds) {
     return $p.ExitCode -eq 0
   } catch { return $false }
 }
+# Puts back files missing from the Go this agent runs on, from the checksum-verified copy in the module cache. Existing files
+# are never touched. A file cleanup removed the compiler on 29 Dec 2026 and every Go job failed until a person looked.
+# 'whole', 'restored', or 'damaged: <why>' when it could not be repaired.
+function Repair-GoTree($root, $copy) {
+  $need = 'pkg\tool\windows_amd64\compile.exe', 'pkg\tool\windows_amd64\asm.exe', 'pkg\tool\windows_amd64\link.exe', 'pkg\tool\windows_amd64\vet.exe', 'bin\gofmt.exe', 'bin\go.exe'
+  $gone = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+  if ($gone.Count -eq 0) { return 'whole' }
+  $version = { param($d) try { (Get-Content -LiteralPath (Join-Path $d 'VERSION') -TotalCount 1 -ErrorAction Stop).Trim() } catch { '' } }
+  $have = & $version $root; $from = & $version $copy
+  if (-not $have -or $have -ne $from) { return "damaged: $($gone -join ', ') missing, and no copy of the same version ('$have', copy '$from')" }
+  # The module cache stores go.mod files as _go.mod
+  & robocopy $copy $root /E /XC /XN /XO /XF _go.mod /A-:R /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+  $code = $LASTEXITCODE; $global:LASTEXITCODE = 0
+  $left = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
+  if ($code -ge 8 -or $left.Count) { return "damaged: copy ended with $code, still missing: $($left -join ', ')" }
+  return 'restored'
+}
+if ($GoRoot) { Repair-GoTree $GoRoot $GoCopy; exit 0 }
 if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
 if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
 if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
@@ -77,6 +95,8 @@ function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" | Add-Content 
 # go.mod needs go 1.27.5 and the installed Go is 1.27.4 (no admin to upgrade it): use the verified 1.27.5 tree (its go.exe is byte-identical to
 # the checksum-database-verified module-cache toolchain) for the build and for the agent this script starts.
 $goBin = 'D:\Scratch\go1.27.5\go\bin'
+$goState = Repair-GoTree (Split-Path $goBin) (Join-Path $env:USERPROFILE 'go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.5.windows-amd64')
+if ($goState -ne 'whole') { Log "Go installation: $goState" }
 if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
 $lock = "$dir\redeploy.lock"
 # The lock names its pass. A pass that was killed leaves the file behind: it must not block restarts for two hours.
