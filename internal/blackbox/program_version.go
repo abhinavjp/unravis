@@ -100,6 +100,16 @@ func UpdateAvailable(recorder, program string) bool {
 	return recorder != program
 }
 
+// iisLogSince is the first release whose recorder reads the "web.iislog" collector setting.
+const iisLogSince = "0.1.0-rc.81"
+
+// SupportsIISLog says whether a recorder of this version reads a settings file that names "web.iislog". An older one refuses the file and
+// stops. A version that names no release (a local "dev" build) is not judged.
+func SupportsIISLog(recorder string) bool {
+	c, ok := compareReleases(recorder, iisLogSince)
+	return !ok || c >= 0
+}
+
 // compareReleases compares two dotted release numbers such as "1.4.2" or "v1.4.2".
 // Build metadata ("+...") is ignored. A pre-release suffix ("-rc.90") is compared
 // only when both sides carry one on the same numbers, by the semver rules for

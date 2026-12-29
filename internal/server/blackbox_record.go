@@ -36,7 +36,11 @@ const recordTextOld = "Update the Blackbox on this PC first. Older recorders kee
 // recordTextConfirm is the answer to a request that ticks query text without the person's confirmation.
 const recordTextConfirm = "Keeping query text needs your confirmation: it can show what people searched for or typed. Unravis removes values, comments and anything that looks like a password. Table and column names still show."
 
+// recordIISLogOld is the answer for switching IIS request logs on a recorder older than the setting.
+const recordIISLogOld = "Update the Blackbox on this PC first. Older recorders cannot switch IIS request logs off."
+
 const (
+	iisLogCollector    = "web.iislog"
 	bbReasonTooOld     = "recorder-too-old"
 	bbReasonBadRecord  = "bad-record"
 	bbReasonCheckBlock = "check-refused"
@@ -244,9 +248,10 @@ func recordBad(w http.ResponseWriter, format string, args ...any) {
 
 // planned is a request worked out against the saved settings: the patch to write and what it changes.
 type planned struct {
-	area  string
-	patch items.Patch
-	plan  bbRecordChange
+	iisNew bool // the save names "web.iislog" for the first time
+	area   string
+	patch  items.Patch
+	plan   bbRecordChange
 	// textAnyBase is true when the settings that would be saved keep query text on a base other than Deep, which only a newer recorder reads.
 	textAnyBase bool
 	// scopeNew is true when the settings that would be saved turn a process scope level (top5 to all) on or change it.
@@ -404,7 +409,10 @@ func (h *handler) planRecord(w http.ResponseWriter, req bbRecordRequest, found *
 	}
 	// Writing "all" where "all" was not saved needs a recorder that reads the key; an older one refuses it and stops.
 	scopeNew := req.Area == items.AreaRecorder && cfg.Record.ProcessScope != "" && cfg.Record.ProcessScope != found.Settings.Record.ProcessScope
-	return planned{area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew, extrasNew: req.Area == items.AreaRecorder && turnsExtraOn(a, plan.Added)}, true
+	// Naming "web.iislog" where the saved file does not needs a recorder that knows it; an older one refuses the file and stops.
+	_, iisNow := cfg.Collectors[iisLogCollector]
+	_, iisSaved := found.Settings.Collectors[iisLogCollector]
+	return planned{iisNew: iisNow && !iisSaved, area: req.Area, patch: patch, plan: plan, textAnyBase: textAnyBase, scopeNew: scopeNew, extrasNew: req.Area == items.AreaRecorder && turnsExtraOn(a, plan.Added)}, true
 }
 
 // turnsExtraOn says whether any newly ticked row is one only a newer recorder knows.
@@ -430,6 +438,16 @@ func (h *handler) recorderTakesTextAnyBase(ctx context.Context) bool {
 
 // recorderReports asks the recorder installed on this PC for its capability words and says whether has accepts them.
 func (h *handler) recorderReports(ctx context.Context, has func([]string) bool) bool {
+	return h.recorderStatusSays(ctx, func(st *blackbox.StatusDoc) bool { return has(st.Capabilities) })
+}
+
+// recorderReadsIISLog says whether the installed recorder is new enough for the IIS request log setting.
+func (h *handler) recorderReadsIISLog(ctx context.Context) bool {
+	return h.recorderStatusSays(ctx, func(st *blackbox.StatusDoc) bool { return blackbox.SupportsIISLog(st.Version) })
+}
+
+// recorderStatusSays asks the recorder installed on this PC for its status. One that cannot be asked counts as too old.
+func (h *handler) recorderStatusSays(ctx context.Context, ok func(*blackbox.StatusDoc) bool) bool {
 	if h.demo {
 		return true
 	}
@@ -444,7 +462,7 @@ func (h *handler) recorderReports(ctx context.Context, has func([]string) bool) 
 	ctx, cancel := stall.With(ctx, bbProbeTimeout)
 	defer cancel()
 	rd, err := blackbox.ProbeSource(ctx, src, h.bb.now)
-	return err == nil && rd.Status != nil && has(rd.Status.Capabilities)
+	return err == nil && rd.Status != nil && ok(rd.Status)
 }
 
 // recordGate stops a request that needs a newer recorder than the one installed. ok is false when it was answered.
@@ -459,6 +477,10 @@ func (h *handler) recordGate(ctx context.Context, w http.ResponseWriter, p plann
 	}
 	if p.extrasNew && !h.recorderReports(ctx, blackbox.SupportsAutoSnapshot) {
 		writeJSON(w, http.StatusConflict, bbFailure{Error: recordExtrasOld, Reason: bbReasonTooOld, What: recordExtrasOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+		return false
+	}
+	if p.iisNew && !h.recorderReadsIISLog(ctx) {
+		writeJSON(w, http.StatusConflict, bbFailure{Error: recordIISLogOld, Reason: bbReasonTooOld, What: recordIISLogOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
 		return false
 	}
 	if p.textAnyBase && !h.recorderTakesTextAnyBase(ctx) {

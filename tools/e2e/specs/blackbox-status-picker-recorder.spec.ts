@@ -57,6 +57,24 @@ for (const size of SIZES) {
       expect(JSON.stringify(rec.saves[0])).not.toContain('counters');
     });
 
+    test(`BL-1219 Recorder: an old recorder refuses the IIS log switch and offers the update (${size.name})`, async ({ page, allow }) => {
+      allow(/status of 409.*this-pc[/]record/, 'the stubbed old-recorder refusal');
+      const { panel, picker } = await openRecorder(page);
+      const old = 'Update the Blackbox on this PC first. Older recorders cannot switch IIS request logs off.';
+      await page.route('**/api/blackbox/this-pc/record', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        await route.fulfill({ status: 409, json: { reason: 'recorder-too-old', error: old, what: old, next: 'Update the Blackbox on this PC, then try again.' } });
+      });
+      let updates = 0;
+      await page.route('**/api/blackbox/this-pc/update', async (route) => { updates++; await route.fulfill({ json: { ok: true } }); });
+      await picker.locator('[data-tick="facts"]').uncheck();
+      await panel.locator('[data-record-save]').click();
+      await expect(panel.locator('[data-record-message]')).toContainText(old);
+      await panel.locator('[data-record-update]').click();
+      await expect(panel.locator('[data-record-update]')).toHaveCount(0);
+      expect(updates).toBe(1);
+    });
+
     test(`BBCK-6 Recorder: when what is recorded cannot be read, the panel says so and Try again loads it (${size.name})`, async ({ page, allow }) => {
       allow(/status of 500.*this-pc[/]record/, 'the stubbed read failure the panel is meant to handle');
       const world = await stubWorld(page, 'redis', {});
