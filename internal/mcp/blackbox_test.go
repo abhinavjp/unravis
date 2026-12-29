@@ -189,6 +189,8 @@ func (f *bbFake) serve(w http.ResponseWriter, r *http.Request) {
 		out = f.historyAnswer(body)
 	case "POST /api/blackbox/" + bbTestID + "/facts":
 		out = f.factsAnswer()
+	case "POST /api/blackbox/" + bbTestID + "/host-reading":
+		out = f.hostReadingAnswer()
 	case "GET /api/blackbox/" + bbTestID + "/diagnostics":
 		out = f.diagAnswer()
 	case "POST /api/blackbox/" + bbTestID + "/check":
@@ -246,8 +248,8 @@ func TestBBPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(bbOps) != 12 {
-		t.Errorf("the table has %d operations, want 12", len(bbOps))
+	if len(bbOps) != 13 {
+		t.Errorf("the table has %d operations, want 13", len(bbOps))
 	}
 	for _, tc := range []struct {
 		op bbOp
@@ -731,7 +733,7 @@ func TestBlackboxToolsAreReadOnlyAndStrict(t *testing.T) {
 			}
 		}
 	}
-	if len(names) != 9 || !names["blackbox_get_iis_routes"] || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
+	if len(names) != 10 || !names["blackbox_get_host_reading"] || !names["blackbox_get_iis_routes"] || !names["blackbox_get_happened"] || !names["blackbox_get_suspects"] || !names["blackbox_get_diagnostics"] || !names["blackbox_get_status"] || !names["blackbox_get_series"] || !names["blackbox_get_events"] || !names["blackbox_get_facts"] || !names["blackbox_get_coverage"] {
 		t.Errorf("tools: %v", names)
 	}
 	// Not in the ten-tool catalog the command line and the host tiers read.

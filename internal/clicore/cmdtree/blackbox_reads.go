@@ -62,6 +62,7 @@ var blackboxStatusSpec = readSpec{op: "blackbox.status", use: "status [--id ID |
 		"While the app is restarting the recorder on this PC after a change, the first line says: Applying your change: the recorder is restarting (since HH:MM:SS). With -o json the answer carries a restarting object (since, reason, waitingForWindows, elapsedSeconds, graceSeconds); it is left out otherwise. " +
 		"When the recorder on this PC reads another server's MongoDB (you accepted the other-server warning), a line above the table says: This PC reads HOST:PORT over the network (encryption: MODE). Accepted on YYYY-MM-DD. With -o json the answer carries a mongoAcceptedRemote object (address, tlsMode, acceptedAt); the date and mode are left out when this app cannot tell them, and the whole object is left out for a local MongoDB. It never holds a login. " +
 		"Last, for a Blackbox whose recorder may make a small bundle by itself (off unless switched on with 'unravis-blackbox config set autoSnapshot...'): which triggers are on, and one line per automatic snapshot, newest first, with its time (UTC), the result (made, skipped or failed), what set it off, the file and its size, and why when none was made. " +
+		"A Blackbox whose recorder does not update itself gets a line saying why (facts.update.reason with -o json: turned-off, development-build, no-trusted-keys or could-not-start). " +
 		"With -o json it prints the same data as the MCP tool blackbox_get_status (items[] with id, name, kind, state, stateReason, facts, recorder (this PC only), autoSnapshots (on, notWatched and items[] with at, triggers, result, reason, name, bytes, heldBack and gone), headline and cards, and restarting and mongoAcceptedRemote when set)." +
 		bbExits + "\n\nExamples:\n  unravis blackbox status\n  unravis blackbox status --area sql\n  unravis blackbox status --id bb-0123456789abcdef01234567 -o json\n  unravis blackbox status --host UK-WEB-01",
 	flags: []fieldFlag{{"id", "id", bbIDUsage, kString, false}, {"host", "host", bbHostUsage, kString, false}, {"area", "area", bbStatusAreaUsage, kString, false}},
@@ -179,7 +180,7 @@ var (
 )
 
 func blackboxReadSpecs() []readSpec {
-	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxSuspectsSpec, blackboxIISRoutesSpec, blackboxHappenedSpec, blackboxHistorySpec, blackboxDiagnosticsSpec, blackboxCoverageSpec}
+	return []readSpec{blackboxStatusSpec, blackboxSeriesSpec, blackboxEventsSpec, blackboxFactsSpec, blackboxHostReadingSpec, blackboxSuspectsSpec, blackboxIISRoutesSpec, blackboxHappenedSpec, blackboxHistorySpec, blackboxDiagnosticsSpec, blackboxCoverageSpec}
 }
 
 // The tables read the data of the tool, which is the JSON of the MCP answer. Times print as UTC to the second.
@@ -231,6 +232,9 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 				Samples         int      `json:"samples"`
 				Gaps            int      `json:"gaps"`
 				FreePercent     *float64 `json:"freePercent"`
+				Update          *struct {
+					Reason string `json:"reason"`
+				} `json:"update"`
 			} `json:"facts"`
 			Headline *bbHeadline `json:"headline"`
 			Cards    []bbCard    `json:"cards"`
@@ -298,6 +302,13 @@ func blackboxStatusTable(w io.Writer, data json.RawMessage) error {
 		return err
 	}
 	for _, it := range d.Items {
+		if f := it.Facts; f != nil && f.Update != nil {
+			if words := blackbox.OffReasonWords(f.Update.Reason); words != "" {
+				if err := writeLine(w, "\n"+it.Name+": "+words); err != nil {
+					return err
+				}
+			}
+		}
 		if r := it.Recorder; r != nil {
 			if err := writeLine(w, ""); err != nil {
 				return err
@@ -1354,6 +1365,7 @@ var (
 		"write-recovered": "Samples are being saved again", "settings-applied": "New settings were applied",
 		"diag-log-stopped": "The recorder's diagnostics file stopped growing", "diag-log-resumed": "The recorder's diagnostics file is growing again",
 		"recorder-crashed": "The recorder crashed and was started again",
+		"sql-waiting":      "SQL recording is waiting for SQL Server", "sql-recovered": "SQL recording works again",
 	}
 	bbHeldChips = map[string]string{"own-cpu": "recorder at its limit", "read-cap": "recorder at its limit", "own-heap": "recorder's own memory",
 		"own-private": "recorder's own memory", "still-running": "last read still running", "failing": "will retry"}

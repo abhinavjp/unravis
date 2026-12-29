@@ -114,6 +114,7 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 		watch = blackbox.WatchProgram(exe)
 		if upd, uerr := blackbox.NewServiceUpdater(cfg, version, exe, logf); uerr != nil {
 			blackbox.DropStalePending(exe)
+			opts.Update = blackbox.UpdateOffStatus(cfg.UpdateMode(), uerr)
 			if logf != nil {
 				logf("self-update is off: %v", uerr)
 			}
@@ -129,6 +130,9 @@ func (h *handler) Execute(_ []string, req <-chan svc.ChangeRequest, status chan<
 				}
 			}()
 		}
+	}
+	if opts.Update == nil {
+		opts.Update = blackbox.UpdateOffStatus(cfg.UpdateMode(), nil)
 	}
 	go func() {
 		done <- runHostService(ctx, h.d, opts)

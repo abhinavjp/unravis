@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Host reading for commands and AI tools",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "What the host card says for an incident and a normal window can now be read from the command line and AI tools."
+    }
+  ]
+}
