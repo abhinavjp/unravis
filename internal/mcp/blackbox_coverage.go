@@ -763,7 +763,7 @@ func bbTypeRows(kind string, in *bbSeriesIn) *int {
 
 // bbApplyCollectionState sets the shared state fields of one row that is not SQL (coverage.CollectionState).
 func bbApplyCollectionState(now time.Time, ct *BlackboxCoverageType, it *BlackboxItem, long, tail *bbSeriesIn, truncated bool) {
-	in := coverage.CollectionInput{Type: ct.Type, Recorded: ct.Recorded, Rows: ct.Rows, Newest: ct.Last, Status: ct.Status, Truncated: truncated, WindowEnd: now, Now: now, LastSample: bbLatest(long.Last, tail.Last)}
+	in := coverage.CollectionInput{Type: ct.Type, Recorded: ct.Recorded, Rows: ct.Rows, Newest: ct.Last, Status: ct.Status, Truncated: truncated, WindowEnd: now, Now: now, LastSample: bbLatest(long.Last, tail.Last), NotHere: slices.Contains(long.NotHere, ct.Type)}
 	if slices.Contains(long.NotRead, ct.Type) {
 		in.Failure, in.FailedAt = coverage.FailureUnknown, now
 	}

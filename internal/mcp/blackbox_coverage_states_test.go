@@ -38,6 +38,12 @@ func TestBL1177CoverageDetailGivesEveryCollectionAState(t *testing.T) {
 				"services": "observed//", "mongo": "no_data//", "events": "no_data//", "sql": "service_unavailable/unknown/"},
 			std: "service_unavailable", extra: "service_unavailable",
 		},
+		{
+			name:   "another server without IIS",
+			series: map[string]any{"notHere": []any{"iis_log", "queue"}},
+			want:   map[string]string{"iis_log": "service_unavailable/not_installed/", "queue": "service_unavailable/not_installed/"},
+			std:    "service_unavailable", extra: "service_unavailable",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newBBFake(t)
@@ -71,7 +77,7 @@ func TestBL1177CoverageDetailGivesEveryCollectionAState(t *testing.T) {
 						t.Errorf("%s: %s, want %s (%s)", typ, got, want, str("say"))
 					}
 				}
-				if typ == "redis" && m["rows"] != float64(0) {
+				if typ == "redis" && c.series["notRead"] != nil && m["rows"] != float64(0) {
 					t.Errorf("blocks that only say Redis could not be read are no readings: %v", m["rows"])
 				}
 				if typ != "sql" {

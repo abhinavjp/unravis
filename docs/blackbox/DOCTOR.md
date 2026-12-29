@@ -60,6 +60,7 @@ Each entry is `{class, group, state, reason, say, fix[], action?}`. `state` is t
 | `stale` | stale_or_failed | same |
 | `no-data` (also an empty read: no events, no such program) | no_data | same |
 | `partial` (the block says something could not be read) | stale_or_failed | IIS log: one file per day with `time-taken`, read access to the folder; others: `status`, `diagnostics` |
+| `does-not-apply` (the newest samples list the group as absent on this server, for example no IIS) | service_unavailable | none |
 | `state-unreadable` | stale_or_failed | run the doctor elevated |
 | `samples-unreadable` (read failed, timed out or was cut short) | stale_or_failed | run the doctor again |
 
