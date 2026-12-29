@@ -91,6 +91,6 @@ jobs:
     go-race:
       # The race run is Linux CI too (CGO and the race detector need a Linux toolchain; the host run failed here and passed on GitHub).
       step-docker:
-        "Go - race detector (shard ${{ matrix.shard }} of 4, compared with the baselines)":
+        "Go - race detector (shard ${{ matrix.shard }} of 5, compared with the baselines)":
           image: localci-linux:go1.27.5-pwsh7.6.10
           build: tools/ci/linux-leg
