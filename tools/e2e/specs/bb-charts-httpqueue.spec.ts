@@ -30,7 +30,7 @@ async function openPoolCards(page: Page) {
   return { charts, cards };
 }
 
-test('BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, help and the machine-wide card', async ({ page, context }) => {
+test('BL-AUD-077 BL-AUD-077 Waiting requests per pool: status, legend, strips, numbers, help and the machine-wide card', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const { cards } = await openPoolCards(page);
 
