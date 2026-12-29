@@ -107,7 +107,7 @@ func (*imp) AllowedAttrs() map[string]bool {
 	return map[string]bool{"object": true, "counter": true, "instance": true, "sqlinstance": true, "intervals": true, "log": true, "error_number": true, "sql_severity": true,
 		"metric": true, "process": true, "pid": true, "role": true, "command": true, "id": true, "event": true,
 		"op": true, "ns": true, "waitingForLock": true, "numYields": true, "planSummary": true,
-		"service": true, "state": true, "provider": true, "meaning": true, "reason": true}
+		"service": true, "state": true, "provider": true, "meaning": true, "reason": true, "pool": true}
 }
 
 func (*imp) DefaultLimits() importer.Limits {
@@ -433,6 +433,9 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		if r.sqlInstance != "" {
 			e.Attrs["sqlinstance"] = r.sqlInstance
 		}
+		if r.pool != "" {
+			e.Attrs["pool"] = r.pool
+		}
 		evs = append(evs, e)
 	}
 	// A figure that is not a valid number is left out by itself and the row is counted as rejected; nothing else of the
@@ -453,13 +456,14 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 		}
 		add(reading{object: f.object, counter: f.counter, instance: f.instance, unit: f.unit, v: v}, i+1)
 	}
-	rs, ok := groupReadings(l, notes)
+	rs, ok := groupReadings(l, notes, opts.Pseudonymize)
 	if !ok {
 		bad = importer.ReasonBadNumber
 	}
 	for i, r := range rs {
 		add(r, len(figures)+1+i)
 	}
+	evs = append(evs, httpPoolMarks(rs, t, no, opts, host, notes)...)
 	if len(l.IISLog) > 0 {
 		idx := len(figures) + 1 + len(rs)
 		marks, ibad := iisLogEvents(l.IISLog, t, no, opts, host, notes, func(r reading) { add(r, idx); idx++ })

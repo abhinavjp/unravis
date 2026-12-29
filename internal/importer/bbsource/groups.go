@@ -27,7 +27,9 @@ const (
 // reading is one number of a group, named the way the timeline names a counter.
 type reading struct {
 	object, counter, instance, sqlInstance, unit string
-	v                                            float64
+	// pool is the case's name-free label of the app pool a HTTP queue belongs to ("pool-1a2b3c4d"), or "".
+	pool string
+	v    float64
 }
 
 type sqlInstance struct {
@@ -91,6 +93,7 @@ type notes struct {
 	recorderLoss          bool            // the recorder marked a group cut, unreadable or lost
 	firstT                time.Time       // the time of the first sample of the file
 	iisSites              map[string]bool // website folders already marked (iislog.go)
+	httpPools             map[string]bool // queue pool labels already marked (httppool.go)
 	redis                 *redisState
 	mongo                 *mongoState
 	dumpSeen              map[dumpKey]struct{} // dump files already shown, by a hash of the name, time and size
@@ -126,9 +129,10 @@ func isDefaultInstance(n string) bool { return n == "" || strings.EqualFold(n, "
 //
 // Series identity without names: a name of an app pool, a queue or a named SQL instance is a client name and stays out of
 // the timeline. An IIS worker is told apart by its process id ("pid-N", as a counter export does), a SQL instance and an
-// HTTP queue by their place in the sorted names of that sample (the default SQL instance always first, and the number is
+// HTTP queue by their place in the sorted names of that sample (and, when the case can label it, the attribute "pool",
+// the same "pool-<hex>" label the watched programs have; the default SQL instance always first, and the number is
 // always set, so a second instance never renames the first).
-func groupReadings(l *line, nt *notes) (out []reading, ok bool) {
+func groupReadings(l *line, nt *notes, pseudonymize func(kind, value string) string) (out []reading, ok bool) {
 	ok = true
 	put := func(p *float64, object, counter, instance, sqlInst, unit string) {
 		if p == nil {
@@ -192,10 +196,16 @@ func groupReadings(l *line, nt *notes) (out []reading, ok bool) {
 		}
 		for i, q := range qs {
 			inst := "queue-" + itoa(int64(i+1))
+			first := len(out)
 			put(q.CurrentQueueSize, "HTTP Service Request Queues", "CurrentQueueSize", inst, "", "")
 			put(q.MaxQueueItemAge, "HTTP Service Request Queues", "MaxQueueItemAge", inst, "", "")
 			put(q.RejectedRequests, "HTTP Service Request Queues", "RejectedRequests", inst, "", "")
 			put(q.ArrivalRate, "HTTP Service Request Queues", "ArrivalRate", inst, "", "")
+			if label := poolLabel(q.Pool, pseudonymize); label != "" {
+				for j := first; j < len(out); j++ {
+					out[j].pool = label
+				}
+			}
 		}
 	}
 	if len(l.IIS) > 0 {

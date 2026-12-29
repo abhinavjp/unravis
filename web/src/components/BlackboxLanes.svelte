@@ -218,6 +218,7 @@
                 <b title={title(v)}>{title(v)}</b>
                 <small><span class="dot" style:background={colour(v.def.group)}></span>{laneWhat(v.def.id)}</small>
                 <small>{scaleLine(v)}</small>
+                {#if data?.pools.get(v.def.id)}<small data-bbl-pool>{BBL_TEXT.poolNote(data.pools.get(v.def.id) ?? '')}</small>{/if}
               </div>
               <div class="plot">
                 {#each gaps as g, i (i)}<div class="gap" style:left="{xOf(g.from) / 10}%" style:width="{(xOf(g.to) - xOf(g.from)) / 10}%" aria-hidden="true"></div>{/each}
@@ -233,7 +234,7 @@
             <div class="cross" style:left="calc(var(--lw) + (100% - var(--lw)) * {hover.x / 100})" aria-hidden="true"></div>
             <div class="tip" style:left="calc(var(--lw) + (100% - var(--lw)) * {hover.x / 100})" class:flip={hover.x > 60} aria-hidden="true">
               <b>{fmtTime(hover.t)}</b>{#if inGap(hover.t)}<span class="muted">{BBL_TEXT.gapKey}</span>{/if}
-              {#each views as v (v.def.id)}<span>{laneName(v.def.id)}: {formatLaneValue(v.def.unit, nearest(v, hover.t))}</span>{/each}
+              {#each views as v (v.def.id)}<span>{laneName(v.def.id)}{data?.pools.get(v.def.id) ? ' (' + data.pools.get(v.def.id) + ')' : ''}: {formatLaneValue(v.def.unit, nearest(v, hover.t))}</span>{/each}
             </div>
           {/if}
         </div>
