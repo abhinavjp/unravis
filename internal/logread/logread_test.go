@@ -351,7 +351,7 @@ func TestMissingKindIsNotFoundAndNamesNothing(t *testing.T) {
 }
 
 // BL-1298: a folder that is there with nothing written yet (no crash reports) is healthy: an empty answer, not NOT_FOUND.
-func TestEmptyLogFolderIsAnEmptyAnswer(t *testing.T) {
+func TestBL1298EmptyLogFolderIsAnEmptyAnswer(t *testing.T) {
 	env := envWith(map[Kind]string{KindCrash: t.TempDir()})
 	res, err := Tail(env, RouteUser, Request{Kind: KindCrash}, Options{})
 	if err != nil || len(res.Lines) != 0 || len(res.Files) != 0 {

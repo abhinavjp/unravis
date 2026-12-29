@@ -19,8 +19,8 @@ func TestCheckUpdateFlagStandsAlone(t *testing.T) {
 	}
 }
 
-// A development build (no version stamped, as in tests) has no channel, so it never calls out and the answer is "dev" with exit 2.
-func TestRunCheckUpdateDevBuildMakesNoCall(t *testing.T) {
+// BL-152: a development build (no version stamped, as in tests) has no channel, so it never calls out and the answer is "dev" with exit 2.
+func TestBL152RunCheckUpdateDevBuildMakesNoCall(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := runCheckUpdate(&out, &errOut, 5*time.Second)
 	if code == 0 && !strings.Contains(out.String(), `"status":"latest"`) && !strings.Contains(out.String(), `"status":"available"`) {
