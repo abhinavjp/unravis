@@ -3,6 +3,7 @@ package mcpsrv
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -767,8 +768,9 @@ func TestFingerprintIsAKeyedDigestOfTheArguments(t *testing.T) {
 	if len(guide) != 2 || len(groups) != 1 || !bytes.Equal(guide[0], guide[1]) || bytes.Equal(guide[0], groups[0]) {
 		t.Errorf("fingerprints: %x %x", guide, groups)
 	}
-	if bytes.Contains(guide[0], []byte("{}")) {
-		t.Error("the fingerprint holds the arguments")
+	// Look for a long piece of the arguments: a random digest holds a short one such as "{}" by chance, about once in 2,000 runs.
+	if len(guide[0]) != sha256.Size || len(groups[0]) != sha256.Size || bytes.Contains(groups[0], []byte("resultId")) {
+		t.Errorf("the fingerprint is not a digest of the arguments: %q %q", guide[0], groups[0])
 	}
 }
 
