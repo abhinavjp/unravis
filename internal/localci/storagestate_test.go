@@ -76,7 +76,7 @@ func TestAgentHoldsRunsWhileMemoryIsShortAndResumes(t *testing.T) {
 	var free atomic.Uint64
 	free.Store(1 << 30)
 	rig := newAgentRig(t, "a1", 2, func(context.Context, Request) (Outcome, error) { return Outcome{Conclusion: "success"}, nil })
-	rig.agent.Memory = func() (uint64, int, bool) { return free.Load(), 50, true }
+	rig.agent.Memory = func() (uint64, uint64, int, bool) { return free.Load(), 64 << 30, 50, true }
 	req := mustEnqueue(t, rig.q, prReq(1, strings.Repeat("a", 40)))
 	rig.start()
 	waitFor(t, "held heartbeat", func() bool {

@@ -256,8 +256,8 @@ type Agent struct {
 	FreeBytes func(dir string) (int64, error)
 	// StorageState is the file in which the PC's cleanup job reports its drives (see judgeStorage). Empty: none.
 	StorageState string
-	// Memory reads the free physical memory and the committed share; nil holds nothing for memory.
-	Memory func() (free uint64, commitPct int, ok bool)
+	// Memory reads the free and total physical memory and the committed share; nil holds nothing for memory.
+	Memory func() (free, total uint64, commitPct int, ok bool)
 	Now    func() time.Time
 	Log    io.Writer
 

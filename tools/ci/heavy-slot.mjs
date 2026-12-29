@@ -92,9 +92,9 @@ function shortOfSpace() {
 
 // shortOfMemory says why no new heavy check should start now, or null. Running checks are left alone. Windows only by
 // default. The limits match internal/localci/memory.go; once held, it takes a margin to start again.
-export function shortOfMemory(held, read = readMemory, env = process.env) {
+export function shortOfMemory(held, read = readMemory, env = process.env, totalGB = os.totalmem() / 2 ** 30) {
   const on = process.platform === 'win32' && !env.GITHUB_ACTIONS
-  const minFree = wholeNumber('PREPUSH_MIN_FREE_RAM_GB', on ? 8 : 0, env)
+  const minFree = wholeNumber('PREPUSH_MIN_FREE_RAM_GB', on ? Math.min(8, Math.max(1, Math.floor(totalGB / 8))) : 0, env)
   const maxCommit = wholeNumber('PREPUSH_MAX_COMMIT_PCT', on ? 88 : 0, env)
   if (!minFree && !maxCommit) return null
   const { freeGB, commitPct } = read(maxCommit > 0)
@@ -103,14 +103,18 @@ export function shortOfMemory(held, read = readMemory, env = process.env) {
   return null
 }
 
-// A reading that cannot be had (commitPct null) holds nothing by itself.
+// A reading that cannot be had (commitPct null) holds nothing by itself. The commit reading starts PowerShell, so it is
+// kept for 30 s.
+let commitRead = { at: -Infinity, pct: null }
 function readMemory(commit) {
-  let commitPct = null
-  if (commit && process.platform === 'win32') {
+  let commitPct = commitRead.pct
+  if (commit && process.platform === 'win32' && Date.now() - commitRead.at >= 30_000) {
+    commitPct = null
     const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       '$o = Get-CimInstance Win32_OperatingSystem; [int][math]::Floor(100 * ($o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / $o.TotalVirtualMemorySize)'],
     { encoding: 'utf8', timeout: 20_000, windowsHide: true })
     if (/^\d+\s*$/.test(r.stdout ?? '')) commitPct = Number(r.stdout)
+    commitRead = { at: Date.now(), pct: commitPct }
   }
   return { freeGB: os.freemem() / 2 ** 30, commitPct }
 }
