@@ -12,10 +12,10 @@
     }
   ],
   "changes": [
-    "Charts > What happened: the Windows services card (counts, status line, bars, change and restart marks, notes, legend, All changes table, command line fold) and \"Only changed services\" in the tool row (BL-1008 P-11).",
-    "CLI: `unravis blackbox series --group services` prints the state lines with their words and the notes \"Added, not found on this host\" and \"Left out (more than 16 matched)\"; `unravis blackbox events` has a \"Service changes\" table (BL-1008 P-13).",
-    "Ops: `unravis ops blackbox --group services` and MCP `ops_blackbox` with group `services` print the service names, states and the `notFound` and `leftOut` lists without `--include-text` (BL-1008 P-07).",
-    "MCP and Code mode: `blackbox_get_series` (group `services`) and `blackbox_get_events` return `serviceChanges`, `serviceChangesTruncated` and `serviceNotes` (`unravis.blackbox_get_series`, `unravis.blackbox_get_events`) (BL-1008 P-05).",
+    "Charts > What happened: the Windows services card (counts, status line, bars, change and restart marks, notes, legend, All changes table, command line fold) and \"Only changed services\" in the tool row.",
+    "Command line: `unravis blackbox series --group services` prints the state lines with their words and the notes \"Added, not found on this host\" and \"Left out (more than 16 matched)\"; `unravis blackbox events` has a \"Service changes\" table.",
+    "Command line: `unravis ops blackbox --group services` (and the AI tools' ops reader with group `services`) prints the service names, states and the `notFound` and `leftOut` lists without `--include-text`.",
+    "AI tools and Code mode: the series answer (group `services`) and the events answer return `serviceChanges`, `serviceChangesTruncated` and `serviceNotes`.",
     "The chart picker names the services lines \"State (Windows' number; What happened shows the word)\" and \"Times it came up again since the recorder started\" instead of \"Service state (1 stopped, 4 running)\" and \"Service last exit code\"."
   ]
 }
