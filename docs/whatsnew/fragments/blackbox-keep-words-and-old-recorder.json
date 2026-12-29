@@ -4,7 +4,7 @@
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "The Blackbox now says that the newest 24 hours of recordings are always kept, even when the disk is low."
+      "text": "The Blackbox now says that the newest 24 hours of recordings are not deleted to free disk space."
     },
     {
       "label": "Blackbox",

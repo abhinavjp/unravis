@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"net/http"
 	"strings"
 	"testing"
@@ -152,6 +153,22 @@ func TestIISLogOffNeedsARecorderThatKnowsIt(t *testing.T) {
 	}
 	if _, named := b.pc.cfg.Collectors[iisLogCollector]; named {
 		t.Fatal("an older recorder was given the key")
+	}
+	// The whole-settings Apply route (used when the log folder or counters change too) refuses it the same way.
+	cfg := b.pc.cfg
+	cfg.Collectors = map[string]blackbox.CollectorSetting{iisLogCollector: {}}
+	for name, c := range b.pc.cfg.Collectors {
+		cfg.Collectors[name] = c
+	}
+	data, err := cfg.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := bbFail(t, b.post("/api/blackbox/this-pc/apply", string(data)), http.StatusConflict, bbReasonTooOld); f.Error != recordIISLogOld {
+		t.Fatalf("apply: words = %q", f.Error)
+	}
+	if _, named := b.pc.cfg.Collectors[iisLogCollector]; named {
+		t.Fatal("apply gave an older recorder the key")
 	}
 	status.Version = "0.1.0-rc.81"
 	if code, out := recordCall(t, b, recordPath, body); code != http.StatusOK {
