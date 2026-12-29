@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -19,8 +18,8 @@ import (
 )
 
 // ops.read (OPS-R4b-2): the one typed live read the AI-facing ops reader may ask of a MongoDB source. It is the audit package's own typed
-// reads (never query text), run on a repository the keeper opens for this one call, on the collection of the MARK and on one database of the
-// mark's exact list (the caller can only choose among them, never add one), and answered only for the marked operations. What leaves is projected: no user id, address, browser, payload or record text, and
+// reads (never query text), run on a repository the keeper opens for this one call, on the database and collection of the MARK (never the
+// caller's), and answered only for the marked operations. What leaves is projected: no user id, address, browser, payload or record text, and
 // no query string in a URL. SYSTEM and session 0 may call this operation; they may call nothing else but ping and status.
 
 // Caps of one ops.read.
@@ -66,8 +65,6 @@ type OpsReadArgs struct {
 	Input OpsReadInput `json:"input"`
 	// ReqID is the request id the reader also writes in its own log, so the two logs can be matched. Empty: the keeper makes one.
 	ReqID string `json:"reqId,omitempty"`
-	// Database picks one of the marked databases. It may be left empty only when the mark has exactly one.
-	Database string `json:"database,omitempty"`
 }
 
 // opsBreakdownDims are the breakdowns the reader may ask for. A breakdown by user, address, browser or UI version would list people.
@@ -133,10 +130,6 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 	if !allowed {
 		return refuse(fmt.Sprintf("operation %s is not marked (policy generation %d)", a.Op, gen))
 	}
-	database, ok := opsMarkedDatabase(mark, a.Database)
-	if !ok {
-		return refuse(fmt.Sprintf("the database is not marked, or none was named of several (policy generation %d)", gen))
-	}
 	in, err := b.mongoResolve(opsConnection(rec))
 	if err != nil {
 		return refuse("the saved link no longer resolves")
@@ -152,7 +145,7 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 	ctx, cancel := context.WithTimeout(ctx, opsReadTimeout)
 	defer cancel()
 	// Fail closed: the "start" line must be on disk before anything is read.
-	if c.begin == nil || c.begin(fmt.Sprintf("op %s, policy generation %d, database %s", a.Op, gen, database)) != nil {
+	if c.begin == nil || c.begin(fmt.Sprintf("op %s, policy generation %d, database %s", a.Op, gen, mark.Database)) != nil {
 		c.Reason = "the keeper log cannot be written"
 		return nil, errOpsLogUnavailable
 	}
@@ -167,7 +160,7 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 	defer closeRepos([]HostedRepo{repo})
 	secrets := []string{in.Password}
 	src, err := repo.AddSource(ctx, audit.SourceInput{
-		ID: opsReadSourceID, Label: "AI reader", Database: database, Collection: mark.Collection,
+		ID: opsReadSourceID, Label: "AI reader", Database: mark.Database, Collection: mark.Collection,
 		URI: in.URI, Username: in.Username, Password: in.Password, AuthSource: in.AuthSource, TLSMode: in.TLSMode, CACertificate: in.CACertificate,
 	})
 	if err != nil {
@@ -192,22 +185,6 @@ func (b *Backend) opsRead(ctx context.Context, c *Call) (any, error) {
 		return err
 	})
 	return struct{}{}, nil
-}
-
-// opsMarkedDatabase is the database a read runs on: the named one when it is exactly (same letters, same case) in the mark's list, or the
-// only one when none is named. Everything else is no, and so are MongoDB's own databases and a name that opening would trim.
-func opsMarkedDatabase(m OpsMark, asked string) (string, bool) {
-	names := m.DatabaseNames()
-	if asked == "" {
-		if len(names) != 1 {
-			return "", false
-		}
-		asked = names[0]
-	}
-	if systemDatabase(asked) || asked != strings.TrimSpace(asked) || !slices.Contains(names, asked) {
-		return "", false
-	}
-	return asked, true
 }
 
 // opsScrubbed is scrubbed, and a connection error loses the collection names the server listed (they may belong to collections that are

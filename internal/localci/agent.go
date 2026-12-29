@@ -350,9 +350,13 @@ func (a *Agent) Drain() {
 	a.poke()
 }
 
+// poke must not be called with a.mu held.
 func (a *Agent) poke() {
+	a.mu.Lock()
+	wake := a.wake // Run makes it, maybe after Drain is called
+	a.mu.Unlock()
 	select {
-	case a.wake <- struct{}{}:
+	case wake <- struct{}{}:
 	default:
 	}
 }

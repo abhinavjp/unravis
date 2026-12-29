@@ -18,6 +18,7 @@ type fakeSQLEnv struct {
 	*fakeEnv
 	sqlLocked  []string // "dir sid" of every SecureSQLDir call, in order
 	sqlErr     error
+	sqlErrs    []error  // answers for the first SecureSQLDir calls, in order; sqlErr after them (BL-1106)
 	sqlGranted []string // "exe config sid" of every GrantSQLLaunchAccess call
 	grantErr   error
 	// SEC-1: the fake ACL reader. verifyCalls records every admin-lock proof
@@ -167,6 +168,9 @@ func (e *fakeSQLEnv) VerifyAdminOnlyFile(path string) error {
 
 func (e *fakeSQLEnv) SecureSQLDir(dir, sid string) error {
 	e.sqlLocked = append(e.sqlLocked, dir+" "+sid)
+	if n := len(e.sqlLocked); n <= len(e.sqlErrs) {
+		return e.sqlErrs[n-1]
+	}
 	return e.sqlErr
 }
 
