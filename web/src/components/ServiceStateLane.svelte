@@ -13,12 +13,15 @@
   // and the list of changes, then the command line fold. It reads the same series answer as the rest of the charts (the services lines,
   // serviceChanges, serviceNotes); nothing is read or changed here.
   let {
-    answer, zone, zoneShort, range, onlyChanged = false, onShowAll, loading = false, error = '', tries = 0, onRetry, onZoom, onEvents, onStatus = null
+    answer, zone, zoneName, range, onlyChanged = false, onShowAll, loading = false, error = '', tries = 0, onRetry, onZoom, onEvents, onStatus = null
   }: {
-    answer: SeriesAnswer | null; zone: string; zoneShort: string; range: string; onlyChanged?: boolean; onShowAll: () => void;
+    answer: SeriesAnswer | null; zone: string; zoneName: string; range: string; onlyChanged?: boolean; onShowAll: () => void;
     loading?: boolean; error?: string; tries?: number; onRetry: () => void;
     onZoom: (w: { startMs: number; endMs: number }) => void; onEvents: (t: number) => void; onStatus?: (() => void) | null;
   } = $props();
+  // The zone comes in named with its offset ("London time (GMT+0)"), the one way every caption names it;
+  // the lane shows the name without the offset and keeps the offset on the axis label's hover, as the prototype does.
+  const zoneShort = $derived(zoneName.replace(/ \(GMT[^)]*\)$/, ''));
 
   let laneW = $state(0);
   let narrow = $state(false);
@@ -300,7 +303,7 @@
       {#if selKind === 'c'}{@render tip()}{/if}
       {#if onlyChanged}<div class="answer" data-testid="bb-services-answer"><span>{rows.length ? T.showing(rows.length, all.length) : T.noneChanged(range)}</span><button type="button" class="btn" data-fk="show-all:" data-testid="bb-services-show-all" onclick={onShowAll}>{T.showAll}</button></div>{/if}
       <div class="lane">
-        <div class="axis" aria-hidden="true"><span class="utc" title={zoneShort}>{zoneShort}</span><div class="ticks">{#each ticks as k, i (i)}<span style:left={k.left.toFixed(2) + '%'}>{k.text}</span>{/each}</div></div>
+        <div class="axis" aria-hidden="true"><span class="utc" title={zoneName}>{zoneShort}</span><div class="ticks">{#each ticks as k, i (i)}<span style:left={k.left.toFixed(2) + '%'}>{k.text}</span>{/each}</div></div>
         <ul class="lane" aria-label={T.laneLabel} bind:clientWidth={laneW}>
           {#each view as r (r.v.name)}
             {@const v = r.v}

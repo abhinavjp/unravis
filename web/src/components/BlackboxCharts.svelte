@@ -1168,7 +1168,7 @@
             </div>
             {#if evDots.more}<p class="bbc-note">{T.drawnMore(evDots.more)}</p>{/if}
 
-            <ServiceStateLane {answer} zone={timeZone.zone} zoneShort={timeZone.short} range={svcRange} onlyChanged={svcOnly} onShowAll={() => { svcOnly = false; void tick().then(() => dialog?.querySelector<HTMLElement>('[data-testid="bb-services-only"]')?.focus()); }}
+            <ServiceStateLane {answer} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} onlyChanged={svcOnly} onShowAll={() => { svcOnly = false; void tick().then(() => dialog?.querySelector<HTMLElement>('[data-testid="bb-services-only"]')?.focus()); }}
               onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
 
             <details class="bbc-extra" bind:open={eventsOpen}>
@@ -1212,7 +1212,7 @@
           {/if}
 
           {#if !answer || problem}
-            <ServiceStateLane answer={null} zone={timeZone.zone} zoneShort={timeZone.short} range={svcRange} loading={busy && !problem} error={problem} tries={svcTries}
+            <ServiceStateLane answer={null} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} loading={busy && !problem} error={problem} tries={svcTries}
               onShowAll={() => { svcOnly = false; }} onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
           {/if}
 
