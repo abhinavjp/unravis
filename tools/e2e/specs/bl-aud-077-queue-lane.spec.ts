@@ -32,7 +32,7 @@ async function seed(api: ApiFn): Promise<void> {
   if (res.status >= 300) throw new Error('The recording was refused: ' + res.status + ' ' + res.text.slice(0, 300));
 }
 
-test('BL-AUD-077: the queued lane names the busiest pool by its label only', async ({ page, api }) => {
+test('BL-AUD-077 BL-1003: the queued lane names the busiest pool by its label only', async ({ page, api }) => {
   await seed(api);
   await page.reload();
   await goHome(page);
