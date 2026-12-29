@@ -160,7 +160,7 @@ func (st *state) aiReadableCmd() *cobra.Command {
 	g := &cobra.Command{
 		Use:   "ai-readable",
 		Short: "Say which saved MongoDB links the AI reader may read (a person, as administrator)",
-		Long: aiReadableLong + "\n\nVerbs: list (the saved links and which are marked), mark (allow one link, its named databases, one collection and some typed reads), unmark (take the mark away), turn-on (install the key keeper on a PC where Unravis is installed just for you). " +
+		Long: aiReadableLong + "\n\nVerbs: list (the saved links and which are marked), mark (allow one link, its named databases, one collection and some typed reads), unmark (take the mark away), turn-on (turn on for this PC, where Unravis is installed just for you). " +
 			"The marks live in the key keeper's sealed policy file with a generation number; an administrator of this PC can still roll that file back to an older copy, and unmark takes a mark away at any time. " +
 			"A saved link that is rewritten after it was marked reads as not marked until it is marked again. " + aiReadableNoSecrets,
 		Example: "  unravis sources ai-readable list\n  unravis sources ai-readable mark --source 0a1b2c3d --database payroll --collection audit --ops analyze,requests\n  unravis sources ai-readable unmark --source 0a1b2c3d",

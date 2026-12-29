@@ -8056,7 +8056,7 @@
       {
         "path": "sources ai-readable turn-on",
         "usage": "unravis sources ai-readable turn-on",
-        "summary": "Install the key keeper on this PC, so saved links can be marked (Windows asks for an administrator)",
+        "summary": "Turn on for this PC (Windows asks for an administrator)",
         "readOnly": false,
         "example": "unravis sources ai-readable turn-on",
         "limits": [

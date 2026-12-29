@@ -52,11 +52,11 @@ type aiTurnOnHub struct {
 func (h *handler) aiReadableTurnOn(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if h.demo || h.aiTurnOn == nil {
-		writeError(w, http.StatusConflict, "This copy of Unravis cannot be turned on for the PC from here. Run the setup program and choose everyone on this PC.")
+		writeError(w, http.StatusConflict, "This copy cannot be turned on from here. Run setup and choose everyone on this PC.")
 		return
 	}
 	if !h.aiTurnOn.busy.TryLock() {
-		writeError(w, http.StatusConflict, "Windows is already being asked. Answer that box first.")
+		writeError(w, http.StatusConflict, "Windows is already asking. Answer that box first.")
 		return
 	}
 	defer h.aiTurnOn.busy.Unlock()

@@ -245,8 +245,11 @@ async function turnOn(page: Page, answer: { result?: string; lost?: boolean; err
 
 test('UIT-AIR-11: BL-1007 a just-for-me install says what turning on does, and Cancel starts nothing', async ({ page }) => {
   await turnOn(page, { result: 'done' });
-  await expect(dialog(page).getByText('Your cases and saved connections stay.')).toBeVisible();
-  await expect(dialog(page).getByText('Anyone who signs in to this PC can use moved connections')).toBeVisible();
+  await expect(dialog(page).getByText('Cases and saved connections stay.')).toBeVisible();
+  await expect(dialog(page).getByText('Everyone who signs in to this PC can use moved connections')).toBeVisible();
+  await expect(dialog(page).getByText('but not read passwords')).toBeVisible();
+  await expect(dialog(page).getByText('Updates will ask Windows too.')).toBeVisible();
+  await expect(dialog(page).getByText('"Unknown publisher"')).toBeVisible();
   await shot(page, 'turn-ask');
   await dialog(page).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByRole('button', { name: 'Turn on for this PC' })).toBeFocused();
@@ -268,7 +271,7 @@ test('UIT-AIR-13: a lost connection while turning on means it is opening again',
   await shot(page, 'turn-moving');
 });
 
-for (const [result, heading, again] of [['cancelled', 'Nothing changed', 'Ask Windows again'], ['update', 'Update Unravis first', ''], ['offline', 'Could not get the setup program', 'Try again'],
+for (const [result, heading, again] of [['cancelled', 'Nothing changed', 'Ask Windows again'], ['update', 'Update Unravis first', ''], ['offline', 'Download failed', 'Try again'],
   ['nosetup', 'Not possible from this version', ''], ['blocked', 'Something needs fixing first', 'Try again'], ['failed', 'Not turned on', 'Try again'], ['partly', 'Setup stopped halfway', 'Try again']]) {
   test(`UIT-AIR-14 ${result}: says how turning on ended and what to do`, async ({ page }) => {
     const go = await turnOn(page, { result });

@@ -21,8 +21,8 @@ func TestAIReadableTurnOnSaysHowItEnded(t *testing.T) {
 		words  string
 	}{
 		{update.TurnOnDone, true, 0, `"on": true`}, {"", false, 2, "not installed just for you"},
-		{update.TurnOnCancelled, true, 4, "did not get a yes"}, {update.TurnOnUpdate, true, 3, "newer Unravis"}, {update.TurnOnOffline, true, 3, "could not be downloaded"},
-		{update.TurnOnNoSetup, true, 3, "no setup program"}, {update.TurnOnBlocked, true, 3, "fix first"}, {update.TurnOnFailed, true, 1, "put back"}, {update.TurnOnPartly, true, 1, "could not put everything back"},
+		{update.TurnOnCancelled, true, 4, "said yes in Windows"}, {update.TurnOnUpdate, true, 3, "newer Unravis"}, {update.TurnOnOffline, true, 3, "Could not download setup"},
+		{update.TurnOnNoSetup, true, 3, "no setup program"}, {update.TurnOnBlocked, true, 3, "fix first"}, {update.TurnOnFailed, true, 1, "did not finish. Nothing changed"}, {update.TurnOnPartly, true, 1, "could not undo everything"},
 	} {
 		aiReadableTurnOn = func(context.Context, func(string) string) (string, bool, error) { return c.result, c.ok, nil }
 		r := run(t, nil, "sources", "ai-readable", "turn-on", "-o", "json")

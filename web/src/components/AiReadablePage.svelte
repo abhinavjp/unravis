@@ -50,12 +50,12 @@
       case 'down': return { tone: 'bad', title: 'The key keeper is not running', text: 'Nobody can see or change these. The AI agent is refused meanwhile.', action: 'Check again' };
       case 'unreadable': return { tone: 'bad', title: 'The stored choices cannot be read', text: 'The AI agent is refused for everything.', action: 'Check again' };
       case 'old': return { tone: 'warn', title: 'Update Unravis to use this', text: 'The key keeper here is older than this window. Nothing changed.', action: 'Check again' };
-      case 'nokeeper': if (list.turnOn) return { tone: 'warn', title: 'Not turned on for this PC', text: 'Unravis is installed just for you, without the key keeper that guards these choices. The AI agent reads nothing.', action: TURN_ON };
+      case 'nokeeper': if (list.turnOn) return { tone: 'warn', title: 'Not turned on for this PC', text: 'Unravis is installed just for you, so the AI agent reads nothing.', action: TURN_ON };
         return { tone: 'warn', title: 'Needs the install for everyone', text: 'This install has no key keeper, so the AI agent reads nothing.' };
       case 'busy': return { tone: 'warn', title: 'Wait a few seconds', text: 'The choices were read a moment ago.', action: 'Refresh' };
       case 'demo': return { tone: 'warn', title: 'Demo data', text: 'Allowing is off in the demo.' };
     }
-    if (list.turnOn) return { tone: 'warn', title: 'This is your own copy of Unravis', text: 'Unravis is also installed for this PC. Changes work only in that copy.', action: TURN_ON };
+    if (list.turnOn) return { tone: 'warn', title: 'This is your own copy of Unravis', text: 'Make changes in the copy installed for this PC.', action: TURN_ON };
     if (denied) return { tone: 'warn', title: 'Your account cannot change this', text: 'Ask an administrator of this PC. You can still look.' };
     if (full) return { tone: 'warn', title: `${list.limit} connections are allowed, the most possible`, text: 'Turn one off before allowing another.' };
     if (!rows.length) return { tone: 'warn', title: 'No MongoDB connections saved', text: 'Add one first. It will appear here.', action: '+ MongoDB' };

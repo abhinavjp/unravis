@@ -126,7 +126,7 @@ func parseFlags(args []string, e env, errOut io.Writer) (options, error) {
 	fl.BoolVar(&o.closeApp, "close-app", false, "with --silent --upgrade and the --expect flags: ask a running Unravis to quit, upgrade, then start it again (what an automatic update does)")
 	fl.BoolVar(&o.recover, "recover", false, "put back what a setup run that was cut off (power loss, a killed setup) changed, from its journal, and start Unravis again; installs nothing")
 	fl.BoolVar(&o.withReleases, "with-releases", false, "with --silent: also install (or keep) the optional Homestretch dashboard; off for a normal install")
-	fl.BoolVar(&o.forThisPC, "for-this-pc", false, "with --silent: turn a just-for-me install into the one for everyone on this PC, with the key keeper; cases and saved connections stay")
+	fl.BoolVar(&o.forThisPC, "for-this-pc", false, "with --silent: install for everyone on this PC, with the key keeper; cases and connections stay")
 	fl.BoolVar(&o.noRestart, "no-restart", false, "")
 	fl.BoolVar(&o.noBrowser, "no-browser", false, "do not open the setup window; print its address instead")
 	fl.BoolVar(&o.showVersion, "version", false, "print the version and exit")

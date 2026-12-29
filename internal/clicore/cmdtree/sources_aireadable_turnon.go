@@ -47,19 +47,19 @@ var aiReadableTurnOn = func(ctx context.Context, getenv func(string) string) (re
 func aiReadableTurnOnError(result string) *clicore.Error {
 	switch result {
 	case update.TurnOnCancelled:
-		return clicore.NewError(clicore.CodePermissionDenied, "Windows did not get a yes from an administrator. Nothing changed.", "Run it again and approve the Windows prompt.")
+		return clicore.NewError(clicore.CodePermissionDenied, "No administrator said yes in Windows. Nothing changed.", "Run it again and approve the Windows prompt.")
 	case update.TurnOnUpdate:
-		return clicore.NewError(clicore.CodeUpstreamUnavailable, "A newer Unravis is out. Nothing changed.", "Update Unravis first, then run this again.")
+		return clicore.NewError(clicore.CodeUpstreamUnavailable, "A newer Unravis is out. Nothing changed.", "Update first, then run this again.")
 	case update.TurnOnOffline:
-		return clicore.NewError(clicore.CodeUpstreamUnavailable, "The setup program could not be downloaded. Nothing changed.", "Check the internet connection and run it again.")
+		return clicore.NewError(clicore.CodeUpstreamUnavailable, "Could not download setup. Nothing changed.", "Check your internet and run it again.")
 	case update.TurnOnNoSetup:
-		return clicore.NewError(clicore.CodeUpstreamUnavailable, "The signed release list has no setup program for this version. Nothing changed.", "Run the setup program yourself and choose everyone on this PC.")
+		return clicore.NewError(clicore.CodeUpstreamUnavailable, "There is no setup program for this version. Nothing changed.", "Run setup yourself and choose everyone on this PC.")
 	case update.TurnOnBlocked:
-		return clicore.NewError(clicore.CodeUpstreamUnavailable, "Setup found something to fix first. Nothing changed.", `The newest log in %LOCALAPPDATA%\Unravis\setup-logs says what.`)
+		return clicore.NewError(clicore.CodeUpstreamUnavailable, "Setup found something to fix first. Nothing changed.", `See the newest log in %LOCALAPPDATA%\Unravis\setup-logs.`)
 	case update.TurnOnPartly:
-		return clicore.NewError(clicore.CodeInternal, "Setup stopped and could not put everything back.", "Run it again: setup first puts back what is left.")
+		return clicore.NewError(clicore.CodeInternal, "Setup stopped and could not undo everything.", "Run it again: setup cleans up first.")
 	}
-	return clicore.NewError(clicore.CodeInternal, "Setup did not finish. Everything it changed was put back.", `The newest log in %LOCALAPPDATA%\Unravis\setup-logs says why.`)
+	return clicore.NewError(clicore.CodeInternal, "Setup did not finish. Nothing changed.", `See the newest log in %LOCALAPPDATA%\Unravis\setup-logs.`)
 }
 
 type aiReadableTurnOnData struct {
@@ -69,12 +69,12 @@ type aiReadableTurnOnData struct {
 func (st *state) aiReadableTurnOnCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "turn-on",
-		Short: "Install the key keeper on this PC, so saved links can be marked (Windows asks for an administrator)",
-		Long: "For a PC where Unravis is installed just for you. It downloads the setup program of this version, checks it against the signed release list, and Windows asks once for an administrator. " +
-			"Setup then installs Unravis and its key keeper in a protected folder for everyone on this PC, closes and removes your own copy of the program, and opens the installed one if yours was open. " +
-			"Your cases and saved connections stay; the app then offers to move the connections to the key keeper. Anyone who signs in to this PC can use moved connections and see new cases, but cannot read the passwords. Later updates ask Windows too. " +
-			"It marks nothing: the AI reader still reads nothing until a person marks a link. It is not an MCP tool or a Code mode function on purpose." +
-			"\n\nExit codes: 0 done; 3 the setup program could not be had, or setup found something to fix first; 4 no administrator said yes; 2 this is not a just-for-me install; 1 setup did not finish.",
+		Short: "Turn on for this PC (Windows asks for an administrator)",
+		Long: "For a PC where Unravis is installed just for you, so saved links can be marked. Windows asks once for an administrator and may say \"Unknown publisher\"; the setup program is checked first. " +
+			"Unravis and its key keeper move to a protected folder for everyone on this PC, your own copy of the program is removed, and the new one opens if yours was open. " +
+			"Cases and saved connections stay; you can then move the connections to the key keeper. Everyone who signs in to this PC can use moved connections and see new cases, but not read passwords. Updates will ask Windows too. " +
+			"It marks nothing: the AI reader reads nothing until a person marks a link. It is not an MCP tool or a Code mode function on purpose." +
+			"\n\nExit codes: 0 done; 3 setup could not be had, or found something to fix first; 4 no administrator said yes; 2 not a just-for-me install; 1 setup did not finish.",
 		Example:     "  unravis sources ai-readable turn-on\n  unravis sources ai-readable turn-on -o json",
 		Args:        cobra.NoArgs,
 		Annotations: emitting(opAIReadableTurnOn),
@@ -85,7 +85,7 @@ func (st *state) aiReadableTurnOnCmd() *cobra.Command {
 			result, ok, err := aiReadableTurnOn(st.ctx, st.io.Getenv)
 			switch {
 			case !ok && err == nil:
-				return clicore.NewError(clicore.CodeInvalidArgument, "This Unravis is not installed just for you, so there is nothing to turn on.", "Run: unravis sources ai-readable list")
+				return clicore.NewError(clicore.CodeInvalidArgument, "Unravis is not installed just for you, so there is nothing to turn on.", "Run: unravis sources ai-readable list")
 			case err != nil:
 				return aiReadableTurnOnError(update.TurnOnFailed)
 			case result != update.TurnOnDone:

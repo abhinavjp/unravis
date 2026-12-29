@@ -1,6 +1,6 @@
 {
   "operation": "sources.aireadable.turnon",
-  "description": "Install the key keeper on a PC where Unravis is installed just for one person, so saved MongoDB links can be marked. Windows asks a person for an administrator. It marks nothing. It is not an MCP tool and not a Code mode function on purpose.",
+  "description": "Turn on for this PC, where Unravis is installed just for one person, so saved MongoDB links can be marked. Windows asks for an administrator. It marks nothing. Not an MCP tool or Code mode function, on purpose.",
   "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "properties": {}},
   "output": {"type": "object", "additionalProperties": false, "properties": {
     "on": {"type": "boolean", "description": "Always true: every other end is an error"}}},

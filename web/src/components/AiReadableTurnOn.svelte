@@ -43,25 +43,25 @@
     <h2 id="ai-turn-title" tabindex="-1">Turn on for this PC</h2>
     <p>Windows asks once for an administrator. Then:</p>
     <ul>
-      <li>Unravis and its key keeper are installed in a protected folder.</li>
-      <li>Unravis closes and opens again from there.</li>
-      <li>Your cases and saved connections stay. Unravis then offers to move the connections to the key keeper.</li>
+      <li>Unravis and its key keeper move to a protected folder.</li>
+      <li>Unravis closes and opens again.</li>
+      <li>Cases and saved connections stay. You can then move the connections to the key keeper.</li>
     </ul>
     <p><b>Good to know</b></p>
     <ul>
-      <li>Anyone who signs in to this PC can use moved connections and see new cases. They cannot read the passwords.</li>
-      <li>Windows asks for later updates too.</li>
-      <li>Windows may say "Unknown publisher". Unravis checks the file against its signed release list first.</li>
+      <li>Everyone who signs in to this PC can use moved connections and see new cases, but not read passwords.</li>
+      <li>Updates will ask Windows too.</li>
+      <li>Windows may say "Unknown publisher". Unravis checks the file first.</li>
     </ul>
-    <p class="note">The AI agent still reads nothing until you flip a switch.</p>
+    <p class="note">The AI agent reads nothing until you switch it on.</p>
     <div class="acts"><button type="button" class="primary" onclick={() => void send()}>Turn on (Windows will ask)</button><button type="button" class="btn end" onclick={() => dialog?.close()}>Cancel</button></div>
   {:else if step === 'turn-waiting'}
     <h2 id="ai-turn-title" tabindex="-1">Answer the Windows box</h2>
-    <div class="big" role="status"><AiReadableIcon name="unk" /><div><p>The setup program is downloaded and checked first, so the box can take a few minutes.</p><p class="note">It may be behind this window. Then Unravis closes and opens again.</p></div></div>
+    <div class="big" role="status"><AiReadableIcon name="unk" /><div><p>Setup is downloaded and checked first. This can take a few minutes.</p><p class="note">The box may be behind this window.</p></div></div>
     <div class="acts"><button type="button" class="btn end" onclick={() => dialog?.close()}>Close this</button></div>
   {:else if step === 'turn-moving'}
     <h2 id="ai-turn-title" tabindex="-1">Unravis is opening again</h2>
-    <div class="big" role="status"><AiReadableIcon name="ok" /><div><p>It opens in a new tab. You can close this one.</p><p class="note">Nothing after a minute? Open Unravis from the Start menu.</p></div></div>
+    <div class="big" role="status"><AiReadableIcon name="ok" /><div><p>It opens in a new tab. You can close this one.</p><p class="note">Nothing after a minute? Open it from the Start menu.</p></div></div>
   {:else}
     <h2 id="ai-turn-title" tabindex="-1">{end.title}</h2>
     <div class="big" role="alert"><AiReadableIcon name={result === 'cancelled' ? 'off' : 'stale'} /><div><p>{refusal || end.text}</p><p class="note">{end.note}</p></div></div>

@@ -82,7 +82,7 @@ func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
 	detect := Detect
 	if req.ForThisPC {
 		if req.Op != OpInstall {
-			return Result{Outcome: OutcomeInvalid, Op: req.Op, Message: "Turning Unravis on for this PC is an install. Nothing was changed."}
+			return Result{Outcome: OutcomeInvalid, Op: req.Op, Message: "Turn on for this PC only installs. Nothing was changed."}
 		}
 		req.Options, detect = forThisPC(req.Options, r.Dirs), detectMachine
 		req.AllowDowngrade = false // an older setup program never replaces a newer install this way

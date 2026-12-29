@@ -97,7 +97,7 @@ operation servers.pulls | Lists the pulls of one saved server that the app has r
 operation servers.test | The Test of one saved server, as the Servers screen does it: sign in with the saved sign-in, read what the ...
 operation sources.aireadable.list | List the saved MongoDB links by id and label and say which are marked AI-readable, with the marked database...
 operation sources.aireadable.mark | Mark one saved MongoDB link as readable by the AI reader (unravis ops live): one or more named databases, o...
-operation sources.aireadable.turnon | Install the key keeper on a PC where Unravis is installed just for one person, so saved MongoDB links can b...
+operation sources.aireadable.turnon | Turn on for this PC, where Unravis is installed just for one person, so saved MongoDB links can be marked.
 operation sources.aireadable.unmark | Take the AI-readable mark away from one saved MongoDB link, so the AI reader is refused for it.
 operation sources.coverage | Read how complete one connected audit source is for a window of at most 31 days: per kind and day, how many...
 operation sources.import | Save many audit sources at once as links to connections that are already saved in the app (apply false is a...
@@ -184,7 +184,7 @@ native servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6
 native servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
 native sources.aireadable.list | 23323a94e40cdbb56755c689fb0bf2ed3504cbe456031667fa7eb151bb09e049
 native sources.aireadable.mark | 6bf2479be728563373e218d375a2f00ef863911a79e2c087727ebf554d516fc3
-native sources.aireadable.turnon | 07f087539d2a29f3098c2018a004c2cffc490159f6c4d79307606afbd7439e05
+native sources.aireadable.turnon | 94accc7925ee1581a311392d0c685199d0df498b18ba77eb87c4b05cba44ce8c
 native sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
 native sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 native sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60
@@ -293,7 +293,7 @@ schema servers.pulls | 7902a7c78fd9ca2afeefb6dd4afd41c6f5a41be12d537e8f48a689ea6
 schema servers.test | 1511edaed320218c6710bcfa9f34cfd3da0ec0bae376e0ada2a5086467e6c132
 schema sources.aireadable.list | 23323a94e40cdbb56755c689fb0bf2ed3504cbe456031667fa7eb151bb09e049
 schema sources.aireadable.mark | 6bf2479be728563373e218d375a2f00ef863911a79e2c087727ebf554d516fc3
-schema sources.aireadable.turnon | 07f087539d2a29f3098c2018a004c2cffc490159f6c4d79307606afbd7439e05
+schema sources.aireadable.turnon | 94accc7925ee1581a311392d0c685199d0df498b18ba77eb87c4b05cba44ce8c
 schema sources.aireadable.unmark | e463f713d96e34e9441579e3f1c17c0fef884c17078cd1fbb457b2465e5ddd97
 schema sources.coverage | 453c46a87a9b286724729ca660ddc211395b8aecffe539f4336528367f2d22ad
 schema sources.import | 804bea03f56f0c0635ee02ceee7b8d8425c8372b426be200c74fccefadf5eb60

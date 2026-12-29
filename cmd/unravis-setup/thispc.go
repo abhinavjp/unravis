@@ -30,7 +30,7 @@ func runForThisPC(o options, e env) int {
 	// The other half runs as the person: their own copy, their links, the app opened again. Elevated, it could be another account,
 	// and the program folder of a just-for-me install would be acted on with administrator rights.
 	if r.Sys.Mach.IsAdmin() {
-		say("Unravis is running as administrator, so it cannot turn itself on for this PC. Close it, open it the normal way and try again. Nothing was changed.")
+		say("Unravis is running as administrator, so it cannot turn on. Close it, open it normally and try again. Nothing was changed.")
 		return setup.OutcomePreflightFailed.ExitCode()
 	}
 	if r.Payload, err = e.payload(); err != nil {
@@ -45,7 +45,7 @@ func runForThisPC(o options, e env) int {
 	}
 	own, err := setup.DetectIn(r.Sys.Reg, setup.HKCU)
 	if err != nil {
-		say("Setup could not read what is installed for you: %v. Nothing was changed.", err)
+		say("Could not read your install: %v. Nothing was changed.", err)
 		return setup.OutcomePreflightFailed.ExitCode()
 	}
 	wasOpen := false
@@ -57,7 +57,7 @@ func runForThisPC(o options, e env) int {
 	}
 	u := d.User()
 	req.User = &u
-	say("This needs administrator approval; Windows will ask.")
+	say("Windows will ask for an administrator.")
 	res := setup.RunWorker(context.Background(), e.elevator(r.SetupExe, o.expectArgs()), req, nil, func(s string) { l.Line("worker: " + s) })
 	report(say, res, logPath)
 	if res.Outcome != setup.OutcomeDone {
@@ -75,7 +75,7 @@ func runForThisPC(o options, e env) int {
 		if err := e.startApp(res.AppExe); err != nil {
 			l.Line("restart: could not start Unravis: " + err.Error())
 			if e.notice != nil {
-				e.notice("Unravis", "Unravis is on for this PC, but it could not be opened again. Open it from the Start menu.")
+				e.notice("Unravis", "Unravis is on for this PC but did not reopen. Open it from the Start menu.")
 			}
 		}
 	}
