@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Recorders say why self-update is off",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "When a recorder does not update itself, its status now says why, so you know what to fix."
+    }
+  ]
+}

@@ -380,6 +380,9 @@ type BlackboxSQL struct {
 type BlackboxUpdate struct {
 	State   string     `json:"state"`
 	Checked *time.Time `json:"checked,omitempty"`
+	// Reason says why self-update is off (BL-763), as a fixed code: turned-off, development-build, no-trusted-keys or
+	// could-not-start.
+	Reason string `json:"reason,omitempty"`
 }
 
 type BlackboxFacts struct {
@@ -1078,6 +1081,9 @@ func cleanItem(it *BlackboxItem) {
 		}
 		if f.Update != nil {
 			f.Update.State = cleanText(f.Update.State)
+			if f.Update.State != "off" || blackbox.OffReasonWords(f.Update.Reason) == "" {
+				f.Update.Reason = ""
+			}
 		}
 	}
 }

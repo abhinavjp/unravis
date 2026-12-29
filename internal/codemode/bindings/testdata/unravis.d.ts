@@ -1,4 +1,4 @@
-// schema_sha256: 12f361bc91a32f7ef1b908de491a36e1289803fe83be01b1dd486b5f78ed9e6d
+// schema_sha256: 12c287a38528925b037cb224925b909ee961502545751d124068fd012e6bf458
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -4610,6 +4610,7 @@ declare namespace unravis {
      * [format date-time]
      */
     checked?: string;
+    reason?: string;
     state: string;
   };
   type BreakdownFilter = {
