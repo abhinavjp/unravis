@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-29T19:05:30.453Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "fail",
+          "evidence": [
+            "prepush:f58c671"
+          ],
+          "rev": "f58c6719bcb56b6a5150084ec6132717698ce6d1",
+          "at": "2026-12-29T19:53:12.406Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:f58c671"
+          ],
+          "rev": "f58c6719bcb56b6a5150084ec6132717698ce6d1",
+          "at": "2026-12-29T19:53:14.321Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-29T19:53:14.321Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-wsdnrv\",\"thread\":null,\"backlog\":[\"BL-1005\",\"BL-1174\",\"BL-1211\"]}"
+    },
+    {
+      "at": "2026-12-29T19:53:12.406Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: fail"
+    },
+    {
+      "at": "2026-12-29T19:53:14.321Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
