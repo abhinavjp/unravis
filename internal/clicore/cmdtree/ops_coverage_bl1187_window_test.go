@@ -206,24 +206,40 @@ func TestBL1187OpsCoverageEventsNotRecordedCarryTheHostsGaps(t *testing.T) {
 	t.Fatal("events not listed")
 }
 
-// Two rounds in a row whose host read was slow: the documented difference. The window skips both for host_metrics (a 45 s stretch, one
-// gap, which events copy); ops coverage counts every sample as the host's tick, so it says 0 for both. The other types agree.
-func TestBL1187SlowHostReadsOpsCountsEverySampleWindowSkipsThem(t *testing.T) {
+// Two rounds in a row whose host read was slow: both skip them for host_metrics (a 45 s stretch, one gap, which events copy), while the
+// rows still count every sample. The other types agree.
+func TestBL1187SlowHostReadsAreSkippedByOpsCoverageAsByTheWindow(t *testing.T) {
 	e := newOpsEnv(t)
 	e.useRecording(opsRecordBL1187(t, bl1187Shape{procList: true, events: true, hostSlow: 2}))
 	d := bbData(t, e.bbRun("coverage", "2026-12-01T10:00:00Z", "2026-12-01T11:00:00Z"))
-	ops := map[string]any{}
+	ops := map[string]map[string]any{}
 	for _, dt := range d["dataTypes"].([]any) {
 		m := dt.(map[string]any)
-		ops[m["type"].(string)] = m["gaps"]
+		ops[m["type"].(string)] = m
 	}
 	winGaps, _ := bl1187WindowGaps(t)
-	for kind, want := range map[string][2]int{ // {ops, window}
-		"host_metrics": {0, 1}, "events": {0, 1}, "processes": {0, 0}, "redis": {0, 0}, "iis_log": {0, 0},
-	} {
-		if ops[kind] != float64(want[0]) || winGaps[kind] != want[1] {
-			t.Errorf("%s: ops gaps %v, window gaps %d; want %d and %d", kind, ops[kind], winGaps[kind], want[0], want[1])
+	for kind, want := range map[string]int{"host_metrics": 1, "events": 1, "processes": 0, "redis": 0, "iis_log": 0} {
+		if ops[kind]["gaps"] != float64(want) || winGaps[kind] != want {
+			t.Errorf("%s: ops gaps %v, window gaps %d; want %d", kind, ops[kind]["gaps"], winGaps[kind], want)
 		}
+	}
+	if ops["host_metrics"]["rows"] != float64(240) {
+		t.Errorf("rows %v: every sample is still counted", ops["host_metrics"]["rows"])
+	}
+}
+
+// A window that starts before the recording: the minutes before the first sample are a gap, as in the window, and the retention block
+// says where the recording starts.
+func TestBL1187OpsCoverageCountsTheTimeBeforeTheRecording(t *testing.T) {
+	e := newOpsEnv(t)
+	e.useRecording(opsRecordBL1187(t, bl1187Shape{procList: true}))
+	d := bbData(t, e.bbRun("coverage", "2026-12-01T09:00:00Z", "2026-12-01T11:00:00Z"))
+	if d["gaps"] != float64(1) {
+		t.Errorf("gaps %v, want 1: the hour before the recording began", d["gaps"])
+	}
+	ret, _ := d["retention"].(map[string]any)
+	if ret == nil || ret["earliest"] != "2026-12-01T10:00:00Z" || ret["limitedBy"] == nil || ret["bytes"] == nil {
+		t.Errorf("retention %v", d["retention"])
 	}
 }
 
