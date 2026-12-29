@@ -179,6 +179,12 @@ if ($args[0] -eq 'run') { if (Test-Path "$PSScriptRoot\docker.fail") { [Console]
     $state = Invoke-Guard locked -FreeD 80
     Check 'forecast: 20 GB/h toward the floor is critical' ($state.drives.D.gbPerHour -gt 19 -and $state.drives.D.hoursToFloor -lt 2 -and $state.admitHeavy -eq $false)
 
+    # A fall of the last minutes, too short for the long rate: warn (cleanup starts early), work is not held.
+    New-Item -ItemType Directory -Force "$root\burst\state" | Out-Null
+    Set-Content "$root\burst\state\storage-history.csv" "$([DateTime]::UtcNow.AddMinutes(-10).ToString('o')),C,$(23GB)"
+    $state = Invoke-Guard burst -FreeC 20
+    Check 'burst: a fast fall of 10 minutes is warn, not a hold' ($null -eq $state.drives.C.gbPerHour -and $state.drives.C.burstGbPerHour -gt 15 -and $state.drives.C.level -eq 'warn' -and $state.admitHeavy -eq $true)
+
     # A run killed midway leaves the named lock abandoned; the next run must still work.
     $holder = Start-Process pwsh -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "`$m=[Threading.Mutex]::new(`$false,'Global\UnravisStorageGuard-test'); [void]`$m.WaitOne(); Set-Content '$root\held' 1; Start-Sleep 60"
     while (-not (Test-Path "$root\held")) { Start-Sleep -Milliseconds 100 }

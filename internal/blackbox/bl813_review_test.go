@@ -71,6 +71,12 @@ func hostRecRig(t *testing.T, host Collector, groups ...Group) (*Recorder, *grou
 	return r, gc, st, clk
 }
 
+// startStuckHost puts the host read in flight before the first round, so that round finds it busy. The other way, a round
+// deadline of 100 ms, was a race on a busy machine: the time was up before the group's read had landed as well.
+func startStuckHost(gc *groupCollector, now time.Time) {
+	gc.innerW.start(now, func() (any, error) { return gc.inner.Collect(now) })
+}
+
 // A host error delivered at the top of a later round does not drop that round's
 // group readings, and it is still reported.
 func TestLateHostErrorKeepsGroupReadings(t *testing.T) {
@@ -79,9 +85,8 @@ func TestLateHostErrorKeepsGroupReadings(t *testing.T) {
 	tcp := &deadlineGroup{name: "tcp", result: &TCPGroup{RetransmitsPerSec: fp64(3)}}
 	r, gc, st, clk := hostRecRig(t, host, tcp)
 
-	r.roundDeadline = time.Now().Add(100 * time.Millisecond)
+	startStuckHost(gc, clk.t)
 	r.Tick(clk.t) // the host read stays in flight
-	r.roundDeadline = time.Time{}
 	close(host.release)
 	gc.innerW.wait(15 * time.Second) // the failed read lands before the next round
 
@@ -126,9 +131,7 @@ func TestSlowHostErrorKeepsGroupReadings(t *testing.T) {
 	tcp := &releasingGroup{result: &TCPGroup{RetransmitsPerSec: fp64(5)}, release: release}
 	r, gc, st, clk := hostRecRig(t, host, tcp)
 
-	r.roundDeadline = time.Now().Add(400 * time.Millisecond)
-	r.Tick(clk.t)
-	r.roundDeadline = time.Time{}
+	r.Tick(clk.t) // no short deadline: the round ends when the group and the host read have landed
 	if !errors.Is(gc.HostError(), boom) {
 		t.Fatalf("HostError = %v, want the slow host error", gc.HostError())
 	}

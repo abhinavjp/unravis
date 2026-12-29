@@ -2,10 +2,12 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. Change this file, then run it with -Install.
 # A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
-param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [switch]$Install)
+param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
-# 'same' when nothing the agent is built from differs between two commits, else 'swap'. $repo must be checked out at $to.
+# 'same' when nothing the agent is built from differs between two commits (a test file is not built into it), 'later' when only
+# the app's own updater differs, else 'swap'. The agent links that package through the release page and never updates the app
+# with it, so the swap waits for a moment without jobs. $repo must be checked out at $to.
 # Any doubt (no earlier commit, git or go fails) is 'swap', as before.
 function Get-AgentPlan($repo, $from, $to) {
   if (-not $from) { return 'swap' }
@@ -15,8 +17,11 @@ function Get-AgentPlan($repo, $from, $to) {
     $dirs = @(& go list -deps -f '{{if .Module}}{{if .Module.Main}}{{.Dir}}{{end}}{{end}}' ./cmd/unravis-ci 2>$null | Where-Object { $_ })
     if ($LASTEXITCODE -ne 0 -or $dirs.Count -eq 0) { return 'swap' }
     $paths = @($dirs | ForEach-Object { $_.Substring($root.Length).TrimStart('\', '/').Replace('\', '/') }) + 'go.mod', 'go.sum'
-    & git diff --quiet $from $to -- $paths 2>$null
-    if ($LASTEXITCODE -eq 0) { return 'same' }
+    $changed = @(& git diff --name-only --no-renames $from $to -- $paths 2>$null)
+    if ($LASTEXITCODE -ne 0) { return 'swap' }
+    $changed = @($changed | Where-Object { $_ -and $_ -notmatch '_test\.go$' })
+    if ($changed.Count -eq 0) { return 'same' }
+    if (@($changed | Where-Object { $_ -notmatch '^internal/update/' }).Count -eq 0) { return 'later' }
     return 'swap'
   } catch { return 'swap' } finally { Pop-Location }
 }
@@ -31,6 +36,12 @@ function Get-AgentHealth($beatFile, [datetime]$startedUtc, [datetime]$nowUtc) {
     if (($nowUtc - $seen.ToUniversalTime()) -lt $limit) { return 'ok' }
     return 'hung'
   } catch { return 'ok' }
+}
+# Whether a 'later' swap keeps waiting: the agent has a job, and the change has waited less than six hours. A heartbeat that
+# cannot be read does not wait.
+function Test-SwapWaits($beatFile, [datetime]$sinceUtc, [datetime]$nowUtc) {
+  if (($nowUtc - $sinceUtc).TotalHours -ge 6) { return $false }
+  try { return @((Get-Content -LiteralPath $beatFile -Raw | ConvertFrom-Json).jobs | Where-Object { $_ }).Count -gt 0 } catch { return $false }
 }
 # Held while the pass that wrote it still runs and it is under two hours old. A file with no readable pid (an older pass
 # wrote the time) is held by age alone.
@@ -54,6 +65,7 @@ function Test-Answers($exe, $arguments, [int]$seconds) {
 if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
 if ($LockFile) { if (Test-LockHeld $LockFile) { 'held' } else { 'free' }; exit 0 }
 if ($HealthFile) { Get-AgentHealth $HealthFile ([datetimeoffset]::Parse($HealthStarted, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow); exit 0 }
+if ($WaitFile) { if (Test-SwapWaits $WaitFile ([datetimeoffset]::Parse($WaitSince, [cultureinfo]::InvariantCulture).UtcDateTime) ([datetime]::UtcNow)) { 'waits' } else { 'swaps' }; exit 0 }
 if ($PlanSrc) { Get-AgentPlan $PlanSrc $PlanFrom $PlanTo; exit 0 }
 if ($Install) { Copy-Item $PSCommandPath 'D:\Projects\unravis-ci-live\auto-redeploy.ps1' -Force; 'installed'; exit 0 }
 
@@ -98,10 +110,20 @@ try {
   if ($sha -ne $deployed) {
     git -C $src checkout -q --detach $sha
     if ($LASTEXITCODE -ne 0) { throw "could not check out $sha" }
-    if ($agentProc -and (Get-AgentPlan $src $deployed $sha) -eq 'same') {
+    $plan = if ($agentProc) { Get-AgentPlan $src $deployed $sha } else { 'swap' }
+    $laterFile = "$dir\swap-later.since"
+    if ($plan -eq 'same') {
+      Remove-Item $laterFile -ErrorAction SilentlyContinue
       Set-Content $shaFile $sha
       Log "develop moved $deployed -> ${sha}: agent source unchanged, kept running"
       exit 0
+    }
+    if ($plan -eq 'later') {
+      if (-not (Test-Path $laterFile)) {
+        Set-Content $laterFile ([datetime]::UtcNow.ToString('o'))
+        Log "develop moved $deployed -> ${sha}: only the app's updater changed, the swap waits until no job runs"
+      }
+      if (Test-SwapWaits (Join-Path $agents 'local.json') (Get-Item $laterFile).LastWriteTimeUtc ([datetime]::UtcNow)) { exit 0 }
     }
     Log "develop moved $deployed -> ${sha}: building"
     New-Item -ItemType Directory -Force "$dir\new" | Out-Null
@@ -119,6 +141,7 @@ try {
     Copy-Item "$dir\unravis-ci.exe" "$dir\unravis-ci-prev.exe" -Force
     Copy-Item "$dir\new\unravis-ci.exe" "$dir\unravis-ci.exe" -Force
     Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue
+    Remove-Item $laterFile -ErrorAction SilentlyContinue # only now: a build or drain that failed must not start a new wait
     Set-Content $shaFile $sha
   }
   Remove-Item (Join-Path $agents 'local.drain') -ErrorAction SilentlyContinue

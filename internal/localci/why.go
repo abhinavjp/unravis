@@ -129,7 +129,7 @@ func WhyWaiting(r Request, in WaitInput) WaitReason {
 		switch {
 		case !h.Fresh(in.Now, in.Stale):
 			offline = append(offline, h.Name)
-		case h.State == "draining" || h.State == "paused" || h.State == "low-disk" || in.DrainMarks[h.Name]:
+		case h.State == "draining" || h.State == "paused" || h.State == "low-disk" || h.State == "low-memory" || in.DrainMarks[h.Name]:
 			draining = append(draining, h.Name)
 			drainWhy = append(drainWhy, h.Name+" ("+notTakingWhy(h, in.DrainMarks[h.Name])+")")
 		case h.Slots > 0 && len(h.Jobs) >= h.Slots:
@@ -153,6 +153,8 @@ func notTakingWhy(h Heartbeat, marked bool) string {
 		return "draining"
 	case h.State == "low-disk":
 		return "low on disk space"
+	case h.State == "low-memory":
+		return "low on memory"
 	}
 	return "paused"
 }

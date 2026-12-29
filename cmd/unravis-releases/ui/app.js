@@ -263,7 +263,7 @@ function viewOverview() {
   const branches = branchChecks(o);
   const verdict = overviewVerdict(branches);
   const machines = reportedMachines();
-  const machineState = (m) => ({ gone: 'offline', stopped: 'offline', paused: 'paused', draining: 'draining', 'low-disk': 'low disk' })[m.state] || 'online';
+  const machineState = (m) => ({ gone: 'offline', stopped: 'offline', paused: 'paused', draining: 'draining', 'low-disk': 'low disk', 'low-memory': 'low memory' })[m.state] || 'online';
   const online = machines.filter((m) => machineState(m) !== 'offline').length;
   const free = machines.reduce((n, m) => n + (m.state === 'ready' ? Math.max(0, (m.slots || 0) - (m.running || 0)) : 0), 0);
   const oneState = (m) => { const t = Ops.mstat(m); return t.key === 'busy' ? 'running' : t.label.toLowerCase(); };
@@ -1210,7 +1210,7 @@ function viewMachines() {
     const off = s.key === 'offline';
     const rec = x.advice && x.advice.recommended;
     const hint = rec && rec !== x.slots && !off ? ` <span class="muted rec-hint">Recommended ${rec}</span>` : '';
-    const problem = ['offline', 'low-disk', 'draining', 'paused', 'held', 'pausing', 'release'].includes(s.key) ? Ops.machineProblem(x) : '';
+    const problem = ['offline', 'low-disk', 'low-memory', 'draining', 'paused', 'held', 'pausing', 'release'].includes(s.key) ? Ops.machineProblem(x) : '';
     return `<div class="mach"><div class="mach-head">${ico('pc')}<b class="mach-name">${machineLink(x.name)}</b>${x.self ? '<span class="chip">This PC</span>' : ''}${machineChips(x)}${Ops.machineActs(x)}</div>
       <div class="mach-body"><div class="mach-main">
         <p class="note">${lastSeen(x)} · Disk: ${x.state === 'low-disk' ? 'low' : x.specs?.freeDiskGb != null ? esc(x.specs.freeDiskGb) + ' GB free' : 'not reported yet'}</p>

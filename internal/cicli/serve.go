@@ -268,6 +268,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 		CacheLimit:   cacheLimitBytes(*cacheLimit),
 		MinFree:      cacheLimitBytes(*minFree),
 		StorageState: storageStatePath(*storageState),
+		Memory:       localci.ReadMemory,
 		RunKeep:      runKeepDuration(*runKeepDays),
 		RunsLimit:    cacheLimitBytes(*runsLimit),
 		Paused: func() bool {

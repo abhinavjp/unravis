@@ -383,8 +383,8 @@ type Runner struct {
 }
 
 // NewRunner loads the persisted back-off state. A corrupt or unreadable state
-// file leaves the service auto-off (Load fails closed) and nothing here clears
-// it: only OwnerEnable, driven by the owner, does.
+// file leaves the service auto-off (Load fails closed) and nothing clears
+// it but OwnerEnable, driven by the owner (a connection latch aside, BL-1104).
 func NewRunner(dir string, conn ConnConfig) *Runner {
 	st, _ := Load(filepath.Join(dir, "state.json"))
 	return &Runner{
@@ -485,6 +485,7 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	r.running = true
 	defer func() { r.running = false }()
 
+	r.rearmConnectionLatch()
 	if r.state.AutoOff {
 		// Sampling is off, but housekeeping is not: removable history must still
 		// be able to restore the floor even while auto-off (W10-03). No queries
@@ -625,6 +626,26 @@ func (r *Runner) tick(parent context.Context, now time.Time) error {
 	}
 	r.writeCheckStates(now, r.checkStates()) // last, so it says what this tick found
 	return err
+}
+
+// rearmConnectionLatch ends a connection-trouble latch RearmAfter past its last
+// failure, on the saved time or on this process's steady clock, so the wait is
+// bounded across restarts and clock changes (BL-1104). The cause is read from
+// the status file the same service wrote; no readable cause means it stays off.
+func (r *Runner) rearmConnectionLatch() {
+	if !r.state.tenFailureLatch() {
+		return
+	}
+	reason, code, at := readLastFailure(r.Dir)
+	if !connectionFailure(reason, code) {
+		return
+	}
+	if r.mono() < RearmAfter && (at == nil || r.now().Sub(*at) < RearmAfter) {
+		return
+	}
+	r.state.rearmConnection()
+	r.stateDirty = true // saved by this tick's persist, and retried until it lands
+	r.logf("rearm: connection")
 }
 
 // due reports whether a sampler's own interval has elapsed under the current

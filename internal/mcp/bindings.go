@@ -241,6 +241,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
 	case "blackbox_get_diagnostics":
 		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
+	case "blackbox_get_host_reading":
+		return map[string]any{"incident": of(BlackboxHostWindow{}), "reference": of(BlackboxHostWindow{}), "step": of(BlackboxHostStep{}), "gaps": array(of(BlackboxHostSpan{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_facts":
 		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_history":

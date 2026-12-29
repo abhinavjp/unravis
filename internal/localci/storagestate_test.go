@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -69,4 +70,23 @@ func TestAgentHoldsRunsUnderStoragePressureAndResumes(t *testing.T) {
 		write("true")
 		return rig.get(req.ID).State == StateDone
 	})
+}
+
+func TestAgentHoldsRunsWhileMemoryIsShortAndResumes(t *testing.T) {
+	var free atomic.Uint64
+	free.Store(1 << 30)
+	rig := newAgentRig(t, "a1", 2, func(context.Context, Request) (Outcome, error) { return Outcome{Conclusion: "success"}, nil })
+	rig.agent.Memory = func() (uint64, uint64, int, bool) { return free.Load(), 64 << 30, 50, true }
+	req := mustEnqueue(t, rig.q, prReq(1, strings.Repeat("a", 40)))
+	rig.start()
+	waitFor(t, "held heartbeat", func() bool {
+		hb, _ := ReadAgents(rig.dir)
+		return len(hb) == 1 && hb[0].State == "low-memory"
+	})
+	time.Sleep(60 * time.Millisecond)
+	if g := rig.get(req.ID); g.State != StateQueued {
+		t.Fatalf("claimed while memory was short: %+v", g)
+	}
+	free.Store(32 << 30)
+	waitFor(t, "done once there is memory", func() bool { return rig.get(req.ID).State == StateDone })
 }
