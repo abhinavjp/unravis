@@ -11,10 +11,10 @@ import (
 // BL-1073, read part: `unravis servers config-history --id ID [--machine NAME]`. It runs the tool code of the MCP bridge
 // (servers_config_history), which reads the dashboard's own GET /api/servers/{id}/blackbox/config-history, so the folder check, the call
 // limit, the audit record and the allow-list of fields are that code's. It only reads: rolling a change back is not offered here.
-// completeness: api-only the command line twin of the settings history route; the Settings changes tab is not built yet (REACH-13)
 
 var srvHistoryHeader = []string{"SEQ", "TIME", "VERB", "RESULT", "REF", "DETAIL"}
 
+// completeness: api-only the command line twin of the settings history route; the Settings changes tab is not built yet (REACH-13)
 var serversHistorySpec = readSpec{op: "servers.config.history", use: "config-history --id ID [--machine NAME]", short: "The recorder settings changes of a saved server and whether the history verifies (a live read)",
 	long: "Lists the changes made to the recorder settings of one saved server, oldest first (the newest 20), and says whether the hash chain of that history verifies. The server needs the recorder's config-changes folder in its allowed Blackbox folders. " +
 		"Read only: nothing is changed and no change is rolled back. The read is written to the Servers audit log like every other Servers action. Name the machine with --machine when the server is read through the Salt master and lists more than one. " +
