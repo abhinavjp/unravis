@@ -8,8 +8,8 @@
     of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
     Also deletes old test output (BL-1650): pictures, *.log and the builds of Unravis itself under D:\Scratch and the session
-    scratchpads, once nothing in that folder (two levels down) has changed for -OutputAgeDays days. Reports, verdicts,
-    recordings, listed, git-visible and in-use folders stay.
+    scratchpads, once nothing in that folder (two levels down) has changed for -OutputAgeDays days. Gate runs, folders
+    holding a recording or saved case, listed, git-visible and in-use folders stay.
     Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
 .PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
 .PARAMETER NoTasks     Do not start other scheduled tasks.
@@ -233,14 +233,15 @@ function Remove-OldOutput {
     $cut = $Now.AddDays(-$OutputAgeDays)
     $link = [IO.FileAttributes]::ReparsePoint
     $flat = [IO.EnumerationOptions]@{ IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
-    # A folder that is itself a run (it holds its report or journal) is judged whole, so a resumed run keeps its older pictures.
+    # A gate run (report, journal or verdicts) belongs to the rules above, which keep unreviewed and latest runs.
+    # A recording or saved case is evidence, and so are the logs copied beside it.
+    $mine = '^(report\.json|journal\.jsonl|verdicts\.json|case\.db|bb-.*\.ndjson)$'
     $units = @(foreach ($top in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
-        if ('report.json', 'journal.jsonl', 'verdicts.json' | Where-Object { [IO.File]::Exists([IO.Path]::Combine($top.FullName, $_)) }) {
-            [pscustomobject]@{ dir = $top; deep = $true }
-            continue
-        }
-        [pscustomobject]@{ dir = $top; deep = $false }
-        foreach ($sub in $top.EnumerateDirectories('*', $flat)) { [pscustomobject]@{ dir = $sub; deep = $true } }
+        try {
+            if ($top.EnumerateFiles('*', $flat) | Where-Object { $_.Name -match $mine }) { continue }
+            [pscustomobject]@{ dir = $top; deep = $false }
+            foreach ($sub in $top.EnumerateDirectories('*', $flat)) { [pscustomobject]@{ dir = $sub; deep = $true } }
+        } catch [IO.DirectoryNotFoundException] { }
     })
     if ($units.Count -gt 1) { $units = $units | Get-Random -Count $units.Count }   # a cut run must not always stop at the same folder
     $disposable = @{}
@@ -250,7 +251,7 @@ function Remove-OldOutput {
         if ($u.dir.Attributes -band $link) { continue }
         # An installed tool (a Go or Node kept under scratch is in live use however old its files are).
         if ('bin\go.exe', 'go\bin\go.exe', 'node.exe' | Where-Object { [IO.File]::Exists([IO.Path]::Combine($path, $_)) }) { continue }
-        if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$path\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
         $fwd = $path.Replace('\', '/')
         if ($running | Where-Object { $_.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
         # A process given a parent folder (--baseline D:\Scratch\x) may read anything inside it.
@@ -260,8 +261,10 @@ function Remove-OldOutput {
         }
         $files = [Collections.Generic.List[IO.FileInfo]]::new()
         $recent = $false
-        $all = if ($u.deep) { Get-Files $path $Deadline } else { $u.dir.EnumerateFiles('*', $flat) }
+        try { $all = @(if ($u.deep) { Get-Files $path $Deadline } else { $u.dir.EnumerateFiles('*', $flat) }) }
+        catch [IO.DirectoryNotFoundException] { continue }   # another cleaner removed it meanwhile
         foreach ($f in $all) {
+            if ($f.Name -match $mine) { $recent = $true; break }
             # A copy keeps the old write time, so a file is as new as the later of the two.
             if ($f.LastWriteTimeUtc -ge $cut -or $f.CreationTimeUtc -ge $cut) { $recent = $true; break }
             # Never inside a toolchain or a dependency tree: tools verify those files and break when one is missing.
