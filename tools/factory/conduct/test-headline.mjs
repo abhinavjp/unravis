@@ -46,6 +46,7 @@ test('waiting time is the last running total of each lock, not their sum', () =>
     'heavy-slot: Go tests waits for one of 2 heavy slots on this PC, 60s so far', 'heavy-slot: Go tests waits for one of 2 heavy slots on this PC, 90s so far'].join('\n');
   assert.equal(waitedSecs(log), 22 * 60 + 38 + 90);
   assert.equal(waitedSecs('exclusive: waiting for "x", waited 1h2m3s so far'), 3723);
+  assert.equal(waitedSecs('heavy-slot: Go tests waits for memory on this PC: 5.0 GB of memory is free and 8 GB is needed, 120s so far'), 120);
   assert.equal(waitedSecs('a test printed: waited 40s'), 0);
 });
 
