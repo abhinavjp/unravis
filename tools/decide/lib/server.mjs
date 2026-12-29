@@ -7,11 +7,14 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { DecideError, parseJson, readJsonIf, requireAllowed, sleep, token, writeJson } from './util.mjs';
+import { createOnce, DecideError, digest, parseJson, readJsonIf, requireAllowed, sleep, token, writeJson } from './util.mjs';
 import { renderRound } from './render.mjs';
 import * as store from './store.mjs';
 
 export const VERSION = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+// Tells a server started from this very code from one left over from another install.
+const KIT = fileURLToPath(new URL('..', import.meta.url));
+export const BUILD = digest(['lib', 'page', 'bin'].flatMap((d) => fs.readdirSync(path.join(KIT, d)).filter((f) => /\.(?:mjs|html)$/u.test(f)).sort().map((f) => fs.readFileSync(path.join(KIT, d, f), 'utf8'))).join('\0')).slice(0, 16);
 const BODY_LIMIT = 1024 * 1024;
 const CLI = fileURLToPath(new URL('../bin/decide.mjs', import.meta.url));
 const TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.avif': 'image/avif', '.html': 'text/html; charset=utf-8' };
@@ -20,8 +23,17 @@ const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(Strin
 
 export const pageUrl = (host, meta) => `http://127.0.0.1:${host.port}/${meta.id}/${meta.key}/`;
 
-function hostData(meta, draft) {
-  return { kind: 'local', agent: meta.origin.agent, decision: meta.id, revision: meta.revision, digest: meta.digest, draft };
+// What the page starts from: the answers so far or, when it was closed right after Send, the answers that were sent.
+function draftOf(meta) {
+  const { dir, last } = store.outcome(meta.id), kept = readJsonIf(path.join(dir, 'draft.json'));
+  if (kept || !last) return kept;
+  const prints = store.prints(meta.id, last.revision), modes = { answered: 'choice', unanswered: 'choice', custom: 'custom', 'not-sure': 'notsure', later: 'later' };
+  const ans = Object.fromEntries(last.answers.answers.filter((a) => modes[a.status] && (a.status !== 'unanswered' || a.note || Object.keys(a.perItem).length))
+    .map((a) => [a.questionId, { mode: modes[a.status], sel: a.selected, per: a.perItem, exc: a.exceptions, ctext: a.custom, note: a.note, fp: prints[a.questionId] }]));
+  return { t: Date.parse(last.storedAt), screen: 'sent', ans, sub: { id: last.submission, state: store.receivedOf(dir, last.submission) ? 'received' : 'stored', revision: last.revision, key: null } };
+}
+function hostData(meta) {
+  return { kind: 'local', agent: meta.origin.agent, decision: meta.id, revision: meta.revision, digest: meta.digest, prints: store.prints(meta.id), draft: draftOf(meta) };
 }
 function stateOf(id) {
   const { meta, dir } = store.outcome(id);
@@ -77,7 +89,7 @@ export function createHost({ secret = token(), onStop = () => {}, log = () => {}
     if (parts[0] === '_host') {
       if (!same(req.headers['x-decide-secret'] ?? '', secret)) return reply(res, 403, { error: 'Not from here' });
       if (req.method === 'POST' && parts[1] === 'stop') { reply(res, 200, { ok: true }); setImmediate(onStop); return undefined; }
-      return reply(res, 200, { decide: VERSION, pid: process.pid });
+      return reply(res, 200, { decide: VERSION, build: BUILD, pid: process.pid });
     }
     let meta;
     try { meta = store.readMeta(parts[0]); } catch { return reply(res, 404, { error: 'Not found' }); }
@@ -87,7 +99,7 @@ export function createHost({ secret = token(), onStop = () => {}, log = () => {}
     if (req.method !== 'GET') return reply(res, 405, { error: 'Not allowed' });
     if (rest !== '') return file(res, meta, rest);
     const nonce = token(16);
-    const html = renderRound(store.readRound(meta.id), { host: hostData(meta, readJsonIf(path.join(store.decisionDir(meta.id), 'draft.json'))), nonce });
+    const html = renderRound(store.readRound(meta.id), { host: hostData(meta), nonce });
     return reply(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8',
       'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'` });
   }
@@ -120,7 +132,7 @@ export async function runHost({ idleMs = 15 * 60 * 1000, maxIdleMs = 7 * 24 * 36
     const other = createHost({ secret: host.secret, onStop: () => stop() });
     port = await other.start(0); host.server = other.server;
   }
-  writeJson(hostFile(), { port, secret: host.secret, pid: process.pid, version: VERSION, startedAt: new Date().toISOString() });
+  writeJson(hostFile(), { port, secret: host.secret, pid: process.pid, version: VERSION, build: BUILD, startedAt: new Date().toISOString() });
   const timer = setInterval(() => {
     const idle = Date.now() - host.server.lastUse;
     if (readJsonIf(hostFile())?.pid !== process.pid) return stop(); // replaced
@@ -154,13 +166,32 @@ export async function stopHost() {
   return true;
 }
 
-// Returns a host that answers, starting one when needed.
-export async function ensureHost() {
-  let host = readJsonIf(hostFile());
-  const alive = await ping(host);
-  if (alive && alive.decide === VERSION) return host;
-  if (alive) await stopHost(); // left over from an older install
+// Returns a host that answers, starting one when needed. A waiting session takes any version that answers (keep), so two
+// installs never fight over the port; showing a page wants the version that shows it.
+export async function ensureHost({ keep = false } = {}) {
+  const good = async () => { const host = readJsonIf(hostFile()), about = await ping(host); return about && (keep || about.build === BUILD) ? host : null; };
+  let host = await good();
+  if (host) return host;
   fs.mkdirSync(store.home(), { recursive: true, mode: 0o700 });
+  const starting = path.join(store.home(), 'host.starting');
+  for (let i = 0; !createOnce(starting, { pid: process.pid }); i++) { // someone else is starting it: wait for theirs
+    let age = 0;
+    try { age = Date.now() - fs.statSync(starting).mtimeMs; } catch { continue; }
+    if (age > 15000) { fs.rmSync(starting, { force: true }); continue; }
+    requireAllowed(i < 300, `Another start of the page server hangs: ${starting}`, 'no-host');
+    await sleep(100);
+    host = await good();
+    if (host) return host;
+  }
+  try {
+    host = await good();
+    if (host) return host;
+    await stopHost(); // left over from another install
+    return await startHost();
+  } finally { fs.rmSync(starting, { force: true }); }
+}
+async function startHost() {
+  let host;
   const errors = path.join(store.home(), 'host.log'), out = fs.openSync(errors, 'w', 0o600);
   const child = spawn(process.execPath, [CLI, 'host'], { detached: true, stdio: ['ignore', out, out], windowsHide: true, cwd: store.home(), env: { ...process.env, DECIDE_HOME: store.home() } });
   child.unref();
@@ -168,7 +199,7 @@ export async function ensureHost() {
   for (let i = 0; i < 100; i++) {
     await sleep(100);
     host = readJsonIf(hostFile());
-    if (await ping(host)) return host;
+    if ((await ping(host))?.build === BUILD) return host;
   }
   requireAllowed(false, `The page server did not start. ${fs.readFileSync(errors, 'utf8').trim().slice(0, 400)}\nIf this shell is sandboxed, allow it to open a port on 127.0.0.1 and to write to ${store.home()}, or use "chat".`, 'no-host');
   return null;

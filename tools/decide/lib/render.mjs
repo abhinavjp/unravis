@@ -15,14 +15,18 @@ export function jsonForScript(value) {
     .replace(/\u2029/gu, '\\u2029');
 }
 
-// What an answer to a question rests on: the question as asked and every option as offered. A better explanation or a new
-// picture caption keeps the answer; a changed option, price, risk or approval text does not.
-export function fingerprint(q) {
-  return digest({ kind: q.kind, title: q.title, context: q.context, ids: questionIds(q), rests: restsOn(q), when: q.showIf?.choices,
-    choices: q.choices.map(({ id, label, means, out, outById, cost, risk, bulk, exclusive }) => ({ id, label, means, out, outById, cost, risk, bulk, exclusive })),
-    items: q.items?.map(({ id, label, text }) => ({ id, label, text })) }).slice(0, 16);
+// What an answer to a question rests on: the question as asked, every option as offered and everything shown with them,
+// down to the content of the pictures. Only the explanations around it may change without asking the person to look again.
+const AROUND = ['explain', 'details', 'recommendation', 'why', 'basis', 'because', 'later', 'example', 'reopens'];
+function fingerprint(q, round, files) {
+  const shown = Object.fromEntries(Object.entries(q).filter(([key]) => !AROUND.includes(key)));
+  shown.choices = q.choices.map((c) => Object.fromEntries(Object.entries(c).filter(([key]) => key !== 'recommended' && key !== 'then')));
+  shown.items = q.items?.map((it) => Object.fromEntries(Object.entries(it).filter(([key]) => key !== 'recommended')));
+  const text = JSON.stringify(shown), pictures = [...Object.entries(round.images ?? {}), ...Object.entries(files)].filter(([name]) => text.includes(JSON.stringify(name)));
+  return digest({ shown, ids: questionIds(q), rests: restsOn(q), pictures: Object.fromEntries(pictures.map(([name, content]) => [name, digest(content)])) }).slice(0, 16);
 }
-export const fingerprints = (round) => Object.fromEntries(round.questions.map((q) => [q.id, fingerprint(q)]));
+// files: relative path -> hash of its content.
+export const fingerprints = (round, files = {}) => Object.fromEntries(round.questions.map((q) => [q.id, fingerprint(q, round, files)]));
 
 function fontCss(theme) {
   if ((theme?.font ?? 'legible') !== 'legible') return '';
@@ -39,7 +43,7 @@ export function renderRound(round, { host = null, theme = round?.theme, nonce } 
   };
   put('/*THEME*/', fontCss(theme) + themeCss(theme));
   put('window.WIZARD = __WIZARD_DATA__;', `window.WIZARD = ${jsonForScript(round)};`);
-  put('window.DECIDE_HOST = null;', `window.DECIDE_HOST = ${jsonForScript(host && { ...host, prints: fingerprints(round) })};`);
+  put('window.DECIDE_HOST = null;', `window.DECIDE_HOST = ${jsonForScript(host && { prints: fingerprints(round), ...host })};`);
   return nonce ? html.replaceAll('<script>', `<script nonce="${nonce}">`) : html;
 }
 

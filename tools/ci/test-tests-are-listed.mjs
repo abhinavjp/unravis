@@ -12,6 +12,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '.
 /** Tests that the tool-test run cannot start, with the reason. Run them by hand when you change what they test. */
 const BY_HAND = {
   'tools/decisions/test-decisions-e2e.mjs': 'opens a browser',
+  'tools/decide/test/test-decide-browser.mjs': 'opens a browser',
   'tools/factory/board/ui/test-browser.mjs': 'opens a browser',
   'tools/factory/watchdog/test-watchdog-real.mjs': 'starts the real watchdog on a Windows PC',
   'tools/prototypes/test-fidelity-gate.mjs': 'needs the Playwright packages of tools/e2e',

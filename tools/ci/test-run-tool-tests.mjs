@@ -26,6 +26,7 @@ const original = [
   "node tools/factory/matrix/test-matrix.mjs",
   "node tools/factory/matrix/check-matrix.mjs",
   "node tools/decisions/test-decisions.mjs",
+  "node tools/decide/test/test-decide.mjs",
   "node tools/factory/evidence/test-evidence.mjs",
   "node tools/factory/test-routing.mjs",
   "node tools/factory/test-ledger-hub.mjs",

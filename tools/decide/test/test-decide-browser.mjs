@@ -133,8 +133,6 @@ test('the questions change while the page is open: told, answers kept, only the 
   await id('send').click(); await state(page, 'stale'); await shot(page, 'stale'); await page.unroute('**/api/state');
   assert.equal(store.submissionsOf(store.decisionDir(d.id)).length, 0);
   await id('reload').first().click(); await page.waitForLoadState();
-  await page.getByTestId('edit-answers').or(page.getByTestId('review-row-keep-days')).first().click();
-  if (await id('review-row-keep-days').count()) { assert.match(await id('problems').textContent(), /2 to check again, because a question changed/u); await id('review-row-keep-days').click(); }
   assert.match(await id('recheck').textContent(), /This question was changed after you answered it/u);
   await id('keep-answer').click(); await id('next').click();
   assert.match(await id('problems').textContent(), /Every question has an answer/u); // and what rested on it is fine again
@@ -142,6 +140,29 @@ test('the questions change while the page is open: told, answers kept, only the 
   assert.match(store.outcome(d.id).last.answers.block, /on both servers/u);
   store.close(d.id, 'Priya settled it.'); await id('news').waitFor({ timeout: 9000 });
   assert.match(await id('news').textContent(), /withdrawn. Priya settled it/u);
+  await v.ctx.close();
+});
+
+test('a new version after sending: straight to what changed, in any browser; closing right after Send loses nothing', async () => {
+  const d = decision(), v = await visit(d.url), { page, id } = v;
+  await answerAll(v); await id('send').click(); await state(page, 'stored'); await v.ctx.close();
+  fs.rmSync(path.join(store.decisionDir(d.id), 'draft.json'), { force: true }); // as if the browser went away before the last save
+  const sent = store.outcome(d.id).last; store.receive(d.id, sent.submission, me);
+  const back = await visit(d.url); assert.equal(await back.title(), 'Claude Code has your answers'); assert.equal(await back.id('send-change').count(), 0);
+  await back.id('edit-answers').click(); assert.match(await back.id('review-row-keep-days').textContent(), /30 days/u); assert.match(await back.id('sendbox').textContent(), /already sent/u);
+  await back.id('pause').click(); assert.match(await back.page.locator('main').textContent(), /sent earlier and still count/u); await back.id('resume').click(); await back.ctx.close();
+  const next = demo(); next.questions[2].title = 'Should people hear about it before a recording goes?'; store.revise(d.id, next, { from: DEMO });
+  const third = await visit(d.url); assert.match(await third.title(), /Should people hear about it/u); await third.id('recheck').waitFor();
+  await third.id('choice-no').click(); for (let i = 0; i < 3 && !await third.id('send').count(); i++) await third.id('next').click();
+  await third.id('send').click(); await state(third.page, 'stored'); assert.equal(store.outcome(d.id).last.replaces, sent.submission);
+  await third.ctx.close();
+});
+
+test('a drawing that names no size is still shown', async () => {
+  const d = decision(), v = await visit(d.url), { page, id } = v;
+  fs.writeFileSync(path.join(store.filesDir(d.id), 'img', 'list-date.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240"><rect width="640" height="240" fill="red"/></svg>');
+  await id('start').click(); await id('choice-d30').click(); await id('next').click(); await page.waitForTimeout(200);
+  assert.ok((await page.locator('.pic img').first().boundingBox()).width > 200);
   await v.ctx.close();
 });
 
@@ -162,7 +183,7 @@ test('on a phone, the bars at the top and bottom never cover what has the focus'
   const d = decision(), v = await visit(d.url, { viewport: { width: 390, height: 700 } }), { page, id } = v;
   await id('start').click(); await id('choice-d30').click(); await id('next').click();
   for (const key of ['Tab', 'Shift+Tab']) for (let i = 0; i < 14; i++) {
-    await page.keyboard.press(key);
+    await page.keyboard.press(key); await page.waitForTimeout(40);
     const hidden = await page.evaluate(() => { const e = document.activeElement, r = e.getBoundingClientRect(); if (e === document.body || e.closest('.top,.foot,.skip')) return null;
       const top = document.querySelector('.top').getBoundingClientRect().bottom, foot = document.querySelector('.foot').getBoundingClientRect().top; return r.bottom <= top + 8 || r.top >= foot - 8 ? e.outerHTML.slice(0, 80) : null; });
     assert.equal(hidden, null);

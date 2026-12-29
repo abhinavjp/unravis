@@ -997,6 +997,7 @@
     "tools/blackbox/**",
     "tools/blackbox-reliability/**",
     "tools/decisions/**",
+    "tools/decide/**",
     "tools/whatsnew/**",
     "tools/salt/**",
     "tools/completeness/**",

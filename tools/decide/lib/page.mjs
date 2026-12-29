@@ -5,26 +5,30 @@ import path from 'node:path';
 import { chatText } from './chat.mjs';
 import { renderRound } from './render.mjs';
 import * as store from './store.mjs';
-import { parseJson, requireValid } from './util.mjs';
+import { roundFiles } from './round.mjs';
+import { parseJson, readJsonIf, requireAllowed, requireValid, writeJson } from './util.mjs';
 
 // Only the owner of the page may answer. Without rules, anyone it is shared with could.
 export const CAPABILITIES = { db: { rules: ['submissions', 'receipts', 'drafts'].map((name) => ({ path: name, read: 'admin', write: 'owner' })) } };
 const esc = (s) => String(s).replace(/[&<>"']/gu, (c) => `&#${c.charCodeAt(0)};`);
 
+const MARKER = '.decide-page.json'; // names the files this tool wrote, so that a folder of somebody else's is never touched
 export function buildPage(id, out) {
+  const mine = readJsonIf(path.join(out, MARKER));
+  requireAllowed(mine || !fs.existsSync(out) || !fs.readdirSync(out).length, `${out} already holds other files. Name a new folder.`, 'not-empty');
+  for (const file of mine?.files ?? []) fs.rmSync(path.join(out, file), { force: true });
   const meta = store.readMeta(id), round = store.readRound(id);
-  let html = renderRound(round, { host: { kind: 'claude', agent: 'Claude', decision: id, revision: meta.revision, digest: meta.digest, draft: null } });
+  let html = renderRound(round, { host: { kind: 'claude', agent: 'Claude', decision: id, revision: meta.revision, digest: meta.digest, prints: store.prints(id), draft: null } });
   const title = '<title>Decision wizard</title>\n';
   requireValid(html.includes(title), 'page.html has no title slot');
   html = html.replace(title, () => `<title>${esc(round.title)}</title>\n<meta name="claude:search" content="A decision page: one question at a time, with options, a suggested pick, a custom answer and Not sure, then a review and a Send button that returns the answers to the chat. Like a guided form or short survey.">\n`);
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, 'index.html'), html);
-  const files = store.filesDir(id);
-  if (fs.existsSync(files)) fs.cpSync(files, out, { recursive: true });
-  return { meta, files: ['index.html', ...list(out).filter((f) => f !== 'index.html')], chat: chatText(round) };
+  const files = ['index.html', ...roundFiles(round)];
+  for (const file of roundFiles(round)) { fs.mkdirSync(path.dirname(path.join(out, file)), { recursive: true }); fs.copyFileSync(path.join(store.filesDir(id), file), path.join(out, file)); }
+  writeJson(path.join(out, MARKER), { decision: id, files });
+  return { meta, files, chat: chatText(round) };
 }
-const list = (dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile())
-  .map((e) => path.relative(dir, path.join(e.parentPath ?? e.path, e.name)).split(path.sep).join('/'));
 
 // The envelope inside whatever the database tool saved: the document itself, a line of JSON around it, or the envelope alone.
 export function findEnvelope(text) {

@@ -3,8 +3,9 @@
 One reusable page asks a person a round of 3 to 5 questions, each with a reasoned
 recommendation, and routes the answers back to the work item. No dependencies, Node 22.
 
-Files: `template.html` (the page), `round.schema.json` / `answers.schema.json` (shapes),
-`lib/round.mjs` / `lib/answers.mjs` (validators), `decisions.mjs` (CLI), `fixtures/` (examples).
+The engine (page, shapes, validators, chat form) is [tools/decide](../decide/README.md), which any project can use on its own.
+Here is what ties it to the factory: `decisions.mjs` (CLI), `lib/store.mjs` and `lib/serve.mjs` (`.forge/<item>/decisions`),
+`fixtures/` (examples). `lib/round.mjs` and its neighbours only pass the engine on under their old names.
 
 ## Which questions to ask, and how
 The person's attention is the scarce part. Do the hard thinking first.

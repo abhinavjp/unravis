@@ -192,15 +192,22 @@ test('changed questions take the approval back; a later decision replaces an ear
   assert.throws(() => store.approval(id, 'keep-days'), refused('superseded'));
   const { id: third } = newDecision(), s3 = envelope(third);
   store.submit(third, s3); store.receive(third, s3.submission, me);
-  store.revise(third, demo(), { from: DEMO }); // even the same words again: a new version needs its own answers
+  // A new version keeps the approval of a question that is word for word the same, and only of that.
+  const clearer = demo(); clearer.questions[2].choices[1].means = 'Nothing is shown.'; clearer.questions[0].explain = '<p>Simpler.</p>';
+  store.revise(third, clearer, { from: DEMO });
+  assert.ok(store.approval(third, 'keep-days')); assert.deepEqual(store.keptBy(third).changed, ['reminder']); assert.equal(cli(['wait', third, '--once']).status, 3);
+  const wider = demo(); wider.questions[0].choices[0].means = 'Everywhere, at once.';
+  store.revise(third, wider, { from: DEMO });
   assert.throws(() => store.approval(third, 'keep-days'), refused('stale'));
-  assert.equal(store.outcome(third).waiting, false);
+  assert.deepEqual(store.keptBy(third).changed, ['keep-days', 'where-shown', 'reminder'], 'and what rests on it');
 });
 
 test('a question that changed is marked, one that was only explained better is not', () => {
   const a = store.prepare(demo()), b = structuredClone(a), c = structuredClone(a);
   b.questions[0].explain = '<p>Simpler words.</p>'; b.questions[0].basis.checked.push('One more look');
   c.questions[0].choices[0].risk = 'Backups go too.';
+  for (const change of [(q) => { q[1].choices[0].cons = ['Deletes data']; }, (q) => { q[1].choices[0].image.src = 'img/list-plain.svg'; }, (q) => { q[2].widgets[0].height = 300; q[2].widgets[0].caption = 'x'; }]) { const d = structuredClone(a); change(d.questions); assert.notDeepEqual(fingerprints(a), fingerprints(d)); }
+  assert.notDeepEqual(fingerprints(a, { 'img/list-date.svg': 'one' }), fingerprints(a, { 'img/list-date.svg': 'two' }), 'the same name with another picture in it');
   assert.deepEqual(fingerprints(a), fingerprints(b));
   assert.notEqual(fingerprints(a)['keep-days'], fingerprints(c)['keep-days']);
   assert.equal(fingerprints(a).reminder, fingerprints(c).reminder);
@@ -326,4 +333,110 @@ test('the packed skill runs on its own, away from any repository', () => {
   const sources = fs.readdirSync(path.join(out, 'decide', 'app', 'lib')).map((f) => fs.readFileSync(path.join(out, 'decide', 'app', 'lib', f), 'utf8')).join('\n');
   assert.doesNotMatch(sources, /from '\.\.\/\.\.\//u);
   assert.match(fs.readFileSync(path.join(out, 'decide', 'SKILL.md'), 'utf8'), /app\/bin\/decide\.mjs/u);
+});
+
+// ---------- found by two fresh readers, 29 December 2026 ----------
+const single = (id, title, ...choices) => ({ id, kind: 'single', title, why: 'w', recommendation: 'r', choices: choices.map(([cid, label, out]) => ({ id: cid, label, ...(out && { out }) })) });
+const deciding = (questions, project = newProject(), title = 'Round') => store.create({ title: `${title} ${++count}`, questions }, { from: tmp, project, origin: me });
+
+test('in a chat reply the printed number wins over an id that looks like one, and unreadable words store nothing', () => {
+  const { id } = deciding([single('intro', 'Intro?', ['a', 'A'], ['b', 'B']), single('q1', 'Deploy now?', ['yes', 'Yes', 'APPROVE deploying'], ['no', 'No']), single('q2', 'Wipe logs?', ['yes', 'Yes', 'APPROVE wiping logs'], ['no', 'No'])]);
+  assert.equal(cli(['from-chat', id, 'Q1=B; Q2=A']).status, 0);
+  assert.match(store.approval(id, 'q1').text, /deploying/u); assert.throws(() => store.approval(id, 'q2'), refused('unanswered'));
+  for (const text of ['looks good to me, thanks', 'reply.txt', 'Q1=Z; Q1=A']) { const r = cli(['from-chat', id, text]); assert.equal(r.status, 1, r.stderr); assert.match(r.stderr, /nothing was stored/u); }
+  assert.ok(store.approval(id, 'q1'));
+});
+
+test('the last word counts, also when it was said before, and when answers arrive in the wrong order', () => {
+  const { id } = deciding([single('go-live', 'Go live?', ['yes', 'Yes', 'APPROVE going live'], ['no', 'No'])]);
+  for (const say of ['q1=B', 'q1=A', 'q1=B']) assert.equal(cli(['from-chat', id, say]).status, 0, say);
+  assert.throws(() => store.approval(id, 'go-live'), refused('answered'));
+  const d = newDecision(), a = envelope(d.id), b = { ...envelope(d.id, { 'keep-days': pick('keep') }), replaces: a.submission };
+  store.submit(d.id, b); assert.throws(() => store.submit(d.id, a), refused('replaced'));
+});
+
+test('rounds that could print one thing and approve another are refused', () => {
+  const bad = (questions) => { try { store.prepare({ title: 'T', questions }); return ''; } catch (e) { return e.message; } };
+  const items = [{ id: 'api', label: 'API' }], base = { title: 'x', recommendation: 'r', items };
+  assert.match(bad([{ ...base, id: 'one', kind: 'bulk', choices: [{ id: 'a', label: 'All', bulk: 'all' }] }, { ...base, id: 'two', kind: 'bulk', choices: [{ id: 'a', label: 'All', bulk: 'all' }] }]), /share an answer line: api/u);
+  assert.match(bad([{ ...base, id: 'one', kind: 'bulk', choices: [{ id: 'a', label: 'Hold them all back' }] }]), /needs "bulk"/u);
+  assert.match(bad([{ id: 'm', kind: 'multi', title: 'x', recommendation: 'r', choices: [{ id: 'a', label: 'Keep' }, { id: 'b', label: 'B', out: 'APPROVE deleting' }] }]), /must all approve or none/u);
+});
+
+test('asked again: any newer answer, and even the open question, takes the old approval back; an unrelated q1 does not', () => {
+  const yes = (d, q) => { const e = envelope(d.id, { [q]: pick('yes') }); store.submit(d.id, e); store.receive(d.id, e.submission, me); };
+  const project = newProject(), ask = (id, title, extra) => deciding([{ ...single(id, title, ['yes', 'Yes', `APPROVE ${title}`], ['no', 'No']), ...extra }], project);
+  const first = ask('drop-table', 'Drop the table?'); yes(first, 'drop-table'); assert.ok(store.approval(first.id, 'drop-table'));
+  const again = ask('drop-table', 'Drop the table?', { reopens: 'Someone still reads it.' });
+  assert.throws(() => store.approval(first.id, 'drop-table'), refused('reopened'));
+  const no = envelope(again.id, { 'drop-table': { status: 'custom', custom: 'No, stop' } }); store.submit(again.id, no); store.receive(again.id, no.submission, me);
+  assert.throws(() => store.approval(first.id, 'drop-table'), refused('superseded'));
+  const a = ask('q1', 'Paint it blue?'), b = ask('q1', 'Order lunch?'); yes(a, 'q1'); yes(b, 'q1');
+  assert.match(store.approval(a.id, 'q1').text, /Paint it blue/u); assert.match(store.approval(b.id, 'q1').text, /Order lunch/u);
+});
+
+test('an approval that needs another one waits for it', () => {
+  const window = single('night', 'Which night?', ['sat', 'Saturday', 'APPROVE Saturday night'], ['none', 'Not yet']), move = single('move-it', 'Move it?', ['yes', 'Yes', 'APPROVE the move'], ['no', 'No']);
+  move.choices[0].needs = ['night'];
+  const d = deciding([move, window]), e = envelope(d.id, { 'move-it': pick('yes'), night: { status: 'later' } });
+  store.submit(d.id, e); store.receive(d.id, e.submission, me); assert.throws(() => store.approval(d.id, 'move-it'), refused('needs'));
+  const f = { ...envelope(d.id, { 'move-it': pick('yes'), night: pick('sat') }), replaces: e.submission };
+  store.submit(d.id, f); store.receive(d.id, f.submission, me); assert.ok(store.approval(d.id, 'move-it'));
+  assert.throws(() => store.prepare({ title: 'T', questions: [{ ...move, choices: [{ ...move.choices[0], needs: ['nope'] }] }] }), /unknown output id: nope/u);
+});
+
+test('the same session may pick up where it was cut off; another one may not', () => {
+  const { id } = newDecision(), e = envelope(id); store.submit(id, e);
+  assert.equal(cli(['receive', id, '--session', 'S1']).status, 0);
+  const again = cli(['receive', id, '--session', 'S1']); assert.equal(again.status, 0); assert.match(again.stdout, /took .* on already[\s\S]*keep-days: APPROVE/u);
+  assert.equal(cli(['receive', id, '--session', 'S2']).status, 1);
+  assert.throws(() => store.create(demo(), { from: DEMO, project: { key: store.readMeta(id).project, name: 'x', dir: tmp }, origin: me }), refused('settled'));
+  const project = newProject(); newDecision(demo(), project); assert.throws(() => newDecision(demo(), project), refused('already-open'));
+});
+
+test('files saved by Windows PowerShell: UTF-16 is read, the old code page is refused instead of garbled', async () => {
+  const { readText } = await import('../lib/util.mjs'), file = path.join(tmp, 'ps.txt');
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('Café', 'utf16le')])); assert.equal(readText(file), 'Café');
+  fs.writeFileSync(file, Buffer.from('Café', 'latin1')); assert.throws(() => readText(file), /not saved as UTF-8/u);
+});
+
+test('a page folder never takes other files with it', () => {
+  const out = path.join(tmp, 'used'); fs.mkdirSync(out); fs.writeFileSync(path.join(out, '.env'), 'SECRET=1');
+  const { id } = newDecision(); assert.throws(() => buildPage(id, out), refused('not-empty'));
+  const fresh = path.join(tmp, 'fresh'); assert.deepEqual(buildPage(id, fresh).files.sort(), ['img/list-date.svg', 'img/list-plain.svg', 'index.html', 'proto/reminder.html']);
+  fs.writeFileSync(path.join(fresh, 'mine.txt'), 'x'); assert.ok(!buildPage(id, fresh).files.includes('mine.txt'));
+});
+
+test('a folder that cannot be written ends with a message, not in a loop', { skip: process.platform === 'win32' || process.getuid?.() !== 0 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decide-locked-')); fs.chmodSync(dir, 0o755);
+  const util = path.join(dir, 'util.mjs'); fs.copyFileSync(path.join(KIT, 'lib', 'util.mjs'), util); fs.chmodSync(util, 0o644);
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { withLock } from ${JSON.stringify(util)}; withLock(${JSON.stringify(dir)}, () => {});`], { uid: 65534, gid: 65534, cwd: dir, timeout: 15000, encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.match(r.stderr, /EACCES/u);
+  assert.notEqual(r.status, 0); assert.notEqual(r.status, null, 'it ended by itself');
+});
+
+test('two sessions opening a page at the same moment share one server; one that only waits accepts any version', async () => {
+  cli(['stop']);
+  const both = await Promise.all([1, 2, 3].map(() => run(['ask', path.join(DEMO, 'round.json'), '--no-wait', '--project', newProject().dir]).ended));
+  const ports = new Set(both.map((r) => /127\.0\.0\.1:(\d+)/u.exec(r.out)?.[1])); assert.equal(ports.size, 1, JSON.stringify(both));
+  const { ensureHost } = await import('../lib/server.mjs'), file = path.join(process.env.DECIDE_HOME, 'host.json');
+  const old = createHost(), port = await old.start(); fs.copyFileSync(file, `${file}.real`);
+  fs.writeFileSync(file, JSON.stringify({ port, secret: old.secret })); assert.equal((await ensureHost({ keep: true })).port, port);
+  fs.renameSync(`${file}.real`, file); old.server.closeAllConnections(); old.server.close();
+});
+
+test('install: other encodings survive, damaged marks are left alone, a failure half way can be repaired', () => {
+  const home = path.join(tmp, 'person2'), at = (...p) => path.join(home, ...p), env = { ...process.env, DECIDE_HOME: '' }, go = (...a) => cli([...a, '--home', home], { env });
+  for (const d of ['.claude', '.codex', '.gemini']) fs.mkdirSync(at(d), { recursive: true });
+  const ansi = Buffer.from('# Règles für mich\r\n', 'latin1'), wide = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('# Rules', 'utf16le')]);
+  fs.writeFileSync(at('.claude/CLAUDE.md'), ansi, { mode: 0o644 }); fs.writeFileSync(at('.codex/AGENTS.md'), wide); fs.mkdirSync(at('.gemini/GEMINI.md')); // a folder: writing it fails
+  assert.notEqual(go('install', '--yes').status, 0);
+  fs.rmdirSync(at('.gemini/GEMINI.md')); fs.writeFileSync(at('.gemini/GEMINI.md'), '');
+  const said = go('install', '--yes'); assert.equal(said.status, 0, said.stderr); assert.match(said.stdout, /saved as UTF-16/u); assert.doesNotMatch(said.stdout, /not made by this installer/u);
+  assert.deepEqual(fs.readFileSync(at('.codex/AGENTS.md')), wide); if (process.platform !== 'win32') assert.equal(fs.statSync(at('.claude/CLAUDE.md')).mode & 0o777, 0o644);
+  fs.writeFileSync(at('.gemini/GEMINI.md'), fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8').replace('<!-- decide:end -->', '') + '- my own rule\n');
+  assert.match(go('install', '--yes').stdout, /decide:start and decide:end lines in it were changed/u);
+  assert.equal(go('uninstall', '--yes').status, 0);
+  assert.deepEqual(fs.readFileSync(at('.claude/CLAUDE.md')), ansi); assert.match(fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8'), /- my own rule/u);
 });

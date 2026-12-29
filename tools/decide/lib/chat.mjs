@@ -140,7 +140,8 @@ function parseValue(q, value) {
 // Returns { answers, problems }. Anything not understood is reported and the question stays unanswered.
 export function parseChat(round, text) {
   const questions = orderedQuestions(round);
-  const lookup = new Map(questions.flatMap((q, i) => [[`q${i + 1}`, q], [q.id.toLowerCase(), q]]));
+  // The numbers on the printed form win: a question whose id is "q1" but stands second is Q2.
+  const lookup = new Map([...questions.map((q) => [q.id.toLowerCase(), q]), ...questions.map((q, i) => [`q${i + 1}`, q])]);
   const { parts, stray } = splitStatements(text, questions);
   const fields = {}, problems = [], given = new Set();
   if (stray) problems.push(`ignored text: "${stray}"`);
@@ -152,7 +153,7 @@ export function parseChat(round, text) {
     }
     if (given.has(q.id)) {
       problems.push(`${q.id}: answered twice; left unanswered`);
-      fields[q.id] = { note: fields[q.id].note ?? '' };
+      fields[q.id] = { note: fields[q.id]?.note ?? '' };
       continue;
     }
     given.add(q.id);

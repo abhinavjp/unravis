@@ -8,6 +8,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { FactoryError } from '../factory/lib/cli-util.mjs';
 import { init, readState } from '../factory/lib/state.mjs';
 import { validateRound } from './lib/round.mjs';
@@ -718,6 +719,14 @@ test('rendered Claude round displays labels and treats injected markup as text',
   assert.ok(attached(find('question-because')));
   assert.equal(find('question-because').innerHTML, undefined);
   assert.equal(find('question-because').children.length, 0);
+});
+
+test('the files that pass the engine on name the engine they pass on', () => {
+  for (const name of ['round', 'answers', 'chat', 'render']) {
+    const engine = fs.readFileSync(path.join(here, `../decide/lib/${name}.mjs`), 'utf8').replaceAll('\r\n', '\n');
+    const hash = createHash('sha256').update(engine).digest('hex').slice(0, 16);
+    assert.ok(fs.readFileSync(path.join(here, `lib/${name}.mjs`), 'utf8').includes(`// engine ${hash} `), `lib/${name}.mjs: the engine is now ${hash}`);
+  }
 });
 
 // ---------- long note and custom answer are never truncated ----------

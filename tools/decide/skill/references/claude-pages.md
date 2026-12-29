@@ -3,7 +3,7 @@
 For chats on claude.ai, cloud sessions and phones. You need tools that publish an artifact page and read its database (names like `publish_files`, `declare_capabilities`, `db_get`, `db_write`, or the built-in Artifact tools).
 
 1. Keep the decisions where they last: if this session's home folder is thrown away afterwards, set `DECIDE_HOME` to a folder that stays, such as the project's shared files, on every command.
-2. `decide page round.json --out page` builds the folder and prints what to publish and which capabilities to declare.
+2. `decide page round.json --out <new folder>` builds the folder and prints what to publish and which capabilities to declare.
 3. Publish every file it lists as one private page. Then declare the capabilities exactly as printed: they let only the page's owner answer. Declaring makes a new version, so read the version number before the next publish.
 4. Give the person the link.
 
@@ -16,6 +16,6 @@ When a message of kind `decide.answers` arrives, or they say so:
 
 `complete: false` in the message means that the approvals didn't all fit in what the person confirmed. Read back the ones that matter and get their yes in chat before you act on them.
 
-If they pasted the block instead: `decide from-block <decision> <file>`. To change the questions: `decide page round.json --id <decision> --out page` and publish over the same page.
+If they pasted the block instead: `decide from-block <decision> <file>`. To change the questions: `decide page round.json --id <decision> --out <the same folder>` and publish over the same page.
 
 No Node here? Ask in chat, one question at a time, with the options, your pick and why. Say that there is no page.

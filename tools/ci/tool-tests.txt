@@ -18,6 +18,7 @@ node tools/ci/test-backlog-ids.mjs
 node tools/factory/matrix/test-matrix.mjs
 node tools/factory/matrix/check-matrix.mjs
 @14 node tools/decisions/test-decisions.mjs
+@14 node tools/decide/test/test-decide.mjs
 @3 node tools/factory/evidence/test-evidence.mjs
 @10 node tools/factory/test-routing.mjs
 @3 node tools/factory/test-ledger-hub.mjs

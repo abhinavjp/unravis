@@ -9,14 +9,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { DONE, pickedIn, requireAnswers, summarize } from './answers.mjs';
-import { applies, requireRound, restsOn, roundFiles } from './round.mjs';
+import { DONE, requireAnswers } from './answers.mjs';
+import { fingerprints } from './render.mjs';
+import { requireRound, restsOn, roundFiles, strictProblems } from './round.mjs';
 import { createOnce, DecideError, digest, nonempty, readJson, readJsonIf, requireAllowed, requireValid, token, withLock, writeJson } from './util.mjs';
 
 export const PROTOCOL = 1;
 export const home = () => path.resolve(process.env.DECIDE_HOME || path.join(os.homedir(), '.decide'));
 const dataDir = () => path.join(home(), 'data');
-const ID = /^[a-z0-9][a-z0-9-]{2,79}$/u;
+const ID = /^[a-z0-9][a-z0-9-]{0,79}$/u;
 const SUBMISSION = /^[a-z0-9][a-z0-9-]{5,63}$/u;
 const slug = (text, max = 32) => String(text).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, max).replace(/-+$/u, '');
 const now = () => new Date().toISOString();
@@ -75,6 +76,7 @@ const jsonIn = (dir) => names(dir).filter((n) => n.endsWith('.json')).map((n) =>
 export const readMeta = (id) => readJson(path.join(decisionDir(id), 'meta.json'));
 export const readRound = (id, revision = readMeta(id).revision) => readJson(path.join(decisionDir(id), `r${revision}`, 'round.json'));
 export const filesDir = (id, revision = readMeta(id).revision) => path.join(decisionDir(id), `r${revision}`, 'files');
+export const prints = (id, revision = readMeta(id).revision) => readJson(path.join(decisionDir(id), `r${revision}`, 'prints.json'));
 export const roundDigest = (round) => digest(round);
 
 export function listDecisions(projectKey) {
@@ -84,7 +86,7 @@ export function listDecisions(projectKey) {
 }
 
 function saveVersion(dir, round, revision, from) {
-  const target = path.join(dir, `r${revision}`);
+  const target = path.join(dir, `r${revision}`), hashes = {};
   for (const file of roundFiles(round)) {
     const source = path.resolve(from, file), real = fs.existsSync(source) && fs.realpathSync(source);
     requireValid(real, `Missing picture or prototype: ${file} (looked in ${from})`);
@@ -92,7 +94,9 @@ function saveVersion(dir, round, revision, from) {
     const to = path.join(target, 'files', file);
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(real, to);
+    hashes[file] = digest(fs.readFileSync(to).toString('base64'));
   }
+  writeJson(path.join(target, 'prints.json'), fingerprints(round, hashes));
   writeJson(path.join(target, 'round.json'), round);
 }
 // The first line of the printed answers names the decision and its version, so a pasted block can be told from an old one.
@@ -108,7 +112,8 @@ export function prepare(round) {
   const questions = full.questions.map((q) => (q && !q.ids && ['single', 'multi'].includes(q.kind) ? { ...q, ids: [q.id] } : q));
   const next = settled({ ...full, questions,
     footerLine: full.footerLine ?? 'Only lines that start with APPROVE are approvals, and only for what they say.' }, 'draft-check', 1);
-  requireRound(next);
+  const wrong = strictProblems(next, requireRound(next));
+  requireValid(!wrong.length, wrong.map((p) => `${p.path}: ${p.message}`).join('\n'));
   return next;
 }
 
@@ -125,6 +130,8 @@ export function create(input, { from, project = findProject(), origin = whoAsks(
   const repeats = alreadySettled(round, project);
   requireAllowed(!repeats.length, 'Already decided in this project. Use the answer, or add "reopens" to the question and say what has changed:\n'
     + repeats.map((r) => `  ${r.question}: ${r.text} (${r.decision}, ${r.at.slice(0, 10)})`).join('\n'), 'settled');
+  const twin = listDecisions(project.key).find((m) => m.status === 'open' && m.title === round.title && !submissionsOf(path.join(dataDir(), project.key, m.id)).length);
+  requireAllowed(!twin, `These questions are already open as ${twin?.id}. Use open to show them again, revise to change them, or withdraw first.`, 'already-open');
   const made = id ?? `${now().slice(0, 10).replaceAll('-', '')}-${slug(round.title, 28) || 'round'}-${token(4).toLowerCase().replace(/[^a-z0-9]/gu, '').slice(0, 4).padEnd(4, '0')}`;
   requireValid(ID.test(made), `Not a usable decision id: ${made}`);
   const dir = path.join(dataDir(), project.key, made);
@@ -193,6 +200,8 @@ export function submit(id, envelope, { via = 'page' } = {}) {
       requireAllowed(digest(before.answers.answers) === digest(envelope.answers?.answers), 'This submission id was already used for other answers', 'id-reused');
       return { ...receiptFor(id, envelope.submission), duplicate: true };
     }
+    // Two sets of answers that arrive in the wrong order: the later one already said that it takes this one's place.
+    requireAllowed(!submissionsOf(dir).some((s) => s.replaces === envelope.submission), 'Newer answers replaced these before they arrived', 'replaced');
     requireAllowed(meta.status === 'open', `These questions were withdrawn. ${meta.reason ?? ''}`.trim(), 'closed');
     requireAllowed(envelope.revision === meta.revision && envelope.digest === meta.digest,
       `These answers are for version ${envelope.revision}; the questions are now at version ${meta.revision}`, 'stale');
@@ -229,6 +238,7 @@ export function receive(id, submission, who) {
     const mine = { submission: wanted, by: who.agent, harness: who.harness, session: who.session, at: now() };
     if (!createOnce(path.join(dir, 'received', `${wanted}.json`), mine)) {
       const first = receivedOf(dir, wanted);
+      if (first.session && first.session === mine.session) return { ...first, again: true }; // the same session, after an interruption
       throw new DecideError(`Already taken on by ${first.by} at ${first.at}. Do not act on them again; run "approved" before each approved step.`, 1, 'already-received');
     }
     return mine;
@@ -236,34 +246,58 @@ export function receive(id, submission, who) {
 }
 
 // ---------- what may be done ----------
-function lines(submission) {
-  return submission.answers.answers.flatMap((a) => a.ids.map((output) => ({ question: a.questionId, output, status: a.status, text: a.out[output], note: a.note })));
+const linesOf = (submission) => submission.answers.answers.flatMap((a) => a.ids.map((output) => ({ question: a.questionId, output, status: a.status, text: a.out[output], note: a.note,
+  picked: a.status === 'answered' || Boolean(a.perItem[output]) }))); // an item picked in a question that is only partly answered
+// A question that is still word for word what the person answered, with everything it rests on, keeps its answer through a new version.
+function stillAsked(id, question, from, to) {
+  if (from === to) return true;
+  const was = prints(id, from), is = prints(id, to), round = readRound(id, to), byId = new Map(round.questions.map((q) => [q.id, q]));
+  const same = (name) => was[name] !== undefined && was[name] === is[name] && restsOn(byId.get(name)).every(same);
+  return same(question);
 }
+// The same question asked in another round of this project: by a telling id or by its words.
+const sameQuestion = (a, b) => (a.question === b.question && telling(a.question)) || a.title.trim().toLowerCase() === b.title.trim().toLowerCase();
+
 // Is this exact step approved now? Refuses with the reason unless the newest answers say APPROVE for it.
-export function approval(id, output) {
-  const { meta, last, taken, stale } = outcome(id);
+export function approval(id, output, seen = []) {
+  const { meta, last, taken } = outcome(id);
   const refuse = (condition, message, reason) => requireAllowed(!condition, `NOT APPROVED: ${message}`, reason);
   refuse(!last, 'no answers yet', 'none');
   refuse(meta.status !== 'open', `the questions were withdrawn. ${meta.reason ?? ''}`, 'closed');
-  refuse(stale, 'the questions changed after these answers were sent; ask again', 'stale');
   refuse(!taken, 'answers are waiting that nobody has taken on yet: run "receive" first and read them', 'not-received');
-  const line = lines(last).find((l) => l.output === output);
-  refuse(!line, `no answer line ${output}. Lines: ${lines(last).map((l) => l.output).join(', ')}`, 'unknown');
-  refuse(line.status !== 'answered' || !line.text.startsWith('APPROVE'), line.text, line.status);
-  const later = settledAnswers(meta.project).filter((d) => d.output === output && d.question === line.question).at(-1);
-  refuse(later && later.decision !== id && later.at > last.storedAt, `decided again in ${later?.decision}: ${later?.text}`, 'superseded');
+  const line = linesOf(last).find((l) => l.output === output);
+  refuse(!line, `no answer line ${output}. Lines: ${linesOf(last).map((l) => l.output).join(', ')}`, 'unknown');
+  refuse(!stillAsked(id, line.question, last.revision, meta.revision), 'the question changed after it was answered; wait for the new answers', 'stale');
+  refuse(!line.picked || !line.text.startsWith('APPROVE'), line.text, line.status);
+  const asked = readRound(id, last.revision).questions.find((q) => q.id === line.question);
+  for (const other of listDecisions(meta.project).filter((m) => m.id !== id && m.status === 'open')) {
+    const { last: theirs } = outcome(other.id), again = readRound(other.id, theirs?.revision ?? other.revision).questions.find((q) => sameQuestion({ question: q.id, title: q.title }, { question: asked.id, title: asked.title }));
+    if (!again) continue;
+    refuse(!theirs && other.createdAt > last.storedAt, `asked again in ${other.id}, which has no answer yet`, 'reopened');
+    refuse(theirs && theirs.storedAt > last.storedAt, `answered again in ${other.id}: use that answer`, 'superseded');
+  }
+  const answer = last.answers.answers.find((a) => a.questionId === line.question), chosen = asked.choices.filter((c) => answer.selected.includes(c.id) || answer.perItem[output] === c.id);
+  for (const need of chosen.flatMap((c) => c.needs ?? []).filter((n) => !seen.includes(n))) {
+    try { approval(id, need, [...seen, output]); } catch (error) { refuse(true, `it also needs ${need}. ${error.message}`, 'needs'); }
+  }
   return { decision: id, output, text: line.text, note: line.note, submission: last.submission, at: last.storedAt, via: last.via };
 }
 
 export function record(projectKey) {
   return listDecisions(projectKey).flatMap((meta) => {
-    const { last, stale, taken } = outcome(meta.id);
+    const { last, taken } = outcome(meta.id);
     if (!last) return [];
     const round = readRound(meta.id, last.revision), questions = new Map(round.questions.map((q) => [q.id, q]));
-    return lines(last).map((l) => ({ decision: meta.id, project: meta.project, at: last.storedAt, via: last.via, ...l, title: questions.get(l.question).title,
-      rests: restsOn(questions.get(l.question)), checked: questions.get(l.question).basis?.checked ?? [], stale, received: Boolean(taken), withdrawn: meta.status !== 'open' }));
-  });
+    return linesOf(last).map((l) => ({ decision: meta.id, project: meta.project, at: last.storedAt, via: last.via, ...l, title: questions.get(l.question).title,
+      rests: restsOn(questions.get(l.question)), checked: questions.get(l.question).basis?.checked ?? [], stale: !stillAsked(meta.id, l.question, last.revision, meta.revision), received: Boolean(taken), withdrawn: meta.status !== 'open' }));
+  }).sort((a, b) => a.at.localeCompare(b.at));
 }
 export const settledAnswers = (projectKey) => record(projectKey).filter((l) => l.status === 'answered' && !l.stale && !l.withdrawn);
+// What a new version leaves standing, for whoever changed the questions.
+export function keptBy(id) {
+  const { meta, last } = outcome(id), round = readRound(id);
+  const changed = round.questions.filter((q) => !last || last.revision === meta.revision || !stillAsked(id, q.id, last.revision, meta.revision)).map((q) => q.id);
+  return { answered: Boolean(last), changed };
+}
+export const customAnswers = (submission) => submission.answers.answers.filter((a) => a.status === 'custom').map((a) => a.questionId);
 export const openQuestions = (submission) => submission.answers.answers.filter((a) => !DONE.includes(a.status)).map((a) => a.questionId);
-export { applies, pickedIn, summarize };

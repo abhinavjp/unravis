@@ -11,7 +11,7 @@ import { digest, readJson, readJsonIf, requireValid, writeFile, writeJson } from
 
 const KIT = fileURLToPath(new URL('..', import.meta.url));
 const VERSION = readJson(path.join(KIT, 'package.json')).version;
-const APP_PARTS = ['package.json', 'README.md', 'bin', 'lib', 'page', 'schema', 'fixtures', 'skill'];
+const APP_PARTS = ['package.json', 'README.md', 'HARNESSES.md', 'bin', 'lib', 'page', 'schema', 'fixtures', 'skill'];
 const START = '<!-- decide:start -->', END = '<!-- decide:end -->';
 const RULE = `${START}
 **Decisions.** When you need my judgment, approval or preference, use the \`decide\` skill instead of a list in chat. Settle what research, the code or an earlier answer can settle, and ask only the rest. One small yes or no can stay in chat. Only an answer that starts with APPROVE approves, and only what it says.
@@ -44,6 +44,17 @@ function skillFiles(command) {
   return Object.fromEntries(filesIn(base).map((f) => [path.relative(base, f), fs.readFileSync(f, 'utf8').replaceAll('{{DECIDE}}', command)]));
 }
 
+// Instruction files are handled byte for byte (latin1 maps every byte to itself), so no other encoding is ever damaged.
+const readBytes = (file) => fs.readFileSync(file, 'latin1');
+const writeBytes = (file, text) => writeFile(file, Buffer.from(text, 'latin1'), exists(file) ? fs.statSync(file).mode & 0o777 : 0o644);
+// Why the marked lines can't be put in or taken out safely, or null.
+function trouble(file) {
+  if (!exists(file)) return null;
+  const text = readBytes(file), count = (mark) => text.split(mark).length - 1;
+  if (/^(?:\xff\xfe|\xfe\xff)/u.test(text)) return 'it is saved as UTF-16; save it as UTF-8';
+  if (count(START) > 1 || count(START) !== count(END) || text.indexOf(END) < text.indexOf(START)) return 'the decide:start and decide:end lines in it were changed; put one pair back or remove both';
+  return null;
+}
 const withRule = (text) => {
   const eol = text.includes('\r\n') ? '\r\n' : '\n', rule = RULE.replaceAll('\n', eol), from = text.indexOf(START), to = text.indexOf(END);
   if (from >= 0 && to > from) return text.slice(0, from) + rule + text.slice(to + END.length);
@@ -67,7 +78,10 @@ function plan({ home = os.homedir(), 'no-rules': noRules } = {}) {
     if (exists(target) && !mine) { notes.push(`left alone: ${target} exists and was not made by this installer`); continue; }
     for (const [name, text] of Object.entries(skillFiles(`node "${launcher.split(path.sep).join('/')}"`))) steps.push({ kind: 'file', file: path.join(target, name), text });
   }
-  if (!noRules) for (const p of found.filter((x) => x.rules)) steps.push({ kind: 'rule', file: p.rules, tool: p.tool });
+  if (!noRules) for (const p of found.filter((x) => x.rules)) {
+    const why = trouble(p.rules);
+    if (why) notes.push(`left alone: ${p.rules}: ${why}. The skill works without these lines.`); else steps.push({ kind: 'rule', file: p.rules, tool: p.tool });
+  }
   return { root, before, found, steps, notes, missing: places(home).filter((p) => !p.found) };
 }
 
@@ -80,13 +94,15 @@ export function install(options = {}) {
     ...notes, `found:  ${found.map((p) => p.tool).join(', ') || 'no AI tool'}`, `not found: ${missing.map((p) => p.tool).join(', ') || 'none'}`);
   if (!options.yes) return [...lines, '', 'Nothing was changed. Run it again with --yes to do this.'];
   requireValid(found.length, 'No AI tool that decide knows was found for this account');
-  for (const s of steps) {
+  const save = () => writeJson(path.join(root, 'install.json'), { ...next, files: { ...before.files, ...next.files } }); // also when something fails half way
+  try { for (const s of steps) putIn(s); } catch (error) { save(); throw error; }
+  function putIn(s) {
     const target = real(s.file);
     if (s.kind === 'rule') {
-      const old = exists(target) ? fs.readFileSync(target, 'utf8') : '', text = withRule(old);
-      if (text !== old) { if (old) lines.push(`kept a copy: ${keepCopy(target)}`); writeFile(target, text); }
+      const old = exists(target) ? readBytes(target) : '', text = withRule(old);
+      if (text !== old) { if (old) lines.push(`kept a copy: ${keepCopy(target)}`); writeBytes(target, text); }
       next.rules[s.file] ??= { created: old === '' };
-      continue;
+      return;
     }
     const data = s.from ? fs.readFileSync(s.from) : Buffer.from(s.text);
     if (exists(target)) {
@@ -109,15 +125,20 @@ function removeFile(file, root) {
   }
 }
 export function uninstall({ home = os.homedir(), yes } = {}) {
-  const { root, before } = plan({ home });
+  const { root, before } = plan({ home }), backup = path.join(root, 'backups', `${new Date().toISOString().replace(/[:.]/gu, '-')}-uninstall`);
   requireValid(Object.keys(before.files).length, `Nothing installed by decide in ${root}`);
   const lines = [];
   const rules = Object.entries(before.rules), files = Object.entries(before.files);
   if (!yes) return [`would remove ${files.length} files and the marked lines in: ${rules.map(([f]) => f).join(', ') || 'none'}`, `would keep the decisions in ${path.join(root, 'data')}`, 'Nothing was changed. Run it again with --yes to do this.'];
   for (const [file, { created }] of rules) {
     if (!exists(file)) continue;
-    const target = real(file), text = withoutRule(fs.readFileSync(target, 'utf8'));
-    if (created && text.trim() === '') fs.rmSync(target); else writeFile(target, text);
+    const why = trouble(file);
+    if (why) { lines.push(`left alone: ${file}: ${why}`); continue; }
+    const target = real(file), old = readBytes(target), text = withoutRule(old);
+    if (text === old) continue;
+    fs.mkdirSync(backup, { recursive: true });
+    fs.copyFileSync(target, path.join(backup, `${path.basename(path.dirname(file))}-${path.basename(file)}`));
+    if (created && text.trim() === '') fs.rmSync(target); else writeBytes(target, text);
     lines.push(`took the marked lines out of ${file}`);
   }
   let kept = 0;
@@ -146,7 +167,7 @@ export async function doctor({ home = os.homedir() } = {}) {
   all.push(check(files.length > 0, `installed version ${before.version} in ${root}`, `not installed in ${root}`));
   const off = files.filter(([f, was]) => !exists(f) || hashFile(f) !== was).map(([f]) => f);
   if (files.length) all.push(check(!off.length, `${files.length} files as installed`, `changed or missing: ${off.join(', ')}`));
-  for (const file of Object.keys(before.rules)) all.push(check(exists(file) && fs.readFileSync(file, 'utf8').includes(START), `pointer in ${file}`, `pointer missing in ${file}`));
+  for (const file of Object.keys(before.rules)) all.push(check(exists(file) && readBytes(file).includes(START), `pointer in ${file}`, `pointer missing in ${file}`));
   try {
     const about = await ping(await ensureHost());
     all.push(check(Boolean(about), `page server answers on 127.0.0.1 (version ${about?.decide})`, 'page server does not answer'));

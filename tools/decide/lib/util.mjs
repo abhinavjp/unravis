@@ -28,6 +28,18 @@ export function utc(value) {
   return Number.isFinite(date.valueOf()) && date.toISOString().startsWith(match[1] + '.');
 }
 
+// Windows PowerShell writes UTF-16 and the old ANSI code page: the first is read, the second is refused rather than garbled.
+export function decode(bytes, label) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return bytes.subarray(2).toString('utf16le');
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return Buffer.from(bytes.subarray(2)).swap16().toString('utf16le');
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new DecideError(`${label} is not saved as UTF-8. Save it as UTF-8 and try again.`);
+  }
+}
+export const readText = (file) => decode(fs.readFileSync(file), file);
+
 export function parseJson(text, label) {
   try {
     return JSON.parse(String(text).replace(/^\uFEFF/u, ''));
@@ -35,7 +47,7 @@ export function parseJson(text, label) {
     throw new DecideError(`${label}: ${error.message}`);
   }
 }
-export const readJson = (file) => parseJson(fs.readFileSync(file, 'utf8'), file);
+export const readJson = (file) => parseJson(readText(file), file);
 export function readJsonIf(file) {
   try {
     return readJson(file);
@@ -47,11 +59,11 @@ export function readJsonIf(file) {
 
 // Written beside the target and renamed, so a crash never leaves half a file. Windows refuses the rename while
 // another program (a virus scanner, a reader) holds the target, so it is tried again for a moment.
-export function writeFile(file, text) {
+export function writeFile(file, text, mode = 0o600) {
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   const temp = `${file}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    fs.writeFileSync(temp, text, { flag: 'wx', mode: 0o600 });
+    fs.writeFileSync(temp, text, { flag: 'wx', mode });
     for (let tries = 0; ; tries++) {
       try {
         fs.renameSync(temp, file);
@@ -104,7 +116,7 @@ export function withLock(dir, action) {
     } catch (error) {
       if (!['EEXIST', 'EPERM', 'EACCES'].includes(error.code)) throw error;
       let age = 0;
-      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { continue; }
+      try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { if (tries > 50 && error.code !== 'EEXIST') throw error; } // no lock there: this folder can't be written
       if (age > 15000) { fs.rmSync(lock, { recursive: true, force: true }); continue; }
       requireAllowed(tries < 400, `Busy: ${dir}`, 'busy');
       pause(20);

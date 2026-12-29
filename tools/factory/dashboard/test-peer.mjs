@@ -118,6 +118,7 @@ test('a guarded server asks once per connection and refuses another account', as
 // does not look at programs that connect to somebody else's port (Docker: tools/ci/test-docker-owner.mjs).
 const LISTENERS_WITHOUT_CHECK = {
   'tools/blackbox-reliability/Lib.ps1': 'finds a free port or stands in for a test target, records nothing for the owner',
+  'tools/decide/lib/server.mjs': 'every request must carry the unguessable address of one decision, kept in this account\'s own folder',
   'tools/factory/conduct/cli-usage.mjs': 'one connection that must start with a random nonce',
   'tools/factory/dashboard/homestretch.mjs': 'only finds a free port',
   'tools/live-verify/lib.mjs': 'emulated Redis with made-up data',

@@ -14,17 +14,20 @@
 Words: short sentences, everyday English, no item ids or code names as explanation. No pressure, no praise for one option in its own label.
 
 ## Show it when looking is quicker
-- A real screenshot, with `marks` on what matters. A drawing of something not built is `kind: "mockup"`.
-- A picture on each option when they differ in looks.
-- `prototype`: one self-contained .html file (no network, scripts inline) when it has to be tried to be judged.
+- A real screenshot, with `marks` (in percent of the picture) on what matters. A drawing of something not built is `kind: "mockup"`.
+  `"widgets": [{ "type": "image", "src": "img/list.png", "alt": "The recordings list today", "kind": "screenshot", "marks": [{ "x": 70, "y": 28, "w": 26, "h": 60, "label": "No date here today" }] }]`
+- A picture on each option when they differ in looks: the same fields as `"image": { ... }` on the choice, without `type`.
+- Something to try, when it has to be tried to be judged: one self-contained .html file, scripts inline, no network.
+  `"widgets": [{ "type": "prototype", "src": "proto/reminder.html", "title": "Reminder you can try", "height": 150 }]`, or `"prototype": { ... }` on a choice.
+- Figures side by side: `{ "type": "table", "headers": [...], "rows": [[...]] }`. A warning that matters: `{ "type": "callout", "tone": "warn", "text": "..." }`.
 - Parts of variants that can be combined: one `perItem` question with the parts as `items` (layout, colour, wording) and the variants as `choices`.
 
 ## Order and paths
 - `showIf`: ask only after certain answers. `dependsOn`: the answer rests on an earlier one and is checked again when that changes.
-- Decisions about a change others can see or that is hard to undo: put the exact scope into `out`, starting with APPROVE. Preferences don't start with APPROVE.
+- Decisions about a change others can see or that is hard to undo: put the exact scope into `out`, starting with APPROVE. The person reads it as "You approve: ...", so write words that follow that. Preferences don't start with APPROVE. If one approval only holds together with another, name that one in the option's `needs`.
 
 ## The file
-Pictures and prototypes sit beside it, named by relative path. Everything not shown here is in `schema/round.schema.json` of the tool.
+Pictures and prototypes sit beside it, named by relative path. Every other field is in the format file that `decide help` names.
 
 ```json
 {
@@ -67,4 +70,4 @@ Pictures and prototypes sit beside it, named by relative path. Everything not sh
 }
 ```
 
-`kind`: `single`, `multi` (options that go together; `exclusive: true` for "none of these"), `perItem` (one pick for each of several items), `bulk` (approve a list, with exceptions).
+`kind`: `single`, `multi` (options that go together; `exclusive: true` for "none of these"), `perItem` (one pick for each of several items), `bulk` (approve a list, `items`, in one go; every option says `"bulk": "all"`, `"except"` or `"none"`). Answer lines are named after the question id, or after the item ids for the last two; no two questions may share one.

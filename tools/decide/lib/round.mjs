@@ -31,6 +31,17 @@ export function applies(round, q, picked) {
   return Boolean(parent) && applies(round, parent, picked) && picked(parent.id).some((id) => q.showIf.choices.includes(id));
 }
 
+// Two faults that older stored rounds may have: a warning for those, an error for every new round (strictProblems).
+const DOUBLE_LINE = 'two questions share an answer line', NO_BULK = 'an option of a bulk question needs "bulk": "all", "except" or "none"';
+export function strictProblems(round, warnings) {
+  const found = warnings.filter((w) => w.message.startsWith(DOUBLE_LINE) || w.message === NO_BULK);
+  round.questions.forEach((q, i) => {
+    const kinds = new Set(q.kind === 'multi' ? q.choices.filter((c) => !c.exclusive).map((c) => /^APPROVE/u.test(String(c.out ?? c.label))) : []);
+    if (kinds.size > 1) found.push({ path: `$.questions[${i}]`, message: 'options that go together must all approve or none: split the approvals into their own question' });
+  });
+  return found;
+}
+
 export function validateRound(round) {
   const problems = [], warnings = [];
   const add = (path, message) => problems.push({ path, message });
@@ -117,7 +128,7 @@ export function validateRound(round) {
     list(q.choices, `${path}.choices`, (c, cPath) => fields(c, cPath, { id: nonempty, label: nonempty }, {
       means: isString, out: isOutput, outById: (v) => isObject(v) && Object.values(v).every(isOutput),
       recommended: isBoolean, exclusive: isBoolean, cost: isString, ratings: (v) => isList(v, (r) => tuple(r, isNumber)),
-      pros: strings, cons: strings, then: isString, bulk: (v) => ['all', 'except', 'none'].includes(v), image: isObject, prototype: isObject, risk: nonempty,
+      pros: strings, cons: strings, then: isString, bulk: (v) => ['all', 'except', 'none'].includes(v), image: isObject, prototype: isObject, risk: nonempty, needs: ids,
     }));
     list(q.choices, `${path}.choices`, (c, cPath) => { if (isObject(c?.image)) widget({ type: 'image', ...c.image }, `${cPath}.image`); });
     list(q.choices, `${path}.choices`, (c, cPath) => { if (isObject(c?.prototype)) widget({ type: 'prototype', ...c.prototype }, `${cPath}.prototype`); });
@@ -209,6 +220,13 @@ export function validateRound(round) {
     if (!nonempty(q.context) && !nonempty(q.example)) warnings.push({ path, message: 'say why it matters here (context) or give an example' });
     if (!isObject(q.basis)) warnings.push({ path: `${path}.basis`, message: 'say what was checked, so the person can see how the pick was made' });
   });
+  const seenOutputs = new Map();
+  list(round.questions, '$.questions', (q, path) => {
+    const mine = ['bulk', 'perItem'].includes(q?.kind) ? (Array.isArray(q.items) ? q.items.map((it) => it?.id) : []) : q?.ids;
+    list(mine, path, (id) => { if (seenOutputs.has(id)) warnings.push({ path, message: `${DOUBLE_LINE}: ${id} is also in ${seenOutputs.get(id)}` }); else seenOutputs.set(id, q.id); });
+    if (q?.kind === 'bulk') list(q.choices, `${path}.choices`, (c, cPath) => { if (!c?.bulk) warnings.push({ path: cPath, message: NO_BULK }); });
+    list(q?.choices, `${path}.choices`, (c, cPath) => list(c?.needs, `${cPath}.needs`, (id, idPath) => check(outputs.has(id), idPath, `unknown output id: ${String(id)}`)));
+  });
   list(round.deps, '$.deps', (d, path) => {
     if (!fields(d, path, { ids, note: isString })) return;
     list(d.ids, `${path}.ids`, (id, idPath) => check(outputs.has(id), idPath, `unknown output id: ${String(id)}`));
@@ -241,6 +259,9 @@ export function adviseRound(round) {
   });
   return notes;
 }
+
+// Advice from validateRound that suits the kit: a follow-up with one question is fine.
+export const usefulWarnings = (round, warnings) => warnings.filter((w) => !/should have 3 to 5 questions/u.test(w.message) || round.rounds.some((r) => r.questionIds.length > 5));
 
 // Every file beside the round that its page needs: pictures and prototypes, by relative path.
 export function roundFiles(round) {
