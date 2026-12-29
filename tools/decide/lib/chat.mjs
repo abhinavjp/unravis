@@ -1,5 +1,5 @@
 import { nonempty } from './util.mjs';
-import { makeAnswers, orderedQuestions, pickedIn } from './answers.mjs';
+import { buildAnswer, makeAnswers, NOT_ANSWERED, orderedQuestions, pickedIn } from './answers.mjs';
 import { applies } from './round.mjs';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -169,4 +169,81 @@ export function parseChat(round, text) {
     if (given.has(q.id) && !applies(round, q, pickedIn(fields))) problems.push(`${q.id}: not needed after your answer to ${q.showIf.question}; ignored`);
   }
   return { answers: makeAnswers(round, fields), problems };
+}
+
+// ---------- a pasted answer block ----------
+// Every way a question can have been answered, smallest first, so the printed text can be matched back to a pick.
+function* waysToAnswer(q) {
+  for (const status of ['unanswered', 'not-sure', 'later', 'not-asked', 'check-again']) yield { status };
+  if (q.kind === 'single') for (const c of q.choices) yield { status: 'answered', selected: [c.id] };
+  if (q.kind === 'multi') {
+    const n = Math.min(q.choices.length, 12);
+    for (let bits = 1; bits < 2 ** n; bits++) yield { status: 'answered', selected: q.choices.filter((_, i) => i < n && bits & (1 << i)).map((c) => c.id) };
+  }
+}
+function splitNote(line, text) {
+  if (line === text) return '';
+  return line.startsWith(`${text} (note: `) && line.endsWith(')') ? line.slice(text.length + 8, -1) : null;
+}
+function readQuestion(q, given) {
+  const ids = q.items && ['bulk', 'perItem'].includes(q.kind) ? q.items.map((it) => it.id) : q.ids, first = given[ids[0]];
+  if (ids.some((id) => given[id] === undefined)) throw new Error(`no line for ${ids.filter((id) => given[id] === undefined).join(', ')}`);
+  for (const way of waysToAnswer(q)) {
+    const { out } = buildAnswer(q, way), note = splitNote(first, out[ids[0]]);
+    if (note !== null && ids.slice(1).every((id) => given[id] === out[id])) return { ...way, note };
+  }
+  if (first.startsWith('CUSTOM - ')) {
+    const at = first.endsWith(')') ? first.lastIndexOf(' (note: ') : -1;
+    return { status: 'custom', custom: first.slice(9, at < 0 ? undefined : at), note: at < 0 ? '' : first.slice(at + 8, -1) };
+  }
+  if (q.kind === 'perItem') {
+    const perItem = {};
+    let note = '';
+    for (const id of ids) {
+      const pick = q.choices.map((c) => ({ c, note: splitNote(given[id], buildAnswer(q, { status: 'answered', perItem: Object.fromEntries(ids.map((x) => [x, c.id])) }).out[id].trim()) }))
+        .find((x) => x.note !== null && (id === ids[0] || x.note === ''));
+      if (pick) { perItem[id] = pick.c.id; if (id === ids[0]) note = pick.note; } else if (id === ids[0] && splitNote(given[id], NOT_ANSWERED) !== null) note = splitNote(given[id], NOT_ANSWERED);
+      else if (given[id] !== NOT_ANSWERED) throw new Error(`cannot match "${given[id]}" to an option`);
+    }
+    return { status: Object.keys(perItem).length === ids.length ? 'answered' : 'unanswered', perItem, note };
+  }
+  if (q.kind === 'bulk') {
+    for (const c of q.choices) {
+      const all = buildAnswer(q, { status: 'answered', selected: [c.id] }).out, exceptions = {};
+      let note = '';
+      const fits = ids.every((id) => {
+        const plain = splitNote(given[id], all[id]), out = splitNote(given[id], 'NOT APPROVED (discuss)');
+        const got = plain ?? (c.bulk === 'except' ? out : null);
+        if (got === null || (got && id !== ids[0])) return false;
+        if (plain === null) exceptions[id] = true;
+        if (id === ids[0]) note = got;
+        return true;
+      });
+      if (fits) return { status: 'answered', selected: [c.id], exceptions, note };
+    }
+  }
+  throw new Error(`cannot match "${first}" to an option`);
+}
+// Reads a block that the person pasted. It must be the block of this very version, and must read back word for word.
+export function parseBlock(round, text) {
+  const pasted = String(text).replace(/\r/gu, '').split('\n').map((l) => l.trim());
+  const start = pasted.indexOf(round.blockHeader);
+  if (start < 0) {
+    const other = pasted.map((l) => / \[([a-z0-9-]+) v(\d+)\]$/u.exec(l)).find(Boolean);
+    return { problems: [other ? `these answers are for ${other[1]} version ${other[2]}, not ${round.item} version ${round.revision}` : `the first line of the block is missing: ${round.blockHeader}`] };
+  }
+  const given = {}, fields = {}, problems = [], ids = orderedQuestions(round).flatMap((q) => (q.items && ['bulk', 'perItem'].includes(q.kind) ? q.items.map((it) => it.id) : q.ids));
+  for (const line of pasted.slice(start + 1)) {
+    const id = ids.filter((x) => line.startsWith(`${x}: `)).sort((a, b) => b.length - a.length)[0];
+    if (!id) continue;
+    if (given[id] !== undefined) problems.push(`${id} appears twice`);
+    given[id] = line.slice(id.length + 2);
+  }
+  for (const q of orderedQuestions(round)) {
+    try { fields[q.id] = readQuestion(q, given); } catch (error) { problems.push(`${q.id}: ${error.message}`); }
+  }
+  if (problems.length) return { problems };
+  const answers = makeAnswers(round, fields);
+  for (const a of answers.answers) for (const id of a.ids) if (a.out[id] !== given[id]) problems.push(`${id}: the pasted line was changed`);
+  return problems.length ? { problems } : { answers, problems };
 }

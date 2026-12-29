@@ -1,0 +1,9 @@
+{
+  "name": "decide",
+  "version": "1.0.0",
+  "description": "A decision page for people who work with AI tools: questions as data, one at a time, answers straight back to the session that asked.",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "bin": { "decide": "bin/decide.mjs" }
+}

@@ -123,7 +123,8 @@ export function validateRound(round) {
     list(q.choices, `${path}.choices`, (c, cPath) => { if (isObject(c?.prototype)) widget({ type: 'prototype', ...c.prototype }, `${cPath}.prototype`); });
     unique(q.items, `${path}.items`, 'item');
     list(q.items, `${path}.items`, (it, itPath) => {
-      if (!fields(it, itPath, { id: nonempty, label: nonempty }, { text: isString, thumb: isString, compare: Array.isArray })) return;
+      if (!fields(it, itPath, { id: nonempty, label: nonempty }, { text: isString, thumb: isString, compare: Array.isArray, recommended: nonempty })) return;
+      if (it.recommended !== undefined) check(q.choices?.some?.((c) => c?.id === it.recommended), `${itPath}.recommended`, 'must be one of the choices');
       image(it.thumb, `${itPath}.thumb`);
       list(it.compare, `${itPath}.compare`, compare);
     });
@@ -227,11 +228,10 @@ export function adviseRound(round) {
   const say = (path, message) => notes.push({ path, message });
   round.questions.forEach((q, i) => {
     const path = `$.questions[${i}] ${q.id}`;
-    const picks = q.choices.filter((c) => c.recommended);
     if (q.kind !== 'bulk' && q.choices.length < 2) say(path, 'one option is not a choice: settle it yourself, or add the real alternative');
     if (q.choices.length > 5) say(path, 'more than 5 options is hard to weigh: drop the weak ones or split the question');
-    if (q.kind !== 'bulk' && q.choices.length > 1 && !q.choices.some((c) => c.cons?.length || c.risk)) say(path, 'no option has a drawback: say what each one costs');
-    if (picks.length && !q.why) say(path, 'the pick has no short reason (why)');
+    if (!['bulk', 'perItem'].includes(q.kind) && q.choices.length > 1 && !q.choices.some((c) => c.cons?.length || c.risk)) say(path, 'no option has a drawback: say what each one costs');
+    if (!q.why) say(path, 'the pick has no short reason (why)');
     if (q.title.length > 90) say(path, 'the question is long: aim for one short sentence');
     if (/\?.*\?/u.test(q.title)) say(path, 'this looks like two questions: ask one at a time');
     q.choices.forEach((c) => {

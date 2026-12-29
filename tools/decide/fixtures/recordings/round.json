@@ -1,0 +1,243 @@
+{
+ "title": "Recordings: how long, and how the list looks",
+ "purposeLine": "Four choices before the storage update goes in.",
+ "minutes": 4,
+ "questions": [
+  {
+   "id": "keep-days",
+   "kind": "single",
+   "title": "How long should recordings be kept?",
+   "context": "They are kept for ever today, and the disk on the test server is 84% full. This sets when old ones are removed.",
+   "example": "The outage of 3 June was looked into 19 days later.",
+   "why": "It covers every look-back so far and frees about 40 GB.",
+   "recommendation": "30 days covers the longest gap I found between an incident and someone opening its recording (19 days).",
+   "basis": {
+    "checked": [
+     "Incident list, January to June",
+     "Disk use on the test server today"
+    ],
+    "unsure": [
+     "Whether an audit needs more"
+    ]
+   },
+   "explain": "<p>Like clearing out old CCTV tapes: keep them long enough to look back, not so long that the shelf is full.</p>",
+   "choices": [
+    {
+     "id": "d30",
+     "label": "30 days",
+     "means": "Older recordings are deleted every night.",
+     "recommended": true,
+     "pros": [
+      "Frees about 40 GB"
+     ],
+     "cons": [
+      "Nothing to look at after a month"
+     ],
+     "risk": "Deleted recordings can't be brought back.",
+     "out": "APPROVE deleting recordings older than 30 days, nightly, on the test server only"
+    },
+    {
+     "id": "d90",
+     "label": "90 days",
+     "means": "Same, three months back.",
+     "pros": [
+      "Covers a quarter"
+     ],
+     "cons": [
+      "Disk is full again by autumn"
+     ],
+     "out": "APPROVE deleting recordings older than 90 days, nightly, on the test server only"
+    },
+    {
+     "id": "keep",
+     "label": "Keep everything",
+     "means": "Nothing changes.",
+     "cons": [
+      "Disk full in about 5 weeks"
+     ],
+     "out": "Keep all recordings"
+    }
+   ]
+  },
+  {
+   "id": "where-shown",
+   "kind": "single",
+   "showIf": {
+    "question": "keep-days",
+    "choices": [
+     "d30",
+     "d90"
+    ]
+   },
+   "title": "Where should people see when a recording goes?",
+   "context": "The recordings list doesn't say today that anything will be deleted.",
+   "example": "Priya opens a recording from 28 days ago.",
+   "why": "It is where people already look.",
+   "recommendation": "A date in the list needs no extra click.",
+   "basis": {
+    "checked": [
+     "The recordings list in the app"
+    ]
+   },
+   "choices": [
+    {
+     "id": "list",
+     "label": "A date in the list",
+     "recommended": true,
+     "pros": [
+      "Seen without a click"
+     ],
+     "cons": [
+      "One more column"
+     ],
+     "image": {
+      "src": "img/list-date.svg",
+      "alt": "Recordings list with a leaving date on each row",
+      "kind": "mockup",
+      "marks": [
+       {
+        "x": 70,
+        "y": 28,
+        "w": 26,
+        "h": 70,
+        "label": "The new date"
+       }
+      ]
+     }
+    },
+    {
+     "id": "detail",
+     "label": "Inside each recording",
+     "pros": [
+      "List stays short"
+     ],
+     "cons": [
+      "Easy to miss"
+     ],
+     "image": {
+      "src": "img/list-plain.svg",
+      "alt": "Recordings list with names only",
+      "kind": "mockup"
+     }
+    }
+   ]
+  },
+  {
+   "id": "reminder",
+   "kind": "single",
+   "title": "Should people get a reminder before a recording goes?",
+   "dependsOn": [
+    "keep-days"
+   ],
+   "context": "Whoever made a recording may still need it. This would show in the app, not by mail.",
+   "example": "Three days before it goes, the maker sees the message below and can keep it with one press.",
+   "why": "It saves the recordings that matter without anyone keeping a list.",
+   "recommendation": "The keep button is small to build because recordings already know who made them.",
+   "basis": {
+    "checked": [
+     "Recordings store who made them"
+    ],
+    "unsure": [
+     "How often people would press Keep"
+    ]
+   },
+   "later": "Deleting starts without reminders. They can be added any time.",
+   "widgets": [
+    {
+     "type": "prototype",
+     "src": "proto/reminder.html",
+     "title": "Reminder you can try",
+     "height": 150,
+     "caption": "Press the buttons to see what they do."
+    }
+   ],
+   "choices": [
+    {
+     "id": "yes",
+     "label": "Yes, 3 days before",
+     "recommended": true,
+     "ratings": [
+      [
+       "Effort",
+       2
+      ],
+      [
+       "Protects data",
+       5
+      ]
+     ],
+     "pros": [
+      "One press keeps it"
+     ],
+     "cons": [
+      "One more message in the app"
+     ]
+    },
+    {
+     "id": "no",
+     "label": "No reminder",
+     "ratings": [
+      [
+       "Effort",
+       0
+      ],
+      [
+       "Protects data",
+       1
+      ]
+     ],
+     "pros": [
+      "Quiet"
+     ],
+     "cons": [
+      "Someone will lose one they needed"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "list-parts",
+   "kind": "perItem",
+   "title": "Which parts of the two drafts do you want?",
+   "context": "Two drafts of the list exist. Their parts fit together, so you can take one from each.",
+   "example": "The order from draft A with the row size from draft B.",
+   "recommendation": "Newest first, because 8 of 10 openings are of recordings under a week old; roomy rows because the list is short.",
+   "why": "Newest first is what people open, and the list is short enough for roomy rows.",
+   "basis": {
+    "checked": [
+     "Both drafts"
+    ]
+   },
+   "items": [
+    {
+     "id": "order",
+     "label": "Order of the list",
+     "text": "Draft A puts the newest first. Draft B sorts by server name, so the newest is harder to find.",
+     "recommended": "a"
+    },
+    {
+     "id": "rows",
+     "label": "Row size",
+     "text": "Draft A has compact rows that fit more on a screen. Draft B has roomy rows that are easier to press.",
+     "recommended": "b"
+    }
+   ],
+   "choices": [
+    {
+     "id": "a",
+     "label": "Draft A"
+    },
+    {
+     "id": "b",
+     "label": "Draft B"
+    }
+   ]
+  }
+ ],
+ "glossary": [
+  [
+   "Recording",
+   "What the recorder saved on a server: numbers over time, and events."
+  ]
+ ]
+}

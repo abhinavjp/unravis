@@ -56,12 +56,20 @@ function reach(hex, against, ratio) {
   return out;
 }
 
+// A ground in the middle of the range suits neither black nor white text: move it to the nearer end.
+function settle(ground) {
+  const lch = toLch(ground), by = lch.L >= 0.6 ? 0.01 : -0.01;
+  let out = ground;
+  while (Math.max(contrast(out, '#ffffff'), contrast(out, '#000000')) < 14) { lch.L += by; lch.C = Math.max(0, lch.C - 0.002); out = toHex(lch); }
+  return out;
+}
+
 export function palette(theme = {}) {
   const problems = themeProblems(theme);
   requireValid(!problems.length, problems.join('\n'));
   const accent = toLch(theme.accent ?? DEFAULT_ACCENT), H = accent.H, tint = Math.min(accent.C, 0.012);
   const mode = (dark) => {
-    const bg = dark ? toHex({ L: 0.205, C: tint, H }) : theme.ground ?? '#ffffff';
+    const bg = dark ? toHex({ L: 0.205, C: tint, H }) : settle(theme.ground ?? '#ffffff');
     const flip = !dark && contrast('#ffffff', bg) > contrast('#000000', bg); // a dark ground chosen by the project
     const night = dark || flip;
     const ink = reach(!dark && theme.ink ? theme.ink : night ? '#f3f4f6' : '#191b1f', bg, 12);
@@ -69,7 +77,7 @@ export function palette(theme = {}) {
     const mark = reach(toHex({ L: Math.max(accent.L, 0.82), C: Math.min(accent.C, 0.17), H }), '#191b1f', 9);
     return { bg, surface: step(night ? 0.035 : 0.018), sunk: step(night ? 0.07 : 0.045), line: step(night ? 0.13 : 0.13),
       ink, muted: reach(step(night ? 0.55 : 0.5), step(0.07), 5), edge: reach(step(night ? 0.35 : 0.35), bg, 3.2),
-      mark, 'on-mark': '#191b1f', 'mark-soft': toHex(night ? { L: 0.32, C: Math.min(accent.C, 0.05), H } : { L: 0.962, C: Math.min(accent.C, 0.05), H }),
+      mark, 'on-mark': '#191b1f', 'mark-soft': toHex(night ? { L: 0.32, C: Math.min(accent.C, 0.05), H } : { L: 0.972, C: Math.min(accent.C, 0.04), H }),
       warn: reach(night ? '#ffb86b' : '#8a4b00', step(0.07), 5), 'warn-soft': night ? '#3a2a14' : '#fff1dc',
       bad: reach(night ? '#ff9a8f' : '#a3231a', step(0.07), 5), 'bad-soft': night ? '#3f1f1c' : '#ffe9e6' };
   };

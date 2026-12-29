@@ -97,7 +97,7 @@
     },
     "item": {
       "type": "object", "required": ["id", "label"],
-      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "text": { "type": "string" },
+      "properties": { "id": { "type": "string" }, "label": { "type": "string" }, "text": { "type": "string" }, "recommended": { "type": "string", "description": "perItem: the choice id suggested for this item." },
         "thumb": { "type": "string", "description": "Image key, data URI or relative path." },
         "compare": { "type": "array", "items": { "$ref": "#/$defs/compare" } } }
     },
