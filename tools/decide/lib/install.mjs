@@ -41,7 +41,7 @@ function kitFiles() {
 // The skill's files, with the command it should run written in.
 function skillFiles(command) {
   const base = path.join(KIT, 'skill');
-  return Object.fromEntries(filesIn(base).map((f) => [path.relative(base, f), fs.readFileSync(f, 'utf8').replaceAll('{{DECIDE}}', command)]));
+  return Object.fromEntries(filesIn(base).map((f) => [path.relative(base, f), fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').replaceAll('{{DECIDE}}', command)]));
 }
 
 // Instruction files are handled byte for byte (latin1 maps every byte to itself), so no other encoding is ever damaged.

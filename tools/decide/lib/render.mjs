@@ -36,7 +36,7 @@ function fontCss(theme) {
 // host: null for a page on its own (copy, or save to the server that shows it), else what lib/server.mjs or lib/page.mjs hands the page.
 export function renderRound(round, { host = null, theme = round?.theme, nonce } = {}) {
   requireRound(round);
-  let html = fs.readFileSync(TEMPLATE, 'utf8');
+  let html = fs.readFileSync(TEMPLATE, 'utf8').replaceAll('\r\n', '\n'); // Git on Windows may check it out with CRLF
   const put = (slot, text) => {
     if (!html.includes(slot)) throw new Error(`page.html has no ${slot}`);
     html = html.replace(slot, () => text);

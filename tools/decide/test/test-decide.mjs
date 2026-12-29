@@ -440,3 +440,17 @@ test('install: other encodings survive, damaged marks are left alone, a failure 
   assert.equal(go('uninstall', '--yes').status, 0);
   assert.deepEqual(fs.readFileSync(at('.claude/CLAUDE.md')), ansi); assert.match(fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8'), /- my own rule/u);
 });
+
+test('a checkout with Windows line endings still builds pages and installs a readable skill', () => {
+  const kit = path.join(tmp, 'crlf-kit'), home = path.join(tmp, 'crlf-home');
+  fs.cpSync(KIT, kit, { recursive: true });
+  for (const e of fs.readdirSync(kit, { recursive: true, withFileTypes: true }).filter((x) => x.isFile() && /\.(?:mjs|html|md|json)$/u.test(x.name))) {
+    const file = path.join(e.parentPath ?? e.path, e.name);
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n').replaceAll('\n', '\r\n'));
+  }
+  fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+  const run = (...a) => { const r = spawnSync(process.execPath, [path.join(kit, 'bin', 'decide.mjs'), ...a], { encoding: 'utf8', cwd: tmp, env: { ...process.env, DECIDE_HOME: path.join(tmp, 'crlf-data') } }); assert.equal(r.status, 0, r.stderr); };
+  run('page', path.join(DEMO, 'round.json'), '--out', path.join(tmp, 'crlf-page'), '--project', newProject().dir);
+  run('install', '--yes', '--home', home);
+  assert.match(fs.readFileSync(path.join(home, '.claude', 'skills', 'decide', 'SKILL.md'), 'utf8'), /^---\nname: decide\n/u);
+});
