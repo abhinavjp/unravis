@@ -65,9 +65,9 @@ func LLMS(m Manifest) string {
 	for _, t := range m.MCP.Tools {
 		heading := fmt.Sprintf("- %s(%s) - %s - needs: %s", t.Name, argList(t.Args), t.Data, needList(t.Needs))
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
-		// Keep the blackbox_ tools (BL-800 and BL-823 made them all one line), the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, the connections_ tools (BL-1070) within
+		// Keep the blackbox_ tools (BL-800 and BL-823 made them all one line), the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, ledger_list, the connections_ tools (BL-1070) within
 		// MaxLLMSLines without dropping their details.
-		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" {
+		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" || t.Name == "ledger_list" {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}

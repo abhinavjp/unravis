@@ -118,9 +118,9 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			continue
 		}
 		found++
-		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true, "servers.test": true, "servers.audit.verify": true,
+		if !map[string]bool{"servers.list": true, "servers.browse": true, "servers.plan": true, "servers.test": true, "servers.audit.verify": true, "servers.config.history": true,
 			"servers.pull": true, "servers.pulls": true, "servers.pull.status": true, "servers.pull.discard": true}[r.Op] {
-			t.Errorf("%s: only the three reads and the four pull operations may be open to the command line", r.Op)
+			t.Errorf("%s: only the Servers reads and the four pull operations may be open to the command line", r.Op)
 		}
 		if ok, grant := Gate(r.Op, CLIHuman); !ok || grant {
 			t.Errorf("%s: a person at the command line must be let through with no grant: %v %v", r.Op, ok, grant)
@@ -134,8 +134,8 @@ func TestServersReadRowsAreForThePersonOnly(t *testing.T) {
 			t.Errorf("%s names the tool %s: the Servers tools are not in the ten-tool catalog", r.Op, r.Tool)
 		}
 	}
-	if found != 9 {
-		t.Errorf("%d Servers rows, want 9", found)
+	if found != 10 {
+		t.Errorf("%d Servers rows, want 10", found)
 	}
 }
 
@@ -334,7 +334,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	}
 	// BBM-1: the Blackbox rows. The four reads are for the app window and the person's own command line (parity rows 33 to 35 and BL-963); every
 	// write, secret and wizard route is closed to everything but the app window.
-	for _, op := range []string{"blackbox.hostreading", "blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.suspects", "blackbox.iisroutes", "blackbox.happened", "blackbox.history", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.captures", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "connections.grantscript", "connections.access", "servers.list", "servers.browse", "servers.plan", "servers.test", "servers.audit.verify", "update.status", "update.check", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan"} {
+	for _, op := range []string{"blackbox.hostreading", "blackbox.status", "blackbox.series", "blackbox.events", "blackbox.facts", "blackbox.suspects", "blackbox.iisroutes", "blackbox.happened", "blackbox.history", "blackbox.diagnostics", "blackbox.coverage", "blackbox.doctor", "blackbox.captures", "blackbox.items", "blackbox.record.get", "blackbox.record.plan", "blackbox.fixscript", "blackbox.check.saved", "connections.list", "connections.forget.plan", "connections.grantscript", "connections.access", "servers.list", "servers.browse", "servers.plan", "servers.test", "servers.audit.verify", "update.status", "update.check", "blackbox.disks.get", "blackbox.disks.plan", "sources.show", "sources.coverage", "audit.patterns", "audit.daily", "audit.hourgrid", "audit.endpointdaily", "audit.operations", "audit.stallminutes", "cases.lanes", "call.trace", "cases.tracing", "cases.suspects", "cases.timeline", "cases.health", "cases.verify", "cases.resource", "hosts.list", "sources.scan", "ledger.list"} {
 		golden[op] = [5]Access{a, a, d, d, d}
 	}
 	for _, op := range blackboxWriteOps {
@@ -344,6 +344,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	// command line only (BL-1028: a prompt only, never a silent switch, so no AI tool and no Code mode).
 	golden["sources.mongoversions"] = [5]Access{a, a, d, d, d}
 	golden["sources.mongoversions.accept"] = [5]Access{d, a, d, d, d}
+	golden["servers.config.history"] = [5]Access{a, a, d, d, d} // BL-1073: the settings history read
 	// BL-955: the four Servers pull operations are the person's command line only (a pull copies files onto this PC).
 	for _, op := range []string{"servers.pull", "servers.pulls", "servers.pull.status", "servers.pull.discard"} {
 		golden[op] = [5]Access{d, a, d, d, d}

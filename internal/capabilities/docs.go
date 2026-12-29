@@ -333,6 +333,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
 	},
+	"servers_config_history": {
+		Summary: "The recorder settings history of one saved server: each change with its number, time, verb, result and a rebuilt detail, whether the history verifies and whether a change had not finished.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"id":"srv-000000000000000000000000"}`,
+		Limits:  []string{"read-only: nothing is changed or rolled back", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"who made a change, settings hashes, names, paths and addresses; an AI host with a limited grant"},
+	},
 	"servers_check": {
 		Summary: "Two checks of the Servers screen. check connection: the Test button for one saved server (sign in, read the host details, list each saved folder, ask the recorder for its status), which says why a server does not answer. check audit: whether the hash chain of the Servers audit log is intact, with the first bad line when it is not; no server is asked. Nothing is copied or changed on the server.",
 		Needs:   []string{"app", "servers"},
@@ -415,6 +422,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{}`,
 		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
+	},
+	"ledger_list": {
+		Summary: "The shared findings ledger: the theories the person saved for reuse across cases, with state, notes, what would settle them and how many records back each.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"read-only: nothing is added, changed, copied or reused", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "the records behind an entry"},
 	},
 	"cases_health": {
 		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
@@ -951,6 +965,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (raw host names), and any change to the map"},
 	},
+	"ledger list": {
+		Needs:   []string{"app", "cases"},
+		Example: "unravis ledger list -o json",
+		Limits:  []string{"read-only", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"adding or changing an entry", "the records behind an entry"},
+	},
 	"cases health": {
 		Needs:   []string{"cases"},
 		Example: "unravis cases health <case-id> -o json",
@@ -1032,6 +1052,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers config-history": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers config-history --id <server-id> -o json",
+		Limits:  []string{"read-only; the read is written to the Servers audit log", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"rolling a change back, who made it, settings hashes, names, paths and addresses"},
 	},
 	"servers test": {
 		Needs:   []string{"servers"},

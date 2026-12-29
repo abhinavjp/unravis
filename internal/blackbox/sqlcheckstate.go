@@ -52,6 +52,15 @@ func ReadSQLCheckStates(ctx context.Context, src Source, from, to time.Time) *SQ
 	return nil
 }
 
+// decodeSQLStateLine checks one line of a state file against everything the writer guarantees.
+func decodeSQLStateLine(line []byte) (sqlLine, []bbsql.CheckState, bool) {
+	var l sqlLine
+	var rows []bbsql.CheckState
+	ok := strictJSON(line, &l) && l.V == 1 && l.Kind == bbsql.CheckStateKind && !l.T.IsZero() && strictJSON(l.Rows, &rows) &&
+		bbsql.ValidCheckStates(rows)
+	return l, rows, ok
+}
+
 // lastSQLCheckStates reads one state file and keeps its last good line inside the window. A damaged line is left out.
 func lastSQLCheckStates(r io.Reader, from, to time.Time) *SQLCheckStates {
 	var out *SQLCheckStates
@@ -60,10 +69,7 @@ func lastSQLCheckStates(r io.Reader, from, to time.Time) *SQLCheckStates {
 	for {
 		line, tooLong, _, err := readBoundedLine(br, maxSQLLineBytes, &left)
 		if !tooLong && len(bytes.TrimSpace(line)) > 0 {
-			var l sqlLine
-			var rows []bbsql.CheckState
-			if strictJSON(line, &l) && l.V == 1 && l.Kind == bbsql.CheckStateKind && !l.T.IsZero() && strictJSON(l.Rows, &rows) &&
-				bbsql.ValidCheckStates(rows) && !l.T.Before(from) && l.T.Before(to) && (out == nil || !l.T.Before(out.T)) {
+			if l, rows, ok := decodeSQLStateLine(line); ok && !l.T.Before(from) && l.T.Before(to) && (out == nil || !l.T.Before(out.T)) {
 				out = &SQLCheckStates{T: l.T.UTC(), Checks: make(map[string]string, len(rows))}
 				for _, row := range rows {
 					out.Checks[row.Check] = row.State

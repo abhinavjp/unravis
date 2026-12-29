@@ -283,6 +283,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"count", "hosts", "note"},
 		hint:      "the host map is capped at 200 hosts already",
 	},
+	"ledger_list": {
+		rows:      "entries",
+		untrusted: []string{"entries[].text", "entries[].notes", "entries[].settlingObservation", "entries[].state", "entries[].strongBlockedBy[]"},
+		stable:    []string{"entries", "truncated", "note"},
+		hint:      "fewer entries cannot be returned: the first 100 are kept",
+	},
 	"cases_health": {
 		rows:      "runs",
 		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
@@ -341,6 +347,11 @@ var toolShapes = map[string]shape{
 	"update_status": {
 		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
+	},
+	"servers_config_history": {
+		rows:      "changes",
+		untrusted: []string{"changes[].detail"},
+		stable:    []string{"changes", "verified", "pending", "problem", "note"},
 	},
 	"servers_check": {
 		rows:      "folders",
