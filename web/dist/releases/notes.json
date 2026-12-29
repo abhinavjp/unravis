@@ -2,6 +2,34 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.117",
+      "date": "2026-12-29",
+      "headline": "Support bundles now include SQL Server readings",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "A support bundle now holds the SQL Server numbers and check states, so one file answers more. It holds no query text. The bundle says when it needs administrator rights to read them."
+        },
+        {
+          "label": "Servers",
+          "text": "The recorder settings changes of a saved server can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Cases",
+          "text": "The theories saved for reuse across cases can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools now name every kind of Redis error count in plain words."
+        }
+      ],
+      "changes": [
+        "BL-152: the dev-build test no longer passes on empty output; stale wording removed",
+        "Home Stretch: one full ci.yml run at a time on a PC; stall test on a fake clock",
+        "Roll rc.117 scope forward: 154 unfinished item(s) to rc.118"
+      ]
+    },
+    {
       "version": "0.1.0-rc.116",
       "date": "2026-12-29",
       "headline": "Recorders say why self-update is off",
