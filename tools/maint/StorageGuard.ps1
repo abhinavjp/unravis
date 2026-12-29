@@ -248,6 +248,8 @@ function Remove-OldOutput {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         $path = $u.dir.FullName
         if ($u.dir.Attributes -band $link) { continue }
+        # An installed tool (a Go or Node kept under scratch is in live use however old its files are).
+        if ('bin\go.exe', 'go\bin\go.exe', 'node.exe' | Where-Object { [IO.File]::Exists([IO.Path]::Combine($path, $_)) }) { continue }
         if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
         $fwd = $path.Replace('\', '/')
         if ($running | Where-Object { $_.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
@@ -262,6 +264,8 @@ function Remove-OldOutput {
         foreach ($f in $all) {
             # A copy keeps the old write time, so a file is as new as the later of the two.
             if ($f.LastWriteTimeUtc -ge $cut -or $f.CreationTimeUtc -ge $cut) { $recent = $true; break }
+            # Never inside a toolchain or a dependency tree: tools verify those files and break when one is missing.
+            if ($f.DirectoryName -match '\\(node_modules|toolchains|testdata|vendor|site-packages|pkg\\mod|cache\\mod)(\\|$)') { continue }
             if ($f.Name -match '\.(png|log)$|^(unravis|homestretch|hs)[^\\]*\.exe$|\.test\.exe$') { $files.Add($f) }
         }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the folder is idle

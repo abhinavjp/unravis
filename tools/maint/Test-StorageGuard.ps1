@@ -39,6 +39,7 @@ try {
     New-File "$o\live\run\new.json" 1
     New-File "$o\repo\run\tracked.png" 200
     New-File "$o\resumed\shots\a.png" 200
+    foreach ($f in 'gotool\go\bin\go.exe', 'gotool\go\doc\a.png', 'deps\run\node_modules\x\a.png', 'deps\run\cache\mod\x\a.png') { New-File "$o\$f" 200 }
     New-File "$o\resumed\journal.jsonl" 1
     New-File "$o\base\shots\a.png" 200
     New-File "$o\copied\run\a.png" 200
@@ -55,6 +56,8 @@ try {
     Check 'a resumed run keeps its older pictures' (Test-Path "$o\resumed\shots\a.png")
     Check 'a folder inside one a process names stays' (Test-Path "$o\base\shots\a.png")
     Check 'a fresh copy of an old picture stays' (Test-Path "$o\copied\run\a.png")
+    Check 'an installed Go stays whole' (Test-Path "$o\gotool\go\doc\a.png")
+    Check 'dependency trees stay' ((Test-Path "$o\deps\run\node_modules\x\a.png") -and (Test-Path "$o\deps\run\cache\mod\x\a.png"))
     Check 'tracked old output stays' (Test-Path "$o\repo\run\tracked.png")
 
     $s = "$root\clean\scratch"
