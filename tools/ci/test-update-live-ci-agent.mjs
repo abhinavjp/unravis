@@ -134,19 +134,26 @@ test('BL-1370: a Go installation that lost its tools is repaired from the verifi
   const files = [...['compile', 'asm', 'link', 'vet'].map((t) => path.join(tools, `${t}.exe`)), path.join('bin', 'go.exe'), path.join('bin', 'gofmt.exe')];
   try {
     for (const base of [root, copy]) { put(base, 'VERSION', 'go1.27.5\ntime x\n'); for (const f of files) put(base, f, 'verified'); }
-    put(copy, path.join('src', '_go.mod'), 'cache name'); put(copy, path.join('src', 'a.test'), 'data');
+    put(copy, path.join('src', '_go.mod'), 'cache name'); for (const base of [root, copy]) put(base, path.join('src', 'a.test'), 'data');
     fs.chmodSync(path.join(copy, files[0]), 0o444);
     assert.equal(repair(), 'whole');
-    assert.equal(fs.existsSync(path.join(root, 'src')), false, 'a whole tree is not touched');
+    assert.equal(fs.existsSync(path.join(root, 'src', '_go.mod')), false, 'the cache name of go.mod is no gap');
+    fs.rmSync(path.join(root, 'src'), { recursive: true });
     fs.rmSync(path.join(root, tools), { recursive: true }); put(root, files[4], 'its own');
-    assert.equal(repair(), 'restored');
+    put(root, `${files[0]}.restoring`, 'ver'); // a pass killed half way
+    put(root, files[1], ''); // a tool left empty
+    assert.equal(repair(), 'restored 5', 'four tools and one file of src');
+    assert.equal(fs.existsSync(path.join(root, `${files[0]}.restoring`)), false);
+    assert.equal(repair(), 'whole');
     for (const f of files.slice(0, 4)) assert.equal(fs.readFileSync(path.join(root, f), 'utf8'), 'verified', f);
     assert.equal(fs.readFileSync(path.join(root, files[4]), 'utf8'), 'its own', 'an existing file is never replaced');
     assert.equal(fs.existsSync(path.join(root, 'src', 'a.test')), true);
     assert.equal(fs.existsSync(path.join(root, 'src', '_go.mod')), false);
     fs.rmSync(path.join(root, files[0]));
     put(copy, 'VERSION', 'go1.27.6\n');
-    assert.match(repair(), /^damaged: .*compile\.exe missing, and no copy of the same version/);
+    assert.match(repair(), /^damaged: 1 files missing, and no copy of the same version/);
     assert.equal(fs.existsSync(path.join(root, files[0])), false, 'another version is never mixed in');
+    fs.rmSync(copy, { recursive: true });
+    assert.match(repair(), /^damaged: cannot be checked/, 'it reports, it never stops the pass');
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

@@ -62,22 +62,37 @@ function Test-Answers($exe, $arguments, [int]$seconds) {
     return $p.ExitCode -eq 0
   } catch { return $false }
 }
-# Puts back files missing from the Go this agent runs on, from the checksum-verified copy in the module cache. Existing files
-# are never touched. A file cleanup removed the compiler on 29 Dec 2026 and every Go job failed until a person looked.
-# 'whole', 'restored', or 'damaged: <why>' when it could not be repaired.
-function Repair-GoTree($root, $copy) {
-  $need = 'pkg\tool\windows_amd64\compile.exe', 'pkg\tool\windows_amd64\asm.exe', 'pkg\tool\windows_amd64\link.exe', 'pkg\tool\windows_amd64\vet.exe', 'bin\gofmt.exe', 'bin\go.exe'
-  $gone = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
-  if ($gone.Count -eq 0) { return 'whole' }
-  $version = { param($d) try { (Get-Content -LiteralPath (Join-Path $d 'VERSION') -TotalCount 1 -ErrorAction Stop).Trim() } catch { '' } }
-  $have = & $version $root; $from = & $version $copy
-  if (-not $have -or $have -ne $from) { return "damaged: $($gone -join ', ') missing, and no copy of the same version ('$have', copy '$from')" }
-  # The module cache stores go.mod files as _go.mod
-  & robocopy $copy $root /E /XC /XN /XO /XF _go.mod /A-:R /R:2 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
-  $code = $LASTEXITCODE; $global:LASTEXITCODE = 0
-  $left = @($need | Where-Object { -not (Test-Path -LiteralPath (Join-Path $root $_)) })
-  if ($code -ge 8 -or $left.Count) { return "damaged: copy ended with $code, still missing: $($left -join ', ')" }
-  return 'restored'
+# Puts back files missing (or left empty) in the Go this agent runs on, from the checksum-verified copy in the module cache. A file
+# with content is never replaced. A file cleanup removed the compiler on 29 Dec 2026 and every Go job failed until a person looked.
+# Each file arrives under a temporary name and is renamed when it is complete, so a pass killed half way leaves nothing that looks
+# whole. It stops after $seconds and goes on in the next pass. Never throws: 'whole', 'restored N', or 'damaged: <why>'.
+function Repair-GoTree($root, $copy, $seconds = 60) {
+  $clock = [Diagnostics.Stopwatch]::StartNew(); $done = 0
+  try {
+    $root = [IO.Path]::GetFullPath($root).TrimEnd('\'); $copy = [IO.Path]::GetFullPath($copy).TrimEnd('\')
+    if (-not [IO.Directory]::Exists($copy)) { return "damaged: cannot be checked, the verified copy $copy is gone" }
+    $have = @{}
+    if ([IO.Directory]::Exists($root)) { foreach ($f in ([IO.DirectoryInfo]$root).EnumerateFiles('*', 'AllDirectories')) { $have[$f.FullName.Substring($root.Length)] = $f.Length } }
+    # The module cache stores go.mod files as _go.mod
+    $gone = @(foreach ($f in ([IO.DirectoryInfo]$copy).EnumerateFiles('*', 'AllDirectories')) {
+      $name = $f.FullName.Substring($copy.Length)
+      if ($f.Name -ne '_go.mod' -and $f.Length -gt 0 -and -not $have[$name]) { $name }
+    })
+    if ($gone.Count -eq 0) { return 'whole' }
+    $version = { param($d) try { (Get-Content -LiteralPath (Join-Path $d 'VERSION') -TotalCount 1 -ErrorAction Stop).Trim() } catch { '' } }
+    $is = & $version $root; $from = & $version $copy
+    if (-not $is -or $is -ne $from) { return "damaged: $($gone.Count) files missing, and no copy of the same version ('$is', copy '$from')" }
+    foreach ($name in $gone) {
+      if ($clock.Elapsed.TotalSeconds -gt $seconds) { return "damaged: restored $done of $($gone.Count) files in $seconds seconds, the next pass goes on" }
+      $to = $root + $name; $part = "$to.restoring"
+      $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to))
+      $in = [IO.File]::OpenRead($copy + $name)
+      try { $out = [IO.File]::Create($part); try { $in.CopyTo($out); $out.Flush($true) } finally { $out.Dispose() } } finally { $in.Dispose() }
+      if ([IO.File]::Exists($to)) { [IO.File]::Delete($to) }
+      [IO.File]::Move($part, $to); $done++
+    }
+    return "restored $done"
+  } catch { return "damaged: restored $done files, then: $($_.Exception.Message)" }
 }
 if ($GoRoot) { Repair-GoTree $GoRoot $GoCopy; exit 0 }
 if ($ProbeExe) { if (Test-Answers $ProbeExe $ProbeArgs $ProbeSeconds) { 'answers' } else { 'silent' }; exit 0 }
@@ -95,14 +110,14 @@ function Log($m) { "$(Get-Date -Format 'yyyy-MM-dd HH:mm:ss') $m" | Add-Content 
 # go.mod needs go 1.27.5 and the installed Go is 1.27.4 (no admin to upgrade it): use the verified 1.27.5 tree (its go.exe is byte-identical to
 # the checksum-database-verified module-cache toolchain) for the build and for the agent this script starts.
 $goBin = 'D:\Scratch\go1.27.5\go\bin'
-$goState = Repair-GoTree (Split-Path $goBin) (Join-Path $env:USERPROFILE 'go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.5.windows-amd64')
-if ($goState -ne 'whole') { Log "Go installation: $goState" }
-if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
 $lock = "$dir\redeploy.lock"
 # The lock names its pass. A pass that was killed leaves the file behind: it must not block restarts for two hours.
 if (Test-LockHeld $lock) { exit 0 }
 Set-Content $lock "$PID"
 try {
+  $goState = Repair-GoTree (Split-Path $goBin) (Join-Path $env:USERPROFILE 'go\pkg\mod\golang.org\toolchain@v0.0.1-go1.27.5.windows-amd64')
+  if ($goState -ne 'whole') { Log "Go installation: $goState" }
+  if ((Test-Path "$goBin\go.exe") -and ((& "$goBin\go.exe" version) -match 'go1\.27\.5')) { $env:Path = "$goBin;$env:Path"; $env:GOTOOLCHAIN = 'local' }
   # Docker Desktop must stay up (Runner Hub and the Linux leg share it)
   if (-not (Test-Answers 'docker' 'info' $ProbeSeconds) -and -not (Get-Process 'Docker Desktop' -ErrorAction SilentlyContinue)) {
     Log 'Docker Desktop not running: starting it'
