@@ -177,6 +177,10 @@ var stableTypes = map[string]map[string]any{
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
 	},
+	"blackbox_probe_connections": {
+		"at": jsonType("string"), "checks": jsonType("array"), "namesShown": jsonType("boolean"), "targets": jsonType("array"),
+		"cloud": jsonType("object"), "notices": jsonType("array"),
+	},
 	"blackbox_get_captures": {
 		"captures": jsonType("array"), "network": jsonType("object", "null"), "defender": jsonType("object", "null"), "howToStart": jsonType("string"),
 	},

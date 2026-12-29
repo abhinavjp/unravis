@@ -270,6 +270,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"text only: nothing is run and no server is read", "why is for SQL Server only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
 	},
+	"blackbox_probe_connections": {
+		Summary: "Test connections from the server where the Blackbox recorder is installed to its saved dependencies, only when asked: DNS answers and time, TLS protocol and days until the chain ends, direct or proxy, cloud machine type and planned maintenance. Command line: unravis blackbox probe --checks LIST (adds azure-scheduled-events).",
+		Needs:   []string{"blackbox"},
+		Example: `{"checks":["dns","tls"]}`,
+		Limits:  []string{"no check runs by default and nothing is scheduled", "only dependencies already saved there and the fixed cloud metadata address", "names are keyed hashes unless showNames is true", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host or address given by the caller", "azure-scheduled-events: command line only", "a host with a limited source grant"},
+	},
 	"blackbox_get_captures": {
 		Summary: "Read the saved results of the on-demand captures on the machine the app runs on: network bytes per program, and Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is absent, off or passive, and how a person starts a capture.",
 		Needs:   []string{"app", "blackbox"},
@@ -813,6 +820,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
+	},
+	"blackbox probe": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox probe --checks dns,tls -o json",
+		Limits:  []string{"no check runs by default and nothing is scheduled", "only dependencies already saved on this server", "names are keyed hashes unless --show-names", "the first azure-scheduled-events call switches that Azure feature on for the machine"},
+		Refuses: []string{"a host or address given by the caller"},
 	},
 	"blackbox captures": {
 		Needs:   []string{"blackbox"},

@@ -98,6 +98,7 @@ func LLMS(m Manifest) string {
 	caseTimelineDone := false
 	// Replay and verify look at a recorded run (BL-370): they stand in the Run line of the Code mode part below.
 	var recorded []string
+	held := "" // the line of "blackbox disks get", put in front of the "disks plan" line
 	opsDone, aiDone, caseWritesDone := false, false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
@@ -108,6 +109,10 @@ func LLMS(m Manifest) string {
 				aiDone = true
 				line("- unravis sources ai-readable <verb> - say which saved MongoDB links the AI reader (unravis ops live) may read: a person's command, run as administrator, not an AI tool; mark and unmark change the key keeper's policy [changes: the AI-readable mark of a saved link]. Verbs: %s. Run unravis sources ai-readable <verb> --help", strings.Join(aiVerbs, ", "))
 			}
+			continue
+		}
+		// Named on the line of blackbox_probe_connections above, to stay within MaxLLMSLines.
+		if strings.HasPrefix(c.Usage, "unravis blackbox probe") {
 			continue
 		}
 		if strings.HasPrefix(c.Usage, "unravis code replay") || strings.HasPrefix(c.Usage, "unravis code verify") {
@@ -144,6 +149,14 @@ func LLMS(m Manifest) string {
 		}
 		if c.Tool != "" {
 			s += " [same as " + c.Tool + "]"
+		}
+		// The two Disk space commands share one line, within MaxLLMSLines and with nothing dropped.
+		if strings.HasPrefix(c.Usage, "unravis blackbox disks get") {
+			held = strings.TrimPrefix(s, "- ") + "; "
+			continue
+		}
+		if held != "" && strings.HasPrefix(c.Usage, "unravis blackbox disks plan") {
+			s, held = "- "+held+strings.TrimPrefix(s, "- "), ""
 		}
 		line("%s", s)
 	}

@@ -19,7 +19,7 @@ var helpGroups = []helpGroup{
 	{"Commands that change the service (run as administrator):", []string{"install", "start", "stop", "apply", "update", "remove", "install-sql", "enable-sql", "repair-service", "repair-sql-service", "sql-status", "sql-fetch-cert", "set-sql-login", "setup-sql", "clear-sql-login", "remove-sql"}},
 	{"Redis password and encryption (only when Redis on this machine asks for a password or needs TLS):", []string{"set-redis-password", "clear-redis-password", "set-redis-tls", "redis-status"}},
 	{"Mongo login (Mongo on this machine):", []string{"set-mongo-credentials", "clear-mongo-credentials", "mongo-status"}},
-	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "capture", "version"}},
+	{"Other commands:", []string{"config", "status", "doctor", "sql-revoke-script", "update-status", "bundle", "snapshot", "run", "vm-probe", "diag-probe", "capture", "security-names", "version"}},
 }
 
 var verbHelp = map[string]string{ //nolint:gosec // help prose about the read key, not a credential
@@ -257,6 +257,10 @@ var verbHelp = map[string]string{ //nolint:gosec // help prose about the read ke
               extension and scan type) for --seconds 5-300, from an administrator
               console. capture list and capture show <id> read saved results.
               Never records addresses, ports, file paths or command lines.`,
+	"security-names": `  security-names
+              Read-only, on this server only: show which security filter driver
+              each placeholder (filter-1a2b3c4d) in the facts stands for. The
+              names are never recorded or exported. Run as administrator.`,
 	"version": `  version     Print the version.`,
 }
 

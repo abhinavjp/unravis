@@ -470,3 +470,6 @@ func (c *groupCollector) Close() error {
 	}
 	return err
 }
+
+// restartsGroup holds the restart and install events the what-changed list merges in.
+const restartsGroup = "events"
