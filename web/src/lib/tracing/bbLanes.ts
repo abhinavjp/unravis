@@ -63,6 +63,25 @@ export function siteList(ids: readonly string[]): string[] {
 /** The site the lanes read: the kept choice when the case has it, else the first; '' when the case has none. */
 export const pickSite = (sites: readonly string[], wanted: string): string => (sites.includes(wanted) ? wanted : sites[0] ?? '');
 
+/** The mark the importer writes once per file for each labelled app pool that has queue figures. */
+export const POOL_KIND = 'http-queue-pool';
+/** A pool is known only by the case's label, never by its name. */
+export const POOL_RE = /^pool-[0-9a-f]{4,16}$/;
+/** The lanes that show the busiest pool. */
+export const POOL_LANES: readonly string[] = ['hq', 'rej'];
+/** One series request asks for at most 50 selectors. */
+export const poolList = (labels: readonly string[]): string[] => [...new Set(labels.filter((s) => POOL_RE.test(s)))].sort().slice(0, 50);
+
+/** The place of the series with the highest value (the first of equals), or -1 when none holds a reading. */
+export function busiestPool(series: readonly SeriesItem[]): number {
+  let best = -1;
+  let top = -Infinity;
+  series.forEach((item, i) => {
+    for (const p of item.points) if (p.count > 0 && p.max > top) { top = p.max; best = i; }
+  });
+  return best;
+}
+
 /** The selector a lane reads. An IIS request log lane reads one site's folder. */
 export const laneSel = (def: LaneDef, site: string): string => (def.group === 'iislog' && site ? def.sel + ';attr.instance=' + site : def.sel);
 

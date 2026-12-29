@@ -10,3 +10,11 @@ const SQLHeavyWarning = "Load warning: Heaviest queries is on outside the Deep l
 func (c Config) SQLHeavyOutsideDeep() bool {
 	return c.SQL != nil && c.SQLProfileName() != SQLProfileDeep && slices.Contains(c.SQLEffectiveExtras(), "qhash")
 }
+
+// ValidateSQL checks the SQL picks alone, for a question asked before the other settings are filled in.
+func (c Config) ValidateSQL() error {
+	if c.SQL == nil {
+		return nil
+	}
+	return c.SQL.validate()
+}

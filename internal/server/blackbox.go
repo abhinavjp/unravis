@@ -1622,13 +1622,25 @@ func (h *handler) bbValidate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := cfg.Validate(); err != nil {
+	// ?only=sqlLoad (BL-1195) judges the SQL picks alone: while the Place a Blackbox pop-up is being filled in, the name and
+	// the Windows folder are not ready to be checked (the default folder is not a full path on a Linux host).
+	check := cfg.Validate
+	if r.URL.Query().Get("only") == "sqlLoad" {
+		check = cfg.ValidateSQL
+	}
+	if err := check(); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, bbInvalid(err), 4096)
 		return
 	}
-	writeJSON(w, http.StatusOK, struct {
-		OK bool `json:"ok"`
-	}{true}, 1024)
+	// LoadWarning (BL-1195) lets the Place a Blackbox pop-up show the warning for ticks that are not saved yet.
+	ok200 := struct {
+		OK          bool   `json:"ok"`
+		LoadWarning string `json:"loadWarning,omitempty"`
+	}{OK: true}
+	if cfg.SQLHeavyOutsideDeep() {
+		ok200.LoadWarning = blackbox.SQLHeavyWarning
+	}
+	writeJSON(w, http.StatusOK, ok200, 1024)
 }
 
 // bbPack builds the pack zip for the settings: the program, blackbox.json and a

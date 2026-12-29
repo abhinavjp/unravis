@@ -134,6 +134,7 @@
               onchange={(event) => toggle(choice, event.currentTarget.checked)} />
             {choice.group.target.label} <span class="sv-sub">{choice.group.target.machine}</span>
           </label>
+          {#if choice.box}<p class="sv-note" data-testid="sv-timeline-set">{choice.box.name}</p>{/if}
           {#if choice.problem}<p class="sv-note">{choice.problem}</p>
           {:else if !choice.box}
             <p class="sv-note">{T.landLogsReady(choice.logs.length, choice.group.files.length)}</p>

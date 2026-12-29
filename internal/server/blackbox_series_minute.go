@@ -116,12 +116,15 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 	if body.StoredOnly {
 		opt.RawHours = bbStoredOnlyRawHours
 	}
+	// The width the answer is drawn at, so a long window is held at it and not cut short (BL-1540).
+	points := bbSeriesPointCount(body.Points, body.Width)
+	opt.StepMinutes = bbMinuteStep(int(win.End.Sub(win.Start)/time.Minute), points, minutes)
 	rollup, rep, err := blackbox.ReadMinuteRollupWith(ctx, src, rd.Manifest, win.Start, win.End, b.now().UTC(), opt)
 	if err != nil {
 		fail(err)
 		return
 	}
-	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, bbSeriesPointCount(body.Points, body.Width), minutes)
+	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, points, max(minutes, rep.StepMinutes))
 	if body.StoredOnly {
 		ans.Summary.StoredOnly = true
 		if rep.Limited {
@@ -140,6 +143,15 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 	writeJSON(w, http.StatusOK, ans, maxResponseBytes)
 }
 
+// bbMinuteStep is the bucket width in minutes: at least asked, and at most points buckets over the minutes.
+func bbMinuteStep(minutes, points, asked int) int {
+	step := max(asked, 1)
+	if points > 0 && minutes > points*step {
+		step = (minutes + points - 1) / points
+	}
+	return step
+}
+
 // buildBBSeriesMinute turns a minute rollup into the series answer: buckets of a whole number of minutes, at least asked
 // (1 to 60) and at most points of them over the window, a bucket with no reading absent.
 func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackbox.MinuteReport, points, asked int) bbSeriesAnswer {
@@ -147,10 +159,7 @@ func buildBBSeriesMinute(m blackbox.Manifest, rollup blackbox.Rollup, rep blackb
 	if from.Before(rep.From) {
 		from = rep.From
 	}
-	step := max(asked, 1)
-	if minutes := int(rep.To.Sub(from) / time.Minute); points > 0 && minutes > points*step {
-		step = (minutes + points - 1) / points
-	}
+	step := bbMinuteStep(int(rep.To.Sub(from)/time.Minute), points, asked)
 	if step > 1 {
 		rollup = blackbox.MergeRollup(rollup, step)
 	}

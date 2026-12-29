@@ -135,6 +135,16 @@ func word(s string, set map[string]bool) string {
 
 // Build walks the samples once and collects the rows that fall in the window.
 func Build(samples []blackbox.Sample, start, end time.Time) *Answer {
+	add, done := Stream(start, end)
+	for i := range samples {
+		add(&samples[i])
+	}
+	return done()
+}
+
+// Stream is Build over samples handed over one at a time, oldest first, so they need not all be in memory (BL-AUD-075).
+// add keeps nothing of the sample itself; done makes the answer after the last one.
+func Stream(start, end time.Time) (add func(*blackbox.Sample), done func() *Answer) {
 	type slowKey struct{ id, unix int64 }
 	type latKey struct {
 		event string
@@ -159,8 +169,10 @@ func Build(samples []blackbox.Sample, start, end time.Time) *Answer {
 	held := false // a row was not held: the keep bound was reached
 	inWindow := func(t time.Time) bool { return !t.Before(start) && !t.After(end) }
 
-	for i := range samples {
-		s := &samples[i]
+	n := 0
+	add = func(s *blackbox.Sample) {
+		i := n
+		n++
 		if r := s.Redis; r != nil {
 			for _, e := range r.Slow {
 				t := time.Unix(e.Unix, 0).UTC()
@@ -255,82 +267,85 @@ func Build(samples []blackbox.Sample, start, end time.Time) *Answer {
 			}
 		}
 	}
+	done = func() *Answer {
 
-	out := &Answer{ErrorLog: []ErrorLogRow{}, SlowCommands: []SlowCommand{}, LatencySpikes: []LatencySpike{}, MongoOperations: []MongoOperation{}}
-	for _, v := range elog {
-		out.ErrorLog = append(out.ErrorLog, v)
+		out := &Answer{ErrorLog: []ErrorLogRow{}, SlowCommands: []SlowCommand{}, LatencySpikes: []LatencySpike{}, MongoOperations: []MongoOperation{}}
+		for _, v := range elog {
+			out.ErrorLog = append(out.ErrorLog, v)
+		}
+		for _, v := range slow {
+			out.SlowCommands = append(out.SlowCommands, v)
+		}
+		for _, v := range lat {
+			out.LatencySpikes = append(out.LatencySpikes, v)
+		}
+		for _, v := range ops {
+			out.MongoOperations = append(out.MongoOperations, *v)
+		}
+		// Worst first: the higher severity, then the newest, then a stable word order.
+		sort.Slice(out.ErrorLog, func(i, j int) bool {
+			a, b := out.ErrorLog[i], out.ErrorLog[j]
+			if a.Severity != b.Severity {
+				return a.Severity > b.Severity
+			}
+			if !a.T.Equal(b.T) {
+				return a.T.After(b.T)
+			}
+			if a.Instance != b.Instance {
+				return a.Instance < b.Instance
+			}
+			if a.Kind != b.Kind {
+				return a.Kind < b.Kind
+			}
+			return a.Number < b.Number
+		})
+		sort.Slice(out.SlowCommands, func(i, j int) bool {
+			a, b := out.SlowCommands[i], out.SlowCommands[j]
+			if a.DurationMs != b.DurationMs {
+				return a.DurationMs > b.DurationMs
+			}
+			if !a.T.Equal(b.T) {
+				return a.T.Before(b.T)
+			}
+			return a.Command < b.Command
+		})
+		sort.Slice(out.LatencySpikes, func(i, j int) bool {
+			a, b := out.LatencySpikes[i], out.LatencySpikes[j]
+			if a.MaxMs != b.MaxMs {
+				return a.MaxMs > b.MaxMs
+			}
+			if !a.T.Equal(b.T) {
+				return a.T.Before(b.T)
+			}
+			return a.Event < b.Event
+		})
+		sort.Slice(out.MongoOperations, func(i, j int) bool {
+			a, b := out.MongoOperations[i], out.MongoOperations[j]
+			if a.Secs != b.Secs {
+				return a.Secs > b.Secs
+			}
+			if !a.FirstSeen.Equal(b.FirstSeen) {
+				return a.FirstSeen.Before(b.FirstSeen)
+			}
+			return a.Op < b.Op
+		})
+		out.Counts = Counts{ErrorLog: len(out.ErrorLog), SlowCommands: len(out.SlowCommands), LatencySpikes: len(out.LatencySpikes), MongoOperations: len(out.MongoOperations)}
+		out.Truncated = held
+		if len(out.ErrorLog) > Max {
+			out.ErrorLog, out.Truncated = out.ErrorLog[:Max], true
+		}
+		if len(out.SlowCommands) > Max {
+			out.SlowCommands, out.Truncated = out.SlowCommands[:Max], true
+		}
+		if len(out.LatencySpikes) > Max {
+			out.LatencySpikes, out.Truncated = out.LatencySpikes[:Max], true
+		}
+		if len(out.MongoOperations) > Max {
+			out.MongoOperations, out.Truncated = out.MongoOperations[:Max], true
+		}
+		return out
 	}
-	for _, v := range slow {
-		out.SlowCommands = append(out.SlowCommands, v)
-	}
-	for _, v := range lat {
-		out.LatencySpikes = append(out.LatencySpikes, v)
-	}
-	for _, v := range ops {
-		out.MongoOperations = append(out.MongoOperations, *v)
-	}
-	// Worst first: the higher severity, then the newest, then a stable word order.
-	sort.Slice(out.ErrorLog, func(i, j int) bool {
-		a, b := out.ErrorLog[i], out.ErrorLog[j]
-		if a.Severity != b.Severity {
-			return a.Severity > b.Severity
-		}
-		if !a.T.Equal(b.T) {
-			return a.T.After(b.T)
-		}
-		if a.Instance != b.Instance {
-			return a.Instance < b.Instance
-		}
-		if a.Kind != b.Kind {
-			return a.Kind < b.Kind
-		}
-		return a.Number < b.Number
-	})
-	sort.Slice(out.SlowCommands, func(i, j int) bool {
-		a, b := out.SlowCommands[i], out.SlowCommands[j]
-		if a.DurationMs != b.DurationMs {
-			return a.DurationMs > b.DurationMs
-		}
-		if !a.T.Equal(b.T) {
-			return a.T.Before(b.T)
-		}
-		return a.Command < b.Command
-	})
-	sort.Slice(out.LatencySpikes, func(i, j int) bool {
-		a, b := out.LatencySpikes[i], out.LatencySpikes[j]
-		if a.MaxMs != b.MaxMs {
-			return a.MaxMs > b.MaxMs
-		}
-		if !a.T.Equal(b.T) {
-			return a.T.Before(b.T)
-		}
-		return a.Event < b.Event
-	})
-	sort.Slice(out.MongoOperations, func(i, j int) bool {
-		a, b := out.MongoOperations[i], out.MongoOperations[j]
-		if a.Secs != b.Secs {
-			return a.Secs > b.Secs
-		}
-		if !a.FirstSeen.Equal(b.FirstSeen) {
-			return a.FirstSeen.Before(b.FirstSeen)
-		}
-		return a.Op < b.Op
-	})
-	out.Counts = Counts{ErrorLog: len(out.ErrorLog), SlowCommands: len(out.SlowCommands), LatencySpikes: len(out.LatencySpikes), MongoOperations: len(out.MongoOperations)}
-	out.Truncated = held
-	if len(out.ErrorLog) > Max {
-		out.ErrorLog, out.Truncated = out.ErrorLog[:Max], true
-	}
-	if len(out.SlowCommands) > Max {
-		out.SlowCommands, out.Truncated = out.SlowCommands[:Max], true
-	}
-	if len(out.LatencySpikes) > Max {
-		out.LatencySpikes, out.Truncated = out.LatencySpikes[:Max], true
-	}
-	if len(out.MongoOperations) > Max {
-		out.MongoOperations, out.Truncated = out.MongoOperations[:Max], true
-	}
-	return out
+	return add, done
 }
 
 // SQLLogKinds are the ERRORLOG kinds the recorder writes, and whether their rows carry a number.
