@@ -1,0 +1,204 @@
+{
+  "schema": 1,
+  "item": "revert-1615-bl1007",
+  "title": "Revert \"Merge pull request #1615 from abhinavjp/claude/project-thread-9tz08v\"",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:0a4cc41"
+          ],
+          "rev": "0a4cc41fb770894595834bd70e92672d993c54a2",
+          "at": "2026-12-28T23:37:58.722Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:0a4cc41"
+          ],
+          "rev": "0a4cc41fb770894595834bd70e92672d993c54a2",
+          "at": "2026-12-28T23:38:00.209Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:2c7de3e"
+          ],
+          "rev": "2c7de3edfccd44cdaf52fe11f8052b0483f6f018",
+          "at": "2026-12-29T00:01:42.845Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:2c7de3e"
+          ],
+          "rev": "2c7de3edfccd44cdaf52fe11f8052b0483f6f018",
+          "at": "2026-12-29T00:01:44.187Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:235355c"
+          ],
+          "rev": "235355cec1d5f93122d1163832c7bb864b0ef5df",
+          "at": "2026-12-29T00:31:37.104Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:235355c"
+          ],
+          "rev": "235355cec1d5f93122d1163832c7bb864b0ef5df",
+          "at": "2026-12-29T00:31:38.311Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-29T00:31:38.311Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T23:14:29.116Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Revert \"Merge pull request #1615 from abhinavjp/claude/project-thread-9tz08v\""
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T23:14:29.116Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/revert-1615-bl1007\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-28T23:37:58.722Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-28T23:38:00.209Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-29T00:01:42.845Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-29T00:01:44.187Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-29T00:31:37.104Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-29T00:31:38.311Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/revert-1615-bl1007",
+    "thread": null,
+    "backlog": []
+  }
+}

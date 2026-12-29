@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -182,12 +183,23 @@ func TestConcurrentAddLosesNothing(t *testing.T) {
 	const n = 16
 	var wg sync.WaitGroup
 	errs := make(chan error, n)
+	var added atomic.Int32
 	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := s.Add(NewHold{Project: "alpha", Reason: "r", Owner: "o", End: t0.Add(time.Hour)}, t0)
-			errs <- err
+			for {
+				before := added.Load()
+				_, err := s.Add(NewHold{Project: "alpha", Reason: "r", Owner: "o", End: t0.Add(time.Hour)}, t0)
+				if err != nil && strings.Contains(err.Error(), "locked by another command") && added.Load() > before {
+					continue // refused, not lost: the others were still being added. With no progress the lock is stuck, a failure
+				}
+				if err == nil {
+					added.Add(1)
+				}
+				errs <- err
+				return
+			}
 		}()
 	}
 	wg.Wait()

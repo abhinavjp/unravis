@@ -44,7 +44,7 @@ Mock proof by the spec; live proof by P-12 on a real recording. Build-fidelity g
 
 ## Depends on
 
-- Prototype BL-1011 approval (not buildable before). Approved means: `docs/prototypes/registry.json` lists the prototype of this lane as approved and `docs/prototypes/contracts/<its id>.md` exists (UNVERIFIED: the id is not registered yet). If either is missing, stop.
+- Prototype approval (not buildable before). Approved means: `docs/prototypes/contracts/blackbox-charts-services.md` exists and cites the owner's approval (27 Dec 2026, cmsg_01DwkXosespyiK2P96Piv7XHEtX6h8byKgMfGriH57seVx, of `web/prototype/blackbox-charts-services-PROTOTYPE.html` at a50ca50de). If it is missing, stop. `docs/prototypes/registry.json` holds fidelity-gate build lines, not approvals: this packet adds the lane's build line (Write scope) together with its attestation.
 - P-04 (the route), P-13 and P-05 (the change list and notes through the doors), P-10 (so the parity text is true when this merges).
 - Lane U (SHARED-RULES R1): edits `web/src/components/BlackboxCharts.svelte`, `web/src/lib/blackboxSeries.ts` and `docs/prototypes/registry.json`; starts after the last packet of BL-1002 to BL-1007 that edits any of these files is merged (for the chart files that is BL-1005 P-10) and rebases on develop first. BL-1009 P-18 starts after this packet.
 
