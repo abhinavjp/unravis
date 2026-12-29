@@ -48,13 +48,13 @@ function Get-Drives([switch]$After) {
     $out
 }
 
-# GB consumed per hour over the last 2 hours of history; needs 30 minutes of samples.
+# GB consumed per hour since the oldest sample of the last $Minutes; needs $NeedHours of samples.
 function Get-GbPerHour {
-    param([object[]]$History, [string]$Drive, [long]$Free)
-    $old = $History | Where-Object { $_.drive -eq $Drive -and ($Now - $_.at).TotalMinutes -le 125 } | Sort-Object at | Select-Object -First 1
+    param([object[]]$History, [string]$Drive, [long]$Free, [int]$Minutes = 125, [double]$NeedHours = 0.5)
+    $old = $History | Where-Object { $_.drive -eq $Drive -and ($Now - $_.at).TotalMinutes -le $Minutes } | Sort-Object at | Select-Object -First 1
     if (-not $old) { return $null }
     $hours = ($Now - $old.at).TotalHours
-    if ($hours -lt 0.5) { return $null }
+    if ($hours -lt $NeedHours) { return $null }
     [Math]::Round(($old.free - $Free) / 1GB / $hours, 2)
 }
 
@@ -66,9 +66,12 @@ function Get-DriveState {
     $level = 'ok'
     if ($Drive.free -lt $floor * 1.8 -or ($null -ne $hours -and $hours -lt 24)) { $level = 'warn' }
     if ($Drive.free -lt $floor * 1.3 -or ($null -ne $hours -and $hours -lt 3)) { $level = 'critical' }
+    # A fast fall hides in the long rate. The last 20 minutes can only raise a drive to warn (early cleanup), never hold work.
+    $burst = Get-GbPerHour $History $Name $Drive.free 20 0.15
+    if ($level -eq 'ok' -and $null -ne $burst -and $burst -gt 1 -and ([double]($Drive.free - $floor)) / 1GB / $burst -lt 3) { $level = 'warn' }
     [ordered]@{
         freeBytes = $Drive.free; totalBytes = $Drive.total; freePct = [Math]::Round(100.0 * $Drive.free / $Drive.total, 1)
-        gbPerHour = $rate; hoursToFloor = $hours; floorBytes = $floor; level = $level
+        gbPerHour = $rate; burstGbPerHour = $burst; hoursToFloor = $hours; floorBytes = $floor; level = $level
     }
 }
 

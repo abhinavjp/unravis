@@ -53,6 +53,9 @@ The agent reads the cleanup job's state file (`unravis-ci serve --storage-state`
 ineffective cleanup is logged. A missing file or one older than 20 minutes is logged as stale and holds nothing, so only the
 agent's own 10 GB floor applies then.
 
+Memory: on Windows the agent also holds new runs while less than 8 GB is free or more than 88% of the commit limit is in
+use, and takes work again at 10 GB and 85%. Runs already going are not touched.
+
 ## Monitoring gap
 
 Independent liveness belongs to the Factory work. The merged `factory-liveness.yml` is a GitHub workflow: free while the

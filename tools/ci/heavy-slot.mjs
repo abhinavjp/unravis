@@ -17,7 +17,7 @@
 //
 // Exit code: the command's own. NO_SLOT (76) means the command was never started (the wait ran out, the lock failed, or the caller is gone).
 // CUT_OFF (77) means it started and was stopped before it ended, so its output is incomplete. Neither is ever a pass.
-import { spawn } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -90,6 +90,31 @@ function shortOfSpace() {
   return null
 }
 
+// shortOfMemory says why no new heavy check should start now, or null. Running checks are left alone. Windows only by
+// default. The limits match internal/localci/memory.go; once held, it takes a margin to start again.
+export function shortOfMemory(held, read = readMemory, env = process.env) {
+  const on = process.platform === 'win32' && !env.GITHUB_ACTIONS
+  const minFree = wholeNumber('PREPUSH_MIN_FREE_RAM_GB', on ? 8 : 0, env)
+  const maxCommit = wholeNumber('PREPUSH_MAX_COMMIT_PCT', on ? 88 : 0, env)
+  if (!minFree && !maxCommit) return null
+  const { freeGB, commitPct } = read(maxCommit > 0)
+  if (minFree && freeGB < minFree + (held ? 2 : 0)) return `${freeGB.toFixed(1)} GB of memory is free and ${minFree + (held ? 2 : 0)} GB is needed`
+  if (maxCommit && commitPct !== null && commitPct > maxCommit - (held ? 3 : 0)) return `${commitPct}% of memory is committed (limit ${maxCommit - (held ? 3 : 0)}%)`
+  return null
+}
+
+// A reading that cannot be had (commitPct null) holds nothing by itself.
+function readMemory(commit) {
+  let commitPct = null
+  if (commit && process.platform === 'win32') {
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+      '$o = Get-CimInstance Win32_OperatingSystem; [int][math]::Floor(100 * ($o.TotalVirtualMemorySize - $o.FreeVirtualMemory) / $o.TotalVirtualMemorySize)'],
+    { encoding: 'utf8', timeout: 20_000, windowsHide: true })
+    if (/^\d+\s*$/.test(r.stdout ?? '')) commitPct = Number(r.stdout)
+  }
+  return { freeGB: os.freemem() / 2 ** 30, commitPct }
+}
+
 async function outer(hs, what, caller, out, command) {
   const full = process.env.PREPUSH_HEAVY_SLOT_HELD ? null : shortOfSpace()
   if (full) {
@@ -107,13 +132,15 @@ async function outer(hs, what, caller, out, command) {
   let told = -Infinity
   const last = new Map() // slot -> what the lock said at the last try
   const staleTold = new Set()
+  let short = null
   try {
     for (;;) {
       if (caller && !alive(caller)) {
         console.error(`heavy-slot: ${what} was NOT run: the run that asked for it (pid ${caller}) is gone.`)
         return NO_SLOT
       }
-      for (let n = 1; n <= slots; n++) {
+      short = shortOfMemory(short !== null)
+      for (let n = 1; !short && n <= slots; n++) {
         // Lock messages are kept back until the command starts: a busy slot is normal here and gets one line below, not one per try.
         let held = []
         const code = await run(hs, ['ci', 'exclusive', `prepush-heavy-${n}`, '--max-wait', '1s', '--no-steal', ...state, '--',
@@ -150,13 +177,15 @@ async function outer(hs, what, caller, out, command) {
       }
       const waited = Math.round((Date.now() - start) / 1000)
       if (limit > 0 && waited >= limit) {
-        console.error(`heavy-slot: ${what} was NOT run: all ${slots} heavy slots on this PC stayed busy for ${waited}s (PREPUSH_HEAVY_WAIT_SECS).`)
+        console.error(short ? `heavy-slot: ${what} was NOT run: memory stayed short for ${waited}s: ${short}.`
+          : `heavy-slot: ${what} was NOT run: all ${slots} heavy slots on this PC stayed busy for ${waited}s (PREPUSH_HEAVY_WAIT_SECS).`)
         for (const said of last.values()) if (said) console.error(said)
         return NO_SLOT
       }
       if (Date.now() - told >= 60_000) {
         told = Date.now()
-        console.error(`heavy-slot: ${what} waits for one of ${slots} heavy slots on this PC, ${waited}s so far (gives up at ${limit || 'no limit'}${limit ? 's' : ''}).`)
+        console.error(short ? `heavy-slot: ${what} waits for memory on this PC: ${short}, ${waited}s so far.`
+          : `heavy-slot: ${what} waits for one of ${slots} heavy slots on this PC, ${waited}s so far (gives up at ${limit || 'no limit'}${limit ? 's' : ''}).`)
       }
       await wait(2000)
     }

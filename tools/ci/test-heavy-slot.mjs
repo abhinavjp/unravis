@@ -7,7 +7,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { after, test as nodeTest } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { CUT_OFF, goFlags, NO_SLOT, wholeNumber } from './heavy-slot.mjs'
+import { CUT_OFF, goFlags, NO_SLOT, shortOfMemory, wholeNumber } from './heavy-slot.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const helper = path.join(here, 'heavy-slot.mjs')
@@ -47,7 +47,8 @@ async function until(check, what, ms = 30_000) {
   assert.fail(`timed out waiting for ${what}`)
 }
 // The gate runs this test inside a slot of its own: its settings must not reach the runs tested here.
-const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_') && k !== 'GOFLAGS'))
+// The lock tests must not depend on how busy the PC is, so the memory limits are off unless a test sets them.
+const base = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('PREPUSH_') && k !== 'GOFLAGS' && k !== 'GITHUB_ACTIONS')), PREPUSH_MIN_FREE_RAM_GB: '0', PREPUSH_MAX_COMMIT_PCT: '0' }
 function start(state, script, env = {}, flags = []) {
   const child = spawn(process.execPath, [helper, '--hs', hs, '--what', 'the test', ...flags, '--', process.execPath, '-e', script],
     { env: { ...base, PREPUSH_LOCK_STATE_DIR: state, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -224,5 +225,33 @@ test('a nearly full drive: the command is not run, and the message says which dr
   assert.match(full.stderr, /the test was NOT run: .+ GB free and 100000000 GB is needed/)
   assert.equal(existsSync(marker), false)
   assert.equal(run('0').status, 0)
+  assert.equal(existsSync(marker), true)
+})
+
+// The memory reading exists on Windows only; on a GitHub runner it is off by design.
+const onlyWindows = { skip: process.platform !== 'win32' && 'Windows only' }
+
+test('short memory: no new work starts, and the limit has a margin before it starts again', onlyWindows, () => {
+  const env = { PREPUSH_MIN_FREE_RAM_GB: '8', PREPUSH_MAX_COMMIT_PCT: '88' }
+  const at = (freeGB, commitPct, held = false) => shortOfMemory(held, () => ({ freeGB, commitPct }), env)
+  assert.equal(at(20, 60), null)
+  assert.match(at(7, 60), /7\.0 GB of memory is free and 8 GB is needed/)
+  assert.match(at(20, 89), /89% of memory is committed \(limit 88%\)/)
+  assert.equal(at(9, 60), null)
+  assert.match(at(9, 60, true), /10 GB is needed/)
+  assert.match(at(20, 87, true), /limit 85%/)
+  assert.equal(at(20, null, true), null)
+})
+
+test('a run waits for memory, is not run when there is none in time, and runs when there is', onlyWindows, async () => {
+  const marker = path.join(dir, 'ran-short-of-memory')
+  const script = `require('fs').writeFileSync(${JSON.stringify(marker)}, '')`
+  const short = start(newState(), script, { PREPUSH_MIN_FREE_RAM_GB: '100000', PREPUSH_HEAVY_WAIT_SECS: '5' })
+  assert.equal(await short.done, NO_SLOT)
+  assert.match(short.stderr, /waits for memory on this PC/)
+  assert.match(short.stderr, /the test was NOT run: memory stayed short/)
+  assert.equal(existsSync(marker), false)
+  const room = start(newState(), script, { PREPUSH_MIN_FREE_RAM_GB: '1' })
+  assert.equal(await room.done, 0)
   assert.equal(existsSync(marker), true)
 })

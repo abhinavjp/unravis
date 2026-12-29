@@ -256,7 +256,7 @@ type HSMachine struct {
 	Specs      *HSSpecs  `json:"specs,omitempty"`
 	Advice     *HSAdvice `json:"advice,omitempty"`
 	Name       string    `json:"name"`
-	State      string    `json:"state"` // ready, paused, draining, low-disk, or gone when the heartbeat is stale
+	State      string    `json:"state"` // ready, paused, draining, low-disk, low-memory, or gone when the heartbeat is stale
 	Labels     []string  `json:"labels"`
 	Slots      int       `json:"slots"`
 	Running    int       `json:"running"`
