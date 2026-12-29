@@ -472,6 +472,34 @@ func (g *gateFS) calls() (lstats, readDirs int) {
 	return g.lstats, g.readDirs
 }
 
+// stickWorker sends locate requests until one more worker is held at the gate, on top of the stuck ones already there. Every
+// request must give up on time. On a busy machine the short budget can end before the worker reaches the gate: that worker
+// stops by itself and frees its slot, so the request is sent again with twice the budget.
+func (g *gateFS) stickWorker(f *locFix, stuck int) {
+	f.t.Helper()
+	for {
+		res := f.locate(locAppDir)
+		var out locateResponse
+		decodeBody(f.t, res, &out)
+		if res.Code != http.StatusOK || out.Reason != locateTimedOut {
+			f.t.Fatalf("locate with %d stuck workers = %d %s", stuck, res.Code, res.Body)
+		}
+		held := false
+		waitUntil(f.t, "the worker to reach the gate or stop", func() bool {
+			select {
+			case <-g.entered:
+				held = true
+			default:
+			}
+			return held || len(locateSlots) == stuck
+		})
+		if held {
+			return
+		}
+		locateBudget *= 2
+	}
+}
+
 func waitUntil(t *testing.T, what string, cond func() bool) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -499,12 +527,7 @@ func TestLocateWorkerCeilingHoldsAndFreesWhenWorkersFinish(t *testing.T) {
 
 	// Two stuck workers fill the slots. Each request still gives up on time.
 	for i := 0; i < 2; i++ {
-		res := f.locate(locAppDir)
-		var out locateResponse
-		decodeBody(t, res, &out)
-		if res.Code != http.StatusOK || out.Reason != locateTimedOut {
-			t.Fatalf("call %d = %d %s", i+1, res.Code, res.Body)
-		}
+		gfs.stickWorker(f, i)
 	}
 	if len(locateSlots) != 2 {
 		t.Fatalf("slots in use after the requests returned = %d, want 2 (workers still stuck)", len(locateSlots))
@@ -556,13 +579,7 @@ func TestLocateDeadlineStopsTheWalkerBetweenSteps(t *testing.T) {
 	gfs.lstats, gfs.readDirs = 0, 0 // the scan in the fixture used them already
 	gfs.mu.Unlock()
 
-	res := f.locate(locAppDir)
-	var out locateResponse
-	decodeBody(t, res, &out)
-	if res.Code != http.StatusOK || out.Reason != locateTimedOut {
-		t.Fatalf("locate = %d %s", res.Code, res.Body)
-	}
-	<-gfs.entered
+	gfs.stickWorker(f, 0)
 
 	// The stuck call now returns, after the deadline. The worker must stop there.
 	gfs.setGated(false)

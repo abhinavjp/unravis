@@ -391,9 +391,8 @@ func TestBL622HostThatStaysSlowDoesNotPushOtherEventsOut(t *testing.T) {
 	}
 
 	st.Event(EventDiagStopped, "diag-log-stuck") // a rare event just before the outage
-	r.roundDeadline = time.Now().Add(100 * time.Millisecond)
-	r.Tick(clk.t) // +0: the host read stays in flight from here on
-	r.roundDeadline = time.Time{}
+	startStuckHost(gc, clk.t)
+	r.Tick(clk.t)             // +0: the host read stays in flight from here on
 	const rounds = 3 * 24 * 4 // three days of 15 minute rounds, every one busy
 	var midAt, lastSlowAt time.Time
 	for i := 1; i <= rounds; i++ {
