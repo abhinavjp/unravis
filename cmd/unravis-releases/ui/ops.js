@@ -159,6 +159,7 @@ const Ops = (() => {
     if (m.state === 'gone' || m.state === 'stopped') return { tone: 'stopped', label: 'Offline', key: 'offline' };
     if (m.state === 'draining') return { tone: 'waiting', label: 'Out of service soon', key: 'draining' };
     if (m.state === 'low-disk') return { tone: 'failed', label: 'Low disk', key: 'low-disk' };
+    if (m.state === 'low-memory') return { tone: 'waiting', label: 'Low memory', key: 'low-memory' };
     if (m.buildHold === 'held') return { tone: 'stopped', label: 'Paused, build on hold', key: 'held' };
     if (m.buildHold === 'pausing') return { tone: 'waiting', label: 'Pausing', key: 'pausing' };
     if (m.state === 'paused' && m.pausedBy === 'release') return { tone: 'running', label: 'Release running', key: 'release', detail: full ? fullWord(m) : '' };
@@ -174,6 +175,7 @@ const Ops = (() => {
     if (m.state === 'gone' && startingNow(m.name)) return `The agent on ${link} is starting. It shows here within about a minute. Jobs that need it wait in the queue. If it does not appear, run unravis-ci serve on the PC.`;
     if (m.state === 'gone') return `${link} is offline (${lastSeen(m)}). ${m.self ? 'Start the agent to wake it.' : 'Start the Unravis agent on it.'}`;
     if (m.state === 'low-disk') return `${link} is not starting runs: disk is low. Free some disk space on it.`;
+    if (m.state === 'low-memory') return `${link} is not starting runs: memory is low. It takes work again by itself when memory frees up.`;
     if (m.state === 'draining') return `${link} is out of service. It finishes its current jobs before it stops.`;
     if (m.state === 'paused') return m.pausedBy === 'release' ? `${isFull(m) ? `${fullWord(m)}, new jobs wait. ` : ''}${pauseWhy(m)}` : pauseWhy(m);
     return '';
@@ -224,7 +226,7 @@ const Ops = (() => {
         return `${machineLink(name)} is offline${machine ? ` (${lastSeen(machine)})` : ''}. Nothing can start. Start the Unravis agent on it.`;
       }).join(' ')}${page === 'machines' ? '' : ` ${seeMachine}`}`;
     } else if (why?.code === 'draining' && matches.length === names.length && matches.length &&
-        matches.every((m) => ['low-disk', 'draining', 'paused'].includes(m.state))) {
+        matches.every((m) => ['low-disk', 'low-memory', 'draining', 'paused'].includes(m.state))) {
       text = `${matches.map((m) => (m.state === 'paused' ? pausedShort(m) : machineProblem(m))).join(' ')}${page === 'machines' ? '' : ` ${seeMachine}`}`;
     }
     const minutes = waitMinutes(r);
