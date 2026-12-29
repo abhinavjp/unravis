@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "item": "bl-1219-iislog-keep-words",
+  "title": "Guard IIS log setting on old recorders (BL-1219) and keep-floor wording (BL-752)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-28T19:45:10.985Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "Guard IIS log setting on old recorders (BL-1219) and keep-floor wording (BL-752)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-28T19:45:10.985Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/project-thread-d06aa5\",\"thread\":null,\"backlog\":[\"BL-1219\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/project-thread-d06aa5",
+    "thread": null,
+    "backlog": [
+      "BL-1219"
+    ]
+  }
+}

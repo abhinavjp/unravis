@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "SQL recording setup retries brief refusals",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "If Windows or a security scanner briefly blocks the SQL data folder during install-sql, setup now tries again and, if it still fails, says why."
+    }
+  ]
+}
