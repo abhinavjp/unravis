@@ -183,7 +183,7 @@
 {/if}
 
 <style>
-  .ai-page { max-width: 800px; margin: 0 auto; padding: 28px 16px 56px; font-size: 14px; line-height: 1.45; }
+  .ai-page { width: 100%; max-width: 800px; box-sizing: border-box; margin: 0 auto; padding: 28px 16px 56px; font-size: 14px; line-height: 1.45; }
   h2 { font-size: 13px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .btn, .primary, .link { min-height: 36px; padding: 6px 14px; border-radius: 4px; background: transparent; border: 1px solid var(--control-line); }
   .btn:hover:not(:disabled) { background: var(--surface-2); }
