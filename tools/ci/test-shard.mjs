@@ -151,6 +151,54 @@ assert.deepEqual(unknownPlan.map(s => s.load), [100, 2])
 const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
 const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
 assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
+// BL-1656: every job and step that local-ci.yml names must exist. A name that matches nothing is ignored without a word: the race step
+// left its Linux container that way when its shards went from 4 to 5, ran on the Windows host and failed there while GitHub passed.
+const workflowText = (file) => {
+  const at = path.join(here, '..', '..', '.github', 'workflows', file)
+  return fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null
+}
+const unquote = (s) => s.trim().replace(/^(["'])(.*)\1$/, '$2')
+const jobsOf = (text) => {
+  const jobs = new Map()
+  let inJobs = false
+  let steps = null
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S/.test(line) && !line.startsWith('#')) inJobs = /^jobs:/.test(line)
+    if (!inJobs) continue
+    const job = /^ {2}([\w-]+):\s*(?:#.*)?$/.exec(line)
+    if (job) jobs.set(job[1], steps = new Set())
+    const step = /^ {6}(?:- | {2})name: (.+)$/.exec(line)
+    if (step && steps) steps.add(unquote(step[1]))
+  }
+  return jobs
+}
+const localNames = (text) => {
+  const names = []
+  let inJobs = false
+  let file, job, group
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(#|$)/.test(line)) continue
+    if (/^\S/.test(line)) { inJobs = /^jobs:/.test(line); continue }
+    if (!inJobs) continue
+    const indent = /^ */.exec(line)[0].length
+    const key = /^\s*("(?:[^"\\]|\\.)*"|[^\s:]+):/.exec(line)?.[1]
+    if (indent === 2) file = key
+    else if (indent === 4) names.push({ file, job: job = key })
+    else if (indent === 6) group = key
+    else if (indent === 8 && /^step-/.test(group)) names.push({ file, job, step: unquote(key) })
+  }
+  return names
+}
+const strayNames = (text) => localNames(text).filter(({ file, job, step }) => {
+  const steps = jobsOf(workflowText(file) ?? '').get(job)
+  return !steps || (step !== undefined && !steps.has(step))
+}).map(({ file, job, step }) => [file, job, step].filter(Boolean).join(' > '))
+assert.ok(localNames(local).filter((n) => n.step).length >= 20, 'the reader finds the step settings of local-ci.yml')
+assert.deepEqual(strayNames(local), [], 'local-ci.yml names a job or step that its workflow does not have (renamed?)')
+const raceN = /--of (\d+)/.exec(jobText('go-race'))[1]
+const oldRace = local.replace(`race detector (shard \${{ matrix.shard }} of ${raceN},`, 'race detector (shard ${{ matrix.shard }} of 99,')
+assert.deepEqual(strayNames(oldRace), ['ci.yml > go-race > Go - race detector (shard ${{ matrix.shard }} of 99, compared with the baselines)'], 'a renamed step is reported')
+assert.deepEqual(strayNames(local.replace('\n    go-race:', '\n    go-raced:')).map((n) => n.split(' > ')[1]), ['go-raced', 'go-raced'], 'a renamed job is reported')
 console.log('ci shard matrices: ok')
 
 const e2eTool = path.join(here, 'shard-e2e-specs.mjs')
