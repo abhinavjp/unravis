@@ -462,8 +462,9 @@ func (c *ctx) serverChange() Suspect {
 		through = through && times[i].Sub(times[i-1]) <= holeFacts
 	}
 	for _, ch := range blackbox.BuildFactsView(c.in.Samples).Changes {
-		// A clock step repeats on virtual machines and has its own readings; it alone does not name this suspect.
-		if ch.What == "clock-step" || ch.T.Before(c.in.Incident.Start.Add(-FactsLead)) || ch.T.After(c.in.Incident.End.Add(FactsTail)) {
+		// A clock step repeats on virtual machines and has its own readings, and a restart read from the events is
+		// not a change to the server (a new boot time between readings still is): neither names this suspect.
+		if ch.What == "clock-step" || ch.What == "restart-requested" || ch.What == "restart-unexpected" || ch.T.Before(c.in.Incident.Start.Add(-FactsLead)) || ch.T.After(c.in.Incident.End.Add(FactsTail)) {
 			continue
 		}
 		key := strings.TrimSpace(ch.What + " " + ch.Name)

@@ -14,6 +14,7 @@ import (
 	"unicode"
 
 	"api-audit-explorer/internal/bbrank"
+	"api-audit-explorer/internal/bbrows"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/blackbox/coverage"
 	"api-audit-explorer/internal/blackbox/figures"
@@ -911,16 +912,8 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		bbStoreFailure(w, err)
 		return
 	}
-	// Rows need every sample at once; without them the samples are streamed.
-	var rd blackbox.Reading
-	var samples []blackbox.Sample
-	var packed *blackbox.PackedSamples
-	var rep blackbox.ReadReport
-	if body.Rows {
-		rd, samples, rep, err = b.readSamples(r.Context(), e, win.engine())
-	} else {
-		rd, packed, rep, err = b.readPacked(r.Context(), e, win.engine())
-	}
+	// The samples are streamed, rows too, so they are never all in memory (BL-AUD-075).
+	rd, packed, rep, err := b.readPacked(r.Context(), e, win.engine())
 	if err != nil {
 		st := blackbox.DeriveState(blackbox.StateInput{Placed: true, Err: err})
 		failFromLook(w, bbLook{Err: err, State: st})
@@ -946,14 +939,16 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 	stateOf := func(rp blackbox.ReadReport) blackbox.StateInfo {
 		return b.savedState(e, blackbox.DeriveState(blackbox.StateInput{Placed: true, Reading: &rd, Report: &rp}), rd.Manifest.LastSample)
 	}
-	var ans bbSeriesAnswer
-	if packed == nil {
-		ans = buildBBSeriesWith(rd.Manifest, samples, rep, stateOf(rep), win, points, m4, bound, sqlRead)
-	} else {
-		ans = buildBBSeriesPacked(rd.Manifest, packed, rep, stateOf, win, points, m4, bound, sqlRead)
-	}
+	var see []func(*blackbox.Sample)
+	var rows func() *bbRowsAnswer
 	if body.Rows {
-		ans.Rows = buildBBRows(samples, win)
+		var add func(*blackbox.Sample)
+		add, rows = bbrows.Stream(win.Start, win.End)
+		see = append(see, add)
+	}
+	ans := buildBBSeriesPacked(rd.Manifest, packed, rep, stateOf, win, points, m4, bound, sqlRead, see...)
+	if rows != nil {
+		ans.Rows = rows()
 	}
 	bbStampServiceChanges(id, ans.ServiceChanges)
 	if body.SQLChecks && ans.SQL != nil {
@@ -1130,10 +1125,16 @@ func buildBBSeriesWith(m blackbox.Manifest, samples []blackbox.Sample, rep black
 
 // buildBBSeriesPacked is buildBBSeriesStream over a packed read, which counts
 // its samples only as it hands them out.
-func buildBBSeriesPacked(m blackbox.Manifest, packed *blackbox.PackedSamples, rep blackbox.ReadReport, stateOf func(blackbox.ReadReport) blackbox.StateInfo, win bbWindow, points int, m4, bound bool, sqlIn *bbSQLRead) bbSeriesAnswer {
+func buildBBSeriesPacked(m blackbox.Manifest, packed *blackbox.PackedSamples, rep blackbox.ReadReport, stateOf func(blackbox.ReadReport) blackbox.StateInfo, win bbWindow, points int, m4, bound bool, sqlIn *bbSQLRead, see ...func(*blackbox.Sample)) bbSeriesAnswer {
 	n := 0
 	each := func(yield func(*blackbox.Sample) bool) {
-		packed.Each(func(s *blackbox.Sample) bool { n++; return yield(s) })
+		packed.Each(func(s *blackbox.Sample) bool {
+			n++
+			for _, f := range see {
+				f(s)
+			}
+			return yield(s)
+		})
 	}
 	return buildBBSeriesStream(m, each, func() (blackbox.ReadReport, blackbox.StateInfo) {
 		rep.Samples = n

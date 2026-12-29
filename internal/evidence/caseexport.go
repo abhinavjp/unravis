@@ -195,7 +195,8 @@ var exportPolicy = map[string]map[string]attrPolicy{
 	"blackbox-source": {"object": polObject, "counter": polEnum(counterNames), "instance": polNameKeep("instance", blackboxInstance), "sqlinstance": polNum, "intervals": polNum,
 		"metric": polEnum(blackboxMetrics), "process": procName, "pid": polNum, "role": polEnum(redisRoles), "command": polEnum(redisCommands), "id": polNum,
 		"event": polEnum(redisLatencyEvents), "log": polEnum(winEventLogs), "error_number": polNum, "sql_severity": polNum,
-		"op": polEnum(mongoOps), "ns": polName("ns"), "waitingForLock": polEnum(boolValues),
+		"pool": polName("pool"), // the case label of a HTTP queue's app pool (bbsource/httppool.go)
+		"op":   polEnum(mongoOps), "ns": polName("ns"), "waitingForLock": polEnum(boolValues),
 		"numYields": polNum, "planSummary": polList(mongoStages),
 		"service": polEnum(blackboxServices), "state": polEnum(blackboxServiceStates),
 		"provider": polEnum(blackboxEventProviders), "reason": polEnum(winEventReasons)},

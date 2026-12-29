@@ -1217,6 +1217,15 @@ func srvFailureOf(err error) *srvFailure {
 	return &f
 }
 
+// srvPulledName is what a pulled recording is saved as, and so what a case's timeline picks it by: the server, the machine
+// and when it was pulled (BL-731).
+func srvPulledName(server, machine string, pulled time.Time) string {
+	if machine != "" {
+		server += " / " + machine
+	}
+	return server + " (pulled " + pulled.Local().Format("2 Jan 15:04") + ")"
+}
+
 // srvListPulledBlackbox adds a pulled recorder folder to the Blackbox list, so the Blackbox view reads it like any folder.
 func (h *handler) srvListPulledBlackbox(job *srvJob, res service.Pulled) {
 	note := ""
@@ -1227,11 +1236,7 @@ func (h *handler) srvListPulledBlackbox(job *srvJob, res service.Pulled) {
 	default:
 		label := "Pulled " + job.kind
 		if e, err := h.servers.deps.Reg.Get(job.server); err == nil {
-			label = e.Name
-			if job.machine != "" {
-				label += " / " + job.machine
-			}
-			label += " (pulled " + job.started.Local().Format("2 Jan 15:04") + ")"
+			label = srvPulledName(e.Name, job.machine, job.started)
 		}
 		e, err := h.bb.deps.Store.Add(bbsaved.AddInput{Name: label, Location: *res.BlackboxFolder})
 		if err != nil && !errors.Is(err, bbsaved.ErrDuplicate) {
