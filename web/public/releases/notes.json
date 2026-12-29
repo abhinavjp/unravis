@@ -25,6 +25,18 @@
         {
           "label": "Blackbox",
           "text": "Installing the recorder now says that Windows is set to start it again if it fails, and the help for reading logs says what an empty log gives."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Blackbox now says that the newest 24 hours of recordings are not deleted to free disk space."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Switching IIS request logs off on an old recorder now asks you to update it first."
+        },
+        {
+          "label": "Blackbox",
+          "text": "If Windows or a security scanner briefly blocks the SQL data folder during install-sql, setup now tries again and, if it still fails, says why."
         }
       ],
       "changes": [
@@ -40,7 +52,14 @@
         "Roll rc.115 scope forward: 143 unfinished item(s) to rc.116",
         "factory: start bl149-import",
         "factory: sync gates for bl149-import",
-        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests"
+        "Let overdue scheduled checks run, restart GitHub jobs lost in checkout, and fix five load-dependent tests",
+        "factory: sync gates for project-thread-9tz08v",
+        "Revert \"Merge pull request #1615 from abhinavjp/claude/project-thread-9tz08v\"",
+        "factory: start revert-1615-bl1007",
+        "factory: sync gates for revert-1615-bl1007",
+        "blackbox-status: attest screen check for PR 1622",
+        "e2e: click the Update the recorder button on the old-recorder IIS log refusal",
+        "factory: sync gates for project-thread-sioc6f"
       ]
     },
     {
