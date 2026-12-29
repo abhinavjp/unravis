@@ -1907,6 +1907,14 @@ func (h *handler) bbApply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnprocessableEntity, f, 4096)
 		return
 	}
+	// BL-1219: the same gate as the record route. A whole settings body must not give an older recorder a key that stops it.
+	if found != nil && found.Settings != nil {
+		_, iisNow := cfg.Collectors[iisLogCollector]
+		if _, iisSaved := found.Settings.Collectors[iisLogCollector]; iisNow && !iisSaved && !h.recorderReadsIISLog(r.Context()) {
+			writeJSON(w, http.StatusConflict, bbFailure{Error: recordIISLogOld, Reason: bbReasonTooOld, What: recordIISLogOld, Next: "Update the Blackbox on this PC, then try again."}, 4096)
+			return
+		}
+	}
 	if !h.bbLockPC(w) {
 		return
 	}
