@@ -578,7 +578,7 @@ var (
 		"Application Error", ".NET Runtime", "Windows Error Reporting", "Application Hang", "Microsoft-Windows-Ntfs",
 		"Microsoft-Windows-Kernel-Power", "EventLog", "User32", "Service Control Manager", "Tcpip", "Microsoft-Windows-Kernel-General",
 		"Microsoft-Windows-Time-Service", "Microsoft-Windows-Kernel-Processor-Power", "Microsoft-Windows-WHEA-Logger",
-		"Microsoft-Windows-DNS-Client", "NETLOGON",
+		"Microsoft-Windows-DNS-Client", "NETLOGON", "MsiInstaller",
 		"storvsc", "storahci", "stornvme", "LSI_SAS", "LSI_SAS2", "LSI_SAS3", "pvscsi", "iaStorA", "iaStorAC", "iaStorAVC", "iaStorV",
 		"megasas", "HpCISSs2", "smartpqi", "vmscsi", "ql2300", "vhdmp", "HpAHCIsr", "amd_sata", "viostor",
 		"megasas2i", "megasas35", "HpSAMD", "vioscsi")

@@ -4,10 +4,16 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
+// It runs on synctest's own clock: on a busy PC a real sleep of 80 ms can take longer than the 400 ms limit.
 func TestTouchKeepsItAliveAndSilenceEndsIt(t *testing.T) {
+	synctest.Test(t, touchKeepsItAliveAndSilenceEndsIt)
+}
+
+func touchKeepsItAliveAndSilenceEndsIt(t *testing.T) {
 	outer, stopOuter := With(context.Background(), 400*time.Millisecond)
 	defer stopOuter()
 	inner, stopInner := With(outer, 400*time.Millisecond)

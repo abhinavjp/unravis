@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -375,12 +376,33 @@ func tcpTableSnapshot(sizeOf func() (uint32, error), readInto func([]byte) (uint
 
 // tcpTableSnapshotIn is tcpTableSnapshot that also counts the TIME_WAIT rows on a local port inside rng.
 func tcpTableSnapshotIn(sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), rng portRange) (tcpStates, error) {
-	buf, truncated, err := readTCPTable(sizeOf, readInto, maxTCPTableBytes)
+	sc := &tcpScratch
+	sc.Lock()
+	defer sc.Unlock()
+	// The raw table holds addresses and ports: it is wiped before the next caller
+	// can see the buffer, so none stays in memory between samples.
+	defer func() { clear(sc.buf[:cap(sc.buf)]) }()
+	buf, truncated, err := readTCPTableInto(&sc.buf, sizeOf, readInto, maxTCPTableBytes)
 	if err != nil || buf == nil {
 		return tcpStates{truncated: truncated}, err
 	}
 	counts, truncated := tcpStateCountsFromTable(buf)
-	return tcpStates{counts: counts, owners: tcpOwnersFromTable(buf), truncated: truncated, timeWaitInRange: timeWaitInRange(buf, rng)}, nil
+	return tcpStates{counts: counts, owners: sc.owners.top(buf), truncated: truncated, timeWaitInRange: timeWaitInRange(buf, rng)}, nil
+}
+
+// tcpScratch is the table buffer and owner index reused from one sample to the
+// next, so a sample does not allocate the whole table again. Both are bounded by
+// the row ceiling.
+var tcpScratch struct {
+	sync.Mutex
+	buf    []byte
+	owners ownerIndex
+}
+
+// ownerIndex is the working memory of one owner count.
+type ownerIndex struct {
+	at  map[uint32]int
+	all []TCPOwner
 }
 
 // readTCPTable reads a table through injected seams, enforcing the byte
@@ -389,6 +411,12 @@ func tcpTableSnapshotIn(sizeOf func() (uint32, error), readInto func([]byte) (ui
 // the bytes written (errTCPTableGrew when the buffer was too small). A nil
 // buffer with no error is an empty table, or an incomplete one when truncated.
 func readTCPTable(sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), maxBytes uint32) (table []byte, truncated bool, err error) {
+	return readTCPTableInto(new([]byte), sizeOf, readInto, maxBytes)
+}
+
+// readTCPTableInto is readTCPTable into *scratch, which grows as needed (with
+// some room, so a table that creeps up does not reallocate every sample).
+func readTCPTableInto(scratch *[]byte, sizeOf func() (uint32, error), readInto func([]byte) (uint32, error), maxBytes uint32) (table []byte, truncated bool, err error) {
 	for attempt := 0; attempt < tcpTableMaxAttempts; attempt++ {
 		size, err := sizeOf()
 		if err != nil {
@@ -402,7 +430,10 @@ func readTCPTable(sizeOf func() (uint32, error), readInto func([]byte) (uint32, 
 			// the ceiling, so report incomplete rather than unlabeled counts.
 			return nil, true, nil
 		}
-		buf := make([]byte, size)
+		if int(size) > cap(*scratch) {
+			*scratch = make([]byte, min(size+size/8, max(size, maxBytes)))
+		}
+		buf := (*scratch)[:size]
 		n, err := readInto(buf)
 		if err != nil {
 			if errors.Is(err, errTCPTableGrew) {
@@ -457,7 +488,10 @@ func tcpStateCountsFromTable(buf []byte) ([]TCPStateCount, bool) {
 // It allocates one map entry and one slice element per distinct owner (bounded
 // by the row cap) plus the small top slice; a buffer with no rows allocates
 // nothing.
-func tcpOwnersFromTable(buf []byte) []TCPOwner {
+func tcpOwnersFromTable(buf []byte) []TCPOwner { return new(ownerIndex).top(buf) }
+
+// top counts the rows of buf per owner and returns the busiest, in a new slice.
+func (ix *ownerIndex) top(buf []byte) []TCPOwner {
 	if len(buf) < 4 {
 		return nil
 	}
@@ -465,8 +499,11 @@ func tcpOwnersFromTable(buf []byte) []TCPOwner {
 	if n <= 0 {
 		return nil
 	}
-	index := make(map[uint32]int)
-	var all []TCPOwner
+	if ix.at == nil {
+		ix.at = make(map[uint32]int)
+	}
+	clear(ix.at)
+	index, all := ix.at, ix.all[:0]
 	for i := 0; i < n; i++ {
 		row := buf[4+i*tcpRowStride:]
 		pid := binary.LittleEndian.Uint32(row[tcpPIDOffset:])
@@ -487,6 +524,7 @@ func tcpOwnersFromTable(buf []byte) []TCPOwner {
 			all[at].Established++
 		}
 	}
+	ix.all = all
 	top := make([]TCPOwner, 0, tcpTopOwners)
 	for _, o := range all {
 		top = insertTopOwner(top, o)

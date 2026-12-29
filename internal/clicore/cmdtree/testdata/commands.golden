@@ -37,6 +37,7 @@ unravis blackbox host-reading | --compare-end string, --compare-start string, --
 unravis blackbox iis-routes | --end string, --host string, --id string, --limit int, --site string, --sort string, --start string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
+unravis blackbox probe | --checks stringSlice, --show-names bool, --timeout int
 unravis blackbox record get | --area string
 unravis blackbox record set | --area string, --confirm-query-text bool, --process-scope string, --query-text-size int, --starting-point string, --tick stringArray, --untick stringArray, --yes bool
 unravis blackbox record | 
@@ -82,6 +83,8 @@ unravis hosts |
 unravis import check | --computer string, --type string, --year int
 unravis import run | --computer string, --type string, --year int, --yes bool
 unravis import | 
+unravis ledger list | 
+unravis ledger | 
 unravis logs list | --kind string
 unravis logs search | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --text string, --until string
 unravis logs tail | --file int, --kind string, --level string, --lines int, --max-bytes-out int64, --since string, --until string
@@ -110,6 +113,7 @@ unravis ops |
 unravis schema | 
 unravis servers audit-verify | 
 unravis servers browse | --dir string, --id string, --machine string
+unravis servers config-history | --id string, --machine string
 unravis servers list | 
 unravis servers plan | --dir string, --from string, --id string, --kind string, --machine string, --pattern string, --since-hours int, --to string
 unravis servers pull | --dir string, --fresh bool, --from string, --id string, --kind string, --machine string, --pattern string, --resume string, --since-hours int, --to string, --wait bool, --yes bool

@@ -221,6 +221,13 @@ var toolShapes = map[string]shape{
 		stable:    []string{"supported", "version", "at", "verdict", "say", "checks", "plan", "text"},
 		hint:      "run unravis-blackbox doctor --json on the host if the full report is truncated",
 	},
+	"blackbox_probe_connections": {
+		rows: "targets",
+		untrusted: []string{"targets[].name", "targets[].dns.answers[]", "targets[].tls.protocol", "targets[].proxy.proxy", "cloud.machineType",
+			"cloud.maintenance[].kind", "cloud.maintenance[].state", "cloud.maintenance[].notBefore", "cloud.maintenance[].notAfter"},
+		stable: []string{"at", "checks", "namesShown", "targets", "cloud", "notices"},
+		hint:   "name fewer checks",
+	},
 	"blackbox_get_captures": {
 		rows: "captures",
 		untrusted: []string{"captures[].say", "network.say", "network.network.programs[].name", "defender.say", "defender.defender.runningMode",
@@ -283,6 +290,12 @@ var toolShapes = map[string]shape{
 		stable:    []string{"count", "hosts", "note"},
 		hint:      "the host map is capped at 200 hosts already",
 	},
+	"ledger_list": {
+		rows:      "entries",
+		untrusted: []string{"entries[].text", "entries[].notes", "entries[].settlingObservation", "entries[].state", "entries[].strongBlockedBy[]"},
+		stable:    []string{"entries", "truncated", "note"},
+		hint:      "fewer entries cannot be returned: the first 100 are kept",
+	},
 	"cases_health": {
 		rows:      "runs",
 		untrusted: []string{"runs[].label", "runs[].kind", "runs[].version", "runs[].findings[].title", "runs[].findings[].summary", "runs[].findings[].why", "runs[].findings[].id", "verify.reason", "verify.phase"},
@@ -342,6 +355,11 @@ var toolShapes = map[string]shape{
 		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
 	},
+	"servers_config_history": {
+		rows:      "changes",
+		untrusted: []string{"changes[].detail"},
+		stable:    []string{"changes", "verified", "pending", "problem", "note"},
+	},
 	"servers_check": {
 		rows:      "folders",
 		untrusted: []string{"host.description", "host.os", "recorder.version", "recorder.state", "recorder.run", "folders[].kind", "machine"},
@@ -357,7 +375,8 @@ var toolShapes = map[string]shape{
 		rows: "changes",
 		untrusted: []string{"hostName", "latest.os", "latest.iis", "latest.zone", "latest.bootTime", "latest.sql[].instance", "latest.sql[].version", "latest.services[].name",
 			"latest.services[].state", "latest.services[].start", "latest.certificates[].id", "latest.certificates[].notAfter", "latest.certificates[].state", "latest.unread[]",
-			"changes[].what", "changes[].name", "changes[].from", "changes[].to", "paths[].name", "paths[].problem"},
+			"changes[].what", "changes[].kind", "changes[].app", "changes[].name", "changes[].from", "changes[].to",
+			"latest.apps[].app", "latest.apps[].name", "latest.apps[].version", "latest.apps[].commit", "latest.apps[].hash", "latest.serviceStarts[].name", "latest.serviceStarts[].recovery", "paths[].name", "paths[].problem"},
 		stable: []string{"id", "start", "end", "timeZone", "readings", "latest", "changes", "changesMore", "state", "read", "note", "paths", "pathsAt"},
 		hint:   "ask for a shorter window",
 	},

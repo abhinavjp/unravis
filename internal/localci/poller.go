@@ -283,13 +283,16 @@ func (p *Poller) yieldFinished(context.Context) error {
 		return err
 	}
 	now := p.now()
-	busy := map[string]bool{}
+	busy, full := map[string]bool{}, false
 	for _, r := range rs {
 		if r.State == StateRunning {
 			busy[r.Key()] = true
+			// a full run that can itself be stopped below does not hold a waiting one back
+			full = full || r.Full() && (r.Kind != KindPR || !p.closed[r.Number] || r.Rerun)
 		}
 	}
-	var victim, old, waiting, other *Request // old is the victim for other: it has had its keepFor
+	var waiting, other *Request
+	var stoppable []*Request // runs of finished pull requests, in no order
 	for i := range rs {
 		r := &rs[i]
 		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
@@ -298,14 +301,9 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
 				return nil // one is already stopping
 			}
-			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
-				victim = r // the one that started last has the least to lose
-			}
-			if now.Sub(r.ClaimedAt) >= keepFor && (old == nil || r.ClaimedAt.After(old.ClaimedAt)) {
-				old = r
-			}
-		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
-			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
+			stoppable = append(stoppable, r)
+		case r.State == StateQueued && !finished && !busy[r.Key()] && (!full || !r.Full()) && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
+			// a request behind a run of the same key or behind a full run, or one that was put off, could not take the free slot yet
 			if r.Kind != KindPR && !r.Rerun {
 				if other == nil {
 					other = r
@@ -315,10 +313,25 @@ func (p *Poller) yieldFinished(context.Context) error {
 			}
 		}
 	}
+	var least time.Duration // how long a run must have had
 	if waiting == nil {
-		victim, waiting = old, other
+		waiting, least = other, keepFor
 	}
-	if victim == nil || waiting == nil {
+	if waiting == nil {
+		return nil
+	}
+	// A waiting full run can only take the place of the full run it waits for, when there is one.
+	onlyFull := waiting.Full() && slices.ContainsFunc(stoppable, func(r *Request) bool { return r.Full() })
+	var victim *Request
+	for _, r := range stoppable {
+		if now.Sub(r.ClaimedAt) < least || onlyFull && !r.Full() {
+			continue
+		}
+		if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
+			victim = r // the one that started last has the least to lose
+		}
+	}
+	if victim == nil {
 		return nil
 	}
 	reason := "the pull request is no longer open and " + waiting.Label() + " is waiting"
