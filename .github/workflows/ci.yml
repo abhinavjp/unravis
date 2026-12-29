@@ -1040,11 +1040,11 @@ jobs:
     # docs/desktop/baseline-go-tests.txt (Linux known failures) or docs/desktop/baseline-go-race.txt (tests whose timing or budget
     # does not hold under -race; a known-slow test goes there, a real race never does).
     #
-    # CI-SPEED: the run is split in 5 shards (4 ran within seconds of the 12 minute limit on 27 Dec) (tools/ci/shard-go-packages.mjs with tools/ci/go-race-shard-weights.json, the seconds each
+    # CI-SPEED: the run is split in 7 shards (with 4 and then 5, single shards ran into the 12 minute limit on 27 to 29 Dec) (tools/ci/shard-go-packages.mjs with tools/ci/go-race-shard-weights.json, the seconds each
     # package takes under -race on a 4-core runner). Every package is in exactly one shard (--check, and an empty shard fails), each shard
     # has the same -skip, -timeout, data-race grep and baseline comparison the single run had, and `build` needs every shard.
     # The weights only balance the load; a missing or stale number makes a shard slower, it never drops a package.
-    name: go-race (${{ matrix.shard }}/5)
+    name: go-race (${{ matrix.shard }}/7)
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' && needs.changes.outputs.run_go == 'true' && needs.changes.outputs.reuse != 'true' }}
     runs-on: ubuntu-24.04
@@ -1055,7 +1055,7 @@ jobs:
       # account's 20 slots while pull request gates queued (BL-1370, docs/ci/GATE-SPEEDS.md). Every shard still runs.
       max-parallel: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' && 2 || 4 }}
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7]
     steps:
       - name: Check out the code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -1071,17 +1071,21 @@ jobs:
           echo "dir=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
           echo "week=$(date -u +%G-W%V)-$(go env GOVERSION)" >> "$GITHUB_OUTPUT"
 
+      # The key names the split (how many shards, and the weights that place the packages): a cache is saved once per key, so without them a
+      # new split kept the old split's cache all week and compiled every package that had moved, in every run.
       - name: Go race build cache - restore
         id: gocache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.cachekey.outputs.dir }}
-          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-${{ hashFiles('tools/ci/go-race-shard-weights.json') }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
           restore-keys: |
+            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-${{ hashFiles('tools/ci/go-race-shard-weights.json') }}-${{ hashFiles('go.sum') }}-
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
-            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-
+            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}
+            go-race-build-${{ runner.os }}-
 
-      - name: Go - race detector (shard ${{ matrix.shard }} of 5, compared with the baselines)
+      - name: Go - race detector (shard ${{ matrix.shard }}, compared with the baselines)
         env:
           CGO_ENABLED: "1"
           SELECTED_PACKAGES: ${{ needs.changes.outputs.packages }}
@@ -1091,8 +1095,8 @@ jobs:
           node tools/ci/test-shard.mjs || exit 1
           list=()
           if [ "$SELECTED_PACKAGES" != "all" ]; then printf '%s\n' $SELECTED_PACKAGES > "$RUNNER_TEMP/packages.txt"; list=(--packages "$RUNNER_TEMP/packages.txt"); fi
-          node tools/ci/shard-go-packages.mjs --check --of 5 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
-          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 5 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
+          node tools/ci/shard-go-packages.mjs --check --of 7 --weights tools/ci/go-race-shard-weights.json "${list[@]}" || exit 1
+          packages="$(node tools/ci/shard-go-packages.mjs --shard "${{ matrix.shard }}" --of 7 --weights tools/ci/go-race-shard-weights.json "${list[@]}")"
           if [ -z "$packages" ]; then
             # A selected push to develop can leave a shard without a package. It runs one small, stable package so the steps after it still have a result.
             # A full run never pads: an empty shard there means the split is broken.
@@ -1130,8 +1134,9 @@ jobs:
           path: go-timings.json
           retention-days: 14
 
+      # Also when the job is stopped at its time limit (cancelled): that run is the one whose timings are needed.
       - name: Keep the race run output when it fails
-        if: ${{ failure() }}
+        if: ${{ (failure() || cancelled()) && hashFiles('go-race.json') != '' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: go-race-json-shard${{ matrix.shard }}
@@ -1143,7 +1148,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.cachekey.outputs.dir }}
-          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
+          key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-${{ hashFiles('tools/ci/go-race-shard-weights.json') }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
 
 
   powershell-syntax:
