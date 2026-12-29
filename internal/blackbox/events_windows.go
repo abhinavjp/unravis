@@ -5,6 +5,9 @@ package blackbox
 import (
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
+	"sync"
 	"time"
 	"unsafe"
 
@@ -374,6 +377,9 @@ func renderEventRow(ctx, h uintptr, channel uint8) (rawEvent, bool) {
 	out.EventID = uint32(uint16(id.val)) // UInt16 variant: only the low 16 bits are defined
 	out.Level = uint8(level.val)
 	out.T = time.Unix(0, ft.Nanoseconds())
+	if out.Provider == provUser32 && out.EventID == 1074 {
+		out.Reason = shutdownReason(h)
+	}
 	return out, true
 }
 
@@ -396,4 +402,31 @@ func renderedString(buf []uint64, ptr uint64) string {
 		}
 	}
 	return ""
+}
+
+// shutdownContext renders only the reason code of a User32 1074 (its fourth value), never its text or user.
+var shutdownContext = sync.OnceValue(func() uintptr {
+	path, _ := windows.UTF16PtrFromString("Event/EventData/Data[@Name='param4']")
+	paths := [...]*uint16{path}
+	ctx, _, _ := procEvtCreateContext.Call(1, uintptr(unsafe.Pointer(&paths[0])), evtRenderContextValues)
+	return ctx
+})
+
+func shutdownReason(h uintptr) uint32 {
+	ctx := shutdownContext()
+	if ctx == 0 {
+		return 0
+	}
+	var buf [eventsRenderWords]uint64
+	var used, count uint32
+	r, _, _ := procEvtRender.Call(ctx, h, evtRenderEventValues, uintptr(len(buf)*8),
+		uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&used)), uintptr(unsafe.Pointer(&count)))
+	if r == 0 || count < 1 || uint32(buf[1]>>32) != evtVarTypeString {
+		return 0
+	}
+	v, err := strconv.ParseUint(strings.TrimPrefix(strings.ToLower(renderedString(buf[:], buf[0])), "0x"), 16, 32)
+	if err != nil {
+		return 0
+	}
+	return uint32(v)
 }

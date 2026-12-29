@@ -41,6 +41,7 @@ type rawEvent struct {
 	Level    uint8
 	T        time.Time
 	RecordID uint64
+	Reason   uint32 // User32 1074 only
 }
 
 // aggregateEvents groups rows by (channel, provider, eventID, level), counts them, keeps
@@ -54,6 +55,7 @@ func aggregateEvents(rows []rawEvent) []EventEntry {
 		provider uint8
 		id       uint32
 		level    uint8
+		reason   uint32
 	}
 	type recKey struct {
 		ch uint8
@@ -67,10 +69,10 @@ func aggregateEvents(rows []rawEvent) []EventEntry {
 			continue // duplicate record ID within the channel generation
 		}
 		seen[rk] = true
-		k := key{r.Channel, r.Provider, r.EventID, r.Level}
+		k := key{r.Channel, r.Provider, r.EventID, r.Level, r.Reason}
 		e := byKey[k]
 		if e == nil {
-			e = &EventEntry{Channel: r.Channel, Provider: r.Provider, EventID: r.EventID, Level: r.Level}
+			e = &EventEntry{Channel: r.Channel, Provider: r.Provider, EventID: r.EventID, Level: r.Level, Reason: r.Reason}
 			byKey[k] = e
 		}
 		e.Count++

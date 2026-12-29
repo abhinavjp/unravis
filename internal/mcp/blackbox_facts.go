@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"time"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // blackbox_get_facts (GAP-17, BL-1055): the latest server facts of one Blackbox in a window, and what changed between the readings. The
@@ -17,6 +19,7 @@ const (
 	bbFactsMaxUnread   = 16
 	bbFactsMaxChanges  = 200
 	bbFactsMaxPaths    = 64
+	bbFactsMaxApps     = 64
 )
 
 // BlackboxFactsService is one service of the stack.
@@ -59,6 +62,12 @@ type BlackboxFactsLatest struct {
 	Services      []BlackboxFactsService `json:"services"`
 	Certificates  []BlackboxFactsCert    `json:"certificates"`
 
+	// Apps, Software, Drivers and ServiceStarts are the "what changed" readings (BL-1671).
+	Apps          []blackbox.AppFile          `json:"apps,omitempty"`
+	Software      *BlackboxFactsSet           `json:"software,omitempty"`
+	Drivers       *BlackboxFactsSet           `json:"drivers,omitempty"`
+	ServiceStarts []blackbox.ServiceStartFact `json:"serviceStarts,omitempty"`
+
 	Hotfixes       []string          `json:"hotfixes,omitempty"`
 	ScheduledTasks *BlackboxFactsSet `json:"scheduledTasks,omitempty"`
 	Firewall       *BlackboxFactsSet `json:"firewall,omitempty"`
@@ -74,7 +83,9 @@ type BlackboxFactsLatest struct {
 type BlackboxFactsChange struct {
 	RecordID string    `json:"recordId"`
 	T        time.Time `json:"t"`
+	Kind     string    `json:"kind,omitempty"`
 	What     string    `json:"what"`
+	App      string    `json:"app,omitempty"`
 	Name     string    `json:"name,omitempty"`
 	From     string    `json:"from,omitempty"`
 	To       string    `json:"to,omitempty"`
@@ -146,7 +157,12 @@ func (b *Bridge) blackboxFacts(ctx context.Context, raw json.RawMessage) (any, e
 	for _, c := range changes {
 		c.T = c.T.UTC()
 		c.What, c.Name, c.From, c.To = cleanText(c.What), cleanText(c.Name), cleanText(c.From), cleanText(c.To)
-		c.RecordID = bbRecID(id, "fact", c.T, c.What+"|"+c.Name)
+		c.Kind, c.App = cleanText(c.Kind), cleanText(c.App)
+		key := c.What + "|" + c.Name
+		if c.App != "" {
+			key += "|" + c.App
+		}
+		c.RecordID = bbRecID(id, "fact", c.T, key)
 		out = append(out, c)
 	}
 	paths := append([]BlackboxPath{}, capSlice(in.Paths, bbFactsMaxPaths)...)
@@ -185,6 +201,16 @@ func bbCleanFactsLatest(l *BlackboxFactsLatest) *BlackboxFactsLatest {
 	for i := range o.Certificates {
 		c := o.Certificates[i]
 		o.Certificates[i] = BlackboxFactsCert{ID: cleanText(c.ID), NotAfter: cleanText(c.NotAfter), DaysLeft: c.DaysLeft, State: cleanText(c.State)}
+	}
+	o.Apps = append([]blackbox.AppFile(nil), capSlice(l.Apps, bbFactsMaxApps)...)
+	for i := range o.Apps {
+		a := &o.Apps[i]
+		a.App, a.Role, a.Name, a.Version, a.Commit, a.Hash = cleanText(a.App), cleanText(a.Role), cleanText(a.Name), cleanText(a.Version), cleanText(a.Commit), cleanText(a.Hash)
+	}
+	o.ServiceStarts = append([]blackbox.ServiceStartFact(nil), capSlice(l.ServiceStarts, bbFactsMaxServices)...)
+	for i := range o.ServiceStarts {
+		s := &o.ServiceStarts[i]
+		s.Name, s.Recovery = cleanText(s.Name), cleanText(s.Recovery)
 	}
 	o.Unread = append([]string{}, capSlice(l.Unread, bbFactsMaxUnread)...)
 	for i := range o.Unread {

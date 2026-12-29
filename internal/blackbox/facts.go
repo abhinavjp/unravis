@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -123,13 +124,21 @@ func setFact(entries []string) *SetFact {
 // store; elsewhere it answers nothing. It is a variable so tests run without Windows.
 var factsPlatform = readFactsPlatform
 
-type factsGroup struct{ read func() *FactsGroup }
+// factsSettings is the recorder's settings, for the readers that need the watched targets.
+var factsSettings atomic.Pointer[Config]
 
-func newFactsGroup(GroupDeps) (Group, error) {
+type factsGroup struct {
+	read    func() *FactsGroup
+	targets func() []ResolvedTarget // the watched programs; nil when none are selected
+}
+
+func newFactsGroup(d GroupDeps) (Group, error) {
 	if !factsSupported {
 		return nil, errNotApplicable
 	}
-	return &factsGroup{read: factsPlatform}, nil
+	cfg := d.Config
+	factsSettings.Store(&cfg)
+	return &factsGroup{read: factsPlatform, targets: d.Targets}, nil
 }
 
 func (g *factsGroup) Name() string   { return "facts" }
@@ -139,6 +148,9 @@ func (g *factsGroup) Collect(time.Time, float64) (any, error) {
 	f := g.read()
 	if f == nil {
 		return nil, errGroupUnavailable
+	}
+	if f.Platform != nil && g.targets != nil {
+		factsWatchedLimits(f.Platform, g.targets())
 	}
 	return boundFacts(f), nil
 }

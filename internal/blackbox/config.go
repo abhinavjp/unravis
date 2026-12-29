@@ -680,6 +680,9 @@ func (c Config) Marshal() ([]byte, error) {
 	if c.Services != nil && len(c.Services.Watch) == 0 {
 		c.Services = nil
 	}
+	if c.Privacy != nil && *c.Privacy == (PrivacySettings{}) {
+		c.Privacy = nil
+	}
 	if c.AutoSnapshot != nil && *c.AutoSnapshot == (AutoSnapshotSettings{}) {
 		c.AutoSnapshot = nil
 	}

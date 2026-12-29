@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -26,6 +27,14 @@ type PrivacySettings struct {
 const ShowNamesNotice = `Names and addresses are hidden. To see them, set "privacy": {"showNames": true} in blackbox.json, ` +
 	`or ask for this one read with --show-names. Readable names are then kept in recordings, exports and support ` +
 	`bundles, so anyone who gets those files learns which servers this one depends on.`
+
+// CapPrivacyShowNames is the capability of a recorder that reads "privacy" from blackbox.json. An older recorder refuses the key.
+const CapPrivacyShowNames = "privacy.showNames"
+
+// SupportsPrivacy says whether a recorder that reported these capabilities reads "privacy".
+func SupportsPrivacy(capabilities []string) bool {
+	return slices.Contains(capabilities, CapPrivacyShowNames)
+}
 
 const scrubKeyFile = "scrub.key"
 

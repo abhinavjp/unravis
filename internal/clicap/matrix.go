@@ -152,6 +152,9 @@ var matrix = []Row{
 	{Op: "grant.approve", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// 'unravis blackbox probe' tests connections to the saved dependencies when a person asks; the MCP tool blackbox_probe_connections runs
+	// the same code on the unscoped bridge only.
+	{Op: "blackbox.probe", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// OPS-R1: the one-shot reader of one server ("unravis ops", run by Salt as SYSTEM). It reads and prints; it changes nothing. Every ops verb is a
 	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 added the four MCP tools
 	// ops_blackbox, ops_coverage, ops_case and ops_audit (and their Code Mode functions). Like the Blackbox, Servers and Cases tools they run on

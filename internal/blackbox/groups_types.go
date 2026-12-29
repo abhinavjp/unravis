@@ -210,6 +210,8 @@ type EventEntry struct {
 	Level    uint8     `json:"level"`
 	Count    uint32    `json:"count"`
 	T        time.Time `json:"t"`
+	// Reason is the numeric reason code of a User32 1074 restart request; 0 is not read. Never its text.
+	Reason uint32 `json:"reason,omitempty"`
 }
 
 type TCPGroup struct {

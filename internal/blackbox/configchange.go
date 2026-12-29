@@ -53,6 +53,7 @@ const (
 	OpKeepMaxGB     = "keep-maxgb"      // D8: the size cap of the history in GB (maxGB)
 	OpAutoSnapshot  = "auto-snapshot"   // BL-697: switch one trigger of the automatic snapshots on or off
 	OpProcessScope  = "process-scope"   // BL-1018: record the busiest processes (top10, default) or every process (all)
+	OpShowNames     = "show-names"      // switch readable dependency names on or off (privacy.showNames)
 
 	OpSQLExtraAdd    = "sql-extra-add"    // add one check id to sql.extras
 	OpSQLExtraRemove = "sql-extra-remove" // take one out
@@ -209,6 +210,11 @@ func (op ChangeOp) Describe() string {
 			}
 		}
 		return "autoSnapshot " + op.Trigger + " " + word
+	case OpShowNames:
+		if op.On != nil && *op.On {
+			return "privacy.showNames on"
+		}
+		return "privacy.showNames off"
 	case OpKeepDays:
 		return "keep.days " + strconv.Itoa(op.KeepDays)
 	case OpKeepMaxGB:
@@ -390,6 +396,14 @@ func (op ChangeOp) Apply(cfg Config) (Config, error) {
 		out.AutoSnapshot = &set
 		if set == (AutoSnapshotSettings{}) {
 			out.AutoSnapshot = nil
+		}
+	case OpShowNames:
+		if op.On == nil {
+			return cfg, refused("Say on or off.")
+		}
+		out.Privacy = nil
+		if *op.On {
+			out.Privacy = &PrivacySettings{ShowNames: true}
 		}
 	case OpKeepDays:
 		out.KeepDays = op.KeepDays // 0 or out of range: Validate refuses it

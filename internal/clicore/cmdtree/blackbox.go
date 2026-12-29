@@ -80,6 +80,7 @@ func (st *state) blackboxCmd() *cobra.Command {
 	group.AddCommand(blackboxCapturesSpec.command(st))
 	st.addBlackboxConnections(group)
 	st.addBlackboxDoctor(group)
+	st.addBlackboxProbe(group)
 	return group
 }
 
