@@ -848,6 +848,8 @@ type bbSeriesIn struct {
 	} `json:"sql"`
 	// NotRead lists the data types whose only samples say the server could not be read (BL-1173).
 	NotRead []string `json:"notRead"`
+	// NotHere lists the data types the recorder says do not apply on that server (BL-1173); an older app sends none.
+	NotHere []string `json:"notHere"`
 	Read    struct {
 		Files   int               `json:"files"`
 		Samples int               `json:"samples"`
