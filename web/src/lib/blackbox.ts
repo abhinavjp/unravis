@@ -629,8 +629,8 @@ export const blackboxApi = {
   setKey: (id: string, key: string) => call<BlackboxItem>('PUT', '/' + encodeURIComponent(id) + '/key', { key }),
   forget: (id: string) => call<{ removed: boolean; note: string }>('DELETE', '/' + encodeURIComponent(id)),
   validate: (settings: Settings) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate', settings),
-  /** The server's load warning for these SQL picks (BL-1195), before anything is saved. Only the name and picks are sent; defaults fill the rest. */
-  sqlLoadWarning: (name: string, sql: Settings['sql']) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate', { name, sql }),
+  /** The server's load warning for these SQL picks (BL-1195), before anything is saved. Only the picks are judged. */
+  sqlLoadWarning: (sql: Settings['sql']) => call<{ ok: boolean; loadWarning?: string }>('POST', '/validate?only=sqlLoad', { sql }),
   install: (settings: Settings) => call<InstallAnswer>('POST', '/this-pc/install', settings),
   start: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/start', {}),
   stop: () => call<{ ok: boolean; started: boolean }>('POST', '/this-pc/stop', {}),

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack, type Snippet } from 'svelte';
+  import type { Snippet } from 'svelte';
   import CatalogGate from '../blackboxChecks/CatalogGate.svelte';
   import RecordPicker from '../blackboxChecks/RecordPicker.svelte';
   import { blackboxApi } from '../../lib/blackbox';
@@ -22,7 +22,7 @@
     if (!picks) return;
     let stale = false;
     // A refused or lost answer shows no line; the check before Review still says what is wrong.
-    void blackboxApi.sqlLoadWarning(untrack(() => wizard.settings.name), JSON.parse(picks)).then(
+    void blackboxApi.sqlLoadWarning(JSON.parse(picks)).then(
       (answer) => { if (!stale) loadWarning = answer.loadWarning ?? ''; },
       () => {}
     );

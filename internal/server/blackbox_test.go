@@ -975,7 +975,7 @@ func TestBlackboxPackHasNoReadKey(t *testing.T) {
 	}
 	// BL-1195: unsaved Heaviest queries outside Deep answers with the warning; inside Deep it does not.
 	for profile, want := range map[string]bool{"standard": true, "deep": false} {
-		res := b.post("/api/blackbox/validate", `{"name":"web-b","sql":{"profile":"`+profile+`","checks":["qhash"]}}`)
+		res := b.post("/api/blackbox/validate?only=sqlLoad", `{"sql":{"profile":"`+profile+`","checks":["qhash"]}}`)
 		if res.Code != http.StatusOK || strings.Contains(res.Body.String(), "loadWarning") != want {
 			t.Fatalf("%s validate = %d %s, warning wanted %v", profile, res.Code, res.Body, want)
 		}

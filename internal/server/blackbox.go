@@ -1617,7 +1617,13 @@ func (h *handler) bbValidate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := cfg.Validate(); err != nil {
+	// ?only=sqlLoad (BL-1195) judges the SQL picks alone: while the Place a Blackbox pop-up is being filled in, the name and
+	// the Windows folder are not ready to be checked (the default folder is not a full path on a Linux host).
+	check := cfg.Validate
+	if r.URL.Query().Get("only") == "sqlLoad" {
+		check = cfg.ValidateSQL
+	}
+	if err := check(); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, bbInvalid(err), 4096)
 		return
 	}
