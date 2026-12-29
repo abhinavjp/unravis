@@ -1,10 +1,10 @@
 {
   "schema": 1,
-  "headline": "Fewer false gaps in Blackbox coverage",
+  "headline": "Clearer Blackbox coverage and health checks",
   "highlights": [
     {
       "label": "Blackbox",
-      "text": "Coverage and health checks now say when a collection does not apply to a server, and count fewer false gaps."
+      "text": "Coverage and health checks now say when a collection does not apply to a server."
     }
   ]
 }
