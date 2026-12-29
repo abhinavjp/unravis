@@ -184,23 +184,24 @@ test('HOTFIX-TRUST a form that opens on a server asks at once (not after a typin
   asker.cancel();
 });
 
-test('HOTFIX-TRUST a name the server is slow to look up does not hold anything: the wait is capped, the page rule stands, and a late answer is still used', async () => {
+test('HOTFIX-TRUST a name the server is slow to look up does not hold anything: the wait is capped, the page rule stands, and a late answer is still used', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] }); // the test moves the clock itself: a busy machine cannot make a wait look longer
+  const settledNow = async (p) => { let done = false; void p.then(() => { done = true; }); for (let i = 0; i < 20; i++) await null; return done; };
   const got = [];
   let release;
   const slow = new Promise((resolve) => { release = resolve; });
   const asker = new P.ThisPcAsker(() => slow, (k, a) => got.push([k, a]), 5000, 30);
-  const t0 = Date.now();
-  await asker.settle('192.168.4.2', OWN);
-  const waited = Date.now() - t0;
-  assert.ok(waited >= 25 && waited < 400, 'waited ' + waited + ' ms, the cap is 30 ms here');
+  const first = asker.settle('192.168.4.2', OWN);
+  t.mock.timers.tick(29);
+  assert.equal(await settledNow(first), false, 'it waits for the answer until the cap, 30 ms here');
+  t.mock.timers.tick(1);
+  assert.equal(await settledNow(first), true, 'the wait ends at the cap');
   assert.deepEqual(got, [['192.168.4.2', 'failed']], 'it gives up on the page rule: never "this PC"');
   assert.equal(P.thisPcStateOf('192.168.4.2', OWN, { '192.168.4.2': 'failed' }), 'other');
   assert.equal(asker.needs('192.168.4.2', OWN), false, 'the next check does not wait again');
-  const t1 = Date.now();
-  await asker.settle('192.168.4.2', OWN);
-  assert.ok(Date.now() - t1 < 20, 'no second wait');
+  assert.equal(await settledNow(asker.settle('192.168.4.2', OWN)), true, 'no second wait: it ends without any time passing');
   release(true);
-  await new Promise((r) => setTimeout(r, 10));
+  await settledNow(slow);
   assert.deepEqual(got.at(-1), ['192.168.4.2', 'yes'], 'the late answer is used');
   assert.equal(P.thisPcStateOf('192.168.4.2', OWN, { '192.168.4.2': 'yes' }), 'this-pc');
 });

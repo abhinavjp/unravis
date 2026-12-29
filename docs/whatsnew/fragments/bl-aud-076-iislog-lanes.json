@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "IIS request logs on the case timeline",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Import a Blackbox recording and the Investigation timeline can show lanes from the IIS request logs of one website: requests, server errors, slowest 5% and requests over 5 seconds. Pick the site in Choose lanes. Import an older recording again to get these lanes."
+    }
+  ]
+}

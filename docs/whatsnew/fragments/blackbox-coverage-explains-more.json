@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Coverage explains what it shows",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "The Coverage screen now says why SQL Server is not recorded, what Refresh found, and when a case window has a gap."
+    }
+  ]
+}

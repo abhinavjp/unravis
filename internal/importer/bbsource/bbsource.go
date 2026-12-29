@@ -56,7 +56,7 @@ const (
 
 // Fixed known-gap sentences. Each passes evidence.LintCausal.
 const (
-	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
+	GapGroupsNotRead = "Of a Blackbox recording the host figures, the SQL host counters, the HTTP request queues, the IIS worker figures, the IIS request log numbers per website folder, the TCP figures, the ASP.NET, memory pressure, virtual machine and disk and CPU detail figures, the busiest processes, the figures of the watched programs (processor, memory, I/O and .NET, under labels with no names), the Redis INFO figures, slow commands and latency spikes, the MongoDB server, cache, replica set and operation figures, event log counts, SQL log counts and new dump files, " +
 		"the start of each recorder run (sample 1 of a run) and the gaps are read so far; its other groups are not in the timeline yet."
 	GapGroupCut     = "A sample with more than 16 SQL instances, 64 HTTP queues or IIS workers, 128 processes, 32 watched programs of one group, 128 Redis slow commands or 32 Redis latency spikes shows the first of them only."
 	GapGroupDamaged = "A group of a sample that could not be read is left out; the host figures of that sample are kept."
@@ -154,6 +154,7 @@ type line struct {
 	HTTP    json.RawMessage `json:"http"`
 	IIS     json.RawMessage `json:"iis"`
 	TCP     json.RawMessage `json:"tcp"`
+	IISLog  json.RawMessage `json:"iisLog"`
 	Redis   json.RawMessage `json:"redis"`
 	Mongo   json.RawMessage `json:"mongo"`
 	// MongoOps is the optional operations and slow-count block of the Mongo collector.
@@ -458,6 +459,14 @@ func buildEvents(l *line, t time.Time, no int64, opts importer.Options, host str
 	}
 	for i, r := range rs {
 		add(r, len(figures)+1+i)
+	}
+	if len(l.IISLog) > 0 {
+		idx := len(figures) + 1 + len(rs)
+		marks, ibad := iisLogEvents(l.IISLog, t, no, opts, host, notes, func(r reading) { add(r, idx); idx++ })
+		evs = append(evs, marks...)
+		if ibad {
+			bad = importer.ReasonBadNumber
+		}
 	}
 	if len(l.Procs) > 0 {
 		pe, pbad := procEvents(l.Procs, t, no, opts, host, notes)

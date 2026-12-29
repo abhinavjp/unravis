@@ -99,7 +99,7 @@ export const BBW_TEXT = {
   bannerFixed: 'Fixed.',
   bannerSaved: 'Saved.',
   bannerStillNoAccess: 'Saved, but still no access.',
-  nextChoose: 'Next: choose what to record.',
+  nextChoose: 'Next: check What to record, below.',
   nextFirst: 'The Recommended set is ticked. Press Done to keep it, or change it below.',
   nextChange: 'This is what is recorded now. Press Done to keep it, or change it below.',
   nextAccess: 'Next: give the login access. Recording stays off until the login can read the numbers. Use the guided steps on the card.',

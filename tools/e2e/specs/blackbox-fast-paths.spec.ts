@@ -82,9 +82,20 @@ test.describe('BL-1009 charts draw the stored summary first', () => {
     expect(seen.find((s) => s.kind === 'full')!.body.shape).toBe('m4');
 
     // Last hour is not a long range: one read, no summary ask.
+    // It waits for that read's own answer and for the numbers under the chart to become the hour's: once the long range is whole, they change only
+    // when another range is drawn. It does not count 'requestfinished' here: in a CI run that event did not reach the test although the hour was drawn.
+    await expect(charts.locator('[data-bbc-range-said]')).toHaveText('The range is shown.');
+    const numbers = charts.locator('table.bbc-figs tbody');
+    const longNumbers = await numbers.innerText();
     const before = seen.length;
+    const hourAnswer = page.waitForResponse((r) => {
+      if (r.request().method() !== 'POST' || !SERIES.test(new URL(r.url()).pathname) || isSummaryAsk(r.request())) return false;
+      const hour = r.request().postDataJSON() as { start: string; end: string };
+      return Date.parse(hour.end) - Date.parse(hour.start) <= 2 * 3_600_000;
+    });
     await charts.locator('[data-bbc-preset="1h"]').click();
-    await expect.poll(() => seen.slice(before).filter((s) => s.at === 'answered').length).toBeGreaterThan(0);
+    expect((await hourAnswer).ok()).toBe(true);
+    await expect.poll(() => numbers.innerText()).not.toBe(longNumbers);
     await expect(note(charts)).toHaveCount(0);
     expect(seen.slice(before).filter((s) => s.kind === 'summary')).toEqual([]);
   });

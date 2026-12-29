@@ -96,3 +96,23 @@ prototype does not draw the inside of the charts pop-up, so no drawn state of it
   `unravis blackbox events` and `blackbox_get_events`.
 
 Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Next-step words and Escape (BL-1204, 28 Dec 2026)
+
+- After a save the next step reads "Next: check What to record, below."
+- Escape on the other-server save warning answers Cancel; focus goes back to Save. The form stays open.
+- Escape on the Add sources "Leave this form?" question means Keep editing (already built).
+
+Decided under the owner's small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L
+
+## Load warning beside Heaviest queries (BL-1195, BL-1203, 28 Dec 2026)
+
+- SQL Server, What to record: while the saved selection runs Heaviest queries outside the Deep level and the box is ticked, the
+  `loadWarning` sentence of the record answer sits under that row, unchanged. No answer field, no line. Unticking the box hides it.
+- Not shown for a tick that is not saved yet: only the server knows the level.
+
+Owner decision D3 (17 Dec 2026: allow it, with a load warning); placement decided under the small-change authority (26 Dec 2026).
+
+Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L

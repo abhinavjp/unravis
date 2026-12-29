@@ -82,8 +82,14 @@ try {
     $jobsPath = "repos/$Repo/actions/runs/42/attempts/1/jobs?per_page=100"
     $sourcePath = "repos/$Repo/actions/runs/41"
     $heavy = @('package', 'package-checks', 'web', 'linux-lint', 'powershell-syntax', 'desktop-sidecar (windows-2022)', 'desktop-sidecar (windows-2025)')
+    # The shard counts come from ci.yml itself: go-race went from 4 to 5 shards while the release check still asked for 4 (29 Dec 2026).
+    $workflow = (Get-Content -LiteralPath (Join-Path $PSScriptRoot '../../.github/workflows/ci.yml') -Raw) -replace "`r", ''
     foreach ($job in 'go-tests', 'go-race', 'linux-tests') {
-        $heavy += @(1..4 | ForEach-Object { "$job ($_/4)" })
+        $block = [regex]::Match($workflow, "(?ms)^  ${job}:\n.*?(?=^  [a-z][a-z-]*:\n|\z)").Value
+        $shards = [regex]::Match($block, '(?m)^        shard: \[([0-9, ]+)\]$').Groups[1].Value
+        if (-not $shards) { throw "ci.yml: no shard matrix found for $job" }
+        $count = @($shards -split ',').Count
+        $heavy += @(1..$count | ForEach-Object { "$job ($_/$count)" })
     }
 
     function New-Job([string]$Name, [string]$Conclusion = 'success') {

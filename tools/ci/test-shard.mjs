@@ -206,7 +206,21 @@ const strayNames = (text) => localNames(text).filter(({ file, job, step }) => {
 assert.ok(localNames(local).filter((n) => n.step).length >= 20, 'the reader finds the step settings of local-ci.yml')
 assert.deepEqual(strayNames(local), [], 'local-ci.yml names a job or step that its workflow does not have (renamed?)')
 const raceN = /--of (\d+)/.exec(jobText('go-race'))[1]
-const oldRace = local.replace(`race detector (shard \${{ matrix.shard }} of ${raceN},`, 'race detector (shard ${{ matrix.shard }} of 99,')
+// The step name has no shard count: local-ci.yml finds the step by its name, so each change of the count could break the match (it did on
+// master, where the workflow said 5 and local-ci.yml 4, and the race step of a release pull request ran on the Windows host).
+const raceStep = 'Go - race detector (shard ${{ matrix.shard }}, compared with the baselines)'
+assert.ok(local.includes(`"${raceStep}":`) && jobText('go-race').includes(`- name: ${raceStep}\n`.replace('\n', ci.includes('\r\n') ? '\r\n' : '\n')), 'the race step has the same name in both files, without a shard count')
+// The build cache is saved once per key: the key must change with the split, or a new split compiles the moved packages in every run.
+const checkRaceCache = (text) => {
+  const keys = [...text.matchAll(/^ +key: (go-race-build-.+?)\r?$/gm)].map(m => m[1])
+  assert.equal(keys.length, 2, 'the race cache is restored and saved')
+  assert.equal(keys[0], keys[1], 'the race cache is saved under the key it is looked up by')
+  assert.ok(keys[0].includes(`of${raceN}-`) && keys[0].includes("hashFiles('tools/ci/go-race-shard-weights.json')"), 'the race cache key names the split')
+}
+checkRaceCache(jobText('go-race'))
+assert.throws(() => checkRaceCache(jobText('go-race').replaceAll(`of${raceN}-`, '-')), /names the split/)
+assert.throws(() => checkRaceCache(jobText('go-race').replace(`of${raceN}-`, 'of99-')), /saved under the key/)
+const oldRace = local.replace('race detector (shard ${{ matrix.shard }},', 'race detector (shard ${{ matrix.shard }} of 99,')
 assert.deepEqual(strayNames(oldRace), ['ci.yml > go-race > Go - race detector (shard ${{ matrix.shard }} of 99, compared with the baselines)'], 'a renamed step is reported')
 for (const bad of [
   '\n  ci.yml: {nope: {skip: x}}', '\n  ci.yml:\n    nope: {skip: x}', '\n  ci.yml:\n    go-race:\n      step-watch: {"Nope": cmd}',
