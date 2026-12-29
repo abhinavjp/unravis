@@ -1,4 +1,4 @@
-// schema_sha256: c5b86c8c9e5d2b48347fbdd2d3621584df965f309d3d5bf59d9204255944260f
+// schema_sha256: ac66bf21798018720b0c4a35a57a7082a928f78395e74f7890cfbe319ddcd317
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2126,6 +2126,12 @@ declare namespace unravis {
     bin: number;
     count: number;
   };
+  type BindingFact = {
+    id: string;
+    notAfter?: string;
+    port: number;
+    sni?: boolean;
+  };
   type BlackboxCatalogItem = {
     cadence: string;
     cost: string;
@@ -2564,14 +2570,18 @@ declare namespace unravis {
     dns?: BlackboxFactsSet;
     dotNetRelease?: number;
     drivers?: BlackboxFactsSet;
+    expiry?: FactsExpiry;
     firewall?: BlackboxFactsSet;
+    host?: HostFacts;
     hotfixes?: string[];
     iis?: string;
     iisBindings?: BlackboxFactsSet;
     iisPools?: BlackboxFactsSet;
     os?: string;
     pendingReboot: boolean;
+    platform?: PlatformFacts;
     scheduledTasks?: BlackboxFactsSet;
+    security?: SecurityFacts;
     serviceStarts?: ServiceStartFact[];
     services: BlackboxFactsService[] | null;
     software?: BlackboxFactsSet;
@@ -4721,6 +4731,13 @@ declare namespace unravis {
     value: string;
     values?: number;
   };
+  type BuiltInAV = {
+    exclusions?: SetFact;
+    realtime?: string;
+    signatureDate?: string;
+    signatureVersion?: string;
+    tamper?: string;
+  };
   type CallTraceCall = {
     action: string;
     clockAnomaly: boolean;
@@ -5521,6 +5538,13 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type CasesTimelineOutputSuccess = CasesTimelineOutputBase & Required<Pick<CasesTimelineOutputBase, "asOf" | "bars" | "counts" | "id" | "lanes" | "note" | "ranking" | "rows" | "sourceNotes" | "sources" | "suspects" | "timeline" | "truncated" | "view" | "warnings" | "window" | "zoom">> & { error?: never };
+  type ChainFact = {
+    depth: number;
+    id: string;
+    issuer?: boolean;
+    notAfter: string;
+    partial?: boolean;
+  };
   type Check = {
     detail: string;
     id: string;
@@ -6155,6 +6179,25 @@ declare namespace unravis {
     log: string;
     meaning: string;
   };
+  type EventTally = {
+    count: number;
+    kind: string;
+    last?: string;
+  };
+  type FactsBinding = {
+    BindingFact: BindingFact;
+    daysLeft: number;
+    state: string;
+  };
+  type FactsChain = {
+    ChainFact: ChainFact;
+    daysLeft: number;
+    state: string;
+  };
+  type FactsExpiry = {
+    bindings: FactsBinding[] | null;
+    chains: FactsChain[] | null;
+  };
   type Finding = {
     evidenceId: string;
     headline: string;
@@ -6249,6 +6292,28 @@ declare namespace unravis {
      */
     to: string;
   };
+  type HostFacts = {
+    biosDate?: string;
+    biosVersion?: string;
+    cpuModel?: string;
+    dateFormat?: string;
+    decimalSep?: string;
+    graceDays?: number;
+    hosts?: SetFact;
+    hostsEntries?: number;
+    hostsMatches?: HostsMatch[];
+    licence?: string;
+    licenceEnds?: string;
+    listeners?: ListenerFact[];
+    logicalCpus?: number;
+    memoryBytes?: number;
+    numaNodes?: number;
+    physicalCores?: number;
+    powerPlan?: string;
+    proxySet?: boolean;
+    sockets?: number;
+    timeSource?: string;
+  };
   type HostMapEntry = {
     aliasCount: number;
     label: string;
@@ -6312,6 +6377,10 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type HostsListOutputSuccess = HostsListOutputBase & Required<Pick<HostsListOutputBase, "count" | "hosts" | "note">> & { error?: never };
+  type HostsMatch = {
+    address: string;
+    name: string;
+  };
   type HourCellRow = {
     count: number;
     date: string;
@@ -6499,6 +6568,11 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type LedgerListOutputSuccess = LedgerListOutputBase & Required<Pick<LedgerListOutputBase, "entries" | "note" | "truncated">> & { error?: never };
+  type ListenerFact = {
+    loopbackOnly?: boolean;
+    port: number;
+    program?: string;
+  };
   type LogsListInput = Record<string, never>;
   type LogsListOutput = LogsListOutputFailure | LogsListOutputSuccess;
   type LogsListOutputBase = {
@@ -7465,6 +7539,15 @@ declare namespace unravis {
     needsPort: boolean;
     title: string;
   };
+  type PlatformFacts = {
+    container?: boolean;
+    events?: EventTally[];
+    hostPartition?: boolean;
+    hypervisor?: boolean;
+    hypervisorVendor?: string;
+    platform?: string;
+    watched?: WatchedLimit[];
+  };
   type Point = {
     /**
      * [format date-time]
@@ -7941,6 +8024,22 @@ declare namespace unravis {
     name: string;
     totalMs?: number;
   };
+  type SecurityFacts = {
+    builtInAv?: BuiltInAV;
+    events?: EventTally[];
+    filters?: SecurityFilter[];
+    services?: SecurityService[];
+  };
+  type SecurityFilter = {
+    class: string;
+    id: string;
+    loaded: boolean;
+  };
+  type SecurityService = {
+    role: string;
+    start: string;
+    state: string;
+  };
   type ServerCheckFolder = {
     failed?: string;
     files: number;
@@ -8411,6 +8510,10 @@ declare namespace unravis {
     name: string;
     recovery: string;
   };
+  type SetFact = {
+    count: number;
+    hash: string;
+  };
   type Source = {
     collection: string;
     connectionId?: string;
@@ -8669,6 +8772,14 @@ declare namespace unravis {
    * The call worked: the fields the tool always returns are set.
    */
   type UpdateStatusOutputSuccess = UpdateStatusOutputBase & Required<Pick<UpdateStatusOutputBase, "behind" | "checked" | "current" | "latest" | "note" | "status">> & { error?: never };
+  type WatchedLimit = {
+    cpuAction?: string;
+    cpuLimitPct?: number;
+    inJob?: boolean;
+    recyclePrivateMB?: number;
+    recycleVirtualMB?: number;
+    target: string;
+  };
   type WindowKind = {
     missing?: Span[];
     missingMore?: number;

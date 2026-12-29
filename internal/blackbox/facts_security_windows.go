@@ -41,13 +41,18 @@ func readSecurityFacts(f *FactsGroup) {
 	f.Security = s
 }
 
-// securityKey is this installation's key for the placeholders: the machine id Windows made at install. It is never recorded.
+// securityKey keys the placeholders and the exclusion fingerprint with the installation's secret scrub key, so neither
+// can be reversed by trying known names. nil when there is no key.
 func securityKey() []byte {
-	id, ok := regString(winreg.LOCAL_MACHINE, `SOFTWARE\Microsoft\Cryptography`, "MachineGuid")
-	if !ok || id == "" {
+	dir, err := factsKeyDir()
+	if err != nil || dir == "" {
 		return nil
 	}
-	return []byte("unravis-filter:" + id)
+	s, err := LoadScrubber(dir, false)
+	if err != nil {
+		return nil
+	}
+	return []byte("unravis-filter:" + s.Name("unravis-filter-placeholders"))
 }
 
 // readFilterDrivers lists the file system minifilters from the services registry: a file system driver with an
@@ -192,7 +197,12 @@ func readBuiltInAV(services []SecurityService, unread *[]string) *BuiltInAV {
 			entries = append(entries, kind+"="+n)
 		}
 	}
-	a.Exclusions = setFact(entries)
+	key := securityKey()
+	if key == nil {
+		*unread = append(*unread, "security exclusions")
+		return a
+	}
+	a.Exclusions = keyedSetFact(key, entries)
 	return a
 }
 

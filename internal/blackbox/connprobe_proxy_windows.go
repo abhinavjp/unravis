@@ -102,17 +102,18 @@ func winhttpProxy(u *url.URL, timeout time.Duration) (string, string, error) {
 	return firstProxy(proxy), "winhttp", nil
 }
 
+// autoLogon stays off: a proxy script server that asks for a sign-in must never receive this account's Windows logon.
 func pacProxy(u *url.URL, pac string, timeout time.Duration) (string, string, error) {
 	const noProxy, autoDetect, configURL, dhcp, dns = 1, 1, 2, 1, 2
 	source := "auto-detect"
-	opt := winhttpAutoOptions{flags: autoDetect, autoDetectFlags: dhcp | dns, autoLogon: 1}
+	opt := winhttpAutoOptions{flags: autoDetect, autoDetectFlags: dhcp | dns}
 	if pac != "" {
 		source = "pac"
 		p, err := windows.UTF16PtrFromString(pac)
 		if err != nil {
 			return "", source, err
 		}
-		opt = winhttpAutoOptions{flags: configURL, autoConfigURL: p, autoLogon: 1}
+		opt = winhttpAutoOptions{flags: configURL, autoConfigURL: p}
 	}
 	agent, _ := windows.UTF16PtrFromString("unravis-probe")
 	h, _, err := procWinHTTPOpen.Call(uintptr(unsafe.Pointer(agent)), noProxy, 0, 0, 0)

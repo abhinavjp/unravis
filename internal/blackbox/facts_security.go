@@ -222,3 +222,14 @@ type SecurityName struct {
 	Name   string
 	Loaded bool
 }
+
+// keyedSetFact is setFact over keyed hashes: a short list, such as antivirus exclusion paths, cannot be guessed from it.
+func keyedSetFact(key []byte, entries []string) *SetFact {
+	keyed := make([]string, len(entries))
+	for i, e := range entries {
+		m := hmac.New(sha256.New, key)
+		m.Write([]byte(e))
+		keyed[i] = hex.EncodeToString(m.Sum(nil))
+	}
+	return setFact(keyed)
+}

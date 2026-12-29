@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"time"
@@ -13,13 +14,14 @@ import (
 // boot time); nothing new is collected. The app route has already shaped every value (closed words for states, a short fingerprint and the
 // end date for a certificate, never a subject); this reader keeps only what it names, cleans every string again and caps every list.
 const (
-	bbFactsMaxServices = 64
-	bbFactsMaxCerts    = 200
-	bbFactsMaxSQL      = 16
-	bbFactsMaxUnread   = 16
-	bbFactsMaxChanges  = 200
-	bbFactsMaxPaths    = 64
-	bbFactsMaxApps     = 64
+	bbFactsMaxServices  = 64
+	bbFactsMaxCerts     = 200
+	bbFactsMaxSQL       = 16
+	bbFactsMaxUnread    = 16
+	bbFactsMaxChanges   = 200
+	bbFactsMaxBlockList = 200
+	bbFactsMaxPaths     = 64
+	bbFactsMaxApps      = 64
 )
 
 // BlackboxFactsService is one service of the stack.
@@ -75,6 +77,12 @@ type BlackboxFactsLatest struct {
 
 	IISBindings *BlackboxFactsSet `json:"iisBindings,omitempty"`
 	IISPools    *BlackboxFactsSet `json:"iisPools,omitempty"`
+
+	// Host, Expiry, Platform and Security are the diagnostic batches A, C, D and E (BL-1670, BL-1672 to BL-1674).
+	Host     *blackbox.HostFacts     `json:"host,omitempty"`
+	Expiry   *blackbox.FactsExpiry   `json:"expiry,omitempty"`
+	Platform *blackbox.PlatformFacts `json:"platform,omitempty"`
+	Security *blackbox.SecurityFacts `json:"security,omitempty"`
 
 	Unread []string `json:"unread"`
 }
@@ -212,9 +220,55 @@ func bbCleanFactsLatest(l *BlackboxFactsLatest) *BlackboxFactsLatest {
 		s := &o.ServiceStarts[i]
 		s.Name, s.Recovery = cleanText(s.Name), cleanText(s.Recovery)
 	}
+	o.Host, o.Expiry = bbCleanBlock(l.Host), bbCleanBlock(l.Expiry)
+	o.Platform, o.Security = bbCleanBlock(l.Platform), bbCleanBlock(l.Security)
 	o.Unread = append([]string{}, capSlice(l.Unread, bbFactsMaxUnread)...)
 	for i := range o.Unread {
 		o.Unread[i] = cleanText(o.Unread[i])
 	}
 	return &o
+}
+
+// bbCleanBlock cleans every text of a facts block the recorder sent and caps its lists. A block that cannot be copied is dropped.
+func bbCleanBlock[T any](in *T) *T {
+	if in == nil {
+		return nil
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return nil
+	}
+	var v any
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if dec.Decode(&v) != nil {
+		return nil
+	}
+	if raw, err = json.Marshal(bbCleanValue(v)); err != nil {
+		return nil
+	}
+	out := new(T)
+	if json.Unmarshal(raw, out) != nil {
+		return nil
+	}
+	return out
+}
+
+func bbCleanValue(v any) any {
+	switch x := v.(type) {
+	case string:
+		return cleanText(x)
+	case []any:
+		x = capSlice(x, bbFactsMaxBlockList)
+		for i := range x {
+			x[i] = bbCleanValue(x[i])
+		}
+		return x
+	case map[string]any:
+		for k := range x {
+			x[k] = bbCleanValue(x[k])
+		}
+		return x
+	}
+	return v
 }
