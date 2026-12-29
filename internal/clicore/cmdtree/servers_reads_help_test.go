@@ -33,11 +33,11 @@ func TestServersReadsHelpIsSelfDocumenting(t *testing.T) {
 // it, so that the help and the headers cannot drift apart.
 func TestServersReadsHelpNamesEveryColumn(t *testing.T) {
 	headers := map[string][][]string{
-		"servers.list":         {srvListHeader, srvFolderHeader},
-		"servers.browse":       {srvFileHeader},
-		"servers.plan":         {srvFileHeader, srvSkippedHeader},
-		"servers.test":         {srvTestFolderHeader},
-		"servers.audit.verify": {srvAuditHeader},
+		"servers.list":           {srvListHeader, srvFolderHeader},
+		"servers.browse":         {srvFileHeader},
+		"servers.plan":           {srvFileHeader, srvSkippedHeader},
+		"servers.test":           {srvTestFolderHeader},
+		"servers.audit.verify":   {srvAuditHeader},
 		"servers.config.history": {srvHistoryHeader},
 	}
 	for _, sp := range serversReadSpecs() {
