@@ -33,9 +33,10 @@
     "tools/salt/_modules/unravis.py"
    ],
    "dirs": [
-    "internal/clicore/cmdtree"
+    "internal/clicore/cmdtree",
+    "internal/clioffline"
    ],
-   "why": "internal/clicore/cmdtree/rank_doors_test.go and ops_salt_drift_test.go keep the Salt module's flags and group names equal to the reader's (BL-1012)"
+   "why": "internal/clicore/cmdtree/rank_doors_test.go and ops_salt_drift_test.go keep the Salt module's flags and group names equal to the reader's (BL-1012); internal/clioffline/blackbox_services_test.go keeps its group names reader groups (BL-1008 P-07)"
   },
   {
    "paths": [
@@ -1176,6 +1177,8 @@
    ],
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
+   "bl-aud-076-iislog-lanes.spec.ts": ["blackbox-charts", "timeline"],
+   "bl-aud-079-blackbox-coverage.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
     "bl1178-find-the-cause.spec.ts": ["blackbox", "blackbox-charts"],
@@ -1858,6 +1861,9 @@
     "sources",
     "timeline",
     "case-home"
+   ],
+   "update-import.spec.ts": [
+    "updates"
    ],
    "update.spec.ts": [
     "updates"

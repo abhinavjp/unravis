@@ -144,6 +144,34 @@ function liveHeadline(item: CoverageItem, now: string): Headline {
   return { tone: 'good', mark: '✓', text: T.fresh(duration(age)) };
 }
 
+/**
+ * The headline when the windows come from a case: a good "right now" must not sit over a case window that has holes,
+ * so it says what the cells below say (BL-AUD-079). Anything that is already wrong, and a saved copy, keep their own words.
+ */
+export function caseHeadline(item: CoverageItem, now: string): Headline {
+  const live = headline(item, now);
+  if (live.tone !== 'good' || item.copy) return live;
+  if (item.windows?.comparisonMissing) return { tone: 'warn', mark: '▲', text: T.noComparisonHeadline };
+  if (item.windows?.investigation?.kinds.some((k) => k.state === 'partly')) return { tone: 'warn', mark: '▲', text: T.gapHeadline, hint: T.gapHeadlineHint };
+  return live;
+}
+
+/** What the answer says after the person pressed Refresh (BL-AUD-079). */
+export function checkedNote(item: CoverageItem): string {
+  if (item.copy) return T.checkedCopy;
+  if (!item.newest) return T.checked;
+  const ago = duration(item.lagSeconds ?? 0);
+  return item.stale ? T.checkedStopped(ago) : T.checkedNewest(ago);
+}
+
+/** The note under the SQL row's name, or null when SQL records, is not judged, or the whole recorder stopped. */
+export function sqlRowNote(item: CoverageItem): { cause: string; details?: string } | null {
+  if (item.stale || !item.sql) return null;
+  if (item.sql.code !== 'login-failed' && item.sql.verdict === 'not-installed') return { cause: T.sqlRowAbsent(item.name) };
+  const note = T.sqlRow(item.sql.code === 'login-failed' ? 'login-failed' : item.sql.verdict);
+  return note ? { cause: note.cause, ...(sqlCommandHelps(item) && note.details ? { details: note.details } : {}) } : null;
+}
+
 /** True when running the read-only sql-status command on that computer helps. */
 export const sqlCommandHelps = (item: CoverageItem): boolean =>
   ['needs-grant', 'too-many-rights', 'denied', 'not-reported', 'not-recording'].includes(item.sql?.verdict ?? '') || item.sql?.code === 'login-failed';
@@ -168,7 +196,8 @@ export function lastDay(nowMs: number): Range {
 export function quickRanges(nowMs: number, maxDays: number): QuickRange[] {
   const end = Math.floor(nowMs / 60_000) * 60_000;
   const lengths: Array<[string, string, number]> = [['15m', T.q15m, 15], ['1h', T.q1h, 60], ['4h', T.q4h, 240], ['24h', T.q24h, 1440], ['7d', T.q7d, 10080], ['30d', T.q30d, 43200]];
-  return lengths.map(([id, label, minutes]) => ({ id, label, range: minutes > maxDays * 1440 ? null : { start: formatStamp(end - minutes * 60_000), end: formatStamp(end) } }));
+  return lengths.map(([id, label, minutes]) => ({ id, label, range: minutes > maxDays * 1440 ? null : { start: formatStamp(end - minutes * 60_000), end: formatStamp(end) },
+    ...(minutes > maxDays * 1440 ? { why: T.tooLong(maxDays) } : {}) }));
 }
 
 /** Why the windows cannot be read, or '' when they can. */

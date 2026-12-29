@@ -18,7 +18,8 @@ func TestFailSQLPrintsTheStageSentenceNeverTheCause(t *testing.T) {
 	stages := []string{"config-path", "config-invalid", "probe-port", "service-query", "sql-platform", "service-account", "program-dir",
 		"program-folder", "config-missing", "config-lock", "data-folder", "grant", "record-write", "record-lock", "record-read", "folder-mismatch",
 		"service-create", "state-write", "service-stop", "service-start", "service-remove", "login-cleanup", "text-cleanup", "delete-data", "launch-cleanup",
-		"not-admin", "already-installed", "not-installed", "confirm-name", "login-invalid", "login-save", "login-handover", "sample-wait"}
+		"not-admin", "already-installed", "not-installed", "confirm-name", "login-invalid", "login-save", "login-handover", "sample-wait",
+		"data-folder-denied", "data-folder-busy", "data-folder-account"}
 	generic, _ := blackbox.SQLStageWords("helper-result")
 	for _, stage := range stages {
 		want, ok := blackbox.SQLStageWords(stage)

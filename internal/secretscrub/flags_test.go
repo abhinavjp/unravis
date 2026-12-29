@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
-	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 func TestMaskFlags(t *testing.T) {
@@ -70,9 +71,7 @@ func TestMaskFlagsHostileInputIsFast(t *testing.T) {
 		"pipes":              strings.Repeat("a|sqlcmd -P ", 200000),
 	} {
 		t.Run(name, func(t *testing.T) {
-			start := time.Now()
-			_ = Mask(in, rm)
-			if d := time.Since(start); d > hostileInputLimit {
+			if d := testcpu.Of(t, func() { _ = Mask(in, rm) }); d > hostileInputLimit {
 				t.Fatalf("%s: %s for %d bytes", name, d, len(in))
 			}
 		})

@@ -169,7 +169,8 @@ export function rangeSpanText(range: Range): string {
 }
 
 /** One entry in the Quick ranges column. `range` is null when it cannot be worked out yet (no usable incident window). */
-export interface QuickRange { id: string; label: string; range: Range | null }
+/** `why` says why a range is off (range null). */
+export interface QuickRange { id: string; label: string; range: Range | null; why?: string }
 
 const QUICK_LENGTHS: Array<[string, string, number]> = [
   ['15m', 'Last 15 min', 15 * MINUTE_MS],

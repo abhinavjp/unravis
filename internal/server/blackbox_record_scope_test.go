@@ -1,6 +1,7 @@
 package server
 
 import (
+	"api-audit-explorer/internal/blackbox"
 	"net/http"
 	"strings"
 	"testing"
@@ -136,5 +137,41 @@ func TestApplyingWholeSettingsKeepsASavedAllScope(t *testing.T) {
 		if b.pc.cfg.IntervalSeconds != 30 || b.pc.cfg.Record.ProcessScope != level {
 			t.Fatalf("%s: interval %d scope %q", level, b.pc.cfg.IntervalSeconds, b.pc.cfg.Record.ProcessScope)
 		}
+	}
+}
+
+// BL-1219: a recorder older than rc.81 refuses a file that names "web.iislog" and stops, so it is never given one.
+func TestIISLogOffNeedsARecorderThatKnowsIt(t *testing.T) {
+	const body = `{"area":"recorder","untick":["iisLog"]}`
+	b := recordEnv(t, false, nil)
+	status := b.world.get(b.pc.loopback()).status
+	status.Version = "0.1.0-rc.80"
+	for _, path := range []string{planPath, recordPath} {
+		if f := bbFail(t, b.post(path, body), http.StatusConflict, bbReasonTooOld); f.Error != recordIISLogOld {
+			t.Fatalf("%s: words = %q", path, f.Error)
+		}
+	}
+	if _, named := b.pc.cfg.Collectors[iisLogCollector]; named {
+		t.Fatal("an older recorder was given the key")
+	}
+	// The whole-settings Apply route (used when the log folder or counters change too) refuses it the same way.
+	cfg := b.pc.cfg
+	cfg.Collectors = map[string]blackbox.CollectorSetting{iisLogCollector: {}}
+	for name, c := range b.pc.cfg.Collectors {
+		cfg.Collectors[name] = c
+	}
+	data, err := cfg.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f := bbFail(t, b.post("/api/blackbox/this-pc/apply", string(data)), http.StatusConflict, bbReasonTooOld); f.Error != recordIISLogOld {
+		t.Fatalf("apply: words = %q", f.Error)
+	}
+	if _, named := b.pc.cfg.Collectors[iisLogCollector]; named {
+		t.Fatal("apply gave an older recorder the key")
+	}
+	status.Version = "0.1.0-rc.81"
+	if code, out := recordCall(t, b, recordPath, body); code != http.StatusOK {
+		t.Fatalf("rc.81 = %d %v", code, out)
 	}
 }

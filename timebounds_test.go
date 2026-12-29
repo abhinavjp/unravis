@@ -11,7 +11,7 @@ import (
 
 // A test that says "this took longer than N seconds" with a small literal N fails on a busy runner, above all under -race,
 // and it fails when a release is being published (rc.113 was refused by a 3s bound that took 3.6s). New tests must use a
-// bound of at least 10s, or a named limit that is longer under -race (see internal/secretscrub/race_on_test.go).
+// bound of at least 10s, or measure the work instead of the wait (internal/testcpu).
 // The counts below are the tight bounds that already existed. They may only go down.
 var literalTimeBound = regexp.MustCompile(`(?:time\.Since\([^()]*\)|\btook|\belapsed)\s*>=?\s*(?:(\d+)\s*\*\s*)?time\.(Millisecond|Second)\b`)
 
@@ -57,7 +57,7 @@ func TestNoNewTightTimeBounds(t *testing.T) {
 			}
 			name := root + "/" + path
 			if got := tightTimeBounds(string(data)); got > allowed[name] {
-				t.Errorf("%s: %d time bounds under 10s, at most %d allowed. Use 10s or more, or a race-aware limit", name, got, allowed[name])
+				t.Errorf("%s: %d time bounds under 10s, at most %d allowed. Use 10s or more, or measure CPU time with internal/testcpu", name, got, allowed[name])
 			}
 			return nil
 		})
@@ -97,7 +97,6 @@ internal/localci/msysanchor_test.go=1
 internal/mcp/sdk_bounds_test.go=1
 internal/querytext/querytext_test.go=1
 internal/remote/sshdirect/sshdirect_test.go=3
-internal/secretscrub/scrub_test.go=1
 internal/server/blackbox_check_test.go=1
 internal/server/discover_locate_test.go=1
 internal/server/probe_test.go=2

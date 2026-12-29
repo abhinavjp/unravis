@@ -46,6 +46,7 @@ const EPISODE_TITLES = {
   'packet-escalated': 'An Unravis Factory job stopped', 'release-stalled': 'Unravis releases are standing still',
   'release-needs-person': 'An Unravis release needs a person', 'pulse-quiet': 'An Unravis Factory task has stopped',
   'cleanup-stopped': 'Unravis disk cleanup has stopped', 'cleanup-ineffective': 'A drive is nearly full',
+  'cleanup-outdated': 'Unravis disk cleanup could not update itself',
 };
 /** A release packet that an already published newer release made history: v0.1.0-rc.102 is out, so rc-0-1-0-rc-100-... needs nobody. */
 export function overtaken(id, latest) {
@@ -55,7 +56,7 @@ export function overtaken(id, latest) {
 
 // Starting the cleanup again usually helps: the owner hears of it only when the last of the three starts had its time and did not.
 const START_TIME = 10 * 60_000;
-const stillTrying = (e, now) => e.class === 'cleanup-stopped' && !(e.attempts >= ATTEMPT_DELAYS.length && now - Date.parse(e.lastAttemptAt) >= START_TIME);
+const stillTrying = (e, now) => ['cleanup-stopped', 'cleanup-outdated'].includes(e.class) && !(e.attempts >= ATTEMPT_DELAYS.length && now - Date.parse(e.lastAttemptAt) >= START_TIME);
 
 /** Open watchdog episodes that wait for a person. Releases that stand still count for as long as they do: such an episode may have been kept
  * quiet behind its cause for longer than a day. `since` is part of the id, so an episode that closed and came back is told again. */

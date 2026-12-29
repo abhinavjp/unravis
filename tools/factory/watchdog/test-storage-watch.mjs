@@ -6,11 +6,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { executeAction, executeAllowed, recoveryFor, STORAGE_TASK, startTask } from './lib/actions.mjs';
+import { executeAction, executeAllowed, MAINT_INSTALL, maintInstall, recoveryFor, STORAGE_TASK, startTask } from './lib/actions.mjs';
 import { episodeAlerts } from './lib/alerts.mjs';
 import { withWatchdogLock } from './lib/episodes.mjs';
 import { buildPaths } from './lib/paths.mjs';
-import { storageFile, storageRow } from './lib/storage-watch.mjs';
+import { maintRow, storageFile, storageRow } from './lib/storage-watch.mjs';
 import { runWatchdog } from './watchdog.mjs';
 
 const MIN = 60_000;
@@ -174,6 +174,140 @@ test('the watchdog may start this one task and nothing like it', async () => {
     await assert.rejects(async () => execute(...action));
   }
   assert.equal(ran.length, 1);
+});
+
+const FILES = [['Housekeeping.ps1', 'maint'], ['Clean-Scratch.ps1', 'maint'], ['StorageGuard.ps1', 'maint'], ['HiddenTask.ps1', 'factory/tasklog'], ['docker-owner.mjs', 'ci', 'ci'],
+  ['peer.mjs', 'factory/dashboard', 'factory/dashboard']];
+// An installed cleanup and a runtime that holds the same files; install() is what the real installer does with them.
+function installs(t) {
+  const r = rig(t);
+  const maint = path.dirname(r.file), runtime = path.join(path.dirname(r.state), 'runtime');
+  const put = (file, text) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
+  for (const [name, from] of FILES) put(path.join(runtime, 'tools', from, name), `${name} 1`);
+  const git = (...a) => { const g = spawnSync('git', ['-C', runtime, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.hooksPath=none', ...a], { encoding: 'utf8', windowsHide: true }); assert.equal(g.status, 0, g.stderr); };
+  git('init', '-q'); git('add', '-A'); git('commit', '-qm', 'one');
+  const install = () => { for (const [name, from, to = ''] of FILES) put(path.join(maint, to, name), fs.readFileSync(path.join(runtime, 'tools', from, name))); };
+  return { ...r, maint, runtime, put, install, row: () => maintRow(r.state, runtime) };
+}
+
+test('an outdated cleanup is found file by file; none installed or an incomplete runtime is not that problem', (t) => {
+  const r = installs(t);
+  assert.equal(r.row(), null, 'not installed');
+  r.install();
+  assert.equal(r.row(), null, 'the same');
+  for (const [name, from, to = ''] of FILES) {
+    r.put(path.join(r.runtime, 'tools', from, name), 'newer');
+    assert.match(r.row().evidence[0], new RegExp(name.replace('.', '\\.'), 'u'));
+    r.install();
+    assert.equal(r.row(), null);
+    if (name === 'Housekeeping.ps1') continue;
+    fs.rmSync(path.join(r.maint, to, name));
+    assert.equal(r.row()?.class, 'cleanup-outdated', `${name} missing`);
+    r.install();
+  }
+  fs.rmSync(path.join(r.runtime, 'tools', 'maint', 'StorageGuard.ps1'));
+  assert.equal(r.row(), null, 'runtime incomplete');
+});
+
+async function updates(r, works, minutes) {
+  const paths = buildPaths(['--act', '--state-dir', r.state, '--claude-home', path.join(r.maint, 'none'), '--desktop-root', path.join(r.maint, 'none'), '--temp-root', r.maint,
+    '--rcslot-dir', path.join(r.maint, 'none'), '--ci-store', path.join(r.maint, 'none')], {}, () => r.now);
+  const starts = [], alerts = new Set();
+  for (const m of minutes) {
+    r.now = T0 + m * MIN;
+    r.guard(r.now);
+    const result = await runWatchdog(paths, { runtimeDir: r.runtime, checkHub: () => ({ status: 'ok', jobs: [] }), lookupWindows: () => ({ starts: new Map(), tasks: [] }), rcFacts: null,
+      slotLockHeld: () => false, execute: (cmd, args) => { starts.push([m, cmd, ...args]); if (works) r.install(); }, allow: undefined });
+    for (const a of episodeAlerts(result.open, r.now)) alerts.add(a.title);
+  }
+  return { starts, alerts: [...alerts] };
+}
+
+test('a file that was changed by hand is never replaced, an older one with other line endings is', async (t) => {
+  const r = installs(t);
+  r.install();
+  const guard = path.join(r.maint, 'StorageGuard.ps1');
+  r.put(path.join(r.runtime, 'tools', 'maint', 'StorageGuard.ps1'), 'line\n');
+  spawnSync('git', ['-C', r.runtime, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qam', 'two'], { windowsHide: true });
+  r.put(path.join(r.runtime, 'tools', 'maint', 'StorageGuard.ps1'), 'line 2\n');
+  r.put(guard, 'line\n');
+  assert.equal(r.row()?.class, 'cleanup-outdated');
+  r.put(guard, 'by hand');
+  assert.equal(r.row()?.class, 'cleanup-changed');
+  r.put(path.join(r.runtime, 'tools', 'maint', 'Clean-Scratch.ps1'), 'fixed');
+  const { starts, alerts } = await updates(r, true, every10(60));
+  assert.deepEqual([starts, alerts], [[], []]);
+  assert.equal(fs.readFileSync(guard, 'utf8'), 'by hand');
+  fs.rmSync(path.join(r.runtime, '.git'), { recursive: true, force: true });
+  assert.equal(r.row()?.class, 'cleanup-changed', 'no answer from git is not a yes');
+});
+
+test('a merged cleanup fix is installed once and then stays quiet', async (t) => {
+  const r = installs(t);
+  r.install();
+  r.put(path.join(r.runtime, 'tools', 'maint', 'Clean-Scratch.ps1'), 'fixed');
+  const { starts, alerts } = await updates(r, true, every10(120));
+  assert.deepEqual(starts, [[10, 'Install-DiskCleanup']]);
+  assert.deepEqual(alerts, []);
+  assert.equal(fs.readFileSync(path.join(r.maint, 'Clean-Scratch.ps1'), 'utf8'), 'fixed');
+});
+
+test('an install that keeps failing stops after three, leaves the old copy and tells the owner', async (t) => {
+  const r = installs(t);
+  r.install();
+  r.put(path.join(r.runtime, 'tools', 'maint', 'Clean-Scratch.ps1'), 'fixed');
+  const { starts, alerts } = await updates(r, false, every10(300));
+  assert.equal(starts.length, 3);
+  assert.deepEqual(alerts, ['Unravis disk cleanup could not update itself']);
+  assert.equal(fs.readFileSync(path.join(r.maint, 'Clean-Scratch.ps1'), 'utf8'), 'Clean-Scratch.ps1 1');
+});
+
+test('the installer takes no arguments and never switches on a task that is off', async () => {
+  assert.deepEqual(recoveryFor({ class: 'cleanup-outdated' }), MAINT_INSTALL);
+  const ran = [];
+  const execute = (cmd, args) => executeAllowed(cmd, args, async (...x) => { ran.push(x); return ''; });
+  await executeAction(MAINT_INSTALL, execute);
+  assert.equal(ran.length, 1);
+  await assert.rejects(async () => executeAction([MAINT_INSTALL[0], ['-Repo', 'x']], execute));
+  await assert.rejects(async () => execute(MAINT_INSTALL[0], ['-Repo', 'x']));
+  const script = maintInstall();
+  assert.ok(script.indexOf("-eq 'Disabled') { throw") > 0 && script.indexOf("-eq 'Disabled') { throw") < script.indexOf('Start-Process'));
+});
+
+// Windows PowerShell reads the real script; the scheduler and the start are stand-ins, so nothing on this PC changes.
+test('the install script itself: starts the runtime copy, or nothing when a task is off or gone', { skip: process.platform !== 'win32' }, (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cleanup install '));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const file = path.join(root, 'Unravis', 'factory', 'runtime', 'tools', 'maint', 'Housekeeping.ps1');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, '');
+  const run = (state) => spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', [
+    `function Get-ScheduledTask { param($TaskName) ${state} }`, 'function Get-Command { [pscustomobject]@{ Source = "pwsh.exe" } }',
+    'function Start-Process { param($FilePath, $WindowStyle, $ArgumentList) Write-Output ("STARTED " + ($ArgumentList -join " ")) }', maintInstall()].join('\n')],
+  { encoding: 'utf8', windowsHide: true, env: { ...process.env, LOCALAPPDATA: root } });
+  const good = run("[pscustomobject]@{ State = 'Ready' }");
+  assert.equal(good.status, 0, good.stderr);
+  assert.ok(good.stdout.includes(`& '${file}' -Install`), good.stdout);
+  for (const bad of ["[pscustomobject]@{ State = $(if ($TaskName -like '*Guard') { 'Disabled' } else { 'Ready' }) }", "throw 'no such task'"]) {
+    const r = run(bad);
+    assert.notEqual(r.status, 0);
+    assert.doesNotMatch(r.stdout, /STARTED/u);
+  }
+});
+
+test('the started installer writes what it said and why it failed to its log, from a folder with a quote in its name', { skip: process.platform !== 'win32' }, async (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "owner's cleanup "));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 200 }));
+  const factory = path.join(root, 'Unravis', 'factory'), file = path.join(factory, 'runtime', 'tools', 'maint', 'Housekeeping.ps1');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, "param([switch]$Install) Write-Host \"said $Install\"; throw 'broke here'");
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `function Get-ScheduledTask { [pscustomobject]@{ State = 'Ready' } }\n${maintInstall()}`],
+    { encoding: 'utf8', windowsHide: true, env: { ...process.env, LOCALAPPDATA: root } });
+  assert.equal(r.status, 0, r.stderr);
+  const log = path.join(factory, 'logs', 'cleanup-install.log');
+  const read = () => { try { const b = fs.readFileSync(log); return b.toString(b[1] === 0 ? 'utf16le' : 'utf8'); } catch { return ''; } };
+  for (let i = 0; i < 300 && !read().includes('broke here'); i += 1) await new Promise((ok) => setTimeout(ok, 100));
+  assert.match(read(), /said True[\s\S]*broke here/u);
 });
 
 // Runs passes at the given minutes; before(m) writes what the guard would have written.

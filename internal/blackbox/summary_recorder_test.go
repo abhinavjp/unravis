@@ -71,7 +71,9 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 			g.tick(15 * time.Second)
 		}
 		g.disk.set(diskPct)
-		for range 4*5 + 8 { // past the next summary pass
+		// Past the next two summary passes. A pass always builds one hour and starts a second only while its work is under
+		// summaryPassWork of real time, so on a busy machine two finished hours take two passes.
+		for range 2*4*5 + 8 {
 			// The clock here is the test's: a pass still in flight (slow under the race detector) would make the next one
 			// be skipped as busy, so each round waits for it.
 			waitSummaries(t, g.r)
@@ -120,9 +122,11 @@ func TestBL1009RecorderWritesSummariesOnlyWhenAsked(t *testing.T) {
 		t.Fatalf("a recorder over its budget wrote %d summaries", n)
 	}
 	g.r.o.Budget = nil
-	g.r.lastSum = g.clk.t.Add(-time.Hour)
-	g.r.summarize(g.clk.t)
-	waitSummaries(t, g.r)
+	for range 2 { // two finished hours: at most two passes (see run)
+		g.r.lastSum = g.clk.t.Add(-time.Hour)
+		g.r.summarize(g.clk.t)
+		waitSummaries(t, g.r)
+	}
 	if n := countSummaries(t, g.s.Dir()); n != 2 {
 		t.Fatalf("a calm recorder wrote %d summaries, want 2", n)
 	}

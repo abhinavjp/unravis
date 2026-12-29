@@ -161,7 +161,7 @@ export const DETAIL = {
   folderOpened: 'Opened.',
   pathFailed: 'Select the path and copy it by hand.',
   zoneSaved: (name: string) => `Times now show in ${name}.`,
-  nextChoose: 'Next: choose what to record.',
+  nextChoose: 'Next: check What to record, below.',
   nextFirst: 'The Recommended set is ticked. Press Done to keep it, or change it below.',
   nextCurrent: 'This is what is recorded now. Press Done to keep it, or change it below.',
   nextCheck: 'Next: press Check connection.',

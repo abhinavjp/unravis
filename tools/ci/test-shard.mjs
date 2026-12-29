@@ -151,6 +151,83 @@ assert.deepEqual(unknownPlan.map(s => s.load), [100, 2])
 const local = fs.readFileSync(path.join(here, '..', '..', '.github', 'local-ci.yml'), 'utf8')
 const goTestsN = /--of (\d+)/.exec(jobText('go-tests'))[1]
 assert.ok(local.includes(`Go - tests (shard \${{ matrix.shard }} of ${goTestsN})`), `local-ci.yml names the go-tests step "of ${goTestsN}"`)
+// BL-1656: every job and step that local-ci.yml names must exist. A name that matches nothing is ignored without a word: the race step
+// left its Linux container that way when its shards went from 4 to 5, ran on the Windows host and failed there while GitHub passed.
+const workflowText = (file) => {
+  const at = path.join(here, '..', '..', '.github', 'workflows', file)
+  return fs.existsSync(at) ? fs.readFileSync(at, 'utf8') : null
+}
+const unquote = (s) => s.trim().replace(/^(["'])(.*)\1$/, '$2')
+const jobsOf = (text) => {
+  const jobs = new Map()
+  let inJobs = false
+  let steps = null
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S/.test(line) && !line.startsWith('#')) inJobs = /^jobs:/.test(line)
+    if (!inJobs) continue
+    const job = /^ {2}([\w-]+):\s*(?:#.*)?$/.exec(line)
+    if (job) jobs.set(job[1], steps = new Set())
+    const step = /^ {6}(?:- | {2})name: (.+)$/.exec(line)
+    if (step && steps) steps.add(unquote(step[1]))
+  }
+  return jobs
+}
+// The reader takes the plain layout of local-ci.yml only. A line it cannot place is an error, so it never skips a name that the Go loader would use.
+const localNames = (text) => {
+  const names = []
+  let inJobs = false
+  let file, job, inSteps
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(#|$)/.test(line)) continue
+    if (/^\S/.test(line)) {
+      inJobs = /^["']?jobs\b/.test(line)
+      assert.ok(!inJobs || /^jobs:\s*(#.*)?$/.test(line), `local-ci.yml: cannot read "${line}"`)
+      continue
+    }
+    if (!inJobs) continue
+    const [, pad, key, value] = /^( *)("[^"\\]*"|[\w.-]+):(?:\s+(.*))?$/.exec(line) ?? []
+    const open = !value || value.startsWith('#')
+    const known = key !== undefined && (
+      (pad.length === 2 && open) || (pad.length === 4 && open && file) ||
+      (pad.length === 6 && job && open === key.startsWith('step-')) ||
+      (pad.length === 8 && inSteps && key.startsWith('"')) || (pad.length === 10 && inSteps && !open))
+    assert.ok(known, `local-ci.yml: cannot read "${line.trim()}"; keep the layout of the other entries (step names in double quotes)`)
+    if (pad.length === 2) { file = key; job = undefined; inSteps = false }
+    if (pad.length === 4) { names.push({ file, job: job = key }); inSteps = false }
+    if (pad.length === 6) inSteps = open
+    if (pad.length === 8) names.push({ file, job, step: unquote(key) })
+  }
+  return names
+}
+const strayNames = (text) => localNames(text).filter(({ file, job, step }) => {
+  const steps = jobsOf(workflowText(file) ?? '').get(job)
+  return !steps || (step !== undefined && !steps.has(step))
+}).map(({ file, job, step }) => [file, job, step].filter(Boolean).join(' > '))
+assert.ok(localNames(local).filter((n) => n.step).length >= 20, 'the reader finds the step settings of local-ci.yml')
+assert.deepEqual(strayNames(local), [], 'local-ci.yml names a job or step that its workflow does not have (renamed?)')
+const raceN = /--of (\d+)/.exec(jobText('go-race'))[1]
+// The step name has no shard count: local-ci.yml finds the step by its name, so each change of the count could break the match (it did on
+// master, where the workflow said 5 and local-ci.yml 4, and the race step of a release pull request ran on the Windows host).
+const raceStep = 'Go - race detector (shard ${{ matrix.shard }}, compared with the baselines)'
+assert.ok(local.includes(`"${raceStep}":`) && jobText('go-race').includes(`- name: ${raceStep}\n`.replace('\n', ci.includes('\r\n') ? '\r\n' : '\n')), 'the race step has the same name in both files, without a shard count')
+// The build cache is saved once per key: the key must change with the split, or a new split compiles the moved packages in every run.
+const checkRaceCache = (text) => {
+  const keys = [...text.matchAll(/^ +key: (go-race-build-.+?)\r?$/gm)].map(m => m[1])
+  assert.equal(keys.length, 2, 'the race cache is restored and saved')
+  assert.equal(keys[0], keys[1], 'the race cache is saved under the key it is looked up by')
+  assert.ok(keys[0].includes(`of${raceN}-`) && keys[0].includes("hashFiles('tools/ci/go-race-shard-weights.json')"), 'the race cache key names the split')
+}
+checkRaceCache(jobText('go-race'))
+assert.throws(() => checkRaceCache(jobText('go-race').replaceAll(`of${raceN}-`, '-')), /names the split/)
+assert.throws(() => checkRaceCache(jobText('go-race').replace(`of${raceN}-`, 'of99-')), /saved under the key/)
+const oldRace = local.replace('race detector (shard ${{ matrix.shard }},', 'race detector (shard ${{ matrix.shard }} of 99,')
+assert.deepEqual(strayNames(oldRace), ['ci.yml > go-race > Go - race detector (shard ${{ matrix.shard }} of 99, compared with the baselines)'], 'a renamed step is reported')
+for (const bad of [
+  '\n  ci.yml: {nope: {skip: x}}', '\n  ci.yml:\n    nope: {skip: x}', '\n  ci.yml:\n    go-race:\n      step-watch: {"Nope": cmd}',
+  '\n  ci.yml:\n    go-race:\n      step-env:\n          "Nope":\n            A: b', '\n  ci.yml:\n    go-race:\n      step-watch:\n        Nope step: cmd',
+]) assert.throws(() => localNames(`jobs:${bad}\n`), /cannot read/, `a layout the reader does not know is refused: ${bad}`)
+assert.throws(() => localNames('jobs: {ci.yml: {nope: {skip: x}}}\n'), /cannot read/)
+assert.deepEqual(strayNames(local.replace('\n    go-race:', '\n    go-raced:')).map((n) => n.split(' > ')[1]), ['go-raced', 'go-raced'], 'a renamed job is reported')
 console.log('ci shard matrices: ok')
 
 const e2eTool = path.join(here, 'shard-e2e-specs.mjs')
@@ -207,6 +284,25 @@ const fastJobText = name => new RegExp(`^  ${name}:\\r?\\n([\\s\\S]*?)(?=^  [\\w
 const winLocal = /^    go-tests-windows:\n([\s\S]*?)(?=^    [\w-]+:|$(?![\s\S]))/m.exec(fastLocal)?.[1] ?? ''
 assert.ok(winLocal.includes('step-watch:'), 'Windows local job has its own watcher mapping')
 assert.doesNotMatch(winLocal, /^\s*(?:exclusive|step-exclusive|skip|advisory):/m, 'Windows local job must gate and leave locking to go-test-run')
+
+// BL-1659: parts run one after another, each alone; the race weights must say so (serial), or one shard gets three parts and runs out of time.
+{
+  const cfg = JSON.parse(fs.readFileSync(path.join(here, 'go-race-shard-weights.json'), 'utf8'))
+  assert.ok(cfg.serial > 1, 'race weights count packages in parts as running alone')
+  const shards = Number(/--of (\d+) --weights tools\/ci\/go-race-shard-weights\.json/.exec(jobText('go-race'))?.[1])
+  assert.ok(shards > 1, 'the race job says how many shards it has')
+  // The fault itself: old weights gave one shard three of the eight parts. No shard may get more than its even share.
+  const parts = weights => split(Object.keys(cfg.weights), weights, cfg.default, shards, cfg.parts).map(s => s.packages.filter(p => p.includes('@')).length)
+  const most = Math.ceil(Object.values(cfg.parts).reduce((a, b) => a + b, 0) / shards)
+  assert.ok(Math.max(...parts(cfg.weights)) <= most, `no race shard gets more than ${most} parts: ${parts(cfg.weights)}`)
+  // And the planned time must come out even: one big package that is not split would show here.
+  const loads = weights => split(Object.keys(cfg.weights), weights, cfg.default, shards, cfg.parts).map(s => s.packages.reduce((sum, unit) => {
+    const [p, part] = unit.split('@')
+    return sum + cfg.weights[p] / cfg.serial / (part ? cfg.parts[p] : 1)
+  }, 0))
+  const spread = l => (Math.max(...l) - Math.min(...l)) / Math.max(...l)
+  assert.ok(spread(loads(cfg.weights)) < 0.1, `race shards take about the same time: ${loads(cfg.weights).map(Math.round)}`)
+}
 
 // Mutants exercise the same validator used by --check.
 const partConfig = {'m/a':2}

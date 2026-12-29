@@ -172,7 +172,7 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_series": {
 		rows:      "lines",
-		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause"},
+		untrusted: []string{"hostName", "lines[].key", "lines[].label", "lines[].recordId", "processes[].name", "processStarts[].name", "targetStates[].name", "groups[].unread[]", "gaps[].cause", "serviceNotes.notFound[]", "serviceNotes.leftOut[]"},
 		stable:    []string{"id", "start", "end", "timeZone", "bucketSeconds", "intervalSeconds", "samples", "lines", "groups", "processes", "processStarts", "targetStates", "gaps", "state", "truncated", "read", "note"},
 		hint:      "ask for fewer groups or fewer points",
 	},
@@ -393,8 +393,8 @@ var toolShapes = map[string]shape{
 	},
 	"blackbox_get_events": {
 		rows:      "markers",
-		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan"},
-		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated"},
+		untrusted: []string{"hostName", "dumps[].name", "dumps[].target", "gaps[].cause", "markers[].kind", "errorLog[].instance", "slowCommands[].command", "latencySpikes[].event", "mongoOperations[].op", "mongoOperations[].plan", "serviceChanges[].service"},
+		stable:    []string{"id", "start", "end", "timeZone", "eventIds", "dumps", "gaps", "markers", "hostBreaks", "state", "read", "note", "slowCommands", "latencySpikes", "mongoOperations", "rowCounts", "rowsTruncated", "errorLog", "markersTruncated", "serviceChanges", "serviceChangesTruncated"},
 		hint:      "ask for a shorter window",
 	},
 }

@@ -40,6 +40,8 @@
   let catalog = $state<Catalog | null>(null);
   let saved = $state<Selection | null>(null);
   let draft = $state<Selection | null>(null);
+  /** What the server said about the load of what is saved now (BL-1195, BL-1203). Empty when it said nothing. */
+  let loadWarning = $state('');
   let loadError = $state('');
   let tries = $state(0);
   let busy = $state(false);
@@ -58,6 +60,8 @@
   // The level picker (BL-1018): an older recorder cannot read the level, so the picker says so and offers the update.
   let scopeOld = $state(false);
   let updateNote = $state('');
+  // A save that unticks IIS request logs on an old recorder is refused (BL-1219): the save bar offers the update next to the words.
+  let iisOld = $state(false);
   $effect(() => {
     void tries;
     if (area !== 'recorder') return;
@@ -75,6 +79,13 @@
       // The button is gone once the recorder is new enough: put the keyboard on the chosen level so it is not dropped onto the page.
       if (!scopeOld) { await tick(); document.querySelector<HTMLInputElement>('[data-levels] input[data-level]:checked, [data-levels] input[data-level]')?.focus(); }
     } catch { updateNote = LV.updateFailed; }
+  }
+  async function updateForIisLog(): Promise<void> {
+    busy = true; message = LV.updating; bad = false;
+    try {
+      await blackboxApi.updateThisPc();
+      iisOld = false; message = LV.updated;
+    } catch { bad = true; message = LV.updateFailed; } finally { busy = false; }
   }
   const isRecorder = $derived(area === 'recorder' && !!settings);
   const extras = $derived(isRecorder ? Number(fields.every !== 15) + Number(captureLines(fields.folders).join('\n') !== DEFAULT_LOG_FOLDER) : 0);
@@ -107,6 +118,7 @@
       if (!items.ok) { loadError = items.error; return; }
       catalog = items.catalog;
       saved = selectionFromRecord(items.catalog, area, view);
+      loadWarning = view.loadWarning ?? '';
       draft = saved;
     }, (e: unknown) => { if (!abort.signal.aborted) loadError = refusalText(e, BB_REFUSAL); });
     return () => abort.abort();
@@ -115,6 +127,7 @@
   function failure(e: unknown): { text: string; anyway: boolean } {
     const reason = e instanceof BlackboxError ? e.refusal.reason : '';
     if (reason === 'check-unreachable') return { text: T.saveAnywayAsk, anyway: true };
+    if (reason === 'recorder-too-old' && e instanceof BlackboxError && e.refusal.what === T.iisLogOld) { iisOld = true; return { text: T.iisLogOld, anyway: false }; }
     if (reason === 'recorder-too-old') { if (area === 'recorder' && saved && draft && scopeChanged(saved, draft)) { scopeOld = true; return { text: LV.tooOld, anyway: false }; } return { text: T.tooOld, anyway: false }; }
     if (reason === 'check-refused') return { text: T.refused, anyway: false };
     if (reason === 'config-unreadable') return { text: T.failed, anyway: false };
@@ -138,7 +151,7 @@
     }
     // Query text is kept only after the person pressed "Keep query text": the server refuses the tick without it, so the page does not ask it to.
     if (queryTextNeedsConsent(area, draft)) { opened = true; bad = true; ask = false; message = T.textNeedsConsent; return false; }
-    busy = true; bad = false; ask = false; message = '';
+    busy = true; bad = false; ask = false; iisOld = false; message = '';
     try {
       const wasText = area === 'sql' && !!saved?.ticks.qtext;
       const wasPl = !!saved?.ticks.processes, wasLevel = saved ? levelOf(saved) : 'top10', levelMoved = area === 'recorder' && !!saved && scopeChanged(saved, draft);
@@ -156,6 +169,7 @@
       // What the route says is saved now is what the screen shows; if that read fails the ticks just sent are the best answer there is.
       const view = await blackboxApi.recordGet(area).catch(() => null);
       saved = view ? selectionFromRecord(catalog, area, view) : draft;
+      loadWarning = view?.loadWarning ?? '';
       draft = saved;
       fresh += 1;
       // What the recorder now says it can do decides the words about text that was already kept; a failed read just gives the older words.
@@ -172,11 +186,11 @@
   }
 
   export function discard(): void {
-    draft = saved; fields = { ...savedFields }; fieldError = null; ask = false; bad = false; message = T.discarded; fresh += 1;
+    draft = saved; fields = { ...savedFields }; fieldError = null; ask = false; iisOld = false; bad = false; message = T.discarded; fresh += 1;
   }
 
   function edited(next: Selection): void {
-    draft = next; ask = false; bad = false; message = '';
+    draft = next; ask = false; iisOld = false; bad = false; message = '';
   }
 </script>
 
@@ -194,7 +208,7 @@
 
 {#snippet body()}
   {#if catalog && draft}
-    {#key fresh}<RecordPicker {catalog} {area} selection={draft} onChange={edited} held={isRecorder ? [] : heldIds(area)}
+    {#key fresh}<RecordPicker {catalog} {area} {loadWarning} selection={draft} onChange={edited} held={isRecorder ? [] : heldIds(area)}
       extra={isRecorder ? extra : undefined} {extras} counters={counters?.filter((id) => catalog?.areas.sql.items.some((i) => i.kind === 'counter' && i.id === id))}
       counterLines={captureLines(fields.counters).length > 0} savedScope={saved?.processScope} {scopeOld} {updateNote} onUpdateRecorder={() => void updateRecorder()}
       onReset={() => { if (isRecorder) { previousFields = { ...fields }; fields = { ...fields, every: 15, folders: DEFAULT_LOG_FOLDER }; } }}
@@ -214,6 +228,7 @@
         {:else}
           <button type="button" class="btn primary" data-record-save data-act="cap-save" data-key="cap-save" disabled={busy || !!restartGate.reason} aria-describedby={restartGate.reason ? 'rst-why-rec' : undefined} onclick={() => void save()}>{busy ? T.saving : DETAIL.saveRestart}</button>
           <RestartWhy id="rst-why-rec" />
+          {#if iisOld}<button type="button" class="btn" data-record-update disabled={busy} onclick={() => void updateForIisLog()}>{LV.updateButton}</button>{/if}
           <button type="button" class="btn" data-record-discard data-act="cap-discard" data-key="cap-discard" disabled={busy} onclick={discard}>{T.discard}</button>
         {/if}
         <span class="cap-status msg" class:bad role={bad ? 'alert' : 'status'} data-record-message>{message}</span>

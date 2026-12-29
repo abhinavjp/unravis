@@ -1,4 +1,4 @@
-// schema_sha256: 912b57e26723fa472d4ed8741183c61a58a12dac924ac886c6fef99404908093
+// schema_sha256: 102e61ba13734eeb762f590c5d2e8d93320b77a3193902e15bd4f78cc1de4af3
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2940,6 +2940,8 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
+    serviceChanges?: BlackboxServiceChange[];
+    serviceChangesTruncated?: boolean;
     slowCommands?: BlackboxSlowCommand[];
     start?: string;
     state?: BlackboxState;
@@ -2972,7 +2974,7 @@ declare namespace unravis {
   /**
    * The call worked: the fields the tool always returns are set.
    */
-  type BlackboxGetEventsOutputSuccess = BlackboxGetEventsOutputBase & Required<Pick<BlackboxGetEventsOutputBase, "dumps" | "end" | "errorLog" | "eventIds" | "gaps" | "hostBreaks" | "id" | "latencySpikes" | "markers" | "markersTruncated" | "mongoOperations" | "note" | "read" | "rowCounts" | "rowsTruncated" | "slowCommands" | "start" | "state" | "timeZone">> & { error?: never };
+  type BlackboxGetEventsOutputSuccess = BlackboxGetEventsOutputBase & Required<Pick<BlackboxGetEventsOutputBase, "dumps" | "end" | "errorLog" | "eventIds" | "gaps" | "hostBreaks" | "id" | "latencySpikes" | "markers" | "markersTruncated" | "mongoOperations" | "note" | "read" | "rowCounts" | "rowsTruncated" | "serviceChanges" | "serviceChangesTruncated" | "slowCommands" | "start" | "state" | "timeZone">> & { error?: never };
   type BlackboxGetFactsInput = {
     /**
      * End of the window: RFC3339 with a zone, for example 2026-12-01T09:00:00Z (UTC) or
@@ -3596,8 +3598,22 @@ declare namespace unravis {
      * startup, shutdown, slowio and health.<kind> counts; these counts are summed per bucket, not
      * averaged. Row-level slow-log and operation lists are not part of them (blackbox_get_events serves
      * the slow Redis commands, Redis latency spikes and MongoDB operations as names, times and durations
-     * only). A group the recorder did not read in the window has no lines. processes adds the per-process
-     * lists.
+     * only). A group the recorder did not read in the window has no lines. services is the Windows
+     * services you watch: state as a number with its words, when it changed and how often it restarted;
+     * names, states and times only; never a path, command line or account. Each watched service has two
+     * lines: services.<name>.state (unit state: 0 not installed, 1 stopped, 2 starting, 3 stopping, 4
+     * running, 5 resuming, 6 pausing, 7 paused; each point is the last state read in it, never an average)
+     * and services.<name>.restarts (unit count: times the service came up again since the recorder last
+     * started; a pause and resume is not one, and the count starts again at every recorder start). A point
+     * that is absent means no reading, never stopped; a service that could not be read is named in the
+     * group's unread list and has no point. The label gives the plain name of a default service, such as
+     * IIS web sites (W3SVC). A change time is accurate to one reading: the service changed between that
+     * reading and the one before, and a very fast restart can be missed. The answer adds serviceNotes
+     * {notFound (services you added that are not on this server), leftOut (services left out because more
+     * than 16 matched)} from the newest reading of the window, when it has either list; at minute
+     * resolution (resolution minute, or auto on a window over 2 hours) the notes are not given. The
+     * changes themselves are listed by blackbox_get_events in serviceChanges. processes adds the
+     * per-process lists.
      * [minItems 1, maxItems 4, unique items]
      */
     groups: ("host" | "http" | "iis" | "iisLog" | "httpErr" | "iisSites" | "netCore" | "redisLog" | "mongoLog" | "saltLog" | "diskCpu" | "sqlHost" | "sqlDmv" | "clr" | "proc10" | "procIO" | "events" | "tcp" | "aspnet" | "memPressure" | "vm" | "services" | "dumps" | "redis" | "mongo" | "mongoOps" | "sqlLog" | "extraCounters" | "volumes" | "processes" | "sqlDmv.health" | "sqlDmv.qhash" | "sqlDmv.memory" | "sqlDmv.pressure" | "sqlDmv.pools" | "sqlDmv.agDetail" | "sqlDmv.perfBuffer" | "sqlDmv.perfMemory" | "sqlDmv.perfActivity" | "sqlDmv.perfLocking" | "sqlDmv.perfDatabases" | "sqlDmv.blocking" | "sqlDmv.dbOptions" | "sqlDmv.cpu" | "sqlDmv.upkeep" | "sqlDmv.jobs" | "sqlDmv.errors" | "sqlDmv.internals" | "sqlDmv.queryStore" | string)[];
@@ -3702,6 +3718,7 @@ declare namespace unravis {
      * Version of this envelope and schema. Changes only for a change that is not additive.
      */
     schemaVersion: 1;
+    serviceNotes?: BlackboxServiceNotes;
     sql?: BlackboxSeriesSQL;
     start?: string;
     state?: BlackboxState;
@@ -4237,6 +4254,22 @@ declare namespace unravis {
     droppedRows?: number;
     topStatements: BlackboxTopStatement[] | null;
     topStatementsState: string;
+  };
+  type BlackboxServiceChange = {
+    exitCode?: number;
+    from?: number;
+    recordId: string;
+    restart?: boolean;
+    service: string;
+    state: number;
+    /**
+     * [format date-time]
+     */
+    t: string;
+  };
+  type BlackboxServiceNotes = {
+    leftOut?: string[];
+    notFound?: string[];
   };
   type BlackboxSetRecordInput = {
     /**
@@ -6579,57 +6612,59 @@ declare namespace unravis {
     from: string;
     /**
      * The groups to read, at most 4: groups of the host sample (for example cpu, memory, disk, network,
-     * procs, sqlHost) or of the SQL Server service: sqlDmv (requests, waits, blocking, schedulers, memory
-     * grants, tempdb, file stalls, availability groups, locks), sqlDmv.health (deadlocks and long waits,
-     * one row per event) and sqlDmv.qhash (the busiest query and plan fingerprints by CPU in each sample,
-     * each pair's longest single execution since its plan was cached, and whether this interval set a new
-     * record; a recompile resets it), and the extras sqlDmv.memory, sqlDmv.pressure, sqlDmv.pools,
-     * sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory, sqlDmv.perfActivity, sqlDmv.perfLocking,
-     * sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions, sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and
-     * sqlDmv.queryStore (what each holds: Memory and pressure of the SQL Server service, read from what
-     * its recorder wrote, as numbers only (no query text, login, host, program or database name; a reading
-     * the service did not take is absent, never 0): sqlDmv.memory (how much memory SQL Server holds and
-     * what is left on the machine, what its memory clerks use, the memory grants queries ask for and wait
-     * on, and the largest single one), sqlDmv.pressure (worker threads running, runnable or waiting,
-     * sessions and open transactions with the oldest age in seconds, how many sessions sit idle with one
-     * open, implicit transactions, pending disk reads and writes, and latch waits), sqlDmv.pools (Resource
-     * Governor pools: memory used against target, requests waiting, CPU time, memory grant timeouts and
-     * out-of-memory counts), sqlDmv.agDetail (availability group send and redo queues and rates per
-     * database; failover cluster quorum, members and instance nodes), sqlDmv.perfBuffer (page life
-     * expectancy, cache hit ratio, page reads and writes, checkpoint and lazy write pages),
-     * sqlDmv.perfMemory (server memory against its target, free and stolen memory, the most memory for
-     * grants, memory grants pending, optimizer and connection memory; entries and sweeps of the cache
-     * clock hands), sqlDmv.perfActivity (batch requests, compilations, user connections, blocked
-     * processes, scans, page splits, temp tables, errors), sqlDmv.perfLocking (the wait time of all wait
-     * types together and of six that need a look when they grow (no free worker thread, no memory to run
-     * or compile a query, a disk retry, a resource limit, a debugger), whether the wait statistics were
-     * seen to be cleared, lock and latch waits, deadlocks, longest transaction, tempdb free space, version
-     * store, persistent version store size by database), sqlDmv.perfDatabases (transactions, log use, log
-     * flushes and log growths, overall and per database), sqlDmv.blocking (the head blockers of blocking
-     * chains by session number and query hash, with the longest block and the requests held up, and
-     * backups, restores and DBCC checks running with their progress) and sqlDmv.dbOptions (the daily
-     * database options: how many databases have Query Store, auto-shrink, auto-close, background
-     * statistics, forced parameterization and the other options on, how many are snapshots, how the data
-     * files of tempdb are laid out, and the main options for the riskiest databases by number; read once a
-     * day, so a short window often has no point). The plain blocked and head blocker counts
-     * (requests.blocked, requests.headBlockers) come with the sqlDmv group itself, not with
-     * sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and idle, once a
-     * minute; and once a day the server itself: processors and how many it does not use, sockets, NUMA
-     * nodes, how it takes memory, instant file initialization, memory dumps, its main settings and any
-     * changed setting that is not in effect yet), sqlDmv.upkeep (age of each database's last full,
-     * differential and log backup, age of its last clean consistency check, damaged pages and the global
-     * trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how long, and runs
-     * that failed or were cancelled; a job is the first eight characters of its id). sqlDmv.queryStore
-     * (the plans with the longest runs in each user database's Query Store over about the last hour:
-     * longest and average run and processor time, runs, how many plans the query had, whether the plan is
-     * forced; a database, plan and query are numbers, and a database that could not be read says why;
-     * recorded only when sql.queryStore is on, which it is not by default). sqlDmv.errors (connection
-     * records and errors raised, counted by error number; why a transaction log cannot be reused; virtual
-     * log files; database mirroring and availability replica states) and sqlDmv.internals (spinlock
-     * activity, processor nodes, the plan cache by object type, row version space by database and memory
-     * brokers). Counters that count things (batch requests, lock waits) give the count in each interval.
-     * They are drawn only when asked for, and the busiest clerks, latch classes, pools and databases get
-     * lines of their own.). The SQL groups are numbers only, named like the chart lines of
+     * procs, sqlHost, services (the watched Windows services: each name and state, and the names not
+     * found, left out or unreadable; names that pass the safe-name rule come back marked untrusted,
+     * nothing else about a service)) or of the SQL Server service: sqlDmv (requests, waits, blocking,
+     * schedulers, memory grants, tempdb, file stalls, availability groups, locks), sqlDmv.health
+     * (deadlocks and long waits, one row per event) and sqlDmv.qhash (the busiest query and plan
+     * fingerprints by CPU in each sample, each pair's longest single execution since its plan was cached,
+     * and whether this interval set a new record; a recompile resets it), and the extras sqlDmv.memory,
+     * sqlDmv.pressure, sqlDmv.pools, sqlDmv.agDetail, sqlDmv.perfBuffer, sqlDmv.perfMemory,
+     * sqlDmv.perfActivity, sqlDmv.perfLocking, sqlDmv.perfDatabases, sqlDmv.blocking, sqlDmv.dbOptions,
+     * sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs and sqlDmv.queryStore (what each holds: Memory and pressure
+     * of the SQL Server service, read from what its recorder wrote, as numbers only (no query text, login,
+     * host, program or database name; a reading the service did not take is absent, never 0):
+     * sqlDmv.memory (how much memory SQL Server holds and what is left on the machine, what its memory
+     * clerks use, the memory grants queries ask for and wait on, and the largest single one),
+     * sqlDmv.pressure (worker threads running, runnable or waiting, sessions and open transactions with
+     * the oldest age in seconds, how many sessions sit idle with one open, implicit transactions, pending
+     * disk reads and writes, and latch waits), sqlDmv.pools (Resource Governor pools: memory used against
+     * target, requests waiting, CPU time, memory grant timeouts and out-of-memory counts), sqlDmv.agDetail
+     * (availability group send and redo queues and rates per database; failover cluster quorum, members
+     * and instance nodes), sqlDmv.perfBuffer (page life expectancy, cache hit ratio, page reads and
+     * writes, checkpoint and lazy write pages), sqlDmv.perfMemory (server memory against its target, free
+     * and stolen memory, the most memory for grants, memory grants pending, optimizer and connection
+     * memory; entries and sweeps of the cache clock hands), sqlDmv.perfActivity (batch requests,
+     * compilations, user connections, blocked processes, scans, page splits, temp tables, errors),
+     * sqlDmv.perfLocking (the wait time of all wait types together and of six that need a look when they
+     * grow (no free worker thread, no memory to run or compile a query, a disk retry, a resource limit, a
+     * debugger), whether the wait statistics were seen to be cleared, lock and latch waits, deadlocks,
+     * longest transaction, tempdb free space, version store, persistent version store size by database),
+     * sqlDmv.perfDatabases (transactions, log use, log flushes and log growths, overall and per database),
+     * sqlDmv.blocking (the head blockers of blocking chains by session number and query hash, with the
+     * longest block and the requests held up, and backups, restores and DBCC checks running with their
+     * progress) and sqlDmv.dbOptions (the daily database options: how many databases have Query Store,
+     * auto-shrink, auto-close, background statistics, forced parameterization and the other options on,
+     * how many are snapshots, how the data files of tempdb are laid out, and the main options for the
+     * riskiest databases by number; read once a day, so a short window often has no point). The plain
+     * blocked and head blocker counts (requests.blocked, requests.headBlockers) come with the sqlDmv group
+     * itself, not with sqlDmv.blocking. sqlDmv.cpu (processor time of SQL Server, of everything else and
+     * idle, once a minute; and once a day the server itself: processors and how many it does not use,
+     * sockets, NUMA nodes, how it takes memory, instant file initialization, memory dumps, its main
+     * settings and any changed setting that is not in effect yet), sqlDmv.upkeep (age of each database's
+     * last full, differential and log backup, age of its last clean consistency check, damaged pages and
+     * the global trace flags that are on) and sqlDmv.jobs (SQL Server Agent jobs running now with how
+     * long, and runs that failed or were cancelled; a job is the first eight characters of its id).
+     * sqlDmv.queryStore (the plans with the longest runs in each user database's Query Store over about
+     * the last hour: longest and average run and processor time, runs, how many plans the query had,
+     * whether the plan is forced; a database, plan and query are numbers, and a database that could not be
+     * read says why; recorded only when sql.queryStore is on, which it is not by default). sqlDmv.errors
+     * (connection records and errors raised, counted by error number; why a transaction log cannot be
+     * reused; virtual log files; database mirroring and availability replica states) and sqlDmv.internals
+     * (spinlock activity, processor nodes, the plan cache by object type, row version space by database
+     * and memory brokers). Counters that count things (batch requests, lock waits) give the count in each
+     * interval. They are drawn only when asked for, and the busiest clerks, latch classes, pools and
+     * databases get lines of their own.). The SQL groups are numbers only, named like the chart lines of
      * blackbox_get_series without the sqlDmv prefix, and read the SQL service files, which the reader can
      * open only when it runs as an administrator or SYSTEM (as through Salt); when it cannot, warnings say
      * so. Without a group: cpu, memory, disk and network. An unknown name is refused.
@@ -8453,7 +8488,9 @@ declare namespace unravis {
    * is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks,
    * from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count
    * each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex
-   * digits. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
+   * digits. With services, serviceNotes {notFound[], leftOut[]} (names only, absent when both are
+   * empty): the services you added that are not on this server, and those left out because more than 16
+   * matched. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
    * zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its
    * recordId; a point is cited as the line's recordId, @, and its time. All times in the answer are
    * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
@@ -8469,7 +8506,8 @@ declare namespace unravis {
    * permission_required (a limited AI host), backend_unavailable (the dashboard is not running) and
    * not_found (that Blackbox is not saved).
    * Untrusted audit text at: hostName, lines[].key, lines[].label, lines[].recordId, processes[].name,
-   * processStarts[].name, targetStates[].name, groups[].unread[], gaps[].cause.
+   * processStarts[].name, targetStates[].name, groups[].unread[], gaps[].cause, serviceNotes.notFound[],
+   * serviceNotes.leftOut[].
    */
   function blackbox_get_series(input: BlackboxGetSeriesInput): Promise<BlackboxGetSeriesOutput>;
   /**
@@ -8493,9 +8531,18 @@ declare namespace unravis {
    * after-stop is a clean stop and restart, after-crash a restart after the earlier run did not stop
    * cleanly; heldReason says why the recorder held back one reading of group on purpose: own-cpu,
    * read-cap, own-heap, own-private, still-running or failing; a scheduled marker names the group read
-   * less often, by design, every everySeconds), markersTruncated, hostBreaks[], state, read, note. Each
-   * record has a stable recordId made from the Blackbox id, its kind and its UTC time. All times in the
-   * answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * less often, by design, every everySeconds), markersTruncated, serviceChanges[] {recordId, t,
+   * service, state, from, restart, exitCode} (changes of the watched Windows services, oldest first, the
+   * newest 100: service is the short name; state and from are numbers with these words: 0 not installed,
+   * 1 stopped, 2 starting, 3 stopping, 4 running, 5 resuming, 6 pausing, 7 paused; from is the state
+   * before, when an earlier reading of the same recorder run is in the window; restart true when the
+   * recorder counted it as the service coming up again, absent when it cannot tell; exitCode is the
+   * number Windows kept for a stop, 0 a normal stop, only on a change to stopped; t is the reading that
+   * first saw it, so the change happened between that reading and the one before, and a very fast
+   * restart can be missed; names, states and times only, never a path, command line or account),
+   * serviceChangesTruncated (true when older changes were left out), hostBreaks[], state, read, note.
+   * Each record has a stable recordId made from the Blackbox id, its kind and its UTC time. All times in
+   * the answer are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
@@ -8509,7 +8556,7 @@ declare namespace unravis {
    * saved).
    * Untrusted audit text at: hostName, dumps[].name, dumps[].target, gaps[].cause, markers[].kind,
    * errorLog[].instance, slowCommands[].command, latencySpikes[].event, mongoOperations[].op,
-   * mongoOperations[].plan.
+   * mongoOperations[].plan, serviceChanges[].service.
    */
   function blackbox_get_events(input: BlackboxGetEventsInput): Promise<BlackboxGetEventsOutput>;
   /**
@@ -8574,17 +8621,19 @@ declare namespace unravis {
    * service_unavailable (the server behind it is not installed or did not answer), stale (the recording
    * stops before the window ends), partial (recorded, but with holes or a part cut or unreadable),
    * inconclusive (read through, neither over the mark nor provably quiet), no_comparison (the comparison
-   * window was not read)), key (the process, pool, query fingerprint, error number or command, when
-   * named), firstSeen, afterOnsetSeconds (negative: seen before the onset), evidence[] {t, collection,
-   * key, say} (at most 8: the first reading and the highest ones, in time order), evidenceTotal (how
-   * many readings there were), evidenceCut (true when evidence lists only some of them), collections[]},
-   * links[] {a, b, minute, say} (named suspects with a reading in the same minute of the window: what
-   * happened together, timing only), ruledOut[] (ids of suspects ruled out), state, read, note. Named
-   * comes first, earliest first. A named suspect is a place to look, never a proven cause. ruled_out
-   * only when that collection was read through the whole incident window; a collection that was not
-   * recorded or not read is cannot_tell, never quiet. Each window is at most 24 hours; the comparison
-   * window is compareStart and compareEnd, or the same length just before start. All times in the answer
-   * are RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
+   * window was not read), no_new_lines (the recorder was reading and nothing new was written),
+   * log_missing (the log was not found or could not be opened)), key (the process, pool, query
+   * fingerprint, error number or command, when named), firstSeen, afterOnsetSeconds (negative: seen
+   * before the onset), evidence[] {t, collection, key, say} (at most 8: the first reading and the
+   * highest ones, in time order), evidenceTotal (how many readings there were), evidenceCut (true when
+   * evidence lists only some of them), collections[]}, links[] {a, b, minute, say} (named suspects with
+   * a reading in the same minute of the window: what happened together, timing only), ruledOut[] (ids of
+   * suspects ruled out), state, read, note. Named comes first, earliest first. A named suspect is a
+   * place to look, never a proven cause. ruled_out only when that collection was read through the whole
+   * incident window; a collection that was not recorded or not read is cannot_tell, never quiet. Each
+   * window is at most 24 hours; the comparison window is compareStart and compareEnd, or the same length
+   * just before start. All times in the answer are RFC3339 UTC (end in Z), and every time you give must
+   * carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T09:30:00Z"}. Read-only; reads
    * the recording of a Blackbox that Unravis already knows. Works only for an AI tool run by the person
    * on this PC, never for an AI host with a limited grant. Names, versions, line keys and labels,
@@ -9436,16 +9485,18 @@ declare namespace unravis {
    * readable, first and last record, lag, gaps, whether it is stale, and for sql the shared state,
    * stateReason, say, serviceState and profile. The gap counts follow the app's Coverage window rule
    * (each type by its own rhythm: a hole is longer than twice the recorder interval for types written
-   * every round, at least 5 minutes for iis_log, queue, redis and mongo; processes are judged by the
-   * process list; events take the host gaps), with three differences: here the count starts at the
-   * recording's first sample, so minutes before the recording began are not counted (the Coverage window
-   * counts them); a slow host sample is not skipped here; and sql has its own rule. Use it before
-   * ops_blackbox to know what exists. Read-only: it reads the recording and case files of this PC and
-   * changes nothing. It starts the signed command line `unravis ops` and returns its answer, so the
-   * reader's caps, its audit line and its marking of text all apply. The answer holds numbers and fixed
-   * words only: no text of a case or a recording, no path, no address, no key. coverage partial means a
-   * cap cut the answer (narrow the window); busy means another read is running. At most one call at a
-   * time and twelve a minute.
+   * every round, at least 5 minutes for iis_log, queue, redis and mongo, which are not written every
+   * round, and for services, which is written at every reading by default but can be set to read less
+   * often (host.services --every), the same 5 minutes after which the status column says Behind;
+   * processes are judged by the process list; events take the host gaps), with three differences: here
+   * the count starts at the recording's first sample, so minutes before the recording began are not
+   * counted (the Coverage window counts them); a slow host sample is not skipped here; and sql has its
+   * own rule. Use it before ops_blackbox to know what exists. Read-only: it reads the recording and case
+   * files of this PC and changes nothing. It starts the signed command line `unravis ops` and returns
+   * its answer, so the reader's caps, its audit line and its marking of text all apply. The answer holds
+   * numbers and fixed words only: no text of a case or a recording, no path, no address, no key.
+   * coverage partial means a cap cut the answer (narrow the window); busy means another read is running.
+   * At most one call at a time and twelve a minute.
    */
   function ops_coverage(input: OpsCoverageInput): Promise<OpsCoverageOutput>;
   /**

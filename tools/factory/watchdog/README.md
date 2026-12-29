@@ -229,6 +229,13 @@ node tools/factory/watchdog/packet.mjs stop <id> --note "why"                   
 
 Tests: `node tools/factory/watchdog/test-continuity.mjs` (real processes in temp folders; on Windows a real Job Object is closed).
 
+## When GitHub loses a job in its checkout (BL-1652)
+
+A GitHub runner sometimes hangs in "Check out the code" until the time limit, so nothing of ours ran and the pull request looks red.
+`lost-jobs.mjs` looks at stopped merge-when-green entries on each acting pass. When every failure is such a job (only `fast-build` and
+`go-cover` may have failed with it, because they wait for the others), it restarts the failed jobs once and puts the entry back to waiting.
+A real failure, a run a person cancelled, a second loss, a moved or closed pull request, or an owner stop is left alone.
+
 ## Hourly report
 
 The task's last step runs `conduct/hourly-report.mjs --write` from the runtime worktree. It writes one report per UAE hour (UTC+4)
@@ -263,5 +270,10 @@ watchdog pass reads that file (`lib/storage-watch.mjs`). The watchdog never dele
 - Class `cleanup-ineffective`: a drive is critical and six cleanups in a row freed too little. Nothing is started; the owner is told at once, because
   what is left is protected or unknown. It stays one problem until a cleanup succeeds or no drive is under pressure.
 - Time the PC slept or was off does not count, and it closes nothing. No file yet means not installed, which is not a problem.
+
+- Class `cleanup-outdated` (BL-1650): an installed cleanup file is missing, or is an earlier version of the runtime's (develop), in two passes in a row. The watchdog runs
+  `Housekeeping.ps1 -Install` from the runtime, with the same three starts. It does not when one of the two tasks is switched off, because the
+  installer would switch it on. An install that fails before the last step leaves the old copy as it was; one that stops halfway through the last step is finished by the next check. Output: `logs/cleanup-install.log`.
+- Class `cleanup-changed`: an installed file is not in the runtime's history (changed by hand, or newer). It is never replaced; the log says so.
 
 Memory: `storage-watch.json` in the state folder. A dry run does not write it.

@@ -31,7 +31,8 @@ const (
 	StateSuperseded = "superseded"
 )
 
-// Claim order: pull request gates first, then runs for pushes, then scheduled ones. Lower runs first.
+// Claim order: pull request gates first, then runs for pushes, then scheduled ones (until one is overdue, see
+// urgency.go). Lower runs first.
 const (
 	PriorityPR       = 1
 	PriorityPush     = 2
@@ -77,6 +78,8 @@ type Request struct {
 	// Turn orders requests of the same priority by how urgent their work is (urgency.go): lower first. Worked out
 	// on every read of the queue, never stored.
 	Turn int `json:"-"`
+	// Overdue is a scheduled run that waited long enough to go before the next pull request (urgency.go). Never stored.
+	Overdue bool `json:"-"`
 	// AlreadyFirst says MoveToTop changed nothing because the request was already first in line. Never stored.
 	AlreadyFirst bool `json:"-"`
 	Attempts     int  `json:"attempts,omitempty"`
@@ -362,11 +365,19 @@ func (q *Queue) List() ([]Request, error) {
 	return all, nil
 }
 
+// claimPriority is Priority, but an overdue run stands with the pull requests; its Turn puts it before them.
+func (r Request) claimPriority() int {
+	if r.Overdue {
+		return min(r.Priority, PriorityPR)
+	}
+	return r.Priority
+}
+
 func sortClaimOrder(rs []Request) {
 	sort.SliceStable(rs, func(i, j int) bool {
 		a, b := rs[i], rs[j]
-		if a.Priority != b.Priority {
-			return a.Priority < b.Priority
+		if x, y := a.claimPriority(), b.claimPriority(); x != y {
+			return x < y
 		}
 		if a.Turn != b.Turn {
 			return a.Turn < b.Turn
@@ -425,8 +436,10 @@ func (q *Queue) rewriting(id string) bool {
 }
 
 // Enqueue adds a request. The second result is false when an identical request (same key and head commit) is
-// already queued or running: that one is returned and nothing is added. For a pull request or a push, queued
-// requests of the same key with another head commit are superseded by the new one. Running requests finish normally.
+// already queued or running: that one is returned and nothing is added. Queued requests of the same key with
+// another head commit are superseded by the new one. Running requests finish normally. A scheduled run keeps the
+// waiting time of the one it replaces, and its place when a person moved it to the top: a run that is
+// replaced every hour must still become overdue and start.
 func (q *Queue) Enqueue(r Request) (Request, bool, error) {
 	switch r.Kind {
 	case KindPR:
@@ -473,24 +486,30 @@ func (q *Queue) Enqueue(r Request) (Request, bool, error) {
 	// Reserve the older queued requests before publishing their replacement, so a request taken by
 	// a concurrent claimer cannot also be recorded as covered.
 	var reserved []Request
-	if r.Kind != KindSchedule {
-		for _, o := range stale {
-			held, err := q.takeMarker(o.ID, "supersede")
-			if err != nil {
-				return Request{}, false, err
+	for _, o := range stale {
+		held, err := q.takeMarker(o.ID, "supersede")
+		if err != nil {
+			return Request{}, false, err
+		}
+		if !held {
+			continue
+		}
+		defer q.dropMarker(o.ID)
+		current, err := q.read(q.path("queued", o.ID))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return Request{}, false, err
+		}
+		reserved = append(reserved, current)
+	}
+	if r.Kind == KindSchedule {
+		for _, o := range reserved {
+			if o.EnqueuedAt.Before(r.EnqueuedAt) {
+				r.EnqueuedAt = o.EnqueuedAt
 			}
-			if !held {
-				continue
-			}
-			defer q.dropMarker(o.ID)
-			current, err := q.read(q.path("queued", o.ID))
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				return Request{}, false, err
-			}
-			reserved = append(reserved, current)
+			r.Priority = min(r.Priority, o.Priority)
 		}
 	}
 	if r.Kind == KindPush {
@@ -697,7 +716,6 @@ func (q *Queue) Claim(agent string, labels []string) (*Request, error) {
 	if err != nil {
 		return nil, err
 	}
-	sortClaimOrder(rs)
 	running, err := q.folderOf("running")
 	if err != nil {
 		return nil, err
@@ -711,21 +729,17 @@ func (q *Queue) Claim(agent string, labels []string) (*Request, error) {
 		have[l] = true
 	}
 	now := q.now()
-next:
+	mayTake := func(r Request) bool {
+		return !busy[r.Key()] &&
+			!r.DeferUntil.After(now) && // another PC is running it; look again when the time is up
+			!slices.ContainsFunc(r.Labels, func(l string) bool { return !have[l] }) &&
+			pol.Allows(r.Repo, agent) // the project's machine policy
+	}
+	q.setOverdue(rs, now, mayTake)
+	sortClaimOrder(rs)
 	for _, r := range rs {
-		if busy[r.Key()] {
+		if !mayTake(r) {
 			continue
-		}
-		if r.DeferUntil.After(now) {
-			continue // another PC is running it; look again when the time is up
-		}
-		for _, l := range r.Labels {
-			if !have[l] {
-				continue next
-			}
-		}
-		if !pol.Allows(r.Repo, agent) {
-			continue // the project's machine policy does not let this agent run it
 		}
 		held, err := q.takeMarker(r.ID, agent)
 		if err != nil {
@@ -749,6 +763,9 @@ next:
 		r.Attempts++
 		if err := writeAtomic(q.path("running", r.ID), r); err != nil {
 			return nil, err
+		}
+		if r.Overdue {
+			_ = writeAtomic(q.overdueFile(), overdueTurn{At: q.now()}) // without it the next overdue run only comes sooner
 		}
 		return &r, nil
 	}
@@ -939,15 +956,19 @@ func (q *Queue) MoveToTop(id string) (Request, error) {
 		if o.ID == id {
 			continue
 		}
-		if !any || o.Priority < first {
-			first, any = o.Priority, true
+		if p := o.claimPriority(); !any || p < first {
+			first, any = p, true
 		}
 	}
-	if !any || r.Priority < first {
-		r.AlreadyFirst = true // alone, or already ahead of every other request
+	r.AlreadyFirst = !any || r.Priority < first // alone, or already ahead of every other request
+	if r.AlreadyFirst && r.Priority < PriorityPR {
 		return r, nil
 	}
-	r.Priority = first - 1
+	// Always below PriorityPR, where an overdue scheduled run stands: a move also holds for the ones that turn overdue later.
+	if !any || first > PriorityPR {
+		first = PriorityPR
+	}
+	r.Priority, r.AlreadyFirst = first-1, false
 	if err := writeAtomic(q.path("queued", id), r); err != nil {
 		return Request{}, err
 	}

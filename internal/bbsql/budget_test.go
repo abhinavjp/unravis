@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 // C13 footprint gate (W10-05 / W11-08). This file benchmarks the ACTUAL
@@ -466,7 +468,7 @@ func TestSQLBudget(t *testing.T) {
 	now := time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
 	r.Now = func() time.Time { return now }
 
-	cpuBefore := budgetProcessCPU(t)
+	cpuBefore := testcpu.Process(t)
 	var wall time.Duration
 	for i := 0; i < budgetTicks; i++ {
 		start := time.Now()
@@ -476,7 +478,7 @@ func TestSQLBudget(t *testing.T) {
 		wall += time.Since(start)
 		now = now.Add(BaseInterval)
 	}
-	cpuPerTick := budgetProcessCPU(t) - cpuBefore
+	cpuPerTick := testcpu.Process(t) - cpuBefore
 	t.Logf("per tick over %d ticks: cpu=%v (cap %v) wall=%v (not a budget)",
 		budgetTicks, cpuPerTick/budgetTicks, budgetMeanTickCPU, wall/budgetTicks)
 	if cpuPerTick/budgetTicks >= budgetMeanTickCPU {
@@ -521,14 +523,14 @@ func TestSQLBudgetAtCapPayload(t *testing.T) {
 	now := time.Date(2026, 1, 2, 7, 0, 0, 0, time.UTC)
 	r.Now = func() time.Time { return now }
 
-	cpuBefore := budgetProcessCPU(t)
+	cpuBefore := testcpu.Process(t)
 	for i := 0; i < budgetAtCapTicks; i++ {
 		if err := r.Tick(now); err != nil {
 			t.Fatalf("tick %d: %v", i, err)
 		}
 		now = now.Add(BaseInterval)
 	}
-	cpuPerTick := (budgetProcessCPU(t) - cpuBefore) / budgetAtCapTicks
+	cpuPerTick := (testcpu.Process(t) - cpuBefore) / budgetAtCapTicks
 	t.Logf("at-cap tick cpu=%v (cap %v)", cpuPerTick, budgetMeanTickCPU)
 	if cpuPerTick >= budgetMeanTickCPU {
 		t.Errorf("at-cap tick uses %v of process CPU, want < %v", cpuPerTick, budgetMeanTickCPU)

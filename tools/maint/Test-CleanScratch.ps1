@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $script = Join-Path $here 'Clean-Scratch.ps1'
 . $script
+$script:KeepFile = ''   # never the list of this PC
 
 $fail = 0
 function Check { param([bool]$Cond, [string]$Name) if ($Cond) { Write-Host "ok    $Name" } else { Write-Host "FAIL  $Name"; $script:fail++ } }
@@ -52,6 +53,54 @@ try {
     Set-All $withWt $old
     Set-Content -LiteralPath (Join-Path $root 'stray.txt') -Value 'x'
     Set-Content -LiteralPath (Join-Path $proj 'loose.txt') -Value 'x'
+
+    # ---- short session names (BL-1650): a real pair, and one with a leading zero
+    $sid = '30101eda-44b8-4c2c-96d5-bfd70f35473d'
+    Check ((Get-ShortSessionName $sid) -eq '027400114268') 'short name of a real session id, with its leading zero'
+    Check ((Get-SessionKey $sid.ToUpperInvariant()) -eq '027400114268') 'the key does not depend on the case of the id'
+    $sroot = Join-Path $base 'short\Temp\claude'; $s1 = Join-Path $sroot 's'; $long = Join-Path $sroot 'proj'; $own = Join-Path $base 'short\own'
+    New-Item -ItemType Directory -Force -Path $s1, $long, $own | Out-Null
+    $script:KeepFile = Join-Path $base 'short\storage-keep.txt'
+    function New-Id { [guid]::NewGuid().ToString() }
+    function Set-Transcript { param([string]$Id, [datetime]$When) $f = Join-Path $own ($Id + '.jsonl'); Set-Content -LiteralPath $f -Value '{}'; (Get-Item -LiteralPath $f).LastWriteTimeUtc = $When }
+    function Clean-Short { param([string[]]$Running = @()) Invoke-ScratchClean -RootPath $sroot -DoApply $true -AgeDays 1 -Clock $now -Running $Running -WithWorktrees $false -OwnerDirs @($own) -InformationAction SilentlyContinue | Out-Null }
+    $ids = @{}; $dirs = @{}
+    $recordings = [ordered]@{ sql = 'bb-sql-20261228-09.ndjson'; sqlq = 'bb-sqlq-20261228-09.ndjson'; sqlstate = 'bb-sqlstate-20261228-09.ndjson'; packed = 'bb-20261228-09.ndjson.gz' }
+    foreach ($n in @('done', 'alive', 'named', 'recording', 'case', 'worktree', 'keep', 'twin') + $recordings.Keys) {
+        $ids[$n] = New-Id; $dirs[$n] = New-Sess (Get-ShortSessionName $ids[$n]) $old $s1
+        Set-Transcript $ids[$n] $(if ($n -eq 'alive') { $now } else { $old })
+    }
+    $foreign = New-Sess '000000000042' $old $s1
+    Set-Content -LiteralPath (Join-Path $dirs.recording 'scratchpad\bb-20261228-09.ndjson') -Value '{}'; Set-All $dirs.recording $old
+    foreach ($n in $recordings.Keys) { Set-Content -LiteralPath (Join-Path $dirs[$n] ('scratchpad\' + $recordings[$n])) -Value '{}'; Set-All $dirs[$n] $old }
+    Set-Content -LiteralPath (Join-Path $dirs.case 'scratchpad\case.db') -Value 'x'; Set-All $dirs.case $old
+    Set-Content -LiteralPath (Join-Path $dirs.worktree 'scratchpad\.git') -Value 'gitdir: x'; Set-All $dirs.worktree $old
+    Set-Content -LiteralPath $script:KeepFile -Value '# kept by hand', (Join-Path $dirs.keep 'scratchpad')
+    $twin = New-Sess $ids.twin $now $long      # the same session under its long name, still in use
+    Clean-Short @("claude.exe --resume $($ids.named)")
+    Check (-not (Test-Path -LiteralPath $dirs.done)) 'short name, old transcript: deleted'
+    Check (Test-Path -LiteralPath $dirs.alive) 'short name, active transcript: kept'
+    Check (Test-Path -LiteralPath $foreign) 'short name without a transcript here: kept'
+    Check (Test-Path -LiteralPath $dirs.named) 'short name, a process names only the long id: kept'
+    Check (Test-Path -LiteralPath $dirs.recording) 'a folder with a Blackbox recording is kept'
+    foreach ($n in $recordings.Keys) { Check (Test-Path -LiteralPath $dirs[$n]) "a folder with $($recordings[$n]) is kept" }
+    Check (Test-Path -LiteralPath $dirs.case) 'a folder with a saved case is kept'
+    Check (Test-Path -LiteralPath $dirs.worktree) 'short name with a git worktree: kept'
+    Check (Test-Path -LiteralPath $dirs.keep) 'a folder above a path in storage-keep.txt is kept'
+    Check ((Test-Path -LiteralPath $dirs.twin) -and (Test-Path -LiteralPath $twin)) 'the short and the long folder of one session stay together'
+    Set-Content -LiteralPath $script:KeepFile -Value $s1
+    Clean-Short
+    Check (Test-Path -LiteralPath $dirs.keep) 'a folder inside a path in storage-keep.txt is kept'
+    Set-Content -LiteralPath $script:KeepFile -Value 'relative\path'
+    $threw = $false; try { Clean-Short } catch { $threw = $true }
+    Check ($threw -and (Test-Path -LiteralPath $dirs.keep)) 'a keep list that cannot be understood deletes nothing'
+    Remove-Item -LiteralPath $script:KeepFile
+    # Two ids with one short name: a real collision needs a million tries, so the second id is given the first one's name.
+    $other = New-Id; $script:ShortNames[$other] = Get-ShortSessionName $ids.keep; Set-Transcript $other $old
+    Check ((Get-OwnerVerdict -Id (Get-ShortSessionName $ids.keep) -OwnerDirs @($own) -IdleMinutes 120 -Clock $now) -like 'more than one session*') 'two sessions with one short name: kept'
+    Clean-Short
+    Check (Test-Path -LiteralPath $dirs.keep) 'the folder two sessions could own is not deleted'
+    Check (-not (Test-Path -LiteralPath $dirs.named)) 'the process ended: its folder is deleted'
 
     # ---- root guards
     Check (-not (Test-SafeRoot (Join-Path $base 'Temp\other')).Ok) 'root not named claude is refused'

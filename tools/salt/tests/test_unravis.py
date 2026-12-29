@@ -1291,3 +1291,35 @@ def test_the_requirement_doc_holds_the_regex_the_module_implies(reader):
 def test_history_refuses_bad_options_before_the_reader(reader, params):
     _error(reader.mod.history(**WINDOW, **params), "bad_value")
     assert reader.calls == []
+
+
+# BL-1008 P-07: the group names the reader takes (clioffline.OpsGroupNames). The Go test TestSaltAllowListNamesAreReaderGroups
+# (internal/clioffline) reads the module's tuple against the reader itself; this list keeps the same check in the Salt suite.
+READER_GROUPS = frozenset((
+    "aspnet", "clr", "cpu", "disk", "diskCpu", "dumps", "events", "extraCounters", "facts", "http", "httpErr", "iis",
+    "iisLog", "iisSites", "logs", "memPressure", "memory", "mongo", "mongoLog", "mongoOps", "netCore", "network", "paths",
+    "proc10", "procIO", "procs", "redis", "redisLog", "saltLog", "services", "sqlDmv", "sqlDmv.agDetail", "sqlDmv.blocking",
+    "sqlDmv.cpu", "sqlDmv.dbOptions", "sqlDmv.errors", "sqlDmv.health", "sqlDmv.internals", "sqlDmv.jobs", "sqlDmv.memory",
+    "sqlDmv.perfActivity", "sqlDmv.perfBuffer", "sqlDmv.perfDatabases", "sqlDmv.perfLocking", "sqlDmv.perfMemory",
+    "sqlDmv.pools", "sqlDmv.pressure", "sqlDmv.qhash", "sqlDmv.queryStore", "sqlDmv.upkeep", "sqlHost", "sqlLog", "tcp",
+    "vm", "volumes",
+))
+# Names the allow-list may hold that the reader refuses, each with why. Empty: counters, queries, sessions and waiting (the
+# first drift) are already out of the tuple and refused (test_dropped_blackbox_groups_refused).
+KNOWN_DRIFT = {}
+
+
+def test_blackbox_groups_are_reader_groups(reader):
+    groups = reader.mod._BLACKBOX_GROUPS
+    assert len(groups) == len(set(groups))
+    drift = [name for name in groups if name not in READER_GROUPS and name not in KNOWN_DRIFT]
+    assert drift == [], "the Salt allow-list holds names the reader refuses: %r" % drift
+    assert "services" in groups
+
+
+def test_blackbox_services_group_reaches_the_reader(reader):
+    result = reader.mod.blackbox(**WINDOW, group=["services"])
+    assert result["ok"], result
+    argv = reader.calls[-1][0]
+    assert argv[1:] == ["ops", "blackbox", "--json"] + WINDOW_ARGS + ["--group", "services"]
+    assert not any("include" in part for part in argv)

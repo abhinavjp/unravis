@@ -289,7 +289,8 @@ func (c *ctx) hostDisk() Suspect {
 	s.Evidence = append(s.Evidence, stalls...)
 	unread := "Disk time was not read through the whole window, or was raised without reaching the mark."
 	if quiet := through && loud == 0; quiet && !c.eventsSeen() {
-		unread, reason = "Disk transfers stayed quick."+eventsUnseen, ReasonNotRecorded
+		say, code := c.eventsUnread()
+		unread, reason = "Disk transfers stayed quick."+say, code
 	} else if quiet {
 		unread, reason = "Disk transfers stayed quick, but the Windows event log was not read in full, so a storage stall event may be missing.", ReasonPartial
 	}
@@ -322,7 +323,8 @@ func (c *ctx) network() Suspect {
 	}
 	unread := "The TCP figures or the Windows event log were not read through the whole window, or the figures were raised without reaching the mark."
 	if quiet := through && loud == 0; quiet && !c.eventsSeen() {
-		unread, reason = "Few TCP segments were sent again."+eventsUnseen, ReasonNotRecorded
+		say, code := c.eventsUnread()
+		unread, reason = "Few TCP segments were sent again."+say, code
 	} else if quiet {
 		reason = ReasonPartial
 	}
@@ -393,7 +395,8 @@ func (c *ctx) appPool() Suspect {
 	counted := covered(times, c.in.Incident, holeGroup)
 	unread, reason := "The application-pool counters were not read through the whole window (IIS may be absent, or the recorder is older).", unreadReason(inWindow(times, c.in.Incident))
 	if counted && !c.eventsSeen() {
-		unread, reason = "The pool counters did not go up."+eventsUnseen, ReasonNotRecorded
+		say, code := c.eventsUnread()
+		unread, reason = "The pool counters did not go up."+say, code
 	} else if counted {
 		unread, reason = "The pool counters did not go up, but the Windows event log was not read in full.", ReasonPartial
 	}
@@ -630,8 +633,17 @@ func (c *ctx) webRequests() Suspect {
 		unread, reason = "Neither the request queues nor the IIS request logs were recorded in the incident window: IIS may be absent, or the readings are switched off. Blackbox coverage says which.", ReasonNotRecorded
 	case queueSeen == 0:
 		unread, reason = "The request queues were not recorded in the incident window, so a build-up cannot be told from the request logs alone. Blackbox coverage says why.", ReasonNotRecorded
+		if c.off("http") {
+			unread, reason = "The recorder is running with the request queues switched off, so a build-up cannot be told from the request logs alone.", ReasonDisabled
+		}
 	case logSeen == 0:
 		unread, reason = "The request queues stayed short, but the IIS request logs were not recorded in the incident window, so refused or slow requests cannot be told. Blackbox coverage says why.", ReasonNotRecorded
+		switch {
+		case c.off("iisLog"):
+			unread, reason = "The request queues stayed short. The recorder is running with the IIS request logs switched off, so refused or slow requests cannot be told.", ReasonDisabled
+		case c.absent("iisLog"):
+			unread, reason = "The request queues stayed short, but no IIS request log was found on this server, so refused or slow requests cannot be told.", ReasonLogMissing
+		}
 	case !queueRead || !logRead:
 		unread, reason = "The request queues or the IIS request logs were not read through the whole window.", ReasonPartial
 	case !logWhole:
