@@ -360,8 +360,9 @@ export function pieces(ctx: SvcContext, r: SvcRow): Piece[] {
 export interface Cluster { x0: number; x1: number; items: SvcChange[] }
 /** The marks of one bar: changes closer than 24 px are one grouped mark. */
 /** The prototype's spacing width (its barWidth): the window's content width less the name column, at most 1000 less 360; on a narrow
- * screen the content width less 76. `laneW` is the width of the lane inside the card (the prototype's card inner width). */
-export const markWidth = (laneW: number, narrow: boolean): number => (narrow ? Math.max(240, laneW + 52 - 76) : Math.max(240, Math.min(1000, laneW + 444) - 360));
+ * screen the content width less 76. `laneW` is the width of the lane inside the card (the prototype's card inner width): its content is 68 px wider on a phone and
+ * 444 px wider at 1440. */
+export const markWidth = (laneW: number, narrow: boolean): number => (narrow ? Math.max(240, laneW + 68 - 76) : Math.max(240, Math.min(1000, laneW + 444) - 360));
 export function clusters(ctx: SvcContext, r: SvcRow): Cluster[] {
   const W = Math.max(1, ctx.markPx ?? ctx.barPx), out: Cluster[] = [];
   for (const c of changesIn(ctx, r)) {

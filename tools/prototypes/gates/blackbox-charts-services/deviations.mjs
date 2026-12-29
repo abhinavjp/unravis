@@ -8,7 +8,7 @@ export const deviations = [
     note: 'At 390 px the range buttons and "Only changed services" stay in the pop-up\'s own tool row, above the lane, instead of moving into the body: the range control is the pop-up\'s own (contract: reuse allowed), and the tool row is the same in every view of the charts.',
     scope: (state) => state.viewport === '390' && ['stopped-back', 'normal', 'stopped-now', 'paused', 'flapping', 'gaps', 'not-installed', 'many', 'long-names', 'changes', 'command-line', 'keyboard'].includes(state.fixture.state),
     kinds: ['controls in order', 'visible text lines'],
-    pattern: /"name":"(Last hour|6 hours|24 hours|Only changed services|Show all services)"|^"(Last hour|6 hours|24 hours|Only changed services)"$|^"(Last hour6 hours24 hoursOnly changed services|Last hour 6 hours 24 hours Only changed services)"$|^"Zoomed to .*Back to the wider range"$|"name":"Back to the wider range"|^"Zoomed to [\d:]+ to [\d:]+"$/
+    pattern: /"name":"(Last hour|6 hours|24 hours|Only changed services|Show all services)"|^"(Last hour|6 hours|24 hours|Only changed services|Back to the wider range)"$|^"(Last hour6 hours24 hoursOnly changed services|Last hour 6 hours 24 hours Only changed services)"$|^"Zoomed to .*Back to the wider range"$|"name":"Back to the wider range"|^"Zoomed to [\d:]+ to [\d:]+"$/
   },
   {
     id: 'DEV-2-KNOCK-ON', approved: false, after: ['DEV-2'],
