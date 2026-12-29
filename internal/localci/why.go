@@ -1,7 +1,9 @@
 package localci
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 	"time"
@@ -16,6 +18,7 @@ import (
 //	no-machine no machine is known in this state folder
 //	no-labels  no known machine has the labels the request needs
 //	denied     machines with the labels exist, but the project's policy allows none of them
+//	full-run   it is a full run and another full run is going (one at a time on a PC)
 //	busy       allowed machines with the labels are all running as much as they may
 //	draining   allowed machines with the labels are draining, paused on their own, or low on disk
 //	offline    allowed machines with the labels have not been heard from
@@ -28,6 +31,7 @@ const (
 	WaitNoMachine = "no-machine"
 	WaitNoLabels  = "no-labels"
 	WaitDenied    = "denied"
+	WaitFullRun   = "full-run"
 	WaitBusy      = "busy"
 	WaitDraining  = "draining"
 	WaitOffline   = "offline"
@@ -53,6 +57,7 @@ type WaitInput struct {
 	Agents       []Heartbeat
 	DrainMarks   map[string]bool // agents with a pending drain mark
 	Policy       *Policy
+	FullRun      string // the label of the full run that is going, "" for none
 }
 
 // WaitInputOf reads the state folder for WhyWaiting: the heartbeats, the drain marks, the pause file and the
@@ -74,6 +79,15 @@ func WaitInputOf(stateDir string, now time.Time, stale time.Duration) (WaitInput
 	for _, h := range hbs {
 		if DrainRequested(stateDir, h.Name) {
 			in.DrainMarks[h.Name] = true
+		}
+	}
+	running, err := (&Queue{Dir: QueueDir(stateDir)}).folderOf(StateRunning)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return WaitInput{}, err
+	}
+	for _, r := range running {
+		if r.Full() {
+			in.FullRun = r.Label()
 		}
 	}
 	return in, nil
@@ -123,6 +137,9 @@ func WhyWaiting(r Request, in WaitInput) WaitReason {
 	if len(allowed) == 0 {
 		return WaitReason{Code: WaitDenied, Machines: sorted(denied),
 			Text: fmt.Sprintf("the machines that fit (%s) are not allowed to run %s; its policy is %s", strings.Join(sorted(denied), ", "), r.Repo, rule.Describe())}
+	}
+	if r.Full() && in.FullRun != "" {
+		return WaitReason{Code: WaitFullRun, Text: "one full run goes at a time on this PC; it starts when " + in.FullRun + " has finished"}
 	}
 	var busy, draining, drainWhy, offline []string
 	for _, h := range allowed {
