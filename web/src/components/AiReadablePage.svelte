@@ -229,7 +229,7 @@
   .banner p { margin: 0 0 6px; }
   .note { color: var(--text-2); }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
-  .tools input { flex: 1 1 220px; background: var(--bg); border: 1px solid var(--control-line); border-radius: 4px; padding: 7px 10px; min-height: 36px; }
+  .tools input { flex: 1 1 220px; font-size: 14px; background: var(--bg); border: 1px solid var(--control-line); border-radius: 4px; padding: 7px 10px; min-height: 36px; }
   .seg { display: flex; flex-wrap: wrap; gap: 4px; }
   .seg button { min-height: 36px; padding: 4px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 18px; }
   .seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--ai-tint); font-weight: 600; }

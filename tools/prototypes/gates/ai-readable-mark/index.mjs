@@ -96,7 +96,7 @@ export const hooks = {
     await page.goto(new URL('?' + query, page.url()).href, { waitUntil: 'load' });
     // The toolbar picks the fixture; it is not the screen. Two pieces of its invented data are put as the built side's answers have
     // them: the limit of "full" (three connections cannot fill 64), and the dates of the states whose dates contradict their ages.
-    await page.evaluate((state) => {
+    await page.evaluate(([state, flow]) => {
       document.querySelector('.proto').hidden = true;
       /* global BANNERS, rows, render */
       if (state === 'full') { BANNERS.full[1] = '2 connections are allowed, the most possible'; render(); }
@@ -106,7 +106,10 @@ export const hooks = {
       });
       if (state === 'on') rows.filter((r) => r.id === 'ord').forEach((r) => { r.at = '28 Dec 2026, 12:00 UTC'; });
       if (state === 'many' || state === 'on') render();
-    }, fixture.state);
+      // The pretend change behind "done" has no date of its own (the built side's is the clock's) and keeps the names as ticked (the
+      // key keeper stores them sorted, as the built side's answer does).
+      if (flow === 'done') { rows[0].at = '28 Dec 2026, 15:00 UTC'; rows[0].dbs.sort(); render(); }
+    }, [fixture.state, fixture.flow]);
     // "&more=1" opens the help without saying so on the button; press it, as on the built side.
     if (fixture.more) await page.getByRole('button', { name: 'What can the agent read?' }).click();
     await page.evaluate(() => document.fonts.ready);
