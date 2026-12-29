@@ -11,6 +11,7 @@ import (
 
 // 'unravis blackbox host-reading' (BL-610, OPS-14, parity gap row 36): what the screen's host card says for an incident window compared with a
 // reference window. It runs the tool blackbox_get_host_reading of the MCP bridge, so the windows, the cleaning and the call limit are checked there.
+// completeness: api-only the command line twin of the host card (BL-951, parity gap row 36); the screen reads the same route
 var blackboxHostReadingSpec = readSpec{op: "blackbox.hostreading", use: "host-reading --start T --end T --compare-start T --compare-end T [--id ID | --host NAME]", short: "What the host card says for an incident window (a live read)",
 	long: "Reads one Blackbox for an incident window (--start, --end) and a reference window (--compare-start, --compare-end), each at most 7 days, and says what the host card on screen says: was the host the cause. " + bbTarget + " " +
 		"Read only: nothing is started, stopped or changed, and nothing new is collected. At most 6 Blackbox calls a minute, one at a time. " +
