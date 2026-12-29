@@ -83,8 +83,8 @@ func newestSampleTime(tail []byte) (time.Time, bool) {
 }
 
 // freshLast moves LastSample forward to the newest sample actually in the
-// newest recording file. The recorder rewrites manifest.json only every five
-// minutes, so read as a folder or a share the manifest can be minutes behind;
+// newest recording file. The recorder rewrites manifest.json only every
+// manifestWriteEvery when nothing happens, so read as a folder or a share the manifest can be minutes behind;
 // judged on that, a recorder ticking every few seconds always looked "Running
 // late". An HTTP reader gets the live manifest from the recorder and needs no
 // help. Any failure leaves the manifest as it was.

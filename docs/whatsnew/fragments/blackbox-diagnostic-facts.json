@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Blackbox now records more of what causes faults",
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "Server facts now show what changed, what expires soon and what the server runs on."
+    },
+    {
+      "label": "Servers",
+      "text": "Commands and AI tools can test name lookups and secure connections when you ask."
+    }
+  ]
+}

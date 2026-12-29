@@ -378,3 +378,28 @@ func TestKeepDaysNoteUsesTheValueOnly(t *testing.T) {
 		t.Fatalf("note = %q", got)
 	}
 }
+
+// privacy.showNames is off by default, takes only on or off, and off leaves no key behind.
+func TestConfigSetPrivacyShowNames(t *testing.T) {
+	cfg := blackbox.Default()
+	cfg.Name = "uk-web-01"
+	cfg.Folder = t.TempDir()
+	cfg.LogPaths = []string{t.TempDir()} // the defaults are Windows paths
+	for _, word := range []string{"on", "off"} {
+		op, err := parseSetArgs([]string{"privacy.showNames", word}, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		next, err := op.Apply(cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := next.Privacy != nil && next.Privacy.ShowNames; got != (word == "on") {
+			t.Fatalf("%s: %+v", word, next.Privacy)
+		}
+		cfg = next
+	}
+	if _, err := parseSetArgs([]string{"privacy.showNames", "yes"}, ""); err == nil {
+		t.Fatal("accepted yes")
+	}
+}

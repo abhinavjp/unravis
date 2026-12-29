@@ -235,8 +235,9 @@ func (r *Resolver) resolveLocked(targets []Target, now time.Time, lite bool) ([]
 	// Bound fresh module reads to what the selected targets need: the selected
 	// pool/service PIDs plus their children (out-of-process .NET 10). Everything
 	// else reuses a confirmed cache or stays unknown without a read (W3-05).
-	r.classifyLocked(procs, keys, r.selectedPIDs(targets, procs), now)
-	out, missing := r.matchTargets(targets, procs, bs)
+	selected := r.selectedPIDs(targets, procs)
+	r.classifyLocked(procs, keys, selected, now)
+	out, missing := r.matchTargets(targets, procs, selected, bs)
 	// The generation advances on a process-set change OR a resolved-target
 	// change (a new/departed identity, or a runtime that became known), so a
 	// group re-expands when a late-loading runtime makes a target usable even
@@ -481,10 +482,14 @@ func (r *Resolver) selectedPIDs(targets []Target, procs []ProcInfo) map[uint32]b
 // instance/service lists, confirming identity from the inventory and the
 // per-mapping binding (W4-01). Unresolved names are recorded with a fixed
 // availability code in bs.status.
-func (r *Resolver) matchTargets(targets []Target, procs []ProcInfo, bs *mapBindState) ([]ResolvedTarget, []string) {
-	byPID := make(map[uint32]ProcInfo, len(procs))
+func (r *Resolver) matchTargets(targets []Target, procs []ProcInfo, selected map[uint32]bool, bs *mapBindState) ([]ResolvedTarget, []string) {
+	// Only the selected pool and service PIDs are ever looked up, so only they are
+	// indexed, not the whole process table.
+	byPID := make(map[uint32]ProcInfo, len(selected))
 	for _, p := range procs {
-		byPID[p.PID] = p
+		if selected[p.PID] {
+			byPID[p.PID] = p
+		}
 	}
 	var out []ResolvedTarget
 	var missing []string

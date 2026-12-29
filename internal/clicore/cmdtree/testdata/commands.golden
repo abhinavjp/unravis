@@ -37,6 +37,7 @@ unravis blackbox host-reading | --compare-end string, --compare-start string, --
 unravis blackbox iis-routes | --end string, --host string, --id string, --limit int, --site string, --sort string, --start string
 unravis blackbox inspect | --from string, --group string, --input string, --max-bytes int64, --offline bool, --samples int, --summary bool, --to string
 unravis blackbox items | --area string
+unravis blackbox probe | --checks stringSlice, --show-names bool, --timeout int
 unravis blackbox record get | --area string
 unravis blackbox record set | --area string, --confirm-query-text bool, --process-scope string, --query-text-size int, --starting-point string, --tick stringArray, --untick stringArray, --yes bool
 unravis blackbox record | 
