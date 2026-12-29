@@ -216,17 +216,50 @@ export async function captureState(browser, gate, state, { theme, viewport }, di
 
 export const brokenLimit = 20;
 
+// A capture that never returns used to freeze the whole run (27 Dec 2026: 110 idle minutes). Each attempt has a time limit, and a
+// worker that reports nothing for longer than two attempts is ended, so the run fails loudly and resumes from its journal.
+export const captureLimitMs = 5 * 60_000;
+export const stallLimitMs = 3 * captureLimitMs;
+
+export function withDeadline(promise, limitMs, what) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(what + ' did not finish within ' + Math.round(limitMs / 1000) + ' s')), limitMs);
+  });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+// Rejects when `worker` sends no message for `limitMs`. A worker that already delivered every result and only hangs while closing counts as done.
+export function watchWorker(worker, expected, onMessage, limitMs = stallLimitMs) {
+  return new Promise((resolve, reject) => {
+    let received = 0;
+    let timer;
+    const done = (error) => { clearTimeout(timer); error ? reject(error) : resolve(); };
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => done(received >= expected ? undefined :
+        new Error('Capture worker reported nothing for ' + Math.round(limitMs / 1000) + ' s with ' + (expected - received) +
+          ' captures left; run the gate again to resume from the journal')), limitMs);
+    };
+    arm();
+    worker.on('message', (message) => { received += 1; arm(); onMessage(message); });
+    worker.once('error', done);
+    worker.once('exit', (code) => done(code === 0 ? undefined : new Error('Capture worker exited ' + code)));
+  });
+}
+
 // One state that cannot be captured must not throw away the thousands around it: it gets one more try on a fresh page and is then recorded as a
 // TOOLING-ERROR, which blocks readiness like any other. Many such states in a row mean the PC is broken, and then the run does stop.
-export async function captureIsolated(capture, state, theme, viewport, { streak, reset, alive = () => true }) {
+export async function captureIsolated(capture, state, theme, viewport, { streak, reset, alive = () => true, limitMs = captureLimitMs }) {
   for (let attempt = 1; ; attempt++) {
     try {
-      const result = await captureStateNamed(capture, state, theme, viewport);
+      const result = await withDeadline(captureStateNamed(capture, state, theme, viewport), limitMs,
+        `state ${state.id} ${theme} ${viewport}: capture`);
       streak.count = 0;
       return result;
     } catch (error) {
       if (!alive()) throw error; // The browser itself is gone: nothing after this could be captured either.
-      await reset();
+      await withDeadline(Promise.resolve(reset()), limitMs, 'closing the page').catch(() => {});
       if (attempt < 2) continue;
       if (++streak.count >= brokenLimit) throw error;
       return { id: state.id, title: state.signature?.title, screenId: state.signature?.screenId, kind: state.kind, fixture: state.fixture,
@@ -287,16 +320,14 @@ export async function captureBatch(browser, gate, jobs, { moduleUrl, directory, 
   }
   const active = [];
   try {
-    await Promise.all(assignments.map((batch, index) => new Promise((resolve, reject) => {
+    await Promise.all(assignments.map((batch, index) => {
       const workerLanes = Math.floor(lanes / count) + Number(index < lanes % count);
       const worker = new Worker(new URL(import.meta.url), {
         workerData: { captureAssignment: batch, moduleUrl, directory, builtUrl, protoCache, lanes: workerLanes }
       });
       active.push(worker);
-      worker.on('message', ({ index, result }) => accept(index, result));
-      worker.once('error', reject);
-      worker.once('exit', (code) => code === 0 ? resolve() : reject(new Error('Capture worker exited ' + code)));
-    })));
+      return watchWorker(worker, batch.length, ({ index, result }) => accept(index, result));
+    }));
   } finally {
     await Promise.allSettled(active.map((worker) => worker.terminate()));
   }
