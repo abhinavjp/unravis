@@ -158,6 +158,24 @@ test('a new version after sending: straight to what changed, in any browser; clo
   await third.ctx.close();
 });
 
+test('a question back gets its answer; an approval that waits for another one says so', async () => {
+  const c = (id, label, out, more) => ({ id, label, ...(out && { out }), ...more }), q = (id, title, ...choices) => ({ id, kind: 'single', title, why: 'w', recommendation: 'r', choices });
+  const round = { title: 'Move the logins', questions: [q('move-logins', 'Move the logins?', c('yes', 'Yes', 'APPROVE moving the logins', { needs: ['which-night'] }), c('no', 'No')), q('which-night', 'Which night?', c('sat', 'Saturday', 'APPROVE Saturday night'), c('sun', 'Sunday', 'APPROVE Sunday night'))] };
+  const d = decision(round), v = await visit(d.url), { page, id } = v;
+  await id('start').click(); await id('choice-yes').click(); assert.match(await id('choice-yes').textContent(), /You approve: moving the logins/u);
+  await id('next').click(); await id('custom-which-night').click(); await id('custom-text-which-night').fill('Would baskets be lost?'); await id('next').click();
+  assert.match(await id('problems').textContent(), /1 in your own words. It goes back as a comment or question, not as approval.*1 approval waits for another answer/u);
+  assert.match(await id('review-row-move-logins').textContent(), /counts only once you also approve: Which night\?/u); await shot(page, 'waits');
+  await id('send').click(); await state(page, 'stored'); const { last } = store.outcome(d.id); store.receive(d.id, last.submission, me);
+  assert.throws(() => store.approval(d.id, 'move-logins'), /it also needs which-night/u);
+  round.questions[1].reply = 'No. Baskets are saved with the account.'; store.revise(d.id, round, { from: DEMO });
+  await id('news').waitFor({ timeout: 9000 }); await id('reload').click(); await id('reply').waitFor();
+  assert.match(await id('reply').textContent(), /You wrote: \u201cWould baskets be lost\?\u201d.*No\. Baskets are saved/u); assert.equal(await id('keep-answer').count(), 0); await shot(page, 'reply');
+  await id('choice-sat').click(); await id('next').click(); assert.match(await id('problems').textContent(), /Every question has an answer/u); await id('send').click(); await state(page, 'stored');
+  store.receive(d.id, store.outcome(d.id).last.submission, me); assert.ok(store.approval(d.id, 'move-logins'));
+  await v.ctx.close();
+});
+
 test('a drawing that names no size is still shown', async () => {
   const d = decision(), v = await visit(d.url), { page, id } = v;
   fs.writeFileSync(path.join(store.filesDir(d.id), 'img', 'list-date.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240"><rect width="640" height="240" fill="red"/></svg>');

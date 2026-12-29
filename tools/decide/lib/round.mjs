@@ -110,7 +110,7 @@ export function validateRound(round) {
       title: nonempty, recommendation: nonempty, choices: (v) => Array.isArray(v) && v.length > 0 }, {
       ids, visual: isString, example: isString, why: isString, explain: isString, details: isString, because: nonempty,
       compare: Array.isArray, items: Array.isArray, widgets: Array.isArray, allowCustom: isBoolean, allowNotSure: isBoolean,
-      allowLater: isBoolean, later: isString, context: isString, reopens: nonempty, basis: isObject, showIf: isObject, dependsOn: ids,
+      allowLater: isBoolean, later: isString, context: isString, reopens: nonempty, reply: nonempty, basis: isObject, showIf: isObject, dependsOn: ids,
     })) return;
     if (round.origin === 'claude-asks') {
       check(nonempty(q.because), `${path}.because`, 'is required for claude-asks');
@@ -254,6 +254,8 @@ export function adviseRound(round) {
     if (/\?.*\?/u.test(q.title)) say(path, 'this looks like two questions: ask one at a time');
     q.choices.forEach((c) => {
       if (typeof c.out === 'string' && /^APPROVE[\s:.]*$/u.test(c.out) && q.kind !== 'bulk') say(path, `option ${c.id}: "APPROVE" alone has no scope: say exactly what is approved`);
+      const named = round.questions.find((o) => o.id !== q.id && /[-_]/u.test(o.id) && String(c.out ?? '').includes(o.id));
+      if (named) say(path, `option ${c.id}: the person reads "${named.id}" in the approval: say it in words`);
       if ((c.means ?? '').length > 220) say(path, `option ${c.id}: shorten "means" and move the rest to "then" or "details"`);
     });
   });

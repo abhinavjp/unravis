@@ -24,7 +24,8 @@ Words: short sentences, everyday English, no item ids or code names as explanati
 
 ## Order and paths
 - `showIf`: ask only after certain answers. `dependsOn`: the answer rests on an earlier one and is checked again when that changes.
-- Decisions about a change others can see or that is hard to undo: put the exact scope into `out`, starting with APPROVE. The person reads it as "You approve: ...", so write words that follow that. Preferences don't start with APPROVE. If one approval only holds together with another, name that one in the option's `needs`.
+- Decisions about a change others can see or that is hard to undo: put the exact scope into `out`, starting with APPROVE. The person reads it as "You approve: ...", so write words that follow that: no "Dana approves", no question ids. A condition belongs in it, and in `means` too. Preferences don't start with APPROVE.
+- One approval that only holds together with another: `"needs": ["which-night"]` on the option. The page says so, and `approved` refuses until that line is approved as well.
 
 ## The file
 Pictures and prototypes sit beside it, named by relative path. Every other field is in the format file that `decide help` names.

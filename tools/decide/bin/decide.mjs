@@ -56,7 +56,7 @@ async function revise([id, file]) {
   const meta = store.revise(id, readJson(file), { from: folder(file) });
   const { answered, changed } = store.keptBy(id);
   print(`${id} is now at version ${meta.revision}. An open page offers the new version and keeps the answers that still fit.`,
-    maybe(answered, changed.length ? `Answers to these no longer count until the person has looked again and pressed Send: ${changed.join(', ')}. The others still stand.` : 'No question changed: the answers still stand.'),
+    maybe(answered, changed.length ? `Answers to these no longer count until the person has looked again and pressed Send: ${changed.join(', ')}. The others still stand, apart from approvals that need one of these.` : 'No question changed: the answers still stand.'),
     `Then wait again: wait ${id}`);
   await show(meta, { 'no-open': true });
 }
@@ -78,7 +78,7 @@ async function waitFor(id, values) {
     if (now.waiting) return print(...given(id, now, store.noteDelivery(id, now.last.submission, me)));
     if (values.once || Date.now() > until) {
       process.exitCode = now.taken && !now.stale ? 0 : 3;
-      return print(now.taken && !now.stale ? `${id}: answered, and taken on by ${now.taken.by}` : `${id}: no answers yet. The page keeps the answers so far. Carry on with other work, then run wait again.`);
+      return print(now.taken && !now.stale ? `${id}: answered, and taken on by ${now.taken.by}` : `${id}: ${now.last ? `no answers to version ${now.meta.revision} yet` : 'no answers yet'}. The page keeps the answers so far. Carry on with other work, then run wait again.`);
     }
     if (i % 10 === 9 && alone()) return undefined; // the tool that asked is gone; the answers stay stored
     if (i % 20 === 19 && now.meta.surface !== 'claude') await ensureHost({ keep: true }).catch(() => {}); // the page server may have been stopped

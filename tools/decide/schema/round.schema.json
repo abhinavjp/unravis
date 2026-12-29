@@ -55,6 +55,7 @@
         "title": { "type": "string" },
         "visual": { "type": "string", "description": "Legacy agent-authored HTML." },
         "context": { "type": "string", "description": "What is being decided, why it matters here and what changes. Plain text under the title." },
+        "reply": { "type": "string", "description": "Your answer to what the person wrote or asked about this question last time. Shown first, under their words." },
         "reopens": { "type": "string", "description": "What has changed since this was decided before. Needed to ask a settled question again." },
         "example": { "type": "string", "description": "Shown as 'For example'." },
         "why": { "type": "string", "description": "Shown after 'My pick:'." },

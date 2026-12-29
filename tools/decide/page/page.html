@@ -72,6 +72,7 @@ a{color:inherit;text-underline-offset:3px}
 .pc1{display:flex;gap:8px}.pc1::before{font-weight:800;color:var(--ink);flex:none;width:.7em}
 .pcl2 .p::before{content:"+"}.pcl2 .c::before{content:"\2212"}
 .risk{color:var(--bad);font-weight:600;font-size:1rem}
+.scope{font-size:1rem;font-weight:600;border-top:1.5px solid var(--edge);padding-top:6px;margin-top:3px}
 .cost{font-size:1rem;color:var(--muted)}.opt.sel .cost{color:var(--ink)}
 .stars{font-size:.9375rem;color:var(--muted);display:flex;gap:4px 18px;flex-wrap:wrap}
 .score{display:inline-flex;align-items:center;gap:7px}
@@ -569,7 +570,7 @@ function refreshNext(){
 }
 function nextCls(q){ return (S.review||settled(q))?'btn primary':'btn secondary'; }
 function nextLabel(q){
-  if(S.review) return 'Back to Review';
+  if(S.review) return 'Back to review';
   return settled(q)?'Next':'Skip for now';
 }
 
@@ -604,7 +605,7 @@ function optRow(o){
     var n=Math.max(0,Math.min(5,Math.round(r[1]))), dots=h('b',{'aria-hidden':'true'}); for(var i=0;i<5;i++) dots.append(h('i',{class:i<n?'on':''}));
     return h('span',{class:'score'}, r[0]+' '+n+' of 5', dots); })); }
   var pc=null; if((o.pros&&o.pros.length)||(o.cons&&o.cons.length)){ pc=h('span',{class:'pcl2'}, [['p',o.pros,'Good: '],['c',o.cons,'Catch: ']].filter(function(x){return x[1]&&x[1].length;}).map(function(x){ return h('span',{}, x[1].map(function(t){return h('span',{class:'pc1 '+x[0]}, h('span',{class:'sr',text:x[2]}), t);})); })); }
-  b.append(m, h('span',{class:'optbody'}, line, o.means?h('span',{class:'means',text:o.means}):null, rt, pc, o.cost?h('span',{class:'cost',text:o.cost}):null, o.risk?h('span',{class:'risk',text:'Risk: '+o.risk}):null));
+  b.append(m, h('span',{class:'optbody'}, line, o.means?h('span',{class:'means',text:o.means}):null, rt, pc, o.cost?h('span',{class:'cost',text:o.cost}):null, o.checked&&o.scope?h('span',{class:'scope',text:'You approve: '+o.scope}):null, o.risk?h('span',{class:'risk',text:'Risk: '+o.risk}):null));
   return b;
 }
 function named(it){ return H?it.label:it.id+': '+it.label; }  /* ids are for the tools, not for the person */
@@ -724,9 +725,11 @@ function renderQuestion(q){
   var w=h('div',{class:'q'});
   w.append(h('p',{class:'counter',text:'Question '+num(q.id)+' of '+live().length+(W.rounds.length>1?', '+String(W.rounds[o.ri].title).replace(/^Round \d+ of \d+: /,''):'')}));
   w.append(h('h1',{text:q.title,tabindex:'-1',id:'qtitle'}));
-  if(status(q)==='recheck') w.append(h('div',{class:'panel amber',style:'margin:0 0 16px',role:'status','data-testid':'recheck'},
-    h('p',{text:(reworded(q)?'This question was changed after you answered it.':'You changed an earlier answer that this one rests on.')+' Keep this answer, or pick again. Until then it does not count.'}),
-    h('button',{type:'button',class:'btn secondary','data-testid':'keep-answer',onclick:function(){ touch(q); save(); rerender('next'); }},'Keep my answer')));
+  var asked=a.mode==='custom'&&a.ctext.trim()&&reworded(q);  /* their own words came back with an answer */
+  if(q.reply) w.append(h('div',{class:'panel',role:'status','data-testid':'reply'}, asked?h('p',{class:'muted',text:'You wrote: \u201c'+a.ctext.trim()+'\u201d'}):null, h('p',{text:q.reply})));
+  if(status(q)==='recheck'&&!(asked&&q.reply)) w.append(h('div',{class:'panel amber',style:'margin:0 0 16px',role:'status','data-testid':'recheck'},
+    h('p',{text:(reworded(q)?'This question was changed after you answered it.':'You changed an earlier answer that this one rests on.')+(asked?' Your own words from before are below. Pick an answer now.':' Keep this answer, or pick again. Until then it does not count.')}),
+    asked?null:h('button',{type:'button',class:'btn secondary','data-testid':'keep-answer',onclick:function(){ touch(q); save(); rerender('next'); }},'Keep my answer')));
   if(W.origin==='claude-asks') w.append(h('p',{'data-testid':'question-because',text:q.because}));
   if(q.reopens) w.append(h('div',{class:'panel','data-testid':'reopens'}, h('b',{text:'You decided this before. What changed: '}), q.reopens));
   if(q.context) w.append(h('p',{class:'context','data-testid':'context',text:q.context}));
@@ -759,7 +762,7 @@ function renderQuestion(q){
     var group=h('div',{class:'choices'+(pics?' pics':''),role:multi?'group':'radiogroup','aria-labelledby':'qtitle'});
     (q.choices||[]).forEach(function(c){
       var picked=a.mode==='choice'&&a.sel.indexOf(c.id)>=0;
-      var row=optRow({tid:'choice-'+c.id,role:role,checked:picked,label:c.label,means:c.means,cost:c.cost,badge:c.recommended,ratings:c.ratings,pros:c.pros,cons:c.cons,risk:c.risk,
+      var row=optRow({tid:'choice-'+c.id,role:role,checked:picked,label:c.label,means:c.means,cost:c.cost,badge:c.recommended,ratings:c.ratings,pros:c.pros,cons:c.cons,risk:c.risk,scope:q.kind==='bulk'?null:scopeOf(outFor(c,qIds(q)[0])),
         onclick:function(){ pick(q,c); rerender('choice-'+c.id); }});
       group.append(pics?h('div',{class:'optcard'+(picked?' sel':'')}, row, c.image?renderWidget(Object.assign({type:'image'},c.image)):null, c.prototype?renderWidget(Object.assign({type:'prototype'},c.prototype)):null):row);
     });
@@ -864,12 +867,21 @@ function renderBreak(){
   main.append(w);
 }
 
+function scopeOf(text){ return /^APPROVE/.test(text)?text.replace(/^APPROVE[\s:]*/,''):null; }
+/* The questions that must be approved too before this answer counts as an approval, and are not. */
+function waitsFor(q){
+  if(status(q)!=='answered'&&status(q)!=='partial') return [];
+  var m={}; order.forEach(function(o){ var x=qById[o.id]; lines(x).forEach(function(p){ m[p[0]]={ok:/^APPROVE/.test(p[1]),q:x}; }); });
+  var a=A(q), need=(q.choices||[]).filter(function(c){return a.sel.indexOf(c.id)>=0||Object.keys(a.per).some(function(k){return a.per[k]===c.id;});}).reduce(function(n,c){return n.concat(c.needs||[]);},[]);
+  return need.filter(function(id){return m[id]&&!m[id].ok;}).map(function(id){return m[id].q.title;}).filter(function(t,i,all){return all.indexOf(t)===i;});
+}
 /* What an answer lets the other side do, in the words it is sent with. */
 function gives(q,st){
   var ok=st==='answered'||st==='partial'?lines(q).map(function(p){return p[1].replace(/ \(note: .*$/,'');}).filter(function(t){return /^APPROVE/.test(t);}):[];
   if(!ok.length) return null;
   ok=ok.filter(function(t,i){return ok.indexOf(t)===i;});
-  return h('span',{class:'gives',text:'You approve: '+ok.map(function(t){return t.replace(/^APPROVE[\s:]*/,'')||'this item';}).join('; ')});
+  var wait=waitsFor(q);
+  return h('span',{class:'gives',text:'You approve: '+ok.map(function(t){return scopeOf(t)||'this item';}).join('; ')+(wait.length?'. This counts only once you also approve: '+wait.join(', '):'')});
 }
 function renderReview(){
   var w=h('div',{});
@@ -877,14 +889,17 @@ function renderReview(){
   var un=order.filter(function(o){var s=status(qById[o.id]); return s==='none'||s==='partial';}).length;
   var many=function(st){ return order.filter(function(o){return status(qById[o.id])===st;}).length; };
   var ns=many('notsure'), lt=many('later'), rc=many('recheck');
+  var own=many('custom'), wt=order.filter(function(o){return waitsFor(qById[o.id]).length;}).length;
   var cf=conflicts();
-  var pr=h('div',{class:'panel problems '+(cf.length?'danger':((rc||un||ns)?'amber':'accent')),'data-testid':'problems',role:'status'});
-  if(!un&&!ns&&!lt&&!rc&&!cf.length) pr.append(h('p',{text:'Every question has an answer.'}));
+  var pr=h('div',{class:'panel problems '+(cf.length?'danger':((rc||un||ns||wt)?'amber':'accent')),'data-testid':'problems',role:'status'});
+  if(!un&&!ns&&!lt&&!rc&&!cf.length&&!own&&!wt) pr.append(h('p',{text:'Every question has an answer.'}));
   else{
     var ul=h('ul',{});
     if(rc) ul.append(h('li',{class:'warn',text:rc+' to check again, because '+(order.some(function(o){return status(qById[o.id])==='recheck'&&reworded(qById[o.id]);})?'a question':'an earlier answer')+' changed'}));
     if(un) ul.append(h('li',{class:'warn',text:un+' not answered'}));
     if(ns) ul.append(h('li',{class:'warn',text:ns+' marked not sure'}));
+    if(own) ul.append(h('li',{text:own+' in your own words. '+(own===1?'It goes':'They go')+' back as '+(own===1?'a comment or question':'comments or questions')+', not as approval'}));
+    if(wt) ul.append(h('li',{class:'warn',text:wt+(wt===1?' approval waits':' approvals wait')+' for another answer'}));
     if(lt) ul.append(h('li',{text:lt+' to decide later'}));
     cf.forEach(function(n){ ul.append(h('li',{class:'bad',text:'Conflict: '+n})); });
     pr.append(ul);
@@ -1153,7 +1168,7 @@ function refreshSent(){
     if(H.kind==='claude') say=sub.wake?['Check the chat: it may ask you to confirm.','This page says so once Claude has them.']:['They are kept with this page. Go back to your chat and say: my answers are in.'];
     else say=['Waiting for '+who+' to confirm. It may finish what it is doing first.','If nothing happens, go back to it and type: check my answers.'];
   }
-  else if(st==='received'){ cls='ok'; title=(who==='your AI tool'?'Your AI tool':who)+' has your answers'; say=['You can close this page.']; }
+  else if(st==='received'){ cls='ok'; title=(who==='your AI tool'?'Your AI tool':who)+' has your answers'; say=['You can close this page. '+(who==='your AI tool'?'It':who)+' carries on from here.']; }
   else if(st==='stale'){ cls='trouble'; title='The questions changed while you were answering'; say=['Nothing was sent. Your answers are kept, and any that no longer fit will be marked.']; acts=[btn('reload','Load the new version',function(){location.reload();},true)]; }
   else if(st==='closed'){ cls='trouble'; title='These questions were withdrawn'; say=[sub.message||'','Nothing was sent, and nothing is approved.']; }
   else if(st==='uncertain'){ cls='trouble'; title=sending?'Checking that they arrived':'I couldn\u2019t confirm that they arrived';

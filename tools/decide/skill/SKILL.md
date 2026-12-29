@@ -33,7 +33,7 @@ Tell them in one line what the page is for, with the link. Don't repeat the ques
 1. `decide receive <decision> --submission <id>` before you act. The page then shows that they arrived. If it is refused, someone else took them on or newer answers replaced them: read the reason, don't act twice.
 2. Read notes and custom answers. A custom answer is never an approval, and is often a question back.
 3. Do only what was approved. `decide approved <decision> <line>` right before each approved step (`<line>` is the name before the colon in the answers). Exit 1 means don't. Exit 0 still means: read the line, and meet every condition in it.
-4. A question back or "not sure": answer it in the question's `context`, or explain better or split it. Then `decide revise <decision> round.json` and wait again. Answers to questions you didn't touch still stand, and the page goes straight to the changed one. Decide later: leave it open and work around it.
+4. A question back or "not sure": put your answer in the question's `reply` (the page shows it under their own words), or explain better or split it. Then `decide revise <decision> round.json` and wait again. Answers to questions you didn't touch still stand, and the page goes straight to the changed one. Decide later: leave it open and work around it.
 
 An approval covers the words on its line, nothing near it. Your tool's own rules on asking before payments, sign-ins, deletes, messages and other people still hold: Send on this page never replaces them. Never answer for the person, and never fill in `from-chat` or `from-block` with anything but their own words.
 
