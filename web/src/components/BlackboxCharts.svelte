@@ -993,7 +993,7 @@
 
       <section class="bbc-chart-area" aria-label={T.title(item.name)}>
         <div aria-live="polite">
-          {#if (busy || summaryNote) && !(view === 'happened' && !answer && !problem)}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
+          {#if busy || summaryNote}<p class="bbc-note" role="status" data-bbc-summary={summaryNote ? summaryLines?.stage : undefined}>{summaryNote || T.reading}</p>{/if}
           <!-- In What happened the Windows services card says the error, with the server's reason and its own Try again: one error, one button. -->
           {#if problem && view !== 'happened'}<div class="inline-error" role="alert">{problemText} <button type="button" class="secondary-button" data-bbc-retry title={T.retryHint} onclick={() => { attempt++; }}>{T.retry}</button></div>{/if}
         </div>
