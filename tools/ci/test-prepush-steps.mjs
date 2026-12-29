@@ -215,6 +215,18 @@ assert.match(r.out, /^WARN could not build the CI lock helper[^\n]*\nran\n$/);
 }
 // Without a temporary folder nothing can be judged: the run stops at once instead of writing to the root of the drive.
 assert.match(src, /^tmp="\$\(mktemp -d\)" && \[ -d "\$tmp" \] \|\| \{ [^\n]*exit 2; \}$/m);
+// A /tmp that a finished Home Stretch run took away must not stop the gate while the person's own temp folder is there.
+{
+  const own = fs.mkdtempSync(path.join(os.tmpdir(), 'prepush-temp-'));
+  try {
+    const probe = 'pp_temp_dir; echo "code=$?"; d="$(mktemp -d)" && [ -d "$d" ] && [ "$(dirname "$d")" = "$TMPDIR" ] && rmdir "$d" && echo made';
+    const env = { TMPDIR: '/gone-with-its-run', ORIGINAL_TEMP: '', TMP: '' };
+    assert.equal(bash(probe, { ...env, TEMP: own }).out, 'code=0\nmade\n');
+    assert.equal(bash('pp_temp_dir; echo "code=$?"', { ...env, TEMP: path.join(own, 'missing') }).out, 'code=1\n', 'no folder anywhere is still a stop');
+    assert.equal(bash('pp_temp_dir; [ "$TMPDIR" -ef "$WANT" ] && echo kept', { ...env, TMPDIR: own, WANT: own, TEMP: os.tmpdir() }).out, 'kept\n', 'a folder that works stays');
+  } finally { fs.rmSync(own, { recursive: true, force: true }); }
+}
+assert.match(src, /\npp_temp_dir\ntmp="\$\(mktemp -d\)"/);
 assert.match(src, /if pp_web_deps; then\n[\s\S]*npm run check[\s\S]*\n {2}else fail "the web checks did not run/);
 
 console.log('prepush steps: ok');

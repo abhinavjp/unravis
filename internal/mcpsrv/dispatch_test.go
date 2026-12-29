@@ -769,8 +769,8 @@ func TestFingerprintIsAKeyedDigestOfTheArguments(t *testing.T) {
 		t.Errorf("fingerprints: %x %x", guide, groups)
 	}
 	// Look for a long piece of the arguments: a random digest holds a short one such as "{}" by chance, about once in 2,000 runs.
-	if len(groups[0]) != sha256.Size || bytes.Contains(groups[0], []byte("resultId")) {
-		t.Errorf("the fingerprint is not a digest of the arguments: %q", groups[0])
+	if len(guide[0]) != sha256.Size || len(groups[0]) != sha256.Size || bytes.Contains(groups[0], []byte("resultId")) {
+		t.Errorf("the fingerprint is not a digest of the arguments: %q %q", guide[0], groups[0])
 	}
 }
 

@@ -29,6 +29,18 @@ PP_CUR=0; PP_F0=0; PP_W0=0; PP_NOTE=""
 PP_LOG_DIR=""; PP_RESULT_PATH=""; PP_TESTED_HEAD=""; PP_FINAL_WRITTEN=0
 PP_LOG_PIDS=(); PP_DIRTY=0
 
+# pp_temp_dir: export a TMPDIR that exists. All Git Bash programs of one Windows user share one /tmp, set by the first of them to
+# start. When that one belongs to a Home Stretch run, /tmp is the run's own folder and is gone once the run ends, for every other bash too.
+pp_temp_dir() {
+  local dir
+  for dir in "${TMPDIR:-/tmp}" "${ORIGINAL_TEMP:-}" "${TEMP:-}" "${TMP:-}"; do
+    [ -n "$dir" ] || continue
+    if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -u "$dir")"; fi
+    if [ -d "$dir" ] && [ -w "$dir" ]; then export TMPDIR="$dir"; return 0; fi
+  done
+  return 1
+}
+
 # pp_begin N: print the start line and remember where the failure and warning counts stood.
 pp_begin() {
   PP_CUR="$1"; PP_F0="${#fails[@]}"; PP_W0="${#warns[@]}"; PP_NOTE=""
