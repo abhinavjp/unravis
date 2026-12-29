@@ -333,6 +333,9 @@ type Config struct {
 	// on (MinuteSummaries); only "minute": false switches them off, and none is built at an interval of 30 s or more. An older
 	// recorder refuses the key (CapMinuteSummaries says whether this one reads it).
 	Summaries *SummarySettings `json:"summaries,omitempty"`
+	// Privacy says whether names and addresses of configured dependencies are recorded readable (privacy.go). Absent
+	// means scrubbed. An older recorder refuses the key.
+	Privacy *PrivacySettings `json:"privacy,omitempty"`
 }
 
 // ServicesSettings is the "services" block of blackbox.json.

@@ -74,6 +74,13 @@ type FactsGroup struct {
 	// (BL-798). Absent when IIS is not installed.
 	IISBindings *SetFact `json:"iisBindings,omitempty"`
 	IISPools    *SetFact `json:"iisPools,omitempty"`
+	// The five diagnostic batches (BL-1670 to BL-1674). Each block is filled by its own file, facts_<name>.go, and is
+	// absent when nothing in it was read.
+	Host     *HostFacts     `json:"host,omitempty"`     // batch A: processor, memory, licence, time source, listeners, hosts and proxy flags
+	Changes  *ChangeFacts   `json:"changes,omitempty"`  // batch B: what changed (deploys, installs, restarts)
+	Expiry   *ExpiryFacts   `json:"expiry,omitempty"`   // batch C: certificates, secrets and headroom
+	Platform *PlatformFacts `json:"platform,omitempty"` // batch D: virtual machine, cloud and container limits
+	Security *SecurityFacts `json:"security,omitempty"` // batch E: security software and filter drivers
 	// Unread names the questions that could not be answered (access denied, not present), so a gap is visible.
 	Unread []string `json:"unread,omitempty"`
 }
@@ -139,6 +146,7 @@ func (g *factsGroup) Collect(time.Time, float64) (any, error) {
 // boundFacts sorts, deduplicates and caps what the platform returned.
 func boundFacts(f *FactsGroup) *FactsGroup {
 	out := *f
+	boundBatchFacts(&out)
 	out.OS = clip(out.OS)
 	out.IIS = clip(out.IIS)
 	out.TimeZone = clip(out.TimeZone)
