@@ -286,11 +286,27 @@ test('a capture that never returns is recorded as a tooling error, never a pass'
   const streak = { count: 0 };
   let attempts = 0;
   const result = await captureIsolated(() => { attempts += 1; return new Promise(() => {}); },
-    { id: 's1', signature: {}, path: [] }, 'dark', 1440, { streak, reset: () => new Promise(() => {}), limitMs: 20 });
+    { id: 's1', signature: {}, path: [] }, 'dark', 1440, { streak, reset: () => {}, limitMs: 20 });
   assert.equal(result.status, 'TOOLING-ERROR');
   assert.match(result.diffs[0].built, /did not finish within/);
   assert.equal(attempts, 2);
   assert.equal(streak.count, 1);
+});
+
+test('a page that will not close gets no second try', async () => {
+  let attempts = 0;
+  const result = await captureIsolated(() => { attempts += 1; return new Promise(() => {}); },
+    { id: 's1', signature: {}, path: [] }, 'dark', 1440, { streak: { count: 0 }, reset: () => new Promise(() => {}), limitMs: 20, closeLimitMs: 20 });
+  assert.equal(result.status, 'TOOLING-ERROR');
+  assert.equal(attempts, 1);
+});
+
+test('a capture worker that exits with results missing fails the run', async () => {
+  const { EventEmitter } = await import('node:events');
+  const early = new EventEmitter();
+  const watch = watchWorker(early, 2, () => {}, 1000);
+  early.emit('exit', 0);
+  await assert.rejects(watch, /exited 0 with 2 captures left/);
 });
 
 test('a silent capture worker fails the run; one that only hangs after its last result does not', async () => {
@@ -299,7 +315,7 @@ test('a silent capture worker fails the run; one that only hangs after its last 
   await assert.rejects(watchWorker(silent, 2, () => {}, 20), /reported nothing for .* 2 captures left/);
   const finished = new EventEmitter();
   const seen = [];
-  const watch = watchWorker(finished, 1, (message) => seen.push(message), 20);
+  const watch = watchWorker(finished, 1, (message) => seen.push(message), 20, 20);
   finished.emit('message', 'a');
   await watch;
   assert.deepEqual(seen, ['a']);

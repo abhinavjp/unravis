@@ -219,7 +219,10 @@ export const brokenLimit = 20;
 // A capture that never returns used to freeze the whole run (27 Dec 2026: 110 idle minutes). Each attempt has a time limit, and a
 // worker that reports nothing for longer than two attempts is ended, so the run fails loudly and resumes from its journal.
 export const captureLimitMs = 5 * 60_000;
-export const stallLimitMs = 3 * captureLimitMs;
+export const resetLimitMs = 60_000;
+export const closeGraceMs = 60_000;
+// Longer than the slowest state that is still being handled: two attempts and their resets, plus a margin.
+export const stallLimitMs = 2 * (captureLimitMs + resetLimitMs) + captureLimitMs;
 
 export function withDeadline(promise, limitMs, what) {
   let timer;
@@ -229,28 +232,39 @@ export function withDeadline(promise, limitMs, what) {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
-// Rejects when `worker` sends no message for `limitMs`. A worker that already delivered every result and only hangs while closing counts as done.
-export function watchWorker(worker, expected, onMessage, limitMs = stallLimitMs) {
+// Rejects when `worker` sends no message for `limitMs`, or exits with results missing. A worker that delivered every result gets
+// `graceMs` to close its browser, and one that hangs there still counts as done.
+export function watchWorker(worker, expected, onMessage, limitMs = stallLimitMs, graceMs = closeGraceMs) {
   return new Promise((resolve, reject) => {
     let received = 0;
     let timer;
-    const done = (error) => { clearTimeout(timer); error ? reject(error) : resolve(); };
+    let settled = false;
+    const listen = (message) => { received += 1; onMessage(message); arm(); };
+    const done = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      worker.off('message', listen);
+      error ? reject(error) : resolve();
+    };
+    const missing = (what) => new Error(what + ' with ' + (expected - received) + ' captures left; run the gate again to resume from the journal');
     const arm = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => done(received >= expected ? undefined :
-        new Error('Capture worker reported nothing for ' + Math.round(limitMs / 1000) + ' s with ' + (expected - received) +
-          ' captures left; run the gate again to resume from the journal')), limitMs);
+      const all = received >= expected;
+      timer = setTimeout(() => done(all ? undefined : missing('Capture worker reported nothing for ' + Math.round(limitMs / 1000) + ' s')),
+        all ? graceMs : limitMs);
     };
     arm();
-    worker.on('message', (message) => { received += 1; arm(); onMessage(message); });
+    worker.on('message', listen);
     worker.once('error', done);
-    worker.once('exit', (code) => done(code === 0 ? undefined : new Error('Capture worker exited ' + code)));
+    worker.once('exit', (code) => done(received < expected ? missing('Capture worker exited ' + code) :
+      code === 0 ? undefined : new Error('Capture worker exited ' + code)));
   });
 }
 
 // One state that cannot be captured must not throw away the thousands around it: it gets one more try on a fresh page and is then recorded as a
 // TOOLING-ERROR, which blocks readiness like any other. Many such states in a row mean the PC is broken, and then the run does stop.
-export async function captureIsolated(capture, state, theme, viewport, { streak, reset, alive = () => true, limitMs = captureLimitMs }) {
+export async function captureIsolated(capture, state, theme, viewport, { streak, reset, alive = () => true, limitMs = captureLimitMs, closeLimitMs = resetLimitMs }) {
   for (let attempt = 1; ; attempt++) {
     try {
       const result = await withDeadline(captureStateNamed(capture, state, theme, viewport), limitMs,
@@ -259,8 +273,9 @@ export async function captureIsolated(capture, state, theme, viewport, { streak,
       return result;
     } catch (error) {
       if (!alive()) throw error; // The browser itself is gone: nothing after this could be captured either.
-      await withDeadline(Promise.resolve(reset()), limitMs, 'closing the page').catch(() => {});
-      if (attempt < 2) continue;
+      // A page that will not close may still be in use by the abandoned capture, so there is no second try on it.
+      const closed = await withDeadline((async () => reset())(), closeLimitMs, 'closing the page').then(() => true, () => false);
+      if (attempt < 2 && closed) continue;
       if (++streak.count >= brokenLimit) throw error;
       return { id: state.id, title: state.signature?.title, screenId: state.signature?.screenId, kind: state.kind, fixture: state.fixture,
         path: state.path, viewport, theme, status: 'TOOLING-ERROR', diffs: [failure('capture tooling error', error.message)], shots: {} };
