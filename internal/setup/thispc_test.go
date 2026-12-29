@@ -123,3 +123,14 @@ func TestTurnOnForThisPCRecordsTheBlackboxThatIsHere(t *testing.T) {
 		t.Fatalf("%+v %v", s, e.log)
 	}
 }
+
+// A downgrade asked for together with "for this PC" is dropped: the newer install stays.
+func TestForThisPCNeverDowngrades(t *testing.T) {
+	e := newEnv(t, "2.0.0")
+	e.mustRun(OpInstall, e.machineOpts(), UninstallOptions{})
+	e.r.Payload = testPayload(t, "1.2.0", true)
+	res := e.r.Perform(t0ctx(), WorkRequest{Op: OpInstall, ForThisPC: true, AllowDowngrade: true})
+	if res.Outcome != OutcomePreflightFailed {
+		t.Fatalf("%+v", res)
+	}
+}

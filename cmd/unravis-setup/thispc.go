@@ -27,6 +27,12 @@ func runForThisPC(o options, e env) int {
 		l.Line(msg)
 	}
 	l.Line("turn on for this PC started by " + version.Short())
+	// The other half runs as the person: their own copy, their links, the app opened again. Elevated, it could be another account,
+	// and the program folder of a just-for-me install would be acted on with administrator rights.
+	if r.Sys.Mach.IsAdmin() {
+		say("Unravis is running as administrator, so it cannot turn itself on for this PC. Close it, open it the normal way and try again. Nothing was changed.")
+		return setup.OutcomePreflightFailed.ExitCode()
+	}
 	if r.Payload, err = e.payload(); err != nil {
 		say("%s Nothing was changed.", err)
 		return setup.OutcomePreflightFailed.ExitCode()
@@ -49,17 +55,10 @@ func runForThisPC(o options, e env) int {
 		r.DeriveStartAtSignIn(setup.OpUpgrade, own.State.Options(), &req.Options)
 		wasOpen, _ = appRunning(e, own.Location)
 	}
-	var res setup.Result
-	if r.Sys.Mach.IsAdmin() {
-		r.NoProfileLinks = true // the links are written below, after the person's own copy is gone
-		res = r.Perform(context.Background(), req)
-		r.NoProfileLinks = false
-	} else {
-		u := d.User()
-		req.User = &u
-		say("This needs administrator approval; Windows will ask.")
-		res = setup.RunWorker(context.Background(), e.elevator(r.SetupExe, o.expectArgs()), req, nil, func(s string) { l.Line("worker: " + s) })
-	}
+	u := d.User()
+	req.User = &u
+	say("This needs administrator approval; Windows will ask.")
+	res := setup.RunWorker(context.Background(), e.elevator(r.SetupExe, o.expectArgs()), req, nil, func(s string) { l.Line("worker: " + s) })
 	report(say, res, logPath)
 	if res.Outcome != setup.OutcomeDone {
 		return res.Outcome.ExitCode()

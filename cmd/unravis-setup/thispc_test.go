@@ -2,6 +2,7 @@ package main
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"api-audit-explorer/internal/setup"
@@ -31,6 +32,14 @@ func TestForThisPC(t *testing.T) {
 	installed := filepath.Join(rg.dirs.ProgramFiles, "Unravis", setup.AppExeName)
 	if exists(own) || !exists(installed) || opened != installed {
 		t.Fatal(exists(own), exists(installed), opened)
+	}
+}
+
+func TestForThisPCRefusesWhenAlreadyElevated(t *testing.T) {
+	rg := newRig(t)
+	rg.f.Mach.Admin = true
+	if code := run([]string{"--silent", "--for-this-pc"}, rg.env); code != 1 || rg.elevated != 0 || !strings.Contains(rg.out.String(), "running as administrator") {
+		t.Fatal(code, rg.elevated, rg.out.String())
 	}
 }
 
