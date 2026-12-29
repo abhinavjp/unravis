@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "Redis error counts have plain names",
+  "highlights": [
+    {
+      "label": "Servers",
+      "text": "Commands and AI tools now name every kind of Redis error count in plain words."
+    }
+  ]
+}

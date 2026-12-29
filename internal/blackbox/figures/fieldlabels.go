@@ -86,8 +86,12 @@ var FieldLabels = map[string]struct {
 	}},
 }
 
-// FieldLabel is the label of a <group>.<name>.<field> line from FieldLabels; ok is false for any other key.
+// FieldLabel is the label of a <group>.<name>.<field> line from FieldLabels, or of a Redis error count; ok is false for any other key.
 func FieldLabel(key string) (string, bool) {
+	if kind, ok := strings.CutPrefix(key, redisErrorKey); ok {
+		name, known := redisErrorNames[kind]
+		return name, known
+	}
 	group, rest, ok := strings.Cut(key, ".")
 	if !ok {
 		return "", false
