@@ -12,7 +12,8 @@
     }
   ],
   "changes": [
-    "Charts > What happened: the Windows services card (counts, status line, bars, change and restart marks, notes, legend, All changes table, command line fold) and \"Only changed services\" in the tool row (on a phone, at the top of the card). When the range holds more than 100 changes, the card lists the newest 100 and says so.",
+    "Charts > What happened: the Windows services card (counts, status line, bars, change and restart marks, notes, legend, All changes table, command line fold) and \"Only changed services\" in the tool row (on a phone, at the top of the card).",
+    "Charts > What happened: when a range holds more than 100 service changes, the card lists the newest 100, says so and counts \"at least\".",
     "Command line: `unravis blackbox series --group services` prints the state lines with their words and the notes \"Added, not found on this host\" and \"Left out (more than 16 matched)\"; `unravis blackbox events` has a \"Service changes\" table.",
     "Command line: `unravis ops blackbox --group services` (and the AI tools' ops reader with group `services`) prints the service names, states and the `notFound` and `leftOut` lists without `--include-text`.",
     "AI tools and Code mode: the series answer (group `services`) and the events answer return `serviceChanges`, `serviceChangesTruncated` and `serviceNotes`.",
