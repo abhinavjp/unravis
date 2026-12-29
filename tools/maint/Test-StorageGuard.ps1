@@ -35,7 +35,7 @@ function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [stri
 try {
     # Old output (BL-1650): age is judged on the whole folder, reports and protected folders stay.
     $o = "$root\out\scratch"
-    foreach ($n in 'old\run', 'live\run', 'kept\run', 'used\run') { foreach ($f in 'a.png', 'a.log', 'report.json', 'unravis-demo.exe', 'node.exe', 'clip.mp4') { New-File "$o\$n\$f" 200 } }
+    foreach ($n in 'old\run', 'live\run', 'kept\run', 'used\run') { foreach ($f in 'a.png', 'a.log', 'report.json', 'unravis-demo.exe', 'other.exe', 'clip.mp4') { New-File "$o\$n\$f" 200 } }
     New-File "$o\live\run\new.json" 1
     New-File "$o\repo\run\tracked.png" 200
     New-File "$o\resumed\shots\a.png" 200
@@ -49,7 +49,7 @@ try {
     Set-Content "$root\out\state\storage-keep.txt" "$o\kept"
     $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run --cache `"$o\base`" --out x"
     Check 'old pictures, logs and own builds removed' (-not (Test-Path "$o\old\run\a.png") -and -not (Test-Path "$o\old\run\a.log") -and -not (Test-Path "$o\old\run\unravis-demo.exe"))
-    Check 'reports, tools and recordings stay' ((Test-Path "$o\old\run\report.json") -and (Test-Path "$o\old\run\node.exe") -and (Test-Path "$o\old\run\clip.mp4"))
+    Check 'reports, tools and recordings stay' ((Test-Path "$o\old\run\report.json") -and (Test-Path "$o\old\run\other.exe") -and (Test-Path "$o\old\run\clip.mp4"))
     Check 'a folder with one new file keeps everything' (Test-Path "$o\live\run\a.png")
     Check 'keep-listed old output stays' (Test-Path "$o\kept\run\a.png")
     Check 'a folder a process names stays' (Test-Path "$o\used\run\a.png")
