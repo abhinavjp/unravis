@@ -7,6 +7,9 @@
     Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" folder under D:\Scratch,
     of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
+    Also deletes old test output (BL-1650): pictures, *.log and the builds of Unravis itself under D:\Scratch and the session
+    scratchpads, once nothing in that folder (two levels down) has changed for -OutputAgeDays days. Reports, verdicts,
+    recordings, listed, git-visible and in-use folders stay.
     Everything else is left to Housekeeping and the disk sweep, which are started when a drive is under pressure.
 .PARAMETER FakeDrives  Tests only: JSON like {"D":{"free":1,"total":10}} instead of the real drives.
 .PARAMETER NoTasks     Do not start other scheduled tasks.
@@ -25,7 +28,9 @@ param(
     [string]$DockerOwnerScript,   # defaults to docker-owner.mjs: beside an installed copy (ci\), else in this repository (tools\ci)
     [switch]$NoTasks,
     [switch]$DryRun,
-    [int]$BudgetSeconds = 180
+    [int]$BudgetSeconds = 180,
+    [int]$OutputAgeDays = 7,   # 0 turns the old-output step off
+    [string[]]$RunningLines    # tests only: stands in for the command lines of the running processes
 )
 $ErrorActionPreference = 'Stop'
 
@@ -217,6 +222,48 @@ function Remove-OldShots {
     }
 }
 
+# The owner's order of 29 Dec 2026: old screenshots, logs and output go. A folder (two levels under the root) counts as old
+# only when its newest file is old, so a live or resumed run keeps everything. The extension list leaves every report behind.
+function Remove-OldOutput {
+    param([string]$Base, [hashtable]$Tally, [DateTime]$Deadline)
+    if ($OutputAgeDays -le 0 -or -not $Base -or -not (Test-Path -LiteralPath $Base)) { return }
+    $root = [IO.Path]::GetFullPath($Base).TrimEnd('\')
+    $keep = @(Get-KeepList)
+    $running = if ($RunningLines) { $RunningLines } else { @(Get-CimInstance Win32_Process | ForEach-Object CommandLine | Where-Object { $_ }) }
+    $cut = $Now.AddDays(-$OutputAgeDays)
+    $link = [IO.FileAttributes]::ReparsePoint
+    $flat = [IO.EnumerationOptions]@{ IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint' }
+    $units = foreach ($top in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
+        [pscustomobject]@{ dir = $top; deep = $false }
+        foreach ($sub in $top.EnumerateDirectories('*', $flat)) { [pscustomobject]@{ dir = $sub; deep = $true } }
+    }
+    $disposable = @{}
+    foreach ($u in $units) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        $path = $u.dir.FullName
+        if ($u.dir.Attributes -band $link) { continue }
+        if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        $fwd = $path.Replace('\', '/')
+        if ($running | Where-Object { $_.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
+        $files = [Collections.Generic.List[IO.FileInfo]]::new()
+        $recent = $false
+        $all = if ($u.deep) { Get-Files $path $Deadline } else { $u.dir.EnumerateFiles('*', $flat) }
+        foreach ($f in $all) {
+            if ($f.LastWriteTimeUtc -ge $cut) { $recent = $true; break }
+            if ($f.Name -match '\.(png|log)$|^(unravis|homestretch|hs)[^\\]*\.exe$|\.test\.exe$') { $files.Add($f) }
+        }
+        if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the folder is idle
+        if ($recent) { continue }
+        foreach ($f in $files) {
+            if ([DateTime]::UtcNow -gt $Deadline) { return }
+            $dir = $f.DirectoryName
+            if ($keep | Where-Object { "$($f.FullName)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+            if (-not $disposable.ContainsKey($dir)) { $disposable[$dir] = Test-Disposable $dir $root }
+            if ($disposable[$dir]) { Remove-One $f $Tally }
+        }
+    }
+}
+
 function Remove-One {
     param([IO.FileInfo]$File, [hashtable]$Tally)
     $size = $File.Length
@@ -374,6 +421,12 @@ try {
             try { & $step } catch { $failure = $_.Exception.Message }
         }
         if ([DateTime]::UtcNow -gt $deadline) { $cutOff += 'cache or gate runs' }
+        # Its own slice after the others: it can neither be starved by them nor starve them. Deleted files stay deleted, so a cut scan resumes.
+        $outputSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(60, $BudgetSeconds / 3))
+        foreach ($base in $ScratchRoot, $ClaudeScratch) {
+            try { Remove-OldOutput $base $tally $outputSlice } catch { $failure = $_.Exception.Message }
+        }
+        if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
         $dockerFreed = $null
         $dockerError = $null
         # Reported on its own: a Docker fault must not make the drive cleanup look failed and rescan every run.

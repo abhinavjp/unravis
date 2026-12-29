@@ -25,13 +25,29 @@ function Skip-Backoff([string]$Case) {
     $j.cleanup.endedAt = [DateTime]::UtcNow.AddMinutes(-40).ToString('o')
     $j | ConvertTo-Json -Depth 6 | Set-Content $file
 }
-function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @()) {
+function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @(), [int]$OutputAge = 0) {
     $drives = @{ C = @{ free = $FreeC * 1GB; total = 500GB }; D = @{ free = $FreeD * 1GB; total = 500GB } } | ConvertTo-Json -Compress
-    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks @Extra | Out-Null
+    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks -OutputAgeDays $OutputAge @Extra | Out-Null
     Get-Content "$root\$Case\state\storage-state.json" -Raw | ConvertFrom-Json
 }
 
 try {
+    # Old output (BL-1650): age is judged on the whole folder, reports and protected folders stay.
+    $o = "$root\out\scratch"
+    foreach ($n in 'old\run', 'live\run', 'kept\run', 'used\run') { foreach ($f in 'a.png', 'a.log', 'report.json', 'unravis-demo.exe', 'node.exe', 'clip.mp4') { New-File "$o\$n\$f" 200 } }
+    New-File "$o\live\run\new.json" 1
+    New-File "$o\repo\run\tracked.png" 200
+    git -C "$o\repo" init -q; git -C "$o\repo" add -A; git -C "$o\repo" -c user.name=t -c user.email=t@t commit -qm t
+    New-Item -ItemType Directory -Force "$root\out\state" | Out-Null
+    Set-Content "$root\out\state\storage-keep.txt" "$o\kept"
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run"
+    Check 'old pictures, logs and own builds removed' (-not (Test-Path "$o\old\run\a.png") -and -not (Test-Path "$o\old\run\a.log") -and -not (Test-Path "$o\old\run\unravis-demo.exe"))
+    Check 'reports, tools and recordings stay' ((Test-Path "$o\old\run\report.json") -and (Test-Path "$o\old\run\node.exe") -and (Test-Path "$o\old\run\clip.mp4"))
+    Check 'a folder with one new file keeps everything' (Test-Path "$o\live\run\a.png")
+    Check 'keep-listed old output stays' (Test-Path "$o\kept\run\a.png")
+    Check 'a folder a process names stays' (Test-Path "$o\used\run\a.png")
+    Check 'tracked old output stays' (Test-Path "$o\repo\run\tracked.png")
+
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
     New-Run "$s\unreviewed-old" 200 -Verdict ''
