@@ -177,6 +177,53 @@ type UpdateStatus struct {
 	Checked *time.Time `json:"checked,omitempty"`
 	// Result is one plain sentence about the last check.
 	Result string `json:"result,omitempty"`
+	// Reason says why self-update is off (BL-763): one of the fixed codes OffReasonWords knows, only with state "off".
+	Reason string `json:"reason,omitempty"`
+}
+
+// The reasons self-update can be off in a running service (BL-763).
+const (
+	OffTurnedOff  = "turned-off"
+	OffDevBuild   = "development-build"
+	OffNoKeys     = "no-trusted-keys"
+	OffNotStarted = "could-not-start"
+)
+
+var (
+	errUpdateTurnedOff = errors.New("automatic update is off")
+	errUpdateDevBuild  = errors.New("a development build does not update itself")
+	errUpdateNoKeys    = errors.New("no trusted update keys")
+)
+
+// OffReasonWords is the fixed sentence for a self-update off reason, or "" for a code it does not know.
+func OffReasonWords(reason string) string {
+	switch reason {
+	case OffTurnedOff:
+		return "Self-update is off: the recorder's settings turn it off."
+	case OffDevBuild:
+		return "Self-update is off: this is a development build."
+	case OffNoKeys:
+		return "Self-update is off: this build has no trusted update keys."
+	case OffNotStarted:
+		return "Self-update is off: it could not start. See the Application event log."
+	}
+	return ""
+}
+
+// UpdateOffStatus is what /status says when the service runs with no updater, err being why NewServiceUpdater refused (nil when
+// it was never asked). The error's own text is never repeated.
+func UpdateOffStatus(mode string, err error) func() *UpdateStatus {
+	reason := OffNotStarted
+	switch {
+	case errors.Is(err, errUpdateTurnedOff):
+		reason = OffTurnedOff
+	case errors.Is(err, errUpdateDevBuild):
+		reason = OffDevBuild
+	case errors.Is(err, errUpdateNoKeys):
+		reason = OffNoKeys
+	}
+	s := UpdateStatus{Mode: mode, State: "off", Reason: reason, Result: OffReasonWords(reason)}
+	return func() *UpdateStatus { c := s; return &c }
 }
 
 // SelfUpdater is the update goroutine's logic. Every outside effect is a field, so tests run it with fakes.
@@ -519,15 +566,15 @@ func (u *SelfUpdater) Run(ctx context.Context) {
 // update can be trusted on this server (no trusted keys in this build, or a development build); the service then runs as before.
 func NewServiceUpdater(cfg Config, version, exe string, logf func(string, ...any)) (*SelfUpdater, error) {
 	if cfg.UpdateMode() == UpdateOff {
-		return nil, errors.New("automatic update is off")
+		return nil, errUpdateTurnedOff
 	}
 	v, err := update.ParseVersion(version)
 	if err != nil {
-		return nil, errors.New("a development build does not update itself")
+		return nil, errUpdateDevBuild
 	}
 	keys, err := update.TrustedKeys()
 	if err != nil {
-		return nil, fmt.Errorf("no trusted update keys: %w", err)
+		return nil, fmt.Errorf("%w: %w", errUpdateNoKeys, err)
 	}
 	dir := filepath.Join(filepath.Dir(exe), "updates")
 	fetcher := &update.Fetcher{Keys: keys, Build: update.ChannelOf(v), Current: v.String(), StatePath: filepath.Join(dir, "state.json")}

@@ -496,7 +496,7 @@ func failureDetail(kind, detail string) string {
 			}
 			return out + " failed since the last note."
 		}
-	case "housekeeping":
+	case "housekeeping", "sql-waiting", "sql-recovered":
 		return blackbox.MarkerWords(kind, detail)
 	case "recorder-crashed":
 		if m := crashesRe.FindStringSubmatch(detail); m != nil {
