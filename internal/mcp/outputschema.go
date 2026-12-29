@@ -248,6 +248,7 @@ var stableTypes = map[string]map[string]any{
 	"update_status": {"checked": jsonType("boolean"), "status": jsonType("string"), "current": jsonType("string"), "latest": jsonType("string"), "releaseUrl": jsonType("string"), "channel": jsonType("string"), "checkedAt": jsonType("string"),
 		"behind": jsonType("boolean"), "auto": jsonType("boolean"), "intervalMinutes": jsonType("integer"), "canInstall": jsonType("boolean"), "applyAuto": jsonType("boolean"), "inUse": jsonType("boolean"), "held": jsonType("string"),
 		"install": jsonType("object", "null"), "result": jsonType("object", "null"), "note": jsonType("string")},
+	"servers_config_history": {"changes": jsonType("array"), "verified": jsonType("boolean"), "pending": jsonType("boolean"), "problem": jsonType("string"), "note": jsonType("string")},
 	"servers_check": {"check": jsonType("string"), "id": jsonType("string"), "machine": jsonType("string"), "host": jsonType("object", "null"), "folders": jsonType("array"), "recorder": jsonType("object", "null"),
 		"ok": jsonType("boolean"), "records": jsonType("integer"), "firstBadLine": jsonType("integer"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},

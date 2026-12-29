@@ -78,6 +78,8 @@ var serversTools = map[string]string{
 	"servers.list":   "servers_list",
 	"servers.browse": "servers_browse",
 	"servers.plan":   "servers_plan",
+	// BL-1073, read part: the recorder settings history of a saved server.
+	"servers.config.history": "servers_config_history",
 	// GAP-37 (BL-834): the Test button of a saved server and the check of the Servers audit log chain run one tool; the verb names the check.
 	"servers.test":         "servers_check",
 	"servers.audit.verify": "servers_check",
@@ -349,7 +351,7 @@ func (s *server) run(parent context.Context, req request) (answer, int) {
 		args = json.RawMessage(`{}`)
 	}
 	deadline := DefaultDeadline
-	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
+	if req.Op == "servers.browse" || req.Op == "servers.plan" || req.Op == "servers.test" || req.Op == "servers.config.history" || req.Op == "update.check" || req.Op == "servers.pull" || sourcesTools[req.Op] != "" || patternsTools[req.Op] != "" || caseReadTools[req.Op] != "" || callTools[req.Op] != "" {
 		deadline = ServersDeadline // a read that asks a server itself: the dashboard route allows it 90 seconds
 	}
 	if req.Op == "import.check" || req.Op == "import.run" {

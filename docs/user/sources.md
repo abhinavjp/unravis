@@ -245,7 +245,7 @@ The last row of the tab says what the case holds today. Application logs add lin
 - **Copy to your PC.** Choose the time to copy: **Case window + reference** or **Case window only** when the case has its windows, or the last 24 hours, 3 days or 7 days. While the copy runs, **Current file progress** shows the file being copied and the time chip says how long is left (see [A copy from a server is slow or looks stuck](troubleshooting.md)).
 - **In your timeline.** Recordings are saved in the Blackbox view, where a case can use them as a source, and the copied logs are listed with a button to save each file.
 
-From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`) but cannot start a copy.
+From a command line: `unravis servers list`, `servers browse`, `servers plan` (what a copy would take), `servers test --id ID` (check the connection and the folders), `servers config-history --id ID` (the recorder settings changes), `servers pull --yes` to copy and `servers pull-status` to follow it. An AI client can list, browse, plan and check (`servers_list`, `servers_browse`, `servers_plan`, `servers_check`, `servers_config_history`) but cannot start a copy.
 
 ## Command line and AI tools
 

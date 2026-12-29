@@ -69,14 +69,16 @@ const (
 	srvOpPlan
 	srvOpTest
 	srvOpAuditVerify
+	srvOpConfigHistory
 )
 
 // srvOps is the whole allow-list of the Servers tools. A route not in this table cannot be reached.
 var srvOps = map[srvOp]struct{ method, suffix string }{
-	srvOpList:   {http.MethodGet, ""},
-	srvOpBrowse: {http.MethodPost, "/browse"},
-	srvOpPlan:   {http.MethodPost, "/plan"},
-	srvOpTest:   {http.MethodPost, "/test"},
+	srvOpConfigHistory: {http.MethodGet, "/blackbox/config-history"},
+	srvOpList:          {http.MethodGet, ""},
+	srvOpBrowse:        {http.MethodPost, "/browse"},
+	srvOpPlan:          {http.MethodPost, "/plan"},
+	srvOpTest:          {http.MethodPost, "/test"},
 	// the audit check names no server: it is the fixed path /api/servers/audit/verify
 	srvOpAuditVerify: {http.MethodGet, "/audit/verify"},
 }
@@ -147,12 +149,33 @@ func (b *Bridge) srvAcquire() (func(), error) {
 
 // srvRequest is the one way the Servers tools reach the dashboard. out must be an MCP-owned struct.
 func (b *Bridge) srvRequest(ctx context.Context, op srvOp, id string, input, out any) error {
+	return b.srvSend(ctx, op, id, "", input, out, srvFailure)
+}
+
+// srvQuery is a read with a query string (built with url.Values by the caller, never by hand). Its only route is the settings history,
+// whose "folder not allowed" means the history folder.
+func (b *Bridge) srvQuery(ctx context.Context, op srvOp, id, query string, out any) error {
+	return b.srvSend(ctx, op, id, query, nil, out, func(status int, body []byte) error {
+		var f struct {
+			Reason string `json:"reason"`
+		}
+		if json.Unmarshal(body, &f) == nil && f.Reason == "folder-not-allowed" {
+			return coded(CodeInvalidArguments, "The settings history needs the recorder's config-changes folder in this server's allowed Blackbox folders. Add it in the Servers screen.")
+		}
+		return srvFailure(status, body)
+	})
+}
+
+func (b *Bridge) srvSend(ctx context.Context, op srvOp, id, query string, input, out any, fail func(status int, body []byte) error) error {
 	if err := b.srvScopeCheck(); err != nil {
 		return err
 	}
 	path, err := srvPath(op, id)
 	if err != nil {
 		return err
+	}
+	if query != "" {
+		path += "?" + query
 	}
 	var payload []byte
 	if input != nil {
@@ -165,7 +188,7 @@ func (b *Bridge) srvRequest(ctx context.Context, op srvOp, id string, input, out
 		return err
 	}
 	defer release()
-	return b.sendWith(ctx, srvOps[op].method, path, payload, out, srvFailure)
+	return b.sendWith(ctx, srvOps[op].method, path, payload, out, fail)
 }
 
 // srvReason is what the tools say for one failure reason of the Servers routes. The text is ours and fixed: nothing the server or the
@@ -573,5 +596,5 @@ func serversTools() []map[string]any {
 	for _, d := range defs {
 		out = append(out, map[string]any{"name": d.name, "description": d.description, "inputSchema": d.schema, "annotations": map[string]any{"readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": d.name != "servers_list"}})
 	}
-	return append(out, serversCheckTool())
+	return append(out, serversCheckTool(), serversConfigHistoryTool())
 }
