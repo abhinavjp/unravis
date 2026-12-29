@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/testcpu"
 )
 
 // Regression tests for the findings of review 2 of PR #242. Each one fails on commit 0a5abba.
@@ -252,18 +254,19 @@ func TestReview2CutKeepsNoAddressFront(t *testing.T) {
 	}
 }
 
-// S3: the cost of learning the largest allowed set, and of a hostile text, is bounded.
-func TestReview2Costs(t *testing.T) {
+// S3 (BL-1660): the cost of learning the largest allowed set, and of a hostile text, is bounded. Processor time, not the clock on the
+// wall: on a busy machine the wait for a core is not our work.
+func TestBL1660Review2Costs(t *testing.T) {
 	g := NewGuard(false)
-	start := time.Now()
 	var ids []string
 	for i := 0; i < maxLearned/2; i++ {
 		ids = append(ids, fmt.Sprintf("user-%06d-%s", i, strings.Repeat("x", 40)))
 	}
-	if _, err := g.HostResult([]byte(`"x"`), IDs{Users: ids}); err != nil {
-		t.Fatal(err)
-	}
-	if d := time.Since(start); d > 15*time.Second {
+	if d := testcpu.Of(t, func() {
+		if _, err := g.HostResult([]byte(`"x"`), IDs{Users: ids}); err != nil {
+			t.Fatal(err)
+		}
+	}); d > 15*time.Second {
 		t.Errorf("learning %d values took %v", len(ids), d)
 	}
 	for name, in := range map[string]string{
@@ -271,9 +274,8 @@ func TestReview2Costs(t *testing.T) {
 		"groups": strings.Repeat("1:2:3:4:5:6:7.", 1<<17),
 		"dbl":    strings.Repeat("1::2::3::", 1<<17),
 	} {
-		start := time.Now()
-		out := newSweeper(false).text(in)
-		if d := time.Since(start); d > 10*time.Second {
+		var out string
+		if d := testcpu.Of(t, func() { out = newSweeper(false).text(in) }); d > 10*time.Second {
 			t.Errorf("%s: %v", name, d)
 		}
 		if len(out) > 4*len(in) {
@@ -281,11 +283,15 @@ func TestReview2Costs(t *testing.T) {
 		}
 	}
 	// an error text is cut before any step runs on it
-	big := strings.Repeat("x", 64<<20)
-	start = time.Now()
-	_ = g.HostError(big, IDs{})
-	if d := time.Since(start); d > 5*time.Second {
+	atCap, big := strings.Repeat("x", maxScrubInput), strings.Repeat("x", 64<<20)
+	small := testcpu.Of(t, func() { _ = g.HostError(atCap, IDs{}) })
+	d := testcpu.Of(t, func() { _ = g.HostError(big, IDs{}) })
+	if d > 5*time.Second {
 		t.Errorf("64 MiB error: %v", d)
+	}
+	// 256 times the text costs about the same (the half second is for the coarse Windows count and a garbage collection)
+	if d > 4*small+500*time.Millisecond {
+		t.Errorf("64 MiB error took %v, a text at the cap %v: it is not cut first", d, small)
 	}
 }
 

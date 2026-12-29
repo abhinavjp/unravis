@@ -38,9 +38,13 @@ test('BBMX-2bl: the Check tool of another server checks again, Try again reads t
   allow(/status of 500/, 'the Blackbox list fails once on purpose to show Try again');
   const checks: string[] = [];
   page.on('request', (r) => { if (r.method() === 'POST' && /\/api\/blackbox\/[^/]+\/check$/.test(new URL(r.url()).pathname)) checks.push(r.url()); });
+  let checksAnswered = 0;
+  page.on('response', (r) => { if (r.request().method() === 'POST' && /\/api\/blackbox\/[^/]+\/check$/.test(new URL(r.url()).pathname)) checksAnswered++; });
   let failList = false;
+  let failedAfterSecondCheck = false;
   await page.route(/\/api\/blackbox(\?.*)?$/, (route) => {
     if (!failList || route.request().method() !== 'GET') return route.fallback();
+    if (checksAnswered === 2) failedAfterSecondCheck = true;
     return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The list could not be read (test).' }) });
   });
   await goHome(page);
@@ -56,6 +60,9 @@ test('BBMX-2bl: the Check tool of another server checks again, Try again reads t
   failList = true;
   await again.click();
   await expect.poll(() => checks.length).toBe(2);
+  // Every check reads the list again when it ends. A read left over from the first check can fail and show the error too, and the second
+  // check's own read, let through, would then take Try again away before it is pressed: wait until that last read is the one that failed.
+  await expect.poll(() => failedAfterSecondCheck).toBe(true);
   await expect(pop.locator('[data-status-load-error]')).toContainText('The Blackbox list could not be loaded.');
   const retry = pop.locator('[data-panel-load-retry]');
   await expect(retry).toHaveText('Try again');
