@@ -6,6 +6,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
+
+	"api-audit-explorer/internal/wintoken"
 )
 
 // TOKEN_ELEVATION_TYPE values from winnt.h.
@@ -34,35 +36,9 @@ func isElevated() bool {
 	// can never lock out a normal (limited or default) start.
 	var level uint32
 	if err == nil && kind == tokenElevationTypeFull {
-		level, err = integrityLevel(token)
+		level, err = wintoken.IntegrityRID(token)
 	}
 	return elevationDecision(flag != 0, kind, level, err)
-}
-
-// integrityLevel reads the token's mandatory integrity level.
-func integrityLevel(token windows.Token) (uint32, error) {
-	var need uint32
-	err := windows.GetTokenInformation(token, windows.TokenIntegrityLevel, nil, 0, &need)
-	if err != windows.ERROR_INSUFFICIENT_BUFFER || need == 0 {
-		if err == nil {
-			err = windows.ERROR_INVALID_DATA
-		}
-		return 0, err
-	}
-	if need < uint32(unsafe.Sizeof(windows.Tokenmandatorylabel{})) {
-		return 0, windows.ERROR_INVALID_DATA
-	}
-	buf := make([]byte, need)
-	if err := windows.GetTokenInformation(token, windows.TokenIntegrityLevel, &buf[0], need, &need); err != nil {
-		return 0, err
-	}
-	label := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&buf[0]))
-	sid := label.Label.Sid
-	count := uint32(sid.SubAuthorityCount())
-	if count == 0 {
-		return 0, windows.ERROR_INVALID_DATA
-	}
-	return sid.SubAuthority(count - 1), nil
 }
 
 // elevationDecision fails closed: an unreadable token counts as elevated, so a
