@@ -233,7 +233,7 @@ const onlyWindows = { skip: process.platform !== 'win32' && 'Windows only' }
 
 test('short memory: no new work starts, and the limit has a margin before it starts again', onlyWindows, () => {
   const env = { PREPUSH_MIN_FREE_RAM_GB: '8', PREPUSH_MAX_COMMIT_PCT: '88' }
-  const at = (freeGB, commitPct, held = false) => shortOfMemory(held, () => ({ freeGB, commitPct }), env, 64)
+  const at = (freeGB, commitPct, held = false) => shortOfMemory(held, () => ({ freeGB, commitPct }), env, 63.7)
   assert.equal(at(20, 60), null)
   assert.match(at(7, 60), /7\.0 GB of memory is free and 8 GB is needed/)
   assert.match(at(20, 89), /89% of memory is committed \(limit 88%\)/)
