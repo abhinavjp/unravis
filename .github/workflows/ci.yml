@@ -13,7 +13,7 @@ name: CI
 #   web         web install, type check, tests, build, and the committed-build check (BL-031).
 #   go-tests    `go test ./...` split in 4 shards that run side by side (tools/ci/shard-go-packages.mjs).
 #               Every package is in exactly one shard; the split is computed from `go list ./...`.
-#   go-race     `go test -race` on Linux in 4 shards (tools/ci/go-race-shard-weights.json), with its own race build cache.
+#   go-race     `go test -race` on Linux in 7 shards (tools/ci/go-race-shard-weights.json), with its own race build cache.
 #   package     the single exe build, root tagged test, UPX guard and screenshot compare/regeneration.
 #   package-checks  vet, formatting, tidy, release checksum self-test and screenshot-tool tests.
 #   build       the gate.
@@ -1081,6 +1081,7 @@ jobs:
           key: go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-${{ hashFiles('tools/ci/go-race-shard-weights.json') }}-${{ hashFiles('go.sum') }}-${{ steps.cachekey.outputs.week }}
           restore-keys: |
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-${{ hashFiles('tools/ci/go-race-shard-weights.json') }}-${{ hashFiles('go.sum') }}-
+            go-race-build-${{ runner.os }}-shard${{ matrix.shard }}of7-
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
             go-race-build-${{ runner.os }}-shard${{ matrix.shard }}
             go-race-build-${{ runner.os }}-
