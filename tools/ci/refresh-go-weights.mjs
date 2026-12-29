@@ -5,7 +5,10 @@
 // A run without all its shards, or with a log that was cut off (time limit, cancelled), is refused: the parts it lacks would look cheap.
 // --serial N multiplies packages that run alone (the desktop packages and those in parts): the others run N at a time (go test -p N).
 // Cached/build-only lines are ignored; unobserved packages keep their weight.
-// JSON timing artifacts are also accepted without --run: supply every shard from a single run together (their seconds add).
+// The N is kept in the weights file ("serial") and used again when --serial is left out: a race refresh without it made three slow parts
+// look cheap, and the one shard that held them all ran into the job's time limit.
+// JSON timing artifacts (go-timings-*-shardK.json) are also accepted, with or without --run: supply every shard of one run together (their
+// seconds add). They do not say which shard they are, so with --run give --shards N, and take them only from a green run.
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { readDesktopPackages } from './desktop-packages.mjs'
@@ -37,18 +40,23 @@ function checkWholeRun(logs) {
   if (seen.some(s => s[1] !== of) || have.length !== of || have.some((k, i) => k !== i + 1)) throw new Error(`a run needs the logs of all ${of} shards, once each; got ${have.join(', ')}`)
 }
 
+const isTimings = log => log.trimStart().startsWith('{')
+function artifact(log) {
+  const out = Object.entries(JSON.parse(log))
+  for (const [pkg, seconds] of out) if (!Number.isFinite(seconds) || seconds < 0) throw new Error(`invalid seconds for ${pkg}`)
+  return out
+}
+
 const sorted = (config, weights) => ({ ...config, weights: Object.fromEntries(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b))) })
 
 export function refresh(config, logs) {
   const samples = new Map()
   const measured = new Map()
   for (const log of logs) {
-    if (log.trimStart().startsWith('{')) {
+    if (isTimings(log)) {
       // Pass all shard artifacts from ONE run: package halves add without knowing about @.
-      for (const [pkg, seconds] of Object.entries(JSON.parse(log))) {
-        if (!Number.isFinite(seconds) || seconds < 0) throw new Error(`invalid seconds for ${pkg}`)
-        measured.set(pkg, (measured.get(pkg) ?? 0) + seconds)
-      }
+      if ((config.serial ?? 1) > 1) throw new Error('these weights count packages that run alone more: give the artifacts after --run')
+      for (const [pkg, seconds] of artifact(log)) measured.set(pkg, (measured.get(pkg) ?? 0) + seconds)
       continue
     }
     for (const [pkg, seconds] of timed(log)) {
@@ -64,14 +72,17 @@ export function refresh(config, logs) {
 }
 
 // runs: one array of log texts per run.
-export function refreshRuns(config, runs, { serial = 1, desktop = new Set() } = {}) {
+export function refreshRuns(config, runs, { serial = config.serial ?? 1, desktop = new Set(), shards = 0 } = {}) {
   if (!(serial >= 1)) throw new Error('--serial takes a number of 1 or more')
   const samples = new Map()
   for (const logs of runs) {
     if (!logs.length) throw new Error('--run without logs')
-    checkWholeRun(logs)
+    const json = logs.filter(isTimings).length
+    if (json && json !== logs.length) throw new Error('a run is either text logs or timing artifacts, not both')
+    if (!json) checkWholeRun(logs)
+    else if (!Number.isInteger(shards) || shards < 1 || logs.length !== shards) throw new Error(`timing artifacts need --shards N and all N files of the run; got ${logs.length} files and --shards ${shards || 'missing'}`)
     const total = new Map()
-    for (const log of logs) for (const [pkg, seconds] of timed(log)) total.set(pkg, (total.get(pkg) ?? 0) + seconds)
+    for (const log of logs) for (const [pkg, seconds] of json ? artifact(log) : timed(log)) total.set(pkg, (total.get(pkg) ?? 0) + seconds)
     if (!total.size) throw new Error('no timed go test package results found in a run')
     for (const [pkg, seconds] of total) samples.set(pkg, [...(samples.get(pkg) ?? []), seconds])
   }
@@ -81,21 +92,22 @@ export function refreshRuns(config, runs, { serial = 1, desktop = new Set() } = 
     const alone = desktop.has(pkg) || (config.parts?.[pkg] ?? 1) > 1
     weights[pkg] = seconds3(median(values) * (alone ? serial : 1))
   }
-  return sorted(config, weights)
+  return sorted(serial > 1 ? { ...config, serial } : config, weights)
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [flag, file, ...rest] = process.argv.slice(2)
   const serial = rest[0] === '--serial' ? Number(rest.splice(0, 2)[1]) : undefined
+  const shards = rest[0] === '--shards' ? Number(rest.splice(0, 2)[1]) : undefined
   const byRun = rest[0] === '--run'
-  if (flag !== '--weights' || !file || !rest.length || (serial !== undefined && !byRun)) throw new Error('usage: refresh-go-weights.mjs --weights file.json [--serial N] --run log1.txt log2.txt ... [--run ...]')
+  if (flag !== '--weights' || !file || !rest.length || ((serial !== undefined || shards !== undefined) && !byRun)) throw new Error('usage: refresh-go-weights.mjs --weights file.json [--serial N] [--shards N] --run log1.txt log2.txt ... [--run ...]')
   const read = p => fs.readFileSync(p, 'utf8')
   const config = JSON.parse(read(file))
   let next
   if (byRun) {
     const runs = []
     for (const a of rest) a === '--run' ? runs.push([]) : runs.at(-1).push(read(a))
-    next = refreshRuns(config, runs, { serial, desktop: readDesktopPackages() })
+    next = refreshRuns(config, runs, { serial, shards, desktop: readDesktopPackages() })
   } else next = refresh(config, rest.map(read))
   fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`)
   console.log(`${file}: ${Object.keys(next.weights).length} packages (existing packages retained)`)

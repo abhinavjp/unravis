@@ -32,6 +32,18 @@ assert.throws(() => refreshRuns(split, [[runA[0], runA[0]]]), /all 2 shards/)
 assert.throws(() => refreshRuns(split, [['ok m/split 50s']]), /which shard/)
 assert.throws(() => refreshRuns(split, [runA, []]), /without logs/)
 assert.throws(() => refreshRuns(split, [runA], { serial: Number('x') }), /--serial/)
+
+// BL-1659: the race weights come from timing artifacts, and those were taken without the --serial factor.
+const art = ['{"m/split":100,"m/a":4}', '{"m/split":70}'], art2 = ['{"m/split":90,"m/a":8}', '{"m/split":60}']
+assert.deepEqual(refreshRuns(split, [art, art2], { serial: 2, shards: 2 }).weights, { 'm/a': 6, 'm/old': 42, 'm/split': 320 }, 'timing artifacts add up inside a run, the median is over runs')
+assert.equal(refreshRuns(split, [art], { serial: 2, shards: 2 }).serial, 2, 'the factor is kept in the file')
+assert.equal(refreshRuns({ ...split, serial: 2 }, [art], { shards: 2 }).weights['m/split'], 340, 'the kept factor is used when none is given')
+assert.equal(refreshRuns(split, [runA]).serial, undefined, 'no factor, no field')
+assert.throws(() => refreshRuns(split, [art]), /--shards missing/)
+assert.throws(() => refreshRuns(split, [[art[0]]], { shards: 2 }), /got 1 files/, 'a missing shard would make its parts look cheap')
+assert.throws(() => refreshRuns(split, [[art[0], runA[0]]], { shards: 2 }), /not both/)
+assert.throws(() => refreshRuns(split, [['{"m/a":-1}']], { shards: 1 }), /invalid seconds/)
+assert.throws(() => refresh({ ...split, serial: 2 }, art), /after --run/)
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'refresh-weights-'))
 try {
   const file = path.join(dir, 'weights.json'), log = path.join(dir, 'log.txt')
@@ -47,6 +59,10 @@ try {
   assert.equal(run('--weights', file, '--serial', '2', '--run', log, log + '1', '--run', log + '2').status, 0)
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).weights['m/split'], 335)
   assert.notEqual(run('--weights', file, '--serial', '2', log).status, 0, '--serial needs --run')
+  fs.writeFileSync(log, art[0]); fs.writeFileSync(log + '1', art[1])
+  assert.equal(run('--weights', file, '--shards', '2', '--run', log, log + '1').status, 0)
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).weights['m/split'], 340, 'the factor of the refresh before is used again')
+  assert.notEqual(run('--weights', file, '--shards', '2', log).status, 0, '--shards needs --run')
   assert.notEqual(run().status, 0, 'missing arguments fail')
 } finally { fs.rmSync(dir, { recursive: true, force: true }) }
 console.log('refresh-go-weights: ok')

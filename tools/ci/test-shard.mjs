@@ -271,6 +271,21 @@ const winLocal = /^    go-tests-windows:\n([\s\S]*?)(?=^    [\w-]+:|$(?![\s\S]))
 assert.ok(winLocal.includes('step-watch:'), 'Windows local job has its own watcher mapping')
 assert.doesNotMatch(winLocal, /^\s*(?:exclusive|step-exclusive|skip|advisory):/m, 'Windows local job must gate and leave locking to go-test-run')
 
+// BL-1659: parts run one after another, each alone; the race weights must say so (serial), or one shard gets three parts and runs out of time.
+{
+  const cfg = JSON.parse(fs.readFileSync(path.join(here, 'go-race-shard-weights.json'), 'utf8'))
+  assert.ok(cfg.serial > 1, 'race weights count packages in parts as running alone')
+  const shards = Number(/--of (\d+) --weights tools\/ci\/go-race-shard-weights\.json/.exec(jobText('go-race'))?.[1])
+  assert.ok(shards > 1, 'the race job says how many shards it has')
+  // The seconds a shard really takes: its parts add up, the rest runs side by side.
+  const loads = weights => split(Object.keys(cfg.weights), weights, cfg.default, shards, cfg.parts).map(s => s.packages.reduce((sum, unit) => {
+    const [p, part] = unit.split('@')
+    return sum + cfg.weights[p] / cfg.serial / (part ? cfg.parts[p] : 1)
+  }, 0))
+  const spread = l => (Math.max(...l) - Math.min(...l)) / Math.max(...l)
+  assert.ok(spread(loads(cfg.weights)) < 0.1, `race shards take about the same time: ${loads(cfg.weights).map(Math.round)}`)
+}
+
 // Mutants exercise the same validator used by --check.
 const partConfig = {'m/a':2}
 const plan = split(['m/a','m/b'], {'m/a':100}, 2, 4, partConfig)
