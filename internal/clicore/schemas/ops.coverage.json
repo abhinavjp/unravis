@@ -17,7 +17,6 @@
     "intervalSeconds": {"type": "integer"},
     "staleAfterSeconds": {"type": "integer"},
     "retainedFrom": {"type": ["string", "null"]},
-    "retention": {"type": "object", "description": "How far back the recording is kept. keepDays and maxGB are the recorder settings (left out when they cannot be read), bytes what the recording holds now.", "required": ["limitedBy"], "properties": {"keepDays": {"type": "integer"}, "maxGB": {"type": "number"}, "bytes": {"type": "integer"}, "earliest": {"type": "string"}, "targetFrom": {"type": "string"}, "limitedBy": {"enum": ["age", "size", "recording-started", "unknown"]}}},
     "newest": {"type": ["string", "null"]},
     "lagSeconds": {"type": ["integer", "null"]},
     "gaps": {"type": "integer"},

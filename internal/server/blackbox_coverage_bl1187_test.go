@@ -154,7 +154,8 @@ func TestBL1187CoverageWindowRouteCountsTheSameGapsAsOpsCoverage(t *testing.T) {
 }
 
 // Two slow host reads in a row: the window skips both for host_metrics, so it counts a 45 s stretch as one gap and events copy it; ops
-// coverage does the same (TestBL1187SlowHostReadsAreSkippedByOpsCoverageAsByTheWindow pins its side).
+// coverage counts every sample and says 0 (TestBL1187SlowHostReadsOpsCountsEverySampleWindowSkipsThem pins its side). The documented
+// difference.
 func TestBL1187CoverageWindowRouteSkipsSlowHostReads(t *testing.T) {
 	gaps, _, hostTimes, sampleTimes := bl1187Judge(t, bl1187Record(t, bl1187Shape{procList: true, events: true, hostSlow: 2}))
 	if sampleTimes-hostTimes != 2 {

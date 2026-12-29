@@ -22,13 +22,11 @@ import (
 // field names and the stale rule are those of the MCP tool blackbox_get_coverage (internal/mcp/blackbox_coverage.go): host metrics and processes are stale when
 // their newest record is more than 5 minutes old, or when there is none; events and sql are stale only when the host heartbeat is
 // (mcp.BlackboxTypeStale). A test pins that the keys are the same. The gap counts are not the MCP tool's (it counts stretches between its
-// stored summaries): they follow the Coverage window (coverage.SampleKinds, coverage.HoleLimit, coverage.JudgeWindow's events rule, BL-1187):
-// the whole window counts, also the part before the recording began; a sample whose host read was slow or busy is no host record; and sql
-// has the window's own hole limit.
+// stored summaries): they follow the Coverage window (coverage.SampleKinds, coverage.HoleLimit, coverage.JudgeWindow's events rule, BL-1187).
 
 // opsCoverageType is the coverage of one data type (coverage.DetailTypes).
 // The fields match mcp.BlackboxCoverageType with truncated added for the local read. Gaps is the number of stretches with no record of the
-// type longer than coverage.HoleLimit, as the Coverage window counts them (events: the host's, as coverage.JudgeWindow).
+// type longer than coverage.HoleLimit, as the Coverage window counts them (events: the host's, as coverage.JudgeWindow; sql: its own rule).
 type opsCoverageType struct {
 	Type       string     `json:"type"`
 	Recorded   bool       `json:"recorded"`
@@ -84,9 +82,6 @@ type opsCoverageData struct {
 	DataTypes         []opsCoverageType `json:"dataTypes"`
 	Warnings          []string          `json:"warnings"`
 	Caps              []string          `json:"caps"`
-	// Retention is the block of mcp.BlackboxCoverageItem with the same names (BL-1005): the settings' days and size cap, the bytes held,
-	// the oldest sample and which of the three limits how far back the recording goes.
-	Retention *mcp.BlackboxRetention `json:"retention,omitempty"`
 }
 
 // opsCoverageTypes is the order of the data types in the answer.
@@ -110,9 +105,8 @@ func (a *opsTypeAcc) finish(end time.Time) {
 	a.gaps.finish(end)
 }
 
-// touch notes a record of the type at t. Times must come in order for the gap count. A record that is not judged (a host sample whose
-// host read was skipped) is counted and dated, but covers nothing: the Coverage window leaves it out of the holes too.
-func (a *opsTypeAcc) touch(t time.Time, judged bool) {
+// touch notes a record of the type at t. Times must come in order for the gap count.
+func (a *opsTypeAcc) touch(t time.Time) {
 	if !a.seen || t.Before(a.first) {
 		a.first = t
 	}
@@ -121,9 +115,7 @@ func (a *opsTypeAcc) touch(t time.Time, judged bool) {
 	}
 	a.seen = true
 	a.rows++
-	if judged {
-		a.gaps.add(t)
-	}
+	a.gaps.add(t)
 }
 
 func opsLag(now time.Time, last *time.Time) *int {
@@ -155,9 +147,9 @@ func (st *state) opsCoverageCmd() *cobra.Command {
 	spec := opsSpec{Op: "ops.coverage", Verb: "coverage", NeedsWindow: true, Run: opsCoverageRun}
 	c, _ := st.opsVerb(spec, "coverage",
 		"Say what this server's Blackbox has recorded in a UTC window, per data type, with gaps and staleness (one JSON answer, read only)",
-		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, whether rows were readable in this window (readable), the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (gaps, counted as the Coverage window counts them: a stretch with no record of the type longer than the window's hole limit, which is twice the recorder interval for host_metrics and processes and at least 5 minutes for iis_log, queue, redis and mongo, which are not written every round, and for services, which is written at every reading by default but whose collector can be set to read less often (host.services --every), so it gets the same 5 minutes after which the status column says Behind (host_config and paths are read once an hour, so their limit is 75 minutes); the stretches from the start of the window (also the part before the recording began) to the first record and from the last record to the end count too; a sample whose host read was slow or busy covers nothing for host_metrics, though rows, first and last still count it; processes are judged only by the process list the recorder writes every round, not by the selected-program figures (proc10, procIO) that come only on some rounds, so with the process list off processes is not recorded; events, written only when something happened, have the gaps of host_metrics whenever host_metrics was recorded in the window, even with no event, so events can read recorded false with gaps above 0; sql is at least 5 minutes too; the MCP tool blackbox_get_coverage counts its gaps from its stored summaries, so its numbers can differ), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql, iis_log (the IIS request log), queue, services, redis, mongo, host_config (server facts), paths (watched files) and extra_counters; all are always listed, each with rows (how many readings the window holds), and redis, mongo or iis_log with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than the Coverage window's limit for sql (5 minutes, or twice the recorder interval when that is longer). When only host SQL counters exist and the SQL service wrote no rows, readable is false and say explains it. On every type, state (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason and say report the one shared state; setting names what is switched off (disabled) and missing the right that is missing (insufficient_permissions, never a secret). On sql, serviceState (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard, everything, deep or unknown) report the SQL service state and config profile. kinds[] breaks the sql entry down per SQL kind (for example blocking, qhash), every kind with its rows: observed, no_data, disabled (this server's SQL profile does not tick it, with the setting named) or the sql entry's own state when the service is down; when the recorder settings cannot be read no kind is called disabled, and its say tells that it may be switched off. A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
+		`Reads the Blackbox recording FILES on this server (you never give a path) for the window --from to --to, and says, for each data type, whether it was recorded, whether rows were readable in this window (readable), the first and last record in the window (UTC), how many seconds ago the last one was (lagSeconds, from now), how many gaps there were (gaps, counted as the Coverage window counts them: a stretch with no record of the type longer than the window's hole limit, which is twice the recorder interval for host_metrics and processes and at least 5 minutes for iis_log, queue, redis and mongo, which are not written every round, and for services, which is written at every reading by default but whose collector can be set to read less often (host.services --every), so it gets the same 5 minutes after which the status column says Behind (host_config and paths are read once an hour, so their limit is 75 minutes); the stretches from the start of the window, or of the recording when it began later, to the first record and from the last record to the end count too (unlike the window, which also counts minutes before the recording began, and which skips a sample whose host read was slow or busy, while host_metrics here counts every sample); processes are judged only by the process list the recorder writes every round, not by the selected-program figures (proc10, procIO) that come only on some rounds, so with the process list off processes is not recorded; events, written only when something happened, have the gaps of host_metrics whenever host_metrics was recorded in the window, even with no event, so events can read recorded false with gaps above 0; sql has its own rule, below; the MCP tool blackbox_get_coverage counts its gaps from its stored summaries, so its numbers can differ), whether it is stale and whether the read was cut (truncated). The data types are host_metrics, processes, events, sql, iis_log (the IIS request log), queue, services, redis, mongo, host_config (server facts), paths (watched files) and extra_counters; all are always listed, each with rows (how many readings the window holds), and redis, mongo or iis_log with no record in the window says in reason why it may be off (a read that was cut short says so, because then a record may be hidden by the cut). sql is read from the SQL service's own sample files (only an administrator or SYSTEM may open them, as Salt runs the reader) when it wrote any in the window, joined with the SQL counters of the host samples; its gaps are stretches longer than twice the service's sampling time (15 seconds, 60 when it backs off). When only host SQL counters exist and the SQL service wrote no rows, readable is false and say explains it. On every type, state (observed, no_incident, no_data, disabled, service_unavailable, insufficient_permissions, recorded_not_exposed or stale_or_failed), stateReason and say report the one shared state; setting names what is switched off (disabled) and missing the right that is missing (insufficient_permissions, never a secret). On sql, serviceState (not_installed, needs_grant, working, turned_off, stopped or unknown) and profile (standard, everything, deep or unknown) report the SQL service state and config profile. kinds[] breaks the sql entry down per SQL kind (for example blocking, qhash), every kind with its rows: observed, no_data, disabled (this server's SQL profile does not tick it, with the setting named) or the sql entry's own state when the service is down; when the recorder settings cannot be read no kind is called disabled, and its say tells that it may be switched off. A SQL file that cannot be read, or is damaged, is told in warnings; an hour with no SQL file is not.
 
-host_metrics, processes and sql are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events, redis, mongo, iis_log, host_config and paths are sparse, so they are stale only when the host heartbeat (host_metrics) is stale. The answer also has retainedFrom (the oldest sample the recording still keeps), retention (keepDays and maxGB from the recorder settings, left out when they cannot be read; bytes held; earliest; targetFrom; limitedBy: age, size, recording-started or unknown), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage; the gap counts are not (see gaps above).
+host_metrics, processes and sql are stale when their newest record is more than 5 minutes old, or when there is none: nothing is not fresh; events, redis, mongo, iis_log, host_config and paths are sparse, so they are stale only when the host heartbeat (host_metrics) is stale. The answer also has retainedFrom (the oldest sample the recording still keeps), newest, the recorder state from its manifest, timeZone (UTC) and a recordId that names this one read (it holds the time of the read, so it differs on the next read). The field names are those of the MCP tool blackbox_get_coverage; the gap counts are not (see gaps above).
 
 The window is at most 24 hours and must end no later than now. It reads only: the live recorder is never blocked. Caps (256 MiB read, 2 MiB printed, 60 seconds) can only be lowered with --max-bytes-read, --max-bytes-out and --max-wall; a cap that cuts the read gives meta.coverage "partial", the cap names in meta.truncated and exit code 7. No recording on this server: NOT_FOUND (exit 5). A recordings folder that is a link, or that holds case data: PERMISSION_DENIED (exit 4).`,
 		"  unravis ops coverage --from 2026-12-06T09:00:00Z --to 2026-12-06T10:00:00Z --json")
@@ -174,23 +166,25 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	interval := rec.m.CadenceSeconds()
 	// A pull record in this folder is not believed (BL-1185): this is always the folder this server records to, so a leftover record would
 	// only make a stopped recorder look fresh.
-	// The gaps are judged over the whole window, as coverage.JudgeWindow does: time before the recording began is missing, not skipped.
-	_, end := opsGapBounds(rec.m, w, now)
-	start := w.From
+	start, end := opsGapBounds(rec.m, w, now)
 	accs := map[string]*opsTypeAcc{}
-	touchJudged := func(kind string, t time.Time, judged bool) {
+	touch := func(kind string, t time.Time) {
 		a := accs[kind]
 		if a == nil {
 			// BL-1187: the Coverage window's hole limit (coverage.HoleLimit): twice the interval for a type written every round, at least 5
-			// minutes for one that is not (sql, iis_log, queue, services, redis, mongo; services is the watched Windows services group the
-			// recorder writes with the host sample, BL-1008, found here through coverage.SampleKinds like the others).
+			// minutes for one that is not (iis_log, queue, services, redis, mongo; services is the watched Windows services group the recorder
+			// writes with the host sample, BL-1008, found here through coverage.SampleKinds like the others).
+			// The host SQL counters keep twice the interval: the window does not read them, and the SQL service's own rows have their own
+			// tracker below.
 			gaps := newOpsGapTrackerLimit(rec.host, coverage.HoleLimit(kind, interval), start, false)
+			if kind == mcp.BlackboxTypeSQL {
+				gaps = newOpsGapTracker(rec.host, interval, start, false)
+			}
 			a = &opsTypeAcc{gaps: gaps}
 			accs[kind] = a
 		}
-		a.touch(t, judged)
+		a.touch(t)
 	}
-	touch := func(kind string, t time.Time) { touchJudged(kind, t, true) }
 	failedKinds := map[string]bool{}
 	// The newest thing the samples say about why a type has no record (BL-1177): the failure word of its server, and the recorder's own
 	// list of what does not apply here.
@@ -203,8 +197,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 			hostSamples++
 			s := &samples[i]
 			t := s.T.UTC()
-			// Every sample is a host sample, the recorder's own tick; one whose host read was slow or busy covers nothing (BL-1187).
-			touchJudged(mcp.BlackboxTypeHost, t, !s.HostSkipped())
+			touch(mcp.BlackboxTypeHost, t) // every sample is a host sample: the recorder's own tick
 			absent = s.Absent
 			webStopped, webKnown := coverage.WebServiceState(s)
 			for _, k := range opsCoverageTypes {
@@ -226,7 +219,7 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 					kinds[k] = true
 				}
 			}
-			// BL-1187: the kinds the Coverage window reads from a sample (coverage.SampleKinds) count too. The host is counted above.
+			// BL-1187: the kinds the Coverage window reads from a sample (coverage.SampleKinds) count too. The host stays every sample (above).
 			for _, k := range coverage.SampleKinds(s) {
 				if k != mcp.BlackboxTypeHost {
 					kinds[k] = true
@@ -260,12 +253,12 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	var sqlRowsByKind map[string]int // nil when the SQL files were not read
 	if !hostCut {
 		sqlRowsByKind = map[string]int{}
-		sqlSvc = &opsTypeAcc{gaps: newOpsGapTrackerLimit(rec.host, coverage.HoleLimit(mcp.BlackboxTypeSQL, interval), start, false)}
+		sqlSvc = &opsTypeAcc{gaps: newOpsGapTracker(rec.host, max(interval, int(bbsql.DemotedInterval/time.Second)), start, false)}
 		var serr *clicore.Error
 		sqlRead, serr = clioffline.ReadSQLWindow(ctx, rec.src, clioffline.SQLWindowOptions{From: w.From, To: w.To, AddRead: b.AddRead}, func(samples []blackbox.SQLSample) bool {
 			for i := range samples {
 				sqlRowCount++
-				sqlSvc.touch(samples[i].T.UTC(), true)
+				sqlSvc.touch(samples[i].T.UTC())
 			}
 			return true
 		})
@@ -294,15 +287,6 @@ func opsCoverageRun(ctx context.Context, req opsReq) (opsResult, *clicore.Error)
 	if rec.m.FirstSample != nil {
 		data.RetainedFrom = opsUTCPtr(*rec.m.FirstSample)
 	}
-	held := int64(0)
-	for _, fe := range rec.m.Files {
-		held += fe.Bytes
-	}
-	facts := &mcp.BlackboxFacts{FirstSample: rec.m.FirstSample, Bytes: held}
-	if cfg != nil {
-		facts.KeepDays, facts.MaxGB = cfg.KeepDays, cfg.MaxGB
-	}
-	data.Retention = mcp.BlackboxRetentionOf(now, facts)
 	// The host's gaps and last record are known before any type is judged (events take the host's gaps), whatever the order of the types.
 	var hostLast *time.Time
 	hostGaps := 0
