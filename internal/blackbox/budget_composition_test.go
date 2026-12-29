@@ -927,7 +927,7 @@ func TestCompositionStalledSourceBounded(t *testing.T) {
 	if !missingHas(s, "compStall: busy") {
 		t.Fatalf("Missing = %v, want compStall: busy", s.Missing)
 	}
-	for s.HTTP == nil || s.MemPressure == nil {
+	for s.HTTP == nil || s.MemPressure == nil || s.DiskCPU == nil {
 		if time.Now().After(limit) {
 			t.Fatalf("healthy groups stopped while another stalled: missing=%v", s.Missing)
 		}
