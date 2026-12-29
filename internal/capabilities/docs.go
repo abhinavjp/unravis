@@ -1090,6 +1090,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"only an administrator in a signed-in Windows session: SYSTEM, Salt and a terminal that is not elevated are refused by the key keeper; any process with an elevated token in a signed-in session can run it, so never run an AI agent in an elevated terminal", "a link that was not marked is not an error", "a person's command only: there is no MCP tool and no Code mode function for it"},
 		Refuses: []string{"a password, secret, address or path (there is no option for them)"},
 	},
+	"sources ai-readable turn-on": {
+		Example: "unravis sources ai-readable turn-on",
+		Changes: "turns a just-for-me install into the install for everyone on this PC, with the key keeper; cases and saved connections stay",
+		Limits:  []string{"only where Unravis is installed just for one person", "Windows asks a person for an administrator; without a yes nothing changes", "it marks nothing", "a person's command only: there is no MCP tool and no Code mode function for it on purpose"},
+		Refuses: []string{"a password, secret, address, path or setup program (there is no option for them)"},
+	},
 	"sources import-list": {
 		Needs:   []string{"app", "saved_connection"},
 		Example: "unravis sources import-list --file sources.json --yes -o json",

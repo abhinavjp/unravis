@@ -37,6 +37,34 @@ type aiReadableHub struct {
 	busy sync.Mutex
 }
 
+// WithAITurnOn offers "Turn on for this PC" on a just-for-me install: do installs the key keeper and moves Unravis to a protected folder,
+// after a yes in Windows, and returns one of the update.TurnOn words. Without it the page only says what is missing.
+func WithAITurnOn(do func(context.Context) string) Option {
+	return func(h *handler) { h.aiTurnOn = &aiTurnOnHub{do: do} }
+}
+
+type aiTurnOnHub struct {
+	do   func(context.Context) string
+	busy sync.Mutex
+}
+
+// aiReadableTurnOn waits for the whole run. When it works, setup closes this program first, so the page then sees the connection end.
+func (h *handler) aiReadableTurnOn(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	if h.demo || h.aiTurnOn == nil {
+		writeError(w, http.StatusConflict, "This copy of Unravis cannot be turned on for the PC from here. Run the setup program and choose everyone on this PC.")
+		return
+	}
+	if !h.aiTurnOn.busy.TryLock() {
+		writeError(w, http.StatusConflict, "Windows is already being asked. Answer that box first.")
+		return
+	}
+	defer h.aiTurnOn.busy.Unlock()
+	result := h.aiTurnOn.do(r.Context())
+	h.event(r, "ai_readable_turn_on", "outcome", result)
+	writeJSON(w, http.StatusOK, aireadable.Answer{Result: result}, 4096)
+}
+
 // WithAIReadable turns the screen on (the shared layout only: without the key keeper there is nothing to mark).
 func WithAIReadable(d AIReadableDeps) Option {
 	return func(h *handler) { h.aiReadable = &aiReadableHub{deps: d} }
@@ -61,6 +89,8 @@ type aiReadableAnswer struct {
 	Generation  uint64          `json:"generation"`
 	Limit       int             `json:"limit"`
 	Connections []aiReadableRow `json:"connections"`
+	// TurnOn says this is a just-for-me copy that "Turn on for this PC" can replace.
+	TurnOn bool `json:"turnOn,omitempty"`
 	// NotForAI names the saved SQL connections, which the AI reader cannot read.
 	NotForAI []string `json:"notForAi,omitempty"`
 }
@@ -82,7 +112,7 @@ func aiReadableState(err error) string {
 
 func (h *handler) aiReadableList(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
-	answer := aiReadableAnswer{State: "ok", Limit: aiReadableMarkLimit, Connections: []aiReadableRow{}}
+	answer := aiReadableAnswer{State: "ok", Limit: aiReadableMarkLimit, Connections: []aiReadableRow{}, TurnOn: !h.demo && h.aiTurnOn != nil}
 	if h.sqlConns != nil {
 		if saved, err := h.sqlConns.List(); err == nil {
 			for _, s := range saved {

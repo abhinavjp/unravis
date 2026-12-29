@@ -104,6 +104,8 @@ var matrix = []Row{
 	// has no toggle yet (OPS-UI, prototype first), so the GUI cell is closed too.
 	{Op: "sources.aireadable.mark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "sources.aireadable.unmark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// Installs the key keeper for a just-for-me install (BL-1007): Windows asks a person for an administrator, and no AI door may start it.
+	{Op: "sources.aireadable.turnon", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},

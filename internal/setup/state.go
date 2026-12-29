@@ -63,8 +63,11 @@ type Installed struct {
 
 // Detect looks for an install: the Add/Remove Programs entry for everyone, then the one for the person. It returns nil when there is
 // none. An entry whose program folder lacks setup-state.json is still reported, so repair and uninstall can deal with it.
-func Detect(reg Registry) (*Installed, error) {
-	for _, root := range []Root{HKLM, HKCU} {
+func Detect(reg Registry) (*Installed, error) { return DetectIn(reg, HKLM, HKCU) }
+
+// DetectIn is Detect for the given registry roots only.
+func DetectIn(reg Registry, roots ...Root) (*Installed, error) {
+	for _, root := range roots {
 		loc, err := reg.GetString(root, ARPKey, "InstallLocation")
 		if errors.Is(err, ErrNotFound) {
 			continue

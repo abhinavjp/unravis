@@ -222,3 +222,69 @@ test('UIT-AIR-10: BL-1007 the saved list of Connections marks what the AI agent 
   await expect(card(off.label).locator('[data-ai-mark]')).toHaveCount(0);
   await shot(page, 'saved-list');
 });
+
+// BL-1007 "Turn on for this PC" (TURN-ON-DESIGN.md). NOT run here: the download, the Windows prompt and the setup program.
+const justForMe = () => ({ ...list([{ ...off, status: 'unk' }], 'nokeeper'), turnOn: true });
+async function turnOn(page: Page, answer: { result?: string; lost?: boolean; error?: string; never?: boolean }) {
+  await mock(page, { list: justForMe() });
+  let sent = 0;
+  await page.route('**/api/ai-readable/turn-on', (route) => {
+    sent++;
+    if (answer.never) return;
+    if (answer.lost) return route.abort('connectionreset');
+    return route.fulfill(answer.error ? json({ error: answer.error }, 409) : json({ result: answer.result }));
+  });
+  await openPage(page);
+  await expect(page.getByText('Not turned on for this PC')).toBeVisible();
+  await expect(page.getByRole('switch')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Turn on for this PC' }).click();
+  await expect(dialog(page).getByRole('heading', { name: 'Turn on for this PC' })).toBeVisible();
+  expect(sent, 'nothing is started before the second press').toBe(0);
+  return () => dialog(page).getByRole('button', { name: 'Turn on (Windows will ask)' }).click();
+}
+
+test('UIT-AIR-11: BL-1007 a just-for-me install says what turning on does, and Cancel starts nothing', async ({ page }) => {
+  await turnOn(page, { result: 'done' });
+  await expect(dialog(page).getByText('Your cases and saved connections stay.')).toBeVisible();
+  await expect(dialog(page).getByText('Anyone who signs in to this PC can use moved connections')).toBeVisible();
+  await shot(page, 'turn-ask');
+  await dialog(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByRole('button', { name: 'Turn on for this PC' })).toBeFocused();
+  await shot(page, 'turn-banner');
+});
+
+test('UIT-AIR-12: waiting for Windows, then Unravis goes away to open again', async ({ page }) => {
+  const go = await turnOn(page, { never: true });
+  await go();
+  await expect(dialog(page).getByRole('heading', { name: 'Answer the Windows box' })).toBeVisible();
+  await shot(page, 'turn-waiting');
+});
+
+test('UIT-AIR-13: a lost connection while turning on means it is opening again', async ({ page }) => {
+  (test.info() as unknown as { _allowed: RegExp[] })._allowed = [/ERR_CONNECTION_RESET/];
+  const go = await turnOn(page, { lost: true });
+  await go();
+  await expect(dialog(page).getByRole('heading', { name: 'Unravis is opening again' })).toBeVisible();
+  await shot(page, 'turn-moving');
+});
+
+for (const [result, heading, again] of [['cancelled', 'Nothing changed', 'Ask Windows again'], ['update', 'Update Unravis first', ''], ['offline', 'Could not get the setup program', 'Try again'],
+  ['nosetup', 'Not possible from this version', ''], ['blocked', 'Something needs fixing first', 'Try again'], ['failed', 'Not turned on', 'Try again'], ['partly', 'Setup stopped halfway', 'Try again']]) {
+  test(`UIT-AIR-14 ${result}: says how turning on ended and what to do`, async ({ page }) => {
+    const go = await turnOn(page, { result });
+    await go();
+    await expect(dialog(page).getByRole('heading', { name: heading })).toBeVisible();
+    if (again) await expect(dialog(page).getByRole('button', { name: again })).toBeVisible();
+    else await expect(dialog(page).getByRole('button')).toHaveCount(1);
+    await shot(page, 'turn-' + result);
+  });
+}
+
+test('UIT-AIR-15: a person\'s own copy beside the installed one locks the switches and offers the move', async ({ page }) => {
+  await mock(page, { list: { ...list([on, off]), turnOn: true } });
+  await openPage(page);
+  await expect(page.getByText('This is your own copy of Unravis')).toBeVisible();
+  await expect(sw(page, on.label)).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Turn on for this PC' })).toBeVisible();
+  await shot(page, 'turn-own-copy');
+});

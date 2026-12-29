@@ -8,6 +8,7 @@
   import { aiReadableView } from '../lib/aiReadableView.svelte';
   import { startNewConnection } from '../lib/appState.svelte';
   import AiReadableDialog from './AiReadableDialog.svelte';
+  import AiReadableTurnOn from './AiReadableTurnOn.svelte';
   import AiReadableIcon from './AiReadableIcon.svelte';
 
   let list = $state<AiList | null>(null);
@@ -19,6 +20,7 @@
   let help = $state<Record<string, boolean>>({});
   let detail = $state<Record<string, boolean>>({});
   let dialog = $state<{ id: string; mode: 'allow' | 'take' } | null>(null);
+  let turningOn = $state(false);
   let opener: HTMLElement | null = null;
   let root = $state<HTMLElement>();
 
@@ -38,8 +40,9 @@
   const onCount = $derived(rows.filter((r) => r.status === 'on').length);
   const needing = $derived(rows.filter(needsYou));
   const full = $derived(!!list && rows.filter(isAllowed).length >= list.limit);
-  const locked = $derived(!known || denied);
+  const locked = $derived(!known || denied || !!list?.turnOn);
 
+  const TURN_ON = 'Turn on for this PC';
   type Banner = { tone: 'bad' | 'warn'; title: string; text: string; action?: string };
   const banner = $derived.by<Banner | null>(() => {
     if (!list) return null;
@@ -47,10 +50,12 @@
       case 'down': return { tone: 'bad', title: 'The key keeper is not running', text: 'Nobody can see or change these. The AI agent is refused meanwhile.', action: 'Check again' };
       case 'unreadable': return { tone: 'bad', title: 'The stored choices cannot be read', text: 'The AI agent is refused for everything.', action: 'Check again' };
       case 'old': return { tone: 'warn', title: 'Update Unravis to use this', text: 'The key keeper here is older than this window. Nothing changed.', action: 'Check again' };
-      case 'nokeeper': return { tone: 'warn', title: 'Needs the install for everyone', text: 'This install has no key keeper, so the AI agent reads nothing.' };
+      case 'nokeeper': if (list.turnOn) return { tone: 'warn', title: 'Not turned on for this PC', text: 'Unravis is installed just for you, without the key keeper that guards these choices. The AI agent reads nothing.', action: TURN_ON };
+        return { tone: 'warn', title: 'Needs the install for everyone', text: 'This install has no key keeper, so the AI agent reads nothing.' };
       case 'busy': return { tone: 'warn', title: 'Wait a few seconds', text: 'The choices were read a moment ago.', action: 'Refresh' };
       case 'demo': return { tone: 'warn', title: 'Demo data', text: 'Allowing is off in the demo.' };
     }
+    if (list.turnOn) return { tone: 'warn', title: 'This is your own copy of Unravis', text: 'Unravis is also installed for this PC. Changes work only in that copy.', action: TURN_ON };
     if (denied) return { tone: 'warn', title: 'Your account cannot change this', text: 'Ask an administrator of this PC. You can still look.' };
     if (full) return { tone: 'warn', title: `${list.limit} connections are allowed, the most possible`, text: 'Turn one off before allowing another.' };
     if (!rows.length) return { tone: 'warn', title: 'No MongoDB connections saved', text: 'Add one first. It will appear here.', action: '+ MongoDB' };
@@ -74,7 +79,8 @@
     back?.focus();
   }
   function bannerAction(action: string) {
-    if (action === '+ MongoDB') { aiReadableView.close(); startNewConnection(); }
+    if (action === TURN_ON) turningOn = true;
+    else if (action === '+ MongoDB') { aiReadableView.close(); startNewConnection(); }
     else void load();
   }
 </script>
@@ -180,6 +186,10 @@
     <AiReadableDialog row={target} mode={dialog.mode} generation={list.generation} reload={load} onClose={() => void closed()}
       onDenied={() => (denied = true)} onOff={(id) => (justOff = id)} />
   {/if}
+{/if}
+
+{#if turningOn}
+  <AiReadableTurnOn onClose={() => { turningOn = false; void load().then(() => tick()).then(() => root?.querySelector<HTMLElement>('.banner button')?.focus()); }} />
 {/if}
 
 <style>

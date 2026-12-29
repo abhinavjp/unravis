@@ -83,31 +83,56 @@ func LaunchSilentReopen(path, sha256hex, version string) error {
 // launchSetup checks and starts the setup program. silentApply says it is the silent apply the updater's "launched" state waits on
 // (LaunchSilent, LaunchSilentReopen), which SetupRunning reports on while it runs.
 func launchSetup(path, sha256hex, version string, extra []string, silentApply bool) error {
+	cmd, err := startSetup(path, sha256hex, version, append([]string{"--upgrade"}, extra...))
+	if err != nil {
+		return err
+	}
+	return awaitStart(cmd.Wait, silentApply, launchGrace) // a setup that stops at once is reported; a silent apply is counted while it runs
+}
+
+// startSetup checks and starts the setup program with args and the hash and version it must have.
+func startSetup(path, sha256hex, version string, args []string) (*exec.Cmd, error) {
 	if !filepath.IsAbs(path) || !sha256RE.MatchString(sha256hex) {
-		return errors.New("the setup file or its hash is not valid")
+		return nil, errors.New("the setup file or its hash is not valid")
 	}
 	if v, err := ParseVersion(version); err != nil || v.String() != version {
-		return errors.New("the version is not valid")
+		return nil, errors.New("the version is not valid")
 	}
 	f, err := openHeld(path)
 	if err != nil {
-		return errors.New("could not open the setup file")
+		return nil, errors.New("could not open the setup file")
 	}
 	defer f.Close()
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
-		return errors.New("could not read the setup file")
+		return nil, errors.New("could not read the setup file")
 	}
 	if hex.EncodeToString(h.Sum(nil)) != sha256hex {
-		return errors.New("the setup file changed after it was checked; it was not started")
+		return nil, errors.New("the setup file changed after it was checked; it was not started")
 	}
-	cmd := exec.Command(path, append([]string{"--upgrade", "--expect-sha256", sha256hex, "--expect-version", version}, extra...)...)
+	cmd := exec.Command(path, append([]string{"--expect-sha256", sha256hex, "--expect-version", version}, args...)...)
 	cmd.Dir = filepath.Dir(path)
-	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | createNewProcessGroup, HideWindow: hidden(extra)}
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess | createNewProcessGroup, HideWindow: hidden(args)}
 	if err := cmd.Start(); err != nil {
-		return errors.New("could not start the setup program")
+		return nil, errors.New("could not start the setup program")
 	}
-	return awaitStart(cmd.Wait, silentApply, launchGrace) // a setup that stops at once is reported; a silent apply is counted while it runs
+	return cmd, nil
+}
+
+// RunForThisPC starts the downloaded setup as "turn on for this PC" (no window; Windows asks for an administrator) and waits for its exit
+// code. On success the setup closes this program before it ends, so the answer is mostly seen when nothing changed. The checks are those
+// of LaunchSetup.
+func RunForThisPC(path, sha256hex, version string) (int, error) {
+	cmd, err := startSetup(path, sha256hex, version, []string{"--silent", "--for-this-pc"})
+	if err != nil {
+		return -1, err
+	}
+	err = cmd.Wait()
+	var exit *exec.ExitError
+	if err != nil && !errors.As(err, &exit) {
+		return -1, err
+	}
+	return cmd.ProcessState.ExitCode(), nil
 }
 
 // StartVerified starts the program at path with args, detached from this process, only if the file's SHA-256 is sha256hex. The file is

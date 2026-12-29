@@ -16,6 +16,17 @@ export const fixtures = () => [
   { state: 'mixed', more: true }
 ];
 
+/**
+ * Built states with no counterpart in the approved prototype ("Turn on for this PC", TURN-ON-DESIGN.md). They are NOT compared and NOT part
+ * of a verdict of this gate: the owner has not approved their words yet. tools/e2e/specs/ai-readable.spec.ts shows and tests each one.
+ */
+export const newStates = [
+  { state: 'nokeeper', turnOn: true, test: 'UIT-AIR-11' }, { state: 'mixed', turnOn: true, test: 'UIT-AIR-15' },
+  { state: 'nokeeper', turnOn: true, step: 'turn-ask', test: 'UIT-AIR-11' }, { state: 'nokeeper', turnOn: true, step: 'turn-waiting', test: 'UIT-AIR-12' },
+  { state: 'nokeeper', turnOn: true, step: 'turn-moving', test: 'UIT-AIR-13' },
+  ...['cancelled', 'update', 'offline', 'nosetup', 'blocked', 'failed', 'partly'].map((result) => ({ state: 'nokeeper', turnOn: true, step: 'turn-end', result, test: 'UIT-AIR-14' }))
+];
+
 // The accepted deviations are hidden on both sides. A style sheet made by script, because the app refuses an added style element.
 // ".pretend" is the prototype's own "pretend to be Windows" box, not part of the screen.
 async function mask(page) {

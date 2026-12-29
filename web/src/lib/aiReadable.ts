@@ -6,10 +6,22 @@ export type AiConnection = {
   id: string; label: string; user?: string; fingerprint?: string; status: AiStatus;
   databases?: string[]; collection?: string; reads?: string[]; markedAt?: string; change?: number;
 };
-export type AiList = { state: AiState; generation: number; limit: number; connections: AiConnection[]; notForAi?: string[] };
+export type AiList = { state: AiState; generation: number; limit: number; connections: AiConnection[]; notForAi?: string[]; turnOn?: boolean };
 export type AiCatalog = { databases: { database: string; collections: string[] }[] };
 export type AiResult = 'done' | 'cancelled' | 'changed' | 'refused' | 'full' | 'old' | 'failed' | 'unknown' | 'unsafe';
 export type AiChange = { databases: string[]; collection: string; reads: string[]; fingerprint: string; generation: number };
+
+/** How "Turn on for this PC" can end (internal/update/turnon.go). */
+export type AiTurnOnResult = 'done' | 'cancelled' | 'update' | 'offline' | 'nosetup' | 'blocked' | 'failed' | 'partly';
+export const TURN_ON_ENDS: Record<Exclude<AiTurnOnResult, 'done'>, { title: string; text: string; note: string; again?: string }> = {
+  cancelled: { title: 'Nothing changed', text: 'Windows did not get a yes.', note: "It needs an administrator's approval or password.", again: 'Ask Windows again' },
+  update: { title: 'Update Unravis first', text: 'A newer version is out. Nothing changed.', note: 'Install the update, then turn this on.' },
+  offline: { title: 'Could not get the setup program', text: 'Nothing changed. Check the internet connection.', note: 'It is downloaded again so that Windows never runs a changed copy.', again: 'Try again' },
+  nosetup: { title: 'Not possible from this version', text: 'The signed release list has no setup program for this version. Nothing changed.', note: 'Or run the setup program yourself and choose everyone on this PC.' },
+  blocked: { title: 'Something needs fixing first', text: 'Setup stopped before it changed anything.', note: 'The newest log in %LOCALAPPDATA%\\Unravis\\setup-logs says what.', again: 'Try again' },
+  failed: { title: 'Not turned on', text: 'Setup did not finish. Everything it changed was put back.', note: 'The newest log in %LOCALAPPDATA%\\Unravis\\setup-logs says why.', again: 'Try again' },
+  partly: { title: 'Setup stopped halfway', text: 'Not everything could be put back.', note: 'Try again: setup first puts back what is left.', again: 'Try again' }
+};
 
 /** The typed reads, in the prototype's order. The last three show single requests. */
 export const AI_READS: [string, string, boolean][] = [

@@ -77,3 +77,32 @@ func TestAIReadableRoutes(t *testing.T) {
 		t.Fatal(code, body)
 	}
 }
+
+// BL-1007 "Turn on for this PC": offered only where it is wired, never in the demo, and the word of the run is passed on.
+func TestAIReadableTurnOn(t *testing.T) {
+	ran := 0
+	do := func(context.Context) string { ran++; return "cancelled" }
+	call := func(h http.Handler, method, path string) (int, string) {
+		req := httptest.NewRequest(method, "http://127.0.0.1"+path, strings.NewReader("{}"))
+		req.Header.Set("X-Audit-Token", testToken)
+		req.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		return w.Code, w.Body.String()
+	}
+	for _, c := range []struct {
+		name    string
+		demo    bool
+		options []Option
+		code    int
+	}{{"just for me", false, []Option{WithAITurnOn(do)}, 200}, {"demo", true, []Option{WithAITurnOn(do)}, 409}, {"not wired", false, nil, 409}} {
+		ran = 0
+		h := New(audit.NewDemo(time.Now()), nil, testToken, c.demo, c.options...)
+		_, list := call(h, http.MethodGet, "/api/ai-readable")
+		code, body := call(h, http.MethodPost, "/api/ai-readable/turn-on")
+		on := c.code == 200
+		if code != c.code || strings.Contains(list, `"turnOn":true`) != on || (ran == 1) != on || strings.Contains(body, `"cancelled"`) != on {
+			t.Error(c.name, code, body, list, ran)
+		}
+	}
+}

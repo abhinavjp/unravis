@@ -119,6 +119,7 @@ unravis servers test | --id string, --machine string
 unravis servers | 
 unravis sources ai-readable list | 
 unravis sources ai-readable mark | --collection string, --database stringArray, --ops stringSlice, --source string
+unravis sources ai-readable turn-on | 
 unravis sources ai-readable unmark | --source string
 unravis sources ai-readable | 
 unravis sources coverage | --end string, --start string

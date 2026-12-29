@@ -12,3 +12,6 @@ the clock `NOW`. It is never run against a key keeper, Windows or a database. Ac
 Where the two sides are made equal: the prototype toolbar and its "pretend to be Windows" box are hidden; `full` uses a limit of 2 on
 both sides; the invented dates of `many` and `on` are set from their ages. Not compared: the header (the app keeps its own, DEV-3) and
 the marks on the Connections saved list (`tools/e2e/specs/ai-readable.spec.ts`, UIT-AIR-10).
+
+Not in the prototype and not compared: the "Turn on for this PC" states (`newStates` in `index.mjs`). They wait for the owner's approval;
+words and design: `docs/prototypes/ai-readable-mark/TURN-ON-DESIGN.md`.

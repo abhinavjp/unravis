@@ -294,6 +294,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 		"import.run":                {d, a, d, d, d},
 		"sources.aireadable.mark":   {d, a, d, d, d},
 		"sources.aireadable.unmark": {d, a, d, d, d},
+		"sources.aireadable.turnon": {d, a, d, d, d},
 		"sources.aireadable.list":   {d, a, d, d, d},
 		"cases.list":                {a, a, d, d, d},
 		"cases.show":                {a, a, d, d, d},

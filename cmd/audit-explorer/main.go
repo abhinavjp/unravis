@@ -348,6 +348,9 @@ func run(args []string, getenv func(string) string) error {
 						updater.EnableSilentApply(update.LaunchSilent, func() bool { return update.SilentNoUAC(exeDir) }, nil)
 						updater.EnableSilentReopen(update.LaunchSilentReopen)
 						updater.SetResultDir(filepath.Join(cache, "Unravis", "update-result"))
+						if update.JustForMe(exeDir) {
+							serverOptions = append(serverOptions, server.WithAITurnOn(update.NewTurnOn(filepath.Join(dir, "update"), cache, version.Version, keys).Do))
+						}
 					}
 				}
 				serverOptions = append(serverOptions, server.WithUpdater(updater))

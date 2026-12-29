@@ -46,6 +46,8 @@ type Plan struct {
 	pathAdded *bool
 	// homestretchFiles holds the IDs of the Homestretch programs placed in this run.
 	homestretchFiles map[string]string
+	// adoptBlackbox: a just-for-me install becomes the one for everyone; a Blackbox already on the PC is recorded as this install's.
+	adoptBlackbox bool
 }
 
 func (p *Plan) backupDir() string {
@@ -1245,6 +1247,9 @@ func (p *Plan) saveState(ctx context.Context, t *Txn) error {
 	}
 	for name, id := range p.homestretchFiles {
 		s.HomestretchFiles[name] = id
+	}
+	if p.adoptBlackbox {
+		p.adoptInstalledBlackbox(&s)
 	}
 	data, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {

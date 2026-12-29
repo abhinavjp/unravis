@@ -101,10 +101,10 @@ func osEnv() env {
 }
 
 type options struct {
-	silent, uninstall, repair, upgrade, allowDowngrade, worker, noBrowser, showVersion, capture, closeApp, reopen, recover, noRestart, withReleases bool
-	config, logPath, pipe, verify                                                                                                                   string
-	expectSHA, expectVersion                                                                                                                        string // --expect-sha256 / --expect-version: what the updater verified
-	parent                                                                                                                                          uint
+	silent, uninstall, repair, upgrade, allowDowngrade, worker, noBrowser, showVersion, capture, closeApp, reopen, recover, noRestart, withReleases, forThisPC bool
+	config, logPath, pipe, verify                                                                                                                              string
+	expectSHA, expectVersion                                                                                                                                   string // --expect-sha256 / --expect-version: what the updater verified
+	parent                                                                                                                                                     uint
 }
 
 func parseFlags(args []string, e env, errOut io.Writer) (options, error) {
@@ -126,6 +126,7 @@ func parseFlags(args []string, e env, errOut io.Writer) (options, error) {
 	fl.BoolVar(&o.closeApp, "close-app", false, "with --silent --upgrade and the --expect flags: ask a running Unravis to quit, upgrade, then start it again (what an automatic update does)")
 	fl.BoolVar(&o.recover, "recover", false, "put back what a setup run that was cut off (power loss, a killed setup) changed, from its journal, and start Unravis again; installs nothing")
 	fl.BoolVar(&o.withReleases, "with-releases", false, "with --silent: also install (or keep) the optional Homestretch dashboard; off for a normal install")
+	fl.BoolVar(&o.forThisPC, "for-this-pc", false, "with --silent: turn a just-for-me install into the one for everyone on this PC, with the key keeper; cases and saved connections stay")
 	fl.BoolVar(&o.noRestart, "no-restart", false, "")
 	fl.BoolVar(&o.noBrowser, "no-browser", false, "do not open the setup window; print its address instead")
 	fl.BoolVar(&o.showVersion, "version", false, "print the version and exit")
@@ -173,10 +174,13 @@ func parseFlags(args []string, e env, errOut io.Writer) (options, error) {
 	if o.reopen && !o.closeApp {
 		return o, errors.New("--reopen is for an update the person started from the app: use it with --close-app")
 	}
+	if o.forThisPC && (!o.silent || o.uninstall || o.repair || o.upgrade || o.closeApp || o.withReleases || o.allowDowngrade || o.config != "") {
+		return o, errors.New("--for-this-pc goes with --silent and no other choice")
+	}
 	if o.config != "" && !o.silent {
 		return o, errors.New("--config is for --silent; add --silent, or leave --config out to open the setup window")
 	}
-	if o.silent && o.config == "" && !o.uninstall && !o.repair && !o.upgrade {
+	if o.silent && o.config == "" && !o.uninstall && !o.repair && !o.upgrade && !o.forThisPC {
 		return o, errors.New("--silent needs --config setup.json (see install.md for its keys)")
 	}
 	if o.worker != (o.pipe != "") || (o.worker && o.parent == 0) {
@@ -225,6 +229,8 @@ func run(args []string, e env) int {
 		return runWorker(o, e)
 	case o.recover:
 		return runRecover(o, e)
+	case o.forThisPC:
+		return runForThisPC(o, e)
 	case o.silent:
 		return runSilent(o, e)
 	}

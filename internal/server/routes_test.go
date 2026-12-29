@@ -34,6 +34,7 @@ var routeCases = []routeCase{
 	{"/api/sql-connections/test", "/api/sql-connections/test", "POST"},
 	{"/api/sql-connections/access", "/api/sql-connections/access", "POST"},
 	{"/api/ai-readable", "/api/ai-readable", "GET"},
+	{"/api/ai-readable/turn-on", "/api/ai-readable/turn-on", "POST"},
 	{"/api/ai-readable/{id}", "/api/ai-readable/c1", "DELETE, PUT"},
 	{"/api/ai-readable/{id}/databases", "/api/ai-readable/c1/databases", "GET"},
 	{"/api/keeper/status", "/api/keeper/status", "GET"},

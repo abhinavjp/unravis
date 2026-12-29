@@ -53,10 +53,12 @@ type handler struct {
 	redisConns savedRedis
 	// aiReadable is the "Let the AI agent read this" screen (nil without a key keeper, see WithAIReadable).
 	aiReadable *aiReadableHub
-	ledger     ledger.Store
-	tests      connectionTestLimiter
-	adds       connectionTestLimiter
-	proofs     connectionTestLimiter
+	// aiTurnOn is "Turn on for this PC" (nil unless this is a just-for-me install, see WithAITurnOn).
+	aiTurnOn *aiTurnOnHub
+	ledger   ledger.Store
+	tests    connectionTestLimiter
+	adds     connectionTestLimiter
+	proofs   connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter

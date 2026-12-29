@@ -26,6 +26,9 @@ type WorkRequest struct {
 	Uninstall      UninstallOptions `json:"uninstall"`
 	AllowDowngrade bool             `json:"allowDowngrade,omitempty"`
 	Silent         bool             `json:"silent,omitempty"`
+	// ForThisPC turns a just-for-me install into the install for everyone on this PC (BL-1007). It goes with OpInstall; of Options only
+	// StartAtSignIn is used (see forThisPC).
+	ForThisPC bool `json:"forThisPC,omitempty"`
 	// User is the person's own folders, sent by the window to the elevated worker (an administrator approving over the shoulder has
 	// folders of their own). The worker checks them with WorkerPrepare before it uses them.
 	User *UserDirs `json:"user,omitempty"`
@@ -76,7 +79,14 @@ func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
 	if !workerOps[req.Op] {
 		return Result{Outcome: OutcomeInvalid, Op: req.Op, Message: fmt.Sprintf("Setup does not know the action %q. Nothing was changed.", req.Op)}
 	}
-	old, err := Detect(r.Sys.Reg)
+	detect := Detect
+	if req.ForThisPC {
+		if req.Op != OpInstall {
+			return Result{Outcome: OutcomeInvalid, Op: req.Op, Message: "Turning Unravis on for this PC is an install. Nothing was changed."}
+		}
+		req.Options, detect = forThisPC(req.Options, r.Dirs), detectMachine
+	}
+	old, err := detect(r.Sys.Reg)
 	if err != nil {
 		return Result{Outcome: OutcomePreflightFailed, Op: req.Op, Message: "Setup could not read what is installed on this PC: " + err.Error()}
 	}
@@ -113,6 +123,7 @@ func (r *Runner) Perform(ctx context.Context, req WorkRequest) Result {
 		}
 		return res
 	}
+	p.adoptBlackbox = req.ForThisPC && op == OpInstall
 	return r.Execute(ctx, p)
 }
 
