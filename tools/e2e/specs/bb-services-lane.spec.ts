@@ -101,7 +101,7 @@ async function openLane(page: Page, range = 'Last 6 hours') {
 const rowNames = (page: Page) => lane(page).getByTestId('bb-services-row').locator('.nm').allInnerTexts();
 
 for (const size of SIZES) {
-  test(`BL-1008-01: stopped and back, read in words, with its marks and details at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-01: BL-1008 stopped and back, read in words, with its marks and details at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'stopped-back');
     await openLane(page);
@@ -137,7 +137,7 @@ for (const size of SIZES) {
     expect(await lane(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test(`BL-1008-02: Only changed services, the changes list and the command line at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-02: BL-1008 Only changed services, the changes list and the command line at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'stopped-back');
     await openLane(page);
@@ -167,7 +167,7 @@ for (const size of SIZES) {
     await expect(lane(page).locator('.hp')).toHaveCount(0);
   });
 
-  test(`BL-1008-03: many restarts group into one mark that zooms in, and Back returns at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-03: BL-1008 many restarts group into one mark that zooms in, and Back returns at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'flapping');
     await openLane(page);
@@ -184,7 +184,7 @@ for (const size of SIZES) {
     await expect(charts(page).locator('.bbc-zoomed')).toHaveCount(0);
   });
 
-  test(`BL-1008-04: a gap and an unreadable service never look stopped at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-04: BL-1008 a gap and an unreadable service never look stopped at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'gaps');
     await openLane(page);
@@ -198,7 +198,7 @@ for (const size of SIZES) {
     await expect(lane(page).locator('.tip')).toContainText('This is not stopped.');
   });
 
-  test(`BL-1008-05: not installed, left out and long names at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-05: BL-1008 not installed, left out and long names at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'not-installed');
     await openLane(page);
@@ -220,7 +220,7 @@ for (const size of SIZES) {
     expect(await lane(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test(`BL-1008-06: none installed and not recorded say so plainly at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-06: BL-1008 none installed and not recorded say so plainly at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'empty');
     await openLane(page);
@@ -237,7 +237,7 @@ for (const size of SIZES) {
     await expect(charts(page)).toHaveCount(0);
   });
 
-  test(`BL-1008-07: keyboard: Tab reaches names and marks, arrows move, Enter opens, Esc returns at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-07: BL-1008 keyboard: Tab reaches names and marks, arrows move, Enter opens, Esc returns at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'stopped-back');
     await openLane(page);
