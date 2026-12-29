@@ -223,6 +223,9 @@ assert.match(src, /^tmp="\$\(mktemp -d\)" && \[ -d "\$tmp" \] \|\| \{ [^\n]*exit
     const env = { TMPDIR: '/gone-with-its-run', ORIGINAL_TEMP: '', TMP: '' };
     assert.equal(bash(probe, { ...env, TEMP: own }).out, 'code=0\nmade\n');
     assert.equal(bash('pp_temp_dir; echo "code=$?"', { ...env, TEMP: path.join(own, 'missing') }).out, 'code=1\n', 'no folder anywhere is still a stop');
+    const shared = path.join(own, 'run', 'tmp').replaceAll('\\', '/');
+    bash('pp_temp_dir "$SHARED"', { ...env, TMPDIR: own, SHARED: shared });
+    assert.equal(fs.existsSync(shared), process.platform === 'win32', 'the shared folder of Git Bash is put back, on Windows only');
     assert.equal(bash('pp_temp_dir; [ "$TMPDIR" -ef "$WANT" ] && echo kept', { ...env, TMPDIR: own, WANT: own, TEMP: os.tmpdir() }).out, 'kept\n', 'a folder that works stays');
   } finally { fs.rmSync(own, { recursive: true, force: true }); }
 }

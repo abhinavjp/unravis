@@ -29,10 +29,12 @@ PP_CUR=0; PP_F0=0; PP_W0=0; PP_NOTE=""
 PP_LOG_DIR=""; PP_RESULT_PATH=""; PP_TESTED_HEAD=""; PP_FINAL_WRITTEN=0
 PP_LOG_PIDS=(); PP_DIRTY=0
 
-# pp_temp_dir: export a TMPDIR that exists. All Git Bash programs of one Windows user share one /tmp, set by the first of them to
-# start. When that one belongs to a Home Stretch run, /tmp is the run's own folder and is gone once the run ends, for every other bash too.
+# pp_temp_dir [shared]: put a missing /tmp back, then export a TMPDIR that exists. All Git Bash programs of one Windows user share one
+# /tmp, set by the first of them to start. It can be the folder of a Home Stretch run that has since been deleted (BL-1389). Then every
+# bash prints a warning, which breaks tests that read its output, so an empty folder in the same place is the repair. [shared] is for tests.
 pp_temp_dir() {
-  local dir
+  local dir shared="${1:-/tmp}"
+  if [ ! -d "$shared" ] && command -v cygpath >/dev/null 2>&1; then mkdir -p "$(cygpath -w "$shared")" 2>/dev/null; fi
   for dir in "${TMPDIR:-/tmp}" "${ORIGINAL_TEMP:-}" "${TEMP:-}" "${TMP:-}"; do
     [ -n "$dir" ] || continue
     if command -v cygpath >/dev/null 2>&1; then dir="$(cygpath -u "$dir")"; fi
