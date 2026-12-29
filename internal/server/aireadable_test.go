@@ -106,3 +106,21 @@ func TestAIReadableTurnOn(t *testing.T) {
 		}
 	}
 }
+
+// A busy key keeper gives nothing: the list read a moment ago is shown, and an old one is not.
+func TestAIReadableBusyShowsTheListReadAMomentAgo(t *testing.T) {
+	hub := &aiReadableHub{}
+	hub.remember(&aiReadableAnswer{State: "ok", Generation: 7, Connections: []aiReadableRow{{ID: "c1", Status: "on"}}})
+	busy := func() aiReadableAnswer {
+		a := aiReadableAnswer{State: "busy", Connections: []aiReadableRow{{ID: "c1", Status: "unk"}}}
+		hub.remember(&a)
+		return a
+	}
+	if a := busy(); a.State != "busy" || a.Generation != 7 || a.Connections[0].Status != "on" {
+		t.Fatal(a)
+	}
+	hub.lastAt = hub.lastAt.Add(-2 * aiReadableKept)
+	if a := busy(); a.Connections[0].Status != "unk" {
+		t.Fatal(a)
+	}
+}

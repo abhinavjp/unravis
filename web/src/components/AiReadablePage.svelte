@@ -37,11 +37,12 @@
   onMount(() => { void load().then(() => tick()).then(() => root?.querySelector<HTMLElement>('h1')?.focus()); });
 
   const rows = $derived(list?.connections ?? []);
-  const known = $derived(list?.state === 'ok');
+  // "busy" may carry what was read a moment ago: it is shown, and nothing can be changed.
+  const known = $derived(list?.state === 'ok' || (list?.state === 'busy' && rows.some((r) => r.status !== 'unk')));
   const onCount = $derived(rows.filter((r) => r.status === 'on').length);
   const needing = $derived(rows.filter(needsYou));
   const full = $derived(!!list && rows.filter(isAllowed).length >= list.limit);
-  const locked = $derived(!known || denied || !!list?.turnOn);
+  const locked = $derived(list?.state !== 'ok' || denied || !!list?.turnOn);
 
   const TURN_ON = 'Turn on for this PC';
   type Banner = { tone: 'bad' | 'warn'; title: string; text: string; action?: string };
@@ -124,7 +125,7 @@
 
   <ul class="rows" aria-label="Saved connections">
     {#each shown as r (r.id)}
-      {@const off = locked || (full && !isAllowed(r))}
+      {@const off = locked || (full && r.status !== 'on')}
       {@const name = plainName(r.label || 'A connection that was removed')}
       <li class="row {r.status}" data-row={r.id}>
         <div>
@@ -142,7 +143,7 @@
         {#if isAllowed(r)}
           <div class="full foot">
             <span>{r.change ? `Change ${r.change} · ` : ''}{ageWords(r.markedAt)}</span><span class="grow"></span>
-            {#if r.status === 'stale'}<span class="why">The saved sign-in changed.</span><button type="button" class="btn" disabled={locked} onclick={(e) => open(r.id, 'allow', e)}>Allow again</button><button type="button" class="link" disabled={locked} onclick={(e) => open(r.id, 'take', e)}>Take it away</button>{/if}
+            {#if r.status === 'stale'}<span class="why">The saved sign-in changed.</span><button type="button" class="btn" disabled={off} onclick={(e) => open(r.id, 'allow', e)}>Allow again</button><button type="button" class="link" disabled={off} onclick={(e) => open(r.id, 'take', e)}>Take it away</button>{/if}
             {#if r.status === 'on'}<button type="button" class="link" disabled={locked} aria-label={'Change what the AI agent reads in ' + name} onclick={(e) => open(r.id, 'allow', e)}>Change</button>{/if}
             <button type="button" class="link" aria-expanded={!!detail[r.id]} onclick={() => (detail[r.id] = !detail[r.id])}>Details</button>
           </div>
@@ -194,6 +195,8 @@
 {/if}
 
 <style>
+  /* The page brings its own margins, as its prototype does. */
+  :global(.stage:has(> .stage-inner > .ai-page)) { padding: 0; }
   .ai-page { width: 100%; max-width: 800px; box-sizing: border-box; margin: 0 auto; padding: 28px 16px 56px; font-size: 14px; line-height: 1.45; }
   h1 { font-size: 13px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
   .btn, .primary, .link { min-height: 36px; padding: 6px 14px; border-radius: 4px; background: transparent; border: 1px solid var(--control-line); }
@@ -213,12 +216,16 @@
   .bar { display: flex; gap: 3px; margin: 16px 0 0; height: 6px; }
   .bar i { flex: 1; border-radius: 3px; background: var(--line); }
   .bar i.on { background: var(--accent); }
-  .bar i.stale { background: repeating-linear-gradient(90deg, var(--warn) 0 6px, transparent 6px 9px); }
+  .bar i.stale { background: repeating-linear-gradient(90deg, var(--ai-warn) 0 6px, transparent 6px 9px); }
   .next { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 14px; color: var(--text-2); }
-  .next.need { color: var(--warn); }
+  .next.need { color: var(--ai-warn); }
   .banner { display: flex; gap: 12px; border: 1px solid var(--control-line); border-left-width: 4px; border-radius: 4px; background: var(--surface); padding: 12px 14px; margin: 0 0 14px; }
+  /* The app's own ".banner" rules (wrap, baseline, 13px) do not apply here. */
+  .banner { flex-wrap: nowrap; align-items: normal; font-size: 14px; line-height: 1.45; }
+  .banner .btn { font-size: 14px; }
+  .banner p:last-child { margin: 0; }
   .banner.bad { border-color: var(--bad); }
-  .banner.warn { border-color: var(--warn); }
+  .banner.warn { border-color: var(--ai-warn); }
   .banner p { margin: 0 0 6px; }
   .note { color: var(--text-2); }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
@@ -229,14 +236,14 @@
   .rows { list-style: none; margin: 10px 0 18px; padding: 0; display: grid; gap: 10px; }
   .row { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; }
   .row.on { box-shadow: inset 3px 0 0 var(--accent); }
-  .row.stale, .row.orphan { box-shadow: inset 3px 0 0 var(--warn); }
+  .row.stale, .row.orphan { box-shadow: inset 3px 0 0 var(--ai-warn); }
   .name { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; }
   .sub { color: var(--text-2); font-size: 12px; overflow-wrap: anywhere; }
   bdi { overflow-wrap: anywhere; }
   .meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--control-line); border-radius: 12px; padding: 1px 10px; font-size: 12px; font-weight: 600; min-height: 0; color: var(--text-2); }
   .chip.on { color: var(--accent); border-color: var(--accent); background: transparent; }
-  .chip.stale, .chip.orphan { color: var(--warn); border-color: var(--warn); border-style: dashed; }
+  .chip.stale, .chip.orphan { color: var(--ai-warn); border-color: var(--ai-warn); border-style: dashed; }
   .chip.unk { border-style: dotted; }
   .sw { display: flex; align-items: center; gap: 12px; background: none; border: 0; padding: 6px 0; min-height: 44px; text-align: right; font-size: 13px; }
   .track { width: 52px; height: 30px; border-radius: 15px; border: 2px solid var(--control-line); position: relative; flex: none; }
@@ -246,7 +253,7 @@
   .full { grid-column: 1 / -1; }
   .foot { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 6px; font-size: 12px; color: var(--text-2); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .grow { flex: 1; }
-  .why { font-size: 12px; color: var(--warn); }
+  .why { font-size: 12px; color: var(--ai-warn); }
   @media (max-width: 560px) {
     .ai-page { padding-top: 18px; }
     .hero { padding: 16px; }

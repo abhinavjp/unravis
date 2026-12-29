@@ -19,7 +19,7 @@ export function seed(state) {
     { id: 'bil', label: 'Billing audit (UK)', user: 'billing_read', ...mark('stale', ['billing'], 'api_audit', ['analyze', 'slowest'], '2026-12-02T08:40:00Z', 4) }
   ].map((r) => ({ ...r, fingerprint: 'a'.repeat(64) }));
   if (state === 'off') rows = rows.map((r) => ({ ...r, ...off }));
-  if (state === 'on') rows = rows.map((r) => ({ ...r, status: 'on', databases: r.databases ?? ['orders'], collection: r.collection ?? 'audit', reads: r.reads ?? ['analyze', 'coverage'], markedAt: r.markedAt ?? NOW, change: r.change ?? 5 }));
+  if (state === 'on') rows = rows.map((r) => ({ ...r, status: 'on', databases: r.databases ?? ['orders'], collection: r.collection ?? 'audit', reads: r.reads ?? ['analyze', 'coverage'], markedAt: r.markedAt ?? ago(0.125), change: r.change ?? 5 }));
   if (state === 'partly') rows[0] = { ...rows[0], databases: ['audit_uae_01', 'audit_uae_02', 'audit_ksa_01'] };
   if (state === 'stale') rows = [rows[2]];
   if (state === 'orphan') rows.push({ id: 'gone', label: '', ...mark('orphan', ['hr'], 'audit', ['coverage'], '2026-10-01T10:05:00Z', 2) });
@@ -31,7 +31,8 @@ export function seed(state) {
       });
     }
   }
-  if (['down', 'unreadable', 'old', 'nokeeper', 'demo', 'busy'].includes(state)) rows = rows.map((r) => ({ ...r, ...off, status: 'unk' }));
+  // "busy" keeps what was read a moment ago, as the server does.
+  if (['down', 'unreadable', 'old', 'nokeeper', 'demo'].includes(state)) rows = rows.map((r) => ({ ...r, ...off, status: 'unk' }));
   if (state === 'none') rows = [];
   return {
     state: ['down', 'unreadable', 'old', 'nokeeper', 'demo', 'busy'].includes(state) ? state : 'ok',
@@ -52,12 +53,18 @@ export async function configureBuilt(page, fixture) {
   // The prototype's "pretend to be Windows" box is hidden, so there Windows never answers a path's own change. Here too: only the one
   // change that leads to the fixture's step is answered; every later one stays at "Waiting for Windows".
   let answers = fixture.state === 'denied' || ['cancelled', 'failed', 'unknown', 'done'].includes(fixture.flow) ? 1 : 0;
+  // "Try again" after a failed listing is looked at while it is asking, as the prototype's is: a listing asked by that button is never
+  // answered, one asked by opening the panel fails.
+  await page.addInitScript(() => document.addEventListener('click', (event) => {
+    const button = event.target.closest?.('button');
+    if (button) window.fidelityRetry = button.textContent.trim() === 'Try again';
+  }, true));
   await page.route('**/api/ai-readable**', async (route) => {
     const request = route.request(), url = new URL(request.url());
     const id = url.pathname.split('/api/ai-readable/')[1]?.split('/')[0];
     if (url.pathname.endsWith('/databases')) {
       if (fixture.dbs === 'loading') return; // never answered: the step stays "Asking the server"
-      if (fixture.dbs === 'error') return route.fulfill(json({ error: 'Could not list the databases. Nothing changed.' }, 502));
+      if (fixture.dbs === 'error') return await page.evaluate(() => window.fidelityRetry) ? undefined : route.fulfill({ ...json({ error: 'Could not list the databases. Nothing changed.' }, 502), headers: { 'x-fidelity-expected': 'the fixture' } });
       return route.fulfill(json(catalog(id)));
     }
     if (request.method() === 'GET') return route.fulfill(json(list));

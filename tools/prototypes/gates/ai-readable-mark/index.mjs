@@ -38,7 +38,8 @@ async function mask(page) {
     document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
   }, rule);
 }
-const rest = (page) => page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); });
+// The prototype scrolls the window, the app scrolls its stage: both are put back to the top.
+const rest = (page) => page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0); document.querySelector('.stage')?.scrollTo(0, 0); });
 
 const containers = {
   proto: [
@@ -91,7 +92,7 @@ export const hooks = {
     }, plexFaces());
   },
   async setupPrototype(page, fixture) {
-    const query = new URLSearchParams({ state: fixture.state, theme: fixture.theme ?? 'dark', ...(fixture.flow ? { flow: fixture.flow } : {}), ...(fixture.dbs ? { dbs: fixture.dbs } : {}), ...(fixture.more ? { more: '1' } : {}) });
+    const query = new URLSearchParams({ state: fixture.state, theme: fixture.theme ?? 'dark', ...(fixture.flow ? { flow: fixture.flow } : {}), ...(fixture.dbs ? { dbs: fixture.dbs } : {}) });
     await page.goto(new URL('?' + query, page.url()).href, { waitUntil: 'load' });
     // The toolbar picks the fixture; it is not the screen. Two pieces of its invented data are put as the built side's answers have
     // them: the limit of "full" (three connections cannot fill 64), and the dates of the states whose dates contradict their ages.
@@ -103,9 +104,11 @@ export const hooks = {
         const d = new Date(Date.parse('2026-12-28T15:00:00Z') - Number(r.id.slice(1)) * 86400000);
         r.at = `${d.getUTCDate()} ${d.toLocaleString('en-GB', { month: 'short', timeZone: 'UTC' })} 2026, 15:00 UTC`;
       });
-      if (state === 'on') rows.filter((r) => r.id === 'ord').forEach((r) => { r.at = '28 Dec 2026, 15:00 UTC'; });
+      if (state === 'on') rows.filter((r) => r.id === 'ord').forEach((r) => { r.at = '28 Dec 2026, 12:00 UTC'; });
       if (state === 'many' || state === 'on') render();
     }, fixture.state);
+    // "&more=1" opens the help without saying so on the button; press it, as on the built side.
+    if (fixture.more) await page.getByRole('button', { name: 'What can the agent read?' }).click();
     await page.evaluate(() => document.fonts.ready);
     await mask(page);
     await rest(page);

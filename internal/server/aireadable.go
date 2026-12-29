@@ -35,6 +35,26 @@ type aiReadableHub struct {
 	deps AIReadableDeps
 	// one Windows prompt at a time
 	busy sync.Mutex
+
+	mu     sync.Mutex
+	last   []aiReadableRow // what the key keeper last answered, shown while it is too busy to answer
+	lastGn uint64
+	lastAt time.Time
+}
+
+// aiReadableKept is how long a list read before counts as "read a moment ago".
+const aiReadableKept = time.Minute
+
+// remember keeps a good answer, and puts it in place of one the busy key keeper could not give. Nothing can be changed from a busy answer.
+func (a *aiReadableHub) remember(answer *aiReadableAnswer) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	switch {
+	case answer.State == "ok":
+		a.last, a.lastGn, a.lastAt = answer.Connections, answer.Generation, time.Now()
+	case answer.State == "busy" && a.last != nil && time.Since(a.lastAt) < aiReadableKept:
+		answer.Connections, answer.Generation = a.last, a.lastGn
+	}
 }
 
 // WithAITurnOn offers "Turn on for this PC" on a just-for-me install: do installs the key keeper and moves Unravis to a protected folder,
@@ -143,6 +163,9 @@ func (h *handler) aiReadableList(w http.ResponseWriter, r *http.Request) {
 	}
 	answer.Generation = marks.Generation
 	answer.Connections = aiReadableRows(links, marks.Marks, answer.State == "ok")
+	if h.aiReadable != nil && !h.demo {
+		h.aiReadable.remember(&answer)
+	}
 	writeJSON(w, http.StatusOK, answer, maxResponseBytes)
 }
 
