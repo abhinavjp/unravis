@@ -1,10 +1,14 @@
 package cmdtree
 
 import (
-	"api-audit-explorer/internal/blackbox"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"api-audit-explorer/internal/blackbox"
 )
 
 // BL-1211 H8 fixtures: the ops reader answers history.v1 for the one local recording, inside the ops boundaries (7 day window, caps, no path).
@@ -170,5 +174,46 @@ func TestOpsHistoryLongWindowPagesAndStaysInWindow(t *testing.T) {
 		if cursor != "" || rows == 0 {
 			t.Errorf("%s: paging did not finish (%d rows, cursor %q)", name, rows, cursor)
 		}
+	}
+}
+
+// BL-1211: an hour the housekeeping removed reads expired through the reader's door too, not as never recorded and not as a failure.
+func TestOpsHistorySaysARemovedHourIsExpired(t *testing.T) {
+	fx := opsRecord3h(t)
+	path := filepath.Join(fx.dir, blackbox.ManifestName)
+	b, err := os.ReadFile(path) //nolint:gosec // a test folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m blackbox.Manifest
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	// 10:00 to 11:00 is removed as retention does it: the file is gone and the ledger says so.
+	gone := m.Files[0]
+	m.Files = m.Files[1:]
+	m.FirstSample = &m.Files[0].First
+	m.Removed = []blackbox.RemovedSpan{{From: gone.Hour, To: gone.Hour.Add(time.Hour)}}
+	m.RemovedSince = m.Created
+	if err := os.Remove(filepath.Join(fx.dir, gone.Name)); err != nil {
+		t.Fatal(err)
+	}
+	if b, err = json.Marshal(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	e := newOpsEnv(t)
+	e.useRecording(fx.dir)
+	d := bbData(t, e.bbRun("history", "2026-12-01T10:00:00Z", "2026-12-01T13:00:00Z", "--collector", "cpu", "--limit", "3"))
+	if d["complete"] != false {
+		t.Errorf("a window with a removed hour is not complete: %v", d["complete"])
+	}
+	srv := d["history"].(map[string]any)["servers"].([]any)[0].(map[string]any)
+	spans := srv["coverage"].([]any)[0].(map[string]any)["spans"].([]any)
+	first := spans[0].(map[string]any)
+	if first["status"] != "expired" || first["from"] != "2026-12-01T10:00:00Z" || first["to"] != "2026-12-01T11:00:00Z" {
+		t.Errorf("spans %v", spans)
 	}
 }
