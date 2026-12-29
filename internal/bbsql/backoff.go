@@ -1,6 +1,5 @@
 // backoff.go implements the C7 SQL failure back-off state machine with a
-// persisted auto-off that service restarts cannot clear (owner-only re-enable,
-// except a connection-trouble latch an older build saved, BL-1104).
+// persisted auto-off that service restarts cannot clear (owner-only re-enable).
 package bbsql
 
 import (
@@ -24,9 +23,6 @@ const (
 	AutoOffFailures = 10
 	SlowStrikeLimit = 3
 	maxFailures     = 1000000
-	// RearmAfter is how long a connection-trouble latch saved by an older
-	// build waits after its last failure before the reader tries again (BL-1104).
-	RearmAfter = time.Hour
 )
 
 // Fixed states: the only strings ever persisted. No error text, instance
@@ -111,34 +107,7 @@ func (s *State) OnSlow(used, limit time.Duration) {
 	_ = limit
 }
 
-// tenFailureLatch reports the shape of the latch builds before this rule saved
-// after ten failures in a row: auto-off (not denied) with the count reached.
-// The switched-off state that install, UnarmSQL and an unreadable file give has
-// no failures, so it never matches.
-func (s State) tenFailureLatch() bool {
-	return s.AutoOff && s.State == StateAutoOff && s.Failures >= AutoOffFailures
-}
-
-// connectionFailure reports whether the last saved failure was a server that was
-// down, unreachable or silent while connecting. A refused login, a missing
-// permission, a rights ceiling, a certificate, a query or budget failure and an
-// unknown cause are all false: those stay owner-only.
-func connectionFailure(reason, code string) bool {
-	return (reason == ReasonConnect && (code == CodeConnect || code == CodeNetwork)) ||
-		(reason == ReasonTimeout && code == CodeConnectTimeout)
-}
-
-// rearmConnection lifts a connection latch into ordinary back-off (BL-1104):
-// one try every MaxInterval, with the failure count kept so status still says
-// the trouble is long.
-func (s *State) rearmConnection() {
-	s.AutoOff = false
-	s.State = StateBackingOff
-	s.Interval = MaxInterval
-}
-
-// OwnerEnable is the only owner action that clears AutoOff. The one other path
-// is rearmConnection, for a connection latch alone.
+// OwnerEnable is the ONLY path that clears AutoOff (explicit owner action).
 func OwnerEnable(s *State) { *s = NewState() }
 
 // StatePath is the state file inside the SQL service's DACL-protected folder.

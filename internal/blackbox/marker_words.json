@@ -53,8 +53,6 @@
   "extraCounters": "Extra Windows readings"
  },
  "text": {
-  "sqlWaiting": "SQL Server has not answered for many reads in a row. The SQL reader keeps trying every 15 minutes and records again by itself. Check that SQL Server is running.",
-  "sqlRecovered": "SQL Server answers again and is being recorded.",
   "diagStopped": "Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again.",
   "diagResumed": "The recorder can write to the file diagnostics.log in the recordings folder again.",
   "latestCause": "Latest cause: ",

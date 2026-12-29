@@ -62,9 +62,7 @@ const NOTE_TITLES: Record<string, { title: string; tone: Tone }> = {
   'settings-applied': { title: 'New settings were applied', tone: 'info' },
   'diag-log-stopped': { title: "The recorder's diagnostics file stopped growing", tone: 'warn' },
   'diag-log-resumed': { title: "The recorder's diagnostics file is growing again", tone: 'info' },
-  'recorder-crashed': { title: 'The recorder crashed and was started again', tone: 'bad' },
-  'sql-waiting': { title: 'SQL recording is waiting for SQL Server', tone: 'warn' },
-  'sql-recovered': { title: 'SQL recording works again', tone: 'info' }
+  'recorder-crashed': { title: 'The recorder crashed and was started again', tone: 'bad' }
 };
 const RESTART_DETAIL: Record<string, string> = {
   'after-stop': 'The earlier run had stopped cleanly. Nothing for you to do.',
@@ -89,8 +87,6 @@ const roundsWords = (n: number) => n + (n === 1 ? ' round' : ' rounds');
 export function failureDetail(kind: string, detail: unknown): string {
   if (typeof detail !== 'string') return '';
   if (kind === 'diag-log-stopped') return detail === 'diag-log-stuck' ? 'Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again.' : '';
-  if (kind === 'sql-waiting') return detail === 'connect' || detail === 'timeout' ? 'SQL Server has not answered for many reads in a row. The SQL reader keeps trying every 15 minutes and records again by itself. Check that SQL Server is running.' : '';
-  if (kind === 'sql-recovered') return detail === 'sql-ok' ? 'SQL Server answers again and is being recorded.' : '';
   if (kind === 'diag-log-resumed') return detail === 'diag-log-ok' ? 'The recorder can write to the file diagnostics.log in the recordings folder again.' : '';
   const slow = kind === 'host-still-slow' || kind === 'host-recovered';
   if (kind === 'collect-still-failing' || kind === 'write-still-failing' || kind === 'host-still-slow') {

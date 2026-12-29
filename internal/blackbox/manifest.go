@@ -101,10 +101,6 @@ const (
 	// EventDiagResumed closes it: the diagnostics file could be moved or emptied
 	// again and is written to again. The detail is the fixed code "diag-log-ok".
 	EventDiagResumed = "diag-log-resumed"
-	// EventSQLWaiting (BL-1104) is raised once when the SQL reader has been unable
-	// to reach SQL Server for a long run of tries; EventSQLRecovered closes it.
-	EventSQLWaiting   = "sql-waiting"
-	EventSQLRecovered = "sql-recovered"
 	// EventRestart is written at every start that follows an earlier run. The
 	// detail is a fixed code: "after-stop" (the earlier run stopped cleanly) or
 	// "after-crash" (it did not). It is recorded even when the hole is too short
