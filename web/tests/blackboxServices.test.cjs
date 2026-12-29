@@ -189,3 +189,24 @@ test('BL-1008-19 a cut change list (serviceChangesTruncated) is said, and the co
   assert.equal(whole.truncated, false);
   assert.equal(m.notes(ctx(a), whole, false).length, 0);
 });
+
+test('BL-1008-20 the error card writes no sentence for a refusal with no reason, and keeps every specific one', () => {
+  const { BB_REFUSAL } = loadTypeScript('src/lib/copy/blackboxCopy.ts');
+  const { refusalText, BlackboxError } = loadTypeScript('src/lib/blackbox.ts');
+  const words = (e) => m.laneReason(e, refusalText(e, BB_REFUSAL));
+  // A 500, 413 or 400 the server did not explain: reason "other", no "what". The generic sentence (it speaks of "Check again") is not shown.
+  for (const status of [500, 413, 400]) {
+    const e = new BlackboxError({ status, error: 'The Blackbox request failed (' + status + ').', reason: 'other' });
+    assert.equal(refusalText(e, BB_REFUSAL), BB_REFUSAL.other, 'the generic sentence is what the table gives for ' + status);
+    assert.equal(words(e), '', 'no sentence in the card for ' + status);
+  }
+  // A reason of its own is kept: the server's "what", or a reason the table has words for.
+  const what = new BlackboxError({ status: 500, error: 'x', reason: 'other', what: 'The recording folder is locked.' });
+  assert.equal(words(what), 'The recording folder is locked.');
+  const rate = new BlackboxError({ status: 429, error: 'x', reason: 'rate' });
+  assert.equal(words(rate), BB_REFUSAL.rate);
+  // Not a refusal at all (the network failed): the table's "offline" words are a reason too.
+  assert.equal(words(new TypeError('Failed to fetch')), BB_REFUSAL.offline);
+  // Nothing to say stays nothing.
+  assert.equal(m.laneReason(rate, ''), '');
+});

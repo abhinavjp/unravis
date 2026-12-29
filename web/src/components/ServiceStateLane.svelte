@@ -18,8 +18,9 @@
     answer: SeriesAnswer | null; zone: string; zoneName: string; range: string; onlyChanged?: boolean; onShowAll: () => void;
     /** On a phone "Only changed services" sits in the lane's body, as the prototype draws it; wider, it is in the pop-up's tool row. */
     onToggleOnly?: (() => void) | null;
-    /** `error` says the reading failed; `reason` is the server's own words for it, written in the error card (the pop-up's error line is
-     * not shown in What happened, so the card is the one error with the one Try again). */
+    /** `error` says the reading failed; `reason` is a specific reason for it (laneReason), written in the error card under its heading,
+     * or '' for a refusal with no reason, which the card shows as the approved drawing does. The pop-up's error line is not shown in
+     * What happened, so the card is the one error with the one Try again. */
     loading?: boolean; error?: string; reason?: string; tries?: number; onRetry: () => void;
     onZoom: (w: { startMs: number; endMs: number }) => void; onEvents: (t: number) => void; onStatus?: (() => void) | null;
   } = $props();

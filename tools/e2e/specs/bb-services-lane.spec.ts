@@ -263,25 +263,34 @@ for (const size of SIZES) {
     await expect(charts(page)).toBeVisible();
   });
 
-  test(`BL-1008-08: BL-1008 a failed read shows one error with the server's reason and one Try again at ${size.name}px`, async ({ page, allow }) => {
-    allow(/status of 500/, 'the series read fails once on purpose to show the lane\'s error card');
+  test(`BL-1008-08: BL-1008 a failed read shows one error and one Try again, with a sentence only for a specific reason, at ${size.name}px`, async ({ page, allow }) => {
+    allow(/status of 50[03]/, 'the series read fails twice on purpose to show the lane\'s error card');
     await page.setViewportSize(size);
     // The failing route is added last, so it answers first; once it lets go, the services part answers.
     await services(page, 'stopped-back');
-    let fail = true;
-    await page.route('**/api/blackbox/*/series', (route) => (fail
+    // First a refusal with no reason of its own (reason "other"), then one with the server's own words for what happened, then none.
+    let fail: 'generic' | 'specific' | '' = 'generic';
+    await page.route('**/api/blackbox/*/series', (route) => (fail === 'generic'
       ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'The recording could not be read (test).' }) })
-      : route.fallback()));
+      : fail === 'specific'
+        ? route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'x', reason: 'other', what: 'The recording folder is locked (test).' }) })
+        : route.fallback()));
     await openChartsFromRow(page, 'web-a');
     await charts(page).getByRole('button', { name: 'What happened', exact: true }).click();
     const tour = page.locator('section.tour-pop[role="dialog"]');
     if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
     await expect(lane(page).getByTestId('bb-services-error')).toBeVisible();
     await expect(charts(page).getByRole('alert')).toHaveCount(1);
-    // The pop-up's own words for the failed read (what its error line said), now in the card.
-    await expect(lane(page).getByTestId('bb-services-error-reason')).toHaveText(/\S.{20,}/);
+    // No reason of its own: the card is the approved drawing's, with no sentence under its heading.
+    await expect(lane(page).getByTestId('bb-services-error-reason')).toHaveCount(0);
     await expect(charts(page).getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
-    fail = false;
+    fail = 'specific';
+    await lane(page).getByTestId('bb-services-retry').click();
+    // A specific reason is written in the card, still one error and one Try again.
+    await expect(lane(page).getByTestId('bb-services-error-reason')).toHaveText('The recording folder is locked (test).');
+    await expect(charts(page).getByRole('alert')).toHaveCount(1);
+    await expect(charts(page).getByRole('button', { name: 'Try again', exact: true })).toHaveCount(1);
+    fail = '';
     await lane(page).getByTestId('bb-services-retry').click();
     await expect(lane(page).getByTestId('bb-services-status-line')).toContainText('IIS web sites was stopped for 39 minutes.');
     await expect(charts(page).getByRole('alert')).toHaveCount(0);

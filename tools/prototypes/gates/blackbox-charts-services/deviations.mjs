@@ -23,14 +23,7 @@ export const deviations = [
   { id: 'DEV-7', approved: false, note: 'Our decision: the keyboard note ("Tab reaches each service and each mark ...") is shown once the keyboard reaches a service name or a mark; the prototype shows it in its Keyboard toolbar state. The keyboard fixture reaches it the same way on both sides.' },
   { id: 'DEV-8', approved: false, note: 'Our decision (REQ-021): each piece of a bar has a tooltip with its word and Windows\' number beside it ("stopped (Windows\' state number 1)"); the prototype pieces have none. A title is not drawn, so no fixture shows it.' },
   { id: 'DEV-9', approved: false, note: 'Reuse of a shared part (a note, no difference is excused by it): the lane is in the existing charts pop-up, a dialog like the prototype\'s panel (which the gate names a dialog), wider than the prototype\'s 1040 px panel (the lane keeps the prototype\'s card width), with the pop-up\'s own header, help strip and tool row and no "Close charts" footer (the pop-up closes with its x and Esc). None of it is inside the compared lane.' },
-  {
-    id: 'DEV-10', approved: false,
-    note: 'Our decision: in an error the server\'s own reason is written in the lane\'s error card, under its heading. The pop-up\'s own error line, which carried the reason with a second "Try again", is not shown in What happened, so one error and one "Try again" remain; the prototype has no reason to show.',
-    scope: (state) => state.fixture.state === 'error',
-    kinds: ['visible text lines', 'element styles'],
-    // The reason the demo build gives for the fixture's HTTP 500, and the taller card and status box that hold it.
-    pattern: /^"Something went wrong and the Blackbox was left as it was\. [^"]*"$|^"(section\.card|div\.bad\.status)\[0\] size: \d+x\d+"$/
-  },
+  { id: 'DEV-10', approved: false, note: 'Our decision: in an error the pop-up\'s own error line, which carried a second "Try again", is not shown in What happened, so one error and one "Try again" remain: the lane\'s card, as drawn. A refusal with no reason of its own (the fixture\'s HTTP 500) adds no sentence to the card, exactly as the drawing; only a specific reason (the server\'s own words, a rate limit, Unravis not answering) is written under the card\'s heading, which no fixture shows. Inside the compared lane nothing differs.' },
   {
     id: 'DEV-12', approved: false,
     note: 'Unavoidable now: the prototype file embeds IBM Plex Sans at 400 and 600 only, so a line it styles 500 ("At most 8 added names." under "How to add a service") is drawn at 400 there; the app bundles the 500 face and draws it at its real weight. Both sides compute the same style (500); only the drawn letters differ, by a few pixels at the end of that line, so the picture of that open fold is not compared.',

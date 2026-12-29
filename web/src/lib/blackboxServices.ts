@@ -536,3 +536,18 @@ export function changeDetails(ctx: SvcContext, c: SvcChange): { word: string; se
     code: c.exit !== undefined ? (STOP_CODES[c.exit] ? 'Stop code ' + c.exit + '. ' + STOP_CODES[c.exit] : 'Stop code ' + c.exit + ': not 0, so it stopped on an error.') : ''
   };
 }
+
+/* ------------------------------------------------------------------ the error card */
+
+/**
+ * The sentence the lane's error card writes under its heading for a failed read, or '' for none. `error` is what the read threw
+ * (a BlackboxError carries `refusal`), `words` the charts' own sentence for it. A refusal with no reason of its own (any 500, 413
+ * or 400 the server did not explain: no `what`, reason "other") gets no sentence: the app's generic words for it speak of a
+ * "Check again" button this card has not, and the approved drawing's error card has none. Every other reason is kept.
+ */
+export function laneReason(error: unknown, words: string): string {
+  if (!words) return '';
+  const refusal = error && typeof error === 'object' ? (error as { refusal?: { reason?: unknown; what?: unknown } }).refusal : undefined;
+  if (refusal && !refusal.what && (refusal.reason === 'other' || !refusal.reason)) return '';
+  return words;
+}

@@ -33,7 +33,7 @@
   import HttpPoolCards from './BlackboxHttpPoolCards.svelte';
   import SqlCheckCards from './BlackboxSqlCheckCards.svelte';
   import ServiceStateLane from './ServiceStateLane.svelte';
-  import { servicesModel, SV_NARROW, SV_TEXT } from '../lib/blackboxServices';
+  import { laneReason, servicesModel, SV_NARROW, SV_TEXT } from '../lib/blackboxServices';
   import BlackboxCause from './BlackboxCause.svelte';
   import SlowRows from './BlackboxSlowRows.svelte';
   import ServerDetails from './ServerDetails.svelte';
@@ -72,6 +72,8 @@
   let back = $state<Array<{ win: Win; preset: WindowPreset | 'detail' | 'custom' }>>([]);
   let busy = $state(false);
   let problem = $state('');
+  // The words the services lane's error card writes for the same failure: none for a refusal with no reason of its own (laneReason).
+  let svcReason = $state('');
   let attempt = $state(0);
   // 0 until the chart box has a real size: nothing is read before then (a hidden box would ask for a 1-point answer).
   let chartWidth = $state(0);
@@ -178,7 +180,7 @@
     preview = summary;
     if (!a) {
       const reason = st.status === 'failed' ? (st.error ? refusalText(st.error, BB_REFUSAL) || T.readFailed : T.badAnswer) : '';
-      if (reason) problem = reason;
+      if (reason) { problem = reason; svcReason = st.error ? laneReason(st.error, refusalText(st.error, BB_REFUSAL)) : reason; }
       // Stopped before anything arrived, or the summary of this range is drawn: the answer of the range before must not stand in for this one.
       if (st.status !== 'loading' || summary) shown = null;
       return;
@@ -1222,7 +1224,7 @@
           {/if}
 
           {#if !answer || problem}
-            <ServiceStateLane answer={null} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} loading={busy && !problem} error={problem} reason={problemText} tries={svcTries}
+            <ServiceStateLane answer={null} zone={timeZone.zone} zoneName={timeZone.named(win?.endMs)} range={svcRange} loading={busy && !problem} error={problem} reason={svcReason} tries={svcTries}
               onShowAll={() => { svcOnly = false; }} onRetry={() => { svcTries++; attempt++; }} onZoom={svcZoom} onEvents={svcEvents} {onStatus} />
           {/if}
 
