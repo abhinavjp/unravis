@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"api-audit-explorer/internal/blackbox/state"
 )
 
 // SecurityFacts is batch E, BL-1674 of the server facts. A security product or filter driver name shows an attacker
@@ -127,7 +129,7 @@ var (
 	signatureShape       = regexp.MustCompile(`^[0-9]{1,6}(\.[0-9]{1,6}){1,3}$`)
 	securityClassWords   = []string{"anti-virus", "activity-monitor", "content-screener", "encryption", "backup", "replication", "other"}
 	securityStateWords   = []string{"running", "stopped", "start-pending", "stop-pending", "other"}
-	securityStartWords   = []string{"auto", "manual", "disabled", "other"}
+	securityStartWords   = []string{"auto", "manual", string(state.StateDisabled), "other"}
 	securityRoleWords    = []string{"antivirus", "antivirus-network", "detection-response", "firewall", "security-center"}
 	securityOnOffAllowed = []string{"on", "off"}
 )
