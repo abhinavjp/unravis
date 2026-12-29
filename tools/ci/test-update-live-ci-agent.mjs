@@ -80,6 +80,39 @@ test('BL-1370: a test file asks for no swap, and the app\'s updater waits for a 
   } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
+test('BL-1661: a running agent with a job is not drained, whichever the swap', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-wait-'));
+  const beat = path.join(dir, 'local.json'), since = path.join(dir, 'swap-later.since'), harness = path.join(dir, 'harness.ps1');
+  // The script's own wait step, cut out: the rest of its body works on the live agent.
+  const text = fs.readFileSync(script, 'utf8').replace(/\r\n/g, '\n');
+  const cut = (from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return text.slice(a, b); };
+  const step = `${cut('function Test-SwapWaits', '# Held while')}\n${cut("    $laterFile = ", '    Log "develop moved $deployed -> ${sha}: building"')}`;
+  const pass = (plan, agent, jobs) => {
+    fs.writeFileSync(beat, JSON.stringify({ jobs }));
+    fs.writeFileSync(harness, [`$plan = '${plan}'; $agentProc = ${agent ? '1' : '$null'}; $sha = 'b'; $deployed = 'a'`,
+      `$dir = '${dir}'; $agents = '${dir}'; $shaFile = "$dir\\deployed.sha"; function Log($m) {}`, step, "'builds'"].join('\n'));
+    return execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', harness], { encoding: 'utf8', windowsHide: true }).trim() || 'waits';
+  };
+  const job = [{ id: 'q-1' }];
+  const age = (hours) => fs.utimesSync(since, new Date(Date.now() - hours * 3600_000), new Date(Date.now() - hours * 3600_000));
+  try {
+    for (const plan of ['swap', 'later']) {
+      fs.rmSync(since, { force: true });
+      assert.equal(pass(plan, true, job), 'waits', plan);
+      age(5);
+      const first = fs.statSync(since).mtimeMs;
+      assert.equal(pass(plan, true, job), 'waits', plan);
+      assert.equal(fs.statSync(since).mtimeMs, first, 'the six hours count from the first change');
+      assert.equal(pass(plan, true, []), 'builds', 'no job');
+      age(7);
+      assert.equal(pass(plan, true, job), 'builds', 'six hours is the limit');
+    }
+    fs.rmSync(since, { force: true });
+    assert.equal(pass('swap', false, job), 'builds', 'no agent: a left-over heartbeat holds nothing');
+    assert.equal(fs.existsSync(since), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothing else is', { skip }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-beat-'));
   const file = path.join(dir, 'local.json');

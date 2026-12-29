@@ -2,13 +2,14 @@
 # Runs from a scheduled task every 5 minutes. Safe to run by hand. Also starts Docker Desktop when it is not running.
 # Installed copy: D:\Projects\unravis-ci-live\auto-redeploy.ps1. A merged change installs itself;
 # -Install is only for the first time, or when an installed version cannot run.
-# A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271).
+# A swap makes the agent take no new work until its running jobs end, so it happens only when the agent's own source changed (BL-1271)
+# and waits until no job runs, at most six hours (BL-1370, BL-1661).
 param([string]$PlanFrom, [string]$PlanTo, [string]$PlanSrc, [string]$HealthFile, [string]$HealthStarted, [string]$LockFile, [string]$ProbeExe, [string]$ProbeArgs, [int]$ProbeSeconds = 60, [string]$WaitFile, [string]$WaitSince, [string]$GoRoot, [string]$GoCopy, [string]$SelfFrom, [string]$SelfTo, [switch]$Install)
 $ErrorActionPreference = 'Stop'
 
 # 'same' when nothing the agent is built from differs between two commits (a test file is not built into it), 'later' when only
 # the app's own updater differs, else 'swap'. The agent links that package through the release page and never updates the app
-# with it, so the swap waits for a moment without jobs. $repo must be checked out at $to.
+# with it. Both 'later' and 'swap' wait for a moment without jobs. $repo must be checked out at $to.
 # Any doubt (no earlier commit, git or go fails) is 'swap', as before.
 function Get-AgentPlan($repo, $from, $to) {
   if (-not $from) { return 'swap' }
@@ -38,7 +39,7 @@ function Get-AgentHealth($beatFile, [datetime]$startedUtc, [datetime]$nowUtc) {
     return 'hung'
   } catch { return 'ok' }
 }
-# Whether a 'later' swap keeps waiting: the agent has a job, and the change has waited less than six hours. A heartbeat that
+# Whether a swap keeps waiting: the agent has a job, and the change has waited less than six hours. A heartbeat that
 # cannot be read does not wait.
 function Test-SwapWaits($beatFile, [datetime]$sinceUtc, [datetime]$nowUtc) {
   if (($nowUtc - $sinceUtc).TotalHours -ge 6) { return $false }
@@ -175,10 +176,12 @@ try {
       Log "develop moved $deployed -> ${sha}: agent source unchanged, kept running"
       exit 0
     }
-    if ($plan -eq 'later') {
+    # A CI run outlasts the drain below, and a draining agent takes nothing new: so never drain while it has a job (BL-1661).
+    if ($agentProc) {
       if (-not (Test-Path $laterFile)) {
         Set-Content $laterFile ([datetime]::UtcNow.ToString('o'))
-        Log "develop moved $deployed -> ${sha}: only the app's updater changed, the swap waits until no job runs"
+        $why = if ($plan -eq 'later') { "only the app's updater changed" } else { 'the agent changed' }
+        Log "develop moved $deployed -> ${sha}: $why, the swap waits until no job runs"
       }
       if (Test-SwapWaits (Join-Path $agents 'local.json') (Get-Item $laterFile).LastWriteTimeUtc ([datetime]::UtcNow)) { exit 0 }
     }
