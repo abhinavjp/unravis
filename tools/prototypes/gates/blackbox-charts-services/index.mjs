@@ -27,7 +27,7 @@ const skipNames = {
 };
 // "Windows events near 13:02" carries its time, so it is matched by its words.
 const skipControls = new Proxy(skipNames, {
-  get: (target, name) => (typeof name === 'string' && /^Windows events near \d\d:\d\d$/.test(name) ? OPENS_ELSEWHERE : target[name]),
+  get: (target, name) => (typeof name === 'string' && /^Windows events near (\d\d:\d\d|<time>)$/.test(name) ? OPENS_ELSEWHERE : target[name]),
   ownKeys: (target) => [...Reflect.ownKeys(target), 'Windows events near <time>'],
   getOwnPropertyDescriptor: (target, name) => (name === 'Windows events near <time>' ? { value: OPENS_ELSEWHERE, enumerable: true, configurable: true } : Reflect.getOwnPropertyDescriptor(target, name))
 });
@@ -133,6 +133,12 @@ export const hooks = {
     }, { sel: scope[side], name: step.name, mark });
     return found ? scopeLocator.locator('[' + mark + ']').first() : undefined;
   },
-  async settle(page, side) { if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); } await page.waitForTimeout(50); },
+  async settle(page, side) {
+    if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); }
+    // After "Try again" both sides read again (the prototype for 700 ms) before they say what happened.
+    const loading = side === 'built' ? '[data-testid="bb-services-loading"]' : '#cpb section[aria-label="Loading"]';
+    await page.locator(loading).waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(50);
+  },
   screenId: (screen) => screen.title
 };
