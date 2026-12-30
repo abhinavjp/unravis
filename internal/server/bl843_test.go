@@ -9,6 +9,7 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
+// BL-843: a hung service scan must not stall the tray.
 func TestBL843HungScanDoesNotStallTheTrayLook(t *testing.T) {
 	old := glanceScanWait
 	glanceScanWait = 20 * time.Millisecond

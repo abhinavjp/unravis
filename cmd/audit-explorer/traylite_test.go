@@ -6,6 +6,7 @@ import (
 	"testing"
 )
 
+// BL-617: the tray offers "Open Unravis Lite".
 func TestBL617FindLiteTakesOnlyAPlainFile(t *testing.T) {
 	empty, asDir, ok := t.TempDir(), t.TempDir(), t.TempDir()
 	if err := os.Mkdir(filepath.Join(asDir, liteExe), 0o700); err != nil {
