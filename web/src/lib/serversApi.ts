@@ -3,6 +3,7 @@ import {
   ServersError, failureFromResponse, FAILURE_TEXT, buildMachineBody, buildPinBody, buildReplaceBody, buildSecretBody, pulledFileUrl,
   type AddBody, type AuthKind, type Discovery, type HostKey, type JobView, type MachineView, type PatchBody, type PlanView, type PullBody, type ServerEntry, type TestResult
 } from './servers';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * Calls to the Servers backend. Same token handling as the Blackbox calls. A refusal keeps what the server said and never what was sent,
@@ -18,12 +19,13 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
   try {
-    response = await fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await reportedFetch(() => fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ServersError({ status: 0, error: FAILURE_TEXT.offline, reason: 'offline' });
   }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new ServersError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   }

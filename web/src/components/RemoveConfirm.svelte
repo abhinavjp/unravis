@@ -10,6 +10,7 @@
   let phase = $state<'idle' | 'ask' | 'busy' | 'failed'>('idle');
   let keepButton = $state<HTMLButtonElement>();
   let askButton = $state<HTMLButtonElement>();
+  let why = $state('');
 
   // The question takes the focus on the safe answer, and Keep or Esc hands it back to the Remove button.
   async function ask() { phase = 'ask'; await tick(); keepButton?.focus(); }
@@ -17,7 +18,7 @@
   async function confirm() {
     if (phase !== 'ask') return;
     phase = 'busy';
-    const result = await runRemoval(remove);
+    const result = await runRemoval(remove, (said) => { why = said; });
     if (result === 'removed') return; // the row goes away with the list, and this button with it
     phase = 'failed';
     await tick();
@@ -40,7 +41,7 @@
   </div>
 {:else}
   <button type="button" class="quiet-button" bind:this={askButton} disabled={locked} aria-label="{REMOVE_TEXT.button}: {label}" onclick={() => void ask()}>{REMOVE_TEXT.button}</button>
-  {#if phase === 'failed'}<div class="inline-error remove-error" role="alert">{REMOVE_TEXT.failed}</div>{/if}
+  {#if phase === 'failed'}<div class="inline-error remove-error" role="alert">{why === '' ? REMOVE_TEXT.failed : `${REMOVE_TEXT.stillListed} ${why}`}</div>{/if}
 {/if}
 
 <style>

@@ -5,12 +5,12 @@ import { blackboxDrawer, openChartsFromRow, openStatus } from '../support/bbStat
 
 test.use({ demoOptions: { cases: false } });
 
-test('BBCOV-1 Coverage opens from the status pop-up and lists seven kinds of data', async ({ page }) => {
+test('BBCOV-1 Coverage opens from the status pop-up and lists nine kinds of data', async ({ page }) => {
   const pop = await openStatus(page, 'web-a');
   await pop.locator('[data-act="open-coverage"]').click();
   const screen = page.locator('dialog.cov[open]');
   await expect(screen.getByRole('heading', { name: 'Coverage' })).toBeVisible();
-  await expect(screen.locator('tbody tr')).toHaveCount(7);
+  await expect(screen.locator('tbody tr')).toHaveCount(9);
   await expect(screen.getByRole('columnheader', { name: 'Investigation window' })).toBeVisible();
   await expect(screen).toContainText('No case is open, so this shows the last 24 hours.');
   await expect(screen.locator('tr[data-type="services"]')).toContainText('Not recorded');
@@ -21,11 +21,23 @@ test('BBCOV-1 Coverage opens from the status pop-up and lists seven kinds of dat
   await expect(pop).toBeVisible();
 });
 
+test('BBCOV-7 BL-1061 Redis and MongoDB have their own rows and a kind that was not recorded says why', async ({ page }) => {
+  const pop = await openStatus(page, 'web-a');
+  await pop.locator('[data-act="open-coverage"]').click();
+  const screen = page.locator('dialog.cov[open]');
+  for (const [type, name] of [['redis', 'Redis'], ['mongo', 'MongoDB']]) {
+    const row = screen.locator(`tr[data-type="${type}"]`);
+    await expect(row.locator('th')).toContainText(name);
+    await expect(row.locator('[data-reason]')).not.toBeEmpty();
+    await expect(row).not.toContainText('blackbox_get_status');
+  }
+});
+
 test('BBCOV-2 Coverage opens over the charts and Esc closes only Coverage', async ({ page }) => {
   await blackboxDrawer(page);
   await openChartsFromRow(page, 'web-a');
   await page.locator('dialog.bbc[open] [data-act="open-coverage"]').click();
-  await expect(page.locator('dialog.cov[open] tbody tr')).toHaveCount(7);
+  await expect(page.locator('dialog.cov[open] tbody tr')).toHaveCount(9);
   await page.keyboard.press('Escape');
   await expect(page.locator('dialog.cov')).toHaveCount(0);
   await expect(page.locator('dialog.bbc[open]')).toBeVisible();
@@ -57,7 +69,7 @@ test('BBCOV-5 while a new window is read, the old table is gone and the controls
   const pop = await openStatus(page, 'web-a');
   await pop.locator('[data-act="open-coverage"]').click();
   const screen = page.locator('dialog.cov[open]');
-  await expect(screen.locator('tbody tr')).toHaveCount(7);
+  await expect(screen.locator('tbody tr')).toHaveCount(9);
   let release = () => {};
   const held = new Promise<void>((done) => { release = done; });
   await page.route('**/api/blackbox/*/coverage', async (route) => { await held; await route.continue(); });
@@ -67,6 +79,6 @@ test('BBCOV-5 while a new window is read, the old table is gone and the controls
   await expect(screen.getByRole('button', { name: 'Last 24 hours' })).toBeDisabled();
   await expect(screen.getByRole('button', { name: 'Remove comparison period' })).toBeDisabled();
   release();
-  await expect(screen.locator('tbody tr')).toHaveCount(7);
+  await expect(screen.locator('tbody tr')).toHaveCount(9);
   await expect(screen.getByRole('button', { name: 'Last 24 hours' })).toBeEnabled();
 });

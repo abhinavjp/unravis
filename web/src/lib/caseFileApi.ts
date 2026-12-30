@@ -2,6 +2,7 @@ import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { casePath, isCaseId } from './cases';
 import { LOCKED_STATUS, WRONG_CASE_KEY_REASON, isCaseKeyReason, signalCasesLocked } from './lockSignal';
 import { retryAfterOf } from './restoreCase';
+import { noteAnswered, noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The two case file calls (server: internal/server/case_file.go). Every request carries X-Audit-Token.
@@ -36,7 +37,7 @@ async function call(path: string, body: Record<string, string>, signal?: AbortSi
   const headers = new Headers({ 'X-Audit-Token': token, 'Content-Type': 'application/json' });
   let response: Response;
   try {
-    response = await fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', signal });
+    response = await reportedFetch(() => fetch(base + path, { method: 'POST', headers, body: JSON.stringify(body), credentials: 'same-origin', signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new CaseFileApiError('The server could not be reached.', 0, 'unreachable');
@@ -49,9 +50,11 @@ async function call(path: string, body: Record<string, string>, signal?: AbortSi
     const reason = typeof fields.reason === 'string' ? fields.reason : '';
     // A 401 that is not a wrong export key is the dashboard refusing the token: forget it, as every other case route does.
     if (response.status === 401 && reason !== 'wrong-key' && reason !== WRONG_CASE_KEY_REASON) {
+      noteRefused();
       forgetSession();
       throw new CaseFileApiError(NO_SESSION_MESSAGE, 401, 'no_session');
     }
+    if (response.status === 401) noteAnswered(); // a wrong key: the app is there
     const wait = retryAfterOf(response.headers?.get?.('Retry-After'), fields.retryAfterSeconds);
     throw new CaseFileApiError('The case file request was refused (' + response.status + ').', response.status, reason, wait);
   }
