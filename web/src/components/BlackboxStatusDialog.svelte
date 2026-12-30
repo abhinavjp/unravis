@@ -21,6 +21,7 @@
   import Doctor from './BlackboxDoctor.svelte';
   import Chip from './BlackboxStatusChip.svelte';
   import Overview from './BlackboxStatusOverview.svelte';
+  import Tabs from './BlackboxStatusTabs.svelte';
   import Detail from './BlackboxStatusDetail.svelte';
   import Lead from './BlackboxStatusLead.svelte';
   import Guide from './BlackboxStatusGuide.svelte';
@@ -432,9 +433,11 @@
         {/if}
       {/key}
     {:else}
+      <Tabs enabled={canDoctor} {when} onChanged={onRefresh}>
       <Overview {cards} onDoctor={canDoctor && trouble && !reasonKnown ? () => { sqlAtEntry = cards.some((c) => c.id === 'sql' && needsYou(c)); navigate(doctorScreen('doctor-why')); } : undefined} headline={status.notice && !restart ? { ...shownHeadline, sub: status.notice } : shownHeadline} confirmation={restart ? '' : confirmation || restartNote}
         restarting={!!restart} late={restart?.kind === 'late'} onCheckAgain={() => void checkAgain()} onOpen={(id) => navigate(screenFor(id))}
         {onCharts} {onCoverage} {onDetails} chartsLabel={A.chartsLabel(item.name)} chartsReady={!!item.facts?.lastSample} chartsCaption={chartsCaption(item, cards[0], session, pc)} />
+      </Tabs>
     {/if}
   </div>
   <div class="pop-foot">
