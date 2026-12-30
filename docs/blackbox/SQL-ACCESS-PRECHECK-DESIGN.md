@@ -1,6 +1,6 @@
-# SQL access pre-check and `sql.auto` (BL-692): design, nothing built
+# SQL access pre-check and `sql.auto` (BL-692): design
 
-Status: proposal for security review. No code. Today `install-sql` leaves `UnravisBlackboxSql` stopped with its off latch set, the owner
+Status: built 2026-12-30 as explicit opt-in under the security review conditions (`internal/bbsql/autostart.go`); not verified live. Today `install-sql` leaves `UnravisBlackboxSql` stopped with its off latch set, the owner
 runs the printed grant, and `enable-sql` (administrator) clears the latch and starts it (W8-03, rule C14).
 
 ## Problem
