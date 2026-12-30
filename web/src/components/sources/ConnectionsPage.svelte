@@ -190,7 +190,7 @@
   {/if}
   {#if notice !== ''}<p class="say" role="status" data-notice>{notice}</p>{/if}
   {#if mongoNewer !== ''}<p class="say bad" role="alert" data-saved-file-newer>{mongoNewer}</p>{/if}
-  {#if mongoDamaged}<SavedFileDamaged page {readOnly} detail={damaged.detail} shared={damaged.shared} onRecheck={recheckDamaged} onDone={async (name, folder) => { notice = keptNote(name, folder); await finishRecentSetAside(name, folder); await load(false); announceConnectionsChanged(); }} />{/if}
+  {#if mongoDamaged}<SavedFileDamaged page {readOnly} detail={damaged.detail} shared={damaged.shared} onRecheck={recheckDamaged} onDone={async (name, folder) => { notice = keptNote(name, folder, damaged.shared); await finishRecentSetAside(name, folder); await load(false); announceConnectionsChanged(); }} />{/if}
 
   {#if demo}
     <div class="empty" data-demo><p class="lead">{CONN_TEXT.demo}</p></div>

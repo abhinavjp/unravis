@@ -5,6 +5,7 @@ import { utcToWall } from './zoneStamp';
 import { zoneAbbreviation } from './time';
 import { readBinaryBody } from './binaryBody';
 import { readSeriesBinary, SERIES_BINARY_TYPE, type SeriesRequest } from './blackboxSeries';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * Client for the Blackbox routes (internal/server/blackbox.go) and the pure rules the Blackbox panel follows.
@@ -583,12 +584,13 @@ async function send(method: string, path: string, body?: unknown, signal?: Abort
   if (accept) headers.Accept = accept;
   let response: Response;
   try {
-    response = await fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    response = await reportedFetch(() => fetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new BlackboxError({ status: 0, error: 'Unravis could not be reached. Check that it is still running.', reason: 'offline' });
   }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   }

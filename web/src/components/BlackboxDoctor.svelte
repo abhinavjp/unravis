@@ -77,6 +77,12 @@
   // What a screen reader hears: the verdict after a check, what was done, and that Windows is being asked.
   $effect(() => { if (s.fixing) live = T.waitLead + '. ' + T.waitText; });
   $effect(() => { if (s.fixed.length) live = 'Done: ' + s.fixed.join(', ') + '.'; });
+  // After an approved change the re-check starts at the top of the pop-up, as the approved prototype does (BL-1324).
+  $effect(() => {
+    if (!s.verifying) return;
+    const body = root?.closest<HTMLElement>('.pop-body');
+    if (body) body.scrollTop = 0;
+  });
   async function checkNow() {
     live = T.runningTitle + '.';
     await doctor.checkNow();
