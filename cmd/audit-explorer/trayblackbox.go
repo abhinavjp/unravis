@@ -396,12 +396,14 @@ func bbMemoryFile() string {
 }
 
 // moveOnce moves old to path when there is nothing at path yet. A failure only costs a repeated pop-up.
+//
+//nolint:gosec // both paths are built from the user's own cache and config folders
 func moveOnce(old, path string) {
-	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || old == path { //nolint:gosec // the user's own config folder
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || old == path {
 		return
 	}
-	if os.MkdirAll(filepath.Dir(path), 0o700) == nil { //nolint:gosec // the user's own config folder
-		_ = os.Rename(old, path) //nolint:gosec // both paths are built from the user's own cache and config folders
+	if os.MkdirAll(filepath.Dir(path), 0o700) == nil {
+		_ = os.Rename(old, path)
 	}
 }
 
