@@ -23,7 +23,7 @@ For anything costly or hard to undo, have a fresh reader (a subagent that doesn'
 **On their computer** (Claude Code, Codex, Gemini CLI, Copilot, Cursor, OpenCode and the like):
 - `decide ask round.json` opens the page and ends when they press Send, printing the answers into this session. If your shell can run a command in the background and tell you when it ends, run it that way and carry on with work that doesn't depend on the answers.
 - If it can't: `decide ask round.json --no-wait`, give them the link, do other work, then `decide wait <decision> --timeout-min 9`, again as needed. Give the shell call a longer limit than the wait, or wait for less. Exit code 3 means not yet.
-- If a sandbox stops it from opening a port or writing to its folder, ask to run it outside, or use `decide chat <decision>` and `decide from-chat`.
+- If a sandbox stops it, ask the person to allow it `~/.decide` and 127.0.0.1 for this run; never widen a sandbox yourself. Without a port: `decide chat <decision>` and `decide from-chat`. Without its folder nothing can be kept: ask in chat, one question at a time.
 
 **In claude.ai, a cloud session or on their phone**: read [references/claude-pages.md](references/claude-pages.md). A link to 127.0.0.1 doesn't reach them there.
 

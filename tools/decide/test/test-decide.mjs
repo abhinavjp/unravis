@@ -441,6 +441,22 @@ test('install: other encodings survive, damaged marks are left alone, a failure 
   assert.deepEqual(fs.readFileSync(at('.claude/CLAUDE.md')), ansi); assert.match(fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8'), /- my own rule/u);
 });
 
+test('uninstall leaves a rules file that was there before, even an empty one, and removes one it made', () => {
+  const home = path.join(tmp, 'person3'), at = (...p) => path.join(home, ...p), go = (...a) => { const r = cli([...a, '--yes', '--home', home], { env: { ...process.env, DECIDE_HOME: '' } }); assert.equal(r.status, 0, r.stderr); };
+  for (const d of ['.codex', '.gemini']) fs.mkdirSync(at(d), { recursive: true });
+  fs.writeFileSync(at('.gemini/GEMINI.md'), '');
+  go('install'); go('install'); assert.match(fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8'), /decide:start/u);
+  go('uninstall'); assert.equal(fs.readFileSync(at('.gemini/GEMINI.md'), 'utf8'), ''); assert.ok(!fs.existsSync(at('.codex/AGENTS.md')));
+});
+
+test('a sandbox that blocks the tool\'s folder gets a sentence, not a stack', { skip: process.platform === 'win32' || process.getuid?.() !== 0 }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'decide-shut-')); fs.chmodSync(dir, 0o755); fs.cpSync(KIT, path.join(dir, 'kit'), { recursive: true }); fs.mkdirSync(path.join(dir, 'home'));
+  spawnSync('chmod', ['-R', 'a+rX', dir]);
+  const r = spawnSync(process.execPath, [path.join(dir, 'kit/bin/decide.mjs'), 'ask', path.join(dir, 'kit/fixtures/recordings/round.json'), '--no-wait', '--project', dir], { uid: 65534, gid: 65534, cwd: dir, timeout: 15000, encoding: 'utf8', env: { PATH: process.env.PATH, HOME: dir, DECIDE_HOME: path.join(dir, 'home') } });
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.equal(r.status, 2, r.stderr); assert.match(r.stderr, /^This shell may not write to .*home, where decisions are kept/u); assert.doesNotMatch(r.stderr, /\n\s+at /u);
+});
+
 test('a checkout with Windows line endings still builds pages and installs a readable skill', () => {
   const kit = path.join(tmp, 'crlf-kit'), home = path.join(tmp, 'crlf-home');
   fs.cpSync(KIT, kit, { recursive: true });

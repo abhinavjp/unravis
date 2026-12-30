@@ -44,6 +44,8 @@ The folders come from each tool's own documentation, read on 29 December 2026. A
 ## Limits
 - Someone with full access to this account, an AI tool included, can write files or call the page's address as the person could. The rules stop mistakes, not a tool that sets out to cheat.
 - Outside claude.ai the page opens on this computer only.
+- On claude.ai the app shows the answers once more before they go to the chat, and hands them to the chat that is open, not always to the session that asked. That session reads them from the page's database.
+- A sandboxed AI tool (Codex's `workspace-write`, for one) has to be allowed to write to `~/.decide` and use 127.0.0.1.
 - `Send` never replaces the AI tool's own questions before payments, sign-ins, deletes or messages.
 
 ## Tests

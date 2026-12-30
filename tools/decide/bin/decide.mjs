@@ -199,6 +199,8 @@ try {
     await run(positionals, values);
   }
 } catch (error) {
-  console.error(error instanceof DecideError || error.code === 'ENOENT' ? error.message : error.stack);
+  const shut = ['EPERM', 'EACCES', 'EROFS'].includes(error.code) && String(error.path ?? '').startsWith(store.home());
+  if (shut) console.error(`This shell may not write to ${store.home()}, where decisions are kept. Probably a sandbox. Ask the person to allow that folder for this run, or to let this command run outside the sandbox. Don't widen it yourself.`);
+  else console.error(error instanceof DecideError || error.code === 'ENOENT' ? error.message : error.stack);
   process.exitCode = error instanceof DecideError ? error.code : 2;
 }

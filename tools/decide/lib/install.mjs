@@ -99,9 +99,9 @@ export function install(options = {}) {
   function putIn(s) {
     const target = real(s.file);
     if (s.kind === 'rule') {
-      const old = exists(target) ? readBytes(target) : '', text = withRule(old);
+      const made = !exists(target), old = made ? '' : readBytes(target), text = withRule(old);
       if (text !== old) { if (old) lines.push(`kept a copy: ${keepCopy(target)}`); writeBytes(target, text); }
-      next.rules[s.file] ??= { created: old === '' };
+      next.rules[s.file] ??= { made };
       return;
     }
     const data = s.from ? fs.readFileSync(s.from) : Buffer.from(s.text);
@@ -130,7 +130,7 @@ export function uninstall({ home = os.homedir(), yes } = {}) {
   const lines = [];
   const rules = Object.entries(before.rules), files = Object.entries(before.files);
   if (!yes) return [`would remove ${files.length} files and the marked lines in: ${rules.map(([f]) => f).join(', ') || 'none'}`, `would keep the decisions in ${path.join(root, 'data')}`, 'Nothing was changed. Run it again with --yes to do this.'];
-  for (const [file, { created }] of rules) {
+  for (const [file, { made }] of rules) {
     if (!exists(file)) continue;
     const why = trouble(file);
     if (why) { lines.push(`left alone: ${file}: ${why}`); continue; }
@@ -138,7 +138,7 @@ export function uninstall({ home = os.homedir(), yes } = {}) {
     if (text === old) continue;
     fs.mkdirSync(backup, { recursive: true });
     fs.copyFileSync(target, path.join(backup, `${path.basename(path.dirname(file))}-${path.basename(file)}`));
-    if (created && text.trim() === '') fs.rmSync(target); else writeBytes(target, text);
+    if (made && text === '') fs.rmSync(target); else writeBytes(target, text); // a file that was there before, even an empty one, stays
     lines.push(`took the marked lines out of ${file}`);
   }
   let kept = 0;
