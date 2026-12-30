@@ -48,7 +48,9 @@ try {
     New-Item -ItemType Directory -Force "$root\out\state" | Out-Null
     foreach ($f in 'gate\run\shots\a.png', 'gate\run\report.json', 'snap\one\logs\01-server.log', 'snap\one\bb-20261201-10.ndjson', 'case\logs\a.log', 'case\case.db', 'inside\run\shots\a.png', 'inside\run\notes\n.txt') { New-File "$o\$f" 200 }
     Set-Content "$root\out\state\storage-keep.txt" "$o\kept", "$o\inside\run\notes"
-    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run --cache `"$o\base`" --out x"
+    foreach ($f in 'multi\logs\server.log', 'multi\cases\c1\case.db', 'export\logs\a.log', 'export\demo.unravis-case', 'denied\logs\a.log', 'denied\locked\x.txt', 'bash\run\a.png') { New-File "$o\$f" 200 }
+    $acl = "$o\denied\locked"; icacls $acl /deny "$($env:USERNAME):(RD)" | Out-Null
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run --cache `"$o\base`" --out x; node s.mjs $('/' + $o.Substring(0,1).ToLower() + $o.Substring(2).Replace('\','/'))/bash"
     Check 'old pictures, logs and own builds removed' (-not (Test-Path "$o\old\run\a.png") -and -not (Test-Path "$o\old\run\a.log") -and -not (Test-Path "$o\old\run\unravis-demo.exe"))
     Check 'a gate run keeps its pictures for the gate rules' (Test-Path "$o\gate\run\shots\a.png")
     Check 'logs beside a recording or saved case stay' ((Test-Path "$o\snap\one\logs\01-server.log") -and (Test-Path "$o\case\logs\a.log"))
@@ -63,6 +65,13 @@ try {
     Check 'an installed Go stays whole' (Test-Path "$o\gotool\go\doc\a.png")
     Check 'dependency trees stay' ((Test-Path "$o\deps\run\node_modules\x\a.png") -and (Test-Path "$o\deps\run\cache\mod\x\a.png"))
     Check 'tracked old output stays' (Test-Path "$o\repo\run\tracked.png")
+    icacls $acl /remove:d $env:USERNAME | Out-Null
+    Check 'a case anywhere in a run folder keeps all of it' ((Test-Path "$o\multi\logs\server.log") -and (Test-Path "$o\export\logs\a.log"))
+    Check 'an unreadable folder keeps the run' (Test-Path "$o\denied\logs\a.log")
+    Check 'a Git Bash path counts as in use' (Test-Path "$o\bash\run\a.png")
+    Remove-Item "$root\out\state\storage-keep.txt"; New-File "$o\nokeep\run\a.png" 200; Skip-Backoff out
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', 'x'
+    Check 'no keep list, no output removal' (Test-Path "$o\nokeep\run\a.png")
 
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
