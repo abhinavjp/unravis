@@ -3,6 +3,7 @@ package blackbox
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -46,6 +47,8 @@ func (k *SourcesKeeper) Refresh() {
 			k.diag.Line("sources", "panic", "recovered")
 		}
 	}()
+	// Counted for the over-budget line of the diagnostics log: a long look shows up there.
+	defer func(started time.Time) { sourcesNanos.Add(int64(time.Since(started))) }(time.Now())
 	doc := DiscoverSources(k.env, k.cfg, k.host, k.version, k.now())
 	k.mu.Lock()
 	k.doc, k.have = doc, true
@@ -56,6 +59,9 @@ func (k *SourcesKeeper) Refresh() {
 	}
 	k.diag.Line("sources", "entries", len(doc.Sources))
 }
+
+// sourcesNanos is the time every Refresh of this process has taken, together.
+var sourcesNanos atomic.Int64
 
 // Run blocks until ctx is done. The first look waits a little so it never competes with the start-up of the recorder.
 func (k *SourcesKeeper) Run(ctx context.Context) {

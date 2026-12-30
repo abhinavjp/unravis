@@ -48,3 +48,18 @@ test('a damaged fragment also clears an older key kept in the tab, so a reload d
   const reload = load('', first.storage.get('unravis-setup-key') ?? null);
   assert.equal(reload.api.hasKey(), false, 'a reload with no fragment finds no key');
 });
+
+test('BL-744: a progress read that never answers ends, and counts as a passing failure, not as "setup has stopped"', async () => {
+  const realTimeout = AbortSignal.timeout;
+  let asked;
+  AbortSignal.timeout = (ms) => { asked = ms; return realTimeout.call(AbortSignal, 5); };
+  // Holds the event loop open: the timer behind AbortSignal.timeout does not.
+  const hold = setTimeout(() => {}, 5000);
+  try {
+    const module = { exports: {} };
+    const hang = (_url, init) => new Promise((_resolve, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason)));
+    new Function('module', 'exports', 'location', 'history', 'sessionStorage', 'fetch', output)(module, module.exports, { hash: '', pathname: '/', search: '' }, {}, { getItem: () => 'k' }, hang);
+    await assert.rejects(module.exports.api.progress(0), (err) => err.status === -1 && err.message === 'Setup did not answer in time.');
+    assert.equal(asked, module.exports.PROGRESS_TIMEOUT_MS);
+  } finally { AbortSignal.timeout = realTimeout; clearTimeout(hold); }
+});

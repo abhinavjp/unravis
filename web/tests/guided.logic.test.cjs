@@ -291,3 +291,8 @@ test('the slowest-calls query reads the incident window, all kinds, and splits t
   assert.equal(all.controller, '');
   assert.equal(all.action, '');
 });
+
+test('BL-744: the guided export does not claim a file was saved, the browser only started the download', () => {
+  const copy = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'lib', 'copy', 'guidedCopy.ts'), 'utf8');
+  assert.match(copy, /exportSaved: \(hash: string\) => `Download started\. SHA-256 of the file: \$\{hash\}`/);
+});

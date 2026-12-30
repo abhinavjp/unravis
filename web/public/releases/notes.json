@@ -2,6 +2,31 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.122",
+      "date": "2026-12-30",
+      "headline": "Clearer words after a guided export",
+      "highlights": [
+        {
+          "label": "Export",
+          "text": "After a guided export the app now says the download has started."
+        }
+      ],
+      "changes": [
+        "Blackbox state: record the 30 Dec wave against current code",
+        "factory: start project-thread-w6m6j7",
+        "What's new: Details on every recorded figure",
+        "factory: start hs-compare-parity",
+        "Lint: note the safe test conversion in the TCP sample test",
+        "gofmt the TCP sample test",
+        "Blackbox state: owners and next steps refreshed after the second 30 Dec round",
+        "What's new: guided export wording; screen-check rows get their owner",
+        "factory: sync gates for hs-compare-parity",
+        "Storage guard: only Go's own entries go, never a fresh copy or a locked failure",
+        "Roll rc.122 scope forward: 154 unfinished item(s) to rc.123",
+        "test(mcpsrv): hang guards wait a minute, not 5 s, so a busy CI machine does not fail them"
+      ]
+    },
+    {
       "version": "0.1.0-rc.121",
       "date": "2026-12-30",
       "headline": "Choose what the AI agent reads",

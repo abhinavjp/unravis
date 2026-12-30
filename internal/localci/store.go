@@ -139,6 +139,10 @@ type IndexEntry struct {
 	Reason     string    `json:"reason,omitempty"`
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end"`
+	// TextHash is the pull request's title, description and labels as this run read them, and TextFailed says that
+	// every step that failed reads them: then an edited text is a reason to run the same commit again (BL-1370).
+	TextHash   string `json:"text_hash,omitempty"`
+	TextFailed bool   `json:"text_failed,omitempty"`
 }
 
 // masked returns a copy with every text field passed through redact.
