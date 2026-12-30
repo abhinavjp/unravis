@@ -152,3 +152,6 @@ export const hooks = {
   },
   screenId: (screen) => screen.screen
 };
+
+// Owner approval, 2026-12-30T07:00:03Z, decision round 2026-12-30-unravis-waiting, "review-scope" = one pair per screen and starting data (169 opened).
+export const reviewScopeApproved = true;
