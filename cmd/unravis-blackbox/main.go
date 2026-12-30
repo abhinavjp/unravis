@@ -24,6 +24,7 @@ import (
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/bbredis"
+	"api-audit-explorer/internal/bbsql"
 	"api-audit-explorer/internal/blackbox"
 	"api-audit-explorer/internal/dotnetdiag"
 	"api-audit-explorer/internal/sealedfile"
@@ -966,6 +967,10 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		var warnings []blackbox.SetupWarning
 		if err := d.sqlMgr.InstallSQL(cfg, paths.ConfigPath, &warnings); err != nil {
 			return ans.failSQL(err)
+		}
+		if st, _ := bbsql.Load(bbsql.StatePath(cfg.Folder)); st.State == bbsql.StateWaitingGrant {
+			return ans.ok("The "+blackbox.SQLServiceName+" service is installed and waiting for the grant (sql.auto is on).\n\nRun this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\nThe service checks once an hour for 7 days and then starts the Standard checks by itself; each refused try is a failed-login line in the SQL Server log. Other SQL settings apply after unravis-blackbox enable-sql, which also starts it now.",
+				map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false, "waitingGrant": true, "warnings": warnings})
 		}
 		return ans.ok("The "+blackbox.SQLServiceName+" service is installed and stopped. Windows is set to restart it if it fails.\n\n1. Run this grant in SSMS as an admin (the Blackbox never runs it for you):\n"+grantScript+"\n\n2. Then activate the service:\n  unravis-blackbox enable-sql",
 			map[string]any{"service": blackbox.SQLServiceName, "account": blackbox.SQLServiceAccount, "grantScript": grantScript, "started": false, "warnings": warnings})

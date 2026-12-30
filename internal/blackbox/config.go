@@ -202,7 +202,13 @@ type SQLSettings struct {
 	// QueryStore is the opt-in Query Store reader: the SQL service also opens each user database that has Query Store on, one at a time,
 	// and keeps the numbers of its heaviest plans (bbsql, kind querystore). No profile turns it on. No text and no database name is kept.
 	QueryStore bool `json:"queryStore,omitempty"`
+	// Auto is the opt-in automatic start (BL-692): after install-sql the service waits for the grant and starts the Standard checks by
+	// itself (Windows sign-in only). Absent means off. Write it only for a recorder that reports CapSQLAutoStart.
+	Auto bool `json:"auto,omitempty"`
 }
+
+// SQLAutoStart says whether the owner opted in to the automatic start.
+func (c Config) SQLAutoStart() bool { return c.SQL != nil && c.SQL.Auto }
 
 // SQLQueryStore says whether the Query Store reader is on.
 func (c Config) SQLQueryStore() bool { return c.SQL != nil && c.SQL.QueryStore }

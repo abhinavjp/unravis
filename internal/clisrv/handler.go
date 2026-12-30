@@ -87,7 +87,7 @@ var serversTools = map[string]string{
 
 // updateTools maps the two update reads (GAP-56) to the one MCP tool they run on the owner's bridge. The tool asks the dashboard's own
 // GET /api/update/status and POST /api/update-check. Nothing is downloaded, installed or changed.
-var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status",
+var updateTools = map[string]string{"update.status": "update_status", "update.check": "update_status", "update.history": "update_status",
 	// BL-AUD-061: the MongoDB version memory list (GET /api/mongo-versions, read only). Its accept is not a tool: see mongoVersionsAccept.
 	"sources.mongoversions": "audit_get_mongo_versions"}
 

@@ -431,7 +431,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 		return off
 	}
 	switch st.State {
-	case "on", "backing-off", "auto-off", "denied", "off":
+	case "on", "backing-off", "auto-off", "denied", "off", bbsql.StateWaitingGrant:
 	default:
 		return off
 	}
@@ -449,7 +449,7 @@ func readSQLStatus(folder string, now time.Time) SQLStatus {
 	}
 	// The reason is a courtesy: a word outside the closed set, or one that does not fit the state, is dropped and the rest of the
 	// record is kept (an old or odd reason must never blank the SQL status).
-	if st.State == "backing-off" || st.State == "auto-off" || st.State == "denied" {
+	if sqlFailing(st.State) {
 		if p.Reason != nil && bbsql.ValidReason(*p.Reason) {
 			st.Reason = *p.Reason
 		}

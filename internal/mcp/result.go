@@ -352,7 +352,7 @@ var toolShapes = map[string]shape{
 		stable:    []string{"servers", "waiting", "truncated", "note"},
 	},
 	"update_status": {
-		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel"},
+		untrusted: []string{"latest", "releaseUrl", "held", "install.version", "install.state", "result.from", "result.to", "channel", "history[].headline", "history[].highlights", "history[].changes"},
 		stable:    []string{"checked", "status", "current", "latest", "behind", "note"},
 	},
 	"servers_config_history": {

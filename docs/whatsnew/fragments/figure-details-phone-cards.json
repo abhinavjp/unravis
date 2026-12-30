@@ -1,8 +1,0 @@
-{
-  "schema": 1,
-  "headline": "Every recorded figure now explains itself",
-  "highlights": [
-    { "label": "What to record", "text": "Each figure now has Details that say what it means, why it matters, what to watch for and what is saved." },
-    { "label": "Blackbox status", "text": "On a phone, status cards grow to fit their text, and View only explains itself when you point at it." }
-  ]
-}

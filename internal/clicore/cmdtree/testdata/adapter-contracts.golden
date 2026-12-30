@@ -111,6 +111,7 @@ operation sources.mongoversions.accept | Accept the waiting MongoDB version chan
 operation sources.scan | Live query.
 operation sources.show | Read what one connected audit source holds, through the app's own source routes: documents and the newest o...
 operation update.check | Ask the signed release feed now whether a newer Unravis exists, as the Check for updates button does: one r...
+operation update.history | The Update history list of the Updates panel: released versions bundled in this program, newest first, with...
 operation update.status | Is this Unravis behind the newest release? The last known answer of the Updates panel: the version it runs,...
 operation version | Print the version of the command line and the protocol it speaks.
 native app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
@@ -198,6 +199,7 @@ native sources.mongoversions | 2db9e705ed9f6a5b8affd4c6d320c029a4dcc1d5d4c667da1
 native sources.mongoversions.accept | 4f17df16c17bee7ae86cadba14bed9822bc1c1bd55af0d6340ac644a399c3c66
 native sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 native update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
+native update.history | 4459f559aac298267822c196032d61afb4a4627d10a9ba809edd85eb980262a3
 native update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
 native version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 schema app.start | 2ac119ddc20a6b87c9be11b9ecad9aef4e3185053ce54df2e130ee13fa105dea
@@ -313,6 +315,7 @@ schema sources.mongoversions.accept | 4f17df16c17bee7ae86cadba14bed9822bc1c1bd55
 schema sources.scan | d051a514bc389606d6c7f4778751a5282fb8851f115bc1878182072253bcc4df
 schema sources.show | dec01787d8be434ca0b44a805c1b3dd4e0386bdda6dbdcdda48496920c91d65c
 schema update.check | ef4d1d7e846a64f69b97197ff0989f56ecefbd55e1163b0f3789e797d4174dfb
+schema update.history | 4459f559aac298267822c196032d61afb4a4627d10a9ba809edd85eb980262a3
 schema update.status | 32518024170619b5001a5421b45975aa1396c3f72fbf7efb9f1a7f481f5d7cc6
 schema version | 38f856f71972336f9a80e624ded97689b21891623d5ecb86f6540ae44964399f
 mcp audit_get_activity | eaaae33ce5f5fef408960bcfaa82930017fac83299571ddb137f8d77c56033fb
@@ -372,6 +375,7 @@ matrix cases.health | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool
 matrix cases.verify | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix update.status | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix update.check | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
+matrix update.history | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.mongoversions | gui=allow human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix sources.mongoversions.accept | gui=deny human=allow auto=deny mcp=deny sandbox=deny tool=
 matrix doctor | gui=n/a human=allow auto=deny mcp=deny sandbox=deny tool=
@@ -580,5 +584,6 @@ command sources.mongoversions.accept | unravis sources mongo-versions accept
 command sources.scan | unravis sources scan
 command sources.show | unravis sources show
 command update.check | unravis update check
+command update.history | unravis update history
 command update.status | unravis update status
 command version | unravis version

@@ -946,7 +946,14 @@ func (h *handler) bbSeries(w http.ResponseWriter, r *http.Request, id string) {
 		add, rows = bbrows.Stream(win.Start, win.End)
 		see = append(see, add)
 	}
+	var linkMbps int64 // BL-821: the newest link speed read in the window
+	see = append(see, func(sm *blackbox.Sample) {
+		if n := bbLinkSum(sm.Facts); n > 0 {
+			linkMbps = n
+		}
+	})
 	ans := buildBBSeriesPacked(rd.Manifest, packed, rep, stateOf, win, points, m4, bound, sqlRead, see...)
+	b.addLinkPercent(r.Context(), e, &ans, linkMbps, win.Start)
 	if rows != nil {
 		ans.Rows = rows()
 	}
