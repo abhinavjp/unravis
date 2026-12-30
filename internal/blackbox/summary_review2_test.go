@@ -260,6 +260,12 @@ func TestBL1009ReviewAPassStopsAtItsWorkAllowance(t *testing.T) {
 	if rested != summarySlowRestFactor*time.Millisecond {
 		t.Fatalf("past the allowance 1 ms of work rests %s", rested)
 	}
+	// A stall (a slow disk, no free processor) is wall time, not work: it must not rest the pass for minutes.
+	rested = 0
+	o.rest(time.Minute)
+	if rested != summarySlowRestFactor*summaryMaxWork {
+		t.Fatalf("a minute's stall rests %s", rested)
+	}
 	// The recorder's own limit is budgetMaxCPUPct of one core over budgetWindowSeconds: the most a pass works in that time.
 	window := time.Duration(budgetWindowSeconds * float64(time.Second))
 	most := summaryPassWork + window/summarySlowRestFactor

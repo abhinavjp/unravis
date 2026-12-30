@@ -383,7 +383,7 @@ func (s *Store) rememberSummary(recording string, h summaryHeader, info os.FileI
 }
 
 // rest is the load limit of a pass: after worked it rests summaryRestFactor times as long, or summarySlowRestFactor times
-// once the pass has done its work (spent), in pieces so a stop is seen.
+// once the pass has done its work (spent), in pieces so a stop is seen. At most summaryMaxWork counts as work.
 func (o SummaryOptions) rest(worked time.Duration) {
 	if o.NoRest {
 		return
@@ -402,7 +402,7 @@ func (o SummaryOptions) rest(worked time.Duration) {
 			o.meter.rested += time.Since(started)
 		}
 	}()
-	for left := worked * factor; left > 0; left -= summaryMaxRest {
+	for left := min(worked, summaryMaxWork) * factor; left > 0; left -= summaryMaxRest {
 		if o.Stop != nil && o.Stop() {
 			return
 		}

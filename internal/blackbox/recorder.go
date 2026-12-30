@@ -339,6 +339,7 @@ func (r *Recorder) summarize(now time.Time) {
 		return
 	}
 	opts := SummaryOptions{Stop: r.sumStop.Load, MaxBytes: r.limits().MaxBytes, SpaceShort: r.sumShort}
+	opts.sleep = summarySleep
 	r.sumWG.Add(1)
 	go func() {
 		defer r.sumWG.Done()
@@ -355,6 +356,10 @@ func (r *Recorder) summarize(now time.Time) {
 // the pass takes the store's lock for a moment and the sampler needs that lock (see runBelowNormal). A variable so a test
 // can see the pass go through it.
 var summaryRunner = runBelowNormal
+
+// summarySleep is how the recorder's pass rests; nil is time.Sleep. A variable so a test of when summaries are written
+// does not depend on how long the load limit rests on a busy machine.
+var summarySleep func(time.Duration)
 
 // summaryPass runs one pass and writes its diag line. A panic anywhere in the pass ends that pass and is written to the
 // diag file; it never ends the recorder. (A panic in the build of one hour is caught closer, in the store, which marks
