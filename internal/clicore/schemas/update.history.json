@@ -1,0 +1,174 @@
+{
+ "operation": "update.history",
+ "description": "The Update history list of the Updates panel: released versions bundled in this program, newest first, with date, headline and notes; one named release has its full change list. No network call of its own, no download, install or setting change. It runs the tool update_status (history true) of the MCP bridge, with the same limits: at most 6 update calls a minute, one at a time. Release text is untrusted.",
+ "input": {
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+   "release": {
+    "type": "string",
+    "description": "one release, such as rc.120 or 0.1.0-rc.120, with its full list of changes"
+   },
+   "limit": {
+    "type": "integer",
+    "minimum": 1,
+    "maximum": 20,
+    "description": "how many releases, 1 to 20 (default 5)"
+   }
+  }
+ },
+ "output": {
+  "type": "object",
+  "required": [
+   "checked",
+   "status",
+   "current",
+   "latest",
+   "behind",
+   "note",
+   "history",
+   "historyTotal"
+  ],
+  "properties": {
+   "checked": {
+    "type": "boolean"
+   },
+   "status": {
+    "type": "string",
+    "description": "latest, available, unreachable, unverified, dev or none"
+   },
+   "current": {
+    "type": "string"
+   },
+   "latest": {
+    "type": "string"
+   },
+   "releaseUrl": {
+    "type": "string"
+   },
+   "channel": {
+    "type": "string"
+   },
+   "checkedAt": {
+    "type": "string"
+   },
+   "behind": {
+    "type": "boolean"
+   },
+   "auto": {
+    "type": "boolean"
+   },
+   "intervalMinutes": {
+    "type": "integer"
+   },
+   "canInstall": {
+    "type": "boolean"
+   },
+   "applyAuto": {
+    "type": "boolean"
+   },
+   "inUse": {
+    "type": "boolean"
+   },
+   "held": {
+    "type": "string"
+   },
+   "install": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "state": {
+      "type": "string"
+     },
+     "version": {
+      "type": "string"
+     },
+     "doneBytes": {
+      "type": "integer"
+     },
+     "totalBytes": {
+      "type": "integer"
+     }
+    }
+   },
+   "result": {
+    "type": [
+     "object",
+     "null"
+    ],
+    "properties": {
+     "outcome": {
+      "type": "string"
+     },
+     "from": {
+      "type": "string"
+     },
+     "to": {
+      "type": "string"
+     },
+     "message": {
+      "type": "string"
+     }
+    }
+   },
+   "note": {
+    "type": "string"
+   },
+   "history": {
+    "type": "array",
+    "items": {
+     "type": "object",
+     "properties": {
+      "version": {
+       "type": "string"
+      },
+      "date": {
+       "type": "string"
+      },
+      "headline": {
+       "type": "string"
+      },
+      "highlights": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "changes": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     }
+    }
+   },
+   "historyTotal": {
+    "type": "integer"
+   }
+  }
+ },
+ "errors": [
+  "INVALID_ARGUMENT",
+  "OWNER_BUSY",
+  "ENDPOINT_UNAVAILABLE",
+  "APP_NOT_RUNNING",
+  "UPDATE_IN_PROGRESS",
+  "ENDPOINT_UNTRUSTED",
+  "VERSION_INCOMPATIBLE",
+  "RESULT_TOO_LARGE",
+  "CANCELED",
+  "TIMEOUT"
+ ],
+ "examples": [
+  {
+   "command": "unravis update history"
+  },
+  {
+   "command": "unravis update history --release rc.120 -o json"
+  }
+ ]
+}
