@@ -415,6 +415,8 @@ func RunPR(ctx context.Context, o PROptions) (res *PRResult, err error) {
 	if run.Conclusion != "success" {
 		reason = failureReason(run)
 	}
+	entry.TextHash = prTextHash(pr.Title, pr.Body, pr.Labels)
+	entry.TextFailed = run.Conclusion == "failure" && failedOnPRText(wf, run)
 	return finish(run, wt.Commit, reason, nil)
 }
 
