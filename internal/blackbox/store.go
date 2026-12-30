@@ -549,7 +549,7 @@ func sameProbationNames(a, b []GroupProbation) bool {
 
 // SetSelf sets the self block of this run's record (heap, private bytes,
 // handles, tick time and their peaks). It is in memory only; the file picks it
-// up at the next manifest write (every five minutes, an event, or the stop).
+// up at the next manifest write (manifestWriteEvery, an event, or the stop).
 func (s *Store) SetSelf(st SelfStats) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

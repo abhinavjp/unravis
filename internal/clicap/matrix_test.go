@@ -150,7 +150,7 @@ var blackboxWriteOps = []string{
 }
 
 // blackboxReads are the three read-only Blackbox rows, which the person's own command line may run.
-var blackboxReads = map[string]bool{"blackbox.hostreading": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.iisroutes": true, "blackbox.happened": true, "blackbox.history": true, "blackbox.diagnostics": true, "blackbox.coverage": true, "blackbox.doctor": true, "blackbox.captures": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "connections.grantscript": true, "connections.access": true, "blackbox.disks.get": true, "blackbox.disks.plan": true}
+var blackboxReads = map[string]bool{"blackbox.hostreading": true, "blackbox.status": true, "blackbox.series": true, "blackbox.events": true, "blackbox.facts": true, "blackbox.suspects": true, "blackbox.iisroutes": true, "blackbox.happened": true, "blackbox.history": true, "blackbox.diagnostics": true, "blackbox.coverage": true, "blackbox.doctor": true, "blackbox.captures": true, "blackbox.items": true, "blackbox.record.get": true, "blackbox.record.plan": true, "blackbox.fixscript": true, "blackbox.check.saved": true, "connections.list": true, "connections.forget.plan": true, "connections.grantscript": true, "connections.access": true, "blackbox.disks.get": true, "blackbox.disks.plan": true, "blackbox.probe": true}
 
 // BBM-1: no Blackbox write is open to the command line, an automation profile, an MCP host or the sandbox; the Blackbox reads are open to
 // the person's own command line only (the unscoped stdio bridge that also serves them is not a column of this matrix, and neither a host
@@ -340,6 +340,7 @@ func TestMatrixIsTheSpecTable(t *testing.T) {
 	for _, op := range blackboxWriteOps {
 		golden[op] = [5]Access{a, d, d, d, d}
 	}
+	golden["blackbox.probe"] = [5]Access{n, a, d, d, d} // it runs where the recorder is, not through the app window
 	// BL-AUD-061: the MongoDB version memory list is a read for the app window and the person's command line; its accept is the person's
 	// command line only (BL-1028: a prompt only, never a silent switch, so no AI tool and no Code mode).
 	golden["sources.mongoversions"] = [5]Access{a, a, d, d, d}

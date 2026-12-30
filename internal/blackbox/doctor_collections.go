@@ -53,6 +53,9 @@ const (
 	CollectionNotSetUp     = "not-set-up"           // none seen and none configured
 	CollectionUnreadable   = "state-unreadable"     // the settings could not be read
 	CollectionNoSamples    = "samples-unreadable"   // the recent samples could not be read, or not all of them
+	// CollectionNotHere is the recorder's own word (Sample.Absent) that this server has nothing of the group, for example no IIS; coverage
+	// answers service_unavailable for the same evidence.
+	CollectionNotHere = "does-not-apply"
 )
 
 // Class ids, the ones of docs/blackbox/collection-expectations.json (a test holds the two together).
@@ -154,6 +157,8 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 		return class, "Recorded, but at least one IIS log folder could not be read or has no time-taken column, so figures are missing.",
 			[]string{"In IIS Manager, open Logging for the site, keep one log file per day, and select the time-taken field.",
 				"Give the SYSTEM account read access to the site's log folder.", "unravis-blackbox doctor (to check again)"}, state.StateStaleOrFailed, true
+	case CollectionNotHere:
+		return class, "The recorder says this does not apply on this server, so there is nothing to record.", nil, state.StateServiceUnavailable, true
 	case CollectionUnreadable:
 		return class, "Whether this is recorded could not be checked: the settings could not be read.",
 			[]string{"Run this command from an elevated (Run as administrator) prompt: unravis-blackbox doctor"}, state.StateStaleOrFailed, true
@@ -332,7 +337,7 @@ func evalCollections(in collectionInput) []DoctorCollection {
 
 func judgeGroup(in collectionInput, col CollectorInfo) string {
 	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery(col.ID)+time.Minute)
-	var seen, missed time.Time
+	var seen, missed, notHere time.Time
 	held := holdsFigures
 	for i := range in.evidence.Samples {
 		s := &in.evidence.Samples[i]
@@ -341,6 +346,9 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 		}
 		if s.T.After(missed) && slices.ContainsFunc(s.Missing, func(m string) bool { return m == col.Group || strings.HasPrefix(m, col.Group+":") }) {
 			missed = s.T
+		}
+		if s.T.After(notHere) && slices.Contains(s.Absent, col.Group) {
+			notHere = s.T
 		}
 	}
 	switch {
@@ -352,6 +360,8 @@ func judgeGroup(in collectionInput, col CollectorInfo) string {
 			return CollectionSourceFailed
 		}
 		return CollectionRecording
+	case notHere.After(seen):
+		return CollectionNotHere
 	case in.evidence.Failed[col.Group].After(seen):
 		return CollectionNotRead
 	case held == holdsFailure:

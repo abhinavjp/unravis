@@ -1206,6 +1206,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+  "blackbox-place-load-warning.spec.ts": ["blackbox"],
   "bb-charts-range.spec.ts": ["blackbox"],
    "blackbox-fast-paths.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-charts.spec.ts": [
