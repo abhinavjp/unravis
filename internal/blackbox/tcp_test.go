@@ -2,9 +2,11 @@ package blackbox
 
 import (
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -538,5 +540,53 @@ func TestTCPDiscardOutErrorPartialOnMissingAdapter(t *testing.T) {
 	full := build(true)
 	if full.DiscardedPartial || full.DiscardedInterfaces != 2 || full.OutErrorsPartial || full.OutErrorsInterfaces != 2 {
 		t.Fatalf("all adapters read: discarded %v/%d, out-errors %v/%d; want complete over 2", full.DiscardedPartial, full.DiscardedInterfaces, full.OutErrorsPartial, full.OutErrorsInterfaces)
+	}
+}
+
+// BL-112: three 15 s samples of the real tcp group give retransmits, resets, the outbound queue and the state counts, and
+// the written record holds no address or port of the table it counted.
+func TestBL112TCPSampleCountsWithoutRemoteAddresses(t *testing.T) {
+	// A busy web host: 120 established, 30 time-wait, 4 close-wait sockets, each with a remote peer in the raw table.
+	mix := []struct{ state, n uint32 }{{5, 120}, {11, 30}, {8, 4}}
+	buf := make([]byte, 4, 4+154*tcpRowStride)
+	binary.LittleEndian.PutUint32(buf, 154)
+	for _, m := range mix {
+		for i := uint32(0); i < m.n; i++ {
+			for _, v := range []uint32{m.state, 0x0100007F, 0x5000, 0x08080808, 0xBB01, 4242, 0} {
+				buf = binary.LittleEndian.AppendUint32(buf, v)
+			}
+		}
+	}
+	counts := func() (tcpStates, error) {
+		return tcpTableSnapshot(
+			func() (uint32, error) { return uint32(len(buf)), nil },
+			func(b []byte) (uint32, error) { return uint32(copy(b, buf)), nil })
+	}
+	src := &tcpFakeSource{paths: tcpTestPaths(), readings: tcpTestReadings(), resetStep: 7.5}
+	g := newTCPTestGroup(t, src, counts)
+	var grp *TCPGroup
+	for i := range 3 {
+		v, err := g.Collect(time.Unix(1000, 0).Add(time.Duration(i)*15*time.Second), 15)
+		if err != nil {
+			t.Fatal(err)
+		}
+		grp = v.(*TCPGroup)
+	}
+	if grp.RetransmitsPerSec == nil || *grp.RetransmitsPerSec != 4 || grp.ResetsPerSec == nil || *grp.ResetsPerSec != 1 ||
+		grp.OutboundQueue == nil || *grp.OutboundQueue != 2 {
+		t.Fatalf("rates and queue = %+v", grp)
+	}
+	want := []TCPStateCount{{State: 5, Count: 120}, {State: 8, Count: 4}, {State: 11, Count: 30}}
+	if !reflect.DeepEqual(grp.States, want) {
+		t.Fatalf("states = %+v, want %+v", grp.States, want)
+	}
+	raw, err := json.Marshal(grp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"8.8.8.8", "127.0.0.1", "134744072", "16777343", "47873", "20480", "address", "port"} {
+		if strings.Contains(strings.ToLower(string(raw)), leak) {
+			t.Fatalf("the record carries %q: %s", leak, raw)
+		}
 	}
 }
