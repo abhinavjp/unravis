@@ -75,21 +75,32 @@ try {
 
     # A run's own Go build cache goes once idle for a day; anything in use, kept, or only looking like one stays.
     $g = "$root\gocaches\scratch"
+    $entry = ('ab' * 32) + '-a'
     $marker = '# This directory holds cached build artifacts from the Go build system.'
     foreach ($n in 'idle', 'warm', 'used', 'kept', 'plain') {
-        New-File "$g\$n\cache\trim.txt" 200; New-File "$g\$n\cache\ab\entry-a" 200; New-File "$g\$n\cache\notes.txt" 200
+        New-File "$g\$n\cache\trim.txt" 200; New-File "$g\$n\cache\ab\$entry" 200; New-File "$g\$n\cache\notes.txt" 200
         Set-Content "$g\$n\cache\README" $(if ($n -eq 'plain') { 'mine' } else { $marker })
     }
-    New-File "$g\warm\cache\cd\entry-d" 1
+    New-File "$g\warm\cache\cd\$entry" 1
+    # Where real runs put them: deep, in an ignored folder of a checkout.
+    $deep = "$g\checkout\.dev\toolchains\cache\build"
+    New-File "$deep\trim.txt" 200; New-File "$deep\ab\$entry" 200; Set-Content "$deep\README" $marker
+    Set-Content "$g\checkout\.gitignore" '.dev/'; git -C "$g\checkout" init -q; git -C "$g\checkout" add -A; git -C "$g\checkout" -c user.name=t -c user.email=t@t commit -qm t
+    New-File "$g\idle\cache\repo\.git\objects\ab\$entry" 200
+    New-File "$g\copied\cache\trim.txt" 200; New-File "$g\copied\cache\ab\$entry" 200; Set-Content "$g\copied\cache\README" $marker
+    (Get-Item -LiteralPath "$g\copied\cache\ab\$entry").CreationTimeUtc = [DateTime]::UtcNow
     New-Item -ItemType Directory -Force "$root\gocaches\state" | Out-Null
     Set-Content "$root\gocaches\state\storage-keep.txt" "$g\kept"
     $null = Invoke-Guard gocaches -Extra '-RunningLines', "go test $g\used\x"
-    Check 'an idle scratch Go cache loses its entries' (-not (Test-Path "$g\idle\cache\ab\entry-a"))
+    Check 'a two-hex folder deeper in a cache stays' (Test-Path "$g\idle\cache\repo\.git\objects\ab\$entry")
+    Check 'a freshly copied Go cache stays' (Test-Path "$g\copied\cache\ab\$entry")
+    Check 'an idle scratch Go cache loses its entries' (-not (Test-Path "$g\idle\cache\ab\$entry"))
+    Check 'an idle cache deep in a checkout''s ignored folder loses its entries' (-not (Test-Path "$deep\ab\$entry"))
     Check 'other files beside the entries stay' (Test-Path "$g\idle\cache\notes.txt")
-    Check 'a Go cache used in the last day stays' (Test-Path "$g\warm\cache\ab\entry-a")
-    Check 'a Go cache a process names stays' (Test-Path "$g\used\cache\ab\entry-a")
-    Check 'a keep-listed Go cache stays' (Test-Path "$g\kept\cache\ab\entry-a")
-    Check 'a folder without the Go marker stays' (Test-Path "$g\plain\cache\ab\entry-a")
+    Check 'a Go cache used in the last day stays' (Test-Path "$g\warm\cache\ab\$entry")
+    Check 'a Go cache a process names stays' (Test-Path "$g\used\cache\ab\$entry")
+    Check 'a keep-listed Go cache stays' (Test-Path "$g\kept\cache\ab\$entry")
+    Check 'a folder without the Go marker stays' (Test-Path "$g\plain\cache\ab\$entry")
 
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80

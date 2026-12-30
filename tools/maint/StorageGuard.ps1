@@ -300,25 +300,46 @@ function Remove-IdleScratchGoCaches {
     $keep = @(Get-KeepList)
     $running = @(Get-RunningPaths)
     if (-not $running) { return }
-    $find = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 8 }
+    $flat = [IO.EnumerationOptions]@{ AttributesToSkip = 'ReparsePoint' }
     $units = @([IO.DirectoryInfo]::new($root).EnumerateDirectories() | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
     if ($units.Count -gt 1) { $units = $units | Get-Random -Count $units.Count }
     foreach ($u in $units) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         if ($running | Where-Object { $_.IndexOf($u.FullName.Replace('\', '/'), [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
-        foreach ($marker in $u.EnumerateFiles('trim.txt', $find)) {
+        # Walked folder by folder so the deadline holds in a large tree with no cache in it.
+        $open = [Collections.Generic.Stack[object]]::new()
+        $open.Push(@($u, 0))
+        while ($open.Count) {
             if ([DateTime]::UtcNow -gt $Deadline) { return }
-            $cache = $marker.DirectoryName
+            $dir, $level = $open.Pop()
+            $cache = $dir.FullName
+            if (-not [IO.File]::Exists("$cache\trim.txt")) {
+                if ($level -lt 8) {
+                    # Never a cache, and the biggest trees: not worth the walk.
+                    try { foreach ($child in $dir.EnumerateDirectories('*', $flat)) { if ($child.Name -notin '.git', 'node_modules', 'shots', 'delta', 'states') { $open.Push(@($child, ($level + 1))) } } } catch { }
+                }
+                continue
+            }
             if ($keep | Where-Object { "$cache\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$cache\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
             $readme = Join-Path $cache 'README'
             if (-not (Test-Path -LiteralPath $readme) -or -not (Select-String -LiteralPath $readme -SimpleMatch 'cached build artifacts from the Go build system' -Quiet)) { continue }
-            $entries = @(Get-Files $cache $Deadline | Where-Object { $_.Directory.Name -match '^[0-9a-f]{2}$' })
+            # Only Go's own layout, one level down: a clone or saved output below a cache keeps its two-hex folders.
+            $entries = @(foreach ($sub in $dir.EnumerateDirectories('??', $flat)) {
+                if ($sub.Name -match '^[0-9a-f]{2}$') { Get-Files $sub.FullName $Deadline | Where-Object { $_.DirectoryName -eq $sub.FullName -and $_.Name -match '^[0-9a-f]{64}-[ad]$' } }
+            })
             if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the cache is idle
-            if ($entries | Where-Object { ($Now - $_.LastWriteTimeUtc).TotalHours -lt 24 } | Select-Object -First 1) { continue }
+            # A copy keeps the old write time, so an entry is as new as the later of the two.
+            $cut = $Now.AddHours(-24)
+            if ($entries | Where-Object { $_.LastWriteTimeUtc -gt $cut -or $_.CreationTimeUtc -gt $cut } | Select-Object -First 1) { continue }
             if (-not $entries -or -not (Test-Disposable $cache $root)) { continue }
             foreach ($f in $entries) {
                 if ([DateTime]::UtcNow -gt $Deadline) { return }
+                $f.Refresh()
+                if ($f.LastWriteTimeUtc -gt $cut) { break }   # a build started using it
+                # A locked entry is skipped, not a failed cleanup: a failure would rerun the whole cleanup every 5 minutes.
+                $errors = $Tally.errors; $last = $Tally.lastError
                 Remove-One $f $Tally
+                $Tally.errors = $errors; $Tally.lastError = $last
             }
         }
     }
@@ -484,14 +505,14 @@ try {
         # Its own slice after the others: it can neither be starved by them nor starve them. Deleted files stay deleted, so a cut scan resumes.
         # Each root has its own slice, so a large first root cannot starve the second.
         foreach ($base in $ScratchRoot, $ClaudeScratch) {
-            $outputSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(30, $BudgetSeconds / 6))
-            try { Remove-OldOutput $base $(if ($base -eq $ClaudeScratch) { 2 } else { 1 }) $tally $outputSlice } catch { $failure = $_.Exception.Message }
-            if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
-        }
-        foreach ($base in $ScratchRoot, $ClaudeScratch) {
-            $goSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(30, $BudgetSeconds / 6))
+            $seconds = [Math]::Max(30, $BudgetSeconds / 6)
+            $outputSlice = [DateTime]::UtcNow.AddSeconds($seconds)
+            # A run's own Go caches first, in at most a third of the slice.
+            $goSlice = [DateTime]::UtcNow.AddSeconds($seconds / 3)
             try { Remove-IdleScratchGoCaches $base $tally $goSlice } catch { $failure = $_.Exception.Message }
             if ([DateTime]::UtcNow -gt $goSlice) { $cutOff += 'scratch Go caches' }
+            try { Remove-OldOutput $base $(if ($base -eq $ClaudeScratch) { 2 } else { 1 }) $tally $outputSlice } catch { $failure = $_.Exception.Message }
+            if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
         }
         $dockerFreed = $null
         $dockerError = $null
