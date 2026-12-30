@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-status",
   "prototypeSha256": "90487f6867373d048c69495358cead65ad02c89bcf9ac0e73ba15249f4a9093d",
-  "builtTreeHash": "c37538fcc2200366663f9100f3d8e16ed6e619f6b80c20d83b8cf1a42bc5c1fe",
-  "generatedAt": "2026-12-30T00:38:37.106Z",
+  "builtTreeHash": "282128bfd68947d3971c6a969012fc797ffe64aaa440bba5c941c6e4280e918c",
+  "generatedAt": "2026-12-30T08:13:20.301Z",
   "gate": {
     "states": 12261,
     "pass": 12261,
@@ -150,7 +150,7 @@
       "states": 12
     }
   ],
-  "reportDir": "../out21",
+  "reportDir": "D:/Scratch/bl1381/out22",
   "packets": {
     "count": 16,
     "withHubJob": 5,
