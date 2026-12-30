@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-30T14:30:45.352Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:03b85dc"
+          ],
+          "rev": "03b85dc74b5b79ca9ee618c0232127f3cf28d09f",
+          "at": "2026-12-30T14:49:05.505Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:03b85dc"
+          ],
+          "rev": "03b85dc74b5b79ca9ee618c0232127f3cf28d09f",
+          "at": "2026-12-30T14:49:25.641Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T14:49:25.641Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/hs-compare-parity\",\"thread\":null,\"backlog\":[]}"
+    },
+    {
+      "at": "2026-12-30T14:49:05.505Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T14:49:25.641Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
