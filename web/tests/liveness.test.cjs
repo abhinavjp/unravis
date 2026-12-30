@@ -349,3 +349,32 @@ test('the app shell wires it: the banner sits above the update bar, and the ligh
   assert.match(app, /<LivenessBanner \/>\s*<UpdateBanner \/>/);
   assert.match(app, /startLivenessWatch\(\(\) => api\.version\(\)\)/);
 });
+
+// BL-728 (c): the request layers with their own fetch report too.
+test('reportedFetch: a network failure counts, a cancel does not, an answer clears, a 401 is the caller\'s', async () => {
+  const core = loadTypeScript('src/lib/livenessCore.ts');
+  core.resetLiveness();
+  const offline = () => Promise.reject(new TypeError('Failed to fetch'));
+  const cancelled = () => Promise.reject(Object.assign(new Error('aborted'), { name: 'AbortError' }));
+  for (let i = 0; i < 3; i += 1) await assert.rejects(core.reportedFetch(cancelled));
+  assert.equal(core.livenessSnapshot().stopped, false);
+  for (let i = 0; i < 3; i += 1) await assert.rejects(core.reportedFetch(offline), TypeError);
+  assert.equal(core.livenessSnapshot().stopped, true);
+  await core.reportedFetch(async () => ({ status: 401 }));
+  assert.equal(core.livenessSnapshot().stopped, true, 'a 401 is left to noteRefused');
+  await core.reportedFetch(async () => ({ status: 500 }));
+  assert.equal(core.livenessSnapshot().stopped, false);
+  core.resetLiveness();
+});
+
+test('every request layer with its own fetch reports through reportedFetch', () => {
+  const lib = path.join(root, 'src/lib');
+  const own = ['api.ts', 'cases.ts']; // these call noteAnswered and noteUnreachable themselves
+  const skipped = ['clientLog.ts', 'livenessCore.ts', 'liveness.svelte.ts', 'updateState.svelte.ts'];
+  for (const name of fs.readdirSync(lib).filter((f) => f.endsWith('.ts') && !own.includes(f) && !skipped.includes(f))) {
+    const source = fs.readFileSync(path.join(lib, name), 'utf8');
+    for (const line of source.split('\n')) {
+      if (/\bawait (doFetch|fetch)\(/.test(line)) assert.fail(name + ' fetches without reporting: ' + line.trim());
+    }
+  }
+});

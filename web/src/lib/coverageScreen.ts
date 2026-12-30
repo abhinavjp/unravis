@@ -1,6 +1,7 @@
 import { forgetSession, readSessionToken } from './api';
 import { COVERAGE_TEXT as T } from './copy/coverageScreenCopy';
 import { formatStamp, parseStamp, type QuickRange, type Range } from './tracing/pickerModel';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The coverage screen's client and pure rules (BL-1005). The answer is the one `blackbox_get_coverage` gives the command line and MCP,
@@ -44,13 +45,13 @@ export async function readCoverage(id: string, incident: Range, reference: Range
   const body = { from: utc(incident.start), to: utc(incident.end), ...(reference ? { compareFrom: utc(reference.start), compareTo: utc(reference.end) } : {}) };
   let response: Response;
   try {
-    response = await fetch('/api/blackbox/' + encodeURIComponent(id) + '/coverage', {
+    response = await reportedFetch(() => fetch('/api/blackbox/' + encodeURIComponent(id) + '/coverage', {
       method: 'POST', credentials: 'same-origin', headers: { 'X-Audit-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
+    }));
   } catch {
     throw new CoverageError(T.readError, 'offline');
   }
-  if (response.status === 401) forgetSession();
+  if (response.status === 401) { noteRefused(); forgetSession(); }
   if (!response.ok) {
     const refused = (await response.json().catch(() => ({}))) as { error?: string; reason?: string };
     throw new CoverageError(refused.error ?? T.readError, refused.reason ?? 'unreadable');

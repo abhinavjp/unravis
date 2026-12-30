@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { CODE_TEXT } from './copy/codeModeCopy';
 import { parseSettings, type CodeSettings, type SettingsPatch } from './codeMode';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The code-mode settings calls (server: internal/codeapi). Every request carries X-Audit-Token.
@@ -37,7 +38,7 @@ async function call(method: 'GET' | 'PUT', body?: unknown, signal?: AbortSignal)
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
   try {
-    response = await fetch('/api/code/settings', { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal });
+    response = await reportedFetch(() => fetch('/api/code/settings', { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new CodeApiError(CODE_TEXT.unreachable, 0, 'unreachable');
@@ -45,6 +46,7 @@ async function call(method: 'GET' | 'PUT', body?: unknown, signal?: AbortSignal)
   let parsed: unknown = null;
   try { parsed = await response.json(); } catch { /* an empty body is fine */ }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new CodeApiError(NO_SESSION_MESSAGE, 401, 'no_session');
   }

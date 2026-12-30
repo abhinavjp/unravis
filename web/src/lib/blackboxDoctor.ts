@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { parseCollections, type Collection } from './blackboxDoctorCollections';
 import { CHECK_HEAD, CHECK_TITLE, DOC, STEP_WORDS } from './copy/blackboxDoctorCopy';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * "Check this PC" (the doctor) in the Blackbox status pop-up: the typed client of the doctor routes and the pure rules
@@ -163,12 +164,12 @@ export function createDoctorApi(deps: DoctorDeps = {}) {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     let response: Response;
     try {
-      response = await doFetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      response = await reportedFetch(() => doFetch(base + path, { method, credentials: 'same-origin', signal, headers, body: body === undefined ? undefined : JSON.stringify(body) }));
     } catch (cause) {
       if (signal?.aborted || (cause instanceof DOMException && cause.name === 'AbortError')) throw cause;
       throw new DoctorFailure('network', 0, 'offline');
     }
-    if (response.status === 401) { forget(); throw noSession(); }
+    if (response.status === 401) { noteRefused(); forget(); throw noSession(); }
     return response;
   }
   async function readBody(response: Response): Promise<{ json?: unknown; text: boolean }> {
