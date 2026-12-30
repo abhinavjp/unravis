@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
-	"runtime/metrics"
 	"sort"
 	"strconv"
 	"testing"
@@ -253,14 +252,4 @@ func TestPerfHarnessTicks(t *testing.T) {
 		t.Logf("processes listed %d, readable %d", p, withTimes)
 	}
 	ch.store.Close("stopped")
-}
-
-// gcCPU is the Go runtime GC CPU seconds so far (all GC worker threads).
-func gcCPU() float64 {
-	s := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}}
-	metrics.Read(s)
-	if s[0].Value.Kind() == metrics.KindFloat64 {
-		return s[0].Value.Float64()
-	}
-	return 0
 }

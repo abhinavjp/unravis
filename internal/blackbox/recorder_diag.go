@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"runtime/metrics"
 	"sync/atomic"
 	"time"
 )
@@ -132,9 +133,10 @@ func (r *Recorder) diagBudget(now time.Time) {
 				"resolveMs", x.resolve.Milliseconds(), "hostMs", x.host.Milliseconds(), "groupsMs", x.groups.Milliseconds(),
 				"appendMs", x.append.Milliseconds(), "housekeepMs", x.hk.Milliseconds(),
 				"summaryMs", time.Duration(r.sumNanos.Load()).Milliseconds(), "requests", servedRequests.Load()-x.requests,
+				"sourcesMs", time.Duration(sourcesNanos.Load()-x.sources).Milliseconds(), "gcMs", int((gcCPU()-x.gc)*1000),
 				"slow", x.slowest)
 		}
-		r.win = windowWork{requests: servedRequests.Load()}
+		r.win = windowWork{requests: servedRequests.Load(), sources: sourcesNanos.Load(), gc: gcCPU()}
 		r.sumNanos.Store(0)
 	}
 }
@@ -164,7 +166,9 @@ type windowWork struct {
 	rounds                            int
 	resolve, host, groups, append, hk time.Duration
 	requests                          int64
-	slowest                           string // the group list of the longest round that had a slow or failed group
+	sources                           int64   // sourcesNanos when the window began
+	gc                                float64 // gcCPU when the window began
+	slowest                           string  // the group list of the longest round that had a slow or failed group
 	longest                           time.Duration
 }
 
@@ -178,4 +182,15 @@ func (w *windowWork) add(rd roundDiag) {
 	if len(rd.Groups) > 0 && rd.Total >= w.longest {
 		w.longest, w.slowest = rd.Total, rd.groupsText()
 	}
+}
+
+// gcCPU is the Go runtime GC CPU seconds so far (all GC worker threads), brought up to date at each collection. Under the
+// soft memory limit a heap near it is collected over and over, which no phase time of a round shows.
+func gcCPU() float64 {
+	s := []metrics.Sample{{Name: "/cpu/classes/gc/total:cpu-seconds"}}
+	metrics.Read(s)
+	if s[0].Value.Kind() == metrics.KindFloat64 {
+		return s[0].Value.Float64()
+	}
+	return 0
 }
