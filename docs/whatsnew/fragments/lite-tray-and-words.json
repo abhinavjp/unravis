@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "headline": "Open Unravis Lite from the tray",
+  "highlights": [
+    { "label": "Tray", "text": "The tray icon can now open Unravis Lite when it is on this PC, and uses less while you are away." },
+    { "label": "Lite", "text": "Lite now says what your browser keeps and explains the words beside each number." }
+  ]
+}
