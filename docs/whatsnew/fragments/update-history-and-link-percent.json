@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "headline": "See update history and link use",
+  "highlights": [
+    {
+      "label": "Updates",
+      "text": "People who drive the app from scripts or assistants can now read what each update changed."
+    },
+    {
+      "label": "Blackbox",
+      "text": "Network use can now be read as a share of the connection speed, so a full link is easy to spot."
+    }
+  ],
+  "changes": ["The recorder can be set to wait for SQL access and start by itself. It is off unless you turn it on."]
+}
