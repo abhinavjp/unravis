@@ -53,6 +53,7 @@ export const BBA_TEXT = {
   thisPc: 'This PC',
   another: 'Another server',
   viewOnly: 'View only',
+  viewOnlyHint: 'Unravis only reads this Blackbox. Make changes on that server.',
   areas: 'Areas',
   more: 'More about this recorder',
   copyAdmin: 'Copy a note for the server admin',
