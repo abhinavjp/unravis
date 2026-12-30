@@ -67,3 +67,25 @@ end, often 20 to 70 minutes. It did that for every changed file under the packag
 updates up to 29 December 14:00 UAE time, 4 changed only test files or nothing it is built from, and 3 changed only the app's own updater,
 which Home Stretch contains but does not use. The first kind no longer causes an update, and the second waits until no
 job runs. After six hours it stops waiting (`tools/ci/Update-LiveCiAgent.ps1`).
+
+## 30 December 2026: the rows after the first report
+
+`unravis-ci compare --repo abhinavjp/unravis --limit 60`, 30 December 18:15 UAE time: 44 agree, 15 disagree, one agreeing pull request in a
+row (two into develop). The reasons below are for the rows from 30 December and for pr 1671, read from the logs of those runs.
+
+| Commit | What | Gate | Local / GitHub | Reason |
+|---|---|---|---|---|
+| `c1e74cfba9` | pr 1671 | fast-build | fail / pass | G |
+| `653b6b81b9` | pr 1693 | build | fail / pass | H: `TestBL1009RecorderWritesSummariesOnlyWhenAsked`, `TestAppWaitsAndStops` |
+| `908e11508f` | pr 1689 | fast-build | fail / pass | H: `mcpsrv.TestAFollowerRunsItselfWhenTheLeaderIsCancelled` |
+| `61e58074ae` | pr 1684 | fast-build | fail / pass | H: `casestore/sqlite.TestCloseWaitingForTheFolderLockDoesNotStallTheStore` |
+| `343668b8b6` | push develop | build | fail / pass | H: `TestBL1009...`, `TestSDKValidJSONKeepsSession`; a shard passed its 72 minute limit |
+| `a746060aa5` | push develop | build | fail / pass | H: `TestBL1009...`, `TestJSONAndJSONLBlockedWritesHonorTimeout`, `TestOpsCaseDatabaseVerbsReadARealCasesFolderAndWriteNothing`, `TestSlowBlackboxIsReadAndASilentOneIsGivenUp` |
+
+- **G. Only GitHub ran the commit again.** Both first runs failed on the description (a "## Parity" section without its list
+  marks). The description was corrected, the failed job on GitHub was re-run by hand and passed. Home Stretch never looked again,
+  because it queued a pull request only for a new commit. Now an edited title, description or label queues the commit again when
+  every step that failed reads them.
+- **H. Tests that fail on a busy PC.** Not fixed here. Each passed on GitHub for the same commit; the records do not prove why they
+  fail on this PC.
+

@@ -218,7 +218,7 @@ func cmdServe(ctx context.Context, args []string, stdout, stderr io.Writer, envi
 	poller := &localci.Poller{
 		Host: host, Queue: queue, Repo: *repo, PRWorkflows: prWorkflows, PushWorkflows: pushWorkflows,
 		ScheduleWorkflows: schedule, ScheduleBranch: *schedBranch, Interval: *interval, Quiet: *quiet,
-		Ran: localci.IndexRan(store), StatePath: filepath.Join(store.Dir, "poller.json"), Log: logw,
+		Ran: localci.IndexRan(store), TextStale: localci.IndexTextStale(store), StatePath: filepath.Join(store.Dir, "poller.json"), Log: logw,
 	}
 	// Only a workflow named by --schedule may stop the start. Without the flag, or when the schedule setting is
 	// what is broken, the poller reports the problem and everything else runs.

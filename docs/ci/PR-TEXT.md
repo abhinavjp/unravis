@@ -8,6 +8,7 @@ backlog id, What's new note, reuse map (R5), parity, fidelity attestation, and t
 - **With a draft:** `node tools/ci/pr-text.mjs --base origin/develop --title "<title>" --pr-body-file <file>` gives the answer CI will give.
 - **After a red gate for the text:** edit the description, then re-run the failed job. The `ci-tools` job reads the text as it is at that
   moment, so no commit is needed. (GitHub keeps the old text in the event of a run; before 23 Dec 2026 a re-run failed again.)
+  Home Stretch needs no click: when every step that failed reads the text and the pull request is still open, the edit queues the commit again (BL-1370).
 
 ## Why
 
