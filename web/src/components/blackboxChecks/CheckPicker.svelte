@@ -53,13 +53,29 @@
   {#each item.needs as need (need)}<span class="tag">{T.needs(labelOf(need))}</span>{/each}
 {/snippet}
 
+{#snippet explain(item: CatalogItem, index: number, name: string)}
+  {@const d = item.details?.[index]}
+  {#if d}
+    <details class="one" data-figure-details="{item.id}:{index}">
+      <summary>{T.details}<span class="sr"> for {name}</span></summary>
+      <dl>
+        <dt>{T.detailWhat}</dt><dd>{d.what}</dd>
+        <dt>{T.detailWhy}</dt><dd>{d.why}</dd>
+        <dt>{T.detailWatch}</dt><dd>{d.watch}</dd>
+        <dt>{T.detailStored}</dt><dd>{d.stored}</dd>
+      </dl>
+    </details>
+  {/if}
+{/snippet}
+
 {#snippet figures(item: CatalogItem, rest: string, recorded: boolean)}
-  {#if item.figures.length > 0 || rest}
+  {#if item.figures.length > 0 || rest || item.details?.length}
     <details class="figs" data-figures={item.id}>
       <summary>{T.whatIsRecorded}<span class="sr"> for {item.label}</span></summary>
       {#if rest}<p class="hint">{rest}</p>{/if}
       {#if item.figures.length > 1 && item.mergedNote && item.kind !== 'always'}<p class="hint">{item.mergedNote}</p>{/if}
-      <ul>{#each item.figures as figure (figure)}<li class:off={!recorded}><span aria-hidden="true">{recorded ? '✓' : '–'}</span> {figure}{#if !recorded}<span class="not"> (not recorded)</span>{/if}</li>{/each}</ul>
+      <ul>{#each item.figures as figure, i (figure)}<li class:off={!recorded}><span aria-hidden="true">{recorded ? '✓' : '–'}</span> {figure}{#if !recorded}<span class="not"> (not recorded)</span>{/if}{@render explain(item, i, figure)}</li>{/each}</ul>
+      {#if item.figures.length === 0}{@render explain(item, 0, item.label)}{/if}
     </details>
   {/if}
 {/snippet}
@@ -121,7 +137,7 @@
           </div>
           <details class="figs" data-figures="always">
             <summary>{T.whatIsRecorded}<span class="sr"> for {T.alwaysTitle}</span></summary>
-            <ul>{#each always as item (item.id)}<li><span aria-hidden="true">✓</span> {item.label}</li>{/each}</ul>
+            <ul>{#each always as item (item.id)}<li><span aria-hidden="true">✓</span> {item.label}{@render explain(item, 0, item.label)}</li>{/each}</ul>
           </details>
         </div>
       </div>
@@ -141,7 +157,7 @@
             </div>
             <ul class="pick">
               {#each counters as item (item.id)}
-                <li><label class="fig"><input type="checkbox" data-tick={item.id} checked={on(item)} onchange={(e) => onAction({ type: 'toggle', id: item.id, on: e.currentTarget.checked })} /><span>{item.label}</span></label></li>
+                <li><label class="fig"><input type="checkbox" data-tick={item.id} checked={on(item)} onchange={(e) => onAction({ type: 'toggle', id: item.id, on: e.currentTarget.checked })} /><span>{item.label}</span></label>{@render explain(item, 0, item.label)}</li>
               {/each}
             </ul>
           </details>
@@ -193,6 +209,11 @@
   .figs ul { display: grid; gap: 2px; margin: var(--space-1) 0 0; padding: 0; list-style: none; font-size: var(--fs-3); }
   .figs li.off { color: var(--text-2); }
   .not { color: var(--text-2); }
+  .one > summary { display: flex; align-items: center; width: fit-content; min-height: 32px; color: var(--text-2); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+  .one > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
+  .one dl { margin: 0 0 var(--space-2); padding-left: var(--space-3); border-left: 1px solid var(--line); }
+  .one dt { font-weight: 600; }
+  .one dd { margin: 0 0 var(--space-1); color: var(--text-2); overflow-wrap: anywhere; }
   .fig { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; cursor: pointer; }
   .fig input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
   ul.pick { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 var(--space-3); }
