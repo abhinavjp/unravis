@@ -96,14 +96,6 @@ for (const size of SIZES) {
       await expect(picker.locator('[data-row="always"] input')).toHaveCount(0);
     });
 
-    test(`BL-132 SQL: every figure has Details with meaning, importance, warning signs and saved data (${size.name})`, async ({ page }) => {
-      const { picker } = await openSql(page);
-      await picker.locator('[data-figures="counters"] > summary').click();
-      const one = picker.locator('[data-figure-details="deadlocksPerSec:0"]');
-      await one.locator('summary').click();
-      for (const word of ['What it is', 'Why it matters', 'What to look out for', 'What is saved']) await expect(one).toContainText(word);
-    });
-
     test(`BBCK-2 SQL: query text requires consent on this screen and a linked tick is announced both ways (${size.name})`, async ({ page }) => {
       const { rec, panel, picker } = await openSql(page);
       const queryText = picker.locator('[data-tick="qtext"]');

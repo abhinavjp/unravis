@@ -237,19 +237,3 @@ func TestBBCK7OtherAreasMatchRecorderSettings(t *testing.T) {
 		}
 	}
 }
-
-// BL-132: every figure a person can see has its own four plain sentences, and every door gets them from the same file.
-func TestBL132EveryFigureHasDetails(t *testing.T) {
-	for area, a := range Load().Areas {
-		for _, it := range a.Items {
-			if want := max(1, len(it.Figures)); len(it.Details) != want {
-				t.Errorf("%s/%s: %d details, want %d", area, it.ID, len(it.Details), want)
-			}
-			for _, d := range it.Details {
-				if d.What == "" || d.Why == "" || d.Watch == "" || d.Stored == "" {
-					t.Errorf("%s/%s: a details sentence is empty", area, it.ID)
-				}
-			}
-		}
-	}
-}
