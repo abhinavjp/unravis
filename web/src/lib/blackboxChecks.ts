@@ -24,6 +24,8 @@ export interface CatalogItem {
   cost: Cost;
   cadence: string;
   figures: string[];
+  /** Plain words for each figure, in the order of `figures` (one entry when there are none). */
+  details?: { what: string; why: string; watch: string; stored: string }[];
   /** Ids of the items this one cannot be recorded without. */
   needs: string[];
   /** The right the login must have, for example "View server state". Empty when none. */
