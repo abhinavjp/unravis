@@ -559,8 +559,8 @@ func TestBL112TCPSampleCountsWithoutRemoteAddresses(t *testing.T) {
 	}
 	counts := func() (tcpStates, error) {
 		return tcpTableSnapshot(
-			func() (uint32, error) { return uint32(len(buf)), nil },
-			func(b []byte) (uint32, error) { return uint32(copy(b, buf)), nil })
+			func() (uint32, error) { return uint32(len(buf)), nil }, //nolint:gosec // G115: a few hundred test bytes fit
+			func(b []byte) (uint32, error) { return uint32(copy(b, buf)), nil }) //nolint:gosec // G115: a few hundred test bytes fit
 	}
 	src := &tcpFakeSource{paths: tcpTestPaths(), readings: tcpTestReadings(), resetStep: 7.5}
 	g := newTCPTestGroup(t, src, counts)
