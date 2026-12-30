@@ -314,6 +314,7 @@ export const COLLECT = {
   openRedis: 'Open Redis settings',
   openMongo: 'Open MongoDB settings',
   howTo: (n: number) => `How to fix (${n} step${n === 1 ? '' : 's'})`,
+  yourself: (n: number) => `Or do it yourself (${n} step${n === 1 ? '' : 's'})`,
   byHand: (n: number) => `To check by hand (${n} step${n === 1 ? '' : 's'})`,
   checkFor: 'Check for it',
   turnOn: 'Turn it on (optional)',

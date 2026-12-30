@@ -1,7 +1,7 @@
 /** Every word of the coverage screen (BL-1005), as the approved prototype says it. */
 const TYPE_NAMES: Record<string, string> = {
   host_metrics: 'Host numbers', processes: 'Programs running', events: 'Windows events', sql: 'SQL Server',
-  iis_log: 'IIS request logs', queue: 'Waiting requests per pool', services: 'Windows services'
+  iis_log: 'IIS request logs', queue: 'Waiting requests per pool', services: 'Windows services', redis: 'Redis', mongo: 'MongoDB'
 };
 const TYPE_HINTS: Record<string, string> = { host_metrics: 'Processor, memory, disk', iis_log: 'Web request log', queue: 'Queued requests' };
 const s = (n: number) => (n === 1 ? '' : 's');

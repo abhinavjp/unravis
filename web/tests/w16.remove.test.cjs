@@ -48,9 +48,9 @@ test('the first press only asks; only the answer Remove calls the removal; a fai
   const src = read('src/components/RemoveConfirm.svelte');
   assert.match(src, /async function ask\(\) \{ phase = 'ask';/, 'the Remove button only opens the question');
   assert.doesNotMatch(src.slice(src.indexOf('async function ask()'), src.indexOf('async function keep()')), /runRemoval|remove\(/);
-  assert.match(src, /async function confirm\(\) \{\s*if \(phase !== 'ask'\) return;\s*phase = 'busy';\s*const result = await runRemoval\(remove\);/);
+  assert.match(src, /async function confirm\(\) \{\s*if \(phase !== 'ask'\) return;\s*phase = 'busy';\s*const result = await runRemoval\(remove, /);
   assert.match(src, /if \(result === 'removed'\) return;[^\n]*\n\s*phase = 'failed';/);
-  assert.match(src, /\{#if phase === 'failed'\}<div class="inline-error remove-error" role="alert">\{REMOVE_TEXT\.failed\}<\/div>\{\/if\}/);
+  assert.match(src, /\{#if phase === 'failed'\}<div class="inline-error remove-error" role="alert">\{why === '' \? REMOVE_TEXT\.failed : /);
   assert.match(src, /onclick=\{\(\) => void keep\(\)\}>\{REMOVE_TEXT\.keep\}/);
   assert.match(src, /event\.key !== 'Escape'/, 'Esc withdraws the question');
   assert.doesNotMatch(src, /window\.confirm|[^.\w]confirm\(['"`]/, 'no browser pop-up');
@@ -64,7 +64,8 @@ test('both places use the same question: the drawer and the SQL Server form', ()
   assert.match(form, /<RemoveConfirm label=\{item\.label\} locked=\{busy \|\| testing\} remove=\{\(\) => forget\(item\.id\)\} \/>/);
   assert.doesNotMatch(form, /void forget\(/, 'the form no longer removes on the first press');
   const forget = form.slice(form.indexOf('async function forget('), form.indexOf('function use('));
-  assert.match(forget, /try \{ await api\.forgetSqlConnection\(id\); \} catch \{ return false; \}/, 'a failure is reported, not swallowed');
+  assert.match(forget, /await api\.forgetSqlConnection\(id\);/);
+  assert.doesNotMatch(forget, /catch/, 'a failure reaches the Remove button with its reason (BL-744)');
   assert.match(forget, /await loadSaved\(\);\s*return true;/);
   assert.doesNotMatch(read('src/lib/copy/wizardSourcesCopy.ts'), /sqlForget/);
 });
@@ -76,7 +77,7 @@ test('forgetRecent reports success or failure and leaves the list alone when the
   const after = body.slice(body.indexOf('await api.forgetConnection(recent.id);'));
   const filter = after.indexOf('recentConnections = recentConnections.filter');
   assert.ok(filter > 0 && after.indexOf('return true;') > filter, 'the row leaves the list only after the call worked');
-  assert.match(body, /\} catch \{\s*return false;\s*\} finally/);
+  assert.doesNotMatch(body, /catch/, 'a failure reaches the Remove button with its reason (BL-744)');
 });
 
 test('the words pass the copy lint and the drawer layout lets the question take the full row', () => {
@@ -85,4 +86,13 @@ test('the words pass the copy lint and the drawer layout lets the question take 
   assert.equal(REMOVE_TEXT.ask, 'Remove this saved connection? Its saved password is removed too.');
   assert.equal(REMOVE_TEXT.failed, 'The saved connection could not be removed. It is still on the list. Try again.');
   assert.match(read('src/app.css'), /\.recent-card-actions \{ display: flex; flex-wrap: wrap;/);
+});
+
+test('BL-744 a failed removal keeps the reason the server gave; a failure with no server answer keeps only the plain sentence', async () => {
+  const seen = [];
+  const refused = Object.assign(new Error('The saved connections were written by a newer Unravis.'), { status: 503 });
+  assert.equal(await runRemoval(async () => { throw refused; }, (why) => seen.push(why)), 'failed');
+  assert.equal(await runRemoval(async () => { throw new Error('boom'); }, (why) => seen.push(why)), 'failed');
+  assert.equal(await runRemoval(async () => false, (why) => seen.push(why)), 'failed');
+  assert.deepEqual(seen, ['The saved connections were written by a newer Unravis.', '', '']);
 });

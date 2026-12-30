@@ -1164,7 +1164,7 @@ function noteRecentsFailure(cause: unknown) {
 /** The damaged file was set aside (name, in folder) or turned out to read fine (''). Read the saved list again; it starts empty after a set-aside. */
 export async function finishRecentSetAside(name: string, folder = '') {
   recentFileDamaged = false; recentHistoryError = '';
-  recentSetAsideNote = keptNote(name, folder);
+  recentSetAsideNote = keptNote(name, folder, recentDamagedShared);
   try {
     const fresh = await api.recentConnections();
     recentConnections = Array.isArray(fresh) ? fresh.filter(isRecentConnection).slice(0, CONNECTION_LIMIT) : [];
@@ -1182,7 +1182,7 @@ export async function recheckRecents() {
     recentSetAsideNote = keptNote('');
   } catch (cause) { noteRecentsFailure(cause); }
 }
-// True once the saved connection is gone. A failure returns false and leaves the row: the Remove button beside the row says so (W-16).
+// True once the saved connection is gone. A failure throws and leaves the row: the Remove button beside the row says so, with the reason (W-16, BL-744).
 export async function forgetRecent(recent: RecentConnection): Promise<boolean> {
   if (connectionTesting || sourceBusy || historyMutationBusy) return false;
   recentHistoryError = '';
@@ -1200,8 +1200,6 @@ export async function forgetRecent(recent: RecentConnection): Promise<boolean> {
       connectionWarning = ''; connectionError = '';
     }
     return true;
-  } catch {
-    return false;
   } finally { recentBusyId = ''; forgetInProgress = false; historyMutationBusy = false; }
 }
 async function rememberConnection(connection: ConnectionInput, label: string, collection: string, keepPassword: boolean, mode: 'tested' | 'manual'): Promise<boolean> {
