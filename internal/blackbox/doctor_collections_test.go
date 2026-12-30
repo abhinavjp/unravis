@@ -304,8 +304,8 @@ func TestExpectationsRecoveryYesHasDoctorLines(t *testing.T) {
 	}
 }
 
-// BL-1177: the route split has its own entry while it is on, and says recorded only when a fresh sample holds routes.
-func TestDoctorIISRoutesEntry(t *testing.T) {
+// BL-1174, BL-1177: the route split has its own entry while it is on, and says recorded only when a fresh sample holds routes.
+func TestBL1174DoctorIISRoutesEntry(t *testing.T) {
 	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
 	on, off := true, false
 	for _, tc := range []struct {
