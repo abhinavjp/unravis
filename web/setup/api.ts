@@ -34,18 +34,26 @@ const key = readKey();
 // Screenshot builds only: ?scenario=<name> picks one of the fake runs. A real setup ignores the header.
 const scenario = new URLSearchParams(location.search).get('scenario') ?? '';
 
-async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+// The progress read is asked again and again while a run works, so one that never answers must end: the follower then counts a failure
+// and asks again (BL-744).
+export const PROGRESS_TIMEOUT_MS = 15_000;
+
+async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const headers: Record<string, string> = { 'X-Setup-Key': key };
   if (scenario) headers['X-Setup-Scenario'] = scenario;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let res: Response;
+  const signal = timeoutMs === undefined ? undefined : AbortSignal.timeout(timeoutMs);
+  // Status -1, not 0: a slow answer is retried like any passing failure; 0 means setup has gone.
+  const late = () => new ApiError(-1, 'Setup did not answer in time.');
   try {
-    res = await fetch('/api/' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+    res = await fetch('/api/' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal });
   } catch {
+    if (signal?.aborted) throw late();
     throw new ApiError(0, 'Setup has stopped. Close this window and start setup again.');
   }
   let data: unknown = null;
-  try { data = await res.json(); } catch { /* not JSON */ }
+  try { data = await res.json(); } catch { if (signal?.aborted) throw late(); /* else not JSON */ }
   if (!res.ok) {
     const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : 'Setup could not do that (' + res.status + ').';
     throw new ApiError(res.status, message);
@@ -60,7 +68,7 @@ export const api = {
   state: () => request<UIState>('GET', 'state'),
   preflight: (req: WorkRequest) => request<{ checks: Check[]; changes: UIChanges }>('POST', 'preflight', req),
   run: (req: WorkRequest) => request<{ ok: boolean }>('POST', 'run', req),
-  progress: (since: number) => request<Progress>('GET', 'progress?since=' + since),
+  progress: (since: number) => request<Progress>('GET', 'progress?since=' + since, undefined, PROGRESS_TIMEOUT_MS),
   cancel: () => request<{ ok: boolean }>('POST', 'cancel'),
   openApp: () => request<{ ok: boolean }>('POST', 'open-app'),
   openLogFolder: () => request<{ ok: boolean }>('POST', 'open-log-folder'),

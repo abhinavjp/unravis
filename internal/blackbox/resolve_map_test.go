@@ -58,7 +58,7 @@ func TestParseW3WPInstance(t *testing.T) {
 	}
 }
 
-// TestResolveTargetsPoolMatch guards: a selected pool resolves via the counter
+// TestResolveTargetsPoolMatch guards (BL-105, W3SVC_W3WP pool mapping): a selected pool resolves via the counter
 // instance to the w3wp with PID/Start/Runtime confirmed from the inventory,
 // case-insensitive, and unselected pools are never emitted.
 func TestResolveTargetsPoolMatch(t *testing.T) {
@@ -140,7 +140,7 @@ func TestResolveTargetsNotRunning(t *testing.T) {
 	}
 }
 
-// TestResolveTargetsPIDReuse guards identity = (PID, creation time): after a
+// TestResolveTargetsPIDReuse guards (BL-105) identity = (PID, creation time): after a
 // recycle the same PID with a new Start resolves to a NEW target instance —
 // the Start must differ, never the stale one.
 func TestResolveTargetsPIDReuse(t *testing.T) {
@@ -168,7 +168,7 @@ func TestResolveTargetsPIDReuse(t *testing.T) {
 	}
 }
 
-// TestResolveTargetsOutOfProcess guards: a runtime-0 w3wp with a runtime-2
+// TestResolveTargetsOutOfProcess guards (BL-105): a runtime-0 w3wp with a runtime-2
 // child targets the CHILD (out-of-process .NET 10), key stays the pool's.
 // In-process runtimes (1 or 2 on the w3wp itself) keep targeting the w3wp.
 func TestResolveTargetsOutOfProcess(t *testing.T) {
@@ -205,7 +205,7 @@ func TestResolveTargetsOutOfProcess(t *testing.T) {
 	}
 }
 
-// TestResolveTargetsServiceMatch guards: a selected running service resolves
+// TestResolveTargetsServiceMatch guards (BL-105): a selected running service resolves
 // by name (case-insensitive) to its PID with Start/Runtime from the inventory.
 func TestResolveTargetsServiceMatch(t *testing.T) {
 	procs := []ProcInfo{{PID: 900, Start: 9000, Name: "sqlservr.exe"}}

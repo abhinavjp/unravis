@@ -405,6 +405,7 @@ try {
     Check ((Test-LocalAppDataRedirect -LocalAppData $pbFile -PackagesRoot $pbPkgs) -eq 'failed') 'redirect probe: a LocalAppData that cannot be written is failed, never direct'
     $dropHook = { param($rel) Remove-Item -LiteralPath (Join-Path $pbLocal $rel) -Recurse -Force }
     Check ((Test-LocalAppDataRedirect -LocalAppData $pbLocal -PackagesRoot $pbPkgs -AfterWrite $dropHook) -eq 'failed') 'redirect probe: a marker that cannot be read back at the real path is failed'
+    Check ((Test-LocalAppDataRedirect -LocalAppData 'NoSuchDrive-bl744:\x' -PackagesRoot $pbPkgs) -eq 'failed') 'BL-744 redirect probe: a path Join-Path cannot use answers failed, it does not throw'
     # the question to Windows about the package identity can be asked (P/Invoke works); '' or a name, never $null
     Check ($null -ne (Get-PackageFullName)) 'install: the package identity can be asked of Windows (P/Invoke works)'
 

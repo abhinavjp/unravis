@@ -37,8 +37,8 @@
 .PARAMETER Repo       Repository folder. Default: the one saved by -Install, else the checkout this script is in.
 .PARAMETER Install    Copy the scripts to %LOCALAPPDATA%\Unravis\maint, save the repository folder, and register the hourly user-level task
                       'Unravis-Housekeeping' (this is what makes the cleanup run on a checkout that does not have the hooks yet). Re-run after
-                      the scripts change. It also removes the older daily 'Unravis-CleanScratch' task. Run it from a NORMAL terminal:
-                      it refuses when a marker file written under %LOCALAPPDATA% turns up in a Packages\*\LocalCache\Local mirror (the Claude
+                      the scripts change. It also removes the older daily 'Unravis-CleanScratch' task. Run it from a NORMAL terminal.
+                      The main guard is the write probe (the other checks only back it up): it refuses when a marker file written under %LOCALAPPDATA% turns up in a Packages\*\LocalCache\Local mirror (the Claude
                       desktop app sandbox redirects file writes there while $env:LOCALAPPDATA still shows the real path), when the probe
                       cannot be completed, when the package is Claude_*, and when the script itself sits in such a redirect folder, because the
                       installed copy would land there and the hourly task would keep running the old one. Having a package identity alone
@@ -394,9 +394,11 @@ function Get-PackageFullName {
 function Test-LocalAppDataRedirect {
     param([string]$LocalAppData, [string]$PackagesRoot, [scriptblock]$AfterWrite = $null)
     $rel = 'Unravis\.probe-' + [guid]::NewGuid().ToString('N')
-    $probeDir = Join-Path $LocalAppData $rel
-    $marker = Join-Path $probeDir 'marker.txt'
+    $probeDir = $null
     try {
+        # Join-Path throws on a drive that does not exist: inside the try, so it answers 'failed' like any other probe that cannot run (BL-744).
+        $probeDir = Join-Path $LocalAppData $rel -ErrorAction Stop
+        $marker = Join-Path $probeDir 'marker.txt' -ErrorAction Stop
         New-Item -ItemType Directory -Force -Path $probeDir -ErrorAction Stop | Out-Null
         Set-Content -LiteralPath $marker -Value 'unravis redirect probe' -ErrorAction Stop
         if ($null -ne $AfterWrite) { & $AfterWrite $rel }
@@ -410,7 +412,7 @@ function Test-LocalAppDataRedirect {
         return 'direct'
     } catch { return 'failed' } finally {
         # the unique marker folder goes from the real path and from every mirror (a redirected write may have landed there)
-        Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue
+        if ($probeDir) { Remove-Item -LiteralPath $probeDir -Recurse -Force -ErrorAction SilentlyContinue }
         if ($PackagesRoot -and (Test-Path -LiteralPath $PackagesRoot -PathType Container)) {
             foreach ($pkg in @(Get-ChildItem -LiteralPath $PackagesRoot -Directory -Force -ErrorAction SilentlyContinue)) {
                 Remove-Item -LiteralPath (Join-Path (Join-Path $pkg.FullName 'LocalCache\Local') $rel) -Recurse -Force -ErrorAction SilentlyContinue
