@@ -40,8 +40,7 @@ var mongoVersionsSpec = readSpec{op: "sources.mongoversions", use: "list",
 var mongoVersionsAcceptSpec = readSpec{op: "sources.mongoversions.accept", use: "accept --key KEY",
 	short: "Accept a MongoDB version change: record the driver path that server's new version needs as accepted (your decision; a write)",
 	long: "Takes the waiting MongoDB version change of one server (KEY from 'unravis sources mongo-versions list'). When the change is an offer (the server now needs another driver path), " +
-		"the memory records the new path as the one you accepted. This build already opens the source with that path, so nothing else changes now; a build that holds " +
-		"the source until you accept opens it with that path from the next connect. When it is a notice, it is acknowledged. " +
+		"the source stays closed until you take it; accepting records the new path and the source opens with it from the next connect. When it is a notice, it is acknowledged. " +
 		"It changes only Unravis's own memory, never the MongoDB server. Unravis never accepts by itself, and no AI tool or Code mode function can: it is your decision.\n\n" +
 		"Output: the server as it is now (KEY, LABEL, MONGODB, DRIVER, SEEN, CHANGE). No change waiting for that key exits 5 with NOT_FOUND." + mvExits +
 		"\n\nExamples:\n  unravis sources mongo-versions accept --key 0123456789abcdef\n  unravis sources mongo-versions accept --key 0123456789abcdef -o json",
