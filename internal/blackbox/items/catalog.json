@@ -543,7 +543,7 @@
             "Forwarded records per second"
           ],
           "details": [
-            {"what": "Rows that moved and left a pointer behind, which adds a step when SQL Server reads them.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+            {"what": "Reads that had to follow a pointer to a row that had moved, counted each second.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1482,7 +1482,7 @@
           "cadence": "",
           "figures": [],
           "details": [
-            {"what": "Commands Redis noted as slow.", "why": "Redis runs one command at a time, so one slow command delays all.", "watch": "Commands that take many milliseconds.", "stored": "Time, duration and command name. No keys or values."}
+            {"what": "Commands Redis noted as slow.", "why": "Redis runs one command at a time, so one slow command delays all.", "watch": "Commands that take many milliseconds.", "stored": "Time, duration and command name. No values. Key names are kept only if you tick Also keep the first argument of slow commands."}
           ],
           "needs": [],
           "needsRight": "",
@@ -1839,7 +1839,7 @@
             {"what": "How often requests lock each other and SQL Server cancels one of them.", "why": "A cancelled request can fail for the person or app that sent it.", "watch": "Any value that stays above 0.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
             {"what": "The time spent on lock waits in the last second, in milliseconds.", "why": "This adds how long requests waited to the count of lock waits.", "watch": "A rise together with more lock waits or blocked processes.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
             {"what": "Time in the last second spent on writes to the SQL Server transaction log.", "why": "Slow log writes can add delay to database changes.", "watch": "A lasting rise from the usual value for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."},
-            {"what": "Rows that moved and left a pointer behind, which adds a step when SQL Server reads them.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
+            {"what": "Reads that had to follow a pointer to a row that had moved, counted each second.", "why": "Many forwarded records can add work to table reads.", "watch": "A high value compared with batch requests or the usual level for this server.", "stored": "One number per available counter, per SQL Server instance and sample. A missing counter is left out, never saved as 0."}
           ],
           "needs": [],
           "needsRight": "",
