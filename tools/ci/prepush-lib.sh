@@ -43,6 +43,23 @@ pp_temp_dir() {
   return 1
 }
 
+# pp_project_tmp: on a PC with a storage policy (storage-policy.json: {"root":"D:\\Work"}), send this run's temporary files to
+# <root>/<project>/tmp, where StorageGuard.ps1 removes what has been idle for two days. The project is the name of the origin
+# repository, so clones and worktrees share it. Without a policy nothing changes. A run inside a run keeps its parent's folder.
+pp_project_tmp() {
+  local policy="${UNRAVIS_STORAGE_POLICY:-${LOCALAPPDATA:-}/Unravis/maint/storage-policy.json}" root name dir win
+  [ -z "${UNRAVIS_OUTPUT_DIR:-}" ] && [ -f "$policy" ] && command -v cygpath >/dev/null 2>&1 || return 0
+  root="$(sed -n 's/.*"root"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$policy" | sed 's/\\\\/\//g')"
+  name="$(git config --get remote.origin.url 2>/dev/null)"; name="${name%/}"
+  [ -n "$name" ] || name="$(git rev-parse --show-toplevel 2>/dev/null)"
+  name="${name##*[/\\:]}"; name="${name%.git}"
+  case "$root" in [A-Za-z]:*) ;; *) return 0 ;; esac
+  case "$name" in ''|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
+  dir="$(cygpath -u "$root/$name/tmp")" && mkdir -p "$dir" 2>/dev/null && [ -w "$dir" ] || return 0
+  win="$(cygpath -w "$dir")"
+  export TMPDIR="$dir" TMP="$win" TEMP="$win" GOTMPDIR="$win" UNRAVIS_OUTPUT_DIR="$win"
+}
+
 # pp_begin N: print the start line and remember where the failure and warning counts stood.
 pp_begin() {
   PP_CUR="$1"; PP_F0="${#fails[@]}"; PP_W0="${#warns[@]}"; PP_NOTE=""
