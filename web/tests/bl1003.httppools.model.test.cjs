@@ -163,3 +163,11 @@ test('BL-AUD-077: the words are the approved prototype words', () => {
   assert.ok(proto.includes("'Choose pools ('"));
   assert.ok(proto.includes("'Show only queueing pools: '"));
 });
+
+test('BL-1003: the machine card says for the ASP.NET line, in every row state, that 0 is normal in Integrated mode', () => {
+  const read = (f) => require('node:fs').readFileSync(require('node:path').join(__dirname, '..', f), 'utf8');
+  const note = 'For Waiting inside ASP.NET, 0 is normal in Integrated pipeline mode.';
+  assert.ok(read('src/lib/copy/blackboxHttpPoolsCopy.ts').includes(note));
+  assert.ok(read('prototype/blackbox-charts-iisqueue-PROTOTYPE.html').includes(note));
+  assert.match(read('src/components/BlackboxHttpPoolCards.svelte'), /\{T\.machineCap\}<\/p>\s*<p[^>]*>\{T\.machineNote\}<\/p>\s*\{#if machineState/);
+});

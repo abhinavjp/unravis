@@ -6,6 +6,7 @@ export const HTTP_POOL_TEXT = {
   intro: 'Requests waiting for a website. Usually 0.',
   machineTitle: 'Waiting inside the website engine (ASP.NET)',
   machineCap: 'Only look here if the first card shows waiting requests and one of these is above 0.',
+  machineNote: 'For Waiting inside ASP.NET, 0 is normal in Integrated pipeline mode.',
   machineHeading: 'Machine-wide lines',
   machineZero: 'All three lines stayed at 0.',
   machineZeroSub: 'Waiting inside ASP.NET, held by bandwidth limits, newly held by bandwidth limits.',
