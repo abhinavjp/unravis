@@ -60,7 +60,9 @@ func TestAGOnlyBridgeRoutesAndPrefixes(t *testing.T) {
 	h := Handler(echoToken())
 	for _, p := range []string{"/api/cases", "/", "/api/shutdown", "/mcp/v1", "/cli/v1", "/api/info/x", "/mcp/v1/../api/cases", "/mcp/v1//x", "/api/keeper/x",
 		// BL-347: the person's approval routes are never reachable by a host (the ag pipe), whatever the token
-		"/api/mcp/profiles", "/api/mcp/profiles/claude/approve", "/api/mcp/stop", "/api/mcp/resume"} {
+		"/api/mcp/profiles", "/api/mcp/profiles/claude/approve", "/api/mcp/stop", "/api/mcp/resume",
+		// BL-1007: what the AI may read is chosen by a person on the screen, never over the ag pipe
+		"/api/ai-readable", "/api/ai-readable/turn-on", "/api/ai-readable/c1", "/api/ai-readable/c1/databases"} {
 		if w := do(h, &ag, p, tok); w.Code != 404 {
 			t.Errorf("%s: code %d, want 404", p, w.Code)
 		}

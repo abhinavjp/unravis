@@ -44,6 +44,7 @@ Menu (flat, as the validator needs), top to bottom:
 | `Code mode is on` | only while on; opens its settings |
 | separator | |
 | `Open Unravis` | |
+| `Open Unravis Lite` | only when `unravis-lite.exe` is beside the app or in the Blackbox program folder (BL-617); starts it with `--open` |
 | `Check for updates` | runs a check and shows the answer on the line above |
 | `What's new` | opens the What's new window for the installed version |
 | `Open Blackbox` | opens the Blackbox screen (only when a recorder exists) |

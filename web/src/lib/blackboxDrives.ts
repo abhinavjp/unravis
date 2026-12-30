@@ -1,5 +1,6 @@
 import { forgetSession, NO_SESSION_MESSAGE, readSessionToken } from './api';
 import { BlackboxError, type Refusal } from './blackbox';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * Client for the drives route of the wizard's Folder step (contract C-3, rule S-11). A typed fetch and
@@ -54,12 +55,13 @@ export async function fetchDrives(signal?: AbortSignal): Promise<DrivesAnswer> {
   if (!token) throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   let response: Response;
   try {
-    response = await fetch(base + '/this-pc/drives', { method: 'GET', credentials: 'same-origin', headers: { 'X-Audit-Token': token }, signal });
+    response = await reportedFetch(() => fetch(base + '/this-pc/drives', { method: 'GET', credentials: 'same-origin', headers: { 'X-Audit-Token': token }, signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new BlackboxError({ status: 0, error: 'Unravis could not be reached. Check that it is still running.', reason: 'offline' });
   }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new BlackboxError({ status: 401, error: NO_SESSION_MESSAGE, reason: 'no_session' });
   }

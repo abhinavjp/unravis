@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "item": "bl1677-dll",
+  "title": "BL-1677: the setup program loads DLLs by name only from System32",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9a094d2"
+          ],
+          "rev": "9a094d241f23299ffca109b640b196779cac2d64",
+          "at": "2026-12-30T09:52:56.836Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9a094d2"
+          ],
+          "rev": "9a094d241f23299ffca109b640b196779cac2d64",
+          "at": "2026-12-30T09:52:58.642Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        },
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:17273bc"
+          ],
+          "rev": "17273bc87c905eac78d0e0f366b4b38cc4ab5ec6",
+          "at": "2026-12-30T10:21:06.794Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:17273bc"
+          ],
+          "rev": "17273bc87c905eac78d0e0f366b4b38cc4ab5ec6",
+          "at": "2026-12-30T10:21:07.752Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T10:21:07.752Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-30T09:32:39.285Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-1677: the setup program loads DLLs by name only from System32"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-30T09:32:39.285Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"claude/bl1677-dll\",\"thread\":null,\"backlog\":[\"BL-1677\"]}"
+    },
+    {
+      "at": "2026-12-30T09:52:56.836Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T09:52:58.642Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    },
+    {
+      "at": "2026-12-30T10:21:06.794Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T10:21:07.752Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "claude/bl1677-dll",
+    "thread": null,
+    "backlog": [
+      "BL-1677"
+    ]
+  }
+}

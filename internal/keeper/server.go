@@ -33,7 +33,7 @@ type Call struct {
 	Reason string
 	// at is when the connection was taken up, before its request was read (R4b-3: a process must have started before it).
 	at time.Time
-	// begin writes the "start" line of an ops read and reports whether it was written. Set by the server for ops.read.
+	// begin writes a durable "start" line and reports whether it was written. Set by the server for ops.read and ops.mark.
 	begin  func(reason string) error
 	stream StreamFunc
 	// gone closes when the client's side of the connection ended (set for audit reads, which watch for it).
@@ -390,7 +390,7 @@ func (s *Server) serveConn(ctx context.Context, c Conn) {
 		return
 	}
 	call := &Call{Caller: caller, Op: req.Op, Args: req.Args, at: connectedAt}
-	if op.class == classOpsRead {
+	if op.class == classOpsRead || req.Op == OpOpsMark {
 		call.begin = func(reason string) error {
 			return s.log.Try(AuditEntry{SID: caller.SID, Name: caller.Name, PID: caller.PID, Session: caller.Session, Op: call.Op, Record: call.Record, Outcome: "start", ReqID: call.ReqID, Reason: reason})
 		}

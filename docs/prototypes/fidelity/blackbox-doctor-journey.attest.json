@@ -1,8 +1,8 @@
 {
   "slug": "blackbox-doctor-journey",
   "prototypeSha256": "4f902cb2a04642e52ec0dbb4448e843c2b4efe9eeae2d77f5c569d75d6aecc27",
-  "builtTreeHash": "f2b241b7be800c7028c4596f79641359d7323084f3cfe8b67fae9d8a9fa28468",
-  "generatedAt": "2026-12-24T14:14:39.289Z",
+  "builtTreeHash": "f42b17de530d70267e32c0cb431d9b4a5a46e630bcad417ef70c92de02d3d769",
+  "generatedAt": "2026-12-30T08:33:19.974Z",
   "gate": {
     "states": 1825,
     "pass": 1825,
@@ -11,8 +11,8 @@
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 62,
-    "verdictsStructural": 1763,
+    "verdictsMatches": 47,
+    "verdictsStructural": 1778,
     "verdictsTotal": 1825,
     "reviewScopeApproved": true
   },
@@ -108,7 +108,7 @@
       "states": 8
     }
   ],
-  "reportDir": "D:/Scratch/gate1396-out/doctor12",
+  "reportDir": "D:/Scratch/bl1381/out23",
   "packets": {
     "count": 8,
     "withHubJob": 7,

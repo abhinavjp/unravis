@@ -1,0 +1,17 @@
+{
+  "slug": "ai-readable-mark",
+  "packets": [
+    {
+      "id": "P-1007-screen-and-gate",
+      "what": "BL-1007 screen, routes, administrator helper, their review fixes and this gate module: built by a delegated agent in a cloud thread session, not by hub jobs; reviewed afterwards by a hub job",
+      "lapse": "D-2026-12-06-1",
+      "hubReviewJob": 112509
+    },
+    {
+      "id": "P-1007-hub-review-fixes",
+      "what": "fixes for hub review 112509 (setup file lock and path, checked elevation path, prompt limit, Yes box paging, name cleaning), edited in the session, then reviewed by a hub job; that job's page-width and server-name findings were fixed after it",
+      "lapse": "D-2026-12-06-1",
+      "hubReviewJob": 112536
+    }
+  ]
+}

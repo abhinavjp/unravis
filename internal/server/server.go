@@ -51,10 +51,16 @@ type handler struct {
 	mongoSaved bbMongoSavedStore
 	sqlConns   savedSQL
 	redisConns savedRedis
-	ledger     ledger.Store
-	tests      connectionTestLimiter
-	adds       connectionTestLimiter
-	proofs     connectionTestLimiter
+	// aiReadable is the "Let the AI agent read this" screen (nil without a key keeper, see WithAIReadable).
+	aiReadable *aiReadableHub
+	// aiTurnOn is "Turn on for this PC" (nil unless this is a just-for-me install, see WithAITurnOn).
+	aiTurnOn *aiTurnOnHub
+	ledger   ledger.Store
+	tests    connectionTestLimiter
+	adds     connectionTestLimiter
+	proofs   connectionTestLimiter
+	// aiPrompts limits the Windows boxes of the AI-readable screen.
+	aiPrompts connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -152,6 +158,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h := &handler{repo: repo, assets: assets, token: token, demo: demo}
 	h.tests.limit = connectionTestsPerWindow
 	h.adds.limit = sourceAddsPerWindow
+	h.aiPrompts.limit = connectionTestsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute

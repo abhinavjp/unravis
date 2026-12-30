@@ -9,6 +9,7 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
     New-Item -ItemType Directory -Force -Path (Split-Path $Path) | Out-Null
     [IO.File]::WriteAllBytes($Path, [byte[]]::new($Size))
     (Get-Item -LiteralPath $Path).LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
+    (Get-Item -LiteralPath $Path).CreationTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours)
 }
 # total 500 GB on both drives; free in GB
 function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
@@ -25,13 +26,53 @@ function Skip-Backoff([string]$Case) {
     $j.cleanup.endedAt = [DateTime]::UtcNow.AddMinutes(-40).ToString('o')
     $j | ConvertTo-Json -Depth 6 | Set-Content $file
 }
-function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @()) {
+function Invoke-Guard([string]$Case, [int]$FreeC = 200, [int]$FreeD = 200, [string[]]$Extra = @(), [int]$OutputAge = 0) {
     $drives = @{ C = @{ free = $FreeC * 1GB; total = 500GB }; D = @{ free = $FreeD * 1GB; total = 500GB } } | ConvertTo-Json -Compress
-    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks @Extra | Out-Null
+    & pwsh -NoProfile -File $guard -StateDir "$root\$Case\state" -ScratchRoot "$root\$Case\scratch" -GoCacheDirs "$root\$Case\go" -FakeDrives $drives -GoCacheLimit 1500 -NoTasks -OutputAgeDays $OutputAge @Extra | Out-Null
     Get-Content "$root\$Case\state\storage-state.json" -Raw | ConvertFrom-Json
 }
 
 try {
+    # Old output (BL-1650): age is judged on the whole folder, reports and protected folders stay.
+    $o = "$root\out\scratch"
+    foreach ($n in 'old\run', 'live\run', 'kept\run', 'used\run') { foreach ($f in 'a.png', 'a.log', 'notes.txt', 'unravis-demo.exe', 'other.exe', 'clip.mp4') { New-File "$o\$n\$f" 200 } }
+    New-File "$o\live\run\new.json" 1
+    New-File "$o\repo\run\tracked.png" 200
+    New-File "$o\resumed\shots\a.png" 200
+    foreach ($f in 'gotool\go\bin\go.exe', 'gotool\go\doc\a.png', 'deps\run\node_modules\x\a.png', 'deps\run\cache\mod\x\a.png') { New-File "$o\$f" 200 }
+    New-File "$o\resumed\journal.jsonl" 1
+    New-File "$o\base\shots\a.png" 200
+    New-File "$o\copied\run\a.png" 200
+    (Get-Item "$o\copied\run\a.png").CreationTimeUtc = [DateTime]::UtcNow
+    git -C "$o\repo" init -q; git -C "$o\repo" add -A; git -C "$o\repo" -c user.name=t -c user.email=t@t commit -qm t
+    New-Item -ItemType Directory -Force "$root\out\state" | Out-Null
+    foreach ($f in 'gate\run\shots\a.png', 'gate\run\report.json', 'snap\one\logs\01-server.log', 'snap\one\bb-20261201-10.ndjson', 'case\logs\a.log', 'case\case.db', 'inside\run\shots\a.png', 'inside\run\notes\n.txt') { New-File "$o\$f" 200 }
+    Set-Content "$root\out\state\storage-keep.txt" "$o\kept", "$o\inside\run\notes"
+    foreach ($f in 'multi\logs\server.log', 'multi\cases\c1\case.db', 'export\logs\a.log', 'export\demo.unravis-case', 'denied\logs\a.log', 'denied\locked\x.txt', 'bash\run\a.png') { New-File "$o\$f" 200 }
+    $acl = "$o\denied\locked"; icacls $acl /deny "$($env:USERNAME):(RD)" | Out-Null
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', "tool.exe --baseline $o\used\run --cache `"$o\base`" --out x; node s.mjs $('/' + $o.Substring(0,1).ToLower() + $o.Substring(2).Replace('\','/'))/bash"
+    Check 'old pictures, logs and own builds removed' (-not (Test-Path "$o\old\run\a.png") -and -not (Test-Path "$o\old\run\a.log") -and -not (Test-Path "$o\old\run\unravis-demo.exe"))
+    Check 'a gate run keeps its pictures for the gate rules' (Test-Path "$o\gate\run\shots\a.png")
+    Check 'logs beside a recording or saved case stay' ((Test-Path "$o\snap\one\logs\01-server.log") -and (Test-Path "$o\case\logs\a.log"))
+    Check 'a kept folder inside a run protects the run' (Test-Path "$o\inside\run\shots\a.png")
+    Check 'notes, tools and recordings stay' ((Test-Path "$o\old\run\notes.txt") -and (Test-Path "$o\old\run\other.exe") -and (Test-Path "$o\old\run\clip.mp4"))
+    Check 'a folder with one new file keeps everything' (Test-Path "$o\live\run\a.png")
+    Check 'keep-listed old output stays' (Test-Path "$o\kept\run\a.png")
+    Check 'a folder a process names stays' (Test-Path "$o\used\run\a.png")
+    Check 'a resumed run keeps its older pictures' (Test-Path "$o\resumed\shots\a.png")
+    Check 'a folder inside one a process names stays' (Test-Path "$o\base\shots\a.png")
+    Check 'a fresh copy of an old picture stays' (Test-Path "$o\copied\run\a.png")
+    Check 'an installed Go stays whole' (Test-Path "$o\gotool\go\doc\a.png")
+    Check 'dependency trees stay' ((Test-Path "$o\deps\run\node_modules\x\a.png") -and (Test-Path "$o\deps\run\cache\mod\x\a.png"))
+    Check 'tracked old output stays' (Test-Path "$o\repo\run\tracked.png")
+    icacls $acl /remove:d $env:USERNAME | Out-Null
+    Check 'a case anywhere in a run folder keeps all of it' ((Test-Path "$o\multi\logs\server.log") -and (Test-Path "$o\export\logs\a.log"))
+    Check 'an unreadable folder keeps the run' (Test-Path "$o\denied\logs\a.log")
+    Check 'a Git Bash path counts as in use' (Test-Path "$o\bash\run\a.png")
+    Remove-Item "$root\out\state\storage-keep.txt"; New-File "$o\nokeep\run\a.png" 200; Skip-Backoff out
+    $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', 'x'
+    Check 'no keep list, no output removal' (Test-Path "$o\nokeep\run\a.png")
+
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
     New-Run "$s\unreviewed-old" 200 -Verdict ''
