@@ -32,8 +32,8 @@ func (o options) checkExpectFlags() error {
 	if v, err := update.ParseVersion(o.expectVersion); err != nil || v.String() != o.expectVersion {
 		return errors.New("--expect-version is not a version (write it like 1.2.3 or 1.2.3-rc.4)")
 	}
-	if !o.upgrade && !o.worker {
-		return errors.New("--expect-sha256 and --expect-version are for --upgrade")
+	if !o.upgrade && !o.worker && !o.forThisPC {
+		return errors.New("--expect-sha256 and --expect-version are for --upgrade and --for-this-pc")
 	}
 	return nil
 }

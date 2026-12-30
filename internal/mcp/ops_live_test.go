@@ -189,3 +189,26 @@ func TestOpLiveIsRefusedOnAScopedBridgeAndHasItsLimits(t *testing.T) {
 		t.Errorf("%d calls passed in a minute, want %d", ok, opCallsPerMin)
 	}
 }
+
+func TestOpLiveDatabaseIsPassedAndTheKeepersRefusedNamesAreRefused(t *testing.T) {
+	f := newOpFake(t)
+	f.out = opOK("ops.live", `{"op":"stats","answer":{}}`, opLiveMeta)
+	call := func(db string) error {
+		_, err := opCall(f.bridge(), "ops_live", `{"source":"abc","op":"stats","from":"`+opTestFrom+`","to":"`+opTestTo+`","database":`+db+`}`)
+		return err
+	}
+	for _, bad := range []string{`""`, `"admin"`, `"Config"`, `"a.b"`, `"my db"`, `"$x"`, `"` + strings.Repeat("d", 121) + `"`} {
+		if call(bad) == nil {
+			t.Errorf("%s was not refused", bad)
+		}
+	}
+	if f.count() != 0 {
+		t.Fatalf("the reader was started %d times", f.count())
+	}
+	if err := call(`"--billing"`); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(f.last(), " "); !strings.Contains(got, "--database=--billing") {
+		t.Errorf("argv = %s", got)
+	}
+}

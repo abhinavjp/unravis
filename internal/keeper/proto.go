@@ -94,6 +94,7 @@ const (
 	OpMongoHandover        = "mongo.handover"
 
 	OpMongoList     = "mongo.list"
+	OpMongoCatalog  = "mongo.catalog"
 	OpMongoDescribe = "mongo.describe"
 	OpMongoRemember = "mongo.remember"
 	OpMongoDelete   = "mongo.delete"

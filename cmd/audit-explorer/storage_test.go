@@ -79,7 +79,7 @@ func TestSharedLayoutAsksTheKeeper(t *testing.T) {
 		"UNRAVIS_KEEPER_PIPE": fmt.Sprintf(`\\.\pipe\UnravisKeeperTest-%d`, time.Now().UnixNano()),
 	})
 	saved := wireSaved(env, storageFor(env))
-	if saved.bb == nil || len(saved.options) != 4 {
+	if saved.bb == nil || len(saved.options) != 5 {
 		t.Fatalf("shared wiring: %d options, blackbox %v", len(saved.options), saved.bb)
 	}
 	const token = "storage-test-token-0123456789abcdef"

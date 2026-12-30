@@ -307,6 +307,8 @@ func (st *state) preRun(c *cobra.Command, args []string) error {
 			st.opts.timeout = DefaultServersTimeout
 		} else if opsLiveOp(c.Annotations[opAnnotation]) {
 			st.opts.timeout = opsDefaultTimeout
+		} else if c.Annotations[opAnnotation] == opAIReadableTurnOn {
+			st.opts.timeout = aiReadableTurnOnTimeout
 		}
 	}
 	if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {

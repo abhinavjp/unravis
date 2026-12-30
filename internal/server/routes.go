@@ -57,6 +57,20 @@ func sourceSubpath(suffix string) func(string) (string, bool) {
 	}
 }
 
+// aiReadablePath matches /api/ai-readable/{id}<suffix> and returns {id}.
+func aiReadablePath(suffix string) func(string) (string, bool) {
+	return func(path string) (string, bool) {
+		id, ok := strings.CutPrefix(path, "/api/ai-readable/")
+		if ok {
+			id, ok = strings.CutSuffix(id, suffix)
+		}
+		if !ok || id == "" || strings.Contains(id, "/") {
+			return "", false
+		}
+		return id, true
+	}
+}
+
 // ledgerPath matches the three /api/ledger shapes. Anything else under the
 // prefix (an unknown action, extra segments) is not a route and answers 404.
 func ledgerPath(shape string) func(string) (string, bool) {
@@ -129,6 +143,15 @@ var routes = []route{
 	}},
 	{pattern: "/api/sql-connections/test", match: exactPath("/api/sql-connections/test"), methods: post((*handler).testSQLConnection)},
 	{pattern: "/api/sql-connections/access", match: exactPath("/api/sql-connections/access"), methods: post((*handler).accessSQLConnection)},
+	{pattern: "/api/ai-readable", match: exactPath("/api/ai-readable"), methods: get((*handler).aiReadableList)},
+	{pattern: "/api/ai-readable/turn-on", match: exactPath("/api/ai-readable/turn-on"), methods: post((*handler).aiReadableTurnOn)},
+	{pattern: "/api/ai-readable/{id}/databases", match: aiReadablePath("/databases"), methods: map[string]routeFunc{
+		http.MethodGet: func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.aiReadableDatabases(w, r, id) },
+	}},
+	{pattern: "/api/ai-readable/{id}", match: aiReadablePath(""), methods: map[string]routeFunc{
+		http.MethodPut:    func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.aiReadableSet(w, r, id) },
+		http.MethodDelete: func(h *handler, w http.ResponseWriter, r *http.Request, id string) { h.aiReadableOff(w, r, id) },
+	}},
 	{pattern: "/api/keeper/status", match: exactPath("/api/keeper/status"), methods: get((*handler).keeperStatus)},
 	{pattern: "/api/keeper/migrate", match: exactPath("/api/keeper/migrate"), methods: post((*handler).keeperMigrate)},
 	{pattern: "/api/keeper/remove-old", match: exactPath("/api/keeper/remove-old"), methods: post((*handler).keeperRemoveOld)},

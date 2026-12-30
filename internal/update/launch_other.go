@@ -36,3 +36,8 @@ func LaunchRecover(path string) error {
 func LaunchSilentReopen(path, sha256hex, version string) error {
 	return errors.New("installing an update works on Windows only")
 }
+
+// RunForThisPC does not exist off Windows.
+func RunForThisPC(path, sha256hex, version string) (int, error) {
+	return -1, errors.New("turning Unravis on for a PC works on Windows only")
+}

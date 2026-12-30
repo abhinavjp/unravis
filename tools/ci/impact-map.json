@@ -1051,6 +1051,10 @@
    "ai-access.spec.ts": [
     "mcp"
    ],
+   "ai-readable.spec.ts": [
+    "mcp",
+    "sources"
+   ],
    "blackbox-status-fixhelp.spec.ts": [
     "blackbox"
    ],

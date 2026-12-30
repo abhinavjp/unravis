@@ -1,4 +1,4 @@
-// schema_sha256: ac66bf21798018720b0c4a35a57a7082a928f78395e74f7890cfbe319ddcd317
+// schema_sha256: bb6bdc74317b816f92605aa5bb3669a4ea4b3ec261b363222ec6e7264fa39652
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -7340,6 +7340,14 @@ declare namespace unravis {
      * [pattern ^[A-Za-z0-9._-]{1,128}$]
      */
     controller?: string;
+    /**
+     * Which of the marked databases to read, by its exact name (same letter case). Required when the
+     * administrator marked several databases for this source; may be left out when there is one. A name
+     * that is not marked is refused with the same sentence as every refusal. There is no list of the
+     * allowed names: ask the person who marked the source.
+     * [minLength 1, maxLength 120]
+     */
+    database?: string;
     /**
      * What a breakdown counts: statusCode, pollingType, hourOfDay or requestSizeBucket. Required for op
      * breakdown and allowed only there.
