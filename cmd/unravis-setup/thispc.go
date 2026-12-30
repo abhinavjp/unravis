@@ -15,7 +15,7 @@ import (
 func runForThisPC(o options, e env) int {
 	r, d, err := newRunner(e)
 	if err != nil {
-		fmt.Fprintln(e.stderr, "unravis-setup:", err)
+		_, _ = fmt.Fprintln(e.stderr, "unravis-setup:", err)
 		return setup.OutcomePreflightFailed.ExitCode()
 	}
 	l, logPath := openLog(o, e, d.LocalAppData, false)
@@ -23,7 +23,7 @@ func runForThisPC(o options, e env) int {
 	r.Log = l.Line
 	say := func(format string, a ...any) {
 		msg := fmt.Sprintf(format, a...)
-		fmt.Fprintln(e.stdout, msg)
+		_, _ = fmt.Fprintln(e.stdout, msg)
 		l.Line(msg)
 	}
 	l.Line("turn on for this PC started by " + version.Short())
