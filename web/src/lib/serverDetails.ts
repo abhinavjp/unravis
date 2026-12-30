@@ -2,6 +2,7 @@
 // The same answer 'unravis blackbox facts', the MCP tool and Code mode read, so the screen adds nothing they cannot see.
 import { forgetSession, readSessionToken } from './api';
 import { SD_TEXT as T } from './copy/serverDetailsCopy';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 export interface SetFact { count: number; hash: string }
 export interface FactsLatest {
@@ -58,13 +59,13 @@ export async function readServerDetails(id: string, span: Span, now: number = Da
   const body = { start: new Date(now - spanMs[span]).toISOString(), end: new Date(now).toISOString() };
   let response: Response;
   try {
-    response = await fetch('/api/blackbox/' + encodeURIComponent(id) + '/facts', {
+    response = await reportedFetch(() => fetch('/api/blackbox/' + encodeURIComponent(id) + '/facts', {
       method: 'POST', credentials: 'same-origin', headers: { 'X-Audit-Token': token, 'Content-Type': 'application/json' }, body: JSON.stringify(body)
-    });
+    }));
   } catch {
     throw new Error(T.readError);
   }
-  if (response.status === 401) forgetSession();
+  if (response.status === 401) { noteRefused(); forgetSession(); }
   if (!response.ok) {
     const refused = (await response.json().catch(() => ({}))) as { error?: string; what?: string; next?: string };
     // The server's own "what happened, what to do" words win over its short error text.

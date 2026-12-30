@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Coverage lists Redis and MongoDB",
+  "highlights": [
+    {
+      "label": "Blackbox",
+      "text": "Coverage now has Redis and MongoDB rows and says why a kind of data was not recorded. Check this PC returns to the top after a change."
+    },
+    {
+      "label": "Connections",
+      "text": "A failed removal now says why, and the message says how to get a set-aside file back."
+    }
+  ]
+}

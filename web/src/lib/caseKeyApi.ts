@@ -3,7 +3,7 @@ import { parseCaseKeyStatus } from './caseKey';
 import type { CaseKeyStatus } from './caseKey';
 import { isCaseId } from './cases';
 import { LOCKED_STATUS, WRONG_CASE_KEY_REASON, isCaseKeyReason, signalCasesLocked } from './lockSignal';
-import { noteRefused } from './livenessCore';
+import { noteAnswered, noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The per-case key calls (server: internal/server/case_key.go). Every request carries X-Audit-Token.
@@ -48,7 +48,7 @@ async function call(url: string, method: 'GET' | 'POST', body?: Record<string, u
   }
   let response: Response;
   try {
-    response = await fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal });
+    response = await reportedFetch(() => fetch(url, { method, headers, body: payload, credentials: 'same-origin', signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new CaseKeyApiError('The server could not be reached.', 0, 'unreachable');
@@ -65,6 +65,7 @@ async function call(url: string, method: 'GET' | 'POST', body?: Record<string, u
       forgetSession();
       throw new CaseKeyApiError(NO_SESSION_MESSAGE, 401, 'no_session');
     }
+    if (response.status === 401) noteAnswered(); // a wrong case key: the app is there
     // The body is already read, so the reason is judged from it here (a clone of a used body throws, which used to read as
     // "the master key is locked" and threw the whole app to the unlock screen on a wrong case key).
     if (response.status === LOCKED_STATUS && !isCaseKeyReason(reason)) signalCasesLocked();

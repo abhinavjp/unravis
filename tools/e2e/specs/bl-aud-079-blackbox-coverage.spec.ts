@@ -9,7 +9,7 @@ async function openCoverage(page: Page) {
   const pop = await openStatus(page, 'web-a');
   await pop.locator('[data-act="open-coverage"]').click();
   const screen = page.locator('dialog.cov[open]');
-  await expect(screen.locator('tbody tr[data-type]')).toHaveCount(7);
+  await expect(screen.locator('tbody tr[data-type]')).toHaveCount(9); // BL-1061 added the Redis and MongoDB rows
   return screen;
 }
 

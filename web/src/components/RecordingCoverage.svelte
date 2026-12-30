@@ -6,7 +6,7 @@
   import WindowPicker from '../lib/components/WindowPicker.svelte';
   import { COVERAGE_TEXT as T } from '../lib/copy/coverageScreenCopy';
   import {
-    CoverageError, ROW_TYPES, caseHeadline, caseWindows, checkedNote, dayBefore, headline, sqlRowNote, lastDay, nowChip, quickRanges, readCoverage, retentionLine, sameRange, sqlCommandHelps,
+    CoverageError, ROW_TYPES, caseHeadline, caseWindows, checkedNote, dayBefore, headline, sqlRowNote, typeReason, lastDay, nowChip, quickRanges, readCoverage, retentionLine, sameRange, sqlCommandHelps,
     stamp, windowChip, windowProblem, type CoverageAnswer, type Stretch
   } from '../lib/coverageScreen';
   import { parseStamp, type Range } from '../lib/tracing/pickerModel';
@@ -215,6 +215,7 @@
               {@const sql = type === 'sql' ? sqlRowNote(row) : null}
               <tr data-type={type}>
                 <th scope="row">{T.typeName(type)}{#if T.typeHint(type)}<span class="cov-rowhint">{T.typeHint(type)}</span>{/if}
+                  {#if typeReason(data)}<span class="cov-rowhint" data-reason>{typeReason(data)}</span>{/if}
                   {#if sql}
                     <span class="cov-rowhint">{sql.cause}</span>
                     {#if sql.details}<button type="button" class="quiet-button cov-more" aria-expanded={sqlOpen} aria-controls="cov-sql-detail" onclick={() => (sqlOpen = !sqlOpen)}>{sqlOpen ? T.hideDetails : T.showDetails}</button>{/if}

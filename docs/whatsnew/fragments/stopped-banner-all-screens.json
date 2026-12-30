@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "headline": "More screens notice when Unravis stops",
+  "highlights": [
+    {
+      "label": "Everywhere",
+      "text": "You now see that Unravis has stopped or restarted, even while using Blackbox, Servers, AI access or case file screens."
+    }
+  ]
+}
