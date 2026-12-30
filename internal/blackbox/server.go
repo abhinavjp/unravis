@@ -263,6 +263,7 @@ func (s *Server) evictLocked(now time.Time) {
 // guard wraps a handler with method, key, throttle and concurrency checks.
 func (s *Server) guard(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		servedRequests.Add(1)
 		now := s.stamp(w)
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
