@@ -2,6 +2,27 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.120",
+      "date": "2026-12-30",
+      "headline": "The doctor now checks IIS route figures",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "With IIS route figures switched on, the doctor says whether they are recorded and how to recover them."
+        },
+        {
+          "label": "Connections",
+          "text": "A failed removal now says why, and the message says how to get a set-aside file back."
+        }
+      ],
+      "changes": [
+        "Blackbox: one owner, next action and acceptance per open row in allocation.json",
+        "factory: start project-thread-6oieff",
+        "Blackbox: owner list updated with what the 30 Dec builds found",
+        "Roll rc.120 scope forward: 154 unfinished item(s) to rc.121"
+      ]
+    },
+    {
       "version": "0.1.0-rc.119",
       "date": "2026-12-30",
       "headline": "Charts show top statements and deadlock marks",

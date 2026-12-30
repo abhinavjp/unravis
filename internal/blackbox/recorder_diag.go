@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"runtime"
+	"sync/atomic"
 	"time"
 )
 
@@ -44,6 +45,10 @@ func (r *Recorder) diagRound(now time.Time, rd roundDiag, start time.Time, pause
 		if rd.HK > r.agg.maxHK {
 			r.agg.maxHK = rd.HK
 		}
+	}
+	r.win.add(rd)
+	if r.firstSeen.IsZero() {
+		r.firstSeen = now
 	}
 	r.diagBudget(now)
 
@@ -120,6 +125,17 @@ func (r *Recorder) diagBudget(now time.Time) {
 			d.Line("budget", "window", kind, "reason", w.Reason, "cpu", w.CPUPct, "heapMB", w.HeapMB,
 				"privateMB", w.Private, "action", w.Action, "from", w.From, "to", w.To)
 		}
+		if w.Kind == WindowOver {
+			// What ran in the window, in wall milliseconds, so a window over the limit can be explained.
+			x := r.win
+			d.Line("overwork", "upSec", int(now.Sub(r.firstSeen).Seconds()), "rounds", x.rounds,
+				"resolveMs", x.resolve.Milliseconds(), "hostMs", x.host.Milliseconds(), "groupsMs", x.groups.Milliseconds(),
+				"appendMs", x.append.Milliseconds(), "housekeepMs", x.hk.Milliseconds(),
+				"summaryMs", time.Duration(r.sumNanos.Load()).Milliseconds(), "requests", servedRequests.Load()-x.requests,
+				"slow", x.slowest)
+		}
+		r.win = windowWork{requests: servedRequests.Load()}
+		r.sumNanos.Store(0)
 	}
 }
 
@@ -138,4 +154,28 @@ func (r *Recorder) diagStart() {
 	r.o.Diag.Line("start", "run", r.o.RunID, "os", runtime.GOOS, "cores", runtime.NumCPU(),
 		"interval", r.o.Config.IntervalSeconds,
 		"groups", groups, "keepDays", r.o.Config.KeepDays, "maxGB", r.o.Config.MaxGB)
+}
+
+// servedRequests counts the requests the status server has answered.
+var servedRequests atomic.Int64
+
+// windowWork adds up the rounds of one budget window.
+type windowWork struct {
+	rounds                            int
+	resolve, host, groups, append, hk time.Duration
+	requests                          int64
+	slowest                           string // the group list of the longest round that had a slow or failed group
+	longest                           time.Duration
+}
+
+func (w *windowWork) add(rd roundDiag) {
+	w.rounds++
+	w.resolve += rd.Resolve
+	w.host += rd.Host
+	w.groups += rd.GroupsAll
+	w.append += rd.Append
+	w.hk += rd.HK
+	if len(rd.Groups) > 0 && rd.Total >= w.longest {
+		w.longest, w.slowest = rd.Total, rd.groupsText()
+	}
 }
