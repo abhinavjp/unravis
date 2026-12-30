@@ -250,7 +250,7 @@ First, the Salt admin: apply tier 2 of `docs/ops/REMOTE-SALT-SUDOERS.md` so the 
 - [ ] **BL-201** Optional: bump Vite 8.3.5 to 8.3.8 with a regenerated dist, after the BL-031 gate has been green a while (hashed names change; the gate proves the result). Low urgency: the fix is for an exposed dev server and Unravis binds 127.0.0.1. Needs the owner's go. (source: BL-031 groom 2026-11-21)
 - [ ] **BL-1179** Factory: verifiable hub usage figures and an hourly status report in UAE time (owner ask, 16 Dec 2026). Built; tick after the watchdog task is reinstalled and a report has been written by the task itself. Open: nothing pushes the report to the owner, and the owner's own Claude account usage has no source.
 
-- [ ] **BL-1677** [Must, security, BL-1007] A DLL planted next to the elevated setup file can load while the Windows prompt is open (medium, older than BL-1007; hub reviews 112509 and 112536). Fix before BL-1007 ships. (source: 30 Dec review)
+- [ ] **BL-1677** [Must, security, BL-1007] A DLL planted next to the elevated setup file can load while the Windows prompt is open (medium, older than BL-1007; hub reviews 112509 and 112536). Fix before BL-1007 ships. (source: 30 Dec review) A DLL planted next to the elevated setup program must not be loaded (hub review 112536 of BL-1007). Fix: the setup program loads DLLs by name only from System32. Tick after one real "install for everyone" or update run with a release build.
 
 ## Blackbox diagnostic batches (owner answers 2026-12-29; assessment of 128 items in the project reports)
 
