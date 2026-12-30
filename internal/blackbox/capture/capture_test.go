@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -323,6 +324,16 @@ func TestRunNetworkTimeStartsWithTheRecording(t *testing.T) {
 	}
 }
 
+// stampRe matches the times and time-made ids of a result. Their digits change with the clock, so 23:44:30 would read as port 443.
+var stampRe = regexp.MustCompile(`\d{4}-?\d\d-?\d\dT\d\d:?\d\d:?\d\d(\.\d+)?Z`)
+
+func TestStampReLeavesPortsAlone(t *testing.T) {
+	got := stampRe.ReplaceAllString(`"id":"network-20261229T234430Z","at":"2026-12-29T23:44:30.443Z","port":443`, "")
+	if got != `"id":"network-","at":"","port":443` {
+		t.Errorf("got %s", got)
+	}
+}
+
 // noPrivateText fails when the JSON of v holds anything a result may never hold: a path, an address, a port, a user name.
 func noPrivateText(t *testing.T, v any) {
 	t.Helper()
@@ -331,7 +342,7 @@ func noPrivateText(t *testing.T, v any) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{`\\`, `C:`, `D:`, "Users", "jane", "Jane", "Doe", "10.1.2.3", "192.168", "inetpub", "secret", "payroll", "443"} {
-		if strings.Contains(string(data), bad) {
+		if strings.Contains(stampRe.ReplaceAllString(string(data), ""), bad) {
 			t.Errorf("the result holds %q: %s", bad, data)
 		}
 	}
