@@ -2,6 +2,21 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.119",
+      "date": "2026-12-30",
+      "headline": "Charts show top statements and deadlock marks",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "Charts now list the busiest SQL statements by code and figures, and mark when deadlocks happened."
+        }
+      ],
+      "changes": [
+        "Screen check: attest blackbox-status on d4178397d",
+        "Roll rc.119 scope forward: 154 unfinished item(s) to rc.120"
+      ]
+    },
+    {
       "version": "0.1.0-rc.118",
       "date": "2026-12-30",
       "headline": "More of a Blackbox recording in a case",
