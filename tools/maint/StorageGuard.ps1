@@ -231,9 +231,7 @@ function Remove-OldOutput {
     if (-not $DryRun -and -not (Test-Path -LiteralPath (Join-Path $StateDir 'storage-keep.txt'))) { return }
     $root = [IO.Path]::GetFullPath($Base).TrimEnd('\')
     $keep = @(Get-KeepList)
-    $lines = if ($RunningLines) { $RunningLines } else { @(Get-CimInstance Win32_Process | ForEach-Object CommandLine) }
-    # One spelling for Windows, forward-slash, JSON-escaped and Git Bash (/d/x) paths.
-    $running = @($lines | Where-Object { $_ } | ForEach-Object { $_.Replace('\\', '\').Replace('\', '/') -replace '(?<![\w:./])/([a-z])/', '$1:/' })
+    $running = @(Get-RunningPaths)
     if (-not $running) { return }   # no process list: cannot tell what is in use
     $cut = $Now.AddDays(-$OutputAgeDays)
     $flat = [IO.EnumerationOptions]@{ AttributesToSkip = 'ReparsePoint' }
@@ -281,6 +279,47 @@ function Remove-OldOutput {
             $errors = $Tally.errors; $last = $Tally.lastError
             Remove-One $f $Tally
             $Tally.errors = $errors; $Tally.lastError = $last
+        }
+    }
+}
+
+# Command lines of the running processes, one spelling for Windows, forward-slash, JSON-escaped and Git Bash (/d/x) paths.
+function Get-RunningPaths {
+    $lines = if ($RunningLines) { $RunningLines } else { @(Get-CimInstance Win32_Process | ForEach-Object CommandLine) }
+    $lines | Where-Object { $_ } | ForEach-Object { $_.Replace('\\', '\').Replace('\', '/') -replace '(?<![\w:./])/([a-z])/', '$1:/' }
+}
+
+# A Go build cache inside scratch (a run's own GOCACHE) is rebuilt by the next build: 9 GB of them sat on D: (30 Dec 2026).
+# Go writes a marker README, and refreshes an entry's time when it uses it, so a cache with nothing newer than a day is idle.
+# Only the entries in its two-hex folders go.
+function Remove-IdleScratchGoCaches {
+    param([string]$Base, [hashtable]$Tally, [DateTime]$Deadline)
+    if (-not $Base -or -not (Test-Path -LiteralPath $Base)) { return }
+    if (-not $DryRun -and -not (Test-Path -LiteralPath (Join-Path $StateDir 'storage-keep.txt'))) { return }
+    $root = [IO.Path]::GetFullPath($Base).TrimEnd('\')
+    $keep = @(Get-KeepList)
+    $running = @(Get-RunningPaths)
+    if (-not $running) { return }
+    $find = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 8 }
+    $units = @([IO.DirectoryInfo]::new($root).EnumerateDirectories() | Where-Object { -not ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) })
+    if ($units.Count -gt 1) { $units = $units | Get-Random -Count $units.Count }
+    foreach ($u in $units) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        if ($running | Where-Object { $_.IndexOf($u.FullName.Replace('\', '/'), [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
+        foreach ($marker in $u.EnumerateFiles('trim.txt', $find)) {
+            if ([DateTime]::UtcNow -gt $Deadline) { return }
+            $cache = $marker.DirectoryName
+            if ($keep | Where-Object { "$cache\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$cache\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+            $readme = Join-Path $cache 'README'
+            if (-not (Test-Path -LiteralPath $readme) -or -not (Select-String -LiteralPath $readme -SimpleMatch 'cached build artifacts from the Go build system' -Quiet)) { continue }
+            $entries = @(Get-Files $cache $Deadline | Where-Object { $_.Directory.Name -match '^[0-9a-f]{2}$' })
+            if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the cache is idle
+            if ($entries | Where-Object { ($Now - $_.LastWriteTimeUtc).TotalHours -lt 24 } | Select-Object -First 1) { continue }
+            if (-not $entries -or -not (Test-Disposable $cache $root)) { continue }
+            foreach ($f in $entries) {
+                if ([DateTime]::UtcNow -gt $Deadline) { return }
+                Remove-One $f $Tally
+            }
         }
     }
 }
@@ -448,6 +487,11 @@ try {
             $outputSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(30, $BudgetSeconds / 6))
             try { Remove-OldOutput $base $(if ($base -eq $ClaudeScratch) { 2 } else { 1 }) $tally $outputSlice } catch { $failure = $_.Exception.Message }
             if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
+        }
+        foreach ($base in $ScratchRoot, $ClaudeScratch) {
+            $goSlice = [DateTime]::UtcNow.AddSeconds([Math]::Max(30, $BudgetSeconds / 6))
+            try { Remove-IdleScratchGoCaches $base $tally $goSlice } catch { $failure = $_.Exception.Message }
+            if ([DateTime]::UtcNow -gt $goSlice) { $cutOff += 'scratch Go caches' }
         }
         $dockerFreed = $null
         $dockerError = $null

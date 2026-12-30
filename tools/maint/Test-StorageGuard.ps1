@@ -73,6 +73,24 @@ try {
     $null = Invoke-Guard out -OutputAge 7 -Extra '-RunningLines', 'x'
     Check 'no keep list, no output removal' (Test-Path "$o\nokeep\run\a.png")
 
+    # A run's own Go build cache goes once idle for a day; anything in use, kept, or only looking like one stays.
+    $g = "$root\gocaches\scratch"
+    $marker = '# This directory holds cached build artifacts from the Go build system.'
+    foreach ($n in 'idle', 'warm', 'used', 'kept', 'plain') {
+        New-File "$g\$n\cache\trim.txt" 200; New-File "$g\$n\cache\ab\entry-a" 200; New-File "$g\$n\cache\notes.txt" 200
+        Set-Content "$g\$n\cache\README" $(if ($n -eq 'plain') { 'mine' } else { $marker })
+    }
+    New-File "$g\warm\cache\cd\entry-d" 1
+    New-Item -ItemType Directory -Force "$root\gocaches\state" | Out-Null
+    Set-Content "$root\gocaches\state\storage-keep.txt" "$g\kept"
+    $null = Invoke-Guard gocaches -Extra '-RunningLines', "go test $g\used\x"
+    Check 'an idle scratch Go cache loses its entries' (-not (Test-Path "$g\idle\cache\ab\entry-a"))
+    Check 'other files beside the entries stay' (Test-Path "$g\idle\cache\notes.txt")
+    Check 'a Go cache used in the last day stays' (Test-Path "$g\warm\cache\ab\entry-a")
+    Check 'a Go cache a process names stays' (Test-Path "$g\used\cache\ab\entry-a")
+    Check 'a keep-listed Go cache stays' (Test-Path "$g\kept\cache\ab\entry-a")
+    Check 'a folder without the Go marker stays' (Test-Path "$g\plain\cache\ab\entry-a")
+
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
     New-Run "$s\unreviewed-old" 200 -Verdict ''
