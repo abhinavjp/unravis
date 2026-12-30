@@ -96,6 +96,9 @@ type Request struct {
 	Slot string `json:"slot,omitempty"`
 	// Rerun is set when a person asked for the run again: a finished claim of the same commit does not stop it.
 	Rerun bool `json:"rerun,omitempty"`
+	// NewText is set when the pull request text was edited after a run of this commit failed on it. Like Rerun it
+	// passes a finished claim, but nobody is waiting for it, so it makes room for other work as any run does.
+	NewText bool `json:"newText,omitempty"`
 	// DeferUntil keeps a request that another PC holds in the queue until then; DeferNote says why, in plain words.
 	DeferUntil time.Time `json:"deferUntil,omitzero"`
 	DeferNote  string    `json:"deferNote,omitempty"`
