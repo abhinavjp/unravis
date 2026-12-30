@@ -614,9 +614,9 @@
   .key h2 { margin: 0; }
   .key-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
   .key-row code { flex: 1; padding: 6px 8px; background: var(--surface-2); border-radius: var(--radius-sm); font-size: 14px; user-select: all; overflow-wrap: anywhere; }
-  .log { display: flex; align-items: center; gap: 10px; min-width: 0; font-size: 12px; }
+  .log { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; font-size: 12px; }
   .log-label { color: var(--text-2); }
-  .log-path { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); }
+  .log-path { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; color: var(--text-2); }
   @media (max-width: 700px) {
     .body { grid-template-columns: minmax(0, 1fr); }
     .stepline { display: block; }

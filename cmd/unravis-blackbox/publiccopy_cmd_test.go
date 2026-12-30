@@ -11,6 +11,8 @@ import (
 	"api-audit-explorer/internal/blackbox"
 )
 
+// BL-1125: mongo-status, redis-status, status and sql-status read the public settings copy.
+//
 // publicCopyRig: the primary settings path does not exist (admin-only folder, as seen by a non-admin), and the public copy
 // points at the rig's recorder folder. Returns the rig and the missing primary path.
 func publicCopyRig(t *testing.T) (*rig, string) {
