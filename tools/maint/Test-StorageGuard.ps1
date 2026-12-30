@@ -102,6 +102,23 @@ try {
     Check 'a keep-listed Go cache stays' (Test-Path "$g\kept\cache\ab\$entry")
     Check 'a folder without the Go marker stays' (Test-Path "$g\plain\cache\ab\$entry")
 
+    # A project's temporary folder: only entries with nothing new for two days, no evidence, not kept or named.
+    $w = "$root\ptmp\work"
+    foreach ($f in 'p\tmp\old\a\x.bin', 'p\tmp\old.txt', 'p\tmp\fresh\x.bin', 'p\tmp\mixed\x.bin', 'p\tmp\case\case.db', 'p\tmp\case\x.bin', 'p\tmp\used\x.bin', 'p\tmp\kept\x.bin', 'p\tmp\repo\x.bin', 'p\evidence\x.bin') { New-File "$w\$f" 200 }
+    New-File "$w\p\tmp\mixed\new.bin" 1
+    New-File "$w\p\tmp\fresh\x.bin" 1
+    git -C "$w\p\tmp\repo" init -q
+    foreach ($d in Get-ChildItem "$w\p\tmp" -Recurse -Directory -Force) { $d.CreationTimeUtc = $d.LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-200) }
+    foreach ($d in Get-ChildItem "$w\p\tmp" -Directory) { $d.CreationTimeUtc = $d.LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-200) }
+    New-Item -ItemType Directory -Force "$root\ptmp\state" | Out-Null
+    Set-Content "$root\ptmp\state\storage-keep.txt" "$w\p\tmp\kept"
+    @{ root = $w } | ConvertTo-Json | Set-Content "$root\ptmp\state\storage-policy.json"
+    $null = Invoke-Guard ptmp -Extra '-RunningLines', "go test $w\p\tmp\used\x"
+    Check 'an idle temporary folder and file go' (-not (Test-Path "$w\p\tmp\old") -and -not (Test-Path "$w\p\tmp\old.txt"))
+    Check 'anything with a new file stays whole' ((Test-Path "$w\p\tmp\mixed\x.bin") -and (Test-Path "$w\p\tmp\fresh\x.bin"))
+    Check 'a saved case, a repository, a kept and a named folder stay' ((Test-Path "$w\p\tmp\case\x.bin") -and (Test-Path "$w\p\tmp\repo\x.bin") -and (Test-Path "$w\p\tmp\kept\x.bin") -and (Test-Path "$w\p\tmp\used\x.bin"))
+    Check 'the tmp folder and other kinds stay' ((Test-Path "$w\p\tmp") -and (Test-Path "$w\p\evidence\x.bin"))
+
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
     New-Run "$s\unreviewed-old" 200 -Verdict ''

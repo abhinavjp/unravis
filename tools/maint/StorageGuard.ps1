@@ -283,6 +283,52 @@ function Remove-OldOutput {
     }
 }
 
+# A project's temporary folder (<root>\<project>\tmp, root from storage-policy.json) is where its runs put TEMP, so what has had no
+# new file for two days goes. A recording, a saved case, a kept, tracked, named or unreadable entry stays.
+function Remove-IdleProjectTmp {
+    param([hashtable]$Tally, [DateTime]$Deadline)
+    $policy = Join-Path $StateDir 'storage-policy.json'
+    if (-not (Test-Path -LiteralPath $policy)) { return }
+    if (-not $DryRun -and -not (Test-Path -LiteralPath (Join-Path $StateDir 'storage-keep.txt'))) { return }
+    $root = [string](Get-Content -LiteralPath $policy -Raw | ConvertFrom-Json).root
+    if (-not [IO.Path]::IsPathFullyQualified($root)) { throw "storage-policy.json: root is not a full path: $root" }
+    if (-not (Test-Path -LiteralPath $root)) { return }
+    $keep = @(Get-KeepList)
+    $running = @(Get-RunningPaths)
+    if (-not $running) { return }
+    $cut = $Now.AddHours(-48)
+    $flat = [IO.EnumerationOptions]@{ AttributesToSkip = 'ReparsePoint' }
+    $deep = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $false; AttributesToSkip = 'ReparsePoint' }
+    $evidence = '^(report\.json|journal\.jsonl|verdicts\.json|case\.db)$|^bb-|\.unravis-case|\.minute$|\.(mp4|webm)$'
+    $entries = @(foreach ($project in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
+        $tmp = [IO.DirectoryInfo]::new((Join-Path $project.FullName 'tmp'))
+        if ($tmp.Exists -and -not ($tmp.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $tmp.EnumerateFileSystemInfos('*', $flat) }
+    })
+    if ($entries.Count -gt 1) { $entries = $entries | Get-Random -Count $entries.Count }
+    foreach ($e in $entries) {
+        if ([DateTime]::UtcNow -gt $Deadline) { return }
+        $path = $e.FullName
+        if ($e.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+        if ($e.LastWriteTimeUtc -ge $cut -or $e.CreationTimeUtc -ge $cut) { continue }
+        if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$path\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
+        $fwd = $path.Replace('\', '/')
+        if ($running | Where-Object { $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
+        $isDir = $e -is [IO.DirectoryInfo]
+        try {
+            $all = @(if ($isDir) { foreach ($x in $e.EnumerateFileSystemInfos('*', $deep)) { if ([DateTime]::UtcNow -gt $Deadline) { return }; $x } } else { $e })
+        } catch { continue }
+        if ($all | Where-Object { $_.LastWriteTimeUtc -ge $cut -or $_.CreationTimeUtc -ge $cut -or $_.Name -match $evidence -or $_.Name -eq '.git' } | Select-Object -First 1) { continue }
+        if (-not (Test-Disposable $(if ($isDir) { $path } else { Split-Path $path }) $root)) { continue }
+        $errors = $Tally.errors; $last = $Tally.lastError
+        foreach ($f in $all) { if ($f -is [IO.FileInfo]) { if ([DateTime]::UtcNow -gt $Deadline) { return }; Remove-One $f $Tally } }
+        $Tally.errors = $errors; $Tally.lastError = $last
+        if ($isDir -and -not $DryRun) {
+            # Empty folders only, deepest first: anything left behind keeps its folder.
+            foreach ($d in @($all | Where-Object { $_ -is [IO.DirectoryInfo] } | Sort-Object { $_.FullName.Length } -Descending) + $e) { try { [IO.Directory]::Delete($d.FullName) } catch { } }
+        }
+    }
+}
+
 # Command lines of the running processes, one spelling for Windows, forward-slash, JSON-escaped and Git Bash (/d/x) paths.
 function Get-RunningPaths {
     $lines = if ($RunningLines) { $RunningLines } else { @(Get-CimInstance Win32_Process | ForEach-Object CommandLine) }
@@ -514,6 +560,9 @@ try {
             try { Remove-OldOutput $base $(if ($base -eq $ClaudeScratch) { 2 } else { 1 }) $tally $outputSlice } catch { $failure = $_.Exception.Message }
             if ([DateTime]::UtcNow -gt $outputSlice) { $cutOff += 'old output' }
         }
+        $tmpSlice = [DateTime]::UtcNow.AddSeconds(30)
+        try { Remove-IdleProjectTmp $tally $tmpSlice } catch { $failure = $_.Exception.Message }
+        if ([DateTime]::UtcNow -gt $tmpSlice) { $cutOff += 'project tmp' }
         $dockerFreed = $null
         $dockerError = $null
         # Reported on its own: a Docker fault must not make the drive cleanup look failed and rescan every run.
