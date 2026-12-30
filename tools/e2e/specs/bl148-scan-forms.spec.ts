@@ -40,7 +40,7 @@ async function open(page: Page, id: string) {
 const values = (page: Page) => page.locator('.cardwrap input').evaluateAll((list) => list.map((i) => (i as HTMLInputElement).value));
 const back = (page: Page) => page.getByRole('button', { name: 'Back to the list' }).click();
 
-test('BL148-01: a found MongoDB and SQL Server open their forms with the usual local address filled in', async ({ page }) => {
+test('BL-148 (1): a found MongoDB and SQL Server open their forms with the usual local address filled in', async ({ page }) => {
   await addData(page);
   await open(page, 'f-mongo-0001');
   await expect.poll(() => values(page)).toContain('mongodb://localhost:27017');
@@ -50,7 +50,7 @@ test('BL148-01: a found MongoDB and SQL Server open their forms with the usual l
   await expect.poll(() => values(page)).toContain('localhost');
 });
 
-test('BL148-02: a found Redis is added by address, and one that does not answer stays on the list, marked', async ({ page }) => {
+test('BL-148 (2): a found Redis is added by address, and one that does not answer stays on the list, marked', async ({ page }) => {
   await addData(page);
   await open(page, 'f-redis-0001');
   await page.locator('#cw-host').fill('127.0.0.1');
@@ -60,7 +60,7 @@ test('BL148-02: a found Redis is added by address, and one that does not answer 
   await expect(page.locator('.rail')).toContainText('127.0.0.1:1');
 });
 
-test('BL148-03: a case closed somewhere else says so when the window gets focus back, and nothing more can be added', async ({ page }) => {
+test('BL-148 (3): a case closed somewhere else says so when the window gets focus back, and nothing more can be added', async ({ page }) => {
   await addData(page);
   await expect(page.locator('.tile').first()).toBeEnabled();
   await page.route(/\/api\/cases\/[^/]+$/, async (route) => {
