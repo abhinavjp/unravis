@@ -299,7 +299,8 @@ function Remove-IdleProjectTmp {
     $cut = $Now.AddHours(-48)
     $flat = [IO.EnumerationOptions]@{ AttributesToSkip = 'ReparsePoint' }
     $deep = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $false; AttributesToSkip = 'ReparsePoint' }
-    $evidence = '^(report\.json|journal\.jsonl|verdicts\.json|case\.db)$|^bb-|\.unravis-case|\.minute$|\.(mp4|webm)$'
+    # Every kind of file goes here, so the hold list is wide: reports, cases, bundles, recordings, databases, dumps, crash folders.
+    $evidence = '^(report\.json|journal\.jsonl|verdicts\.json|case\.db|crash(es)?)(\.gz)?$|^bb-|\.unravis-case|\.minute$|\.manifest\.json$|\.(mp4|webm|mkv|zip|dmp|etl|db|sqlite3?)(-wal|-shm)?$'
     $entries = @(foreach ($project in [IO.DirectoryInfo]::new($root).EnumerateDirectories('*', $flat)) {
         $tmp = [IO.DirectoryInfo]::new((Join-Path $project.FullName 'tmp'))
         if ($tmp.Exists -and -not ($tmp.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $tmp.EnumerateFileSystemInfos('*', $flat) }
@@ -312,7 +313,11 @@ function Remove-IdleProjectTmp {
         if ($e.LastWriteTimeUtc -ge $cut -or $e.CreationTimeUtc -ge $cut) { continue }
         if ($keep | Where-Object { "$path\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$path\", [StringComparison]::OrdinalIgnoreCase) }) { continue }
         $fwd = $path.Replace('\', '/')
+        if ($e.Name -match $evidence) { continue }
         if ($running | Where-Object { $_.IndexOf($fwd, [StringComparison]::OrdinalIgnoreCase) -ge 0 }) { continue }
+        # A process given the tmp folder itself may read anything inside it.
+        $named = [regex]::Escape((Split-Path $path).Replace('\', '/')) + '/?(?=["''\s]|$)'
+        if ($running | Where-Object { $_ -match $named }) { continue }
         $isDir = $e -is [IO.DirectoryInfo]
         try {
             $all = @(if ($isDir) { foreach ($x in $e.EnumerateFileSystemInfos('*', $deep)) { if ([DateTime]::UtcNow -gt $Deadline) { return }; $x } } else { $e })

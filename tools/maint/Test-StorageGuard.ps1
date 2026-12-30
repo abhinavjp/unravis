@@ -104,7 +104,7 @@ try {
 
     # A project's temporary folder: only entries with nothing new for two days, no evidence, not kept or named.
     $w = "$root\ptmp\work"
-    foreach ($f in 'p\tmp\old\a\x.bin', 'p\tmp\old.txt', 'p\tmp\fresh\x.bin', 'p\tmp\mixed\x.bin', 'p\tmp\case\case.db', 'p\tmp\case\x.bin', 'p\tmp\used\x.bin', 'p\tmp\kept\x.bin', 'p\tmp\repo\x.bin', 'p\evidence\x.bin') { New-File "$w\$f" 200 }
+    foreach ($f in 'p\tmp\old\a\x.bin', 'p\tmp\old.txt', 'p\tmp\fresh\x.bin', 'p\tmp\mixed\x.bin', 'p\tmp\case\case.db', 'p\tmp\case\x.bin', 'p\tmp\used\x.bin', 'p\tmp\kept\x.bin', 'p\tmp\repo\x.bin', 'p\evidence\x.bin', 'p\tmp\crash\crashes\a.dmp', 'p\tmp\bb-1\data.ndjson', 'p\tmp\b.unravis-case\x.bin', 'p\tmp\bundle\b.zip', 'p\tmp\sql\case.db-wal', 'p\tmp\rep\report.json.gz', 'q\tmp\old\x.bin') { New-File "$w\$f" 200 }
     New-File "$w\p\tmp\mixed\new.bin" 1
     New-File "$w\p\tmp\fresh\x.bin" 1
     git -C "$w\p\tmp\repo" init -q
@@ -113,10 +113,12 @@ try {
     New-Item -ItemType Directory -Force "$root\ptmp\state" | Out-Null
     Set-Content "$root\ptmp\state\storage-keep.txt" "$w\p\tmp\kept"
     @{ root = $w } | ConvertTo-Json | Set-Content "$root\ptmp\state\storage-policy.json"
-    $null = Invoke-Guard ptmp -Extra '-RunningLines', "go test $w\p\tmp\used\x"
+    $null = Invoke-Guard ptmp -Extra '-RunningLines', "go test $w\p\tmp\used\x", "app --data $w\q\tmp"
     Check 'an idle temporary folder and file go' (-not (Test-Path "$w\p\tmp\old") -and -not (Test-Path "$w\p\tmp\old.txt"))
     Check 'anything with a new file stays whole' ((Test-Path "$w\p\tmp\mixed\x.bin") -and (Test-Path "$w\p\tmp\fresh\x.bin"))
     Check 'a saved case, a repository, a kept and a named folder stay' ((Test-Path "$w\p\tmp\case\x.bin") -and (Test-Path "$w\p\tmp\repo\x.bin") -and (Test-Path "$w\p\tmp\kept\x.bin") -and (Test-Path "$w\p\tmp\used\x.bin"))
+    Check 'dumps, bundles, databases and evidence-named folders stay' (-not ('crash\crashes\a.dmp', 'bb-1\data.ndjson', 'b.unravis-case\x.bin', 'bundle\b.zip', 'sql\case.db-wal' | Where-Object { -not (Test-Path "$w\p\tmp\$_") }))
+    Check 'a process given the tmp folder keeps it' (Test-Path "$w\q\tmp\old\x.bin")
     Check 'the tmp folder and other kinds stay' ((Test-Path "$w\p\tmp") -and (Test-Path "$w\p\evidence\x.bin"))
 
     $s = "$root\clean\scratch"
