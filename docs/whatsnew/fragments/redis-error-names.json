@@ -1,0 +1,7 @@
+{
+  "schema": 1,
+  "headline": "Redis errors by name on the charts",
+  "highlights": [
+    { "label": "Blackbox charts", "text": "Every kind of Redis error and refusal now has a plain name, not a code." }
+  ]
+}
