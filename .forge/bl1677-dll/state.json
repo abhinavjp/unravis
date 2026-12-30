@@ -31,8 +31,31 @@
     },
     "implement": {
       "status": "active",
-      "gates": [],
-      "updatedAt": "2026-12-30T09:32:39.285Z"
+      "gates": [
+        {
+          "name": "prepush",
+          "result": "pass",
+          "evidence": [
+            "prepush:9a094d2"
+          ],
+          "rev": "9a094d241f23299ffca109b640b196779cac2d64",
+          "at": "2026-12-30T09:52:56.836Z",
+          "note": "recorded by tools/ci/prepush.sh",
+          "manual": false
+        },
+        {
+          "name": "packets-verified",
+          "result": "pass",
+          "evidence": [
+            "completeness:9a094d2"
+          ],
+          "rev": "9a094d241f23299ffca109b640b196779cac2d64",
+          "at": "2026-12-30T09:52:58.642Z",
+          "note": "recorded by tools/factory/sync.mjs from tools/completeness/check.mjs",
+          "manual": false
+        }
+      ],
+      "updatedAt": "2026-12-30T09:52:58.642Z"
     },
     "review": {
       "status": "pending",
@@ -90,6 +113,18 @@
       "event": "linked",
       "stage": "implement",
       "detail": "{\"pr\":null,\"branch\":\"claude/bl1677-dll\",\"thread\":null,\"backlog\":[\"BL-1677\"]}"
+    },
+    {
+      "at": "2026-12-30T09:52:56.836Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "prepush: pass"
+    },
+    {
+      "at": "2026-12-30T09:52:58.642Z",
+      "event": "gate",
+      "stage": "implement",
+      "detail": "packets-verified: pass"
     }
   ],
   "links": {
