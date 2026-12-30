@@ -341,7 +341,7 @@ export const GUIDED_TEXT = {
   exportPrivacy: 'No request payloads, no user ids, no connection details, no passwords. Dates in UTC.',
   exportBuilding: 'Building the report.',
   exportReady: (name: string, bytes: string) => `${name} is ready, ${bytes}.`,
-  exportSaved: (hash: string) => `Saved. SHA-256 of the saved file: ${hash}`,
+  exportSaved: (hash: string) => `Download started. SHA-256 of the file: ${hash}`,
   exportMismatch: 'The report did not match its checksum, so it was not saved. Try again.',
   exportEmpty: 'Nothing has been analysed yet. The report will say so and hold only the checklist, if you include it.',
   exportWarningsHeading: 'This report has warnings',

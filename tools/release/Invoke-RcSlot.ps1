@@ -199,7 +199,7 @@ function New-SlotResult {
 
 # Reads the release-lock answer (a gh api result). $null = free to go, else why not. Anything odd is a skip: never a guess that it is free.
 function Get-LockRefusal {
-    param($Api, [datetime]$Now = [datetime]::UtcNow)
+    param($Api, [datetime]$Now = [datetime]::UtcNow, [switch]$AnyHeld)
     $text = ($Api.Lines -join "`n")
     $unreadable = New-Refusal 'skipped' 'release lock unreadable'
     if ($Api.Code -ne 0) {
@@ -218,7 +218,8 @@ function Get-LockRefusal {
     if ($state -eq 'free') { return $null }
     if ($state -ne 'held') { return $unreadable }
     # Held with merges explicitly allowed (the release is past tagging): go. Missing or odd holdMerges counts as "on hold".
-    if ($rec.holdMerges -is [bool] -and -not $rec.holdMerges) { return $null }
+    # -AnyHeld (release-only mode): a release past tagging blocks too, its tag may have landed after this slot's fetch (BL-744).
+    if (-not $AnyHeld -and $rec.holdMerges -is [bool] -and -not $rec.holdMerges) { return $null }
     $who = Format-OneLine ([string]$rec.requester) 40
     if (-not $who) { $who = 'unknown' }
     # The freshest sign of life in the record (heartbeat, started ...). Held for over 3 hours is a stuck release, not a normal wait. Unparsable: plain skip.
@@ -837,6 +838,9 @@ function Step-NotOnMaster {
     $tagHas = Test-GitAncestor $c.GSha $c.Tag
     if ($null -eq $tagHas) { return (New-Refusal 'failed' "git merge-base against $($c.Tag) failed") }
     if ($tagHas) { return (New-Refusal 'skipped' 'nothing to promote (master already contains the green commit and the newest release tag has it)') }
+    # Release only: any held lock is a skip, also one that lets merges through, else one extra rc could be cut (BL-744).
+    $no = Get-LockRefusal (Invoke-RcGh @('api', "repos/$($script:Cfg.Repo)/contents/lock.json?ref=release-lock")) -AnyHeld
+    if ($no) { return $no }
     $c.ReleaseOnly = $true
 }
 
