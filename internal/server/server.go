@@ -59,6 +59,8 @@ type handler struct {
 	tests    connectionTestLimiter
 	adds     connectionTestLimiter
 	proofs   connectionTestLimiter
+	// aiPrompts limits the Windows boxes of the AI-readable screen.
+	aiPrompts connectionTestLimiter
 	// launchTries is the one-time /launch link's own limiter, apart from proofs,
 	// so a flood on one route cannot lock out the other.
 	launchTries connectionTestLimiter
@@ -156,6 +158,7 @@ func New(repo audit.Repository, assets fs.FS, token string, demo bool, options .
 	h := &handler{repo: repo, assets: assets, token: token, demo: demo}
 	h.tests.limit = connectionTestsPerWindow
 	h.adds.limit = sourceAddsPerWindow
+	h.aiPrompts.limit = connectionTestsPerWindow
 	h.proofs.limit = sessionProofsPerWindow
 	h.launchTries.limit = launchTriesPerWindow
 	h.clientLogs.limit = clientLogPerMinute

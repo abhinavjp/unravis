@@ -24,20 +24,21 @@ func GuardHelper(program string) (func(), error) {
 
 // GuardSelf is GuardHelper for this program elevating itself. startSum is the SHA-256 taken when this program started, so a file swapped
 // since then is refused; a signature that is present but wrong is refused too. The program, its folder and the folders above must be
-// changeable only by administrators, or anyone could put a program or a DLL there for the prompt to run.
-func GuardSelf(program, startSum string) (func(), error) {
+// changeable only by administrators, or anyone could put a program or a DLL there for the prompt to run. The returned path is the one
+// that was checked and locked, with links resolved: it is what must be started.
+func GuardSelf(program, startSum string) (string, func(), error) {
 	resolved, err := resolveSettingsPath(program)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
 	}
 	if err := adminOnlyProgram(resolved, readProgramACL); err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
 	}
 	release, err := guardLocked(resolved, func(sum string, trust uint32) error { return selfDecision(startSum, sum, trust) })
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrUnsafeProgram, err)
 	}
-	return release, nil
+	return resolved, release, nil
 }
 
 func readProgramACL(path string) (string, bool, []fileACE, error) {

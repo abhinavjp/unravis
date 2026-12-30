@@ -3,7 +3,7 @@
   // stored until the administrator says yes in Windows, and "done" is shown only after the key keeper's list says so.
   import { onMount, tick, untrack } from 'svelte';
   import { api } from '../lib/api';
-  import { AI_READS, collectionsOf, isAllowed, plainName, plural, scopeWords, type AiCatalog, type AiConnection, type AiDraft, type AiList } from '../lib/aiReadable';
+  import { AI_READS, collectionsOf, isAllowed, plainName, plural, scopeWords, type AiCatalog, type AiConnection, type AiDraft, type AiList, sameNames } from '../lib/aiReadable';
   import { aiReadableView } from '../lib/aiReadableView.svelte';
   import { startNewConnection } from '../lib/appState.svelte';
   import AiReadableIcon from './AiReadableIcon.svelte';
@@ -119,7 +119,7 @@
 
   const matches = (now: AiConnection | undefined) => mode === 'take'
     ? !now || now.status === 'off'
-    : now?.status === 'on' && now.collection === col && JSON.stringify([...(now.databases ?? [])].sort()) === JSON.stringify(sorted) && now.reads?.length === reads.length;
+    : now?.status === 'on' && now.collection === col && sameNames(now.databases, sorted) && sameNames(now.reads, reads);
 
   /** Reads what is stored, and says done only when it is what was asked for. */
   async function check(otherwise: Step) {

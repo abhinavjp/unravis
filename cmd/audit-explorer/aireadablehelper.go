@@ -72,17 +72,17 @@ func aiReadableOption(c *keeper.Client) server.Option {
 			if err != nil {
 				return nil, fmt.Errorf("%w: %w", blackbox.ErrUnsafeProgram, err)
 			}
-			return elevateSelf(ctx, elevator, func(p string) (func(), error) { return blackbox.GuardSelf(p, sum) }, exe, args)
+			return elevateSelf(ctx, elevator, func(p string) (string, func(), error) { return blackbox.GuardSelf(p, sum) }, exe, args)
 		},
 	})
 }
 
 // elevateSelf runs this program as administrator only while the guard holds it locked.
-func elevateSelf(ctx context.Context, elev blackbox.Elevator, guard func(string) (func(), error), exe string, args []string) ([]byte, error) {
-	release, err := guard(exe)
+func elevateSelf(ctx context.Context, elev blackbox.Elevator, guard func(string) (string, func(), error), exe string, args []string) ([]byte, error) {
+	checked, release, err := guard(exe)
 	if err != nil {
 		return nil, err
 	}
 	defer release()
-	return elev.Run(ctx, exe, args, true)
+	return elev.Run(ctx, checked, args, true)
 }

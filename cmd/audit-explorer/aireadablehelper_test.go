@@ -15,23 +15,31 @@ import (
 	"api-audit-explorer/internal/keeper"
 )
 
-type countingElevator struct{ ran int }
+type countingElevator struct {
+	ran int
+	exe string
+}
 
-func (c *countingElevator) Run(context.Context, string, []string, bool) ([]byte, error) {
+func (c *countingElevator) Run(_ context.Context, exe string, _ []string, _ bool) ([]byte, error) {
 	c.ran++
+	c.exe = exe
 	return nil, nil
 }
 
 func TestSelfElevationNeedsTheGuard(t *testing.T) {
 	e := &countingElevator{}
-	refuse := func(string) (func(), error) { return nil, blackbox.ErrUnsafeProgram }
+	refuse := func(string) (string, func(), error) { return "", nil, blackbox.ErrUnsafeProgram }
 	if _, err := elevateSelf(context.Background(), e, refuse, "unravis.exe", nil); !errors.Is(err, blackbox.ErrUnsafeProgram) || e.ran != 0 {
 		t.Fatal(err, e.ran)
 	}
 	released := false
-	ok := func(string) (func(), error) { return func() { released = e.ran == 1 }, nil }
+	// BL-1007 review MEDIUM-2: what is started is the path the guard checked and locked, not the one asked about (which may be a link).
+	ok := func(string) (string, func(), error) { return "checked.exe", func() { released = e.ran == 1 }, nil }
 	if _, err := elevateSelf(context.Background(), e, ok, "unravis.exe", nil); err != nil || !released {
 		t.Fatal("the lock must be held until the program ended", err)
+	}
+	if e.exe != "checked.exe" {
+		t.Fatalf("started %q, not the checked path", e.exe)
 	}
 }
 

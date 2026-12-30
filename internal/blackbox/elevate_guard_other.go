@@ -6,4 +6,4 @@ package blackbox
 func GuardHelper(string) (func(), error) { return func() {}, nil }
 
 // GuardSelf does nothing off Windows either.
-func GuardSelf(string, string) (func(), error) { return func() {}, nil }
+func GuardSelf(program, _ string) (string, func(), error) { return program, func() {}, nil }

@@ -36,7 +36,9 @@ export const AI_STATUS_WORDS: Record<AiStatus, string> = {
 };
 
 /** A name from outside, as text that cannot hide or reorder what is beside it. */
-export const plainName = (s: string) => s.replace(/[\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069\ufffc]/g, '\ufffd');
+export const plainName = (s: string) => s.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800\ufffc]/gu, '\ufffd');
+/** The same names, in any order. */
+export const sameNames = (a: string[] | undefined, b: string[]) => JSON.stringify([...(a ?? [])].sort()) === JSON.stringify([...b].sort());
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 export const needsYou = (r: AiConnection) => r.status === 'stale' || r.status === 'orphan';
 export const isAllowed = (r: AiConnection) => r.status === 'on' || needsYou(r);

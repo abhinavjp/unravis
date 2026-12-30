@@ -194,35 +194,60 @@ func Apply(ctx context.Context, r Request, call Call, confirm Confirm) Answer {
 	return Answer{Result: Done, Generation: reply.Generation}
 }
 
-// pageLines is how many lines of names one box holds, so no name is ever below the bottom of the screen.
-const pageLines = 20
+// The box cannot scroll, so a page is kept to boxLines lines as wrapped at boxWidth characters: no name and not the question is ever below
+// the bottom of the screen.
+const (
+	boxLines = 34
+	boxWidth = 80
+)
+
+// wrapped is how many lines s takes in the box.
+func wrapped(s string) int {
+	n := 0
+	for _, l := range strings.Split(s, "\n") {
+		n += max(1, (len([]rune(l))+boxWidth-1)/boxWidth)
+	}
+	return n
+}
+
+// short cuts a name that only identifies the saved connection.
+func short(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most]) + "..."
+	}
+	return s
+}
 
 // Pages is the text of the boxes the helper shows: the saved link, the collection, the reads and every database, one per line. A long list
 // takes several boxes, each of which needs a yes.
 func Pages(link history.Recent, r Request, databases []string) []string {
-	var chunks [][]string
-	var cur []string
-	used := 0
-	for _, d := range databases {
-		n := len([]rune(d))/50 + 1
-		if len(cur) > 0 && used+n > pageLines {
-			chunks, cur, used = append(chunks, cur), nil, 0
-		}
-		cur, used = append(cur, Plain(d)), used+n
-	}
-	chunks = append(chunks, cur)
 	asks := make([]string, len(r.Ops))
 	for i, o := range r.Ops {
 		asks[i] = "  " + reads[o]
 	}
+	head := fmt.Sprintf("Server: %s\nSaved connection: %s\nUser: %s\nCollection: %s\n\nQuestions it may ask:\n%s\n\nDatabases it may read, %d in all",
+		short(Plain(hostsOf(link.URI)), 150), short(Plain(link.Label), 100), short(Plain(link.Username), 100), Plain(r.Collection), strings.Join(asks, "\n"), len(databases))
+	// Below the names: the "(page x of y):" the heading ends with, an empty line and the question.
+	room := boxLines - wrapped(head) - 3
+	var chunks [][]string
+	var cur []string
+	used := 0
+	for _, d := range databases {
+		name := Plain(d)
+		n := wrapped("  " + name)
+		if len(cur) > 0 && used+n > room {
+			chunks, cur, used = append(chunks, cur), nil, 0
+		}
+		cur, used = append(cur, name), used+n
+	}
+	chunks = append(chunks, cur)
 	out := make([]string, len(chunks))
 	for i, c := range chunks {
 		part := ""
 		if len(chunks) > 1 {
 			part = fmt.Sprintf(" (page %d of %d)", i+1, len(chunks))
 		}
-		out[i] = fmt.Sprintf("Server: %s\nSaved connection: %s\nUser: %s\nCollection: %s\n\nQuestions it may ask:\n%s\n\nDatabases it may read, %d in all%s:\n  %s\n\nAllow this?",
-			Plain(hostsOf(link.URI)), Plain(link.Label), Plain(link.Username), Plain(r.Collection), strings.Join(asks, "\n"), len(databases), part, strings.Join(c, "\n  "))
+		out[i] = fmt.Sprintf("%s%s:\n  %s\n\nAllow this?", head, part, strings.Join(c, "\n  "))
 	}
 	return out
 }

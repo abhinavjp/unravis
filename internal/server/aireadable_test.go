@@ -124,3 +124,19 @@ func TestAIReadableBusyShowsTheListReadAMomentAgo(t *testing.T) {
 		t.Fatal(a)
 	}
 }
+
+// BL-1007 review MEDIUM-1: a program that holds the token cannot put one Windows box after another in front of the person.
+func TestAIReadablePromptsAreLimited(t *testing.T) {
+	prompts := 0
+	call := aiReadableServer(t, func(aireadable.Request) ([]byte, error) {
+		prompts++
+		return nil, blackbox.ErrDeclined
+	})
+	last := 0
+	for range connectionTestsPerWindow + 1 {
+		last, _ = call(http.MethodDelete, "/api/ai-readable/c1", "")
+	}
+	if last != http.StatusTooManyRequests || prompts != connectionTestsPerWindow {
+		t.Fatal(last, prompts)
+	}
+}

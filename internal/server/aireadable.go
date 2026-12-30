@@ -80,9 +80,21 @@ func (h *handler) aiReadableTurnOn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.aiTurnOn.busy.Unlock()
+	if !h.aiPromptAllowed(w) {
+		return
+	}
 	result := h.aiTurnOn.do(r.Context())
 	h.event(r, "ai_readable_turn_on", "outcome", result)
 	writeJSON(w, http.StatusOK, aireadable.Answer{Result: result}, 4096)
+}
+
+// aiPromptAllowed bounds how often a Windows box can be put in front of the person: whoever holds the token can ask, a shell agent too.
+func (h *handler) aiPromptAllowed(w http.ResponseWriter) bool {
+	if h.aiPrompts.allow() {
+		return true
+	}
+	writeError(w, http.StatusTooManyRequests, "Windows was asked too many times just now. Wait a minute, then try again.")
+	return false
 }
 
 // WithAIReadable turns the screen on (the shared layout only: without the key keeper there is nothing to mark).
@@ -291,6 +303,9 @@ func (h *handler) aiReadableChange(w http.ResponseWriter, r *http.Request, req a
 		return
 	}
 	defer hub.busy.Unlock()
+	if !h.aiPromptAllowed(w) {
+		return
+	}
 	out, err := hub.deps.Elevate(r.Context(), []string{aireadable.Flag, arg})
 	answer := aireadable.Answer{Result: aireadable.Unknown}
 	switch {

@@ -100,3 +100,25 @@ func TestPlainCannotHideOrMakeALine(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+// BL-1007 review MEDIUM-4: the Yes box cannot scroll, so the longest names must not push the databases or the question off the screen.
+func TestEveryPageFitsTheScreen(t *testing.T) {
+	long := strings.Repeat("x", 250)
+	r := req()
+	r.Collection, r.Ops = long[:120], keeper.OpsReadOps
+	var names []string
+	for i := range 100 {
+		names = append(names, strings.Repeat("n", 100)+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	for _, names := range [][]string{names, {"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r", "s", "t"}} {
+		for _, page := range Pages(history.Recent{Label: long, Username: long, URI: "mongodb://" + long + ".example:27017"}, r, names) {
+			lines := 0
+			for _, l := range strings.Split(page, "\n") {
+				lines += max(1, (len([]rune(l))+79)/80)
+			}
+			if lines > 34 || !strings.HasSuffix(page, "Allow this?") {
+				t.Fatalf("%d lines:\n%s", lines, page)
+			}
+		}
+	}
+}
