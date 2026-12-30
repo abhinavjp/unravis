@@ -2,6 +2,55 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.121",
+      "date": "2026-12-30",
+      "headline": "Choose what the AI agent reads",
+      "highlights": [
+        {
+          "label": "AI access",
+          "text": "You can now pick which saved MongoDB connections, databases and questions the AI agent may read. Windows asks an administrator before anything changes."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Coverage now has Redis and MongoDB rows and says why a kind of data was not recorded. Check this PC returns to the top after a change."
+        },
+        {
+          "label": "Connections",
+          "text": "A failed removal now says why, and the message says how to get a set-aside file back."
+        },
+        {
+          "label": "Tray",
+          "text": "The tray icon can now open Unravis Lite when it is on this PC, and uses less while you are away."
+        },
+        {
+          "label": "Lite",
+          "text": "Lite now says what your browser keeps and explains the words beside each number."
+        },
+        {
+          "label": "Everywhere",
+          "text": "You now see that Unravis has stopped or restarted, even while using Blackbox, Servers, AI access or case file screens."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-9tz08v",
+        "Security: setup and Blackbox helper carry a manifest; setup runs from a fresh folder",
+        "factory: start bl1007-hold",
+        "Attest blackbox-status screen check",
+        "Attest blackbox-doctor-journey screen check",
+        "factory: sync gates for bl1007-hold",
+        "unravis-setup: discard Fprintln results (lint)",
+        "factory: start bl1677-dll",
+        "factory: sync gates for bl1677-dll",
+        "Attest ai-readable-mark screen check",
+        "What's new: tray opens Lite; clearer words in Lite",
+        "Lint: tray memory file paths and the non-Windows error words",
+        "Lint: same note on the existence check",
+        "Lint: one note for the whole memory file move",
+        "Roll rc.121 scope forward: 154 unfinished item(s) to rc.122",
+        "Blackbox state: eight rows merged or found built, waiting on live checks"
+      ]
+    },
+    {
       "version": "0.1.0-rc.120",
       "date": "2026-12-30",
       "headline": "The doctor now checks IIS route figures",
