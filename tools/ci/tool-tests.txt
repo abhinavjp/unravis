@@ -154,6 +154,7 @@ node tools/release/test-check-blackbox-reliability.mjs
 node tools/ci/test-selection-audit.mjs
 node tools/requirements/test-check.mjs
 @1 node tools/release/test-check-release-scope.mjs
+node --test tools/release/test-scope-after-roll.mjs
 node --test tools/release/test-reconcile.mjs
 @22 node --test tools/release/test-rc-cadence.mjs
 node tools/factory/test-usage-report.mjs

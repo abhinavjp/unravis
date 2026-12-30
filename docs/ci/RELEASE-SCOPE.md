@@ -61,3 +61,5 @@ pwsh tools/release/Preflight-Release.ps1 [-Version 0.1.0-rc.N] [-Ref origin/deve
   13. Passphrase logging risks (`Get-PassphraseLoggingRisks`)
   14. Markers in the programs (`tools/requirements/markers-built.mjs`: the text this release promises is in the built app and recorder)
 - `Promote-Develop.ps1`, `Invoke-RcSlot.ps1`, and `Release.ps1` call `Preflight-Release.ps1` first before any other gate.
+
+The `release-scope` check on develop (`tools/release/scope-after-roll.mjs`, BL-1301) is red only for what the automatic roll would not clear, because open items of a cycle that has just started are not a failure. The promotion gates are unchanged.
