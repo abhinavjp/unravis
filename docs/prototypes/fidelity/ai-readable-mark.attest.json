@@ -1,0 +1,39 @@
+{
+  "slug": "ai-readable-mark",
+  "prototypeSha256": "675441e85ee294d33e5842e8d4008511424603d6560e2a89aa74ce0eaf9a59e1",
+  "builtTreeHash": "918d3eb66487fe53398a6e8d91e266945f7150b636ee2c73bc337b7ad16c1253",
+  "generatedAt": "2026-12-30T10:24:53.233Z",
+  "gate": {
+    "states": 3380,
+    "pass": 3380,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "uncoveredControls": 0,
+    "capsHit": 0,
+    "verdictsMatches": 274,
+    "verdictsStructural": 3106,
+    "verdictsTotal": 3380,
+    "reviewScopeApproved": true
+  },
+  "deviations": [
+    {
+      "id": "DEV-1",
+      "note": "Added \"Close\" link above the heading (Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcAdaF89P3ZhBBJCieiLcjCd).",
+      "approved": true,
+      "states": 0
+    },
+    {
+      "id": "DEV-2",
+      "note": "A card and the \"done\" step say \"N databases\", not \"N of M databases\" (Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcAdaF89P3ZhBBJCieiLcjCd).",
+      "approved": true,
+      "states": 0
+    }
+  ],
+  "reportDir": "D:/Scratch/bl1381/out25",
+  "packets": {
+    "count": 2,
+    "withHubJob": 0,
+    "withLapse": 2
+  }
+}
