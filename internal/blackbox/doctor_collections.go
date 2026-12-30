@@ -71,6 +71,13 @@ const (
 	ClassSQLService    = "sql-service"
 )
 
+// iisRoutesEntry is the entry of web.iisroutes, a split inside the iisLog group, so it has no catalogue group of its own.
+// The entry is given only while the split is switched on.
+const (
+	ClassIISRoutes = "iis-routes"
+	iisRoutesEntry = "iisRoutes"
+)
+
 // sqlExtraPrefix marks the entry of one optional SQL kind that this server does not record.
 const sqlExtraPrefix = "sql:"
 
@@ -100,6 +107,14 @@ func CollectionGuidance(group, reason string) (class, say string, fix []string, 
 			[]string{"Optional. Run as administrator: unravis-blackbox config set sql.extras add " + kind}, state.StateDisabled, true
 	}
 	col, found := CollectorOfGroup(group)
+	if group == iisRoutesEntry {
+		col, found = CollectorOfGroup("iisLog")
+		col.ID, col.Class = IISRoutesCollector, ClassIISRoutes
+		if reason == CollectionOff { // the split is on (else there is no entry), so what is off is the log it splits
+			return ClassIISRoutes, "Routes are switched on, but the IIS request log they are split from is switched off.",
+				[]string{"Run as administrator: unravis-blackbox config set web.iislog on"}, state.StateDisabled, true
+		}
+	}
 	class = col.Class
 	if !found || col.Class == "" {
 		return "", "", nil, "", false
@@ -316,6 +331,9 @@ func evalCollections(in collectionInput) []DoctorCollection {
 			add(col.Group, judgeGroup(in, col))
 		}
 	}
+	if in.cfgOK && in.cfg.CollectorOn(IISRoutesCollector) {
+		add(iisRoutesEntry, iisRoutesReason(in, out))
+	}
 	// The SQL service's own kinds are recorded only when SQL recording is set up; the sql-service check says so.
 	if in.cfgOK && !in.unconfigured[ClassSQLService] {
 		on := in.cfg.SQLEffectiveExtras()
@@ -333,6 +351,30 @@ func evalCollections(in collectionInput) []DoctorCollection {
 		}
 	}
 	return out
+}
+
+// iisRoutesReason is the reason of the iisLog entry, except that routes are recorded only when a fresh sample holds some.
+func iisRoutesReason(in collectionInput, entries []DoctorCollection) string {
+	i := slices.IndexFunc(entries, func(c DoctorCollection) bool { return c.Group == "iisLog" })
+	if i < 0 {
+		return CollectionNoData
+	}
+	reason := entries[i].Reason
+	if reason != CollectionRecording && reason != CollectionPartial {
+		return reason
+	}
+	fresh := max(collectionMinFresh, 2*in.cfg.CollectorEvery("web.iislog")+time.Minute)
+	for _, s := range in.evidence.Samples {
+		if s.IISLog == nil || in.now.Sub(s.T) > fresh {
+			continue
+		}
+		for _, site := range s.IISLog.Sites {
+			if site.Routes != nil {
+				return reason
+			}
+		}
+	}
+	return CollectionNoData
 }
 
 func judgeGroup(in collectionInput, col CollectorInfo) string {

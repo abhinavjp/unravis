@@ -70,5 +70,9 @@ for (const branch of branches) {
 }
 
 const counts = rows.reduce((a, r) => ((a[r.owner] = (a[r.owner] ?? 0) + 1), a), {});
-writeFileSync(DIR + 'allocation.json', JSON.stringify({ head: data.head, counts, problems, overlaps, rows }, null, 0).replaceAll('},{', '},\n{') + '\n');
+// The Blackbox section is hand kept (owner, next action, acceptance per open row): carry it over, without the closed rows.
+let blackbox;
+try { blackbox = json(DIR + 'allocation.json').blackbox; } catch { blackbox = undefined; }
+if (blackbox) blackbox.rows = blackbox.rows.filter((r) => open.has(r.id));
+writeFileSync(DIR + 'allocation.json', JSON.stringify({ head: data.head, counts, problems, overlaps, rows, blackbox }, null, 0).replaceAll('},{', '},\n{') + '\n');
 console.log({ counts, total: rows.length, problems, overlaps });

@@ -290,6 +290,9 @@ func TestExpectationsRecoveryYesHasDoctorLines(t *testing.T) {
 			has[c.Class] = true
 		}
 	}
+	if c, ok := RebuildCollection(iisRoutesEntry, CollectionStale); ok && len(c.Fix) > 0 {
+		has[c.Class] = true
+	}
 	// The SQL service's own kinds are not catalogue groups; its stopped or refused states carry fix lines on the sql-* checks.
 	if c, ok := RebuildCollection(sqlExtraPrefix+offeredSQLExtras()[0], CollectionOff); ok && len(c.Fix) > 0 {
 		has[c.Class] = true
@@ -297,6 +300,36 @@ func TestExpectationsRecoveryYesHasDoctorLines(t *testing.T) {
 	for _, c := range doc.Classes {
 		if c.Stages["recovery"].State == "yes" && !has[c.ID] {
 			t.Errorf("class %s says recovery yes, but the doctor gives no line for it", c.ID)
+		}
+	}
+}
+
+// BL-1174, BL-1177: the route split has its own entry while it is on, and says recorded only when a fresh sample holds routes.
+func TestBL1174DoctorIISRoutesEntry(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	on, off := true, false
+	for _, tc := range []struct {
+		name, data, want string
+		iisLog, routes   *bool
+	}{
+		{name: "switched off", data: `{"sites":[{"name":"W3SVC1"}]}`},
+		{name: "recorded", data: `{"sites":[{"name":"W3SVC1","routes":{}}]}`, routes: &on, want: CollectionRecording},
+		{name: "no routes", data: `{"sites":[{"name":"W3SVC1"}]}`, routes: &on, want: CollectionNoData},
+		{name: "log off", data: `{}`, routes: &on, iisLog: &off, want: CollectionOff},
+	} {
+		cfg := Config{Collectors: map[string]CollectorSetting{IISRoutesCollector: {On: tc.routes}, "web.iislog": {On: tc.iisLog}}}
+		got := ""
+		for _, c := range evalCollections(collectionInput{cfg: cfg, cfgOK: true, samplesOK: true, now: now,
+			evidence: CollectionEvidence{Samples: []Sample{sampleOfGroup(t, now.Add(-20*time.Second), "iisLog", tc.data)}}}) {
+			if c.Class == ClassIISRoutes {
+				got = c.Reason
+				if rebuilt, ok := RebuildCollection(c.Group, c.Reason); !ok || rebuilt.Say != c.Say {
+					t.Errorf("%s: a door cannot rebuild %+v", tc.name, c)
+				}
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%s: reason %q, want %q", tc.name, got, tc.want)
 		}
 	}
 }
