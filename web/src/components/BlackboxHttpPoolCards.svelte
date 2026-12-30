@@ -217,7 +217,6 @@
       <section class="card" aria-labelledby="hpc-c2t" data-testid="bb-httpq-machine">
         <div class="card-head"><h3 id="hpc-c2t">{T.machineTitle}</h3></div>
         <p class="cap">{T.machineCap}</p>
-        <p class="note" data-testid="bb-httpq-integrated">{T.machineNote}</p>
         {#if machineState(model) === 'zero'}
           <div class="status good" role="status"><div><h4>{T.machineZero}</h4><p class="sub">{T.machineZeroSub}</p></div></div>
         {:else if machineState(model) === 'unread'}

@@ -312,7 +312,6 @@ const WORDS = {
   intro: 'Requests waiting for a website. Usually 0.',
   machineTitle: 'Waiting inside the website engine (ASP.NET)',
   machineCap: 'Only look here if the first card shows waiting requests and one of these is above 0.',
-  machineNote: 'For Waiting inside ASP.NET, 0 is normal in Integrated pipeline mode.', /* Owner-Cite: cmsg_01VVUHoHEyyvssnDwyqE3iAcFv6zjSs96dWFW5QLkGHn2L (BL-1003 D-2) */
   logHidden: (n) => n === 1 ? 'One point at 0 is not drawn on the log scale. Switch to Normal to see it.' : n + ' points at 0 are not drawn on the log scale. Switch to Normal to see them.'
 };
 const MACHINE = [
@@ -580,11 +579,11 @@ function machineStrips(pre) {
 }
 function machineCard() {
   if (S.page === 'not-readable') {
-    return '<section class="card" id="card2" aria-labelledby="c2t"><div class="card-head"><h3 id="c2t">' + WORDS.machineTitle + '</h3></div><p class="cap">' + WORDS.machineCap + '</p><p class="sub">' + WORDS.machineNote + '</p>'
+    return '<section class="card" id="card2" aria-labelledby="c2t"><div class="card-head"><h3 id="c2t">' + WORDS.machineTitle + '</h3></div><p class="cap">' + WORDS.machineCap + '</p>'
       + '<div class="status warn" role="status">' + ICON.warn + '<div><h4>Not read.</h4><p>The recorder could not read these counters on this server.</p></div></div></section>';
   }
   const anyOpen = MACHINE.some((_, i) => S.expanded['m' + i]);
-  return '<section class="card" id="card2" aria-labelledby="c2t"><div class="card-head"><h3 id="c2t">' + WORDS.machineTitle + '</h3></div><p class="cap">' + WORDS.machineCap + '</p><p class="sub">' + WORDS.machineNote + '</p>'
+  return '<section class="card" id="card2" aria-labelledby="c2t"><div class="card-head"><h3 id="c2t">' + WORDS.machineTitle + '</h3></div><p class="cap">' + WORDS.machineCap + '</p>'
     + '<div class="status good" role="status">' + ICON.good + '<div><h4>All three lines stayed at 0.</h4><p class="sub">Waiting inside ASP.NET, held by bandwidth limits, newly held by bandwidth limits.</p></div></div>' + machineStrips('m') + (anyOpen ? sharedAxisHtml() : '') + '</section>';
 }
 function cmdBlock(total) {

@@ -23,7 +23,7 @@
 
 <div class="row-top">
   <strong>{item.name}</strong><span class="pill">{item.thisPc ? T.rowThisPc : T.rowAnother}</span>
-  {#if !item.thisPc}<Chip word={T.viewOnly} hint={T.viewOnlyHint} />{/if}
+  {#if !item.thisPc}<Chip word={T.viewOnly} />{/if}
   <Chip tone={row.tone} word={row.word} />
   {#if row.on}<span class="state good"><Icon kind="rec" size={14} />{T.recorderOn}</span>{/if}
 </div>

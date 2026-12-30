@@ -394,7 +394,7 @@
   onpointerup={(e) => { if (pressedBackdrop && e.target === dialog) maybeLeave(onClose); pressedBackdrop = false; }}>
   <div class="pop-head">
     {#if !doctorOpen}{@render closeX()}{/if}
-    <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} hint={A.viewOnlyHint} />{/if}</h2>
+    <h2 id="pt">{item.name} <span class="pill">{item.thisPc ? A.thisPc : A.another}</span>{#if !item.thisPc}<Chip word={A.viewOnly} />{/if}</h2>
     {#if doctorOpen}{@render closeX()}{/if}
   </div>
   <div class="pop-body" bind:this={body}>
