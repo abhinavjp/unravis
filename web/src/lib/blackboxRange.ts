@@ -3,6 +3,7 @@
  * reads on one bucket grid (newest first), and how the answers are joined back into one. One read holds only so much, so a
  * long range is many ordinary reads; a part that was not read stays "not loaded", never "not recorded".
  */
+import { joinSqlTop } from './blackboxSqlTop';
 import { alignedRequest, type SeriesAnswer, type SeriesEventId, type SeriesEventProvider, type SeriesGap, type SeriesLine, type SeriesPoint, type SeriesProc, type SeriesTargetState } from './blackboxSeries';
 import { joinSqlCards } from './blackboxSqlChecks';
 import type { SeriesSql } from './blackboxSqlNames';
@@ -115,6 +116,7 @@ const once = <T>(rows: T[], key: (r: T) => string): T[] => sumBy(rows, key, () =
 function joinSql(parts: SeriesSql[]): SeriesSql | undefined {
   if (!parts.length) return undefined;
   return parts.reduce((a, b) => ({
+    ...joinSqlTop(a, b),
     files: a.files + b.files, samples: a.samples + b.samples, missing: a.missing + b.missing, dropped: a.dropped + b.dropped, corrupt: a.corrupt + b.corrupt,
     torn: a.torn + b.torn, truncated: a.truncated + b.truncated, locked: a.locked || b.locked, unsupported: a.unsupported || b.unsupported,
     limited: a.limited || b.limited, newer: a.newer || b.newer, failed: a.failed || b.failed,

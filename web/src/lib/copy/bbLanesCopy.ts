@@ -75,7 +75,8 @@ export const BBL_TEXT = {
   evRedisStart: 'Redis started',
   evInflightOp: 'MongoDB was running an operation at this time',
   evServiceState: "The recorder's access to Redis or MongoDB changed here. The lanes may have a gap.",
-  laneHost: 'The server itself'
+  laneHost: 'The server itself',
+  poolNote: (pool: string): string => 'Pool ' + pool + ' (a label of this case, never the pool name)'
 } as const;
 
 const GAP = ' The lanes may have a gap here.';
@@ -127,8 +128,8 @@ export const BBL_LANE_TEXT: Record<string, { name: string; what: string }> = {
   il5xx: { name: 'IIS log: server errors (5xx)', what: 'Requests of the chosen site that failed with a 5xx answer.' },
   ilp95: { name: 'IIS log: slowest 5%', what: '95 of 100 requests of the chosen site finished within this time (an upper bound).' },
   il5s: { name: 'IIS log: slower than 5 seconds', what: 'Requests of the chosen site that took more than 5 seconds.' },
-  hq: { name: 'Web requests queued', what: 'Requests held in the HTTP.sys queue before IIS picks them up. Shows the busiest queue.' },
-  rej: { name: 'Web requests turned away (total)', what: 'Running total of requests refused when a queue was full. Shows the highest total of any queue.' },
+  hq: { name: 'Web requests queued', what: 'Requests held in the HTTP.sys queue before IIS picks them up. Shows the busiest pool.' },
+  rej: { name: 'Web requests turned away (total)', what: 'Running total of requests refused when a queue was full. Shows the pool that turned away the most.' },
   wr: { name: 'Website requests running', what: 'Requests a website process is working on right now. Shows the busiest process.' },
   ping: { name: 'Website response check', what: 'How long a website process takes to answer a ping from the Blackbox. Shows the slowest process.' },
   aq: { name: 'ASP.NET requests queued', what: 'Requests held inside the ASP.NET application.' },
@@ -180,7 +181,8 @@ export function bbLanesCopyEntries(): LintEntry[] {
     pickerFoot: BBL_TEXT.pickerFoot(8, 10),
     pickerFull: BBL_TEXT.pickerFull(10),
     groupCount: BBL_TEXT.groupCount(2, 5),
-    counterLabel: BBL_TEXT.counterLabel('Memory\\Available Bytes')
+    counterLabel: BBL_TEXT.counterLabel('Memory\\Available Bytes'),
+    poolNote: BBL_TEXT.poolNote('pool-1a2b3c4d')
   };
   const out: LintEntry[] = [];
   for (const [id, value] of Object.entries(BBL_TEXT)) out.push({ id: 'bbLanes.' + id, text: typeof value === 'function' ? samples[id] : value });

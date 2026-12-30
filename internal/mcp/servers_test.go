@@ -166,18 +166,19 @@ func TestSrvPathBuildsOnlyTheThreeRoutes(t *testing.T) {
 		id   string
 		want string
 	}{{srvOpList, "", "/api/servers"}, {srvOpBrowse, srvTestID, "/api/servers/" + srvTestID + "/browse"}, {srvOpPlan, srvTestID, "/api/servers/" + srvTestID + "/plan"},
-		{srvOpTest, srvTestID, "/api/servers/" + srvTestID + "/test"}, {srvOpAuditVerify, "", "/api/servers/audit/verify"}} {
+		{srvOpTest, srvTestID, "/api/servers/" + srvTestID + "/test"}, {srvOpAuditVerify, "", "/api/servers/audit/verify"},
+		{srvOpConfigHistory, srvTestID, "/api/servers/" + srvTestID + "/blackbox/config-history"}} {
 		if got, err := srvPath(tc.op, tc.id); err != nil || got != tc.want {
 			t.Errorf("op %d: %q %v", tc.op, got, err)
 		}
 	}
-	if len(srvOps) != 5 {
-		t.Errorf("the table has %d operations, want 5", len(srvOps))
+	if len(srvOps) != 6 {
+		t.Errorf("the table has %d operations, want 6", len(srvOps))
 	}
 	for _, tc := range []struct {
 		op srvOp
 		id string
-	}{{0, ""}, {0, srvTestID}, {7, srvTestID}, {-1, ""}, {srvOpList, srvTestID}, {srvOpBrowse, ""}, {srvOpPlan, ""}, {srvOpTest, ""}, {srvOpAuditVerify, srvTestID}, {6, srvTestID}} {
+	}{{0, ""}, {0, srvTestID}, {7, srvTestID}, {-1, ""}, {srvOpList, srvTestID}, {srvOpBrowse, ""}, {srvOpPlan, ""}, {srvOpTest, ""}, {srvOpAuditVerify, srvTestID}, {srvOpConfigHistory, ""}, {8, srvTestID}} {
 		if got, err := srvPath(tc.op, tc.id); err == nil {
 			t.Errorf("op %d id %q built %q", tc.op, tc.id, got)
 		}

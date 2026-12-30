@@ -214,6 +214,9 @@ func KindSaid(key string) (Kind, bool) {
 	if group == "facts" { // versions and set sizes, read once an hour
 		return Setting, true
 	}
+	if strings.HasPrefix(key, redisErrorKey) { // bbredis.ErrorStats: a running total for each error kind
+		return Total, true
+	}
 	if group == "sqlDmv" {
 		family, _, _ := strings.Cut(rest, ".")
 		group += "." + family

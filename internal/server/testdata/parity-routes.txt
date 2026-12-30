@@ -53,7 +53,7 @@ POST /api/blackbox/validate	planned	OPS-14
 DELETE /api/blackbox/{id}	planned	OPS-14
 POST /api/blackbox/{id}/check	cli	blackbox.status
 GET /api/blackbox/{id}/diagnostics	cli	blackbox.diagnostics
-POST /api/blackbox/{id}/host-reading	planned	OPS-14
+POST /api/blackbox/{id}/host-reading	cli	blackbox.hostreading
 PUT /api/blackbox/{id}/key	ui-only	holds a secret
 POST /api/blackbox/{id}/iis-routes	cli	blackbox.iisroutes
 POST /api/blackbox/{id}/reveal-key	ui-only	holds a secret
@@ -168,7 +168,7 @@ GET /api/info	cli	version
 POST /api/keeper/migrate	ui-only	holds a secret
 POST /api/keeper/remove-old	ui-only	holds a secret
 GET /api/keeper/status	ui-only	holds a secret
-GET /api/ledger	planned	BL-1071
+GET /api/ledger	cli	ledger.list
 POST /api/ledger	planned	BL-1071
 DELETE /api/ledger/{id}	planned	BL-1071
 PUT /api/ledger/{id}	planned	BL-1071
@@ -235,7 +235,7 @@ POST /api/servers	ui-only	holds a secret
 POST /api/servers/{id}/browse	cli	servers.browse
 POST /api/servers/{id}/host-keys	ui-only	window only, host key check
 POST /api/servers/{id}/pin	ui-only	window only, host key pin
-GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secret
+GET /api/servers/{id}/blackbox/config-history	cli	servers.config.history
 POST /api/servers/{id}/plan	cli	servers.plan
 POST /api/servers/{id}/pulls	cli	servers.pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement

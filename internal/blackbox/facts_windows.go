@@ -80,6 +80,7 @@ func readFactsPlatform() *FactsGroup {
 	f.Services = readServiceFacts(&f.Unread)
 	f.Certs = readCertFacts(&f.Unread)
 	readHostSettingFacts(f)
+	readBatchFacts(f)
 	return f
 }
 

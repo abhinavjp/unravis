@@ -391,7 +391,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 	}
 	// These commands bypass the shared flag set below.
-	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe", "capture"}, cmd) {
+	if slices.Contains([]string{"help", "-h", "--help", "version", "--version", "vm-probe", "diag-probe", "capture", "security-names"}, cmd) {
 		if short := firstShortFlag(rest); short != "" {
 			return rejectShortFlag(stderr, cmd, short)
 		}
@@ -411,6 +411,9 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	}
 	if cmd == "vm-probe" {
 		return runVMProbe(rest, stdout, stderr, d.vmProbe)
+	}
+	if cmd == "security-names" {
+		return runSecurityNames(rest, stdout, stderr)
 	}
 	// capture needs no config, key or manager either (BL-823, BL-824).
 	if cmd == "capture" {
@@ -1329,6 +1332,11 @@ func configShowText(cfg blackbox.Config, states []blackbox.CollectorState) strin
 	fmt.Fprintf(&b, "%s: every %d s, keeps %d days, at most %.1f GB, folder %s\n", cfg.Name, cfg.IntervalSeconds, cfg.KeepDays, cfg.MaxGB, cfg.Folder)
 	b.WriteString(sqlShowText(cfg))
 	b.WriteString(autoSnapshotShowText(cfg))
+	if cfg.Privacy != nil && cfg.Privacy.ShowNames {
+		b.WriteString("  privacy.showNames on (dependency names and addresses are readable in recordings, exports and support bundles)\n")
+	} else {
+		b.WriteString("  privacy.showNames off (" + blackbox.ShowNamesNotice + ")\n")
+	}
 	b.WriteString(servicesShowText(cfg, servicesWatchReport))
 	fmt.Fprintf(&b, "  record.processScope %s\n", cfg.Record.ProcessScopeName())
 	for _, s := range states {

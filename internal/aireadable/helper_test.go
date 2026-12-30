@@ -122,3 +122,34 @@ func TestEveryPageFitsTheScreen(t *testing.T) {
 		}
 	}
 }
+
+// BL-1007 second review: wide letters take two places in the box, and the end of a server name says where it is.
+func TestPagesCountWideLettersAndShowTheEndOfTheServer(t *testing.T) {
+	wide := strings.Repeat("\u4e2d", 100)
+	r := req()
+	r.Ops = keeper.OpsReadOps
+	host := "legit.corp.example." + strings.Repeat("filler.", 30) + "attacker.net"
+	var names []string
+	for i := range 40 {
+		names = append(names, strings.Repeat("\u4e2d", 60)+string(rune('a'+i%26))+string(rune('a'+i/26)))
+	}
+	for _, page := range Pages(history.Recent{Label: wide, Username: wide, URI: "mongodb://" + host}, r, names) {
+		lines := 0
+		for _, l := range strings.Split(page, "\n") {
+			width := 0
+			for _, c := range l {
+				width++
+				if c > 0x7f {
+					width++
+				}
+			}
+			lines += max(1, (width+79)/80)
+		}
+		if lines > 34 {
+			t.Fatalf("%d lines:\n%s", lines, page)
+		}
+		if !strings.Contains(page, "attacker.net") || !strings.Contains(page, "legit.corp.example") {
+			t.Fatalf("server cut:\n%s", page)
+		}
+	}
+}

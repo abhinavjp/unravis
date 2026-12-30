@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -296,3 +297,53 @@ func TestBL1009ReviewHousekeepingSweepsASummaryWithNoRecording(t *testing.T) {
 }
 
 // These tests belong to backlog item BL-1009 (per-minute summaries); docs/BACKLOG.md names this file under it.
+
+// TestBL1540ALongWindowIsHeldAtTheStepNotCutShort: when one-minute bins do not fit the read's memory bound, a caller that says the
+// width it draws gets the whole window at that width, with the numbers the full read merged to that width gives; a bucket two hours
+// share keeps the order of its readings.
+func TestBL1540ALongWindowIsHeldAtTheStepNotCutShort(t *testing.T) {
+	const hours, step = 6, 17
+	start := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
+	var pools []string
+	for p := range 40 {
+		pools = append(pools, fmt.Sprintf("pool-%03d", p))
+	}
+	s, clk, dir := rv1Store(t, rv1Pools(start, hours, func(int) []string { return pools }))
+	if res := s.SummarizePass(clk.t, SummaryOptions{NoRest: true, MaxBuild: 100}); res.Built != hours {
+		t.Fatalf("pass = %+v", res)
+	}
+	end := start.Add(hours * time.Hour)
+	whole, _ := rv1Minute(t, s, dir, start, end, clk.t)
+	was := minuteRollupBudget
+	minuteRollupBudget = int64(len(whole))*60*minuteBinBytes*2 - 1 // two hours of one-minute bins
+	t.Cleanup(func() { minuteRollupBudget = was })
+	from := start.Add(7 * time.Minute)
+	got, rep, err := ReadMinuteRollupWith(context.Background(), NewFolderSource(Location{Kind: LocFolder, Path: dir}), s.Manifest(), from, end, clk.t,
+		MinuteReadOptions{StepMinutes: step})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.Limited || !rep.CoveredFrom.Equal(from) || rep.StepMinutes != step {
+		t.Fatalf("the wide read: %+v", rep)
+	}
+	in := Rollup{}
+	for key, fig := range whole {
+		cut := *fig
+		cut.Bins = nil
+		for _, b := range fig.Bins {
+			if !b.T.Before(from) {
+				cut.Bins = append(cut.Bins, b)
+			}
+		}
+		in[key] = &cut
+	}
+	want := MergeRollup(in, step)
+	if len(got) != len(want) {
+		t.Fatalf("%d figures, want %d", len(got), len(want))
+	}
+	for key, fig := range want {
+		if !slices.Equal(got[key].Bins, fig.Bins) {
+			t.Fatalf("%s: %+v\nwant %+v", key, got[key].Bins, fig.Bins)
+		}
+	}
+}

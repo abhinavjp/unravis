@@ -70,6 +70,8 @@ var noteTitles = map[string]string{
 	"diag-log-stopped":      "The recorder's diagnostics file stopped growing",
 	"diag-log-resumed":      "The recorder's diagnostics file is growing again",
 	"recorder-crashed":      "The recorder crashed and was started again",
+	"sql-waiting":           "SQL recording is waiting for SQL Server",
+	"sql-recovered":         "SQL recording works again",
 }
 
 var restartDetail = map[string]string{

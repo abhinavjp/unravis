@@ -140,6 +140,11 @@ var stableTypes = map[string]map[string]any{
 		"id": jsonType("string"), "hostName": jsonType("string"), "state": jsonType("object"), "stateDetail": jsonType("string"), "headline": jsonType("string"),
 		"causeFound": jsonType("boolean"), "findings": jsonType("array"), "logLines": jsonType("integer"), "newestLines": jsonType("array"), "note": jsonType("string"),
 	},
+	"blackbox_get_host_reading": {
+		"id": jsonType("string"), "hostName": jsonType("string"), "incident": jsonType("object"), "reference": jsonType("object"), "timeZone": jsonType("string"),
+		"step": jsonType("object"), "h1": jsonType("string"), "gaps": jsonType("array"), "onset": jsonType("string", "null"), "topProcess": jsonType("string"),
+		"covered": jsonType("integer"), "hostNote": jsonType("string"), "state": jsonType("object"), "read": jsonType("object"), "note": jsonType("string"),
+	},
 	"blackbox_get_facts": {
 		"id": jsonType("string"), "hostName": jsonType("string"), "start": jsonType("string"), "end": jsonType("string"), "timeZone": jsonType("string"),
 		"readings": jsonType("integer"), "latest": jsonType("object", "null"), "changes": jsonType("array"), "changesMore": jsonType("integer"),
@@ -171,6 +176,10 @@ var stableTypes = map[string]map[string]any{
 	"blackbox_set_record": {
 		"area": jsonType("string"), "applied": jsonType("boolean"), "changed": jsonType("boolean"), "before": jsonType("object"), "after": jsonType("object"),
 		"added": jsonType("array"), "removed": jsonType("array"), "settings": jsonType("object"), "customTicks": jsonType("boolean"), "note": jsonType("string"),
+	},
+	"blackbox_probe_connections": {
+		"at": jsonType("string"), "checks": jsonType("array"), "namesShown": jsonType("boolean"), "targets": jsonType("array"),
+		"cloud": jsonType("object"), "notices": jsonType("array"),
 	},
 	"blackbox_get_captures": {
 		"captures": jsonType("array"), "network": jsonType("object", "null"), "defender": jsonType("object", "null"), "howToStart": jsonType("string"),
@@ -205,6 +214,9 @@ var stableTypes = map[string]map[string]any{
 	"discover_scan": {"supported": jsonType("boolean"), "state": jsonType("string"), "complete": jsonType("boolean"), "elevated": jsonType("boolean"), "host": jsonType("string"), "findings": jsonType("array"), "gaps": jsonType("array"), "progress": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string")},
 	"glossary_get":  {"count": jsonType("integer"), "terms": jsonType("array")},
 	"hosts_list":    {"count": jsonType("integer"), "hosts": jsonType("array"), "note": jsonType("string")},
+	"ledger_list": {
+		"entries": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"),
+	},
 	"cases_health": {
 		"id": jsonType("string"), "view": jsonType("string"), "runs": jsonType("array"), "verify": jsonType("object", "null"), "truncated": jsonType("boolean"), "note": jsonType("string"),
 	},
@@ -240,6 +252,7 @@ var stableTypes = map[string]map[string]any{
 	"update_status": {"checked": jsonType("boolean"), "status": jsonType("string"), "current": jsonType("string"), "latest": jsonType("string"), "releaseUrl": jsonType("string"), "channel": jsonType("string"), "checkedAt": jsonType("string"),
 		"behind": jsonType("boolean"), "auto": jsonType("boolean"), "intervalMinutes": jsonType("integer"), "canInstall": jsonType("boolean"), "applyAuto": jsonType("boolean"), "inUse": jsonType("boolean"), "held": jsonType("string"),
 		"install": jsonType("object", "null"), "result": jsonType("object", "null"), "note": jsonType("string")},
+	"servers_config_history": {"changes": jsonType("array"), "verified": jsonType("boolean"), "pending": jsonType("boolean"), "problem": jsonType("string"), "note": jsonType("string")},
 	"servers_check": {"check": jsonType("string"), "id": jsonType("string"), "machine": jsonType("string"), "host": jsonType("object", "null"), "folders": jsonType("array"), "recorder": jsonType("object", "null"),
 		"ok": jsonType("boolean"), "records": jsonType("integer"), "firstBadLine": jsonType("integer"), "note": jsonType("string")},
 	"servers_browse": {"id": jsonType("string"), "machine": jsonType("string"), "dir": jsonType("string"), "files": jsonType("array"), "total": jsonType("integer"), "truncated": jsonType("boolean"), "note": jsonType("string")},

@@ -58,6 +58,7 @@ const (
 	provWHEA              uint8 = 19
 	provDNSClient         uint8 = 20
 	provNetlogon          uint8 = 21
+	provMsi               uint8 = 22
 	provMiniportFirst     uint8 = 64
 	miniportAbout               = "a storage controller driver (miniport); Windows logs disk resets under its name"
 	eventsUnknownProvider       = "source not recorded"
@@ -119,6 +120,7 @@ var eventProviders = []eventProvider{
 	{provWHEA, "Microsoft-Windows-WHEA-Logger", "Windows hardware error reporting (WHEA)"},
 	{provDNSClient, "Microsoft-Windows-DNS-Client", "the Windows DNS client"},
 	{provNetlogon, "NETLOGON", "the domain logon service (Netlogon)"},
+	{provMsi, "MsiInstaller", "the Windows Installer"},
 }
 
 // eventMiniports are the storage miniport provider names that STORPORT logs
@@ -200,7 +202,7 @@ var eventsAllowlist = []eventsAllow{
 	{1, []uint8{provKernelPower}, []uint32{41}},
 	{1, []uint8{provEventLog}, []uint32{6005, 6006, 6008}},
 	{1, []uint8{provUser32}, []uint32{1074}},
-	{1, []uint8{provSCM}, []uint32{7000, 7009, 7011, 7023, 7024, 7031, 7034}},
+	{1, []uint8{provSCM}, []uint32{7000, 7009, 7011, 7023, 7024, 7031, 7034, 7045}},
 	{1, []uint8{provTcpip}, []uint32{4227, 4231}},
 	{1, []uint8{provKernelGeneral}, []uint32{1}},
 	{1, []uint8{provTimeService}, []uint32{36, 129, 134}},
@@ -208,6 +210,7 @@ var eventsAllowlist = []eventsAllow{
 	{1, []uint8{provWHEA}, []uint32{17, 18, 19, 47}},
 	{1, []uint8{provDNSClient}, []uint32{1014}},
 	{1, []uint8{provNetlogon}, []uint32{5719}},
+	{2, []uint8{provMsi}, []uint32{1033, 1034, 1036}},
 	{2, []uint8{provAppError}, []uint32{1000}},
 	{2, []uint8{provWER}, []uint32{1001}},
 	{2, []uint8{provAppHang}, []uint32{1002}},
@@ -329,6 +332,10 @@ var eventMeanings = map[eventMeaningKey]string{
 	{provSCM, 7024}:             "A service stopped with its own error code",
 	{provSCM, 7031}:             "A service ended unexpectedly; Windows will try to recover it",
 	{provSCM, 7034}:             "A service ended unexpectedly",
+	{provSCM, 7045}:             "A new service or driver was installed",
+	{provMsi, 1033}:             "Windows Installer installed a product",
+	{provMsi, 1034}:             "Windows Installer removed a product",
+	{provMsi, 1036}:             "Windows Installer installed an update",
 	{provTcpip, 4227}:           "Outgoing connections are reusing ports too fast (port exhaustion)",
 	{provTcpip, 4231}:           "Windows ran out of ports for outgoing connections",
 	{provKernelGeneral, 1}:      "The system clock was changed",

@@ -193,6 +193,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"read-only: nothing new is collected, it reads the recording", "id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 7 days", "at most 6 Blackbox calls a minute, one at a time; uses up to 2"},
 		Refuses: []string{"a host with a limited source grant", "dump contents, read keys, folders and network addresses"},
 	},
+	"blackbox_get_host_reading": {
+		Summary: "What the screen's host card says about one Blackbox for an incident window compared with a reference window: step 9 of the guided analysis, whether the host was the cause (unknown is never no), when host CPU first stayed busy, the busiest process and the stretches with no sample.",
+		Needs:   []string{"app", "blackbox"},
+		Example: `{"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","compareStart":"2026-11-30T09:00:00Z","compareEnd":"2026-11-30T10:00:00Z"}`,
+		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "each window at most 7 days", "read-only: nothing new is collected", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "statement text, paths, the names of damaged files and read keys"},
+	},
 	"blackbox_get_diagnostics": {
 		Summary: "Why the recorder of one Blackbox runs late, in the plain words of the Diagnostics screen: the state, a one-sentence verdict and each finding of the recorder's own diagnostics log (causes first), with the newest scrubbed log lines. A recorder that runs late makes every other Blackbox answer suspect, so read this before trusting a series.",
 		Needs:   []string{"app", "blackbox"},
@@ -263,6 +270,13 @@ var toolDocs = map[string]toolDoc{
 		Limits:  []string{"text only: nothing is run and no server is read", "why is for SQL Server only", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"a real password: the script holds a placeholder or a prompt"},
 	},
+	"blackbox_probe_connections": {
+		Summary: "Test connections from the server where the Blackbox recorder is installed to its saved dependencies, only when asked: DNS answers and time, TLS protocol and days until the chain ends, direct or proxy, cloud machine type and planned maintenance. Command line: unravis blackbox probe --checks LIST (adds azure-scheduled-events).",
+		Needs:   []string{"blackbox"},
+		Example: `{"checks":["dns","tls"]}`,
+		Limits:  []string{"no check runs by default and nothing is scheduled", "only dependencies already saved there and the fixed cloud metadata address", "names are keyed hashes unless showNames is true", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"a host or address given by the caller", "azure-scheduled-events: command line only", "a host with a limited source grant"},
+	},
 	"blackbox_get_captures": {
 		Summary: "Read the saved results of the on-demand captures on the machine the app runs on: network bytes per program, and Microsoft Defender scan cost per program, file extension and scan type. Says when Defender is absent, off or passive, and how a person starts a capture.",
 		Needs:   []string{"app", "blackbox"},
@@ -325,6 +339,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{"id":"srv-000000000000000000000000","kind":"blackbox","dir":"/var/log/blackbox","sinceHours":24}`,
 		Limits:  []string{"one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers_config_history": {
+		Summary: "The recorder settings history of one saved server: each change with its number, time, verb, result and a rebuilt detail, whether the history verifies and whether a change had not finished.",
+		Needs:   []string{"app", "servers"},
+		Example: `{"id":"srv-000000000000000000000000"}`,
+		Limits:  []string{"read-only: nothing is changed or rolled back", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"who made a change, settings hashes, names, paths and addresses; an AI host with a limited grant"},
 	},
 	"servers_check": {
 		Summary: "Two checks of the Servers screen. check connection: the Test button for one saved server (sign in, read the host details, list each saved folder, ask the recorder for its status), which says why a server does not answer. check audit: whether the hash chain of the Servers audit log is intact, with the first bad line when it is not; no server is asked. Nothing is copied or changed on the server.",
@@ -408,6 +429,13 @@ var toolDocs = map[string]toolDoc{
 		Example: `{}`,
 		Limits:  []string{"at most 200 hosts (the map's own cap)", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (they are the raw host names of the files; only their count is given), any change to the map, and an AI host with a limited grant"},
+	},
+	"ledger_list": {
+		Summary: "The shared findings ledger: the theories the person saved for reuse across cases, with state, notes, what would settle them and how many records back each.",
+		Needs:   []string{"app", "cases"},
+		Example: `{}`,
+		Limits:  []string{"read-only: nothing is added, changed, copied or reused", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"a host with a limited source grant", "the records behind an entry"},
 	},
 	"cases_health": {
 		Summary: "Read the saved database health runs of one case (view health, the default: when, SQL Server or MongoDB, the overall state, and each check's title, status and plain summary, newest first) or the state of the case's file check (view verify: idle, running with phase and percent, done, failed or stopped, and whether a passed check still stands). Answers: was the database healthy when this case's data was read, and was the case file checked. An empty list means nothing was checked, not healthy. It never starts a health run or a file check.",
@@ -721,6 +749,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"id or host, not both", "times need a zone (Z or an offset) and are answered in UTC", "window of at most 24 hours", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"dump contents, read keys, folders and network addresses", "Redis command arguments and keys, MongoDB namespaces, queries and client addresses", "SQL statement text, object names"},
 	},
+	"blackbox host-reading": {
+		Needs:   []string{"app", "blackbox"},
+		Example: "unravis blackbox host-reading --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --compare-start 2026-11-30T09:00:00Z --compare-end 2026-11-30T10:00:00Z -o json",
+		Limits:  []string{"id or host, not both", "each window at most 7 days", "at most 6 Blackbox calls a minute, one at a time"},
+		Refuses: []string{"statement text, paths and read keys"},
+	},
 	"blackbox diagnostics": {
 		Needs:   []string{"app", "blackbox"},
 		Example: "unravis blackbox diagnostics --host UK-WEB-01 -o json",
@@ -786,6 +820,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis blackbox record set --area sql --starting-point standard --tick tempdb --yes -o json",
 		Limits:  []string{"a plan only: nothing is written, with or without --yes (without it the exit code is 6)", "at most 60 ticks and 60 unticks", "at most 6 Blackbox calls a minute, one at a time"},
 		Refuses: []string{"writing the settings: that is made in the Blackbox page of the app", "switching on query text (qtext) without --confirm-query-text, and the SQL password"},
+	},
+	"blackbox probe": {
+		Needs:   []string{"blackbox"},
+		Example: "unravis blackbox probe --checks dns,tls -o json",
+		Limits:  []string{"no check runs by default and nothing is scheduled", "only dependencies already saved on this server", "names are keyed hashes unless --show-names", "the first azure-scheduled-events call switches that Azure feature on for the machine"},
+		Refuses: []string{"a host or address given by the caller"},
 	},
 	"blackbox captures": {
 		Needs:   []string{"blackbox"},
@@ -938,6 +978,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"at most 200 hosts", "at most 30 Cases calls a minute, one at a time"},
 		Refuses: []string{"the alias names (raw host names), and any change to the map"},
 	},
+	"ledger list": {
+		Needs:   []string{"app", "cases"},
+		Example: "unravis ledger list -o json",
+		Limits:  []string{"read-only", "at most 100 entries", "at most 30 Cases calls a minute, one at a time"},
+		Refuses: []string{"adding or changing an entry", "the records behind an entry"},
+	},
 	"cases health": {
 		Needs:   []string{"cases"},
 		Example: "unravis cases health <case-id> -o json",
@@ -1019,6 +1065,12 @@ var cmdDocs = map[string]cmdDoc{
 		Example: "unravis servers plan --id <server-id> --kind iis --dir <saved-folder> --since-hours 24 -o json",
 		Limits:  []string{"nothing is copied: it only says what a pull would take", "one pull may take 512 MiB a file, 4 GiB and 2000 files in all; a plan over a limit is answered with fits false, not an error", "at most 200 files and 100 skipped listed", "at most 6 Servers calls a minute, one at a time"},
 		Refuses: []string{"sign-in secrets, user names, host keys and recorder addresses"},
+	},
+	"servers config-history": {
+		Needs:   []string{"servers"},
+		Example: "unravis servers config-history --id <server-id> -o json",
+		Limits:  []string{"read-only; the read is written to the Servers audit log", "the newest 20 changes", "at most 6 Servers calls a minute, one at a time"},
+		Refuses: []string{"rolling a change back, who made it, settings hashes, names, paths and addresses"},
 	},
 	"servers test": {
 		Needs:   []string{"servers"},

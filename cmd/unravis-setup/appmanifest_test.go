@@ -15,7 +15,7 @@ import (
 func TestElevatedProgramsCarryAnApplicationManifest(t *testing.T) {
 	for _, cmd := range []string{"unravis-setup", "unravis-blackbox"} {
 		exe := filepath.Join(t.TempDir(), cmd+".exe")
-		build := exec.Command("go", "build", "-o", exe, "../"+cmd)
+		build := exec.Command("go", "build", "-o", exe, "../"+cmd) //nolint:gosec // G204: fixed package names
 		build.Env = append(os.Environ(), "GOOS=windows", "GOARCH=amd64", "CGO_ENABLED=0")
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%s: %v\n%s", cmd, err, out)
@@ -32,7 +32,7 @@ func manifestOf(t *testing.T, exe string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	s := f.Section(".rsrc")
 	if s == nil {
 		return ""

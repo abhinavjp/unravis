@@ -244,3 +244,92 @@ func TestDoctorCollectionGuidanceIsClosed(t *testing.T) {
 		}
 	}
 }
+
+// BL-1173: a group the recorder lists as absent answers service_unavailable, as coverage does, until a newer reading holds it.
+func TestDoctorCollectionsNotApplicableOnThisServer(t *testing.T) {
+	now := time.Date(2026, 12, 29, 4, 0, 0, 0, time.UTC)
+	gone := Sample{T: now.Add(-20 * time.Second), Absent: []string{"iisLog"}}
+	for _, tc := range []struct {
+		samples []Sample
+		want    string
+	}{
+		{[]Sample{gone}, CollectionNotHere},
+		{[]Sample{sampleOfGroup(t, now.Add(-time.Hour), "iisLog", `{}`), gone}, CollectionNotHere},
+		{[]Sample{gone, sampleOfGroup(t, now.Add(-10*time.Second), "iisLog", `{}`)}, CollectionRecording},
+	} {
+		env := &sampledDoctorEnv{fakeDoctorEnv: healthyFakeDoctorEnv(now), samples: tc.samples}
+		on := true
+		env.settings.Config.Collectors = map[string]CollectorSetting{"web.iislog": {On: &on}}
+		c := collectionsByGroup(RunDoctor(env, now))["iisLog"]
+		if c.Reason != tc.want || (tc.want == CollectionNotHere && (c.State != state.StateServiceUnavailable || len(c.Fix) != 0)) {
+			t.Errorf("%+v, want %s", c, tc.want)
+		}
+	}
+}
+
+// BL-1174: a class whose recovery stage says yes has lines to copy for every one of its collections that stopped arriving.
+func TestExpectationsRecoveryYesHasDoctorLines(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/blackbox/collection-expectations.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Classes []struct {
+			ID     string `json:"id"`
+			Stages map[string]struct {
+				State string `json:"state"`
+			} `json:"stages"`
+		} `json:"classes"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	has := map[string]bool{}
+	for _, col := range Catalogue() {
+		if c, ok := RebuildCollection(col.Group, CollectionStale); ok && len(c.Fix) > 0 {
+			has[c.Class] = true
+		}
+	}
+	if c, ok := RebuildCollection(iisRoutesEntry, CollectionStale); ok && len(c.Fix) > 0 {
+		has[c.Class] = true
+	}
+	// The SQL service's own kinds are not catalogue groups; its stopped or refused states carry fix lines on the sql-* checks.
+	if c, ok := RebuildCollection(sqlExtraPrefix+offeredSQLExtras()[0], CollectionOff); ok && len(c.Fix) > 0 {
+		has[c.Class] = true
+	}
+	for _, c := range doc.Classes {
+		if c.Stages["recovery"].State == "yes" && !has[c.ID] {
+			t.Errorf("class %s says recovery yes, but the doctor gives no line for it", c.ID)
+		}
+	}
+}
+
+// BL-1174, BL-1177: the route split has its own entry while it is on, and says recorded only when a fresh sample holds routes.
+func TestBL1174DoctorIISRoutesEntry(t *testing.T) {
+	now := time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC)
+	on, off := true, false
+	for _, tc := range []struct {
+		name, data, want string
+		iisLog, routes   *bool
+	}{
+		{name: "switched off", data: `{"sites":[{"name":"W3SVC1"}]}`},
+		{name: "recorded", data: `{"sites":[{"name":"W3SVC1","routes":{}}]}`, routes: &on, want: CollectionRecording},
+		{name: "no routes", data: `{"sites":[{"name":"W3SVC1"}]}`, routes: &on, want: CollectionNoData},
+		{name: "log off", data: `{}`, routes: &on, iisLog: &off, want: CollectionOff},
+	} {
+		cfg := Config{Collectors: map[string]CollectorSetting{IISRoutesCollector: {On: tc.routes}, "web.iislog": {On: tc.iisLog}}}
+		got := ""
+		for _, c := range evalCollections(collectionInput{cfg: cfg, cfgOK: true, samplesOK: true, now: now,
+			evidence: CollectionEvidence{Samples: []Sample{sampleOfGroup(t, now.Add(-20*time.Second), "iisLog", tc.data)}}}) {
+			if c.Class == ClassIISRoutes {
+				got = c.Reason
+				if rebuilt, ok := RebuildCollection(c.Group, c.Reason); !ok || rebuilt.Say != c.Say {
+					t.Errorf("%s: a door cannot rebuild %+v", tc.name, c)
+				}
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%s: reason %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}

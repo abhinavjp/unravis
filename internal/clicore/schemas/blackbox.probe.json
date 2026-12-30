@@ -1,0 +1,16 @@
+{
+  "operation": "blackbox.probe",
+  "description": "Test connections from this server to its saved dependencies, only when asked: DNS, TLS, proxy, cloud metadata. No check is on by default.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["checks"], "properties": {
+    "checks": {"type": "array", "minItems": 1, "items": {"enum": ["dns", "tls", "proxy", "cloud-metadata", "azure-scheduled-events"]}, "description": "The checks to run; azure-scheduled-events switches that Azure feature on for the machine at its first call"},
+    "showNames": {"type": "boolean", "default": false, "description": "Show dependency names and addresses readable instead of keyed hashes"},
+    "timeout": {"type": "integer", "minimum": 1, "maximum": 15, "default": 5, "description": "Time limit of each check in seconds"}}},
+  "output": {"type": "object", "required": ["at", "checks", "namesShown", "targets", "notices"], "properties": {
+    "at": {"type": "string"}, "checks": {"type": "array", "items": {"type": "string"}}, "namesShown": {"type": "boolean"},
+    "targets": {"type": "array", "items": {"type": "object", "required": ["kind", "name", "port"], "properties": {"kind": {"type": "string"}, "name": {"type": "string"}, "port": {"type": "integer"},
+      "dns": {"type": "object"}, "tls": {"type": "object"}, "proxy": {"type": "object"}}}},
+    "cloud": {"type": "object"}, "azureEvents": {"type": "object"}, "notices": {"type": "array", "items": {"type": "string"}}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "TIMEOUT", "CANCELED", "PERMISSION_DENIED"],
+  "examples": [{"command": "unravis blackbox probe --checks dns,tls -o json"},
+    {"command": "unravis blackbox probe --checks cloud-metadata -o json"}]
+}

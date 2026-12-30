@@ -133,6 +133,29 @@ func TestWhyWaitingOrder(t *testing.T) {
 	wantWhy(t, WhyWaiting(queuedReq(), in), WaitPaused)
 }
 
+func TestWhyWaitingBehindAFullRun(t *testing.T) {
+	dir, q := policyRig(t)
+	writeBeat(t, dir, Heartbeat{Name: "m1", Slots: 2})
+	push := func(ref, sha string) Request {
+		return mustEnqueue(t, q, Request{Kind: KindPush, Repo: "o/r", Ref: ref, SHA: sha, Workflow: "ci.yml"})
+	}
+	push("develop", "b1")
+	if r, err := q.Claim("m1", nil); err != nil || r == nil {
+		t.Fatalf("claim: %v %v", r, err)
+	}
+	second, small := push("master", "b2"), mustEnqueue(t, q, prReq(1, "c1"))
+	in, err := WaitInputOf(dir, time.Now(), time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := WhyWaiting(second, in)
+	wantWhy(t, got, WaitFullRun)
+	if !strings.Contains(got.Text, "push develop") {
+		t.Fatalf("the reason must name the run it waits for: %q", got.Text)
+	}
+	wantWhy(t, WhyWaiting(small, in), WaitReady, "m1")
+}
+
 func TestWaitInputOfReadsTheStateFolder(t *testing.T) {
 	dir, q := policyRig(t)
 	writeBeat(t, dir, Heartbeat{Name: "m1"})

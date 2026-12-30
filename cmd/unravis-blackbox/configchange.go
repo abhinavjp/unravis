@@ -35,6 +35,7 @@ const configUsage = `usage:
   unravis-blackbox config set keep.maxGB <0.1-10000> [--json]   (example: config set keep.maxGB 3)
   unravis-blackbox config set autoSnapshot.crashDump|serviceRestart|lowDisk on|off [--json]   (make a small bundle by itself; off unless switched on)
   unravis-blackbox config set autoSnapshot.sqlBlocking on|off|<minutes, 1-120> [--json]
+  unravis-blackbox config set privacy.showNames on|off [--json]   (off, the default: names and addresses of saved dependencies are kept as keyed hashes. on: they are readable in recordings, exports and support bundles, so anyone who gets those files learns which servers this one depends on)
   unravis-blackbox config set record.processScope top5|top10|top20|top50|top100|all [--json]  (all records every process: far more disk, see the note it prints)
   unravis-blackbox config validate <file> [--json]
   unravis-blackbox config history [--json]
@@ -99,6 +100,13 @@ func parseSetArgs(words []string, every string) (blackbox.ChangeOp, error) {
 	}
 	if len(words) >= 1 && strings.HasPrefix(words[0], "autoSnapshot.") {
 		return parseAutoSnapshotArgs(words, every)
+	}
+	if len(words) >= 1 && words[0] == "privacy.showNames" {
+		if len(words) != 2 || every != "" || words[1] != "on" && words[1] != "off" {
+			return op, errors.New("usage: config set privacy.showNames on|off")
+		}
+		on := words[1] == "on"
+		return blackbox.ChangeOp{Verb: blackbox.OpShowNames, On: &on}, nil
 	}
 	if len(words) >= 1 && words[0] == "services.watch" {
 		return parseServicesWatchArgs(words, every)

@@ -2,6 +2,113 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.119",
+      "date": "2026-12-30",
+      "headline": "Charts show top statements and deadlock marks",
+      "highlights": [
+        {
+          "label": "Charts",
+          "text": "Charts now list the busiest SQL statements by code and figures, and mark when deadlocks happened."
+        }
+      ],
+      "changes": [
+        "Screen check: attest blackbox-status on d4178397d",
+        "Roll rc.119 scope forward: 154 unfinished item(s) to rc.120"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.118",
+      "date": "2026-12-30",
+      "headline": "More of a Blackbox recording in a case",
+      "highlights": [
+        {
+          "label": "Cases",
+          "text": "An imported recording now brings in your extra counters and a few server facts as numbers, and Use in timeline shows each pulled set with its machine and pull time."
+        },
+        {
+          "label": "Blackbox",
+          "text": "On the Investigation timeline, the lanes for queued and turned-away web requests now show the busiest app pool, named by a label such as pool-1a2b3c4d and never by its name. Import an older recording again to get the label."
+        },
+        {
+          "label": "Servers",
+          "text": "Server facts now show what changed, what expires soon and what the server runs on."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools can test name lookups and secure connections when you ask."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Coverage and health checks now say when a collection does not apply to a server."
+        }
+      ],
+      "changes": [
+        "factory: sync gates for project-thread-9tz08v",
+        "Blackbox matrix rules: one constant for the events group and the state package's word",
+        "Blackbox matrix rules: keep the events group name out of the facts view's list",
+        "factory: start project-thread-wsdnrv",
+        "Security review fixes: no auto sign-in for proxy scripts, secret-keyed placeholders, facts blocks in the MCP answer",
+        "What's new note: coverage gap rules are not in this change",
+        "Lint: explain the unsafe Windows buffer calls",
+        "factory: sync gates for project-thread-wsdnrv",
+        "Test: wait for the last share read to release its guard before the next round",
+        "Roll rc.118 scope forward: 154 unfinished item(s) to rc.119"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.117",
+      "date": "2026-12-29",
+      "headline": "Support bundles now include SQL Server readings",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "A support bundle now holds the SQL Server numbers and check states, so one file answers more. It holds no query text. The bundle says when it needs administrator rights to read them."
+        },
+        {
+          "label": "Servers",
+          "text": "The recorder settings changes of a saved server can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Cases",
+          "text": "The theories saved for reuse across cases can now be read from the command line and AI tools."
+        },
+        {
+          "label": "Servers",
+          "text": "Commands and AI tools now name every kind of Redis error count in plain words."
+        }
+      ],
+      "changes": [
+        "BL-152: the dev-build test no longer passes on empty output; stale wording removed",
+        "Home Stretch: one full ci.yml run at a time on a PC; stall test on a fake clock",
+        "Roll rc.117 scope forward: 154 unfinished item(s) to rc.118"
+      ]
+    },
+    {
+      "version": "0.1.0-rc.116",
+      "date": "2026-12-29",
+      "headline": "Recorders say why self-update is off",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "When a recorder does not update itself, its status now says why, so you know what to fix."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What happened now shows when SQL recording is waiting for SQL Server and when it works again. A recording switched off by connection trouble in an older version tries again by itself."
+        },
+        {
+          "label": "Blackbox",
+          "text": "What the host card says for an incident and a normal window can now be read from the command line and AI tools."
+        }
+      ],
+      "changes": [
+        "Tests: slow-read and stuck-worker tests no longer depend on how busy the machine is",
+        "Read the Windows integrity level without leaving Go's pointer rules",
+        "Tests: the stalled-source test also waits for the disk and CPU reading",
+        "Roll rc.116 scope forward: 154 unfinished item(s) to rc.117"
+      ]
+    },
+    {
       "version": "0.1.0-rc.115",
       "date": "2026-12-29",
       "headline": "Blackbox records how long MongoDB takes",
@@ -37,6 +144,18 @@
         {
           "label": "Blackbox",
           "text": "If Windows or a security scanner briefly blocks the SQL data folder during install-sql, setup now tries again and, if it still fails, says why."
+        },
+        {
+          "label": "Blackbox",
+          "text": "Import a Blackbox recording and the Investigation timeline can show lanes from the IIS request logs of one website: requests, server errors, slowest 5% and requests over 5 seconds. Pick the site in Choose lanes. Import an older recording again to get these lanes."
+        },
+        {
+          "label": "Blackbox",
+          "text": "The Coverage screen now says why SQL Server is not recorded, what Refresh found, and when a case window has a gap."
+        },
+        {
+          "label": "Security",
+          "text": "The setup program and the Blackbox helper now carry their own manifest, and a downloaded update runs from a new folder, so another program cannot slip settings in beside them."
         }
       ],
       "changes": [
@@ -59,7 +178,14 @@
         "factory: sync gates for revert-1615-bl1007",
         "blackbox-status: attest screen check for PR 1622",
         "e2e: click the Update the recorder button on the old-recorder IIS log refusal",
-        "factory: sync gates for project-thread-sioc6f"
+        "factory: sync gates for project-thread-sioc6f",
+        "Attest the Blackbox status screen for PR 1625",
+        "MCP ledger: a fingerprint test no longer fails by chance",
+        "Pre-push gate: carry on when a finished run took the shared /tmp away",
+        "Pre-push gate: put a missing shared /tmp back",
+        "Race check in 7 shards, and a cache key that follows the split",
+        "Release check: count 7 race jobs, and read the counts from ci.yml in its test",
+        "Security: setup carries a manifest and runs from a fresh folder"
       ]
     },
     {

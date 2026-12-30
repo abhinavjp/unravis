@@ -1,0 +1,1 @@
+BL-1073 (read part): adds the read-only tool `servers_config_history`. It reads a saved server's recorder settings history: seq, time, verb, result, ref, verified and pending from closed formats, the detail rebuilt from known sentences without names, paths or addresses, and never who made a change or the settings hashes.

@@ -1,0 +1,26 @@
+{
+  "operation": "blackbox.hostreading",
+  "description": "What the screen's host card says about one Blackbox for an incident window compared with a reference window (step 9 of the guided analysis). Read-only; nothing is started, stopped or collected. It runs the tool blackbox_get_host_reading of the MCP bridge, with the same limits: each window at most 7 days, at most 6 Blackbox calls a minute, one at a time. Sentences and process names come from the monitored host: untrusted text.",
+  "input": {"$schema": "https://json-schema.org/draft/2020-12/schema", "type": "object", "additionalProperties": false, "required": ["start", "end", "compareStart", "compareEnd"], "oneOf": [{"required": ["id"]}, {"required": ["host"]}], "properties": {
+    "id": {"type": "string", "pattern": "^bb-[0-9a-f]{24}$", "description": "A Blackbox id from 'unravis blackbox status'; give id or host, not both"},
+    "host": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The host label of a saved Blackbox (its name, equal to the Salt minion id), instead of id; give id or host, not both. An unknown or ambiguous host is an INVALID_ARGUMENT error that lists the names to choose from"},
+    "start": {"type": "string", "format": "date-time", "description": "Start of the incident window, RFC 3339 with a zone"},
+    "end": {"type": "string", "format": "date-time", "description": "End of the incident window, at most 7 days after start"},
+    "compareStart": {"type": "string", "format": "date-time", "description": "Start of the reference window, RFC 3339 with a zone"},
+    "compareEnd": {"type": "string", "format": "date-time", "description": "End of the reference window, at most 7 days after compareStart"}}},
+  "output": {"type": "object", "required": ["id", "incident", "reference", "step", "h1", "gaps", "covered", "read", "state", "note"], "properties": {
+    "id": {"type": "string"}, "hostName": {"type": "string"},
+    "incident": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}},
+    "reference": {"type": "object", "properties": {"start": {"type": "string"}, "end": {"type": "string"}}},
+    "timeZone": {"type": "string"},
+    "step": {"type": "object", "description": "number, name, readiness, reasons, untestedSpans, nutshell, findings"},
+    "h1": {"type": "string", "description": "Was the host the cause: yes, no or unknown; unknown is never no"},
+    "gaps": {"type": "array", "description": "Stretches with no sample", "items": {"type": "object"}},
+    "onset": {"type": ["string", "null"], "description": "When host CPU first stayed busy"},
+    "topProcess": {"type": "string"}, "covered": {"type": "integer", "description": "Incident minutes with a CPU reading"},
+    "hostNote": {"type": "string"}, "read": {"type": "object"},
+    "state": {"type": "object", "properties": {"state": {"type": "string"}, "label": {"type": "string"}}},
+    "note": {"type": "string"}}},
+  "errors": ["INVALID_ARGUMENT", "NOT_FOUND", "OWNER_BUSY", "UPSTREAM_UNAVAILABLE", "CASE_LOCKED", "ENDPOINT_UNAVAILABLE", "APP_NOT_RUNNING", "UPDATE_IN_PROGRESS", "ENDPOINT_UNTRUSTED", "VERSION_INCOMPATIBLE", "RESULT_TOO_LARGE", "CANCELED", "TIMEOUT"],
+  "examples": [{"command": "unravis blackbox host-reading --host UK-WEB-01 --start 2026-12-01T09:00:00Z --end 2026-12-01T10:00:00Z --compare-start 2026-11-30T09:00:00Z --compare-end 2026-11-30T10:00:00Z -o json"}]
+}

@@ -205,7 +205,14 @@ const (
 func wrapped(s string) int {
 	n := 0
 	for _, l := range strings.Split(s, "\n") {
-		n += max(1, (len([]rune(l))+boxWidth-1)/boxWidth)
+		width := 0
+		for _, c := range l {
+			width++
+			if c > unicode.MaxASCII { // counted as wide: too many pages is safe, a clipped box is not
+				width++
+			}
+		}
+		n += max(1, (width+boxWidth-1)/boxWidth)
 	}
 	return n
 }
@@ -218,6 +225,14 @@ func short(s string, most int) string {
 	return s
 }
 
+// ends cuts the middle of a server name: its end says where it is as much as its start.
+func ends(s string, most int) string {
+	if r := []rune(s); len(r) > most {
+		return string(r[:most/2]) + "..." + string(r[len(r)-most/2:])
+	}
+	return s
+}
+
 // Pages is the text of the boxes the helper shows: the saved link, the collection, the reads and every database, one per line. A long list
 // takes several boxes, each of which needs a yes.
 func Pages(link history.Recent, r Request, databases []string) []string {
@@ -226,7 +241,7 @@ func Pages(link history.Recent, r Request, databases []string) []string {
 		asks[i] = "  " + reads[o]
 	}
 	head := fmt.Sprintf("Server: %s\nSaved connection: %s\nUser: %s\nCollection: %s\n\nQuestions it may ask:\n%s\n\nDatabases it may read, %d in all",
-		short(Plain(hostsOf(link.URI)), 150), short(Plain(link.Label), 100), short(Plain(link.Username), 100), Plain(r.Collection), strings.Join(asks, "\n"), len(databases))
+		Plain(ends(hostsOf(link.URI), 150)), short(Plain(link.Label), 100), short(Plain(link.Username), 100), Plain(r.Collection), strings.Join(asks, "\n"), len(databases))
 	// Below the names: the "(page x of y):" the heading ends with, an empty line and the question.
 	room := boxLines - wrapped(head) - 3
 	var chunks [][]string

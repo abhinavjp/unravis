@@ -4,6 +4,7 @@
  * file name, a note's detail, an unknown note kind) is untrusted: it goes through safeText, which keeps a file name only (no
  * folders), drops control and direction-changing characters, and cuts it short. The view prints it as plain text, never as HTML.
  */
+import { SQL_TOP_TEXT as DEADLOCK } from './copy/blackboxSqlTopCopy';
 import { own, GROUP_TITLES } from './blackboxSeries';
 import type { SeriesAnswer, SeriesDump, SeriesGap, SeriesMarker, SeriesEventId, SeriesEventProvider, SeriesLine } from './blackboxSeries';
 
@@ -25,13 +26,13 @@ export function safeText(raw: unknown, max = MAX_TEXT): string {
 }
 
 export type Tone = 'bad' | 'warn' | 'info';
-export type HappenedKind = 'dump' | 'restart' | 'crash' | 'late' | 'disk' | 'note' | 'held' | 'scheduled';
+export type HappenedKind = 'dump' | 'restart' | 'crash' | 'late' | 'disk' | 'note' | 'held' | 'scheduled' | 'deadlock';
 /**
  * `chip` and `reason` are set on a held-back note only (the chip is one of the fixed words in HELD_REASONS, empty when the reason is
  * not known). `clean` is set on a restart or crash gap when the recording confirms the earlier run stopped cleanly. `group` and
  * `every` are set on a scheduled note whose detail fits the fixed format.
  */
-export interface HappenedItem { id: string; kind: HappenedKind; t: number; end?: number; title: string; detail: string; tone: Tone; chip?: string; clean?: boolean; group?: string; every?: string }
+export interface HappenedItem { id: string; kind: HappenedKind; t: number; end?: number; title: string; detail: string; tone: Tone; chip?: string; clean?: boolean; group?: string; every?: string; /** A deadlock known only from SQL Server's counter: its time is that of the reading. */ approx?: boolean }
 
 const CAUSE_TITLES: Record<string, { title: string; kind: HappenedKind; tone: Tone }> = {
   late: { title: 'The recorder skipped samples', kind: 'late', tone: 'warn' },
@@ -62,7 +63,9 @@ const NOTE_TITLES: Record<string, { title: string; tone: Tone }> = {
   'settings-applied': { title: 'New settings were applied', tone: 'info' },
   'diag-log-stopped': { title: "The recorder's diagnostics file stopped growing", tone: 'warn' },
   'diag-log-resumed': { title: "The recorder's diagnostics file is growing again", tone: 'info' },
-  'recorder-crashed': { title: 'The recorder crashed and was started again', tone: 'bad' }
+  'recorder-crashed': { title: 'The recorder crashed and was started again', tone: 'bad' },
+  'sql-waiting': { title: 'SQL recording is waiting for SQL Server', tone: 'warn' },
+  'sql-recovered': { title: 'SQL recording works again', tone: 'info' }
 };
 const RESTART_DETAIL: Record<string, string> = {
   'after-stop': 'The earlier run had stopped cleanly. Nothing for you to do.',
@@ -87,6 +90,8 @@ const roundsWords = (n: number) => n + (n === 1 ? ' round' : ' rounds');
 export function failureDetail(kind: string, detail: unknown): string {
   if (typeof detail !== 'string') return '';
   if (kind === 'diag-log-stopped') return detail === 'diag-log-stuck' ? 'Your recordings are not affected. Another program may be holding the file diagnostics.log in the recordings folder. The recorder checks again every minute and adds a note here when it is writing to the file again.' : '';
+  if (kind === 'sql-waiting') return detail === 'connect' || detail === 'timeout' ? 'SQL Server has not answered for many reads in a row. The SQL reader keeps trying every 15 minutes and records again by itself. Check that SQL Server is running.' : '';
+  if (kind === 'sql-recovered') return detail === 'sql-ok' ? 'SQL Server answers again and is being recorded.' : '';
   if (kind === 'diag-log-resumed') return detail === 'diag-log-ok' ? 'The recorder can write to the file diagnostics.log in the recordings folder again.' : '';
   const slow = kind === 'host-still-slow' || kind === 'host-recovered';
   if (kind === 'collect-still-failing' || kind === 'write-still-failing' || kind === 'host-still-slow') {
@@ -218,6 +223,8 @@ export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
   const base = { id: 'note:' + i + ':' + t, t };
   if (m.kind === 'throttled') return heldNote(m, base);
   if (m.kind === 'scheduled') return scheduledNote(m, base);
+  if (m.kind === 'deadlock') return { ...base, kind: 'deadlock', tone: 'bad', title: DEADLOCK.markTitle, detail: DEADLOCK.markDetail };
+  if (m.kind === 'deadlock-seen') return { ...base, kind: 'deadlock', tone: 'warn', title: DEADLOCK.markSeenTitle, detail: DEADLOCK.markSeenDetail, approx: true };
   // A start after a clean stop has the prototype's own title (scheduled-cadence.html, TITLE_RESTART); any other restart keeps the plain one.
   const known = m.kind === 'restart' && m.detail === 'after-stop' ? { title: 'Clean stop and restart', tone: 'info' as Tone } : own(NOTE_TITLES, m.kind);
   const detail = m.kind === 'restart' ? (own(RESTART_DETAIL, m.detail) ?? '') : failureDetail(m.kind, m.detail);
@@ -230,8 +237,8 @@ export function noteItem(m: SeriesMarker, i: number): HappenedItem | null {
  * carries the length). `drawn` holds each kind on its own, capped on its own, so many gaps never push dumps off the timeline.
  */
 export interface ByDesign { parts: Array<{ group: string; part: string; every: string }>; ignored: number }
-export interface Happened { items: HappenedItem[]; more: number; held: ReturnType<typeof heldSummary>; byDesign: ByDesign; drawn: { gaps: HappenedItem[]; dumps: HappenedItem[]; restarts: HappenedItem[] } }
-export const NO_HAPPENED: Happened = { items: [], more: 0, held: { count: 0, split: [] }, byDesign: { parts: [], ignored: 0 }, drawn: { gaps: [], dumps: [], restarts: [] } };
+export interface Happened { items: HappenedItem[]; more: number; held: ReturnType<typeof heldSummary>; byDesign: ByDesign; drawn: { gaps: HappenedItem[]; dumps: HappenedItem[]; restarts: HappenedItem[]; deadlocks: HappenedItem[] } }
+export const NO_HAPPENED: Happened = { items: [], more: 0, held: { count: 0, split: [] }, byDesign: { parts: [], ignored: 0 }, drawn: { gaps: [], dumps: [], restarts: [], deadlocks: [] } };
 export function happenedItems(a: SeriesAnswer): Happened {
   const lo = Date.parse(a.start), hi = Date.parse(a.end);
   const inRange = (x: HappenedItem) => !(Number.isFinite(lo) && (x.end ?? x.t) < lo) && !(Number.isFinite(hi) && x.t > hi);
@@ -252,7 +259,7 @@ export function happenedItems(a: SeriesAnswer): Happened {
   const restarts = [...notes, ...gaps].filter((x) => x.kind === 'restart' || x.kind === 'crash');
   return {
     items: all.slice(0, MAX_LISTED), more: Math.max(0, all.length - MAX_LISTED), held: heldSummary(all), byDesign: byDesignList(noted),
-    drawn: { gaps: newest(gaps).slice(0, MAX_DRAWN), dumps: newest(dumps).slice(0, MAX_DRAWN), restarts: newest(restarts).slice(0, MAX_DRAWN) }
+    drawn: { gaps: newest(gaps).slice(0, MAX_DRAWN), dumps: newest(dumps).slice(0, MAX_DRAWN), restarts: newest(restarts).slice(0, MAX_DRAWN), deadlocks: newest(notes.filter((x) => x.kind === 'deadlock')).slice(0, MAX_DRAWN) }
   };
 }
 

@@ -26,17 +26,17 @@ func freshSetupDir(path string) (string, error) {
 			_ = os.RemoveAll(filepath.Join(parent, e.Name()))
 		}
 	}
-	src, err := os.Open(path)
+	src, err := os.Open(path) //nolint:gosec // G304: the setup file this program downloaded
 	if err != nil {
 		return "", err
 	}
-	defer src.Close()
+	defer func() { _ = src.Close() }()
 	dir, err := os.MkdirTemp(parent, runDirPrefix+"*")
 	if err != nil {
 		return "", err
 	}
 	to := filepath.Join(dir, filepath.Base(path))
-	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700)
+	dst, err := os.OpenFile(to, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o700) //nolint:gosec // G302: a program copy the owner must run
 	if err != nil {
 		return "", err
 	}

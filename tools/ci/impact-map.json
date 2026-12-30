@@ -455,6 +455,7 @@
   "sidecar": {
    "packages": [
     "internal/pipesec",
+    "internal/wintoken",
     "internal/pipesrv",
     "cmd/audit-explorer",
     "internal/locator",
@@ -824,7 +825,8 @@
      "web/src/lib/keeper.ts",
      "internal/server/keeper*",
      "internal/keeper/**",
-     "internal/keeperwire/**"
+     "internal/keeperwire/**",
+     "internal/wintoken/**"
     ],
     "why": "Key keeper card, keeper process protocol and keeper routes"
    },
@@ -1182,6 +1184,7 @@
    "bb-coverage.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-coverage-case.spec.ts": ["blackbox"],
    "bl-aud-076-iislog-lanes.spec.ts": ["blackbox-charts", "timeline"],
+   "bl1004-sql-top.spec.ts": ["blackbox-charts"],
    "bl-aud-079-blackbox-coverage.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
@@ -1191,6 +1194,10 @@
     "bb-chart-names.spec.ts": ["blackbox"],
   "bl1205-redis-credentials.spec.ts": ["blackbox"],
       "blackbox-status-trust-hotfix.spec.ts": ["blackbox"],
+   "bl1104-sql-waiting.spec.ts": [
+    "blackbox",
+    "blackbox-charts"
+   ],
    "bb-open-charts.spec.ts": [
     "blackbox",
     "blackbox-charts"
@@ -1204,6 +1211,7 @@
     "blackbox",
     "blackbox-charts"
    ],
+  "blackbox-place-load-warning.spec.ts": ["blackbox"],
   "bb-charts-range.spec.ts": ["blackbox"],
    "blackbox-fast-paths.spec.ts": ["blackbox", "blackbox-charts"],
    "bb-charts.spec.ts": [
@@ -2030,6 +2038,7 @@
    "internal/locator/**",
    "internal/ownerlease/**",
    "internal/pipesec/**",
+   "internal/wintoken/**",
    "internal/pipesrv/**",
    "internal/power/**",
    "internal/sealedfile/**",

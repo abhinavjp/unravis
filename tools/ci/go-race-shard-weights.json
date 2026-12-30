@@ -1,5 +1,5 @@
 {
-  "_note": "Seconds per package under go test -race: the median of the green runs 52408710333, 52409270535 and 52418835257 (28 and 29 Dec 2026). blackbox and server run in 4 parts each; their weight is the whole package times serial (3.5), because a part runs alone while the other packages run side by side. Over the 15 jobs of those runs a second of a part took 0.85 s of the job and a second of any other package 0.24 s. Refresh with tools/ci/refresh-go-weights.mjs --shards 5 --run and all five go-timings-race-shard files of a green run.",
+  "_note": "Seconds per package under go test -race: the median of the green runs 52408710333, 52409270535 and 52418835257 (28 and 29 Dec 2026). blackbox and server run in 4 parts each; their weight is the whole package times serial (3.5), because a part runs alone while the other packages run side by side. Over the 15 jobs of those runs a second of a part took 0.85 s of the job and a second of any other package 0.24 s. Refresh with tools/ci/refresh-go-weights.mjs --shards 7 --run and all seven go-timings-race-shard files of a green run.",
   "default": 2,
   "weights": {
     "api-audit-explorer": 16.6,

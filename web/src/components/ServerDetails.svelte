@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import type { BlackboxItem } from '../lib/blackbox';
   import { SD_TEXT as T } from '../lib/copy/serverDetailsCopy';
-  import { changeKind, changeSentence, dotNetName, groupByDay, isStale, pathsModel, readServerDetails, type ChangeKind, type FactsAnswer, type PathRow, type SetFact, type Span } from '../lib/serverDetails';
+  import { changeKind, changeSentence, dotNetName, factGroups, groupByDay, isStale, pathsModel, readServerDetails, unreadWords, type ChangeKind, type FactsAnswer, type PathRow, type SetFact, type Span } from '../lib/serverDetails';
   import { formatTime } from '../lib/time';
   import { timeZone } from '../lib/timeZone.svelte';
 
@@ -27,11 +27,12 @@
   const certDay = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', year: true, suffix: false, fallback: '' }).replace(/,? \d{2}:\d{2}$/, '');
   const latest = $derived(answer?.facts.latest ?? null);
   const changes = $derived(answer?.facts.changes ?? []);
-  const kinds = $derived((['restart', 'service', 'settings', 'certificate'] as const).map((k) => ({ k, n: changes.filter((c) => changeKind(c.what) === k).length })).filter((k) => k.n));
+  const kinds = $derived((['restart', 'software', 'service', 'settings', 'certificate'] as const).map((k) => ({ k, n: changes.filter((c) => changeKind(c.what) === k).length })).filter((k) => k.n));
   const shown = $derived(kind === 'all' ? changes : changes.filter((c) => changeKind(c.what) === kind));
   const groups = $derived(groupByDay(shown, limit, day));
   const files = $derived(pathsModel(answer?.paths));
   const stamp = (iso: string) => formatTime(iso, { zone: timeZone.zone, precision: 'minute', suffix: false, fallback: '' });
+  const facts = $derived(latest ? factGroups(latest, when, certDay) : []);
   const sets = $derived<[string, SetFact | undefined][]>([[T.tasks, latest?.scheduledTasks], [T.firewall, latest?.firewall], [T.dns, latest?.dns], [T.bindings, latest?.iisBindings], [T.pools, latest?.iisPools]]);
 
   async function load() {
@@ -118,7 +119,16 @@
           <dd>{#if latest.hotfixes}<details><summary>{T.updatesCount(latest.hotfixes.length)}</summary><p>{latest.hotfixes.join(', ')}</p></details>{:else}{T.notRead}{/if}</dd>
           {#each sets as [label, set] (label)}<dt>{label}</dt><dd>{set ? T.items(set.count) : !latest.iis && (label === T.bindings || label === T.pools) ? T.notFound : T.notRead}</dd>{/each}
         </dl>
-        {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(latest.unread.join(', '))}</p>{/if}
+        {#if latest.unread.length}<p class="sd-hint">{T.unreadNote(unreadWords(latest.unread))}</p>{/if}
+        {#each facts as g (g.key)}
+          <details class="sd-more" data-sd-group={g.key}>
+            <summary>{g.title}</summary>
+            {#if g.rows.length}<dl>{#each g.rows as [label, value, tone], i (i)}<dt>{label}</dt><dd class={tone}>{value}</dd>{/each}</dl>{:else}<p class="sd-hint">{T.groupMissing}</p>{/if}
+            {#if g.note && g.rows.length}<p class="sd-hint">{g.note}</p>{/if}
+          </details>
+        {:else}
+          <p class="sd-hint">{T.olderRecorder}</p>
+        {/each}
         <h4>{T.paths}</h4>
         {#if !files.recorded}
           <p class="sd-files-off">{T.notRead}</p>
@@ -195,9 +205,9 @@
   /* Logs and settings files (BL-1178). */
   /* The folds are drawn as their prototype has them (docs/prototypes/blackbox-investigate): the browser's own triangle, one text line high. */
   .sd-files, .sd-files-off { font-size: 14px; }
-  .sd-files > summary, .sd-files-in > summary { display: list-item; min-height: 0; cursor: pointer; font-size: 14px; list-style: disclosure-closed inside; }
-  .sd-files[open] > summary, .sd-files-in[open] > summary { list-style-type: disclosure-open; }
-  .sd-files > summary::before, .sd-files-in > summary::before { content: none; }
+  .sd-more > summary, .sd-files > summary, .sd-files-in > summary { display: list-item; min-height: 0; cursor: pointer; font-size: 14px; list-style: disclosure-closed inside; }
+  .sd-more[open] > summary, .sd-files[open] > summary, .sd-files-in[open] > summary { list-style-type: disclosure-open; }
+  .sd-more > summary::before, .sd-files > summary::before, .sd-files-in > summary::before { content: none; }
   .sd-files-top { display: flex; justify-content: space-between; padding-top: 6px; }
   .sd-files-in { padding: 6px 0 0 26px; }
   .sd-paths { display: grid; font-size: 14px; }

@@ -603,6 +603,47 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 			t.Fatal("the run of an open pull request was stopped")
 		}
 	})
+	t.Run("a full run that waits for another full run stops nobody", func(t *testing.T) {
+		p, h, q, clk, id := start(t)
+		push := func(ref, sha string) {
+			mustEnqueue(t, q, Request{Kind: KindPush, Repo: p.Repo, Ref: ref, SHA: sha, Workflow: "ci.yml"})
+		}
+		push("side-a", sha1)
+		if r, err := q.Claim("agent-a", nil); err != nil || r == nil {
+			t.Fatalf("claim: %v %v", r, err)
+		}
+		push("side-b", sha2)
+		h.closePR(5)
+		poll(t, p)
+		clk.Advance(time.Hour)
+		poll(t, p)
+		if asked(q, id) {
+			t.Fatal("stopped a run although the waiting full run could not take its place")
+		}
+	})
+	t.Run("a waiting full run takes the place of the finished full run, not of a smaller one", func(t *testing.T) {
+		p, h, q, clk, _ := start(t)
+		full := mustEnqueue(t, q, Request{Kind: KindPR, Repo: p.Repo, Number: 8, Base: "master", Ref: "h", SHA: sha3, Workflow: "ci.yml"})
+		clk.Advance(time.Minute)
+		small := mustEnqueue(t, q, Request{Kind: KindPR, Repo: p.Repo, Number: 9, Base: "develop", Ref: "i", SHA: sha2, Workflow: "fast-gate.yml"})
+		for range 2 {
+			if r, err := q.Claim("agent-a", nil); err != nil || r == nil {
+				t.Fatalf("claim: %v %v", r, err)
+			}
+			clk.Advance(time.Minute)
+		}
+		mustEnqueue(t, q, Request{Kind: KindPush, Repo: p.Repo, Ref: "side", SHA: sha1, Workflow: "ci.yml"})
+		h.closePR(5)
+		poll(t, p)
+		p.closed[8], p.closed[9] = true, true
+		clk.Advance(time.Hour)
+		if err := p.yieldFinished(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if !asked(q, full.ID) || asked(q, small.ID) {
+			t.Fatalf("full stopped %v, small stopped %v; want only the full one", asked(q, full.ID), asked(q, small.ID))
+		}
+	})
 	t.Run("work that arrives after the merge gets the machine, once it has waited", func(t *testing.T) {
 		p, h, q, clk, id := start(t)
 		h.closePR(5)
@@ -621,6 +662,47 @@ func TestBL1270FinishedPullRequestMakesRoomForWaitingWork(t *testing.T) {
 		poll(t, p) // the list of pull requests did not change this time
 		if !asked(q, id) {
 			t.Fatal("the finished pull request kept the machine while another waited")
+		}
+	})
+	t.Run("BL-1370: a push or a scheduled run lets the result come first, but not for ever", func(t *testing.T) {
+		n := 0
+		for _, w := range []Request{
+			{Kind: KindPush, Repo: "o/r", Ref: "develop", SHA: sha2, Workflow: "ci.yml"},
+			{Kind: KindSchedule, Repo: "o/r", Ref: "develop", SHA: sha2, Workflow: "release-scope.yml", Cron: "7 * * * *"},
+		} {
+			p, h, q, clk, id := start(t)
+			w.Repo = p.Repo
+			h.closePR(5)
+			for range 4 { // each newer one replaces the one that waits, and starts a new wait
+				w.SHA = strings.Repeat(string("abcd"[n%4]), 40)
+				n++
+				if _, _, err := q.Enqueue(w); err != nil {
+					t.Fatalf("%s: %v", w.Kind, err)
+				}
+				clk.Advance(keepFor / 4)
+			}
+			clk.Advance(-time.Second)
+			poll(t, p)
+			if asked(q, id) {
+				t.Fatalf("%s: the run was stopped before it could give its result", w.Kind)
+			}
+			clk.Advance(time.Second)
+			poll(t, p)
+			if !asked(q, id) {
+				t.Fatalf("%s: the finished pull request kept the machine for ever", w.Kind)
+			}
+		}
+	})
+	t.Run("BL-1370: a push a person asked for again does not wait for the result", func(t *testing.T) {
+		p, h, q, clk, id := start(t)
+		h.closePR(5)
+		if _, _, err := q.Enqueue(Request{Kind: KindPush, Repo: p.Repo, Ref: "develop", SHA: sha2, Workflow: "ci.yml", Rerun: true}); err != nil {
+			t.Fatal(err)
+		}
+		clk.Advance(yieldAfter)
+		poll(t, p)
+		if !asked(q, id) {
+			t.Fatal("the finished pull request kept the machine from a run a person asked for")
 		}
 	})
 	t.Run("work that could not take the free slot stops nothing", func(t *testing.T) {

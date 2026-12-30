@@ -264,8 +264,14 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 // A free slot takes a request within seconds, so a longer wait means that the machine is full.
 const yieldAfter = 2 * time.Minute
 
+// keepFor is how long a run may go on before it makes room for work no open pull request waits for (a push, a scheduled
+// run). Stopping at once for those left almost no pull request with a result to compare with GitHub
+// (docs/ci/COMPARE-DIFFERENCES.md, BL-1370). It counts from the start of the run and not from the request: a newer push
+// replaces the waiting one, so its wait may never get long.
+const keepFor = 45 * time.Minute
+
 // yieldFinished stops the run of a pull request that is no longer open when a request of something still wanted
-// is waiting (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
+// has waited long enough (BL-1270). It runs at every look, not only when the list of pull requests changed: the work that
 // waits may arrive long after the pull request was merged. It stops one run at a time and looks again only when
 // that one is gone. A run a person asked for again is never stopped.
 func (p *Poller) yieldFinished(context.Context) error {
@@ -277,13 +283,16 @@ func (p *Poller) yieldFinished(context.Context) error {
 		return err
 	}
 	now := p.now()
-	busy := map[string]bool{}
+	busy, full := map[string]bool{}, false
 	for _, r := range rs {
 		if r.State == StateRunning {
 			busy[r.Key()] = true
+			// a full run that can itself be stopped below does not hold a waiting one back
+			full = full || r.Full() && (r.Kind != KindPR || !p.closed[r.Number] || r.Rerun)
 		}
 	}
-	var victim, waiting *Request
+	var waiting, other *Request
+	var stoppable []*Request // runs of finished pull requests, in no order
 	for i := range rs {
 		r := &rs[i]
 		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
@@ -292,17 +301,37 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
 				return nil // one is already stopping
 			}
-			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
-				victim = r // the one that started last has the least to lose
-			}
-		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
-			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
-			if waiting == nil {
+			stoppable = append(stoppable, r)
+		case r.State == StateQueued && !finished && !busy[r.Key()] && (!full || !r.Full()) && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
+			// a request behind a run of the same key or behind a full run, or one that was put off, could not take the free slot yet
+			if r.Kind != KindPR && !r.Rerun {
+				if other == nil {
+					other = r
+				}
+			} else if waiting == nil {
 				waiting = r
 			}
 		}
 	}
-	if victim == nil || waiting == nil {
+	var least time.Duration // how long a run must have had
+	if waiting == nil {
+		waiting, least = other, keepFor
+	}
+	if waiting == nil {
+		return nil
+	}
+	// A waiting full run can only take the place of the full run it waits for, when there is one.
+	onlyFull := waiting.Full() && slices.ContainsFunc(stoppable, func(r *Request) bool { return r.Full() })
+	var victim *Request
+	for _, r := range stoppable {
+		if now.Sub(r.ClaimedAt) < least || onlyFull && !r.Full() {
+			continue
+		}
+		if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
+			victim = r // the one that started last has the least to lose
+		}
+	}
+	if victim == nil {
 		return nil
 	}
 	reason := "the pull request is no longer open and " + waiting.Label() + " is waiting"

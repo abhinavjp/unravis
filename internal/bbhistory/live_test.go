@@ -40,8 +40,16 @@ func TestLiveSevenDayRead(t *testing.T) {
 	}
 	to := m.LastSample.UTC().Truncate(time.Hour) // whole hours only: the current hour is still being written
 	from := to.Add(-7 * 24 * time.Hour)
-	srv := Server{Host: m.Host, Source: src, Manifest: m}
 	t.Logf("live recording: recorder %s, interval %ds, window %s to %s (7 days)", m.Version, m.IntervalSeconds, from.Format(time.RFC3339), to.Format(time.RFC3339))
+	sevenDayRead(t, Server{Host: m.Host, Source: src, Manifest: m}, from, to, Options{})
+}
+
+// sevenDayRead is the whole 7-day performance check over one recording, whether it is a real one (above) or a synthetic one
+// (perf_test.go): coverage of the whole range, every timeline page, and three servers at once, each inside the default budgets.
+func sevenDayRead(t *testing.T, srv Server, from, to time.Time, o Options) {
+	t.Helper()
+	ctx := context.Background()
+	src, m := srv.Source, srv.Manifest
 
 	// 1. Coverage over the 7 days: a first page, then again from coverageTo while the read budget cuts it, stitched per collector.
 	var before runtime.MemStats
@@ -56,7 +64,7 @@ func TestLiveSevenDayRead(t *testing.T) {
 			t.Fatal("coverage did not reach the end in 50 calls")
 		}
 		t0 := time.Now()
-		resp, herr := Run(ctx, srv, Request{Contract: Contract, Range: Range{From: covFrom, To: to}, View: []string{"coverage"}}, Options{})
+		resp, herr := Run(ctx, srv, Request{Contract: Contract, Range: Range{From: covFrom, To: to}, View: []string{"coverage"}}, o)
 		wall := time.Since(t0)
 		if herr != nil {
 			t.Fatalf("coverage call %d: %v", calls, herr)
@@ -116,7 +124,7 @@ func TestLiveSevenDayRead(t *testing.T) {
 	for {
 		req := Request{Contract: Contract, Range: Range{From: from, To: to}, View: []string{"timeline"}, Page: PageReq{Limit: MaxPageLimit, Cursor: cursor}}
 		t0 := time.Now()
-		resp, herr := Run(ctx, srv, req, Options{})
+		resp, herr := Run(ctx, srv, req, o)
 		wall := time.Since(t0)
 		if herr != nil {
 			t.Fatalf("page %d: %v", pages+1, herr)
@@ -162,7 +170,7 @@ func TestLiveSevenDayRead(t *testing.T) {
 	for _, id := range []string{"live-a", "live-b", "live-c"} {
 		three = append(three, Server{ID: id, Host: id, Source: src, Manifest: m})
 	}
-	first, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}}, Options{})
+	first, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}}, o)
 	if herr != nil {
 		t.Fatal(herr)
 	}
@@ -175,7 +183,7 @@ func TestLiveSevenDayRead(t *testing.T) {
 	if first.Page.NextCursor == "" {
 		t.Fatalf("three servers: the first page has %d rows and no cursor, a dead end", len(first.Timeline))
 	}
-	next, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}, Page: PageReq{Limit: MaxPageLimit, Cursor: first.Page.NextCursor}}, Options{})
+	next, herr := RunMany(ctx, three, Request{Contract: Contract, Range: Range{From: from, To: to}, Page: PageReq{Limit: MaxPageLimit, Cursor: first.Page.NextCursor}}, o)
 	if herr != nil {
 		t.Fatal(herr)
 	}

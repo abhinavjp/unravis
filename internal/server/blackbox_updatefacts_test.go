@@ -32,3 +32,13 @@ func TestBBUpdateEveryRecorderState(t *testing.T) {
 		}
 	}
 }
+
+func TestBBUpdateOffReason(t *testing.T) {
+	u := bbUpdateFrom(&blackbox.UpdateStatus{State: "off", Reason: blackbox.OffNoKeys, Result: "planted"})
+	if u == nil || u.Reason != blackbox.OffNoKeys || u.Result != blackbox.OffReasonWords(blackbox.OffNoKeys) {
+		t.Errorf("got %+v", u)
+	}
+	if u := bbUpdateFrom(&blackbox.UpdateStatus{State: "off", Reason: "planted"}); u == nil || u.Reason != "" {
+		t.Errorf("an unknown reason passed: %+v", u)
+	}
+}

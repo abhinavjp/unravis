@@ -188,6 +188,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"counters": of(BlackboxCounters{})}
 	case "blackbox_set_record":
 		return map[string]any{"before": of(BlackboxRecordSelection{}), "after": of(BlackboxRecordSelection{})}
+	case "blackbox_probe_connections":
+		return map[string]any{"targets": array(of(blackbox.ProbeTarget{})), "cloud": of(blackbox.ProbeCloudResult{})}
 	case "blackbox_get_captures":
 		return map[string]any{"captures": array(of(capture.SavedSummary{})), "network": of(capture.SavedCapture{}), "defender": of(capture.SavedCapture{})}
 	case "blackbox_get_disks":
@@ -203,6 +205,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"install": nullable(of(UpdateInstall{})), "result": nullable(of(UpdateResult{}))}
 	case "audit_get_mongo_versions":
 		return map[string]any{"servers": array(of(MongoVersionServer{}))}
+	case "servers_config_history":
+		return map[string]any{"changes": array(of(ServerConfigChange{}))}
 	case "servers_check":
 		return map[string]any{"host": nullable(of(ServerCheckHost{})), "folders": array(of(ServerCheckFolder{})), "recorder": nullable(of(ServerCheckRecorder{}))}
 	case "servers_plan":
@@ -234,6 +238,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 		return map[string]any{"terms": array(of(glossary.Term{}))}
 	case "hosts_list":
 		return map[string]any{"hosts": array(of(HostMapEntry{}))}
+	case "ledger_list":
+		return map[string]any{"entries": array(of(LedgerEntry{}))}
 	case "cases_health":
 		return map[string]any{"runs": array(of(CaseHealthRun{})), "verify": nullable(of(CaseVerify{}))}
 	case "audit_get_source_coverage":
@@ -241,6 +247,8 @@ func narrowing(tool string, b *schemaBuilder) map[string]any {
 			"sectionErrors": array(of(SourceSectionError{})), "sections": array(stringSchema())}
 	case "blackbox_get_diagnostics":
 		return map[string]any{"state": of(BlackboxState{}), "findings": array(of(BlackboxDiagFinding{})), "newestLines": array(stringSchema())}
+	case "blackbox_get_host_reading":
+		return map[string]any{"incident": of(BlackboxHostWindow{}), "reference": of(BlackboxHostWindow{}), "step": of(BlackboxHostStep{}), "gaps": array(of(BlackboxHostSpan{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_facts":
 		return map[string]any{"paths": array(of(BlackboxPath{})), "latest": of(BlackboxFactsLatest{}), "changes": array(of(BlackboxFactsChange{})), "state": of(BlackboxState{}), "read": of(BlackboxRead{})}
 	case "blackbox_get_history":

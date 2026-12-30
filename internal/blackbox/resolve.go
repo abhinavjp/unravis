@@ -67,6 +67,20 @@ func keysOf(procs []ProcInfo) []procKey {
 	return keys
 }
 
+// sameKeys reports whether keys are the identities of procs, in order. A key
+// slice is never written after keysOf made it, so it can be shared.
+func sameKeys(keys []procKey, procs []ProcInfo) bool {
+	if len(keys) != len(procs) {
+		return false
+	}
+	for i := range procs {
+		if keys[i] != keyOf(procs[i]) {
+			return false
+		}
+	}
+	return true
+}
+
 // runtimeState is one cached runtime classification. known is true only when a
 // successful module read CONFIRMED a runtime (1 or 2). A successful read with
 // no CLR module yet, or a denied read, leaves known false (pending): runtime 0
@@ -272,11 +286,19 @@ func (r *Resolver) snapshotLocked(lite bool) ([]ProcInfo, []procKey, bool, error
 	if err != nil {
 		return nil, nil, false, err
 	}
-	keys := keysOf(procs)
-	setChanged := !r.haveLast || processSetChanged(r.last, keys)
-	r.last, r.haveLast = keys, true
+	// The same processes in the same order (the usual tick) reuse the last keys:
+	// no allocation, and nothing can have left the runtime cache, which only ever
+	// holds identities of the inventory it was pruned against.
+	keys, setChanged := r.last, false
+	if !r.haveLast || !sameKeys(r.last, procs) {
+		keys = keysOf(procs)
+		setChanged = !r.haveLast || processSetChanged(r.last, keys)
+		r.last, r.haveLast = keys, true
+		if setChanged {
+			r.pruneCache(keys)
+		}
+	}
 	r.sqlSig = sqlProcessSig(procs)
-	r.pruneCache(keys)
 	return procs, keys, setChanged, nil
 }
 
