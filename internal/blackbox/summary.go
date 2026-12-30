@@ -31,8 +31,11 @@ const (
 	SummaryGrace = 2 * time.Minute
 	// summaryPassEvery is how often the recorder looks for hours that need a summary, and summaryFirstDelay how long after
 	// its start the first look waits, so a start is never made heavier.
-	summaryPassEvery  = 5 * time.Minute
-	summaryFirstDelay = time.Minute
+	summaryPassEvery = 5 * time.Minute
+	// The first four minutes after a start are the recorder's most expensive (BL-1676), so the first pass comes after them.
+	summaryFirstDelay = 4 * time.Minute
+	// summaryMaxWait is how long a due pass waits for the budget to have room before it runs anyway, so summaries are never starved.
+	summaryMaxWait = 10 * time.Minute
 	// summaryMaxPerPass is how many hours one pass builds at most, newest first; summaryPassWork usually ends it sooner. After
 	// a long stop or a first switch-on the backlog goes in steps of 1 to 4 hours every 5 minutes: 30 days (720 hours) are
 	// caught up in 15 to 60 hours.

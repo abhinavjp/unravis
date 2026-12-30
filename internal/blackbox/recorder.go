@@ -173,8 +173,12 @@ type Recorder struct {
 	// sumShort: the last housekeeping pass found the drive at or near its free-space limit, so no summary is built.
 	sumShort bool
 	sumBusy  atomic.Bool
-	sumStop  atomic.Bool
-	sumWG    sync.WaitGroup
+	// sumNanos and win say what ran in the budget window in hand, for the line an over window writes (BL-1676).
+	sumNanos  atomic.Int64
+	win       windowWork
+	firstSeen time.Time
+	sumStop   atomic.Bool
+	sumWG     sync.WaitGroup
 }
 
 // schedInfo is how the round was scheduled: how late it started and how many
@@ -324,6 +328,9 @@ func (r *Recorder) summarize(now time.Time) {
 	if now.Sub(r.lastSum) < summaryPassEvery {
 		return
 	}
+	if b := r.o.Budget; b != nil && !b.Slowed() && b.NoRoom() && now.Sub(r.lastSum) < summaryPassEvery+summaryMaxWait {
+		return // due, but not now: tried again on the next round
+	}
 	r.lastSum = now
 	if r.o.Budget != nil && r.o.Budget.Slowed() {
 		return
@@ -355,6 +362,7 @@ var summaryRunner = runBelowNormal
 func (r *Recorder) summaryPass(pass func() SummaryPass) {
 	started := time.Now()
 	defer func() {
+		r.sumNanos.Add(int64(time.Since(started)))
 		if p := recover(); p != nil && r.o.Diag != nil {
 			r.o.Diag.Line("summaries", "panic", fmt.Sprint(p), "ms", time.Since(started).Milliseconds())
 		}
