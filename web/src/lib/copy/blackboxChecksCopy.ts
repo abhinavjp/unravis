@@ -30,6 +30,11 @@ export const CK_TEXT = {
   tickAll: 'Tick all',
   untickAll: 'Untick all',
   whatIsRecorded: 'What is recorded',
+  details: 'Details',
+  detailWhat: 'What it is',
+  detailWhy: 'Why it matters',
+  detailWatch: 'What to look out for',
+  detailStored: 'What is saved',
   // Same words as the server (recordIISLogOld in internal/server/blackbox_record.go).
   iisLogOld: 'Update the Blackbox on this PC first. Older recorders cannot switch IIS request logs off.',
   needs: (name: string): string => 'Needs ' + name,
