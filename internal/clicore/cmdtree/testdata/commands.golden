@@ -137,6 +137,7 @@ unravis sources scan |
 unravis sources show | 
 unravis sources | 
 unravis update check | 
+unravis update history | --limit int, --release string
 unravis update status | 
 unravis update | 
 unravis version | 

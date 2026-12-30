@@ -523,7 +523,7 @@ func opsMapSQLStatus(st blackbox.SQLStatus) (serviceState, missingGrant string, 
 			return coverage.ServiceNeedsGrant, grant(), lastOK
 		}
 		return coverage.ServiceStopped, "", lastOK
-	case "denied":
+	case "denied", bbsql.StateWaitingGrant:
 		return coverage.ServiceNeedsGrant, grant(), lastOK
 	case "auto-off", "off":
 		return coverage.ServiceTurnedOff, "", lastOK

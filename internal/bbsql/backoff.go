@@ -45,6 +45,11 @@ type State struct {
 	AutoOff     bool          `json:"autoOff"`
 	SlowStrikes int           `json:"slowStrikes"`
 	State       string        `json:"state"`
+	// BL-692. WaitDeadline and WaitLastTry (unix seconds) exist only in the waiting-grant state. AutoStarted keeps the service on the
+	// Standard checks until the owner runs enable-sql. A build without these keys refuses the file and stays off.
+	WaitDeadline int64 `json:"waitDeadline,omitempty"`
+	WaitLastTry  int64 `json:"waitLastTry,omitempty"`
+	AutoStarted  bool  `json:"autoStarted,omitempty"`
 }
 
 // NewState returns the initial on state at the base interval.
@@ -190,6 +195,10 @@ type persistedState struct {
 	AutoOff     *bool   `json:"autoOff"`
 	SlowStrikes *int    `json:"slowStrikes"`
 	State       *string `json:"state"`
+
+	WaitDeadline int64 `json:"waitDeadline"`
+	WaitLastTry  int64 `json:"waitLastTry"`
+	AutoStarted  bool  `json:"autoStarted"`
 }
 
 // parseState accepts only a complete, consistent, single JSON record. null, {},
@@ -214,18 +223,26 @@ func parseState(data []byte) (State, error) {
 		AutoOff:     *p.AutoOff,
 		SlowStrikes: *p.SlowStrikes,
 		State:       *p.State,
+
+		WaitDeadline: p.WaitDeadline,
+		WaitLastTry:  p.WaitLastTry,
+		AutoStarted:  p.AutoStarted,
 	}
 	if s.Interval <= 0 || s.Failures < 0 || s.SlowStrikes < 0 {
 		return State{}, errStateCorrupt
 	}
 	switch s.State {
-	case StateOn, StateBackingOff, StateAutoOff, StateDenied:
+	case StateOn, StateBackingOff, StateAutoOff, StateDenied, StateWaitingGrant:
 	default:
+		return State{}, errStateCorrupt
+	}
+	// The wait times belong to waiting-grant only, and waiting-grant never exists without its deadline.
+	if (s.State == StateWaitingGrant) != (s.WaitDeadline > 0) || (s.State != StateWaitingGrant && s.WaitLastTry != 0) {
 		return State{}, errStateCorrupt
 	}
 	// The latch and its label must agree: neither may be relabelled into an
 	// enabled state.
-	if s.AutoOff != (s.State == StateAutoOff || s.State == StateDenied) {
+	if s.AutoOff != (s.State == StateAutoOff || s.State == StateDenied || s.State == StateWaitingGrant) {
 		return State{}, errStateCorrupt
 	}
 	s.normalize()
@@ -279,7 +296,7 @@ func (s *State) normalize() {
 		s.SlowStrikes = 0
 	}
 	if s.AutoOff {
-		if s.State != StateDenied {
+		if s.State != StateDenied && s.State != StateWaitingGrant {
 			s.State = StateAutoOff
 		}
 		return

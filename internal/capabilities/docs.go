@@ -1096,6 +1096,12 @@ var cmdDocs = map[string]cmdDoc{
 		Limits:  []string{"one request to the signed release feed", "at most 6 update calls a minute, one at a time"},
 		Refuses: []string{"download, install and a change of the update settings"},
 	},
+	"update history": {
+		Needs:   []string{"app"},
+		Example: "unravis update history --release rc.120 -o json",
+		Limits:  []string{"the releases bundled in this program: no network call", "5 releases by default, at most 20; the full change list only for one named release"},
+		Refuses: []string{"download, install and a change of the update settings"},
+	},
 	"sources mongo-versions list": {
 		Needs:   []string{"app"},
 		Example: "unravis sources mongo-versions list -o json",

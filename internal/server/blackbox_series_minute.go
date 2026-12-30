@@ -125,6 +125,9 @@ func (h *handler) bbSeriesMinute(w http.ResponseWriter, r *http.Request, id stri
 		return
 	}
 	ans := buildBBSeriesMinute(rd.Manifest, rollup, rep, points, max(minutes, rep.StepMinutes))
+	if !body.StoredOnly { // BL-821; the stored-only first paint reads no raw files
+		b.addLinkPercent(ctx, e, &ans, 0, win.End)
+	}
 	if body.StoredOnly {
 		ans.Summary.StoredOnly = true
 		if rep.Limited {
