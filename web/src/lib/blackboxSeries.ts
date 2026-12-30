@@ -4,6 +4,7 @@
  * same Windows counters as Perfmon (PDH), so these charts show the same numbers Perfmon would, downsampled by the server.
  * A value that was not read is absent in the answer and stays absent here: a line breaks, it never drops to 0.
  */
+import { readSqlTop } from './blackboxSqlTop';
 import { SERIES_BODY_CAP } from './binaryBody';
 import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
@@ -75,7 +76,7 @@ function readSql(v: unknown): SeriesSql | undefined {
   return {
     files: num(v.files), samples: num(v.samples), missing: num(v.missing), dropped: num(v.dropped), corrupt: num(v.corrupt), torn: num(v.torn), truncated: num(v.truncated),
     locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true,
-    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {})
+    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {}), ...readSqlTop(v)
   };
 }
 
