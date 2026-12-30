@@ -33,7 +33,7 @@ export async function judge({ target, root = process.cwd(), now = new Date(), lo
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const status = spawnSync(process.execPath, [fileURLToPath(new URL('./scope-status.mjs', import.meta.url))], { stdio: 'inherit' }).status;
+  const status = spawnSync(process.execPath, [fileURLToPath(new URL('./scope-status.mjs', import.meta.url))], { stdio: 'inherit', windowsHide: true }).status;
   if (status !== 1) process.exit(status ?? 2);
   try {
     const code = await judge({ target: defaultTargetFromTags() });

@@ -16,7 +16,7 @@ function repo(line) {
   fs.mkdirSync(path.join(root, 'docs/requirements'), { recursive: true });
   fs.writeFileSync(path.join(root, 'docs/BACKLOG.md'), `# Backlog\n\n${line}\n`);
   fs.writeFileSync(path.join(root, 'docs/requirements/rc-scope.json'), '{}\n');
-  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, stdio: 'ignore' });
+  const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: root, stdio: 'ignore', windowsHide: true });
   git('init', '-q');
   git('add', '.');
   git('commit', '-qm', 'start');
