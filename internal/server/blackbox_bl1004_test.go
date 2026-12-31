@@ -181,8 +181,10 @@ func bl1004About(a bbSeriesAnswer, t time.Time) int {
 // huge, is not believed.
 func TestBL1004DeadlockSeenEdges(t *testing.T) {
 	one := 1.0 / 60
+	var seq uint64
 	reading := func(m int, run string, rates ...float64) blackbox.Sample {
-		s := blackbox.Sample{V: 1, Run: run, Seq: uint64(m + 1), T: at(m), SQLHost: &blackbox.SQLHostGroup{}}
+		seq++
+		s := blackbox.Sample{V: 1, Run: run, Seq: seq, T: at(m), SQLHost: &blackbox.SQLHostGroup{}}
 		for i, r := range rates {
 			s.SQLHost.Instances = append(s.SQLHost.Instances, blackbox.SQLHostInstance{Instance: []string{"MSSQLSERVER", "SQL2022"}[i], DeadlocksPerSec: bl1004Counter(r)})
 		}
