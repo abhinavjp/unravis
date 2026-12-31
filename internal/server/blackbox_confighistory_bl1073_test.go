@@ -34,7 +34,13 @@ func TestBL1073ConfigHistoryAndRollbackRoutes(t *testing.T) {
 	}}}
 	b := newBBEnv(t, func(d *BlackboxDeps) { pc.simPC = d.ThisPC.(*simPC); d.ThisPC = pc })
 
-	res := b.post("/api/blackbox/this-pc/config-history", "{}")
+	// Both routes raise a Windows prompt, so a GET (a link or a prefetch) must not reach them.
+	for _, path := range []string{"/api/blackbox/this-pc/config-history", "/api/blackbox/this-pc/config-rollback"} {
+		if res := b.e.json(http.MethodGet, path, ""); res.Code != http.StatusMethodNotAllowed {
+			t.Fatalf("GET %s = %d", path, res.Code)
+		}
+	}
+	res := b.e.json(http.MethodPost, "/api/blackbox/this-pc/config-history", "{}")
 	var got bbChangesAnswer
 	decodeBody(t, res, &got)
 	if res.Code != http.StatusOK || got.Undo != 1 || len(got.Changes) != 2 || got.Changes[0].Seq != 2 || strings.Contains(res.Body.String(), "HASH-NOT-SENT") {
