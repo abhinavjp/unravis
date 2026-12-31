@@ -93,7 +93,7 @@
     .hl-act { grid-column: 1 / -1; margin-left: 0; flex-wrap: wrap; }
     .hl-act .btn { width: 100%; justify-content: center; min-height: 44px; }
     .cc-note { position: static; display: block; width: auto; max-width: none; min-height: 16px; margin-top: 4px; text-align: left; }
-    :global(.pop-body:has(> .headline)) { grid-auto-rows: max-content; }
+    :global(.pop-body:has(> .headline, > .bbt-panel > .headline)) { grid-auto-rows: max-content; }
     h3 { font-size: 18px; }
   }
 </style>

@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { staleScreens } from '../ci/check-fidelity-attest.mjs';
 import { addPacket, advanceNow, validatePacket } from '../factory/watchdog/lib/packets.mjs';
-import { buildPacket, detect, dropOldRuns, main, packetId, pickBaseline, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
+import { buildPacket, detect, dropOldRuns, dropSuperseded, RUN_MARK, main, packetId, pickBaseline, RELEASE_RUNS, resultFile, run, screenLines, stateFile, whenFree } from './screen-check.mjs';
 import { sha256, treeHash } from './treehash.mjs';
 
 const screen = (prototype = 'p1', built = 'b1', slug = 'status') => ({ slug, prototype, built, problems: ['stale'] });
@@ -312,4 +312,30 @@ test('BL-1341: a run offers the last one of its screen as a baseline, only withi
   let asked;
   await run({ ...s.deps, slug: 'status', id: packetId(screen()), fetch: () => {}, pollMs: 1, out: () => {}, gate: async (args) => { asked = args; return 1; } });
   assert.equal(asked[asked.indexOf('-Baseline') + 1], full);
+});
+
+test('a finished run by hand removes the pictures of older runs of the same screen, and nothing else', (t) => {
+  const s = setup(t);
+  const make = (name, age, { slug = 'status', finished = true } = {}) => {
+    const dir = path.join(s.dir, 'runs', name);
+    for (const sub of ['shots', 'delta', 'sheets']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
+    if (slug) fs.writeFileSync(path.join(dir, RUN_MARK), `${slug}\r\n`);
+    fs.writeFileSync(path.join(dir, 'verdicts.json'), '{}');
+    if (finished) {
+      fs.writeFileSync(path.join(dir, 'report.json'), '{}');
+      const at = new Date(Date.now() - age * 60_000);
+      fs.utimesSync(path.join(dir, 'report.json'), at, at);
+    }
+    return dir;
+  };
+  const oldest = make('a', 40);
+  const baseline = make('b', 30);
+  const kept = [baseline, make('other', 50, { slug: 'coverage' }), make('unmarked', 50, { slug: null }), make('broken', 0, { finished: false }), make('newer', -10)];
+  const current = make('c', 0);
+  fs.writeFileSync(path.join(current, 'report.json'), JSON.stringify({ summary: { 'tooling-error': 2 } }));
+  assert.deepEqual(dropSuperseded(current, baseline), [], 'some screens were not captured');
+  fs.writeFileSync(path.join(current, 'report.json'), '{}');
+  assert.deepEqual(dropSuperseded(current, baseline), [oldest]);
+  assert.deepEqual(['shots', 'delta', 'sheets', 'report.json', 'verdicts.json'].map((n) => fs.existsSync(path.join(oldest, n))), [false, false, true, true, true]);
+  for (const dir of [current, ...kept]) assert.ok(fs.existsSync(path.join(dir, 'shots')), dir);
 });
