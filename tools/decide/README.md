@@ -1,5 +1,16 @@
 # decide
 
+> **Status, 31 Dec 2026: don't merge or install this as it stands.** The owner already has a shared decision tool, `decision-round` (`~/.claude/decision-pipeline`, framework 2.1), and it does nearly all of this. The table below says what is left. Whether to remove `decide` from the PC is the owner's open question.
+>
+> | | |
+> |---|---|
+> | Already in `decision-round` | one question at a time, custom answer, notes, not sure, decide later, dependent questions, saved progress, themes, widgets and prototypes, Send back to the waiting session, receipts, safe resending, refusal of changed questions, copy fallback, a private claude.ai page, an overview of earlier answers |
+> | Only there | the Factory dashboard link and `holdsRelease`, the answer history, a walkthrough and modules, the "I understand" tick for what is hard to undo |
+> | Only here | `approved` before each step, one session takes answers on, `revise` keeps the answers that still fit, one approval that needs another, answers by plain chat, claude.ai answers over 4 KB, no Python |
+> | Already in `tools/decisions` | the round and answer checks, the page and the chat fallback for this repository. It works without this branch, and develop hasn't changed it since |
+>
+> Worth moving to `decision-round`: `approved`. The rest has not been needed yet. The rule line that `install` adds clashes with `decision-round`, which records approvals as a scope and not as APPROVE lines, so the two must not be installed together.
+
 A person's attention is the scarce part of working with AI tools. This asks for it well: questions as data, one at a time on a page made for it, and the answers straight back to the session that asked. No dependencies, Node 20 or newer, no network, no cost.
 
 `node bin/decide.mjs` lists the commands. How an AI tool should use it: [skill/SKILL.md](skill/SKILL.md).
