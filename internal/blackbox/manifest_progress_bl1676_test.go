@@ -28,6 +28,8 @@ func bl1676Store(t *testing.T) *bl1676Rig {
 		t.Fatal(err)
 	}
 	r.s = s
+	// Windows cannot remove the temp folder while the current hour file is still open.
+	t.Cleanup(func() { _ = s.Close("test done") })
 	for i := range 720 {
 		h := r.now.Add(-time.Duration(720-i) * time.Hour)
 		s.m.Files = append(s.m.Files, FileEntry{Name: FileNameFor(h), Hour: h, Bytes: 1_600_000, Samples: 240, First: h, Last: h.Add(59*time.Minute + 45*time.Second)})
