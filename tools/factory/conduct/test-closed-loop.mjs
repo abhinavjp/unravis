@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { after, test } from 'node:test';
-import { conflictSteps, diagnose, followLines, freeSpace, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
+import { conflictSteps, diagnose, followLines, freeSpace, localGreen, pass, readState, SECOND_NOTICE } from './closed-loop.mjs';
 import { closePacket, refusalStreak } from '../watchdog/lib/packets.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'closed-loop-'));
@@ -49,7 +49,7 @@ const github = ({ pulls = [], states = {}, jobs = [{ name: 'ci-tools', conclusio
   };
   return g;
 };
-const go = (dir, g, now = NOW, over = {}) => (g.now = now, pass)({ root: tmp, dir, now, run: g.run, claims: [], space: () => [], ...over });
+const go = (dir, g, now = NOW, over = {}) => (g.now = now, pass)({ root: tmp, dir, now, run: g.run, claims: [], space: () => [], passed: () => false, ...over });
 
 test('a stopped merge job is closed when its pull request is merged, closed, or has a newer commit; GitHub unread closes none', async () => {
   const dir = factory();
@@ -388,4 +388,27 @@ test('no pull request is re-run where runs could cost money, or when that cannot
     await go(dir, g); assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, told, 'unread says nothing');
     g.down = []; await go(dir, g, NOW + HOUR); assert.equal(g.reruns.length, 1);
   }
+});
+test('a red GitHub check that passed on Home Stretch is re-run once, even when that run ends after the first notice', async () => {
+  const dir = factory(); const g = github({ pulls: [pull(7, { body: 'x https://claude.ai/code/project/chan_Ab1?thread=cmsg_Cd2 y' })] });
+  await go(dir, g);
+  assert.equal(g.reruns.length, 0); assert.equal(g.comments.length, 1);
+  assert.match(g.comments[0], /opened from https:\/\/claude\.ai\/code\/project\/chan_Ab1\?thread=cmsg_Cd2/u);
+  const green = { passed: (sha) => sha === A };
+  await go(dir, g, NOW + 10 * MIN, green);
+  assert.equal(g.reruns.length, 1);
+  await go(dir, g, NOW + 20 * MIN, green);
+  assert.equal(g.reruns.length, 1, 'once per commit');
+  g.pulls = []; await go(dir, g, NOW + 30 * MIN, green);
+  assert.ok(followLines(dir, NOW + 30 * MIN).some(([, text]) => /Flaky on GitHub.*pull request 7/u.test(text)));
+});
+test('only a passed Home Stretch run of the same pull request commit counts', () => {
+  const index = path.join(tmp, 'index.jsonl');
+  const row = (o) => JSON.stringify({ repo: 'abhinavjp/unravis', event: 'pull_request', workflow: 'fast-gate.yml', head_sha: A, conclusion: 'success', ...o });
+  const is = (...rows) => { fs.writeFileSync(index, `${rows.join('\n')}\n`); return localGreen(A, index); };
+  assert.equal(is(row()), true);
+  assert.equal(is(row(), row({ conclusion: 'failure' })), false);
+  assert.equal(is(row(), row({ conclusion: 'cancelled' })), true);
+  assert.equal(is(row({ event: 'push' }), row({ head_sha: B }), 'not json'), false);
+  assert.equal(localGreen(A, path.join(tmp, 'none')), false);
 });
