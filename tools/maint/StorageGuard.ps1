@@ -4,8 +4,8 @@
 .DESCRIPTION
     Runs every 5 minutes as the user task Unravis-StorageGuard (registered by Housekeeping.ps1 -Install).
     Writes %LOCALAPPDATA%\Unravis\maint\storage-state.json (schema 1). Heavy work must wait while admitHeavy is false.
-    Deletes only two kinds of regenerable data: screenshots (*.png in a gate run's "shots" and "delta" folders under D:\Scratch,
-    of a fully reviewed run, idle 3 days, whose every state a newer finished run of the same gate also covers,
+    Deletes only two kinds of regenerable data: pictures (*.png in a gate run's "shots" and "delta" folders under D:\Scratch,
+    3 quiet days after a newer finished run of the same gate covers all its states, otherwise after 7 quiet days,
     never one listed in storage-keep.txt or a git-visible file) and old Go build cache entries (never younger than 2 hours), on this PC and in the test system's Docker volume.
     Also deletes old test output (BL-1650): pictures, *.log and the builds of Unravis itself under D:\Scratch and the session
     scratchpads, once nothing in that folder (two levels down) has changed for -OutputAgeDays days. Gate runs, folders
@@ -193,26 +193,35 @@ function Remove-OldShots {
             finished = $(if (Test-Path -LiteralPath $report) { (Get-Item -LiteralPath $report).LastWriteTimeUtc })
         }
     }
+    $running = @(Get-RunningPaths)
+    if (-not $running) { return }   # no process list: cannot tell what is in use
     foreach ($r in $runs) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$($r.run)\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
+        $fwd = $r.run.Replace('\', '/')
+        if ($running | Where-Object { $_ -match ([regex]::Escape($fwd) + '(?![\w.-])') }) { Write-Keep $r.run 'a running process names it'; continue }
         $newest = $null
-        foreach ($f in Get-Files $r.run $Deadline) { if (-not $newest -or $f.LastWriteTimeUtc -gt $newest) { $newest = $f.LastWriteTimeUtc } }
+        # A copy keeps the old write time, so a file is as new as the later of the two.
+        foreach ($f in Get-Files $r.run $Deadline) {
+            $at = if ($f.CreationTimeUtc -gt $f.LastWriteTimeUtc) { $f.CreationTimeUtc } else { $f.LastWriteTimeUtc }
+            if (-not $newest -or $at -gt $newest) { $newest = $at }
+        }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
         if (-not $newest) { Write-Keep $r.run 'it has no files'; continue }
-        # Only finished-with pictures: every state reviewed, and all of them covered again by a newer finished run.
-        # The gate writes verdicts.json itself with empty verdicts, so the file alone proves nothing.
-        if (($Now - $newest).TotalHours -lt 72) { Write-Keep $r.run 'it changed within the last 72 hours'; continue }
-        $mine = Get-Verdicts $r.run
-        if (-not $mine -or -not $mine.Count) { Write-Keep $r.run 'it has no readable verdicts'; continue }
-        $open = @($mine.Values | Where-Object { -not $_.verdict }).Count
-        if ($open) { Write-Keep $r.run "$open of $($mine.Count) screens have no verdict"; continue }
-        $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
-            $theirs = Get-Verdicts $_.run
-            $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
-            [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count)
+        # The owner's decision of 1 Jan 2027 (round 2027-01-01-picture-retention): a replaced run's pictures go after
+        # 3 quiet days, any run's after 7, reviewed or not. Reports, verdicts and logs always stay.
+        $idle = ($Now - $newest).TotalHours
+        if ($idle -lt 72) { Write-Keep $r.run 'it changed within the last 72 hours'; continue }
+        if ($idle -lt 168) {
+            $mine = Get-Verdicts $r.run
+            if (-not $mine -or -not $mine.Count) { Write-Keep $r.run 'it has no readable verdicts, so it goes after 7 days'; continue }
+            $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
+                $theirs = Get-Verdicts $_.run
+                $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
+                [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count)
+            }
+            if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens, so it goes after 7 days'; continue }
         }
-        if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens'; continue }
         # delta holds difference pictures and copies of the baseline's, for review: finished with when the shots are, often larger.
         $delta = [IO.DirectoryInfo]::new((Join-Path $r.run 'delta'))
         $folders = @($r.shots) + @(if ($delta.Exists -and -not ($delta.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $delta.FullName })
