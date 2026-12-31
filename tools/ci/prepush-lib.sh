@@ -57,6 +57,11 @@ pp_project_tmp() {
   case "$name" in ''|.*|*[!A-Za-z0-9._-]*) return 0 ;; esac
   dir="$(cygpath -u "$root/$name/tmp")" && mkdir -p "$dir" 2>/dev/null && [ -w "$dir" ] || return 0
   win="$(cygpath -w "$dir")"
+  # A drive-root folder gives the user no right to change permissions, unlike %TEMP%, and tests that set them then fail with
+  # "Access is denied" (internal/setup). Without that right the run keeps its usual temporary folder.
+  if ! icacls "$win" 2>/dev/null | grep -qiF "\\${USERNAME:-}:(OI)(CI)(F)"; then
+    MSYS2_ARG_CONV_EXCL='*' icacls "$win" /grant "${USERNAME:-}:(OI)(CI)F" >/dev/null 2>&1 || return 0
+  fi
   export TMPDIR="$dir" TMP="$win" TEMP="$win" GOTMPDIR="$win" UNRAVIS_OUTPUT_DIR="$win"
 }
 
