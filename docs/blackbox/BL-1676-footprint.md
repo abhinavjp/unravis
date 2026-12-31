@@ -35,7 +35,7 @@ Run: `go test ./internal/blackbox -run xxx -bench BL1676 -benchmem`.
 | App, once per program file | `version` | once | 10 s |
 | App, doctor | `doctor` | when a person runs or re-checks it | 10 s |
 | App, elevated | install, update, apply, SQL, Redis, Mongo set-up | when a person approves | 5 minutes |
-| Recorder's own updater | installs through the update helper | once per new release | see `service_update.go` |
+| Recorder's own updater | the downloaded new program with `update` | once per new release | up to 10 minutes of waiting for the new recorder to answer |
 | `capture` | its own `capture watchdog` | with a capture a person starts | the capture |
 | Remote (Salt) reads, a person | any read command | on request | the caller's |
 
@@ -52,7 +52,7 @@ No scheduled task, CLI, MCP or ops command starts it: those read files or ask th
 
 None of the status commands reads the recordings, rebuilds the manifest or runs a removal pass. They read the manifest and the last 64 KB of the newest file.
 
-So processes of 6 to 24 s cannot be status commands. The recorder service at 0.2 % of one core uses 6 s in 50 minutes and 24 s in 3.3 hours, and the release commits of rc.116 to rc.125 are 2 to 10 hours apart; an installed one replaces the service. That is an inference, not a measurement.
+So processes of 6 to 24 s cannot be status commands. The recorder service at 0.2 % of one core uses 6 s in 50 minutes and 24 s in 3.3 hours, and the release commits of rc.116 to rc.125 are 2 to 10 hours apart; an installed one replaces the service. That is an inference, not a measurement. The update helper (the new program run once with `update`) runs without a 10 s limit and needs Windows, so its cost is not measured and it is not ruled out.
 
 ### Changed
 

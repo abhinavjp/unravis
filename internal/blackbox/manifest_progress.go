@@ -108,7 +108,7 @@ func (m *Manifest) applyProgress(b []byte) bool {
 
 // withProgress is the manifest file raw with dir's progress file in it; raw as it is when there is nothing newer.
 func withProgress(raw []byte, dir string) []byte {
-	b, err := os.ReadFile(filepath.Join(dir, ManifestProgressName))
+	b, err := os.ReadFile(filepath.Join(dir, ManifestProgressName)) //nolint:gosec // a fixed name in the recordings folder
 	var m Manifest
 	if err != nil || json.Unmarshal(raw, &m) != nil || m.Format != FormatVersion || !m.applyProgress(b) {
 		return raw
