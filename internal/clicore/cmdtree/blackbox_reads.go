@@ -783,7 +783,11 @@ func bbSQLTopAndDeadlocks(w io.Writer, s *bbSeriesSQL) error {
 		if s.DeadlocksCountedAbout > counted {
 			counted = s.DeadlocksCountedAbout // BL-1004 D-2: each counter marker stands for about its own number
 		}
-		line += " " + itoa(s.DeadlockMarkers) + " with an exact time, about " + itoa(counted) + " counted by SQL Server in a reading (time approximate)."
+		about := ""
+		if counted > 0 {
+			about = "about "
+		}
+		line += " " + itoa(s.DeadlockMarkers) + " with an exact time, " + about + itoa(counted) + " counted by SQL Server in a reading (time approximate)."
 	}
 	if say := bbDeadlockStateWords[s.DeadlocksState]; say != "" {
 		line += " " + say

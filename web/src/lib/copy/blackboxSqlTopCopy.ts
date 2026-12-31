@@ -15,7 +15,7 @@ export const SQL_TOP_TEXT = {
   joined: 'This range was read in parts. A statement that was not among the heaviest 20 of a part is missing that part\'s figures.',
   noText: 'Statement text is never shown; procedure and function names are not recorded yet.',
   deadlocks: 'Deadlocks',
-  deadlockRows: (exact: number, seen: number) => exact + ' with an exact time, about ' + seen + ' counted by SQL Server in a reading (time approximate). What happened lists them.',
+  deadlockRows: (exact: number, seen: number) => exact + ' with an exact time, ' + (seen > 0 ? 'about ' : '') + seen + ' counted by SQL Server in a reading (time approximate). What happened lists them.',
   deadlockNone: 'No deadlock in this range. SQL Server was read.',
   deadlockCounterOnly: "No deadlock counted in this range; only SQL Server's counter is read on this setting, so exact times are not recorded.",
   deadlockNotRecorded: 'Deadlocks are not recorded for this range.',
