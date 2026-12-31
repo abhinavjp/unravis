@@ -79,7 +79,7 @@ for (const size of SIZES) {
       const count = picker.locator('[data-counter-count]');
       await expect(count).toHaveText('13 of 13');
       await expect(master).toBeChecked();
-      await picker.locator('[data-figures="counters"] summary').click();
+      await picker.locator('[data-figures="counters"] > summary').click();
       await picker.locator('[data-tick="deadlocksPerSec"]').uncheck();
       await expect(count).toHaveText('12 of 13');
       await expect(master).toHaveJSProperty('indeterminate', true);
@@ -234,7 +234,7 @@ for (const size of SIZES) {
       await expect(fold.locator('details.cap-grp').first()).toBeVisible();
 
       const figures = picker.locator('[data-figures="counters"]');
-      await figures.locator('summary').click();
+      await figures.locator(':scope > summary').click();
       const tick = figures.locator('[data-tick="deadlocksPerSec"]');
       await tick.setChecked(!(await tick.isChecked()));
 

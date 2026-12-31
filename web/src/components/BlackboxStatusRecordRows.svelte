@@ -45,13 +45,28 @@
   </svg>
 {/snippet}
 
-{#snippet figures(list: string[], enabled: boolean, own: boolean, mask?: boolean[])}
+{#snippet explain(d: NonNullable<CatalogItem['details']>[number] | undefined, key: string, name: string)}
+  {#if d}
+    <details class="one" data-figure-details={key}>
+      <summary>{T.details}<span class="sr"> for {name}</span></summary>
+      <dl>
+        <dt>{T.detailWhat}</dt><dd>{d.what}</dd>
+        <dt>{T.detailWhy}</dt><dd>{d.why}</dd>
+        <dt>{T.detailWatch}</dt><dd>{d.watch}</dd>
+        <dt>{T.detailStored}</dt><dd>{d.stored}</dd>
+      </dl>
+    </details>
+  {/if}
+{/snippet}
+
+{#snippet figures(list: string[], enabled: boolean, own: boolean, item: CatalogItem, mask?: boolean[])}
   <ul class="figs">
     {#each list as label, i (i)}
       {@const recorded = mask?.[i] ?? enabled}
       <li class="fig" class:off={!recorded}>
         <span class="m">{@render tick(recorded)}</span><span>{label}</span>
         <span class="fm">{!recorded ? CAPTURE.notRecorded : own && !mask ? CAPTURE.recordedOnItsOwn : ''}</span>
+        {@render explain(item.details?.[i], item.id + ':' + i, label)}
       </li>
     {/each}
   </ul>
@@ -156,12 +171,12 @@
       <div class="wz-extra">{@render extra(item)}</div>
     {/if}
     {#if item.id === 'processes' && area === 'recorder'}{@render levels()}{/if}
-    {#if item.figures.length}
+    {#if item.figures.length || item.details?.length}
       <details class="wz-figs" data-k={item.id} data-figures={item.id}>
         <summary>{T.whatIsRecorded}</summary>
         {#if rest}<p class="hint">{rest}</p>{/if}
         {#if item.mergedNote}<p class="hint">{item.mergedNote}</p>{/if}
-        {@render figures(item.figures, live, locked, sqlCounters)}
+        {#if item.figures.length}{@render figures(item.figures, live, locked, item, sqlCounters)}{:else}{@render explain(item.details?.[0], item.id + ':0', item.label)}{/if}
       </details>
     {/if}
     {#if tie?.key === item.id}<p class="tie-note" data-picker-tie aria-hidden="true">{tie.text}</p>{/if}
@@ -172,7 +187,7 @@
 {#if sql}
   <div class="wz-groups">
     <div class="wz-list">
-      {@render row({ ...always[0], id: 'always', label: T.alwaysTitle, plain: T.alwaysPlain, tag: T.alwaysTag, figures: always.map((item) => item.label), mergedNote: '' })}
+      {@render row({ ...always[0], id: 'always', label: T.alwaysTitle, plain: T.alwaysPlain, tag: T.alwaysTag, figures: always.map((item) => item.label), details: always.every((item) => item.details?.[0]) ? always.map((item) => item.details![0]) : undefined, mergedNote: '' })}
     </div>
     <div class="wz-list">
       <h5 class="wz-h3">{options.groups.find((g) => g.id === 'counters')?.label}</h5>
@@ -191,7 +206,7 @@
           </div>
           <ul class="figs pk">
             {#each host as item (item.id)}
-              <li><label class="fig pkf"><input type="checkbox" data-tick={item.id} checked={on(item)} onchange={(e) => onAction({ type: 'toggle', id: item.id, on: e.currentTarget.checked })} /><span>{item.label}</span></label></li>
+              <li><label class="fig pkf"><input type="checkbox" data-tick={item.id} checked={on(item)} onchange={(e) => onAction({ type: 'toggle', id: item.id, on: e.currentTarget.checked })} /><span>{item.label}</span></label>{@render explain(item.details?.[0], item.id + ':0', item.label)}</li>
             {/each}
           </ul>
         </details>
@@ -280,4 +295,13 @@
 :global(.bb-status-pop .lv-cmp td) { font-weight: 600; }
 :global(.bb-status-pop .lv-code) { margin: 0; padding: var(--space-3); background: var(--bg); border: 1px solid var(--control-line, var(--line)); border-radius: var(--radius-sm); font-family: var(--mono); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
 @media (max-width: 600px) { :global(dialog.bb-status-pop.pop .wz-figs > summary) { min-height: 44px; } :global(.bb-status-pop .lv-wrap) { margin-left: 0; } :global(.bb-status-pop .lv-o) { min-height: 44px; } :global(.bb-status-pop .lv-o input[type="radio"]) { width: 22px; height: 22px; } :global(dialog.bb-status-pop.pop .lv-more > summary) { min-height: 44px; } }
+:global(.bb-status-pop .one) { grid-column: 1 / -1; min-width: 0; font-size: 12px; }
+:global(dialog.bb-status-pop.pop .one > summary) { cursor: pointer; display: flex; align-items: center; width: fit-content; min-height: 32px; color: var(--text-2); text-decoration: underline; text-underline-offset: 3px; }
+:global(dialog.bb-status-pop.pop .one > summary::before) { content: none; display: none; }
+:global(dialog.bb-status-pop.pop .one > summary:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+:global(.bb-status-pop .one dl) { margin: 0 0 var(--space-2); padding-left: var(--space-3); border-left: 1px solid var(--line); }
+:global(.bb-status-pop .one dt) { font-weight: 600; }
+:global(.bb-status-pop .one dd) { margin: 0 0 var(--space-1); color: var(--text-2); overflow-wrap: anywhere; }
+:global(.bb-status-pop .one .sr) { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 600px) { :global(dialog.bb-status-pop.pop .one > summary) { min-height: 44px; } }
 </style>
