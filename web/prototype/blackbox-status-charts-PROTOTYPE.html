@@ -119,7 +119,7 @@ ul { padding: 0; list-style: none; }
 .bbt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--line); }
 .bbt-tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
 .bbt-tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
-.bbt-panel { display: grid; gap: var(--space-5); align-content: start; }
+.bbt-panel { display: contents; } /* no box of its own: the pop-up body lays the panel's content out, as before the tabs */
 .changes ul { list-style: none; margin: 0; padding: 0; }
 .changes li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-3) 0; border-top: 1px solid var(--line); }
 .changes .what { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
@@ -515,7 +515,7 @@ svg.t { width: 16px; height: 16px; flex: none; }
 .chd-fig text { fill: var(--text-2); font-size: 11px; font-family: var(--font); }
 .chd-foot { flex: none; display: flex; justify-content: flex-end; padding: var(--space-3) var(--space-5); border-top: 1px solid var(--line); background: var(--surface); }
 @media (max-width: 600px) {
-  .pop-body:has(> .headline) { grid-auto-rows: max-content; } /* an overflowing body would otherwise hold the banner row at its min-height and clip the wrapped button */
+  .pop-body:has(> .headline, > .bbt-panel > .headline) { grid-auto-rows: max-content; } /* an overflowing body would otherwise hold the banner row at its min-height and clip the wrapped button */
   .headline { display: grid; grid-template-columns: auto minmax(0, 1fr); }
   .hl-act { grid-column: 1 / -1; margin-left: 0; flex-wrap: wrap; }
   .hl-act .btn { width: 100%; justify-content: center; min-height: 44px; }

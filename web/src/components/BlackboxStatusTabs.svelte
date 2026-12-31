@@ -23,6 +23,6 @@
 <style>
   .bbt-tabs { display: flex; flex-wrap: wrap; gap: var(--space-2); border-bottom: 1px solid var(--line); }
   .bbt-tabs button { min-height: 40px; padding: 4px 14px; border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--text-2); }
-  .bbt-panel { display: grid; gap: var(--space-5); align-content: start; }
+  .bbt-panel { display: contents; } /* no box of its own: the pop-up body lays the panel's content out, as before the tabs */
   .bbt-tabs button[aria-selected='true'] { border-bottom-color: var(--control-line); color: inherit; font-weight: 600; }
 </style>
