@@ -123,3 +123,35 @@ func TestBlackboxProgramFiguresImportWithNoName(t *testing.T) {
 		t.Fatal("the app pool name reached the series answer")
 	}
 }
+
+// BL-700: an extra counter and the server facts arrive through the real route as numbers, with no name from the server.
+func TestBlackboxExtraCountersAndFactsImportWithNoName(t *testing.T) {
+	const sentinel = "ZZSENTINELqx7"
+	e := newCaseEnv(t, envConfig{importers: all.Importers()})
+	cid := e.newCase("Blackbox extras")
+	cpu := 12.5
+	raw, err := json.Marshal(blackbox.Sample{V: blackbox.FormatVersion, Run: "run-1", Seq: 1, T: time.Date(2001, 9, 9, 1, 47, 0, 0, time.UTC), CPU: &cpu,
+		ExtraCounters: &blackbox.ExtraCountersGroup{Values: map[string]float64{`\Process(` + sentinel + `)\Working Set`: 4096}},
+		Facts:         &blackbox.FactsGroup{OS: sentinel, Services: []blackbox.ServiceFact{{Name: sentinel, State: "stopped"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := e.upload("/api/cases/"+cid+"/imports?importer=blackbox-source&host=web-a", ackFields, &upload{"bb-20010909-01.ndjson", string(raw) + "\n"})
+	if res.Code != http.StatusCreated {
+		t.Fatalf("import = %d %s", res.Code, res.Body)
+	}
+	events, _ := e.eventsOf(cid, "")
+	label, stopped := "", -1.0
+	for _, ev := range events {
+		switch {
+		case ev.Attrs["object"] == "Blackbox Extra Process":
+			label = ev.Attrs["instance"]
+		case ev.Attrs["counter"] == "Services Stopped":
+			stopped = *ev.Value
+		}
+	}
+	all, _ := json.Marshal(events)
+	if !strings.HasPrefix(label, "instance-") || stopped != 1 || strings.Contains(string(all), sentinel) {
+		t.Fatalf("label %q, stopped %v, events %s", label, stopped, all)
+	}
+}

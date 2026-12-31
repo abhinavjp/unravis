@@ -335,7 +335,7 @@ func (f *Fleet) Acquire(ctx context.Context, r Request) (ClaimDecision, error) {
 			}
 			f.remember(r, base, top.Name, rec)
 			return ClaimDecision{Outcome: ClaimWon}, nil
-		case top.Rec.State == ClaimDone && !r.Rerun:
+		case top.Rec.State == ClaimDone && !r.Rerun && !r.NewText:
 			return ClaimDecision{Outcome: ClaimOver, Holder: top.Rec.Agent, Conclusion: top.Rec.Conclusion}, nil
 		case top.Rec.State == ClaimDone || top.Age > f.ttl() || top.Rec.State != ClaimHeld:
 			// a deliberate rerun of a finished claim, a lease nobody refreshed, or a record we cannot read: next generation

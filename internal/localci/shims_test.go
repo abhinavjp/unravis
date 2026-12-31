@@ -169,6 +169,18 @@ func TestShimSetupGo(t *testing.T) {
 	}
 }
 
+// go.exe still answers "go version" when a cleanup has removed its tools (29 Dec 2026).
+func TestShimSetupGoNamesADamagedInstallation(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go not on PATH:", err)
+	}
+	s, _ := newShimEnv(t, map[string]string{"go-version": "1.1"})
+	s.Env = append(append([]string{}, s.Env...), "GOROOT="+t.TempDir())
+	if _, err := shimSetupGo(context.Background(), s); err == nil || !strings.Contains(err.Error(), "damaged, not the code: compile, asm, link, vet cannot be read") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestShimSetupNode(t *testing.T) {
 	if _, err := exec.LookPath("node"); err != nil {
 		t.Skip("node not on PATH:", err)

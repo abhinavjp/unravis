@@ -2,6 +2,11 @@ GET /	ui-only	window or tray only
 HEAD /	ui-only	window or tray only
 POST /api/activity	cli	audit.activity
 POST /api/analyze	cli	audit.compare
+GET /api/ai-readable	cli	sources.aireadable.list
+PUT /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+DELETE /api/ai-readable/{id}	ui-only	a person must be at the Windows approval prompt
+POST /api/ai-readable/turn-on	cli	sources.aireadable.turnon
+GET /api/ai-readable/{id}/databases	ui-only	names for the picker; the command line takes the names you give and an AI must not learn them
 GET /api/blackbox	cli	blackbox.status
 POST /api/blackbox	ui-only	holds a secret
 POST /api/blackbox/check-connection	ui-only	holds a secret
@@ -163,7 +168,7 @@ GET /api/info	cli	version
 POST /api/keeper/migrate	ui-only	holds a secret
 POST /api/keeper/remove-old	ui-only	holds a secret
 GET /api/keeper/status	ui-only	holds a secret
-GET /api/ledger	planned	BL-1071
+GET /api/ledger	cli	ledger.list
 POST /api/ledger	planned	BL-1071
 DELETE /api/ledger/{id}	planned	BL-1071
 PUT /api/ledger/{id}	planned	BL-1071
@@ -230,7 +235,7 @@ POST /api/servers	ui-only	holds a secret
 POST /api/servers/{id}/browse	cli	servers.browse
 POST /api/servers/{id}/host-keys	ui-only	window only, host key check
 POST /api/servers/{id}/pin	ui-only	window only, host key pin
-GET /api/servers/{id}/blackbox/config-history	ui-only	window only, holds a secret
+GET /api/servers/{id}/blackbox/config-history	cli	servers.config.history
 POST /api/servers/{id}/plan	cli	servers.plan
 POST /api/servers/{id}/pulls	cli	servers.pull
 POST /api/servers/{id}/replace-key	ui-only	window only, host key replacement

@@ -104,6 +104,8 @@ var matrix = []Row{
 	// has no toggle yet (OPS-UI, prototype first), so the GUI cell is closed too.
 	{Op: "sources.aireadable.mark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "sources.aireadable.unmark", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// Installs the key keeper for a just-for-me install (BL-1007): Windows asks a person for an administrator, and no AI door may start it.
+	{Op: "sources.aireadable.turnon", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "sources.aireadable.list", Gui: Deny, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.show", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
@@ -132,11 +134,15 @@ var matrix = []Row{
 	{Op: "sources.scan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-33 (BL-1063): the saved health runs of a case and the state of its file check run the MCP tool cases_health on the owner's bridge (the dashboard's own GET
 	// /api/cases/{id}/health and /verify). Read only, the person's own command line only, like cases.lanes.
+	// GAP-58 (BL-1071, read part): the shared findings ledger runs the MCP tool ledger_list on the owner's bridge. Read only, the person's own command line only.
+	{Op: "ledger.list", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.health", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "cases.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-56 (BL-610 OPS-04): the last known update answer and a fresh look at the signed release feed run the tool update_status. Read only: no download, no install.
 	{Op: "update.status", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "update.check", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	// BL-1046 (GAP-61): the Update history list, the release notes bundled in the program. Read only.
+	{Op: "update.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-AUD-061 (BL-1027, BL-1028): the MongoDB version memory. The list runs the tool audit_get_mongo_versions (GET /api/mongo-versions, read only).
 	// The accept is the person's own decision (the owner: a prompt only, never a silent switch), so it is never an MCP tool or a Code Mode
 	// function: the command line posts it through the internal door (POST /api/mongo-versions/accept).
@@ -150,6 +156,9 @@ var matrix = []Row{
 	{Op: "grant.approve", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "grant.revoke", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "blackbox.inspect", Gui: NA, Human: Allow, Auto: NA, MCP: NA, Sandbox: NA},
+	// 'unravis blackbox probe' tests connections to the saved dependencies when a person asks; the MCP tool blackbox_probe_connections runs
+	// the same code on the unscoped bridge only.
+	{Op: "blackbox.probe", Gui: NA, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// OPS-R1: the one-shot reader of one server ("unravis ops", run by Salt as SYSTEM). It reads and prints; it changes nothing. Every ops verb is a
 	// read verb and no other surface is open to it (see TestOpsRowsAreReadVerbsAndClosedToOtherSurfaces). OPS-R5 added the four MCP tools
 	// ops_blackbox, ops_coverage, ops_case and ops_audit (and their Code Mode functions). Like the Blackbox, Servers and Cases tools they run on
@@ -237,6 +246,7 @@ var matrix = []Row{
 	{Op: "servers.plan", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// GAP-37 (BL-834): the Test of one saved server and the check of the Servers audit chain run the tool servers_check, the same way.
 	{Op: "servers.test", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
+	{Op: "servers.config.history", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	{Op: "servers.audit.verify", Gui: Allow, Human: Allow, Auto: Deny, MCP: Deny, Sandbox: Deny},
 	// BL-955 (GAP-28): the pull of a saved folder from a server, and the three steps around it (list the pulls, read one, stop one). A pull
 	// copies files onto this PC, so these are the command line only (anything that can run it as the person, a shell agent included, can use it; an AI host reached through MCP or Code Mode cannot): dry run by default, --yes to act, and the dashboard route

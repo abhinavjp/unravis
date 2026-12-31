@@ -38,4 +38,4 @@ jobs:
         run: node --test tools/release/test-scope-status.mjs
 
       - name: Run release scope status
-        run: node tools/release/scope-status.mjs
+        run: node tools/release/scope-after-roll.mjs

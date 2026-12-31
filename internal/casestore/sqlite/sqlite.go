@@ -148,6 +148,8 @@ type Store struct {
 	erasing map[casestore.CaseID]bool // IDs with an Erase in flight; Open refuses them
 
 	ck caseKeys // unlocked per-case keys (casekey.go)
+
+	beforeCaseLock func() // tests only: lockCase calls it right before it asks for a case folder's lock
 }
 
 var _ casestore.Store = (*Store)(nil)

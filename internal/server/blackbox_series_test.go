@@ -10,6 +10,7 @@ import (
 
 	"api-audit-explorer/internal/bbmongo"
 	"api-audit-explorer/internal/blackbox"
+	"api-audit-explorer/internal/blackbox/coverage"
 )
 
 func u64(v uint64) *uint64 { return &v }
@@ -693,5 +694,15 @@ func TestSeriesCarriesMongoOperationTime(t *testing.T) {
 		if have[key] != want {
 			t.Errorf("line %s present = %v, want %v", key, have[key], want)
 		}
+	}
+}
+
+// BL-1173: what the newest sample says does not apply on this server is named in notHere.
+func TestBL1173SeriesNamesWhatDoesNotApplyHere(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	gone := blackbox.Sample{T: at.Add(time.Minute), Absent: []string{"iisLog"}}
+	got := buildBBSeriesShape(blackbox.Manifest{}, []blackbox.Sample{gone}, blackbox.ReadReport{}, blackbox.StateInfo{}, bbWindow{Start: at, End: at.Add(time.Hour)}, 100, false, false).NotHere
+	if len(got) != 1 || got[0] != coverage.TypeIISLog {
+		t.Fatalf("notHere = %v, want iis_log", got)
 	}
 }

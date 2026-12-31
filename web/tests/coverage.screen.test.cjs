@@ -88,3 +88,15 @@ test('BL-AUD-079 the note after Refresh and the note under the SQL row', () => {
   assert.equal(c.sqlRowNote(item({ sql: { verdict: 'not-installed' } })).details, undefined);
   assert.equal(c.quickRanges(Date.parse(NOW), 7).find((q) => q.id === '30d').why, 'Longer than the 7 days allowed here');
 });
+
+test('BL-1061 Redis and MongoDB have their own rows, and a type that was not recorded says why in the screen\'s words', () => {
+  const { COVERAGE_TEXT } = loadTypeScript('src/lib/copy/coverageScreenCopy.ts');
+  assert.deepEqual(c.ROW_TYPES.filter((t) => t === 'redis' || t === 'mongo'), ['redis', 'mongo']);
+  assert.equal(COVERAGE_TEXT.typeName('redis'), 'Redis');
+  assert.equal(COVERAGE_TEXT.typeName('mongo'), 'MongoDB');
+  const reason = 'No Redis reading in this window: Redis may not be set up in this recorder. blackbox_get_status with area redis says which.';
+  assert.equal(c.typeReason({ type: 'redis', status: 'not-recorded', reason }), 'No Redis reading in this window: Redis may not be set up in this recorder. The Blackbox status says which.');
+  assert.equal(c.typeReason({ type: 'iis_log', status: 'not-recorded', reason: 'No IIS log reading.' }), 'No IIS log reading.');
+  assert.equal(c.typeReason({ type: 'redis', status: 'recording' }), '');
+  assert.equal(c.typeReason(undefined), '');
+});

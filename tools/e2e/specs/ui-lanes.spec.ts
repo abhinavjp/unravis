@@ -156,8 +156,8 @@ test('UIT-LANE-01: lanes of a recorder with Redis, MongoDB and SQL are drawn on 
   await atWidths(page, 'UIT-LANE-01', async () => {
     await expect(bbl(page).getByRole('heading', { name: 'Blackbox lanes', level: 3 })).toBeVisible();
     await expect(bbl(page)).toContainText('8 lanes shown, 10 at most');
-    await expect(bbl(page).locator('.ticks span').first()).toHaveText('08:00');
-    await expect(bbl(page).locator('.ticks span').last()).toHaveText('09:00');
+    await expect(bbl(page).locator('.ticks span').first()).toHaveText('08:00 UTC');
+    await expect(bbl(page).locator('.ticks span').last()).toHaveText('09:00 UTC');
     // SQL and Redis lanes of the starting set, and the MongoDB lane added through the picker below.
     for (const name of ['Host CPU busy', 'SQL queries held up', 'Redis memory used']) {
       await expect(laneOf(page, name), name).toHaveCount(1);
@@ -381,7 +381,7 @@ test('UIT-LANE-06: the service-state marks and the events list say what the reco
     await expect(events).not.toContainText(/\b(caused|because|root cause)\b/i);
     await expect(events.locator('.tri').first()).toHaveAttribute('aria-hidden', 'true');
     // Times in the list are in the chosen zone (UTC here) and inside the hour.
-    for (const t of await events.locator('time').allInnerTexts()) expect(t).toMatch(/^(08|09):\d\d$/);
+    for (const t of await events.locator('time').allInnerTexts()) expect(t).toMatch(/^(08|09):\d\d UTC$/);
   });
 });
 

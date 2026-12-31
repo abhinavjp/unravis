@@ -488,7 +488,7 @@ export const RECORD_GROUPS: RecordGroup[] = [
         label: 'Forwarded records per second',
         hint: 'Extra row moves that can slow down table reads.',
         details: {
-          what: 'Rows that moved and left a pointer behind, which adds a step when SQL Server reads them.',
+          what: 'Reads that had to follow a pointer to a row that had moved, counted each second.',
           why: 'Many forwarded records can add work to table reads.',
           watch: 'A high value compared with batch requests or the usual level for this server.',
           stored: SQL_NUMBERS

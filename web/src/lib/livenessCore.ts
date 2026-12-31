@@ -71,6 +71,23 @@ export function noteRefused(): void {
   changed();
 }
 
+/**
+ * For the request layers that call `fetch` themselves (BL-728): reports whether the app answered. A network failure (TypeError)
+ * counts as unreachable; a cancel or time limit does not. A 401 is left to the caller, which knows whether the session was refused
+ * (noteRefused) or a key was wrong (noteAnswered).
+ */
+export async function reportedFetch(doFetch: () => Promise<Response>): Promise<Response> {
+  let response: Response;
+  try {
+    response = await doFetch();
+  } catch (error) {
+    if (error instanceof TypeError) noteUnreachable();
+    throw error;
+  }
+  if (response.status !== 401) noteAnswered();
+  return response;
+}
+
 /** For tests: back to a page that has heard nothing yet. */
 export function resetLiveness(): void {
   misses = 0;

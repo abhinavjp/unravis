@@ -268,7 +268,8 @@ test('every field the recorder writes as a number has a plain name', () => {
     'logUsedBytes', 'logSizeBytes', 'versionStoreBytes', 'tempdbFreeBytes', 'targetServerMemoryBytes', 'totalServerMemoryBytes',
     'lazyWritesPerSec', 'pageFileUsagePeakPct', 'offsetUs', 'freqAdjustPpb', 'roundtripUs', 'memCommitLimit', 'memCommitPct',
     'sysHandles', 'sysProcesses', 'sysThreads'];
-  const skip = new Set(['procStarts', 'procExits', 'procStartNamesMore', 'perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
+  // reason is the code of a restart request, on an event like eventId: the facts change list words it, no chart series.
+  const skip = new Set(['procStarts', 'procExits', 'procStartNamesMore', 'perfPct', 'procsMore', 'sitesMore', 'v', 'seq', 'pid', 'startTicks', 'start', 'channel', 'eventId', 'level', 'reason', 'count', 'state', 'size', 'seconds', 'number', 'database', 'maxMs', 'cpuSec', 'ws', 'priv', 'handles', 'netIn', 'netOut', 'unreadable', 'outboundQueueInterfaces', 'discardedInterfaces', 'outErrorsInterfaces', 'timeWait', 'established']);
   const missing = [...new Set(numeric)].filter((f) => !skip.has(f) && !pkCounters.includes(f)).filter((f) => s.seriesName('g.x.' + f).name === f);
   assert.deepEqual(missing, []);
 });

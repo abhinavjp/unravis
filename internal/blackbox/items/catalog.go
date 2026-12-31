@@ -45,6 +45,14 @@ const (
 	CostHeavier = "Heavier"
 )
 
+// FigureDetail explains one recorded figure in plain words (BL-132).
+type FigureDetail struct {
+	What   string `json:"what"`
+	Why    string `json:"why"`
+	Watch  string `json:"watch"`
+	Stored string `json:"stored"`
+}
+
 // Item is one row of the picker.
 type Item struct {
 	// ID is the id the recorder knows (a check kind, a sqlHost field name, a settings key) or the Record step's row id.
@@ -57,6 +65,8 @@ type Item struct {
 	// Cadence is how often it runs, in words ("Every minute"). Empty when it is not a timed query.
 	Cadence string   `json:"cadence"`
 	Figures []string `json:"figures"`
+	// Details explains each figure, in the order of Figures (one entry when the item lists no figures).
+	Details []FigureDetail `json:"details"`
 	// Needs lists the ids of the items this one cannot be recorded without.
 	Needs []string `json:"needs"`
 	// NeedsRight is the right the login must have ("View server state"). Empty when none.

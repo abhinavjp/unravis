@@ -80,6 +80,39 @@ test('BL-1370: a test file asks for no swap, and the app\'s updater waits for a 
   } finally { fs.rmSync(repo, { recursive: true, force: true, maxRetries: 5 }); }
 });
 
+test('BL-1661: a running agent with a job is not drained, whichever the swap', { skip }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-wait-'));
+  const beat = path.join(dir, 'local.json'), since = path.join(dir, 'swap-later.since'), harness = path.join(dir, 'harness.ps1');
+  // The script's own wait step, cut out: the rest of its body works on the live agent.
+  const text = fs.readFileSync(script, 'utf8').replace(/\r\n/g, '\n');
+  const cut = (from, to) => { const a = text.indexOf(from), b = text.indexOf(to, a); assert.ok(a >= 0 && b > a, from); return text.slice(a, b); };
+  const step = `${cut('function Test-SwapWaits', '# Held while')}\n${cut("    $laterFile = ", '    Log "develop moved $deployed -> ${sha}: building"')}`;
+  const pass = (plan, agent, jobs) => {
+    fs.writeFileSync(beat, JSON.stringify({ jobs }));
+    fs.writeFileSync(harness, [`$plan = '${plan}'; $agentProc = ${agent ? '1' : '$null'}; $sha = 'b'; $deployed = 'a'`,
+      `$dir = '${dir}'; $agents = '${dir}'; $shaFile = "$dir\\deployed.sha"; function Log($m) {}`, step, "'builds'"].join('\n'));
+    return execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', harness], { encoding: 'utf8', windowsHide: true }).trim() || 'waits';
+  };
+  const job = [{ id: 'q-1' }];
+  const age = (hours) => fs.utimesSync(since, new Date(Date.now() - hours * 3600_000), new Date(Date.now() - hours * 3600_000));
+  try {
+    for (const plan of ['swap', 'later']) {
+      fs.rmSync(since, { force: true });
+      assert.equal(pass(plan, true, job), 'waits', plan);
+      age(5);
+      const first = fs.statSync(since).mtimeMs;
+      assert.equal(pass(plan, true, job), 'waits', plan);
+      assert.equal(fs.statSync(since).mtimeMs, first, 'the six hours count from the first change');
+      assert.equal(pass(plan, true, []), 'builds', 'no job');
+      age(7);
+      assert.equal(pass(plan, true, job), 'builds', 'six hours is the limit');
+    }
+    fs.rmSync(since, { force: true });
+    assert.equal(pass('swap', false, job), 'builds', 'no agent: a left-over heartbeat holds nothing');
+    assert.equal(fs.existsSync(since), false);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('BL-1370: an agent that is up but silent for 15 minutes is hung, and nothing else is', { skip }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-beat-'));
   const file = path.join(dir, 'local.json');
@@ -124,4 +157,63 @@ test('BL-1370: a command that never answers cannot hold up the redeploy pass', {
   assert.equal(probe('-e "process.stdout.write(\'x\'.repeat(100000))"', 30), 'answers', 'long output does not block it');
   assert.equal(probe('-e "process.exit(1)"', 30), 'silent');
   assert.equal(probe('-e "setTimeout(()=>{},600000)"', 2), 'silent', 'killed at the limit');
+});
+
+test('BL-1370: a Go installation that lost its tools is repaired from the verified copy', { skip: process.platform === 'win32' ? skip : 'the agent runs on Windows' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-go-'));
+  const root = path.join(dir, 'go'), copy = path.join(dir, 'copy'), tools = path.join('pkg', 'tool', 'windows_amd64');
+  const put = (base, file, text) => { fs.mkdirSync(path.dirname(path.join(base, file)), { recursive: true }); fs.writeFileSync(path.join(base, file), text); };
+  const repair = () => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-GoRoot', root, '-GoCopy', copy], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).trim();
+  const files = [...['compile', 'asm', 'link', 'vet'].map((t) => path.join(tools, `${t}.exe`)), path.join('bin', 'go.exe'), path.join('bin', 'gofmt.exe')];
+  try {
+    for (const base of [root, copy]) { put(base, 'VERSION', 'go1.27.5\ntime x\n'); for (const f of files) put(base, f, 'verified'); }
+    put(copy, path.join('src', '_go.mod'), 'cache name'); for (const base of [root, copy]) put(base, path.join('src', 'a.test'), 'data');
+    fs.chmodSync(path.join(copy, files[0]), 0o444);
+    assert.equal(repair(), 'whole');
+    assert.equal(fs.existsSync(path.join(root, 'src', '_go.mod')), false, 'the cache name of go.mod is no gap');
+    fs.rmSync(path.join(root, 'src'), { recursive: true });
+    fs.rmSync(path.join(root, tools), { recursive: true }); put(root, files[4], 'its own');
+    put(root, `${files[0]}.restoring`, 'ver'); // a pass killed half way
+    put(root, files[1], ''); // a tool left empty
+    assert.equal(repair(), 'restored 5', 'four tools and one file of src');
+    assert.equal(fs.existsSync(path.join(root, `${files[0]}.restoring`)), false);
+    assert.equal(repair(), 'whole');
+    for (const f of files.slice(0, 4)) assert.equal(fs.readFileSync(path.join(root, f), 'utf8'), 'verified', f);
+    assert.equal(fs.readFileSync(path.join(root, files[4]), 'utf8'), 'its own', 'an existing file is never replaced');
+    assert.equal(fs.existsSync(path.join(root, 'src', 'a.test')), true);
+    assert.equal(fs.existsSync(path.join(root, 'src', '_go.mod')), false);
+    fs.rmSync(path.join(root, files[0]));
+    put(copy, 'VERSION', 'go1.27.6\n');
+    assert.match(repair(), /^damaged: 1 files missing, and no copy of the same version/);
+    assert.equal(fs.existsSync(path.join(root, files[0])), false, 'another version is never mixed in');
+    fs.rmSync(copy, { recursive: true });
+    assert.match(repair(), /^damaged: cannot be checked/, 'it reports, it never stops the pass');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('BL-1370: a merged change to the updater installs itself, a broken one does not', { skip: process.platform === 'win32' ? skip : 'the agent runs on Windows' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'live-self-'));
+  const from = path.join(dir, 'merged.ps1'), to = path.join(dir, 'installed.ps1');
+  const update = () => execFileSync(shell, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-SelfFrom', from, '-SelfTo', to], { encoding: 'utf8', windowsHide: true, timeout: 60_000 }).trim();
+  const installed = () => fs.readFileSync(to, 'utf8');
+  try {
+    assert.match(update(), /^refused: /, 'nothing to install');
+    fs.writeFileSync(from, "'one'\r\n"); fs.writeFileSync(to, "'one'\n");
+    assert.equal(update(), 'same', 'line endings are no change');
+    const two = "function Update-Self { 'two' }\n", three = two.replace('two', 'three');
+    fs.writeFileSync(from, "'two'\n");
+    assert.match(update(), /^refused: that version cannot update itself/, 'an older one would end the self-update for good');
+    fs.writeFileSync(from, two);
+    assert.equal(update(), 'updated');
+    assert.equal(installed(), two);
+    assert.equal(fs.readFileSync(`${to}.previous`, 'utf8'), "'one'\n", 'the one it replaced is kept');
+    for (const broken of ['if ($x) {\n', '\n']) {
+      fs.writeFileSync(from, broken);
+      assert.match(update(), /^refused: the new version does not parse/);
+      assert.equal(installed(), two);
+    }
+    fs.rmSync(to); fs.writeFileSync(from, three);
+    assert.equal(update(), 'updated');
+    assert.equal(installed(), three);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

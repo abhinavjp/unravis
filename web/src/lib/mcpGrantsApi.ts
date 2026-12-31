@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, forgetSession, readSessionToken } from './api';
 import { REQUEST_FAILED_MESSAGE } from './copy/requestFailedCopy';
 import { parseList, parseProfile, type ApproveBody, type McpList, type McpProfile } from './mcpGrants';
+import { noteRefused, reportedFetch } from './livenessCore';
 
 /**
  * The AI access calls (server: internal/mcpadmin, mounted by internal/server/mcp_admin.go). Every request carries X-Audit-Token.
@@ -42,7 +43,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown, signal
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   let response: Response;
   try {
-    response = await fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal });
+    response = await reportedFetch(() => fetch(path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: 'same-origin', signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new McpApiError('Unravis could not be reached. Check that it is still running.', 0, 'unreachable');
@@ -50,6 +51,7 @@ async function call(method: 'GET' | 'POST', path: string, body?: unknown, signal
   let parsed: unknown = null;
   try { parsed = await response.json(); } catch { /* an empty body is fine */ }
   if (response.status === 401) {
+    noteRefused();
     forgetSession();
     throw new McpApiError(NO_SESSION_MESSAGE, 401, 'no_session');
   }

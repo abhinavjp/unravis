@@ -1,6 +1,7 @@
 import { NO_SESSION_MESSAGE, readSessionToken } from './api';
 import { parseStatus } from './masterKey';
 import type { KeyStatus } from './masterKey';
+import { noteAnswered, reportedFetch } from './livenessCore';
 
 /**
  * The five master key calls (server: internal/server/masterkey.go). Every request carries X-Audit-Token.
@@ -42,7 +43,7 @@ async function call(path: string, method: 'GET' | 'POST', body?: Record<string, 
   }
   let response: Response;
   try {
-    response = await fetch(base + path, { method, headers, body: payload, credentials: 'same-origin', signal });
+    response = await reportedFetch(() => fetch(base + path, { method, headers, body: payload, credentials: 'same-origin', signal }));
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new MasterKeyApiError('The server could not be reached.', 0, 'unreachable');
@@ -52,6 +53,7 @@ async function call(path: string, method: 'GET' | 'POST', body?: Record<string, 
   if (!response.ok) {
     const fields = parsed && typeof parsed === 'object' ? parsed as { reason?: unknown; retryAfterSeconds?: unknown } : {};
     const reason = typeof fields.reason === 'string' ? fields.reason : '';
+    if (response.status === 401) noteAnswered(); // a wrong password: the app is there
     const wait = typeof fields.retryAfterSeconds === 'number' && fields.retryAfterSeconds > 0 ? fields.retryAfterSeconds : undefined;
     throw new MasterKeyApiError('The master key request was refused (' + response.status + ').', response.status, reason, wait);
   }

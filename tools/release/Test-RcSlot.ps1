@@ -245,6 +245,10 @@ try {
     Reset-World; $script:W.OnMaster = 0; $script:W.TagHas = 1; $r = Get-Decision
     Check ($r.D.Go -and $r.Ctx.ReleaseOnly) '7 master has G but the newest tag does not: go, release-only'
     Reset-World; $r = Get-Decision; Check ($r.D.Go -and -not $r.Ctx.ReleaseOnly) '7 master lacks G: go, full path'
+    $past = New-LockApi '{"state":"held","requester":"alice","holdMerges":false}'
+    Reset-World; $script:W.OnMaster = 0; $script:W.TagHas = 1; $script:W.Lock = $past
+    Expect-No (Get-Decision) 'skipped' '^release lock held by alice$' 'BL-744: release-only treats any held lock as a skip, holdMerges false too'
+    Reset-World; $script:W.Lock = $past; Check ((Get-Decision).D.Go) 'BL-744: the full path still goes past a lock that lets merges through'
     Reset-World; $script:W.OnMaster = 0; $script:W.TagHas = 1; $script:W.Tags = @('v0.1.0-rc.9', 'v0.1.0-rc.10'); $script:W.OnDevelop = 0
     $script:W.OnMaster = 0; $script:W.TagHas = 0; Expect-No (Get-Decision) 'skipped' 'nothing to promote' '7 master and the newest tag both have G: nothing to promote'
     Reset-World; $script:W.OnMaster = 0; $script:W.TagHas = 128; Expect-No (Get-Decision) 'failed' 'merge-base against v0\.1\.0-rc\.10' '7 git error on the tag check fails closed'

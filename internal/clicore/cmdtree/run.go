@@ -288,7 +288,7 @@ func (st *state) root() *cobra.Command {
 		}
 		return err
 	}
-	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.updateCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.importCmd(), st.hostsCmd(), st.callCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd(), st.logsCmd(), st.diagCmd(), st.glossaryCmd())
+	root.AddCommand(st.versionCmd(), st.schemaCmd(), st.blackboxCmd(), st.serversCmd(), st.updateCmd(), st.completionCmd(), st.capabilitiesCmd(), st.auditCmd(), st.sourcesCmd(), st.casesCmd(), st.ledgerCmd(), st.importCmd(), st.hostsCmd(), st.callCmd(), st.connectionsCmd(), st.codeCmd(), st.doctorCmd(), st.appCmd(), st.opsCmd(), st.logsCmd(), st.diagCmd(), st.glossaryCmd())
 	return root
 }
 
@@ -307,6 +307,8 @@ func (st *state) preRun(c *cobra.Command, args []string) error {
 			st.opts.timeout = DefaultServersTimeout
 		} else if opsLiveOp(c.Annotations[opAnnotation]) {
 			st.opts.timeout = opsDefaultTimeout
+		} else if c.Annotations[opAnnotation] == opAIReadableTurnOn {
+			st.opts.timeout = aiReadableTurnOnTimeout
 		}
 	}
 	if st.opts.timeout <= 0 || st.opts.timeout > MaxTimeout {

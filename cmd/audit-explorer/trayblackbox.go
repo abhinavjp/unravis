@@ -23,8 +23,10 @@ import (
 
 const (
 	bbRefreshEvery       = 60 * time.Second // each look reads every saved Blackbox, so it is slower than the update refresh
-	bbStoppedAfter       = 5 * time.Minute  // a stopped recorder must stay stopped this long before the dot or a pop-up
-	bbStoppedNoticeUntil = 24 * time.Hour   // a stop older than this still shows the dot but is no longer a news pop-up
+	bbAwayEvery          = 5 * time.Minute  // the slower pace while nobody has touched this PC for bbAwayAfter (BL-843)
+	bbAwayAfter          = 10 * time.Minute
+	bbStoppedAfter       = 5 * time.Minute // a stopped recorder must stay stopped this long before the dot or a pop-up
+	bbStoppedNoticeUntil = 24 * time.Hour  // a stop older than this still shows the dot but is no longer a news pop-up
 	bbGlanceTimeout      = 20 * time.Second
 	bbStopWait           = 3 * time.Second // how long quitting waits for the last look to end
 	bbNameRunes          = 24
@@ -153,8 +155,10 @@ func viewBlackbox(s bbSnap, now time.Time) bbView {
 type bbCache struct {
 	read func(ctx context.Context) []server.BlackboxGlance
 	now  func() time.Time
+	away func() bool // nobody is at this PC; nil means never
 	mu   sync.RWMutex
 	snap bbSnap
+	last time.Time // when the last look began
 }
 
 func newBBCache(read func(ctx context.Context) []server.BlackboxGlance, now func() time.Time) *bbCache {
@@ -169,6 +173,9 @@ func (c *bbCache) get() bbSnap {
 
 // refresh looks at every saved Blackbox once and remembers when each stopped one was first seen stopped.
 func (c *bbCache) refresh(ctx context.Context) bbSnap {
+	c.mu.Lock()
+	c.last = c.now()
+	c.mu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, bbGlanceTimeout)
 	list := c.read(ctx)
 	cancel()
@@ -198,13 +205,26 @@ func (c *bbCache) refresh(ctx context.Context) bbSnap {
 	return s
 }
 
+// due says whether this tick should look: always while someone is at the PC, else only every bbAwayEvery. The first tick after they come
+// back looks again, so what they see is never older than before.
+func (c *bbCache) due() bool {
+	if c.away == nil || !c.away() {
+		return true
+	}
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.now().Sub(c.last) >= bbAwayEvery
+}
+
 // run looks every `every` until ctx ends, handing each look to onSnap.
 func (c *bbCache) run(ctx context.Context, every time.Duration, onSnap func(bbSnap)) {
 	// idle-ok: one read of the saved Blackboxes a minute so the tray line, dot and pop-ups follow them; only the tray app runs this, and only when a Blackbox is saved.
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
-		onSnap(c.refresh(ctx))
+		if c.due() {
+			onSnap(c.refresh(ctx))
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -316,15 +336,38 @@ func (m *bbMemory) forget(keep map[string]bool) {
 	}
 }
 
+// encodeTrimmed is the file's text, never bigger than openBBMemory reads: the oldest told keys go first, then remembered versions.
+func (m *bbMemory) encodeTrimmed() ([]byte, error) {
+	for {
+		b, err := json.Marshal(struct {
+			Seen map[string]string `json:"seen"`
+			Told []string          `json:"told"`
+		}{m.Seen, m.Told})
+		if err != nil || len(b) <= toldMaxBytes {
+			return b, err
+		}
+		switch {
+		case len(m.Told) > 0:
+			m.Told = m.Told[1:]
+		case len(m.Seen) > 0:
+			ids := make([]string, 0, len(m.Seen))
+			for id := range m.Seen {
+				ids = append(ids, id)
+			}
+			sort.Strings(ids)
+			delete(m.Seen, ids[len(ids)-1])
+		default:
+			return b, nil
+		}
+	}
+}
+
 // saveLocked writes the file. A save that fails is ignored: the worst case is one repeated pop-up.
 func (m *bbMemory) saveLocked() {
 	if m.path == "" {
 		return
 	}
-	b, err := json.Marshal(struct {
-		Seen map[string]string `json:"seen"`
-		Told []string          `json:"told"`
-	}{m.Seen, m.Told})
+	b, err := m.encodeTrimmed()
 	if err != nil || os.MkdirAll(filepath.Dir(m.path), 0o700) != nil {
 		return
 	}
@@ -334,12 +377,34 @@ func (m *bbMemory) saveLocked() {
 	}
 }
 
+// bbMemoryPath is in the per-user configuration folder, which cache cleaners leave alone (BL-843). "" means memory only.
 func bbMemoryPath() string {
-	dir, err := os.UserCacheDir()
+	dir, err := os.UserConfigDir()
 	if err != nil {
 		return ""
 	}
 	return filepath.Join(dir, "Unravis", "tray-blackbox.json")
+}
+
+// bbMemoryFile is bbMemoryPath, after moving there the file an earlier version kept in the cache folder.
+func bbMemoryFile() string {
+	path := bbMemoryPath()
+	if cache, err := os.UserCacheDir(); err == nil && path != "" {
+		moveOnce(filepath.Join(cache, "Unravis", "tray-blackbox.json"), path)
+	}
+	return path
+}
+
+// moveOnce moves old to path when there is nothing at path yet. A failure only costs a repeated pop-up.
+//
+//nolint:gosec // both paths are built from the user's own cache and config folders
+func moveOnce(old, path string) {
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) || old == path {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(path), 0o700) == nil {
+		_ = os.Rename(old, path)
+	}
 }
 
 // ---- notices ----
@@ -466,8 +531,9 @@ func wireTrayBlackbox(ctx context.Context, d *trayDeps, g *server.BlackboxGlance
 		return func() {}
 	}
 	cache := newBBCache(g.Glance, time.Now)
+	cache.away = func() bool { return userIdleFor() >= bbAwayAfter }
 	d.blackbox = cache.get
-	n := &bbNoticer{mem: openBBMemory(bbMemoryPath()), notify: notify, openTo: d.openTo, logf: logf, now: time.Now}
+	n := &bbNoticer{mem: openBBMemory(bbMemoryFile()), notify: notify, openTo: d.openTo, logf: logf, now: time.Now}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

@@ -23,6 +23,7 @@ import (
 	"unicode/utf8"
 
 	explorer "api-audit-explorer"
+	"api-audit-explorer/internal/aireadable"
 	"api-audit-explorer/internal/applog"
 	"api-audit-explorer/internal/audit"
 	"api-audit-explorer/internal/casestore"
@@ -175,6 +176,12 @@ func storeOptions(f runFlags) []store.Option {
 // run is the whole program after the command line is parsed. Each step is a small named function below; run keeps their order and the
 // defers that undo them (they run last-in first-out, so the session file goes before the server, the server before the stores).
 func run(args []string, getenv func(string) string) error {
+	if len(args) > 0 && args[0] == aireadable.Flag {
+		if code := runAIReadableHelper(args[1:], keeperPipeCall, confirmBox); code != 0 {
+			exitProcess(code)
+		}
+		return nil
+	}
 	f, err := parseFlags(args)
 	if err != nil {
 		return err
@@ -341,6 +348,9 @@ func run(args []string, getenv func(string) string) error {
 						updater.EnableSilentApply(update.LaunchSilent, func() bool { return update.SilentNoUAC(exeDir) }, nil)
 						updater.EnableSilentReopen(update.LaunchSilentReopen)
 						updater.SetResultDir(filepath.Join(cache, "Unravis", "update-result"))
+						if update.JustForMe(exeDir) {
+							serverOptions = append(serverOptions, server.WithAITurnOn(update.NewTurnOn(filepath.Join(dir, "update"), cache, version.Version, keys).Do))
+						}
 					}
 				}
 				serverOptions = append(serverOptions, server.WithUpdater(updater))

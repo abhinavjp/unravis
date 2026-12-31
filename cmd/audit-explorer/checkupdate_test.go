@@ -19,20 +19,18 @@ func TestCheckUpdateFlagStandsAlone(t *testing.T) {
 	}
 }
 
-// A development build (no version stamped, as in tests) has no channel, so it never calls out and the answer is "dev" with exit 2.
-func TestRunCheckUpdateDevBuildMakesNoCall(t *testing.T) {
+// BL-152: a development build (no version stamped, as in tests) has no channel, so it never calls out and the answer is "dev" with exit 2.
+func TestBL152RunCheckUpdateDevBuildMakesNoCall(t *testing.T) {
 	var out, errOut bytes.Buffer
 	code := runCheckUpdate(&out, &errOut, 5*time.Second)
-	if code == 0 && !strings.Contains(out.String(), `"status":"latest"`) && !strings.Contains(out.String(), `"status":"available"`) {
-		t.Fatalf("exit 0 without a good answer: %s", out.String())
+	if code != 2 {
+		t.Fatalf("dev build must exit 2, got %d (%s%s)", code, out.String(), errOut.String())
 	}
-	if out.Len() > 0 {
-		var st map[string]any
-		if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &st); err != nil {
-			t.Fatalf("output is not one JSON line: %q (%v)", out.String(), err)
-		}
-		if st["status"] == "dev" && code != 2 {
-			t.Fatalf("dev build must exit 2, got %d", code)
-		}
+	var st map[string]any
+	if err := json.Unmarshal(bytes.TrimSpace(out.Bytes()), &st); err != nil {
+		t.Fatalf("output is not one JSON line: %q (%v; %s)", out.String(), err, errOut.String())
+	}
+	if st["status"] != "dev" {
+		t.Fatalf("dev build must answer dev, got %s", out.String())
 	}
 }

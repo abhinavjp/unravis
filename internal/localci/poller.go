@@ -57,6 +57,9 @@ type Poller struct {
 	// Ran says whether a result is already recorded for the request (same kind, number or branch, commit and
 	// workflow). nil means nothing ran before.
 	Ran func(Request) bool
+	// TextStale says whether the last result of the pull request request failed on a text that has since been edited.
+	// nil means an edit starts nothing.
+	TextStale func(Request) bool
 	// StatePath keeps the firing times of schedule entries between runs; empty keeps them in memory only.
 	StatePath string
 	Now       func() time.Time
@@ -68,6 +71,8 @@ type Poller struct {
 	open      map[int]bool // pull requests seen open at the last full list
 	closed    map[int]bool // pull requests this poller saw open and then gone from the list
 	prSeen    map[int]string
+	openReqs  []Request       // the gated pull requests of the last full list, with their text
+	textAsked map[string]bool // number, commit and text already queued again, so one edit starts one run
 	tipETag   map[string]string
 	tipSeen   map[string]string // branch -> sha handled
 	pending   map[string]pendingPush
@@ -163,6 +168,7 @@ func (p *Poller) Poll(ctx context.Context) error {
 	if !p.started {
 		p.started = true
 		p.open, p.closed, p.prSeen = map[int]bool{}, map[int]bool{}, map[int]string{}
+		p.textAsked = map[string]bool{}
 		p.tipETag, p.tipSeen, p.pending = map[string]string{}, map[string]string{}, map[string]pendingPush{}
 		p.wfCache, p.fired, p.lastErr, p.pushNoted = map[string]scheduleCache{}, map[string]time.Time{}, map[string]string{}, map[string]bool{}
 	}
@@ -170,7 +176,7 @@ func (p *Poller) Poll(ctx context.Context) error {
 	for _, step := range []struct {
 		name string
 		do   func(context.Context) error
-	}{{"pull requests", p.pollPRs}, {"finished pull requests", p.yieldFinished}, {"pushes", p.pollPushes}, {"schedule", p.pollSchedule}} {
+	}{{"pull requests", p.pollPRs}, {"edited pull request text", p.pollText}, {"finished pull requests", p.yieldFinished}, {"pushes", p.pollPushes}, {"schedule", p.pollSchedule}} {
 		if err := step.do(ctx); err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -221,6 +227,7 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 	prs := append([]PullRequest(nil), list.PRs...)
 	sort.Slice(prs, func(i, j int) bool { return prs[i].Number > prs[j].Number }) // newest (highest number) first
 	now, listed := map[int]bool{}, map[int]bool{}
+	p.openReqs = p.openReqs[:0]
 	for _, pr := range prs {
 		if pr.State != "" && !strings.EqualFold(pr.State, "OPEN") {
 			continue
@@ -233,6 +240,7 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 		now[pr.Number] = true
 		delete(p.closed, pr.Number)
 		req := Request{Kind: KindPR, Repo: p.Repo, Ref: pr.HeadRef, Base: pr.BaseRef, Number: pr.Number, SHA: pr.HeadSHA, Workflow: wf, PRTitle: pr.Title, PRBody: pr.Body, PRLabels: pr.Labels}
+		p.openReqs = append(p.openReqs, req)
 		seen, known := p.prSeen[pr.Number]
 		if known && seen == pr.HeadSHA+"@"+pr.BaseRef {
 			continue
@@ -260,6 +268,31 @@ func (p *Poller) pollPRs(ctx context.Context) error {
 	return nil
 }
 
+// pollText queues a commit again when its run failed on the pull request text and the text was edited since, as a
+// person re-runs the failed job on GitHub (BL-1370). It looks at every poll, also when the list did not change: the
+// edit often arrives while the run that read the old text is still going, and then the queue does not take a second one.
+func (p *Poller) pollText(context.Context) error {
+	if p.TextStale == nil {
+		return nil
+	}
+	for _, r := range p.openReqs {
+		key := fmt.Sprintf("%d@%s@%s", r.Number, r.SHA, prTextHash(r.PRTitle, r.PRBody, r.PRLabels))
+		if p.textAsked[key] || !p.TextStale(r) {
+			continue
+		}
+		r.Repo, r.Labels, r.NewText = p.Repo, p.Labels, true
+		got, added, err := p.Queue.Enqueue(r)
+		if err != nil {
+			return err
+		}
+		if added { // not while the older run is still queued or running: look again at the next poll
+			p.textAsked[key] = true
+			p.logf("queued %s again as %s: its text was edited after the run failed on it", r.Label(), got.ID)
+		}
+	}
+	return nil
+}
+
 // yieldAfter is how long a request must have waited before a run of a finished pull request makes room for it.
 // A free slot takes a request within seconds, so a longer wait means that the machine is full.
 const yieldAfter = 2 * time.Minute
@@ -283,13 +316,16 @@ func (p *Poller) yieldFinished(context.Context) error {
 		return err
 	}
 	now := p.now()
-	busy := map[string]bool{}
+	busy, full := map[string]bool{}, false
 	for _, r := range rs {
 		if r.State == StateRunning {
 			busy[r.Key()] = true
+			// a full run that can itself be stopped below does not hold a waiting one back
+			full = full || r.Full() && (r.Kind != KindPR || !p.closed[r.Number] || r.Rerun)
 		}
 	}
-	var victim, old, waiting, other *Request // old is the victim for other: it has had its keepFor
+	var waiting, other *Request
+	var stoppable []*Request // runs of finished pull requests, in no order
 	for i := range rs {
 		r := &rs[i]
 		finished := r.Kind == KindPR && r.Repo == p.Repo && p.closed[r.Number]
@@ -298,14 +334,9 @@ func (p *Poller) yieldFinished(context.Context) error {
 			if _, _, asked := p.Queue.CancelRequested(r.ID); asked {
 				return nil // one is already stopping
 			}
-			if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
-				victim = r // the one that started last has the least to lose
-			}
-			if now.Sub(r.ClaimedAt) >= keepFor && (old == nil || r.ClaimedAt.After(old.ClaimedAt)) {
-				old = r
-			}
-		case r.State == StateQueued && !finished && !busy[r.Key()] && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
-			// a request behind a run of the same key, or one that was put off, could not take the free slot yet
+			stoppable = append(stoppable, r)
+		case r.State == StateQueued && !finished && !busy[r.Key()] && (!full || !r.Full()) && now.Sub(later(r.EnqueuedAt, r.DeferUntil)) >= yieldAfter:
+			// a request behind a run of the same key or behind a full run, or one that was put off, could not take the free slot yet
 			if r.Kind != KindPR && !r.Rerun {
 				if other == nil {
 					other = r
@@ -315,10 +346,25 @@ func (p *Poller) yieldFinished(context.Context) error {
 			}
 		}
 	}
+	var least time.Duration // how long a run must have had
 	if waiting == nil {
-		victim, waiting = old, other
+		waiting, least = other, keepFor
 	}
-	if victim == nil || waiting == nil {
+	if waiting == nil {
+		return nil
+	}
+	// A waiting full run can only take the place of the full run it waits for, when there is one.
+	onlyFull := waiting.Full() && slices.ContainsFunc(stoppable, func(r *Request) bool { return r.Full() })
+	var victim *Request
+	for _, r := range stoppable {
+		if now.Sub(r.ClaimedAt) < least || onlyFull && !r.Full() {
+			continue
+		}
+		if victim == nil || r.ClaimedAt.After(victim.ClaimedAt) {
+			victim = r // the one that started last has the least to lose
+		}
+	}
+	if victim == nil {
 		return nil
 	}
 	reason := "the pull request is no longer open and " + waiting.Label() + " is waiting"

@@ -107,6 +107,7 @@ func TestShareUnreachableOnlyOnWindowsAnswer(t *testing.T) {
 		reason string
 	}{{53, ReasonNotFound}, {3, ReasonNotFound}, {67, ReasonNotFound}, {5, ReasonAccessDenied}, {1326, ReasonAccessDenied},
 		{1231, ReasonUnavailable}, {1222, ReasonUnavailable}, {64, ReasonUnavailable}} {
+		waitShareGuardClear() // the last round's read may still hold its guard after its answer is recorded
 		f := newFakeShares()
 		f.set(shareA, shareAnswer{err: c.no}, false)
 		now, _ := shareClock()
@@ -127,6 +128,7 @@ func TestShareUnreachableOnlyOnWindowsAnswer(t *testing.T) {
 // Anything else, a timeout or an unknown failure, is not an error: the row keeps waiting and keeps its last good value.
 func TestShareOtherErrorsKeepWaiting(t *testing.T) {
 	for _, e := range []error{syscall.Errno(121), syscall.Errno(995), errors.New("something odd"), context.DeadlineExceeded} {
+		waitShareGuardClear() // the last round's read may still hold its guard after its answer is recorded
 		f := newFakeShares()
 		f.set(shareA, shareAnswer{info: DiskInfo{Free: 10, Total: 100}}, false)
 		now, adv := shareClock()

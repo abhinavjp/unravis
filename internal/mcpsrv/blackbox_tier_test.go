@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -12,11 +13,25 @@ import (
 	"api-audit-explorer/internal/mcp"
 )
 
-var blackboxTools = []string{"blackbox_get_status", "blackbox_get_series", "blackbox_get_events", "blackbox_get_coverage", "blackbox_list_items", "blackbox_get_record", "blackbox_set_record"}
+// blackboxTools is every Blackbox tool the bridge has, read from its tool list, so a new one (blackbox_get_history) cannot miss these
+// access tests.
+var blackboxTools = func() []string {
+	var out []string
+	for _, n := range mcp.ToolNames(true) {
+		if strings.HasPrefix(n, "blackbox_") {
+			out = append(out, n)
+		}
+	}
+	return out
+}()
 
 // BBM-1: the Blackbox tools are for the unscoped bridge only. No tier lists them, so no grant can name them; the dispatcher gives them
 // no class and refuses them as unknown; and the bridge a host gets (BridgeOptions) refuses them itself and sends nothing.
 func TestNoTierListsTheBlackboxTools(t *testing.T) {
+	// BL-1211: the historical read is one of them.
+	if !slices.Contains(blackboxTools, "blackbox_get_history") || len(blackboxTools) < 8 {
+		t.Fatalf("the Blackbox tools: %v", blackboxTools)
+	}
 	for _, tier := range []string{TierAggregate, TierEvidence, "", "blackbox", "unknown"} {
 		list := ToolsForTier(tier)
 		for _, tool := range blackboxTools {

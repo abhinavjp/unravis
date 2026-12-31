@@ -4,6 +4,7 @@
  * same Windows counters as Perfmon (PDH), so these charts show the same numbers Perfmon would, downsampled by the server.
  * A value that was not read is absent in the answer and stays absent here: a line breaks, it never drops to 0.
  */
+import { readSqlTop } from './blackboxSqlTop';
 import { SERIES_BODY_CAP } from './binaryBody';
 import { readCpuPoints, readSqlCards } from './blackboxSqlChecks';
 import { SQL_DMV_GROUP, sqlDmvLine, type SeriesSql } from './blackboxSqlNames';
@@ -80,7 +81,7 @@ function readSql(v: unknown): SeriesSql | undefined {
   return {
     files: num(v.files), samples: num(v.samples), missing: num(v.missing), dropped: num(v.dropped), corrupt: num(v.corrupt), torn: num(v.torn), truncated: num(v.truncated),
     locked: v.locked === true, unsupported: v.unsupported === true, limited: v.limited === true, newer: v.newer === true, failed: v.failed === true,
-    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {})
+    ...(checks ? { checks } : {}), ...(cpuPoints ? { cpuPoints } : {}), ...readSqlTop(v)
   };
 }
 
@@ -212,6 +213,7 @@ const FIELD_NAMES: Record<string, string> = {
   cpu: 'Processor busy (% Processor Time)', memAvail: 'Memory available (Available Bytes)', memCommit: 'Memory committed (Committed Bytes)',
   diskQueue: 'Disk queue (Current Disk Queue Length)', diskMs: 'Disk time per transfer (Avg. Disk sec/Transfer)',
   diskFreePct: 'Free space on the recordings drive', netInBps: 'Network data in (Bytes Received/sec)', netOutBps: 'Network data out (Bytes Sent/sec)',
+  netInLinkPct: 'Network data in (percent of link speed)', netOutLinkPct: 'Network data out (percent of link speed)', // BL-821
   currentQueueSize: 'Requests waiting in queue (CurrentQueueSize)', maxQueueItemAge: 'Oldest waiting request (MaxQueueItemAge)',
   rejectedRequests: 'Requests turned away (RejectedRequests)', arrivalRate: 'Requests arriving (ArrivalRate)',
   applicationQueueRequests: 'Requests waiting in app queues (Requests In Application Queue; 0 is normal in Integrated mode)',
@@ -302,6 +304,12 @@ const SERVICE_FIELD_NAMES: Record<string, string> = {
   cfg_save_rules: 'Redis save rules', cfg_save_shortest_sec: 'Redis shortest save rule', rdb_file_bytes: 'Redis snapshot file size', rdb_file_age_sec: 'Redis snapshot file age',
   aof_file_bytes: 'Redis write log files size', aof_file_age_sec: 'Redis write log files age', errors_other: 'Redis other errors', errors_ERR: 'Redis command errors',
   errors_OOM: 'Redis out of memory errors', errors_WRONGTYPE: 'Redis wrong type errors', cluster_state_ok: 'Redis cluster working', cluster_slots_assigned: 'Redis cluster slots assigned',
+  errors_NOAUTH: 'Redis refusals: not signed in', errors_NOPERM: 'Redis refusals: no permission', errors_WRONGPASS: 'Redis refusals: wrong password', errors_BUSY: 'Redis refusals: busy running a script',
+  errors_BUSYKEY: 'Redis errors: key already exists', errors_BUSYGROUP: 'Redis errors: stream group already exists', errors_NOGROUP: 'Redis errors: stream or group missing', errors_LOADING: 'Redis refusals: still loading data',
+  errors_READONLY: 'Redis refusals: write sent to a read-only copy', errors_MASTERDOWN: 'Redis refusals: copy has lost its main server', errors_MISCONF: 'Redis refusals: settings or save problem', errors_NOREPLICAS: 'Redis refusals: too few copies for a write',
+  errors_NOSCRIPT: 'Redis errors: script not found', errors_EXECABORT: 'Redis errors: transaction dropped', errors_CROSSSLOT: 'Redis errors: keys on different cluster slots', errors_MOVED: 'Redis redirects: slot moved to another node',
+  errors_ASK: 'Redis redirects: slot is being moved', errors_CLUSTERDOWN: 'Redis refusals: cluster is down', errors_TRYAGAIN: 'Redis refusals: try again during a slot move', errors_UNBLOCKED: 'Redis errors: waiting command was released',
+  errors_NOTBUSY: 'Redis errors: no script to stop',
   cluster_slots_ok: 'Redis cluster slots working', cluster_slots_pfail: 'Redis cluster slots doubtful', cluster_slots_fail: 'Redis cluster slots failed',
   cluster_known_nodes: 'Redis cluster nodes known', cluster_size: 'Redis cluster primaries', sentinel_masters: 'Sentinel watched servers',
   sentinel_masters_not_ok: 'Sentinel watched servers not ok', sentinel_replicas: 'Sentinel replicas', sentinel_sentinels: 'Sentinels watching', sentinel_tilt: 'Sentinel tilt mode'

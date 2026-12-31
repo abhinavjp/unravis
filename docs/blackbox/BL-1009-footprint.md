@@ -25,6 +25,7 @@ missing, damaged (bad checksum, cut short) or older than its recording (the reco
 | `summarySlowInterval` | 30 s | at this interval or slower no summary is built (`slow-sampling`) |
 | `summaryMaxShare` | 4 | a summary over a quarter of its recording is not kept (`over-quarter`) |
 | `summaryWorkSlice`, `summaryRestFactor`, `summaryMaxRest` | 10 ms, 4x, 200 ms | after each 10 ms of work the builder rests 4 times as long (about 20% of one core at most), until the pass has done its work |
+| `summaryMaxWork` | 100 ms | the most one rest counts as work: work is measured on the wall clock, so a stall on the disk or for a processor would otherwise rest the pass for many minutes (longest rest 25 s) |
 | `summaryMaxFigures` | 4,000 | an hour with more figures is marked "too many", not summarised |
 | `summaryMaxBytes` | 8 MiB | largest summary file written or read |
 | `summaryMaxSourceBytes` | 512 MiB | largest hourly recording the builder reads |
