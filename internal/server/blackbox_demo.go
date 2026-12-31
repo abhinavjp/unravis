@@ -678,7 +678,7 @@ func (p *simPC) ConfigHistory(ctx context.Context) (blackbox.ConfigHistory, erro
 	line := func(seq int, ago time.Duration, detail string) blackbox.AuditLine {
 		return blackbox.AuditLine{Seq: seq, At: p.now.Add(-ago), Who: "local-admin", Detail: detail, Result: "applied"}
 	}
-	return blackbox.ConfigHistory{Verified: true, Lines: []blackbox.AuditLine{
+	return blackbox.ConfigHistory{Verified: true, Undo: 3, Lines: []blackbox.AuditLine{
 		line(2, 48*time.Hour, "collector iis off"), line(3, 24*time.Hour, "collector processes every 30 s"),
 	}}, nil
 }

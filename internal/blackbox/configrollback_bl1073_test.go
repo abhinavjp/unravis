@@ -40,10 +40,16 @@ func TestBL1073RollbackOnlyUndoesTheChangeShown(t *testing.T) {
 func TestBL1073RollbackRefusedWhenSettingsChangedOutsideTheList(t *testing.T) {
 	g := changeRig(t)
 	seq := bl1073Change(t, g, ChangeOp{Verb: OpSQLProfile, Profile: SQLProfileEverything})
+	if h, err := g.m.History(); err != nil || h.Undo != seq {
+		t.Fatalf("offered undo = %d, %v, want %d", h.Undo, err, seq)
+	}
 	cur := g.installedCfg(t)
 	cur.KeepDays++ // a save from the app writes no line in the list
 	if _, err := g.m.ApplyConfig(cur); err != nil {
 		t.Fatal(err)
+	}
+	if h, err := g.m.History(); err != nil || h.Undo != 0 {
+		t.Fatalf("offered undo after a save = %d, %v, want none", h.Undo, err)
 	}
 	if _, err := g.m.RollbackConfigAt(seq, true); !reasonIs(err, ReasonChangeRefused) {
 		t.Fatalf("error = %v", err)

@@ -44,6 +44,35 @@ func (m *Manager) RollbackConfigAt(seq int, confirmQueryText bool) (ChangeResult
 	})
 }
 
+// undoable is the change RollbackConfigAt would accept now, so a list never offers an undo that is then refused.
+// A save that wrote no line in the list (from the app) leaves nothing to undo.
+func (m *Manager) undoable(h ConfigHistory, dir string) int {
+	if !h.Verified || h.Pending {
+		return 0
+	}
+	progDir, _, err := m.changeDir()
+	if err != nil {
+		return 0
+	}
+	cur, err := LoadConfig(installedPaths(progDir).ConfigPath)
+	if err != nil {
+		return 0
+	}
+	name, snap, err := latestSnapshot(dir)
+	if err != nil {
+		return 0
+	}
+	if _, err := tunables(cur, snap); err != nil {
+		return 0
+	}
+	for _, l := range h.Lines {
+		if name == snapName(l.Seq) && (l.Result == "applied" || l.Result == "rollback") && l.After == hashConfig(cur) {
+			return l.Seq
+		}
+	}
+	return 0
+}
+
 // startsQueryText says whether going from cur to want switches query text on: the stored switch (which a later check
 // could bring to life), or text actually being kept, or a larger size for one kept statement.
 func startsQueryText(cur, want Config) bool {

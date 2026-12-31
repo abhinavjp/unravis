@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"api-audit-explorer/internal/blackbox"
 )
@@ -60,7 +61,7 @@ func bbChanges(h blackbox.ConfigHistory) bbChangesAnswer {
 	for i := len(h.Lines) - 1; i >= 0; i-- {
 		l := h.Lines[i]
 		out.Changes = append(out.Changes, bbChangeRow{Seq: l.Seq, At: l.At.UTC().Format("2006-01-02T15:04:05Z"), Who: l.Who, Detail: l.Detail, Result: l.Result})
-		if out.Undo == 0 && h.Verified && !h.Pending && (l.Result == "applied" || l.Result == "rollback") {
+		if l.Seq == h.Undo && h.Verified && !h.Pending {
 			out.Undo = l.Seq
 		}
 	}
@@ -106,11 +107,20 @@ func (h *handler) bbConfigRollback(w http.ResponseWriter, r *http.Request) {
 	}
 	defer h.bb.pcMu.Unlock()
 	before := h.bbQueryTextOn()
-	ctx, cancel := context.WithTimeout(r.Context(), bbActionTimeout)
+	// A reload or a slow Windows prompt must not release the lock while the helper is still changing settings.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 5*time.Minute)
 	defer cancel()
 	ctx = h.bb.beginRestart(ctx, restartApply)
 	defer h.bb.restart.End()
 	out, err := pc.ConfigRollback(ctx, body.Seq, body.ConfirmQueryText)
+	// Logged whatever the answer: a helper that failed late may still have changed it.
+	if now := h.bbQueryTextOn(); now != before {
+		value := "off"
+		if now {
+			value = "on"
+		}
+		h.event(r, "blackbox_query_text", "value", value, "route", "config-rollback")
+	}
 	if err != nil {
 		bbPCFailure(w, err)
 		return
@@ -119,13 +129,6 @@ func (h *handler) bbConfigRollback(w http.ResponseWriter, r *http.Request) {
 		h.bb.restart.expectReading()
 	}
 	h.event(r, "blackbox_config_rollback", "change", body.Seq)
-	if now := h.bbQueryTextOn(); now != before {
-		value := "off"
-		if now {
-			value = "on"
-		}
-		h.event(r, "blackbox_query_text", "value", value, "route", "config-rollback")
-	}
 	writeJSON(w, http.StatusOK, struct {
 		OK        bool   `json:"ok"`
 		Restarted bool   `json:"restarted"`

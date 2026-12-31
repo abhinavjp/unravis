@@ -28,7 +28,7 @@ func (p *bl1073PC) ConfigRollback(_ context.Context, seq int, confirm bool) (bla
 }
 
 func TestBL1073ConfigHistoryAndRollbackRoutes(t *testing.T) {
-	pc := &bl1073PC{history: blackbox.ConfigHistory{Verified: true, Lines: []blackbox.AuditLine{
+	pc := &bl1073PC{history: blackbox.ConfigHistory{Verified: true, Undo: 1, Lines: []blackbox.AuditLine{
 		{Seq: 1, Result: "applied", Detail: "one", Hash: "HASH-NOT-SENT"},
 		{Seq: 2, Result: "refused", Detail: "two"},
 	}}}
@@ -57,7 +57,7 @@ func TestBL1073ConfigHistoryAndRollbackRoutes(t *testing.T) {
 
 func TestBL1073NothingToUndoWhenTheHistoryDoesNotVerify(t *testing.T) {
 	lines := []blackbox.AuditLine{{Seq: 1, Result: "applied"}}
-	for _, h := range []blackbox.ConfigHistory{{Lines: lines, Problem: "line 1 was changed"}, {Lines: lines, Verified: true, Pending: true}} {
+	for _, h := range []blackbox.ConfigHistory{{Lines: lines, Undo: 1, Problem: "line 1 was changed"}, {Lines: lines, Undo: 1, Verified: true, Pending: true}} {
 		if got := bbChanges(h); got.Undo != 0 {
 			t.Errorf("undo = %d for %+v", got.Undo, h)
 		}
