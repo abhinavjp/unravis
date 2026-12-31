@@ -14,7 +14,7 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
 # total 500 GB on both drives; free in GB
 function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
     New-Item -ItemType Directory -Force -Path "$Run\shots" | Out-Null
-    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`" }"
+    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`", `"protoSha256`": `"x`", `"incomplete`": false, `"summary`": { `"states`": 1, `"tooling-error`": 0 } }"
     Set-Content "$Run\verdicts.json" "{ `"a|dark`": { `"verdict`": `"$Verdict`" } }"
     New-File "$Run\shots\p.png" $AgeHours
     foreach ($n in 'report.json', 'verdicts.json') { $i = Get-Item "$Run\$n"; $i.CreationTimeUtc = $i.LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours) }
@@ -154,7 +154,14 @@ try {
     New-File "$root\clean\go\cd\old-b" 48
     New-File "$root\clean\go\ef\fresh" 0
     New-Run "$s\solo" 100 -Gate alone
-    $state = Invoke-Guard clean -FreeD 60 -Extra '-RunningLines', "node gate.mjs --run $s\in-use"   # D critical (floor 50), C fine
+    New-Run "$s\failed-old" 100 -Gate broken
+    New-Run "$s\failed-new" 1 -Gate broken
+    (Get-Content "$s\failed-new\report.json") -replace '"tooling-error": 0', '"tooling-error": 1' | Set-Content "$s\failed-new\report.json"
+    New-Run "$s\parent\inside" 200
+    New-Run "$s\other-tool" 200
+    Set-Content "$s\other-tool\report.json" '{ "gate": "owner-approved" }'
+    (Get-Item "$s\other-tool\report.json").CreationTimeUtc = (Get-Item "$s\other-tool\report.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-200)
+    $state = Invoke-Guard clean -FreeD 60 -Extra '-RunningLines', "node gate.mjs --run $s\in-use --root $s\parent --x"   # D critical (floor 50), C fine
     Check 'D-only pressure is detected' ($state.drives.D.level -eq 'critical' -and $state.drives.C.level -eq 'ok')
     Check 'heavy work is held' ($state.admitHeavy -eq $false)
     Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
@@ -163,6 +170,12 @@ try {
     Check 'a replaced run goes after 3 days, reviewed or not' (-not (Test-Path "$s\unreviewed\shots\p.png") -and -not (Test-Path "$s\unreviewed\delta\d.png"))
     Check 'any run goes after 7 days' (-not (Test-Path "$s\unreviewed-old\shots\p.png") -and -not (Test-Path "$s\latest-of-other-gate\shots\p.png"))
     Check 'a run with no replacement stays before 7 days' (Test-Path "$s\solo\shots\p.png")
+    Check 'a newer run that failed to capture replaces nothing' (Test-Path "$s\failed-old\shots\p.png")
+    Check 'a run under a folder a process names stays' (Test-Path "$s\parent\inside\shots\p.png")
+    Check 'a gate folder of another tool stays' (Test-Path "$s\other-tool\shots\p.png")
+    New-Run "$root\nokeep\scratch\old" 200
+    $null = Invoke-Guard nokeep -FreeD 60
+    Check 'without a keep list no run loses pictures' (Test-Path "$root\nokeep\scratch\old\shots\p.png")
     Check 'a run a process names and a freshly copied run stay' ((Test-Path "$s\in-use\shots\p.png") -and (Test-Path "$s\copied\shots\p.png"))
     Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
     Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
@@ -219,6 +232,7 @@ if ($args[0] -eq 'run') { if (Test-Path "$PSScriptRoot\docker.fail") { [Console]
     Check 'docker trim failure is reported' ($state.cleanup.dockerCacheError -like '*boom*' -and $state.cleanup.result -eq 'ineffective')
 
     $s = "$root\locked\scratch"
+    New-Item -ItemType Directory -Force "$root\locked\state" | Out-Null; Set-Content "$root\locked\state\storage-keep.txt" "# none"
     New-Run "$s\g" 100
     New-Run "$s\n" 1
     Rename-Item "$s\g\shots\p.png" locked.png

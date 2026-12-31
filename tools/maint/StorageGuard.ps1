@@ -117,7 +117,9 @@ function Get-Gate {
             $reader = [IO.StreamReader]::new([IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete'))
             try { $head = [char[]]::new(2000); $n = $reader.Read($head, 0, 2000) } finally { $reader.Dispose() }
         } catch { return }
-        if ([string]::new($head, 0, $n) -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
+        # protoSha256 is the screen check's own mark: other tools also write a "gate" field.
+        $text = [string]::new($head, 0, $n)
+        if ($text -match '"protoSha256"\s*:' -and $text -match '"gate"\s*:\s*"([^"]+)"') { return $Matches[1] }
     }
 }
 
@@ -125,6 +127,25 @@ function Get-Gate {
 function Get-Verdicts {
     param([string]$Run)
     try { Get-Content -LiteralPath (Join-Path $Run 'verdicts.json') -Raw -ErrorAction Stop | ConvertFrom-Json -AsHashtable -ErrorAction Stop } catch { }
+}
+
+# Whether a run captured its screens: a report is written before the browser opens and again after failures, so its
+# presence proves nothing. Parsed as a stream of JSON, because real reports reach 190 MB.
+function Test-Complete {
+    param([string]$Run)
+    try {
+        $stream = [IO.File]::Open((Join-Path $Run 'report.json'), 'Open', 'Read', 'ReadWrite, Delete')
+        try {
+            $doc = [Text.Json.JsonDocument]::Parse($stream)
+            try {
+                $top = $doc.RootElement
+                $summary = $top.GetProperty('summary')
+                $none = [Text.Json.JsonElement]::new()
+                $summary.GetProperty('states').GetInt32() -gt 0 -and $summary.GetProperty('tooling-error').GetInt32() -eq 0 -and
+                -not $top.GetProperty('incomplete').GetBoolean() -and -not $top.TryGetProperty('environment', [ref]$none)
+            } finally { $doc.Dispose() }
+        } finally { $stream.Dispose() }
+    } catch { $false }   # unreadable or another shape: it replaces nothing
 }
 
 # A keep line that is not a full path stops all screenshot removal: better full than a protected run lost.
@@ -179,9 +200,13 @@ function Write-Keep { param([string]$Run, [string]$Why) Write-Host "keep  ${Run}
 function Remove-OldShots {
     param([hashtable]$Tally, [DateTime]$Deadline)
     if (-not (Test-Path -LiteralPath $ScratchRoot)) { return }
+    # Without the keep list nothing is known to be protected, so a real run removes nothing.
+    if (-not $DryRun -and -not (Test-Path -LiteralPath (Join-Path $StateDir 'storage-keep.txt'))) { return }
     $root = [IO.Path]::GetFullPath($ScratchRoot).TrimEnd('\')
     $keep = @(Get-KeepList)
     $options = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $true; AttributesToSkip = 'ReparsePoint'; MaxRecursionDepth = 6 }
+    $deep = [IO.EnumerationOptions]@{ RecurseSubdirectories = $true; IgnoreInaccessible = $false; AttributesToSkip = 'ReparsePoint' }
+    $complete = @{}
     $runs = foreach ($shots in [IO.DirectoryInfo]::new($root).EnumerateDirectories('shots', $options)) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         $run = $shots.Parent.FullName
@@ -198,14 +223,23 @@ function Remove-OldShots {
     foreach ($r in $runs) {
         if ([DateTime]::UtcNow -gt $Deadline) { return }
         if ($keep | Where-Object { "$($r.run)\".StartsWith("$_\", [StringComparison]::OrdinalIgnoreCase) -or $_.StartsWith("$($r.run)\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Keep $r.run 'storage-keep.txt protects it'; continue }
-        $fwd = $r.run.Replace('\', '/')
-        if ($running | Where-Object { $_ -match ([regex]::Escape($fwd) + '(?![\w.-])') }) { Write-Keep $r.run 'a running process names it'; continue }
+        # The run itself, or a folder above it below the root: a process given a parent may read anything inside.
+        $used = $false
+        for ($at = $r.run; $at.Length -gt $root.Length -and -not $used; $at = Split-Path $at) {
+            $tail = if ($at -eq $r.run) { '(?![\w.-])' } else { '/?(?=["''\s]|$)' }
+            $pattern = [regex]::Escape($at.Replace('\', '/')) + $tail
+            $used = [bool]($running | Where-Object { $_ -match $pattern })
+        }
+        if ($used) { Write-Keep $r.run 'a running process names it or a folder above it'; continue }
         $newest = $null
         # A copy keeps the old write time, so a file is as new as the later of the two.
-        foreach ($f in Get-Files $r.run $Deadline) {
-            $at = if ($f.CreationTimeUtc -gt $f.LastWriteTimeUtc) { $f.CreationTimeUtc } else { $f.LastWriteTimeUtc }
-            if (-not $newest -or $at -gt $newest) { $newest = $at }
-        }
+        try {
+            foreach ($f in [IO.DirectoryInfo]::new($r.run).EnumerateFiles('*', $deep)) {
+                if ([DateTime]::UtcNow -gt $Deadline) { return }
+                $at = if ($f.CreationTimeUtc -gt $f.LastWriteTimeUtc) { $f.CreationTimeUtc } else { $f.LastWriteTimeUtc }
+                if (-not $newest -or $at -gt $newest) { $newest = $at }
+            }
+        } catch { Write-Keep $r.run 'part of it cannot be read'; continue }
         if ([DateTime]::UtcNow -gt $Deadline) { return }   # a partial scan cannot prove the run is idle
         if (-not $newest) { Write-Keep $r.run 'it has no files'; continue }
         # The owner's decision of 1 Jan 2027 (round 2027-01-01-picture-retention): a replaced run's pictures go after
@@ -218,7 +252,8 @@ function Remove-OldShots {
             $covered = $runs | Where-Object { $_.gate -eq $r.gate -and $_.run -ne $r.run -and $_.finished -and $_.finished -gt $newest } | Where-Object {
                 $theirs = Get-Verdicts $_.run
                 $theirs -and -not @($mine.Keys | Where-Object { -not $theirs.ContainsKey($_) }).Count -and
-                [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count)
+                [IO.Directory]::GetFiles($_.shots, '*.png').Count -ge [Math]::Max(1, [IO.Directory]::GetFiles($r.shots, '*.png').Count) -and
+                $(if (-not $complete.ContainsKey($_.run)) { $complete[$_.run] = Test-Complete $_.run }; $complete[$_.run])
             }
             if (-not $covered) { Write-Keep $r.run 'no newer finished run shows all of its screens, so it goes after 7 days'; continue }
         }
