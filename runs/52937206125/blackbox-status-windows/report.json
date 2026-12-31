@@ -1,0 +1,41 @@
+{
+  "gate": "blackbox-status",
+  "mode": "compare",
+  "protoSha256": "e09f664f7c914af766451c80b3257193ad6936a3a903d9b8f3e4cd6b601f5754",
+  "generatedAt": "2026-12-31T09:13:13.968Z",
+  "incomplete": true,
+  "expectedCaptures": 0,
+  "enumeratedCount": 0,
+  "states": [],
+  "uncoveredControls": [],
+  "capsHit": [],
+  "toolingErrors": [],
+  "summary": {
+    "states": 0,
+    "pass": 0,
+    "fail": 0,
+    "missing": 0,
+    "unreproducible": 0,
+    "tooling-error": 0,
+    "reused": 0,
+    "recaptured": 0,
+    "pairs": 0,
+    "controlExclusions": [],
+    "notExercised": []
+  },
+  "builtCommit": "620f0c167394e68f375c902cf601b17cacc95eb3",
+  "builtDirty": false,
+  "gateCodeHash": "c4ecfb3faa5879181fe3ab635dc753e66307702776db343761d7fbaa7e4d794d",
+  "captureCodeHash": "ffa85794f1b034a8368bc1e211fe553073a7fc107d66eb0004ba6c5578c7a4ab",
+  "incremental": {
+    "used": false,
+    "reason": "no --baseline"
+  },
+  "cache": {
+    "enabled": true,
+    "key": "22642d47f90781bcbd900acef53c25b01dd1aac49db5a0a0352a0674c6fe42ce",
+    "enumeration": "off",
+    "stateHits": 0,
+    "stateMisses": 0
+  }
+}
