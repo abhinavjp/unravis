@@ -127,6 +127,9 @@ export const hooks = {
     if (await tour.waitFor({ state: 'visible', timeout: 1500 }).then(() => true, () => false)) await tour.getByRole('button', { name: 'Skip tour' }).click();
     await charts.locator(scope.built).waitFor({ timeout: 10000 });
     if (fixture.state !== 'loading') await waitQuiet(page);
+    // On a slow machine (the hosted Windows runner) the app's first-visit tour can open after the wait above: close it once the
+    // page is quiet too, so it never covers the lane or takes a click.
+    if (await tour.isVisible()) await tour.getByRole('button', { name: 'Skip tour' }).click();
     if (fixture.state === 'changes') await charts.locator('[data-testid="bb-services-changes"]').click();
     if (fixture.state === 'command-line') await charts.locator('[data-testid="bb-services-cmd"]').click();
     if (fixture.state === 'keyboard') {
