@@ -3,6 +3,7 @@ package blackbox
 import (
 	"bufio"
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -94,7 +95,12 @@ type Store struct {
 	suppressedFileMissing     int
 	suppressedManifestRebuilt int
 	needManifestWrite         bool
-	unsynced                  int
+	// fullSum is the hash of what the last whole manifest write held, without the figures ManifestProgressName carries (BL-1676).
+	fullSum [sha256.Size]byte
+	// manifestWrites and manifestBytes count what this run wrote for the manifest, both files together. For the diag log.
+	manifestWrites int
+	manifestBytes  int64
+	unsynced       int
 
 	// sum is what the store remembers of the per-minute summaries (summary_build.go). It has its own lock.
 	sum summaryBook
@@ -573,7 +579,7 @@ func (s *Store) syncDueLocked(now time.Time) bool {
 
 // Append writes one sample as one line and updates the manifest in memory. The
 // line is fsynced per the policy in syncDueLocked; the manifest file is written
-// on an hour roll, a gap or an event, and every manifestWriteEvery otherwise.
+// on an hour roll, a gap or an event, and its small progress file every manifestWriteEvery otherwise.
 // causeHint names why a gap before this sample happened when the recorder knows
 // (for example "disk-low"); otherwise a gap inside a run is "late". On a write
 // error the file is cut back to its size before the write, so a half line is
@@ -684,7 +690,9 @@ func (s *Store) Append(smp Sample, causeHint string) error {
 		t := smp.T
 		s.m.LastSample = &t
 	}
-	if mustWrite || s.needManifestWrite || s.lastWrite.IsZero() || clock.Sub(s.lastWrite) >= manifestWriteEvery || clock.Before(s.lastWrite) {
+	if mustWrite || s.needManifestWrite || s.lastWrite.IsZero() || clock.Before(s.lastWrite) {
+		_ = s.writeManifestLocked(false)
+	} else if clock.Sub(s.lastWrite) >= manifestWriteEvery && !s.writeProgressLocked() {
 		_ = s.writeManifestLocked(false)
 	}
 	return nil
@@ -951,6 +959,8 @@ func (s *Store) writeManifestLocked(sync bool) error {
 			s.manifestOK = true
 			s.needManifestWrite = false
 			s.lastWrite = s.now()
+			s.fullSum = s.m.withoutProgressSum()
+			s.countManifestWriteLocked(len(data))
 			return nil
 		}
 	}

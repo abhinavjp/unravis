@@ -187,7 +187,22 @@ const (
 	OffDevBuild   = "development-build"
 	OffNoKeys     = "no-trusted-keys"
 	OffNotStarted = "could-not-start"
+	// OffTooOld is never sent by a recorder: Unravis says it for one that is too old to send any of the above (UpdateTooOldToSay).
+	OffTooOld = "recorder-too-old"
 )
+
+// updateOffSince is the first release whose recorder says in /status that it does not update itself, and why. An older one that does
+// not update itself says nothing about updates at all.
+const updateOffSince = "0.1.0-rc.116"
+
+// UpdateTooOldToSay is the update state of a recorder whose /status answered with no update block: it does not update itself, and
+// its version is too old to say why. Nil for a version that would have said it, and for one that names no release.
+func UpdateTooOldToSay(recorder string) *UpdateStatus {
+	if c, ok := compareReleases(recorder, updateOffSince); !ok || c >= 0 {
+		return nil
+	}
+	return &UpdateStatus{State: "off", Reason: OffTooOld, Result: OffReasonWords(OffTooOld)}
+}
 
 var (
 	errUpdateTurnedOff = errors.New("automatic update is off")
@@ -206,6 +221,8 @@ func OffReasonWords(reason string) string {
 		return "Self-update is off: this build has no trusted update keys."
 	case OffNotStarted:
 		return "Self-update is off: it could not start. See the Application event log."
+	case OffTooOld:
+		return "This recorder does not update itself and is too old to say why. On its server, unpack the newest Blackbox and run there as administrator: unravis-blackbox update. After that it says why here."
 	}
 	return ""
 }

@@ -14,10 +14,10 @@ function New-File([string]$Path, [int]$AgeHours, [int]$Size = 1000) {
 # total 500 GB on both drives; free in GB
 function New-Run([string]$Run, [int]$AgeHours, [string]$Gate = 'g', [string]$Verdict = 'matches') {
     New-Item -ItemType Directory -Force -Path "$Run\shots" | Out-Null
-    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`" }"
+    Set-Content "$Run\report.json" "{ `"gate`": `"$Gate`", `"protoSha256`": `"x`", `"incomplete`": false, `"summary`": { `"states`": 1, `"tooling-error`": 0 } }"
     Set-Content "$Run\verdicts.json" "{ `"a|dark`": { `"verdict`": `"$Verdict`" } }"
     New-File "$Run\shots\p.png" $AgeHours
-    foreach ($n in 'report.json', 'verdicts.json') { (Get-Item "$Run\$n").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours) }
+    foreach ($n in 'report.json', 'verdicts.json') { $i = Get-Item "$Run\$n"; $i.CreationTimeUtc = $i.LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-$AgeHours) }
 }
 # Pretend the last cleanup was 40 minutes ago, past the back-off.
 function Skip-Backoff([string]$Case) {
@@ -123,9 +123,15 @@ try {
 
     $s = "$root\clean\scratch"
     New-Run "$s\done" 80
+    New-File "$s\done\delta\d.png" 80
+    New-File "$s\done\delta\d.json" 80
+    New-File "$s\unreviewed\delta\d.png" 100
     New-Run "$s\unreviewed-old" 200 -Verdict ''
     New-Run "$s\unreviewed" 100 -Verdict ''
     New-Run "$s\recent" 30
+    New-Run "$s\in-use" 200
+    New-Run "$s\copied" 200
+    (Get-Item "$s\copied\shots\p.png").CreationTimeUtc = [DateTime]::UtcNow
     New-Run "$s\kept" 200
     New-Run "$s\kept-inside" 200
     New-Run "$s\latest-of-other-gate" 200 -Gate other
@@ -140,24 +146,41 @@ try {
     New-Run "$s\newest" 1
     New-Run "$s\full" 100 -Gate part
     Set-Content "$s\full\verdicts.json" '{ "a|dark": { "verdict": "matches" }, "b|dark": { "verdict": "matches" } }'
-    (Get-Item "$s\full\verdicts.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-100)
+    (Get-Item "$s\full\verdicts.json").CreationTimeUtc = (Get-Item "$s\full\verdicts.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-100)
     New-Run "$s\one-screen-rerun" 1 -Gate part
     New-Item -ItemType Directory -Force "$root\clean\state" | Out-Null
     Set-Content "$root\clean\state\storage-keep.txt" "$s\kept", "$s\kept-inside\shots"
     New-File "$root\clean\go\ab\old-a" 48
     New-File "$root\clean\go\cd\old-b" 48
     New-File "$root\clean\go\ef\fresh" 0
-    $state = Invoke-Guard clean -FreeD 60         # D critical (floor 50), C fine
+    New-Run "$s\solo" 100 -Gate alone
+    New-Run "$s\failed-old" 100 -Gate broken
+    New-Run "$s\failed-new" 1 -Gate broken
+    (Get-Content "$s\failed-new\report.json") -replace '"tooling-error": 0', '"tooling-error": 1' | Set-Content "$s\failed-new\report.json"
+    New-Run "$s\parent\inside" 200
+    New-Run "$s\other-tool" 200
+    Set-Content "$s\other-tool\report.json" '{ "gate": "owner-approved" }'
+    (Get-Item "$s\other-tool\report.json").CreationTimeUtc = (Get-Item "$s\other-tool\report.json").LastWriteTimeUtc = [DateTime]::UtcNow.AddHours(-200)
+    $state = Invoke-Guard clean -FreeD 60 -Extra '-RunningLines', "node gate.mjs --run $s\in-use --root $s\parent --x"   # D critical (floor 50), C fine
     Check 'D-only pressure is detected' ($state.drives.D.level -eq 'critical' -and $state.drives.C.level -eq 'ok')
     Check 'heavy work is held' ($state.admitHeavy -eq $false)
     Check 'replaced, reviewed, idle run loses its pictures' (-not (Test-Path "$s\done\shots\p.png"))
     Check 'reports kept' (Test-Path "$s\done\report.json")
-    Check 'unreviewed run (empty verdicts) never removed' ((Test-Path "$s\unreviewed-old\shots\p.png") -and (Test-Path "$s\unreviewed\shots\p.png"))
+    Check 'its difference pictures go too, their data stays' (-not (Test-Path "$s\done\delta\d.png") -and (Test-Path "$s\done\delta\d.json"))
+    Check 'a replaced run goes after 3 days, reviewed or not' (-not (Test-Path "$s\unreviewed\shots\p.png") -and -not (Test-Path "$s\unreviewed\delta\d.png"))
+    Check 'any run goes after 7 days' (-not (Test-Path "$s\unreviewed-old\shots\p.png") -and -not (Test-Path "$s\latest-of-other-gate\shots\p.png"))
+    Check 'a run with no replacement stays before 7 days' (Test-Path "$s\solo\shots\p.png")
+    Check 'a newer run that failed to capture replaces nothing' (Test-Path "$s\failed-old\shots\p.png")
+    Check 'a run under a folder a process names stays' (Test-Path "$s\parent\inside\shots\p.png")
+    Check 'a gate folder of another tool stays' (Test-Path "$s\other-tool\shots\p.png")
+    New-Run "$root\nokeep\scratch\old" 200
+    $null = Invoke-Guard nokeep -FreeD 60
+    Check 'without a keep list no run loses pictures' (Test-Path "$root\nokeep\scratch\old\shots\p.png")
+    Check 'a run a process names and a freshly copied run stay' ((Test-Path "$s\in-use\shots\p.png") -and (Test-Path "$s\copied\shots\p.png"))
     Check 'a re-run of one screen does not replace a full run' (Test-Path "$s\full\shots\p.png")
     Check 'recent run kept even when critical' (Test-Path "$s\recent\shots\p.png")
     Check 'run on the keep list untouched' (Test-Path "$s\kept\shots\p.png")
     Check 'run with a kept folder inside untouched' (Test-Path "$s\kept-inside\shots\p.png")
-    Check 'latest run of a gate kept however old' (Test-Path "$s\latest-of-other-gate\shots\p.png")
     Check 'active run untouched (newest file rule)' (Test-Path "$s\live\shots\p.png")
     Check 'folder that is not a gate run untouched' (Test-Path "$s\notarun\shots\keep.png")
     Check 'git-tracked screenshot untouched' (Test-Path "$s\repo\tracked\shots\p.png")
@@ -209,6 +232,7 @@ if ($args[0] -eq 'run') { if (Test-Path "$PSScriptRoot\docker.fail") { [Console]
     Check 'docker trim failure is reported' ($state.cleanup.dockerCacheError -like '*boom*' -and $state.cleanup.result -eq 'ineffective')
 
     $s = "$root\locked\scratch"
+    New-Item -ItemType Directory -Force "$root\locked\state" | Out-Null; Set-Content "$root\locked\state\storage-keep.txt" "# none"
     New-Run "$s\g" 100
     New-Run "$s\n" 1
     Rename-Item "$s\g\shots\p.png" locked.png

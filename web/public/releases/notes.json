@@ -2,6 +2,34 @@
   "schema": 1,
   "releases": [
     {
+      "version": "0.1.0-rc.126",
+      "date": "2027-01-01",
+      "headline": "The recorder writes much less to disk",
+      "highlights": [
+        {
+          "label": "Blackbox",
+          "text": "The recorder now saves far less while nothing is happening, so it is gentler on the disk."
+        },
+        {
+          "label": "Older recorders",
+          "text": "A recorder too old to say why it stopped checking now says so and tells you what to do."
+        },
+        {
+          "label": "Accessibility",
+          "text": "With reduced motion turned on, loading spinners now keep turning instead of looking stuck."
+        }
+      ],
+      "changes": [
+        "Screen check: remove superseded pictures after a finished run",
+        "factory: sync gates for project-thread-sioc6f",
+        "Screen check: a run with uncaptured screens removes no older pictures",
+        "What's new: lighter recorder writes and old recorder words",
+        "factory: sync gates for project-thread-w6m6j7",
+        "What's new: spinners keep turning with reduced motion",
+        "Roll rc.126 scope forward: 154 unfinished item(s) to rc.127"
+      ]
+    },
+    {
       "version": "0.1.0-rc.125",
       "date": "2026-12-31",
       "headline": "Settings changes on this PC, with undo",
