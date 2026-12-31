@@ -1,19 +1,19 @@
 {
   "slug": "blackbox-status",
-  "prototypeSha256": "e09f664f7c914af766451c80b3257193ad6936a3a903d9b8f3e4cd6b601f5754",
-  "builtTreeHash": "049ff129d3bd1fd0842d39c6d004c1b1e2eac294da2054f422643e314324e312",
-  "generatedAt": "2026-12-31T17:00:22.293Z",
+  "prototypeSha256": "313ccb3c8fce959231791a768426282db96f3d3636d89ee464cca1c6ca105cb2",
+  "builtTreeHash": "49257e1bc01bc610452c50ab8bb7297be564726c0567c4607943a6d5a646162e",
+  "generatedAt": "2026-12-31T08:36:13.531Z",
   "gate": {
-    "states": 14517,
-    "pass": 14517,
+    "states": 15722,
+    "pass": 15722,
     "fail": 0,
     "missing": 0,
     "unreproducible": 0,
     "uncoveredControls": 0,
     "capsHit": 0,
-    "verdictsMatches": 476,
-    "verdictsStructural": 14041,
-    "verdictsTotal": 14517,
+    "verdictsMatches": 0,
+    "verdictsStructural": 15722,
+    "verdictsTotal": 15722,
     "reviewScopeApproved": true
   },
   "deviations": [
@@ -21,7 +21,7 @@
       "id": "DEV-1",
       "note": "The host row keeps its existing \"More about this recorder\" fold (Apply, Snapshot, Remove, Diagnostics and the other recorder tools). Removing the fold would take those tools out of the app. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): keep the fold, update the prototype. Also approved by nachi on 7 Dec 2026 21:07 UTC (cmsg_0154i2a1DFEjyop1DCimMhQMPEc3771HTj5XHpsjaacevX) and on 8 Dec 2026 07:55 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM2cNtWEtUTgw8Soen27mThP): the new Open charts button sits in the row, and the boxes that follow the row’s container width (the button row, and on a phone the 44 px tall Open status button) may differ by a few pixels (the app’s row is 433 px against 526 px at 1440 and 325 px against 332 px at 390). The prototype now draws the fold with the recorder tools as inert buttons; opened in the app, the fold shows the existing recorder panel (status facts, the connections list and the saved-connection pickers), which the status prototype does not redraw.",
       "approved": true,
-      "states": 1420
+      "states": 1588
     },
     {
       "id": "DEV-7",
@@ -39,19 +39,19 @@
       "id": "DEV-20",
       "note": "The \"Check this PC\" doctor buttons. The new doctor adds four buttons to the built status screen that the status prototype never drew: \"Find out why\" next to Open charts in the headline of the overview, \"Check this PC\" in the footer of the overview, \"Not sure why? Check this PC\" on the SQL Server screen, and \"Not sure why it stopped? Check this PC\" on the recorder screen when the recorder is not running. Only these four names, as a button and as a line of text, are covered; any other new or changed button or line is still a FAIL. Approved by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A): \"record the Check this PC buttons as approved differences (deviations), same pattern as the 12 approved for the doctor; re-baseline under BL-1110 due 19 Dec\". The prototype is to be redrawn under BL-1110 by 19 Dec 2026, and this entry goes away then.",
       "approved": true,
-      "states": 2563
+      "states": 2990
     },
     {
       "id": "DEV-21",
       "note": "What the DEV-20 buttons push around, only in screens where one of those four buttons is shown. The extra button makes the button row wrap onto two lines, so the boxes around it change size: the button row, the headline and its two text boxes, the footer row and pop-up body, the detail box, and the \"quiet\" link buttons beside it (display, size and alignment). The screenshot is also different in those screens, because it shows the extra button. Only sizes and the row layout are covered. Colours, fonts and the order of controls are never covered, and a size entry that the evidence shows also happens in screens without a doctor button (for example the 12 px \"Show more\" fold, the restart wizard boxes, and a few headline and detail heights) is left as a FAIL, except that the exact pairs a doctor button causes are covered: a \"quiet\" button compared with its neighbour after the numbering shifts by one (font size 13 or 14 px, line height 19.5 or 21 px, any other value stays a FAIL), and the taller dialog needing its own scroll area (nested scroll areas 0 to 1, nothing else). The detail box and pop-up body sizes no longer carry a list of excluded sizes (978x714, 978x462, 358x3331, 358x4014): those came from earlier evidence of the same sizes in screens without a doctor button, which `after: DEV-20` already prevents. Approved together with DEV-20 by nachi on 13 Dec 2026 09:18 UTC (answer DOC = A); decided by Opus within that approval. Re-baseline under BL-1110 due 19 Dec 2026. At 390 px the Open status button is 148 px wide beside the doctor button 'Find out why' (the prototype draws it 303 px wide, alone). Approved by nachi on 14 Dec 2026 18:24 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM36tHUmC6ZhfqGgei7W2mkv): approved.",
       "approved": true,
-      "states": 2443
+      "states": 2794
     },
     {
       "id": "DEV-21b",
       "note": "The 390 px height knock-on of the DEV-20 doctor button in the overview headline: with the approved Coverage button the built headline has one more stacked button than the prototype (\"Find out why\"), so the warning headline is 52 px taller (219 to 271, and 238 to 290 where its text wraps once more). Only those heights of the warning headline, only at 390 px, only on the overview and only after DEV-20 was used in that state; the button row itself is covered by DEV-21. Approved by the owner on 17 Dec 2026 13:54 UTC (cmsg_01VVUHoHEyyvssnDwyqE3iAcCgXbGBgMLsfmANZPTMVupT, \"Yes go ahead\"), answering whether to accept this 52 px at 390 px (BL-1200) and run the sign-off. Re-baseline under BL-1110 due 19 Dec 2026.",
       "approved": true,
-      "states": 56
+      "states": 64
     },
     {
       "id": "DEV-22",
@@ -129,19 +129,7 @@
       "id": "DEV-28b",
       "note": "DEV-28 on a phone (390 px).",
       "approved": true,
-      "states": 44
-    },
-    {
-      "id": "DEV-29",
-      "note": "The check command in the note for the server admin (BL-AUD-086). The app adds three lines before \"Thank you.\": \"To find out what is wrong, open PowerShell as administrator on <server> and run:\", \"    unravis-blackbox doctor\" and \"It only reads and changes nothing. Please send me what it prints.\" The prototype note ends after the list of problems. The owner chose this on 25 Dec 2026 07:51 UTC (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi, \"Add the check command\"), answering which way the note for another server’s admin should go. The same note is copied on this PC’s SQL \"Ask a SQL server admin\" step, so it is covered there too. Only those three lines, only in states that pressed \"Copy a note for the server admin\".",
-      "approved": true,
-      "states": 42
-    },
-    {
-      "id": "DEV-29b",
-      "note": "What DEV-29 does to the picture, only in a state where DEV-29 already covers a difference: the note box shows the new lines where the prototype’s note ends, so the pixels inside the note box differ. Checked by eye on Windows run 51831639491 (the changed box is the note, nothing else). Approved with DEV-29 (cmsg_01DwkXosespyiK2P96Piv7XHJiFEh9xUoYPyXztNwcjZCi).",
-      "approved": true,
-      "states": 0
+      "states": 52
     },
     {
       "id": "LIM-2",
@@ -153,7 +141,7 @@
       "id": "LIM-3",
       "note": "NOT EXERCISED: \"service not running\" followed by a changed answer. (1) \"Fixed\": the test stub cannot make the recorder start between two readings. (2) \"Another problem\": the prototype then shows a \"Run it as administrator\" step with \"Windows said access is denied.\" Unravis only re-reads the recorder after \"I did it, check again\"; it cannot see what PowerShell printed, so the built guide stays on \"Start the Blackbox service\" and says the service is still not running. Only the \"same problem\" answer is compared. Approved by nachi on 5 Dec 2026 22:00 UTC (cmsg_0154i2a1DFEjyop1DCimMhQM8FzYR3D5dqB7ZuoSQxZmw2): approved, plus a backlog item: an access-denied hint on the start step.",
       "approved": true,
-      "states": 1214
+      "states": 1575
     },
     {
       "id": "LIM-4",
@@ -162,7 +150,7 @@
       "states": 12
     }
   ],
-  "reportDir": "D:/a/_temp/out/blackbox-status",
+  "reportDir": "D:/Scratch/bl1381/out35",
   "packets": {
     "count": 17,
     "withHubJob": 5,

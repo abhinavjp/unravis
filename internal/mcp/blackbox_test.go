@@ -305,7 +305,7 @@ func TestRawRequestRefusesEveryBlackboxRoute(t *testing.T) {
 		"/api/blackbox/" + bbTestID + "/series", "/api/blackbox/" + bbTestID + "/key", "/api/blackbox/" + bbTestID + "/reveal-key", "/api/blackbox/" + bbTestID + "/diagnostics",
 		"/api/blackbox/" + bbTestID + "/host-reading", "/api/blackbox/bb-1/reveal-key#", "/api/blackbox/this-pc", "/api/blackbox/this-pc/targets", "/api/blackbox/this-pc/folders",
 		"/api/blackbox/this-pc/drives", "/api/blackbox/this-pc/install", "/api/blackbox/this-pc/start", "/api/blackbox/this-pc/stop", "/api/blackbox/this-pc/apply",
-		"/api/blackbox/this-pc/remove", "/api/blackbox/this-pc/update", "/api/blackbox/this-pc/snapshot", "/api/blackbox/this-pc/sql/setup", "/api/blackbox/this-pc/sql/login/clear",
+		"/api/blackbox/this-pc/remove", "/api/blackbox/this-pc/update", "/api/blackbox/this-pc/config-history", "/api/blackbox/this-pc/config-rollback", "/api/blackbox/this-pc/snapshot", "/api/blackbox/this-pc/sql/setup", "/api/blackbox/this-pc/sql/login/clear",
 		"/api/blackbox/this-pc/redis/check", "/api/blackbox/this-pc/mongo/check", "/api/blackbox/this-pc/redis/credential", "/api/blackbox/this-pc/redis/credential/clear",
 		"/api/blackbox/this-pc/mongo/credential", "/api/blackbox/this-pc/mongo/credential/clear", "/api/sourcesx", "/api/sources/", "/api/info?x=1",
 	}

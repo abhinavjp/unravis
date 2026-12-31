@@ -479,6 +479,8 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	outName := fs.String("out", "", "bundle file name, without folder and .zip (bundle)")
 	every := fs.String("every", "", "how often a collector runs: seconds or 60s, 5m (config set)")
 	configSHA := fs.String("config-sha256", "", "SHA-256 of the settings file Unravis checked (install, apply)")
+	expectSeq := fs.Int("expect-seq", 0, "undo only change number N, and only while it is still the newest (changes-undo)")
+	confirmQueryText := fs.Bool("confirm-query-text", false, "say yes to keeping query text again (changes-undo)")
 	keepSettings := fs.Bool("keep-settings", false, "refuse apply unless the installed settings match the checked file (apply)")
 	// Short names for typing by hand on a server where nothing can be pasted (BL-1040).
 	type aliasTarget struct {
@@ -560,6 +562,24 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			return exitUsage
 		}
 	}
+	// BL-1073: the app's own two calls. Unravis runs them elevated, so they take --answer-file; the config verbs never do.
+	if cmd == "changes-list" || cmd == "changes-undo" {
+		bad := ""
+		fs.Visit(func(f *flag.Flag) {
+			own := cmd == "changes-undo" && (f.Name == "expect-seq" || f.Name == "confirm-query-text")
+			if f.Name != "json" && f.Name != strings.TrimPrefix(blackbox.AnswerFileFlag, "--") && !own && bad == "" {
+				bad = f.Name
+			}
+		})
+		if bad != "" {
+			_, _ = fmt.Fprintf(stderr, "%s does not take --%s\n", cmd, bad)
+			return exitUsage
+		}
+		if cmd == "changes-undo" && *expectSeq < 1 {
+			_, _ = fmt.Fprintln(stderr, "changes-undo needs --expect-seq <change number>")
+			return exitUsage
+		}
+	}
 	if cmd == "repair-service" || cmd == "repair-sql-service" {
 		answerFlag := strings.TrimPrefix(blackbox.AnswerFileFlag, "--")
 		bad := ""
@@ -615,7 +635,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		}
 		if cmd == "apply" || cmd == "remove" || cmd == "setup-sql" || cmd == "enable-sql" || cmd == "repair-service" || cmd == "repair-sql-service" || cmd == "clear-sql-login" || cmd == "set-sql-login" || cmd == "sql-fetch-cert" ||
 			cmd == "set-redis-password" || cmd == "clear-redis-password" || cmd == "set-redis-tls" ||
-			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" {
+			cmd == "set-mongo-credentials" || cmd == "clear-mongo-credentials" || cmd == "doctor" || cmd == "changes-list" || cmd == "changes-undo" {
 			// SEC-15: these run elevated from the app, whose folder an ordinary
 			// user can write to on a per-user install. Never take settings or a
 			// key file from there: use the installed copy (which may be missing,
@@ -811,9 +831,15 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 		}
 		return ans.ok(text, extra)
-	case "config-rollback":
+	case "config-rollback", "changes-undo":
 		before, _ := blackbox.LoadConfig(paths.ConfigPath)
-		res, err := d.mgr.RollbackConfig()
+		var res blackbox.ChangeResult
+		var err error
+		if cmd == "changes-undo" {
+			res, err = d.mgr.RollbackConfigAt(*expectSeq, *confirmQueryText)
+		} else {
+			res, err = d.mgr.RollbackConfig()
+		}
 		if err != nil {
 			return ans.fail(err)
 		}
@@ -828,7 +854,7 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 			}
 		}
 		return ans.ok(text, extra)
-	case "config-history":
+	case "config-history", "changes-list":
 		h, err := d.mgr.History()
 		if err != nil {
 			return ans.fail(err)

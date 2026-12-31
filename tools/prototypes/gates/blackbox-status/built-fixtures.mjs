@@ -156,6 +156,12 @@ export async function configureBuilt(page, fixture, url) {
     if (route.request().method() !== 'GET') return route.fallback();
     return route.fulfill({ json: { items: [] } });
   });
+  // BL-1073: the Settings changes tab. The same two made-up changes the prototype lists.
+  await page.route('**/api/blackbox/this-pc/config-history', async (route) => route.fulfill({ json: { verified: true, pending: false, undo: 3, changes: [
+    { seq: 3, at: '2026-12-02T12:16:00Z', who: 'local-admin', detail: 'collector processes every 30 s', result: 'applied' },
+    { seq: 2, at: '2026-12-01T12:16:00Z', who: 'local-admin', detail: 'collector iis off', result: 'applied' },
+  ] } }));
+  await page.route('**/api/blackbox/this-pc/config-rollback', async (route) => route.fulfill({ json: { ok: true, restarted: false } }));
   await page.route('**/api/local/open-folder', async (route) => route.fulfill({ json: { opened: true } }));
   const { stubWorld } = await import('../../../e2e/support/bbStatus.ts');
   const world = await stubWorld(page, kind, { ok: outcome === 'pass', reasonCode, plain });

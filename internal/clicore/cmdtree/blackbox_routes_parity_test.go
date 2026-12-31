@@ -65,6 +65,8 @@ var blackboxUIOnly = map[string]string{
 	"POST /api/blackbox/this-pc/stop":                   "write: stops the recorder service",
 	"POST /api/blackbox/this-pc/apply":                  "write: applies a settings file and restarts the recorder (elevated)",
 	"POST /api/blackbox/this-pc/remove":                 "write: removes the recorder service (elevated)",
+	"POST /api/blackbox/this-pc/config-history":         "window-only (elevated): a person must be at the Windows approval prompt",
+	"POST /api/blackbox/this-pc/config-rollback":        "write (elevated), screen only by design (BL-1073)",
 	"POST /api/blackbox/this-pc/update":                 "write: replaces the recorder program (elevated)",
 	"POST /api/blackbox/this-pc/snapshot":               "write: copies the recordings to a new folder",
 	"POST /api/blackbox/this-pc/sql/setup":              "secret: turns SQL collection on and takes a SQL login",
