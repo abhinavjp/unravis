@@ -10,7 +10,8 @@ import (
 // The hosts, case resource and Blackbox diagnostics reads (GAP-13, GAP-23, GAP-24) took it to 200, so it is 210 now.
 // The two grant and access tools (BL-1070) were compacted with the other connections_ tools (one line each) instead of raising it.
 // BL-1046: `unravis update history` adds one command line, so 211.
-const MaxLLMSLines = 211
+// BL-1069 and BL-1071 add one tool line (ledger_draft) and one line for all the sampler, environments, checklist and ledger verbs, so 213.
+const MaxLLMSLines = 213
 
 // isCaseTimelineVerb says whether a command usage is one of the four reads of a case's Tracing paper and timeline.
 func isCaseTimelineVerb(usage string) bool {
@@ -25,6 +26,16 @@ func isCaseTimelineVerb(usage string) bool {
 // isCaseWrite says whether a command usage is one of the case writes or the import check (BL-954).
 func isCaseWrite(usage string) bool {
 	for _, v := range []string{"cases create ", "cases close ", "cases reopen ", "import check ", "import run "} {
+		if strings.HasPrefix(usage, "unravis "+v) {
+			return true
+		}
+	}
+	return false
+}
+
+// isParityVerb says whether a command usage is one of the sampler, environment, checklist or ledger verbs (BL-1069, BL-1071).
+func isParityVerb(usage string) bool {
+	for _, v := range []string{"cases sampler", "cases environments", "cases checklist", "cases theories ", "ledger add ", "ledger set ", "ledger remove "} {
 		if strings.HasPrefix(usage, "unravis "+v) {
 			return true
 		}
@@ -68,7 +79,7 @@ func LLMS(m Manifest) string {
 		extra := limitsAndRefuses(t.Limits, t.Refuses)
 		// Keep the blackbox_ tools (BL-800 and BL-823 made them all one line), the five logs and diag entries (BL-1022), the audit_get_ reads (GAP-03 added the ninth) the two Cases lane tools (GAP-07, GAP-11), the Cases list, show, health and resource tools (GAP-33), hosts_list, ledger_list, the connections_ tools (BL-1070) within
 		// MaxLLMSLines without dropping their details.
-		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" || t.Name == "ledger_list" {
+		if strings.HasPrefix(t.Name, "blackbox_") || strings.HasPrefix(t.Name, "logs_") || strings.HasPrefix(t.Name, "diag_") || strings.HasPrefix(t.Name, "audit_get_") || t.Name == "cases_lanes" || t.Name == "cases_timeline" || t.Name == "cases_health" || t.Name == "ledger_draft" || strings.HasPrefix(t.Name, "servers_") || strings.HasPrefix(t.Name, "connections_") || t.Name == "update_status" || t.Name == "glossary_get" || t.Name == "cases_plan" || t.Name == "cases_list" || t.Name == "cases_show" || t.Name == "cases_resource" || t.Name == "hosts_list" || t.Name == "ledger_list" {
 			line("%s. %s example: %s %s", heading, t.Summary, string(t.Example), extra)
 			continue
 		}
@@ -100,7 +111,7 @@ func LLMS(m Manifest) string {
 	// Replay and verify look at a recorded run (BL-370): they stand in the Run line of the Code mode part below.
 	var recorded []string
 	held := "" // the line of "blackbox disks get", put in front of the "disks plan" line
-	opsDone, aiDone, caseWritesDone := false, false, false
+	opsDone, aiDone, caseWritesDone, parityDone := false, false, false, false
 	for _, c := range m.CLI.Commands {
 		if c.Group {
 			continue
@@ -124,6 +135,13 @@ func LLMS(m Manifest) string {
 			if !caseWritesDone {
 				caseWritesDone = true
 				line("- unravis cases create TITLE | close ID | reopen ID, and unravis import check CASE PATH | run CASE PATH - make, close or reopen a case, or import files into it: a dry run unless --yes, no case key is ever taken, one audit line each in cases-audit.jsonl; import check changes nothing [needs: app, cases] [changes: cases and their imports, only with --yes]. Run unravis <verb> --help")
+			}
+			continue
+		}
+		if isParityVerb(c.Usage) {
+			if !parityDone {
+				parityDone = true
+				line("- unravis cases sampler|environments|checklist <verb>, cases theories ID, and unravis ledger add|set|remove - a case's sampler, environment names, checklist and theories, and the shared ledger: reads run as they are, every write is a dry run unless --yes with a start and a finish audit line; AI tools only plan (cases_plan) or draft (ledger_draft) [needs: app, cases] [changes: cases and the ledger, only with --yes]. Run unravis <verb> --help")
 			}
 			continue
 		}

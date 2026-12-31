@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "headline": "Set case details by command",
+  "highlights": [
+    {
+      "label": "Cases",
+      "text": "Case sampler and environments can be read and set from the command line, with a dry run first."
+    },
+    {
+      "label": "Ledger",
+      "text": "Ledger theories and checklist lines can be changed from the command line. AI tools can only draft them."
+    }
+  ]
+}
