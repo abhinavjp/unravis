@@ -23,6 +23,8 @@ POST /api/blackbox/pack	planned	OPS-05
 POST /api/blackbox/test	ui-only	holds a secret
 GET /api/blackbox/this-pc	planned	OPS-05
 POST /api/blackbox/this-pc/apply	planned	OPS-05
+POST /api/blackbox/this-pc/config-history	ui-only	a person must be at the Windows approval prompt; the recorder command `config history` and `servers config-history` read it
+POST /api/blackbox/this-pc/config-rollback	ui-only	screen only by design (BL-1073): undoing a recorder change needs the person at the Windows approval prompt
 GET /api/blackbox/this-pc/drives	ui-only	window only, wizard pickers
 GET /api/blackbox/this-pc/folders	ui-only	window only, wizard pickers
 POST /api/blackbox/this-pc/install	planned	OPS-05

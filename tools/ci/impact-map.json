@@ -1188,6 +1188,7 @@
    "bl1004-sql-top.spec.ts": ["blackbox-charts"],
    "bl-aud-079-blackbox-coverage.spec.ts": ["blackbox"],
     "bb-server-details.spec.ts": ["blackbox"],
+   "bb-settings-changes.spec.ts": ["blackbox"],
     "bl1178-server-paths.spec.ts": ["blackbox"],
     "bl1178-find-the-cause.spec.ts": ["blackbox", "blackbox-charts"],
     "blackbox-slow-rows.spec.ts": ["blackbox", "blackbox-charts"],
