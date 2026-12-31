@@ -31,6 +31,7 @@ type bbDeadlockCounter struct {
 	readings int
 	hot      []bbDeadlockReading
 	prev     map[string]time.Time
+	run      string // the recorder run of the previous sample: a new run starts the counter's baseline again
 }
 
 type bbDeadlockReading struct {
@@ -40,7 +41,10 @@ type bbDeadlockReading struct {
 }
 
 // observe takes one host sample's SQL instances. A missing counter is not a reading.
-func (c *bbDeadlockCounter) observe(t time.Time, g *blackbox.SQLHostGroup) {
+func (c *bbDeadlockCounter) observe(t time.Time, run string, g *blackbox.SQLHostGroup) {
+	if run != c.run {
+		c.run, c.prev = run, nil // the rate after a restart covers only the new run's first interval
+	}
 	if g == nil {
 		return
 	}
@@ -124,33 +128,45 @@ func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence 
 		r.counterTaken = c.readings > 0
 		// One marker per reading time: two instances counted at the same reading add up.
 		about := map[time.Time]int{}
+		anyFrom := map[time.Time]time.Time{} // the earliest start of the readings at a time, for file times of an unknown instance
 		var order []time.Time
 		for _, h := range c.hot {
 			if h.t.Before(win.Start) || h.t.After(win.End) {
 				continue
 			}
+			// The rate covers the recorder's own last interval. A reading with no previous one in hand, after a gap (the recorder
+			// was stopped, a reading is missing) or after the clock went back stands for one cadence, never the whole gap.
 			from := h.from
-			if from.IsZero() {
+			if from.IsZero() || !from.Before(h.t) || h.t.Sub(from) > 2*cadence {
 				from = h.t.Add(-cadence)
 			}
 			n := bbDeadlocksInReading(h.rate, h.t.Sub(from))
-			// A file time in (from, t] of the same instance is one of those deadlocks, already marked exactly: it is taken off.
-			// Another instance's counter is other deadlocks.
-			if fileInstance == "" || strings.EqualFold(h.instance, fileInstance) {
-				lo := sort.Search(len(times), func(i int) bool { return times[i].After(from) })
-				hi := sort.Search(len(times), func(i int) bool { return times[i].After(h.t) })
-				n -= hi - lo
-			}
 			if n <= 0 {
 				continue
 			}
+			// A file time in (from, t] of the same instance is one of those deadlocks, already marked exactly: it is taken off.
+			// Another instance's counter is other deadlocks.
+			if fileInstance != "" && strings.EqualFold(h.instance, fileInstance) {
+				n -= bbTimesIn(times, from, h.t)
+			}
 			if _, ok := about[h.t]; !ok {
 				order = append(order, h.t)
+				anyFrom[h.t] = from
+			} else if from.Before(anyFrom[h.t]) {
+				anyFrom[h.t] = from
 			}
-			about[h.t] += n
+			about[h.t] = min(about[h.t]+max(n, 0), bbMaxDeadlocksAbout)
+		}
+		// When the file's instance is not known, a file time may be any instance's: it is taken off the reading's total once.
+		if fileInstance == "" {
+			for _, t := range order {
+				about[t] = max(about[t]-bbTimesIn(times, anyFrom[t], t), 0)
+			}
 		}
 		for _, t := range order {
-			marks = append(marks, bbSeriesMarker{T: t, Kind: bbMarkDeadlockSeen, About: about[t]})
+			if about[t] > 0 {
+				marks = append(marks, bbSeriesMarker{T: t, Kind: bbMarkDeadlockSeen, About: about[t]})
+			}
 		}
 	}
 	sort.SliceStable(marks, func(i, j int) bool { return marks[i].T.Before(marks[j].T) })
@@ -176,14 +192,24 @@ func bbDeadlockMarks(in *bbSQLRead, c *bbDeadlockCounter, win bbWindow, cadence 
 // bbDeadlocksInReading is roughly how many deadlocks a reading of the counter stands for: its rate (deadlocks per second over the
 // reading's interval) times that interval, rounded, and at least 1 for a reading above 0.
 func bbDeadlocksInReading(rate float64, interval time.Duration) int {
-	if rate <= 0 {
-		return 0
+	if !(rate > 0) || math.IsInf(rate, 0) {
+		return 0 // the rate comes from the recording: a NaN or an infinity is no reading
 	}
-	n := int(math.Round(rate * interval.Seconds()))
-	if n < 1 {
-		n = 1
+	x := math.Round(rate * interval.Seconds())
+	if x >= bbMaxDeadlocksAbout {
+		return bbMaxDeadlocksAbout
 	}
-	return n
+	return max(int(x), 1)
+}
+
+// bbMaxDeadlocksAbout bounds how many deadlocks one reading is said to stand for (the MCP door and the web use the same bound).
+const bbMaxDeadlocksAbout = 1_000_000
+
+// bbTimesIn counts the sorted times in (from, t].
+func bbTimesIn(times []time.Time, from, t time.Time) int {
+	lo := sort.Search(len(times), func(i int) bool { return times[i].After(from) })
+	hi := sort.Search(len(times), func(i int) bool { return times[i].After(t) })
+	return max(hi-lo, 0)
 }
 
 // fill writes the deadlock state and counts into the SQL part of the answer (absent when the SQL service was not read).

@@ -3,6 +3,7 @@ package server
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -162,6 +163,57 @@ func TestBL1004DeadlockSeenSaysAbout(t *testing.T) {
 	}
 	if n := bbDeadlocksInReading(0, time.Minute); n != 0 {
 		t.Fatalf("bbDeadlocksInReading(0, 1m) = %d, want 0", n)
+	}
+}
+
+// bl1004About is the about of the deadlock-seen marker at t (0 when there is none).
+func bl1004About(a bbSeriesAnswer, t time.Time) int {
+	for _, m := range a.Markers {
+		if m.Kind == bbMarkDeadlockSeen && m.T.Equal(t) {
+			return m.About
+		}
+	}
+	return 0
+}
+
+// The rate covers the recorder's own last interval: after a gap, a new recorder run or a clock that went back, a reading stands
+// for one cadence, never the whole gap. Two instances at one reading add up. A rate from the recording that is not a number, or
+// huge, is not believed.
+func TestBL1004DeadlockSeenEdges(t *testing.T) {
+	one := 1.0 / 60
+	reading := func(m int, run string, rates ...float64) blackbox.Sample {
+		s := blackbox.Sample{V: 1, Run: run, Seq: uint64(m + 1), T: at(m), SQLHost: &blackbox.SQLHostGroup{}}
+		for i, r := range rates {
+			s.SQLHost.Instances = append(s.SQLHost.Instances, blackbox.SQLHostInstance{Instance: []string{"MSSQLSERVER", "SQL2022"}[i], DeadlocksPerSec: bl1004Counter(r)})
+		}
+		return s
+	}
+	cases := []struct {
+		name string
+		host []blackbox.Sample
+		want int
+	}{
+		{"gap of 9 minutes", []blackbox.Sample{reading(0, "r", 0), reading(9, "r", one)}, 1},
+		{"new recorder run", []blackbox.Sample{reading(0, "a", 0), reading(1, "b", one)}, 1},
+		{"two instances add up", []blackbox.Sample{reading(0, "r", 0, 0), reading(9, "r", one, 2*one)}, 3},
+		{"huge rate", []blackbox.Sample{reading(0, "r", 0), reading(9, "r", 1e300)}, bbMaxDeadlocksAbout},
+	}
+	for _, c := range cases {
+		a := bl1004Answer(blackbox.Manifest{}, c.host, nil)
+		if got := bl1004About(a, at(9)) + bl1004About(a, at(1)); got != c.want {
+			t.Errorf("%s: about = %d, want %d (%v)", c.name, got, c.want, a.Markers)
+		}
+	}
+	// The clock went back: the reading at minute 4 follows one at minute 5. It stands for one cadence (about 1), and the two exact
+	// times in (3, 4] account for it: no marker, and the exact times never raise the count.
+	host := []blackbox.Sample{reading(5, "r", 0), reading(4, "r", one)}
+	host[1].Seq = 7
+	sql := &bbSQLRead{Samples: []blackbox.SQLSample{bl1004Deadlocks(at(10), at(3).Add(20*time.Second), at(3).Add(40*time.Second))}}
+	if got := bl1004About(bl1004Answer(blackbox.Manifest{}, host, sql), at(4)); got != 0 {
+		t.Errorf("clock back: about = %d, want no marker", got)
+	}
+	if n := bbDeadlocksInReading(math.NaN(), time.Minute); n != 0 {
+		t.Errorf("NaN rate: %d, want 0", n)
 	}
 }
 
@@ -448,6 +500,35 @@ func TestBL1004NewPlanNamesBothCodes(t *testing.T) {
 		{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, CPUUs: 10, Execs: 1}}}})
 	if len(rows) != 1 || rows[0].NewPlan != pc || rows[0].PlanBefore != "" {
 		t.Fatalf("row %+v, want new plan %s with no plan before", rows, pc)
+	}
+	// Rows of one sample in either order: plan pa ran at minutes 5 and 10, and a fresh pb appeared at minute 10. pb's plan before is
+	// pa whatever the order of the minute-10 rows.
+	for _, order := range [][2]string{{pa, pb}, {pb, pa}} {
+		row := func(p string) bbsql.QHash {
+			q := bbsql.QHash{Hash: s1, PlanHash: p, CPUUs: 10, Execs: 1}
+			if p == pb {
+				q.PlanCreated = at(9).Unix()
+			}
+			return q
+		}
+		rows, _ := bbTopStatements([]blackbox.SQLSample{
+			{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{row(pa)}},
+			{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{row(order[0]), row(order[1])}}})
+		if len(rows) != 1 || rows[0].NewPlan != pb || rows[0].PlanBefore != pa {
+			t.Errorf("rows in order %v: %+v, want new plan %s after %s", order, rows, pb, pa)
+		}
+	}
+	// Two flagged new plans of one statement at the same time: the smaller code, whatever the order.
+	for _, order := range [][2]string{{pb, pc}, {pc, pb}} {
+		flip := func(p string) bbsql.QHash {
+			return bbsql.QHash{Hash: s1, PlanHash: p, PlanChange: true, PlanCreated: at(4).Unix(), Plans: 2}
+		}
+		rows, _ := bbTopStatements([]blackbox.SQLSample{
+			{T: at(5), Kind: "qhash", QHashes: []bbsql.QHash{flip(order[0]), flip(order[1])}},
+			{T: at(10), Kind: "qhash", QHashes: []bbsql.QHash{{Hash: s1, PlanHash: pc, CPUUs: 10, Execs: 1}}}})
+		if len(rows) != 1 || rows[0].NewPlan != pb {
+			t.Errorf("flips in order %v: %+v, want new plan %s", order, rows, pb)
+		}
 	}
 	// No new plan: neither code.
 	rows, _ = bbTopStatements(samples[:1])

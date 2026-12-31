@@ -69,9 +69,11 @@ func TestBL1004FileTimeSuppressesOnlyTheSameInstance(t *testing.T) {
 	if seen := bl1004Marks(bl1004Answer(blackbox.Manifest{}, one, sql), bbMarkDeadlockSeen); len(seen) != 0 {
 		t.Fatalf("same instance: deadlock-seen = %v, want none", seen)
 	}
-	// A service reached by port only: its instance is not known, so a file time covers every instance's counter (no double count).
-	if seen := bl1004Marks(bl1004Answer(blackbox.Manifest{Probe: blackbox.Probe{Port: 1533}}, host, sql), bbMarkDeadlockSeen); len(seen) != 0 {
-		t.Fatalf("port only: deadlock-seen = %v, want none", seen)
+	// A service reached by port only: its instance is not known, so the file time may be either instance's deadlock. It is taken
+	// off the reading's total once (BL-1004 D-2): two counted, one exact, so the reading stands for about 1 more.
+	pa := bl1004Answer(blackbox.Manifest{Probe: blackbox.Probe{Port: 1533}}, host, sql)
+	if seen := bl1004Marks(pa, bbMarkDeadlockSeen); len(seen) != 1 || !seen[0].Equal(at(8)) || bl1004About(pa, at(8)) != 1 {
+		t.Fatalf("port only: deadlock-seen = %v (about %d), want minute 8 with about 1", seen, bl1004About(pa, at(8)))
 	}
 }
 

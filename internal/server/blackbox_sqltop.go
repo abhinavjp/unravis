@@ -28,6 +28,7 @@ type bbTopPlan struct {
 	PlanHash  string    `json:"qPlanHash"`
 	FirstSeen time.Time `json:"firstSeen"`
 	lastUsed  time.Time // the newest row of the window that ran with this plan (not sent)
+	prevUsed  time.Time // lastUsed before its latest change, so rows of one sample are read the same in any order
 }
 
 // bbTopStatement is one statement's sums over the window: deltas only (each sample's own interval), never cumulative
@@ -69,8 +70,12 @@ func (a *bbTopAcc) noteNewPlan(plan string, t time.Time) {
 	a.seenAt, a.newPlan, a.planBefore = t, plan, ""
 	var last time.Time
 	for _, p := range a.plans {
-		if p.PlanHash != plan && p.lastUsed.Before(t) && (p.lastUsed.After(last) || (p.lastUsed.Equal(last) && p.PlanHash < a.planBefore)) {
-			last, a.planBefore = p.lastUsed, p.PlanHash
+		used := p.lastUsed
+		if !used.Before(t) {
+			used = p.prevUsed // a row of this same sample: the plan's use before it counts
+		}
+		if p.PlanHash != plan && !used.IsZero() && used.Before(t) && (used.After(last) || (used.Equal(last) && p.PlanHash < a.planBefore)) {
+			last, a.planBefore = used, p.PlanHash
 		}
 	}
 }
@@ -119,12 +124,14 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 			if q.PlanHash == "" {
 				continue // an older recording or a SQL NULL: it adds to the statement and names no plan
 			}
-			if q.PlanChange && t.After(a.seenAt) {
+			// Two new plans of one statement at the same time: the smaller code is kept, whatever the order of the rows.
+			later := t.After(a.seenAt) || (t.Equal(a.seenAt) && q.PlanHash < a.newPlan)
+			if q.PlanChange && later {
 				a.noteNewPlan(q.PlanHash, t) // the recorder saw this plan replace another since its previous cycle
 			}
 			for j := range a.plans {
 				if a.plans[j].PlanHash == q.PlanHash && t.After(a.plans[j].lastUsed) {
-					a.plans[j].lastUsed = t
+					a.plans[j].prevUsed, a.plans[j].lastUsed = a.plans[j].lastUsed, t
 				}
 			}
 			k := bbTopPair{q.Hash, q.PlanHash}
@@ -136,7 +143,7 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 			// is not a new plan: the recorder drops a pair's row in any interval where it did not run, so a plan cached long ago that
 			// runs again is only new to the window. It counts when SQL Server created it within the BL-1172 freshness window of the
 			// previous sample (the recorder's own rule for qPlanChange, bbsql.FreshPlan); a flagged row is counted above.
-			if len(a.plans) > 0 && t.After(a.plans[0].FirstSeen) && t.After(a.seenAt) && bbsql.FreshPlan(q.PlanCreated, prevT) {
+			if len(a.plans) > 0 && t.After(a.plans[0].FirstSeen) && later && bbsql.FreshPlan(q.PlanCreated, prevT) {
 				a.noteNewPlan(q.PlanHash, t)
 			}
 			a.plans = append(a.plans, bbTopPlan{PlanHash: q.PlanHash, FirstSeen: t, lastUsed: t})
@@ -167,7 +174,8 @@ func bbTopStatements(samples []blackbox.SQLSample) ([]bbTopStatement, string) {
 	for r, a := range list {
 		row := bbTopStatement{Rank: r + 1, Hash: a.hash, CPUUs: a.cpu, ElapsedUs: a.elapsed, Reads: a.reads, Execs: a.execs, Plans: a.plans}
 		if n := len(a.plans); n > bbTopStatementPlans {
-			// The newest plans are kept, so the plan behind a "new plan seen" and the one before it are both listed.
+			// The newest plans by first sight are kept. The plan behind a "new plan seen" is among them; the one before it (planBefore,
+			// the plan used last) may have been first seen earlier and be counted in plansMore instead.
 			row.Plans, row.PlansMore = a.plans[n-bbTopStatementPlans:], n-bbTopStatementPlans
 		}
 		if row.Plans == nil {
