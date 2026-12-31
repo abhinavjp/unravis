@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "item": "external2-fidelity-ci-win16",
+  "title": "BL-AUD-086: put the doctor screen work back (revert 66d69d61b)",
+  "stage": "implement",
+  "stages": {
+    "discover": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "prototype": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "clarify": {
+      "status": "not-needed",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "spec": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "plan": {
+      "status": "skipped",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "implement": {
+      "status": "active",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "review": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    },
+    "merge": {
+      "status": "pending",
+      "gates": [],
+      "updatedAt": "2026-12-31T08:50:35.650Z"
+    }
+  },
+  "handoff": null,
+  "blockers": [],
+  "decisions": [],
+  "history": [
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "initialized",
+      "stage": "discover",
+      "detail": "BL-AUD-086: put the doctor screen work back (revert 66d69d61b)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "skipped",
+      "stage": "discover",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "skipped",
+      "stage": "prototype",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "skipped",
+      "stage": "clarify",
+      "detail": "not needed: started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "skipped",
+      "stage": "spec",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "skipped",
+      "stage": "plan",
+      "detail": "started at implement (light work item)"
+    },
+    {
+      "at": "2026-12-31T08:50:35.650Z",
+      "event": "linked",
+      "stage": "implement",
+      "detail": "{\"pr\":null,\"branch\":\"external2/fidelity-ci-win16\",\"thread\":null,\"backlog\":[\"BL-1108\",\"BL-1177\",\"BL-1342\",\"BL-1381\",\"BL-1395\",\"BL-1396\"]}"
+    }
+  ],
+  "links": {
+    "pr": null,
+    "branch": "external2/fidelity-ci-win16",
+    "thread": null,
+    "backlog": [
+      "BL-1108",
+      "BL-1177",
+      "BL-1342",
+      "BL-1381",
+      "BL-1395",
+      "BL-1396"
+    ]
+  }
+}
