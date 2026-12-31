@@ -1,4 +1,4 @@
-// schema_sha256: 9b7f9f174a15824a67e4069dbe2b2a10f972a837f7efcba00090a851000bb5b7
+// schema_sha256: 37a03093ababea8588de45bb0a297cde358e9fa0d40fc90089c977da3ebcf48a
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -709,6 +709,12 @@ declare namespace unravis {
      * [minimum 1, maximum 30]
      */
     windowMinutes?: number;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetCallTraceOutput = AuditGetCallTraceOutputFailure | AuditGetCallTraceOutputSuccess;
   type AuditGetCallTraceOutputBase = {
@@ -757,6 +763,7 @@ declare namespace unravis {
     };
     window?: CallTraceWindow;
     windowMinutes?: number;
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -1416,6 +1423,12 @@ declare namespace unravis {
      * IANA time zone name (for example Europe/London) that cuts the days of the step change. Absent: UTC.
      */
     timeZone?: string;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetPatternsOutput = AuditGetPatternsOutputFailure | AuditGetPatternsOutputSuccess;
   type AuditGetPatternsOutputBase = {
@@ -1501,6 +1514,7 @@ declare namespace unravis {
     };
     volleys?: PatternVolley[];
     warnings?: string[];
+    zone?: string;
     [key: string]: unknown;
   };
   /**
@@ -1872,6 +1886,12 @@ declare namespace unravis {
      * [format date-time]
      */
     start?: string;
+    /**
+     * IANA time zone name such as Europe/Paris. Adds a <name>Local field beside every time in the answer;
+     * the UTC times stay as they are, and times you give are not read in it.
+     * [pattern ^[A-Za-z0-9_/+-]{1,64}$]
+     */
+    zone?: string;
   };
   type AuditGetStallMinutesOutput = AuditGetStallMinutesOutputFailure | AuditGetStallMinutesOutputSuccess;
   type AuditGetStallMinutesOutputBase = {
@@ -1943,6 +1963,7 @@ declare namespace unravis {
       note: string;
       paths: string[];
     };
+    zone?: string;
     [key: string]: unknown;
   };
   /**

@@ -341,6 +341,7 @@ func stallMinutesTools() []map[string]any {
 		"start":          stamp("Start of the episode, RFC3339 with a zone. Give with end."),
 		"end":            stamp("End of the episode, RFC3339 with a zone. Give with start."),
 		"aroundRecordId": textSchema("Instead of start and end: the record id of one call; its own start and finish are the episode. Needs exactly one source id."),
+		"zone":           localZoneSchema,
 		"padMinutes":     map[string]any{"type": "integer", "minimum": 0, "maximum": smMaxPad, "description": "Minutes read either side of the episode. 15 when left out."},
 		"stallMs":        map[string]any{"type": "number", "minimum": 0, "maximum": audit.MaxRangeMs, "description": "A request that has run this many milliseconds counts as slow and running. 0 or absent: 45000."},
 	}, "sourceIds")

@@ -81,11 +81,13 @@ var stableTypes = map[string]map[string]any{
 		"totalOperations": jsonType("integer"), "offset": jsonType("integer"), "nextOffset": jsonType("integer", "null"), "note": jsonType("string"),
 	},
 	"audit_get_stall_minutes": {
+		"zone":  jsonType("string"),
 		"start": jsonType("string"), "end": jsonType("string"), "minutes": jsonType("integer"), "clamped": jsonType("boolean"), "padMinutes": jsonType("integer"), "stallMs": jsonType("number"),
 		"sourceIds": jsonType("array"), "requestsCounted": jsonType("integer"), "noFinish": jsonType("integer"), "noStart": jsonType("integer"), "partial": jsonType("boolean"),
 		"buckets": jsonType("array"), "peak": jsonType("object", "null"), "sources": jsonType("array"), "note": jsonType("string"),
 	},
 	"audit_get_patterns": {
+		"zone":  jsonType("string"),
 		"start": jsonType("string"), "end": jsonType("string"), "sourceIds": jsonType("array"), "timeZone": jsonType("string"), "params": jsonType("object"),
 		"recurrence": jsonType("string"), "findings": jsonType("array"), "episodes": jsonType("array"), "stalls": jsonType("array"), "volleys": jsonType("array"),
 		"repeats": jsonType("array"), "onsetMinutes": jsonType("array"), "concentration": jsonType("array"), "idleGaps": jsonType("object", "null"),
@@ -235,6 +237,7 @@ var stableTypes = map[string]map[string]any{
 		"sectionErrors": jsonType("array"), "truncated": jsonType("boolean"), "note": jsonType("string"), "provenance": jsonType("array"),
 	},
 	"audit_get_call_trace": {
+		"zone": jsonType("string"),
 		"call": jsonType("object"), "window": jsonType("object"), "windowMinutes": jsonType("integer"), "lanes": jsonType("array"), "checks": jsonType("array"),
 		"truncated": jsonType("boolean"), "note": jsonType("string"),
 	},

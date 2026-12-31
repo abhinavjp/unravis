@@ -369,6 +369,7 @@ Flags:
       --step-end string           end of the step-change window (RFC 3339); give with --step-start
       --step-start string         start of the step-change window (RFC 3339); the one extra window, give with --step-end, at most 120 days
       --time-zone string          IANA zone that cuts the days of the step change, such as Europe/London (unset: UTC)
+      --zone string               IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)
 
 Global Flags:
       --json                 same as -o json
@@ -467,6 +468,7 @@ Flags:
       --source stringArray   source id (repeat for more, 1 to 8; 9 to 40 are only planned into groups of 8, nothing is read; exactly one with --around)
       --stall-ms float       a request that has run this many milliseconds is slow (unset: 45000)
       --start string         start of the episode (RFC 3339); give with --end
+      --zone string          IANA time zone such as Europe/Paris: adds local times beside the UTC times of the answer (-o json)
 
 Global Flags:
       --json                 same as -o json
