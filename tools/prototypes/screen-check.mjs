@@ -3,6 +3,7 @@
 //
 //   node tools/prototypes/screen-check.mjs detect            every factory pass: a screen on develop has no current attestation -> one work packet
 //   node tools/prototypes/screen-check.mjs run --slug <s> --id <packet id>   the packet's only step: wait for a free PC, run the gate, sort the result
+//   node tools/prototypes/screen-check.mjs drop-superseded --out <dir>   removes the pictures of older runs beside a finished one
 //   node tools/prototypes/screen-check.mjs wait-release      waits until no release runs
 //   node tools/prototypes/screen-check.mjs when-free -- <node arguments>     started under the heavy-work slot: runs node, or exits 75 when a release runs
 //
@@ -114,12 +115,42 @@ export function dropOldRuns(stateDir, outRoot = path.join(stateDir, 'screen-chec
   // Of the older clean runs only the reports stay: their pictures are gigabytes. The newest of each screen keeps its own.
   const newest = new Set();
   for (const { dir, result } of runs.filter((r) => r.done)) {
-    if (newest.has(result?.slug) && result?.notPass === 0) fs.rmSync(path.join(dir, 'shots'), { recursive: true, force: true });
+    if (newest.has(result?.slug) && result?.notPass === 0) dropPictures(dir);
     newest.add(result?.slug);
   }
   for (const done of [true, false]) {
     for (const { dir } of runs.filter((r) => r.done === done).slice(KEEP_RUNS)) fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// The pictures are nearly all of a run's size. The reports, the verdicts and the contact sheets stay.
+function dropPictures(dir) {
+  for (const name of ['shots', 'delta']) fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+}
+
+// Written into every run Invoke-ScreenCheck.ps1 makes, so only its own run folders are ever cleared.
+export const RUN_MARK = 'screen-check-run.txt';
+const readMark = (dir) => { try { return fs.readFileSync(path.join(dir, RUN_MARK), 'utf8').trim(); } catch { return null; } };
+const finishedAt = (dir) => { try { return fs.statSync(path.join(dir, 'report.json')).mtimeMs; } catch { return null; } };
+
+// Runs started by hand sit side by side and nothing else clears them. After a finished run the older finished runs of the same
+// screen beside it lose their pictures. The run the new one was compared with keeps them: it may hold the only reviewed verdicts.
+export function dropSuperseded(outDir, baseline = null) {
+  const current = path.resolve(outDir);
+  const slug = readMark(current);
+  const at = finishedAt(current);
+  if (!slug || at === null) return [];
+  const keep = [current, ...(baseline ? [path.resolve(baseline)] : [])].map((d) => d.toLowerCase());
+  const dropped = [];
+  for (const entry of fs.readdirSync(path.dirname(current), { withFileTypes: true })) {
+    const dir = path.join(path.dirname(current), entry.name);
+    if (!entry.isDirectory() || keep.includes(dir.toLowerCase()) || readMark(dir) !== slug) continue;
+    const before = finishedAt(dir);
+    if (before === null || before >= at || !['shots', 'delta'].some((n) => fs.existsSync(path.join(dir, n)))) continue;
+    dropPictures(dir);
+    dropped.push(dir);
+  }
+  return dropped;
 }
 
 // The newest finished run of this screen whose unchanged states the next one may reuse. The gate itself decides what is safe to reuse
@@ -240,6 +271,10 @@ export async function main([verb, ...args], env = process.env) {
     console.log(await detect(common));
     return 0;
   }
+  if (verb === 'drop-superseded' && at('--out')) {
+    for (const dir of dropSuperseded(at('--out'), at('--baseline') || null)) console.log(`removed the superseded pictures of ${dir}`);
+    return 0;
+  }
   if (verb === 'wait-release') return await waitForRelease(common) ? 0 : 1;
   if (verb === 'when-free' && args[0] === '--' && args.length > 1) return whenFree({ ...common, command: args.slice(1) });
   if (verb === 'run' && /^[a-z0-9][a-z0-9-]*$/u.test(at('--slug')) && at('--id').startsWith(PREFIX) && /^[a-z0-9-]+$/u.test(at('--id'))) {
@@ -247,7 +282,7 @@ export async function main([verb, ...args], env = process.env) {
     const outRoot = env.UNRAVIS_CHECK_OUT || (process.platform === 'win32' && fs.existsSync('D:\\Scratch') ? 'D:\\Scratch\\screen-check' : undefined);
     return run({ ...common, outRoot, slug: at('--slug'), id: at('--id') });
   }
-  console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id> | wait-release | when-free -- <node arguments>');
+  console.error('usage: screen-check.mjs detect | run --slug <slug> --id <packet id> | wait-release | when-free -- <node arguments> | drop-superseded --out <dir> [--baseline <dir>]');
   return 2;
 }
 
