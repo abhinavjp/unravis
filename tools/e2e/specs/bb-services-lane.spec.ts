@@ -231,7 +231,7 @@ for (const size of SIZES) {
     expect(await lane(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1);
   });
 
-  test(`BL-1008-06: BL-1008 none installed and not recorded say so plainly at ${size.name}px`, async ({ page }) => {
+  test(`BL-1008-06: BL-1008 BL-1008f none installed and not recorded say so plainly at ${size.name}px`, async ({ page }) => {
     await page.setViewportSize(size);
     await services(page, 'empty');
     await openLane(page);
