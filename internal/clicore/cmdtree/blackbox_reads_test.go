@@ -573,31 +573,3 @@ func jsonText(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
 }
-
-// BL-1008f: the coverage table says in how many samples the recorder said a group does not apply on this server, in its own
-// column, and the help names it.
-func TestBL1008fSeriesPrintsAbsent(t *testing.T) {
-	d := newBBDash()
-	d.serie["groups"] = []any{map[string]any{"group": "services", "read": 0, "missing": 0, "slow": 0, "busy": 0, "partial": 0, "absent": 240}}
-	o := newBBOwner(t, d)
-	r := o.run("blackbox", "series", "--id", bbCLIID, "--start", bbStart, "--end", bbEnd, "--group", "services")
-	if r.code != 0 {
-		t.Fatalf("%+v", r)
-	}
-	var head, row []string
-	for _, l := range strings.Split(r.out, "\n") {
-		f := strings.Fields(l)
-		if len(f) > 0 && f[0] == "GROUP" && slices.Contains(f, "READ") {
-			head = f
-		}
-		if len(f) > 0 && f[0] == "services" && head != nil && row == nil {
-			row = f
-		}
-	}
-	if i := slices.Index(head, "ABSENT"); i < 0 || len(row) <= i || row[i] != "240" {
-		t.Fatalf("coverage table without ABSENT 240: head %v row %v\n%s", head, row, r.out)
-	}
-	if help := o.run("blackbox", "series", "--help").out; !strings.Contains(help, "none of the watched Windows services is installed") {
-		t.Errorf("series --help does not say what ABSENT means")
-	}
-}

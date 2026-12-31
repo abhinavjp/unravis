@@ -16,8 +16,7 @@ export type SeriesPoint = [number, number, number, number, number?, number?]
 
 export interface SeriesLine { key: string; group: string; label: string; unit: string; points: SeriesPoint[] }
 /** partial: samples whose reading covered only part of what it sums (some network adapters, for example). Absent from an older server. */
-/** absent: samples in which the recorder said the group does not apply on this server (BL-1008f); left out by an older app. */
-export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; absent?: number; unread?: string[] }
+export interface SeriesGroupCover { group: string; read: number; missing: number; slow: number; busy: number; partial?: number; unread?: string[] }
 /** A selected app pool or service with no figures in part of the window: the recorder's fixed word and in how many samples. */
 export interface SeriesTargetState { kind: string; name: string; state: string; samples: number }
 export interface SeriesProc { name: string; peakCpuPct: number; cpu: SeriesPoint[]; workingSet: SeriesPoint[]; privateBytes: SeriesPoint[] }
@@ -50,6 +49,8 @@ export interface SeriesAnswer {
   targetStates?: SeriesTargetState[];
   /** From when this answer read everything saved, the oldest saved reading, and the days-to-keep setting (absent when the source does not say, or from an older server). */
   coveredFrom?: string; oldestSaved?: string; keepDays?: number;
+  /** The data types the newest reading says do not apply on this server (BL-1173), such as "services" where none of the watched Windows services is installed. Absent from an older server. */
+  notHere?: string[];
   lines: SeriesLine[]; groups: SeriesGroupCover[]; processes: SeriesProc[]; eventIds: SeriesEventId[]; dumps: SeriesDump[];
   /** The event rows split by source, with their words and times. Absent from an older server: the table then reads eventIds. */
   eventProviders?: SeriesEventProvider[];
@@ -105,6 +106,7 @@ export function readSeriesAnswer(v: unknown): SeriesAnswer | null {
     samples: v.samples, first: typeof v.first === 'string' ? v.first : undefined, last: typeof v.last === 'string' ? v.last : undefined,
     coveredFrom: typeof v.coveredFrom === 'string' ? v.coveredFrom : undefined, oldestSaved: typeof v.oldestSaved === 'string' ? v.oldestSaved : undefined,
     keepDays: typeof v.keepDays === 'number' && v.keepDays > 0 ? v.keepDays : undefined,
+    ...(isArr(v.notHere) && v.notHere.length ? { notHere: v.notHere.filter((k): k is string => typeof k === 'string') } : {}),
     lines: v.lines as SeriesLine[], groups: v.groups as SeriesGroupCover[], processes: (isArr(v.processes) ? v.processes : []) as SeriesProc[],
     targetStates: (isArr(v.targetStates) ? v.targetStates : []).filter((t): t is SeriesTargetState => isObj(t) && [t.kind, t.name, t.state].every((s) => typeof s === 'string') && typeof t.samples === 'number'),
     eventIds: (isArr(v.eventIds) ? v.eventIds : []).filter((e): e is SeriesEventId => isObj(e) && [e.channel, e.eventId, e.level, e.count].every((n) => typeof n === 'number' && Number.isFinite(n))),

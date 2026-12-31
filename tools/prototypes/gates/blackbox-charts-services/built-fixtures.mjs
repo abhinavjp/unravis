@@ -80,11 +80,12 @@ export async function configureBuilt(page, fixture) {
     if (!set.none) {
       const part = servicesPart(set, startMs, endMs, bucketMs);
       body.lines.push(...part.lines);
-      // None installed is what a recorder that found none of the watched services sends: no block, and the group named as
-      // not applying here in every sample (BL-1008f).
+      // None installed is what the route sends for a recorder that found none of the watched services: no block, and the
+      // services type in notHere (BL-1173, BL-1008f).
       body.groups.push(set.empty
-        ? { group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0, absent: body.samples || 1 }
+        ? { group: 'services', read: 0, missing: 0, slow: 0, busy: 0, partial: 0 }
         : { group: 'services', read: body.samples || 1, missing: 0, slow: 0, busy: 0, partial: 0, ...(part.unread.length ? { unread: part.unread } : {}) });
+      if (set.empty) body.notHere = [...new Set([...(body.notHere ?? []), 'services'])];
       if (part.changes.length) body.serviceChanges = part.changes;
       if (set.notFound || set.leftOut) body.serviceNotes = { ...(set.notFound ? { notFound: set.notFound } : {}), ...(set.leftOut ? { leftOut: set.leftOut } : {}) };
       if (set.gap && set.gap[0] < endMs && set.gap[1] > startMs) body.gaps = [{ from: new Date(set.gap[0]).toISOString(), to: new Date(set.gap[1]).toISOString(), seconds: (set.gap[1] - set.gap[0]) / 1000, cause: 'stopped' }];

@@ -189,8 +189,6 @@ export function mergeAnswers(loaded: Array<{ chunk: Chunk; answer: SeriesAnswer 
   const groups = sumBy(all((a) => a.groups), (g) => g.group, (into, g) => {
     into.read += g.read; into.missing += g.missing; into.slow += g.slow; into.busy += g.busy;
     if (g.partial !== undefined) into.partial = (into.partial ?? 0) + g.partial;
-    // BL-1008f: the readings that named the group as not applying here, so a long range still says "none installed".
-    if (g.absent !== undefined) into.absent = (into.absent ?? 0) + g.absent;
     if (g.unread?.length) into.unread = [...new Set([...(into.unread ?? []), ...g.unread])];
   }, (g) => ({ ...g }));
   const targetStates = sumBy<SeriesTargetState>(all((a) => a.targetStates ?? []), (t) => `${t.kind}/${t.name}/${t.state}`, (into, t) => { into.samples += t.samples; }, (t) => ({ ...t }))

@@ -168,10 +168,6 @@ type bbSeriesGroupCover struct {
 	// Unreadable counts the rows and names of the group that a reader drops because they fail the group's own rule (a services
 	// row whose name fails the safe-name rule): they are counted, never shown.
 	Unreadable int `json:"unreadable,omitempty"`
-	// Absent counts the samples whose absent list names the group: the recorder said it does not apply on this server (no
-	// watched Windows service installed, no IIS), so it was not tried, not tried and failed (BL-1230, BL-1008f). A recording
-	// written before that list existed never says so, and a quiet group there stays "not recorded".
-	Absent int `json:"absent,omitempty"`
 }
 
 // bbSeriesTargetState is one selected app pool or service that had no single live process in some samples of the window:
@@ -1254,11 +1250,6 @@ func buildBBSeriesStream(m blackbox.Manifest, each iter.Seq[*blackbox.Sample], r
 				c.Busy++
 			default:
 				c.Missing++
-			}
-		}
-		for _, name := range s.Absent {
-			if c := cover[name]; c != nil {
-				c.Absent++
 			}
 		}
 		// Cumulative counters become a rate between two samples of the same run.

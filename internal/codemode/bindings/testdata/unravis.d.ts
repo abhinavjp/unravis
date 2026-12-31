@@ -1,4 +1,4 @@
-// schema_sha256: 5392ee0774edf7caa8ed4d6c5b86ca67b4c083c6e5fb810c2a7875005d48b3b3
+// schema_sha256: ca15829325fca1529048cbe8888e81be298611fd45f13e7f68efc12eff14a2a2
 // Unravis code mode: tools are called as unravis.<tool>(input) and return a Promise of the same JSON the MCP
 // tool returns.
 // Limits of one run: at most 4 calls at the same time (more wait), at most 50 calls in all, 1024 KiB for each
@@ -2232,7 +2232,6 @@ declare namespace unravis {
     total: number;
   };
   type BlackboxCover = {
-    absent?: number;
     busy: number;
     group: string;
     missing: number;
@@ -9011,49 +9010,46 @@ declare namespace unravis {
    * and next how far it got. Answer: id, hostName, start, end, timeZone, bucketSeconds, intervalSeconds,
    * samples, first, last, lines[] {recordId, key, group, label, unit, points [[time in ms, average,
    * lowest, highest]], gaps [{recordId, from, to, seconds}]}, groups[] {group, read, missing, slow,
-   * busy, partial counts, absent (samples in which the recorder said the group does not apply on this
-   * server and did not try it: for services, none of the watched Windows services is installed and none
-   * was added; left out when 0, and an older recorder never says it), unread (parts that could not be
-   * read while the rest were, such as a SQL Server instance)}, targetStates[] {kind, name, state
-   * (not-running, unavailable or ambiguous: several workers, only the iis group records it), samples,
-   * first, last} (selected app pools and services with no figures in part of the window; not-running
-   * also covers a name that does not exist), processes[], processStarts[] {name, samples, first, last}
-   * (image names seen starting since the previous process read, with the processes group; a process that
-   * starts and ends between two reads is not seen), gaps[] {recordId, from, to, seconds, cause}, state,
-   * truncated, read, note, with sqlDmv.cpu, sqlDmv.upkeep, sqlDmv.jobs or sqlDmv.queryStore checks[]
-   * {id, title, say, state, tone, readAt, fix and the figures} (the SQL Server cards of the Charts
-   * screen: the latest reading and what it means, or why there is none), and, with sqlDmv, sqlDmv.health
-   * or sqlDmv.qhash, sql {topStatements[] {rank, qHash, cpuUs, elapsedUs, reads, execs, plans[]
-   * {qPlanHash, firstSeen}, plansMore, planSeen, planSeenAt}, topStatementsState, deadlocksState,
-   * deadlocksCut, deadlocksTotal, deadlockMarkers, deadlockSeenMarkers, droppedRows} (BL-1004, built
-   * once by the app and passed through unchanged). topStatements are the at most 20 statements that used
-   * the most CPU in the window, ranked by the sum of their per-reading changes in the window (never
-   * lifetime totals; ties by qHash): cpuUs CPU time and elapsedUs total time in microseconds, reads disk
-   * reads in pages, execs times run. qHash and qPlanHash are SQL Server's short codes (0x and 16 hex
-   * digits) for a kind of statement and for a way to run it, never the statement text; procedure and
-   * object names are not recorded. plans holds at most 8 plan hashes with the first time the window saw
-   * each, plansMore counts the rest. planSeen true means A new plan was seen, at planSeenAt: a plan hash
-   * appeared after another one of the same statement, flagged by the recorder or created by SQL Server
-   * just before; often normal, worth a look when the statement also got slower, and not proof that the
-   * plan changed. topStatementsState is rows, none (SQL Server was read and no statement was heavy: a
-   * real zero), not-recorded (no statement reading in the window: the Deep setting is off, the SQL
-   * reader is not running or the window is older) or cut (a reading was cut or the read stopped early,
-   * so the totals are lower than the real ones). deadlocksState is rows, none (read, no deadlock),
-   * counter-only (no deadlock counted in this range; only SQL Server's counter is read on this setting,
-   * so exact times are not recorded) or not-recorded. The deadlock markers are listed by
-   * blackbox_get_events (kind deadlock: an exact deadlock time; kind deadlock-seen: a reading in which
-   * SQL Server counted a deadlock, time approximate). deadlocksTotal is how many deadlock and
-   * deadlock-seen markers the window held and deadlocksCut how many of the oldest the app left out (it
-   * keeps the newest 50), so when deadlocksCut is above 0 say Showing the newest deadlocksTotal minus
-   * deadlocksCut of deadlocksTotal deadlocks, from these two numbers, never by counting markers;
-   * deadlockMarkers and deadlockSeenMarkers count each kind in the app's answer. droppedRows counts rows
-   * left out because a hash was not 0x and 16 hex digits. With services, serviceNotes {notFound[],
-   * leftOut[]} (names only, absent when both are empty): the services you added that are not on this
-   * server, and those left out because more than 16 matched. A bucket with no reading is absent and
-   * listed in the line gaps (at most 20 per line), never zero; gaps are the stretches the recorder
-   * itself reports as not recorded. Cite a record by its recordId; a point is cited as the line's
-   * recordId, @, and its time. All times in the answer are RFC3339 UTC (end in Z), and every time you
-   * give must carry a zone. Example:
+   * busy, partial counts, unread (parts that could not be read while the rest were, such as a SQL Server
+   * instance)}, targetStates[] {kind, name, state (not-running, unavailable or ambiguous: several
+   * workers, only the iis group records it), samples, first, last} (selected app pools and services with
+   * no figures in part of the window; not-running also covers a name that does not exist), processes[],
+   * processStarts[] {name, samples, first, last} (image names seen starting since the previous process
+   * read, with the processes group; a process that starts and ends between two reads is not seen),
+   * gaps[] {recordId, from, to, seconds, cause}, state, truncated, read, note, with sqlDmv.cpu,
+   * sqlDmv.upkeep, sqlDmv.jobs or sqlDmv.queryStore checks[] {id, title, say, state, tone, readAt, fix
+   * and the figures} (the SQL Server cards of the Charts screen: the latest reading and what it means,
+   * or why there is none), and, with sqlDmv, sqlDmv.health or sqlDmv.qhash, sql {topStatements[] {rank,
+   * qHash, cpuUs, elapsedUs, reads, execs, plans[] {qPlanHash, firstSeen}, plansMore, planSeen,
+   * planSeenAt}, topStatementsState, deadlocksState, deadlocksCut, deadlocksTotal, deadlockMarkers,
+   * deadlockSeenMarkers, droppedRows} (BL-1004, built once by the app and passed through unchanged).
+   * topStatements are the at most 20 statements that used the most CPU in the window, ranked by the sum
+   * of their per-reading changes in the window (never lifetime totals; ties by qHash): cpuUs CPU time
+   * and elapsedUs total time in microseconds, reads disk reads in pages, execs times run. qHash and
+   * qPlanHash are SQL Server's short codes (0x and 16 hex digits) for a kind of statement and for a way
+   * to run it, never the statement text; procedure and object names are not recorded. plans holds at
+   * most 8 plan hashes with the first time the window saw each, plansMore counts the rest. planSeen true
+   * means A new plan was seen, at planSeenAt: a plan hash appeared after another one of the same
+   * statement, flagged by the recorder or created by SQL Server just before; often normal, worth a look
+   * when the statement also got slower, and not proof that the plan changed. topStatementsState is rows,
+   * none (SQL Server was read and no statement was heavy: a real zero), not-recorded (no statement
+   * reading in the window: the Deep setting is off, the SQL reader is not running or the window is
+   * older) or cut (a reading was cut or the read stopped early, so the totals are lower than the real
+   * ones). deadlocksState is rows, none (read, no deadlock), counter-only (no deadlock counted in this
+   * range; only SQL Server's counter is read on this setting, so exact times are not recorded) or
+   * not-recorded. The deadlock markers are listed by blackbox_get_events (kind deadlock: an exact
+   * deadlock time; kind deadlock-seen: a reading in which SQL Server counted a deadlock, time
+   * approximate). deadlocksTotal is how many deadlock and deadlock-seen markers the window held and
+   * deadlocksCut how many of the oldest the app left out (it keeps the newest 50), so when deadlocksCut
+   * is above 0 say Showing the newest deadlocksTotal minus deadlocksCut of deadlocksTotal deadlocks,
+   * from these two numbers, never by counting markers; deadlockMarkers and deadlockSeenMarkers count
+   * each kind in the app's answer. droppedRows counts rows left out because a hash was not 0x and 16 hex
+   * digits. With services, serviceNotes {notFound[], leftOut[]} (names only, absent when both are
+   * empty): the services you added that are not on this server, and those left out because more than 16
+   * matched. A bucket with no reading is absent and listed in the line gaps (at most 20 per line), never
+   * zero; gaps are the stretches the recorder itself reports as not recorded. Cite a record by its
+   * recordId; a point is cited as the line's recordId, @, and its time. All times in the answer are
+   * RFC3339 UTC (end in Z), and every time you give must carry a zone. Example:
    * {"host":"UK-WEB-01","start":"2026-12-01T09:00:00Z","end":"2026-12-01T10:00:00Z","groups":["host"]}.
    * Read-only; reads the recording of a Blackbox that Unravis already knows. Works only for an AI tool
    * run by the person on this PC, never for an AI host with a limited grant. Names, versions, line keys
