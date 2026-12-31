@@ -1,0 +1,185 @@
+Fixture {"fixture":{"state":"normal","range":"6h"},"theme":"dark","viewport":"1440","states":16,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"gaps","range":"6h"},"theme":"dark","viewport":"1440","states":19,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-now","range":"6h"},"theme":"dark","viewport":"1440","states":24,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"6h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"loading","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"paused","range":"6h"},"theme":"dark","viewport":"1440","states":27,"signatures":4,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-recorded","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"empty","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"error","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"long-names","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-installed","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"many","range":"6h"},"theme":"dark","viewport":"1440","states":33,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"command-line","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"changes","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"keyboard","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"24h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"1h"},"theme":"dark","viewport":"1440","states":31,"signatures":5,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Screens {"windows-services":["Windows services"],"the-recording-could-not-be-read":["The recording could not be read."]}
+(node:4572) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 352 in this phase
+Retried 1 time(s): 5b3158710ce687127c350bd4 -> MISSING
+Retried 1 time(s): fff6f491739dc037e4e7d256 -> MISSING
+Retried 1 time(s): 432a2cbe6bb94ab8f91086dc -> PASS
+Retried 1 time(s): 66516c67abf96a470774141a -> PASS
+Retried 1 time(s): ead8c25052d748a04d2fcb0c -> PASS
+Retried 1 time(s): 027ed298dbdf88a179dc6d8a -> PASS
+Retried 1 time(s): 2305a997703224fdaa76394c -> PASS
+Retried 1 time(s): 00aab118cec9ae7e760abd4d -> PASS
+Retried 1 time(s): a2e2b0df0e56f5e196e6672b -> PASS
+Retried 1 time(s): 07948fe20889af81da21834e -> PASS
+Retried 1 time(s): 388649ce94faaa2fd3e30acc -> PASS
+Retried 1 time(s): 222436a60c99781751b0b995 -> PASS
+Retried 1 time(s): 8f5e33fe96d60b6740eca150 -> PASS
+Retried 1 time(s): 9bbc6462fa7e786b097198f8 -> PASS
+Retried 1 time(s): 5b7b6a170e3b0351ffff1c70 -> MISSING
+Retried 1 time(s): dfff88ad58170f1564ad0f2a -> MISSING
+Retried 1 time(s): 50e609d0034139e350b28df4 -> PASS
+Retried 1 time(s): 13731871907e96e689b5788a -> PASS
+Retried 1 time(s): 17af22c50624ad0fcf7b0044 -> PASS
+Retried 1 time(s): e4d9820ef81b34ed1fd02235 -> PASS
+Retried 1 time(s): 9d1d5ac8a8ac33601725b798 -> PASS
+Retried 1 time(s): ab4b59b8656c992d161df40c -> PASS
+Retried 1 time(s): 944ae2de869f07a49d062dfd -> PASS
+Retried 1 time(s): 2ff15431674786fb2adcfb18 -> PASS
+Retried 1 time(s): f7a70c0823234c49eed7d2a1 -> MISSING
+Retried 1 time(s): c1af01375355429c4ef08397 -> MISSING
+Retried 1 time(s): ba685dfdd8800a9acfa47656 -> MISSING
+Retried 1 time(s): 88eca40f848a522b86874aed -> MISSING
+Retried 1 time(s): 875d42768d1e0bd2f9a16234 -> PASS
+Retried 1 time(s): 85e1e86049e4f0ffcc179b2a -> PASS
+Retried 1 time(s): 5a43d1e7b25091355d6d248d -> MISSING
+Retried 1 time(s): 2424661c148a16c1de28d6f7 -> MISSING
+Retried 1 time(s): 85cd1690705b306c5bd2467e -> PASS
+Retried 1 time(s): 95e5a86db071f5f07fa37bb6 -> PASS
+Retried 1 time(s): b593626be3625f6cca5e3f27 -> PASS
+Retried 1 time(s): 4e5ebd011df08a455af7988e -> PASS
+Retried 1 time(s): d7900cb1f4199cb85f6bb3a8 -> PASS
+Retried 1 time(s): b01c890b178c0ba0e245009c -> PASS
+Retried 1 time(s): 7bb13e96faa0143dd6522f3b -> PASS
+Retried 1 time(s): 29d5d7b950d50aa9d47fb587 -> PASS
+Retried 1 time(s): e02ab5856c90b2c9eaa87dff -> PASS
+Retried 1 time(s): 923956ffad46addc5dd7febd -> PASS
+Retried 1 time(s): eddd57f45f7de522468c6028 -> PASS
+Retried 1 time(s): 97e28c3ef2655ebfe9cf6c9b -> PASS
+Capture plan: 352 baseline + 969 additional comparisons
+Captured 250 of 969 in this phase
+Captured 500 of 969 in this phase
+Captured 750 of 969 in this phase
+Retried 1 time(s): 2c0119d69424f38a74090eea -> PASS
+Retried 1 time(s): 00aab118cec9ae7e760abd4d -> PASS
+Retried 1 time(s): a312196a067fbe7441d16df3 -> PASS
+Retried 1 time(s): 59815dad5596272aa1706f64 -> PASS
+Retried 1 time(s): 63cf63ed49cc19d8f0f0f454 -> PASS
+Retried 1 time(s): 388649ce94faaa2fd3e30acc -> PASS
+Retried 1 time(s): 8d38d239521781b4568c10ae -> PASS
+Retried 1 time(s): 222436a60c99781751b0b995 -> PASS
+Retried 1 time(s): 78bfb516b398ac62c9fff3cc -> PASS
+Retried 1 time(s): a7d7a0ac0e419fbee7acc1ad -> PASS
+Retried 1 time(s): 0e3fd9d9f08d6e1fce469b52 -> PASS
+Retried 1 time(s): 78c15ef9f0b9879f3ca2f533 -> PASS
+Retried 1 time(s): 59fd88cad180dcdfa26c574a -> PASS
+Retried 1 time(s): cd459b82ecffa286269bfdb5 -> PASS
+Retried 1 time(s): c1af01375355429c4ef08397 -> PASS
+Retried 1 time(s): 80b0100d1be17998c43b90ad -> PASS
+Retried 1 time(s): 5a43d1e7b25091355d6d248d -> PASS
+Retried 1 time(s): 24f6728731e7ea690e6c91c1 -> PASS
+Retried 1 time(s): b155e634b85130f09a320740 -> PASS
+Retried 1 time(s): 89d7df12d98566231440f099 -> PASS
+Retried 1 time(s): 95e5a86db071f5f07fa37bb6 -> MISSING
+Retried 1 time(s): b593626be3625f6cca5e3f27 -> PASS
+Retried 1 time(s): d7900cb1f4199cb85f6bb3a8 -> PASS
+Retried 1 time(s): b01c890b178c0ba0e245009c -> PASS
+Retried 1 time(s): 5e929d3372b0ebf306463c31 -> PASS
+Retried 1 time(s): a19c301caaf7eb1ff2818293 -> PASS
+Retried 1 time(s): 8daf09e0309e9be1b9d02beb -> MISSING
+Retried 1 time(s): f9cdef01fae775afa9f30775 -> PASS
+Retried 1 time(s): f2f6670c0dde56cc350e9a7f -> MISSING
+Retried 1 time(s): 8f372c1ca541eee859cf1c0c -> PASS
+Retried 1 time(s): d8bdc78b527499b870243464 -> PASS
+Retried 1 time(s): ead8c25052d748a04d2fcb0c -> PASS
+Retried 1 time(s): f597ac75aa66677a9f774580 -> PASS
+Retried 1 time(s): 63cf63ed49cc19d8f0f0f454 -> PASS
+Retried 1 time(s): d59416d8a0a70431000de476 -> MISSING
+Retried 1 time(s): 388649ce94faaa2fd3e30acc -> MISSING
+Retried 1 time(s): 8d38d239521781b4568c10ae -> PASS
+Retried 1 time(s): 222436a60c99781751b0b995 -> PASS
+Retried 1 time(s): 78bfb516b398ac62c9fff3cc -> PASS
+Retried 1 time(s): 335076cd36576769898ce316 -> PASS
+Retried 1 time(s): d046972879fc0e6f2dbf7908 -> PASS
+Retried 1 time(s): ca28c4e237d929a28d37f874 -> PASS
+Retried 1 time(s): 23ba643b1026c6816334f0b7 -> PASS
+Retried 1 time(s): 83f1135e0c9d07febc8af0c5 -> PASS
+Retried 1 time(s): 17af22c50624ad0fcf7b0044 -> PASS
+Retried 1 time(s): 62ba9c0af67296b2d48efed1 -> PASS
+Retried 1 time(s): 00ae9dd3a3a45be7559597c4 -> PASS
+Retried 1 time(s): 6e8828a70f33d9bd1892db21 -> PASS
+Retried 1 time(s): b5bc2aeecbb77700d8c4e53a -> PASS
+Retried 1 time(s): f7a70c0823234c49eed7d2a1 -> PASS
+Retried 1 time(s): 0a61e1e27ad1da05f5bd623a -> PASS
+Retried 1 time(s): 80b0100d1be17998c43b90ad -> MISSING
+Retried 1 time(s): 613eaed6a9c42664f1a5f3c7 -> MISSING
+Retried 1 time(s): ba685dfdd8800a9acfa47656 -> MISSING
+Retried 1 time(s): 88eca40f848a522b86874aed -> PASS
+Retried 1 time(s): 875d42768d1e0bd2f9a16234 -> PASS
+Retried 1 time(s): 85e1e86049e4f0ffcc179b2a -> MISSING
+Retried 1 time(s): 8e317e6e787a176b53c5f88d -> MISSING
+Retried 1 time(s): 24f6728731e7ea690e6c91c1 -> MISSING
+Retried 1 time(s): 2424661c148a16c1de28d6f7 -> MISSING
+Retried 1 time(s): 85cd1690705b306c5bd2467e -> MISSING
+Retried 1 time(s): b155e634b85130f09a320740 -> MISSING
+Retried 1 time(s): 89d7df12d98566231440f099 -> PASS
+Retried 1 time(s): 95e5a86db071f5f07fa37bb6 -> PASS
+Retried 1 time(s): b01c890b178c0ba0e245009c -> PASS
+Retried 1 time(s): 5e929d3372b0ebf306463c31 -> PASS
+Retried 1 time(s): 7bb13e96faa0143dd6522f3b -> PASS
+Retried 1 time(s): 29d5d7b950d50aa9d47fb587 -> PASS
+Retried 1 time(s): bc9194f859c69a8050f45ebf -> PASS
+Retried 1 time(s): a19c301caaf7eb1ff2818293 -> PASS
+Retried 1 time(s): 8daf09e0309e9be1b9d02beb -> PASS
+Retried 1 time(s): 7cb6a438787db114fc92a233 -> PASS
+Retried 1 time(s): 784c3bb7cec6a054ad64de73 -> PASS
+Retried 1 time(s): 8c7a4a2c2d902988be57a14c -> PASS
+Retried 1 time(s): 34aadc18f43529212d1f53a0 -> PASS
+Retried 1 time(s): a66926c4adb665b42ed189ba -> PASS
+Retried 1 time(s): 5a7a50454068417dd0c694f6 -> PASS
+Retried 1 time(s): dcd7c1b705e96fad6408e9af -> PASS
+Retried 1 time(s): 3d8ff7c584ccc0f0be110263 -> PASS
+Retried 1 time(s): ead8c25052d748a04d2fcb0c -> PASS
+Retried 1 time(s): 07948fe20889af81da21834e -> PASS
+Retried 1 time(s): 828452f93c9cef1247463c6e -> PASS
+Retried 1 time(s): 0e3fd9d9f08d6e1fce469b52 -> PASS
+Retried 1 time(s): 9bbc6462fa7e786b097198f8 -> PASS
+Retried 1 time(s): 32f64d8f371c59cc038fc1dc -> PASS
+Retried 1 time(s): f7a70c0823234c49eed7d2a1 -> PASS
+Retried 1 time(s): 0a61e1e27ad1da05f5bd623a -> PASS
+Retried 1 time(s): 875d42768d1e0bd2f9a16234 -> PASS
+Retried 1 time(s): 8e317e6e787a176b53c5f88d -> MISSING
+Retried 1 time(s): 24f6728731e7ea690e6c91c1 -> PASS
+Retried 1 time(s): 2424661c148a16c1de28d6f7 -> PASS
+Retried 1 time(s): 85cd1690705b306c5bd2467e -> PASS
+Retried 1 time(s): b155e634b85130f09a320740 -> MISSING
+Retried 1 time(s): 151f8967d96fb2d77d0d0711 -> PASS
+Retried 1 time(s): 89d7df12d98566231440f099 -> PASS
+Retried 1 time(s): d7900cb1f4199cb85f6bb3a8 -> PASS
+Retried 1 time(s): 9b7473c5e0c9dc1f69ca2964 -> PASS
+Retried 1 time(s): 5e929d3372b0ebf306463c31 -> PASS
+Retried 1 time(s): 29d5d7b950d50aa9d47fb587 -> PASS
+Retried 1 time(s): bc9194f859c69a8050f45ebf -> PASS
+Retried 1 time(s): ba0d8da6fd8dcbd8c0bb780a -> PASS
+Retried 1 time(s): 97e28c3ef2655ebfe9cf6c9b -> PASS
+Retried 1 time(s): dc20bcc50dd263491bf8b36b -> PASS
+Retried 1 time(s): dcd7c1b705e96fad6408e9af -> PASS
+Retried 1 time(s): c353b50cbd370aa62dca9f72 -> PASS
+Retried 1 time(s): d5242ef2269d0a77a1dfe338 -> PASS
+Retried states: 150, recovered: 124
+1321 states | PASS 1238 | FAIL 57 | MISSING 26 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 642 checked / 15 fail / 679 skipped | pairs 1321 | sheets 2 | not exercised 87 | reused 0 | recaptured 1321 | retried 150 | retried recovered 124
+Timing: enumerate 42.249 s | prototype capture 825.889 s | built capture 6871.18 s | diff 840.166 s | report 0.01 s | total 1818.436 s (capture and diff are summed over lanes)
+Not ready: Structural failures, missing paths or unreproducible fixtures
+Not ready: Missing captures without an identical dark/1440 covering state
+Not ready: 1321 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-charts-services\report.html

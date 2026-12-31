@@ -1,0 +1,201 @@
+{
+  "fixtureCounts": [
+    {
+      "fixture": {
+        "state": "stopped-back",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 26,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "normal",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 16,
+      "signatures": 2
+    },
+    {
+      "fixture": {
+        "state": "stopped-now",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 24,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "paused",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 27,
+      "signatures": 4
+    },
+    {
+      "fixture": {
+        "state": "flapping",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 25,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "gaps",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 19,
+      "signatures": 2
+    },
+    {
+      "fixture": {
+        "state": "not-installed",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 21,
+      "signatures": 2
+    },
+    {
+      "fixture": {
+        "state": "many",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 33,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "long-names",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 21,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "empty",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 2,
+      "signatures": 1
+    },
+    {
+      "fixture": {
+        "state": "not-recorded",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 1,
+      "signatures": 1
+    },
+    {
+      "fixture": {
+        "state": "loading",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 1,
+      "signatures": 1
+    },
+    {
+      "fixture": {
+        "state": "error",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 2,
+      "signatures": 1
+    },
+    {
+      "fixture": {
+        "state": "changes",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 26,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "command-line",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 26,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "keyboard",
+        "range": "6h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 26,
+      "signatures": 3
+    },
+    {
+      "fixture": {
+        "state": "flapping",
+        "range": "1h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 31,
+      "signatures": 5
+    },
+    {
+      "fixture": {
+        "state": "stopped-back",
+        "range": "24h"
+      },
+      "theme": "dark",
+      "viewport": "1440",
+      "states": 25,
+      "signatures": 3
+    }
+  ],
+  "uncoveredControls": [],
+  "capsHit": [],
+  "toolingErrors": [],
+  "notExercised": [
+    {
+      "name": "Open Blackbox status",
+      "reason": "It opens another part of the app (the Windows events of What happened, or the Blackbox status pop-up); the prototype only writes a note. tools/e2e/specs/bb-services-lane.spec.ts presses it (BL-1008-01, BL-1008-06)."
+    },
+    {
+      "name": "Copy",
+      "reason": "The clipboard answer depends on the browser's permission, not on the screen. tools/e2e/specs/bb-services-lane.spec.ts BL-1008-02 presses it."
+    },
+    {
+      "name": "Windows events near <time>",
+      "reason": "It opens another part of the app (the Windows events of What happened, or the Blackbox status pop-up); the prototype only writes a note. tools/e2e/specs/bb-services-lane.spec.ts presses it (BL-1008-01, BL-1008-06)."
+    }
+  ]
+}
