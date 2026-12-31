@@ -25,6 +25,13 @@ export const fixtures = () => [...states.map((state) => ({ state, range: '6h' })
 const regions = { note: 'p.kbd', card: 'section.card', cmd: 'details.cmd' };
 const container = (selector, covers) => [{ key: 'services', title: 'Windows services', selector, covers, regions }];
 const scope = { proto: '#cpb', built: '[data-testid="bb-services"]' };
+
+// The app's first-visit tour can open late on a slow machine (the hosted Windows runner): before every built step and after it settles it is
+// closed if it is open, so it never covers the lane or takes a click. It is not part of the compared lane on either side.
+async function skipTour(page) {
+  const tour = page.locator('section.tour-pop[role="dialog"]');
+  if (await tour.isVisible().catch(() => false)) await tour.getByRole('button', { name: 'Skip tour' }).click().catch(() => {});
+}
 const covers = { proto: '#cpb > .tools', built: '[data-testid="bb-services"] > .tools' };
 
 const OPENS_ELSEWHERE = 'It opens another part of the app (the Windows events of What happened, or the Blackbox status pop-up); the prototype only writes a note. tools/e2e/specs/bb-services-lane.spec.ts presses it (BL-1008-01, BL-1008-06).';
@@ -129,7 +136,7 @@ export const hooks = {
     if (fixture.state !== 'loading') await waitQuiet(page);
     // On a slow machine (the hosted Windows runner) the app's first-visit tour can open after the wait above: close it once the
     // page is quiet too, so it never covers the lane or takes a click.
-    if (await tour.isVisible()) await tour.getByRole('button', { name: 'Skip tour' }).click();
+    await skipTour(page);
     if (fixture.state === 'changes') await charts.locator('[data-testid="bb-services-changes"]').click();
     if (fixture.state === 'command-line') await charts.locator('[data-testid="bb-services-cmd"]').click();
     if (fixture.state === 'keyboard') {
@@ -145,6 +152,7 @@ export const hooks = {
   // change is pressed (the latest mark of that service starting at or before it), "Zoom to ..." is the one in the open details, and a cut
   // name is the row whose whole name has the same start and end. The same rule runs on both sides.
   async resolveStep(page, side, fixture, step, scopeLocator) {
+    if (side === 'built') await skipTour(page);
     if (step.role !== 'button' || await scopeLocator.getByRole('button', { name: step.name, exact: true }).count()) return undefined;
     const mark = 'data-gate-resolved';
     const found = await page.evaluate(({ sel, name, mark }) => {
@@ -179,7 +187,7 @@ export const hooks = {
     return true;
   },
   async settle(page, side) {
-    if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); }
+    if (side === 'built') { await page.waitForTimeout(250); await waitQuiet(page); await skipTour(page); }
     // After "Try again" both sides read again (the prototype for 700 ms) before they say what happened.
     const loading = side === 'built' ? '[data-testid="bb-services-loading"]' : '#cpb section[aria-label="Loading"]';
     await page.locator(loading).waitFor({ state: 'detached', timeout: 8000 }).catch(() => {});
