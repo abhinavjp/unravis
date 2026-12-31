@@ -1,0 +1,34 @@
+Fixture {"fixture":{"state":"gaps","range":"6h"},"theme":"dark","viewport":"1440","states":19,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"normal","range":"6h"},"theme":"dark","viewport":"1440","states":16,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-now","range":"6h"},"theme":"dark","viewport":"1440","states":24,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"paused","range":"6h"},"theme":"dark","viewport":"1440","states":27,"signatures":4,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"loading","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"empty","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"6h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-recorded","range":"6h"},"theme":"dark","viewport":"1440","states":1,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"error","range":"6h"},"theme":"dark","viewport":"1440","states":2,"signatures":1,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"long-names","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"not-installed","range":"6h"},"theme":"dark","viewport":"1440","states":21,"signatures":2,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"many","range":"6h"},"theme":"dark","viewport":"1440","states":33,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"command-line","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"changes","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"keyboard","range":"6h"},"theme":"dark","viewport":"1440","states":26,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"stopped-back","range":"24h"},"theme":"dark","viewport":"1440","states":25,"signatures":3,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Fixture {"fixture":{"state":"flapping","range":"1h"},"theme":"dark","viewport":"1440","states":31,"signatures":5,"uncoveredControls":0,"toolingErrors":0,"capsHit":[]}
+Screens {"windows-services":["Windows services"],"the-recording-could-not-be-read":["The recording could not be read."]}
+(node:860) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///D:/a/unravis/unravis/tools/e2e/support/launcher.ts is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to D:\a\unravis\unravis\tools\e2e\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+Captured 250 of 352 in this phase
+Capture plan: 352 baseline + 963 additional comparisons
+Captured 250 of 963 in this phase
+Captured 500 of 963 in this phase
+Captured 750 of 963 in this phase
+Retried states: 0, recovered: 0
+1315 states | PASS 1314 | FAIL 1 | MISSING 0 | UNREPRODUCIBLE 0 | uncovered 0 | caps 0 | TOOLING-ERROR 0 | picture 681 checked / 1 fail / 634 skipped | pairs 1315 | sheets 2 | not exercised 93 | reused 0 | recaptured 1315 | retried 0 | retried recovered 0
+Timing: enumerate 69.507 s | prototype capture 1539.16 s | built capture 8540.966 s | diff 1741.794 s | report 0.015 s | total 2558.232 s (capture and diff are summed over lanes)
+Not ready: Structural failures, missing paths or unreproducible fixtures
+Not ready: 1315 state verdicts missing, stale or different
+Report: D:\a\_temp\out\blackbox-charts-services\report.html

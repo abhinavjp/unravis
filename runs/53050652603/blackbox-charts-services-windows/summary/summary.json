@@ -1,0 +1,67 @@
+{
+ "summary": {
+  "states": 1315,
+  "pass": 1314,
+  "fail": 1,
+  "missing": 0
+ },
+ "protoSha256": "127fd3d2dc30b32aae8c4019b0373f0951e865d52e070e0f7ccbfc17ae730e3a",
+ "builtCommit": "ca73d9cae08b8675e22f13ac8fdd3212943c0c4a",
+ "generatedAt": "2026-12-31T22:48:25.955Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "windows-services",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "6fd8684d19ac04b7f78df643",
+     "screenId": "windows-services",
+     "theme": "light",
+     "viewport": "1440",
+     "fixture": {
+      "state": "gaps",
+      "range": "6h"
+     },
+     "path": [
+      "summary Use it from the command line"
+     ],
+     "shot": "shots/6fd8684d19ac04b7f78df643-light-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [],
+ "onlyInBuilt": [],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL windows-services",
+   1
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL state=gaps",
+   1
+  ],
+  [
+   "FAIL range=6h",
+   1
+  ]
+ ]
+}
