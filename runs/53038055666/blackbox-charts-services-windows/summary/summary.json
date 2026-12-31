@@ -1,0 +1,684 @@
+{
+ "summary": {
+  "states": 1315,
+  "pass": 1308,
+  "fail": 7,
+  "missing": 0
+ },
+ "protoSha256": "127fd3d2dc30b32aae8c4019b0373f0951e865d52e070e0f7ccbfc17ae730e3a",
+ "builtCommit": "f6c5cb9ff38277d8b5ba767aafbb5ded11a9273f",
+ "generatedAt": "2026-12-31T21:05:53.398Z",
+ "groups": [
+  {
+   "status": "FAIL",
+   "reason": "built entry failed",
+   "kinds": "built entry + controls in order + details and summaries + element styles (4) + visible text lines",
+   "step": "",
+   "count": 3,
+   "screens": [
+    [
+     "windows-services",
+     3
+    ]
+   ],
+   "samples": [
+    {
+     "id": "d9d933c17d9fc8cf1b362205",
+     "screenId": "windows-services",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "state": "changes",
+      "range": "6h"
+     },
+     "path": [
+      "button running"
+     ],
+     "shot": "shots/d9d933c17d9fc8cf1b362205-dark-1440-pair.png"
+    },
+    {
+     "id": "c3428d51d3737e75bb6dfb62",
+     "screenId": "windows-services",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "state": "command-line",
+      "range": "6h"
+     },
+     "path": [
+      "button SQL Server Agent (default instance)"
+     ],
+     "shot": "shots/c3428d51d3737e75bb6dfb62-dark-390-pair.png"
+    },
+    {
+     "id": "2312ede4b58456a04b20530c",
+     "screenId": "windows-services",
+     "theme": "dark",
+     "viewport": "390",
+     "fixture": {
+      "state": "command-line",
+      "range": "6h"
+     },
+     "path": [
+      "button restart"
+     ],
+     "shot": "shots/2312ede4b58456a04b20530c-dark-390-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: button Copy",
+     6
+    ],
+    [
+     "- visible text lines: Copy",
+     6
+    ],
+    [
+     "- controls in order: button Close details",
+     3
+    ],
+    [
+     "= details and summaries: same items, other order or attributes",
+     3
+    ],
+    [
+     "- visible text lines: ×",
+     3
+    ],
+    [
+     "~ built entry: null -> locator.click: Timeout 30000ms exceeded.",
+     3
+    ],
+    [
+     "- visible text lines: no",
+     2
+    ],
+    [
+     "- visible text lines: —",
+     2
+    ],
+    [
+     "- controls in order: button Last hour",
+     2
+    ],
+    [
+     "- controls in order: button 6 hours",
+     2
+    ],
+    [
+     "- controls in order: button 24 hours",
+     2
+    ],
+    [
+     "- visible text lines: Last hour",
+     2
+    ],
+    [
+     "- visible text lines: 6 hours",
+     2
+    ],
+    [
+     "- visible text lines: 24 hours",
+     2
+    ],
+    [
+     "- visible text lines: Command line",
+     2
+    ],
+    [
+     "- visible text lines: unravis blackbox series --group services",
+     2
+    ],
+    [
+     "- visible text lines: AI tools (MCP)",
+     2
+    ],
+    [
+     "- visible text lines: blackbox_get_series",
+     2
+    ],
+    [
+     "- visible text lines: Code mode",
+     2
+    ],
+    [
+     "- visible text lines: unravis.blackbox_get_series",
+     2
+    ],
+    [
+     "- visible text lines: The same bars as numbers, plus the list of changes and the notes on services not found or left out.",
+     2
+    ],
+    [
+     "- element styles (4): div.tools[0] size: 346x121",
+     2
+    ],
+    [
+     "- element styles (4): details.cmd[0] size: 346x497",
+     2
+    ],
+    [
+     "+ element styles (4): div.tools[0] size: 346x69",
+     2
+    ],
+    [
+     "+ element styles (4): details.cmd[0] size: 346x46",
+     2
+    ],
+    [
+     "- visible text lines: Windows reports it is running.",
+     1
+    ],
+    [
+     "- visible text lines: Time (London)",
+     1
+    ],
+    [
+     "- visible text lines: Service",
+     1
+    ],
+    [
+     "- visible text lines: Change",
+     1
+    ],
+    [
+     "- visible text lines: Restart",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture",
+   "step": "",
+   "count": 2,
+   "screens": [
+    [
+     "windows-services",
+     2
+    ]
+   ],
+   "samples": [
+    {
+     "id": "e42d9ffc8382eecd8e6bdb82",
+     "screenId": "windows-services",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "state": "keyboard",
+      "range": "6h"
+     },
+     "path": [
+      "button SQL Server Agent for instance REPORTING"
+     ],
+     "shot": "shots/e42d9ffc8382eecd8e6bdb82-dark-1440-pair.png"
+    },
+    {
+     "id": "6fd8684d19ac04b7f78df643",
+     "screenId": "windows-services",
+     "theme": "light",
+     "viewport": "1440",
+     "fixture": {
+      "state": "gaps",
+      "range": "6h"
+     },
+     "path": [
+      "summary Use it from the command line"
+     ],
+     "shot": "shots/6fd8684d19ac04b7f78df643-light-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "~ picture: null -> null",
+     2
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "",
+   "kinds": "picture + visible text lines",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "windows-services",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "747dbc205d21ad9d2e1f69e1",
+     "screenId": "windows-services",
+     "theme": "dark",
+     "viewport": "1440",
+     "fixture": {
+      "state": "keyboard",
+      "range": "6h"
+     },
+     "path": [
+      "summary All changes (3)"
+     ],
+     "shot": "shots/747dbc205d21ad9d2e1f69e1-dark-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- visible text lines: Tab reaches each service and each mark. Left and Right move between marks. Enter shows details.",
+     1
+    ],
+    [
+     "~ picture: null -> null",
+     1
+    ]
+   ]
+  },
+  {
+   "status": "FAIL",
+   "reason": "built entry failed",
+   "kinds": "built entry + controls in order + details and summaries + element styles (3) + visible text lines",
+   "step": "",
+   "count": 1,
+   "screens": [
+    [
+     "windows-services",
+     1
+    ]
+   ],
+   "samples": [
+    {
+     "id": "6020841185e6c063d545d235",
+     "screenId": "windows-services",
+     "theme": "light",
+     "viewport": "1440",
+     "fixture": {
+      "state": "command-line",
+      "range": "6h"
+     },
+     "path": [
+      "button Memurai (Redis for Windows)"
+     ],
+     "shot": "shots/6020841185e6c063d545d235-light-1440-pair.png"
+    }
+   ],
+   "differ": [
+    [
+     "- controls in order: button Copy",
+     3
+    ],
+    [
+     "- visible text lines: Copy",
+     3
+    ],
+    [
+     "- controls in order: button Close details",
+     1
+    ],
+    [
+     "= details and summaries: same items, other order or attributes",
+     1
+    ],
+    [
+     "- visible text lines: Memurai (Redis for Windows) Memurai",
+     1
+    ],
+    [
+     "- visible text lines: ×",
+     1
+    ],
+    [
+     "- visible text lines: Now: running. No change in the last 6 hours.",
+     1
+    ],
+    [
+     "- visible text lines: Command line",
+     1
+    ],
+    [
+     "- visible text lines: unravis blackbox series --group services",
+     1
+    ],
+    [
+     "- visible text lines: AI tools (MCP)",
+     1
+    ],
+    [
+     "- visible text lines: blackbox_get_series",
+     1
+    ],
+    [
+     "- visible text lines: Code mode",
+     1
+    ],
+    [
+     "- visible text lines: unravis.blackbox_get_series",
+     1
+    ],
+    [
+     "- visible text lines: The same bars as numbers, plus the list of changes and the notes on services not found or left out.",
+     1
+    ],
+    [
+     "- element styles (3): button.sv-lab[2] backgroundColor: rgb(238, 238, 235)",
+     1
+    ],
+    [
+     "- element styles (3): button.sv-lab[2] borderTopColor: rgb(11, 107, 87)",
+     1
+    ],
+    [
+     "- element styles (3): details.cmd[0] size: 998x257",
+     1
+    ],
+    [
+     "+ element styles (3): button.sv-lab[2] backgroundColor: rgba(0, 0, 0, 0)",
+     1
+    ],
+    [
+     "+ element styles (3): button.sv-lab[2] borderTopColor: rgba(0, 0, 0, 0)",
+     1
+    ],
+    [
+     "+ element styles (3): details.cmd[0] size: 998x46",
+     1
+    ],
+    [
+     "~ built entry: null -> locator.click: Timeout 30000ms exceeded.",
+     1
+    ]
+   ]
+  }
+ ],
+ "onlyInPrototype": [
+  [
+   "controls in order: button Copy",
+   9
+  ],
+  [
+   "visible text lines: Copy",
+   9
+  ],
+  [
+   "controls in order: button Close details",
+   4
+  ],
+  [
+   "visible text lines: ×",
+   4
+  ],
+  [
+   "visible text lines: Command line",
+   3
+  ],
+  [
+   "visible text lines: unravis blackbox series --group services",
+   3
+  ],
+  [
+   "visible text lines: AI tools (MCP)",
+   3
+  ],
+  [
+   "visible text lines: blackbox_get_series",
+   3
+  ],
+  [
+   "visible text lines: Code mode",
+   3
+  ],
+  [
+   "visible text lines: unravis.blackbox_get_series",
+   3
+  ],
+  [
+   "visible text lines: The same bars as numbers, plus the list of changes and the notes on services not found or left out.",
+   3
+  ],
+  [
+   "visible text lines: no",
+   2
+  ],
+  [
+   "visible text lines: —",
+   2
+  ],
+  [
+   "controls in order: button Last hour",
+   2
+  ],
+  [
+   "controls in order: button 6 hours",
+   2
+  ],
+  [
+   "controls in order: button 24 hours",
+   2
+  ],
+  [
+   "visible text lines: Last hour",
+   2
+  ],
+  [
+   "visible text lines: 6 hours",
+   2
+  ],
+  [
+   "visible text lines: 24 hours",
+   2
+  ],
+  [
+   "visible text lines: Now: running. No change in the last 6 hours.",
+   2
+  ],
+  [
+   "element styles (4): div.tools[0] size: 346x121",
+   2
+  ],
+  [
+   "element styles (4): details.cmd[0] size: 346x497",
+   2
+  ],
+  [
+   "visible text lines: Windows reports it is running.",
+   1
+  ],
+  [
+   "visible text lines: Time (London)",
+   1
+  ],
+  [
+   "visible text lines: Service",
+   1
+  ],
+  [
+   "visible text lines: Change",
+   1
+  ],
+  [
+   "visible text lines: Restart",
+   1
+  ],
+  [
+   "visible text lines: Stop code",
+   1
+  ],
+  [
+   "visible text lines: 13:02:15",
+   1
+  ],
+  [
+   "visible text lines: running → stopped",
+   1
+  ],
+  [
+   "visible text lines: 1067",
+   1
+  ],
+  [
+   "visible text lines: 13:40:45",
+   1
+  ],
+  [
+   "visible text lines: stopped → starting",
+   1
+  ],
+  [
+   "visible text lines: 13:41:00",
+   1
+  ],
+  [
+   "visible text lines: starting → running",
+   1
+  ],
+  [
+   "visible text lines: yes",
+   1
+  ],
+  [
+   "element styles (4): section.card[0] size: 998x790",
+   1
+  ],
+  [
+   "element styles (4): button.lg[0] backgroundColor: rgb(16, 23, 20)",
+   1
+  ],
+  [
+   "element styles (4): button.lg[0] borderTopColor: rgb(63, 214, 176)",
+   1
+  ],
+  [
+   "element styles (4): details.chg[0] size: 964x144",
+   1
+  ],
+  [
+   "visible text lines: Tab reaches each service and each mark. Left and Right move between marks. Enter shows details.",
+   1
+  ],
+  [
+   "visible text lines: SQL Server Agent (default instance) SQLSERVERAGENT",
+   1
+  ],
+  [
+   "element styles (4): button.sv-lab[4] backgroundColor: rgb(16, 23, 20)",
+   1
+  ],
+  [
+   "element styles (4): button.sv-lab[4] borderTopColor: rgb(63, 214, 176)",
+   1
+  ],
+  [
+   "visible text lines: A teal turn arrow above the bar: the service restarted. A pause and resume is not a restart.",
+   1
+  ],
+  [
+   "element styles (4): button.lg[4] backgroundColor: rgb(16, 23, 20)",
+   1
+  ],
+  [
+   "element styles (4): button.lg[4] borderTopColor: rgb(63, 214, 176)",
+   1
+  ],
+  [
+   "visible text lines: Memurai (Redis for Windows) Memurai",
+   1
+  ],
+  [
+   "element styles (3): button.sv-lab[2] backgroundColor: rgb(238, 238, 235)",
+   1
+  ],
+  [
+   "element styles (3): button.sv-lab[2] borderTopColor: rgb(11, 107, 87)",
+   1
+  ],
+  [
+   "element styles (3): details.cmd[0] size: 998x257",
+   1
+  ]
+ ],
+ "onlyInBuilt": [
+  [
+   "element styles (4): div.tools[0] size: 346x69",
+   2
+  ],
+  [
+   "element styles (4): details.cmd[0] size: 346x46",
+   2
+  ],
+  [
+   "element styles (4): section.card[0] size: 998x678",
+   1
+  ],
+  [
+   "element styles (4): button.lg[0] backgroundColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (4): button.lg[0] borderTopColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (4): details.chg[0] size: 964x32",
+   1
+  ],
+  [
+   "element styles (4): button.sv-lab[4] backgroundColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (4): button.sv-lab[4] borderTopColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (4): button.lg[4] backgroundColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (4): button.lg[4] borderTopColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (3): button.sv-lab[2] backgroundColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (3): button.sv-lab[2] borderTopColor: rgba(0, 0, 0, 0)",
+   1
+  ],
+  [
+   "element styles (3): details.cmd[0] size: 998x46",
+   1
+  ]
+ ],
+ "missingSteps": [],
+ "byScreen": [
+  [
+   "FAIL windows-services",
+   7
+  ]
+ ],
+ "byFixture": [
+  [
+   "FAIL range=6h",
+   7
+  ],
+  [
+   "FAIL state=command-line",
+   3
+  ],
+  [
+   "FAIL state=keyboard",
+   2
+  ],
+  [
+   "FAIL state=changes",
+   1
+  ],
+  [
+   "FAIL state=gaps",
+   1
+  ]
+ ]
+}
